@@ -865,6 +865,11 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // crosses then multiply up's registers by the forward fields from memory where retail loads the forward fields and
 // multiplies by up. Diagnostic (restored): the settings test inverted with the plain-copy arm first 299 (1229 B,
 // 0x1e5af0 36). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B):
+// `up` copied after the axis cross, the cross reading the ground normal 313 (1216 B, 0x1e5af0 36); the acceptance test
+// through dot3f 234 (1238 B); the state dot through the file's shape_dot(*old_up, up) 244 (1244 B); the forward cross
+// built straight into the forward result, no forward local 310 (1229 B, 0x1e5af0 20); the axis length named for its
+// zero test 234 (1238 B). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)

@@ -3191,6 +3191,13 @@ struct s_unit_event
 // their matches, the region/permutation registers stay swapped); the region index bound to a const reference in place
 // of the pointer 420 (same code); the seat test as `seat_index == iterator.seat_index` 420 (same code); the seat scan
 // as a `while` over the index 420 (same code). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, all
+// MATCH; control 420). Reading: retail spills the shift's constant 1 into the region index's dead argument home
+// (`mov ecx, 1; mov [esp + 0x58], ecx; ...; mov edi, [esp + 0x58]; shl edi, cl`), and its seat scan keeps the name in
+// ESI and the index in EBP where ours has EDX and EBX. Forms: the seat scan bounded by the block's count read in its
+// test (no count local) 420; the seat event block reading the iterator's unit at each use (no unit local) 420; the
+// region states through a named state-array pointer 523 (1852 B); the child walk as a `while` 420 (the three 420s the
+// same code); the seat found test as `seat_index < seat_count` 453 (1876 B). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4491,6 +4498,11 @@ enum
 // running damage declared after the parent walk 342 (1889 B); the parent walk as a `for` over the parent chain 610
 // (1944 B); the count left uninitialised at its declaration and zeroed in the walk's arm 313 (1889 B); the first
 // pass's 0x200 flag set ahead of the accumulator's amount stores 315 (1885 B, aligned 128). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0xd82e0, 0xd9b60, 0xdb210, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640 and 0xdc230, all
+// MATCH; control 309 at 1885 B): the pass's report, mode-4 clear, apply and notify tail as one file-local inline helper
+// shared with 0xd82e0's child loop (the same four statements there), `inline` 309 and `__forceinline` 309 (0xd82e0
+// MATCH both); the first info lookup in a block of its own 309; the definition through the tag's typed record pointer
+// as 0xd82e0 forms it 309; the direct-owner argument as `!(data->flags & 0x80)` 309 (all the same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
