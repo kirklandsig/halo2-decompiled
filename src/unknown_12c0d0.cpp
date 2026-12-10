@@ -1770,6 +1770,11 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // ahead of the build call, alone on this body, 213 (661 B); the unscaled test as an empty `if (unscaled)` arm with the
 // fallback in its else 188 (same code); the loaded pointer declared at the top beside the result 188, or on its own
 // line ahead of the call 188 (both the same code). Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH unless noted; control 188 at 651/658 B). The scale as `if (g_468841) {...} else scale = bias;`
+// with no initialiser 214 (661 B; 0x12c450 drops to 36); the restricted and failed flags declared ahead of the scale
+// block 197; the unscaled flag declared first 188 (same code); the scale declared first 190; the result declared after
+// the scale block 196 (653 B). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
