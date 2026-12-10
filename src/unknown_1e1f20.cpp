@@ -1643,6 +1643,22 @@ void swarm_leader_detach(long actor_index);
 // the definition looked up through the cached actor 85 (965 B); the iterator test as `if (actor == other) continue;` 58
 // (974 B). On the 4 form the slot argument guarded `slot_index >= 0 &&` 27 (980 B, positional only: a branch in place of
 // retail's setge select, and a test the loop already implies; NOT kept). Body unchanged (59).
+// M3 lane 2 r217 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B; the listed 4 form rebuilt 4 at 980 B; the handler-named form
+// with the false-then-set bit and `actor != other` rebuilt 297 at 996 B). Ledger of that form re-read: the actor 18
+// (+188 over thirteen blocks, -170 over 31) against the walk pointer's 15 (+40, -25). The walk's body (eleven values)
+// and its preheader cost both of them the same, so only a block where one of the two is referenced, or where the
+// walk pointer is dead, can move them apart, and each such block's count is fixed by retail's own rows but for
+// values that leave no row. Question this round: do the by-value parameters of an expanded helper count as such
+// values in the caller's block? On that form, 297 each (996 B, the same code): the walk's test through a file-local
+// inline predicate taking the entry pointer; that predicate taking the actor and the index; the stop call through a
+// file-local inline routine taking the handler, the actor index and the slot, called under the `handler->stop` test;
+// the prop walk's body (the 0x1e2150 call, the node lookup and both releases) in a file-local inline routine taking
+// the actor index and the prop index; the first actor lookup written out as the pool expression in place of the
+// accessor. So they do not: an expanded helper's parameters fold before the blocks are counted. Rebuilt for
+// reference on that form: the prop walk with two step calls 204 (982 B: the loop is bottom-tested where retail's
+// jumps back to its head test); the prop scan by hand through data_next_absolute_index_inlined with the record
+// tested for null 189 (964 B, first difference +0x19a; not the held form's exact spelling). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

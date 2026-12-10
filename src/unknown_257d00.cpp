@@ -3586,6 +3586,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // already); case 7/8's one-use bool folded into its test 463 (2400 B); the state view declared ahead of the actor and
 // command lookups 399 (same code); the result short declared after the flag 399 (same code); the first publish
 // block's 0x456 flag stored after the 0x458 copy and the 0x454 short 400. Body unchanged.
+// M3 lane 2 r217 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Reading of the tail's first rows: the 0x6d4 pair and the first publish's
+// twelve-byte copy use the scratch registers one step behind retail's rotation (pair EAX/ECX for ECX/EDX, copy
+// EDX/ECX/EAX for EAX/EDX/ECX), although every row ahead of them in the tail is retail's. Forms: case 20's two arms
+// the other way round (`!unknownac` first) 497 (2424 B); case 20's last arm as `local_3 = unknownd1 != false` 466
+// (2420 B); the result flag as a `long` 563 (2444 B, first +0x4a); case 20 written ahead of case 14 470 (2400 B);
+// case 10 written last 504 (2432 B); the 0x6d4 pair copied member by member 463 (2420 B: the pair goes through XMM0,
+// and with its two integer temporaries gone the first publish's copy takes retail's EAX/EDX/ECX). The case 20 and
+// case order forms leave the pair on EAX/ECX, so the rotation is not set by the switch's last arm. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
