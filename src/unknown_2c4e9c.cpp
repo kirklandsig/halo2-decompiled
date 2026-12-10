@@ -525,7 +525,8 @@ void function_2c702e(c_xbox_live_message_list *list, s_controller_reference **co
 }
 
 
-extern s_clan_task_target g_54e420;
+/* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
+#define g_54e420 (*(s_clan_task_target *)g_54d598.unknowne88)
 void __stdcall function_23933a(long controller_index);
 void __stdcall function_239374(long controller_index);
 
@@ -644,8 +645,9 @@ c_class_1473c9 *__stdcall function_2b7173(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2b7184(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2b7195(s_screen_parameters *parameters);
 
-/* the time the shown message was sent */
-SYSTEMTIME g_54e7ce;
+/* the time the shown message was sent: the window manager's 16 bytes at +0x1236 (0x54e7ce), which its
+   constructor 0x1476c7 clears */
+#define g_54e7ce (*(SYSTEMTIME *)g_54d598.m1236)
 
 // @retail 0x2c74f9
 void c_xbox_live_message_display_screen::update_details()

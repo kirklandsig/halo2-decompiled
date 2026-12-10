@@ -142,8 +142,8 @@ long g_55cae4;
 long g_55cae8;
 extern bool g_51055d;
 
-/* the system time the clock strings show (defined with the message display screen) */
-extern SYSTEMTIME g_54e7ce;
+/* the system time the clock strings show: the window manager's 16 bytes at +0x1236 (0x54e7ce) */
+#define g_54e7ce (*(SYSTEMTIME *)g_54d598.m1236)
 
 extern dword g_54d5b8;
 
