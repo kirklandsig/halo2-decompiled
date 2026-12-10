@@ -4336,6 +4336,15 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // rotate 530, scalar velocity 543, both 530, + `real_point3d_set` 485 at `2277 B, 538/538 insns, fr=0xe4`), but shifts
 // the `ebp` induction base to `[edx+0x9c]` and still drops `or esi, -1` at the loop head. Still BLOCKED-BY `local_4`
 // spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 15 r212 (H2M_FAST with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950, MATCH each run; control
+// 336 at 2297/2290 B, aligned 317). Frame reading: slots over 0x80 bytes are packed by references per byte, and
+// retail's order (forward, up, point, object index, state cursor, location, ..., velocity after six 4-byte slots)
+// puts the velocity vector far lower than here, where its in-place rescale gives it 16 references. Forms: the
+// listener's own fields instead of the transform view 476 (2300 B); the velocity rows through a pointer to the
+// listener's velocity 485 (2329 B, aligned 256); the rescale on a copy of the velocity 565 (2348 B, aligned 231); the
+// listener pointer declared in each arm 485 (2329 B, aligned 257); that with the listener's own fields 330 (2298 B,
+// aligned 317: under the bar and a declaration moved into the arms, not kept); with the rescaled copy too 562. Body
+// unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

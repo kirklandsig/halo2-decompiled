@@ -3182,6 +3182,15 @@ struct s_unit_event
 // local pools both tie `29` (`n1`/`n2` still CSE `g_4e0300->data`). On clean HEAD (`&region_index` kept): `instant`
 // single-call `479` (`1868 B`), direct / positive single-call `508`/`508` (`1884 B`); clean `region_states` +
 // `unit_get_current_weapon` + `function_e6900` + direct single-call `523` (`1868 B`, 4 callers lost). Body unchanged at 420.
+// M3 lane 6 r307 (reduced-image screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70 and 0xe68c0's six callers
+// 0x14e970, 0x14e0f0, 0xa2e90, 0xa30b0, 0x1c7e70, 0xe6b00, all MATCH; control 420, aligned 206, masked 47). The
+// allocator still ranks the permutation pointer (66) over the region index (58), and the pointer avoids EBX because
+// the seat scan's index (cost 16, only EBX left to it) scores EBX at 1600. Forms: the seat event as
+// `function_e68c0(0x1e, iterator.unit_index)` 628 (1696 B, out of line); that with `inline` on 0xe68c0's definition
+// (diagnostic, a contributor's function) 442 (1868 B: it then expands with 0xe6900 inside, all six of its callers keep
+// their matches, the region/permutation registers stay swapped); the region index bound to a const reference in place
+// of the pointer 420 (same code); the seat test as `seat_index == iterator.seat_index` 420 (same code); the seat scan
+// as a `while` over the index 420 (same code). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6636,6 +6645,17 @@ struct s_damage_object_creation
 // `info` `162` (`797/808 B, +0x53, fr=0x13e0`, same `162` with crate spawn outside `if (section_mask_a)`: keeps
 // `detached_nodes` in memory on `for/break` and snaps `0xdbcf0..0xdbd8d` verbatim; NOT kept: hoisted local); diagnostic
 // `dword mask_a` in `if (info)` + `for/break` + `do/while` `247` (`777 B, fr=0x13dc`). Body unchanged at 167.
+// M3 lane 6 r307 (reduced-image screens with 0xdb810, 0xdbb40 and 0xba690, all MATCH; control 167 at 795/808 B, aligned
+// 41, masked 11). The allocator colours the section loop's index (57), then the shared section bit (50), the first mask
+// (2) and the bound (-3); the bit takes EAX. With the bound's priority above zero its EAX preference shows on the bit as
+// a score of 1 and the bit takes EDX, the first mask EDI and the bound EAX, as retail. Forms: the first mask as a
+// one-use `dword first_mask = (word)section_mask_a;` ahead of the loop 112 (811 B: the section loop and the node loop's
+// head pad then retail's, but the mask's load moves ahead of the count guard; match-only, a lead); both masks so 113;
+// the first mask local inside the loop 167 (same code); the test as `first_mask & (1 << i)` 112 (same code); the mask
+// local under `if (section_count > 0)` 181; the shared bit as a `dword bit` local 167 (same code); the bound as
+// `info ? info->unknowne0 : 0` with the loop outside the test 182; the piece search as a `for` with `first_node = i;
+// break;` 223 (793 B), with the mask local 247; the search result as `if (i < node_count) first_node = i;` 170 (810 B),
+// with the mask local 215. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

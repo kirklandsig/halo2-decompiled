@@ -971,6 +971,13 @@ long g_55e6c0;
 // and the format result through it 158 (471 B); the header pointer formed ahead of the two zero stores and used for
 // them 157 (488 B); the clamp as an if / else-if / else on a bare `levels` 29 (same code); `levels` declared at
 // function scope 29 (same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x1dc40/0x1d770, both MATCH each run; control 29; r122's lead re-measured 29
+// at 484 B). Allocator ledger on the lead: levels 36 (three clamp blocks +4 each, its store in the packing block +24)
+// against the height's top piece 24 (kind block +12, packing block +20, -8 over the four clamp blocks it spans unread),
+// so levels takes EAX first; the piece would need a second reference in the packing block (40) to go first. Forms on
+// the lead: the levels store right after the three zero stores 28 (484 B, the swap unchanged); the packing as three
+// statements on the signed terms 29; `register long levels` 29; `levels` declared bare ahead of the kind store and
+// assigned at the clamp 29; the pitch declared bare there 29; the 28 form without the header pointer 29. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

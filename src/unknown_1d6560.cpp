@@ -1295,6 +1295,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // (same code); the kind-7 route's switch with an explicit `default: return 1;` 28 (same code); the object index,
 // absolute index and header array in their own block with only the type leaving it (case 0 through the pool) 96 [13];
 // round 60's 24 form (case 0 through the object view's bit) rebuilt 24 [0]. Body unchanged.
+// M3 lane 7 r291 (fast screen with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH; control
+// 96 [0]). Round 60's 24 form rebuilt 24 [0] (256 B). Allocator ledger on it: in the entry block (11 candidates) the
+// rigid body's references cost 8 (priority 94), the object index's 4 (73) and the header array's 4 (53); one more
+// entry reference would lift the object index over the rigid body, but the header array needs two, so the rigid
+// body still takes EDX ahead of it. A forced-ranking search (10 single decisions): none below the base distance
+// (best: the rigid body ECX -> ESI, distance 66 -> 66). Forms on the 24 form: the type through a header pointer
+// local 121 (272 B) [194]; the type and case 0's object through one file-local header getter (two uses) 94 [13];
+// the kind-7 route as `return type == 1 ? 0xc : 1;` 94; case 0's object in a named pointer 24 (same code); the
+// switch under `if (kind != 7)` with the kind-7 return after it 89. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

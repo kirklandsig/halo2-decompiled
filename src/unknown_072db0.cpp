@@ -2761,6 +2761,10 @@ bool function_1900a5(long index);
 // and `failed = true` 673 (`2830 B`); duplicating user reset into both `else` arms without `valid` 695 (`2894 B`);
 // `s_session_interface_user *user` cursor 741 (`2862 B, mk=230`); plain `inline query_restore_pending()` 835 (`2670 B`,
 // outlined). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r225 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH each run; control 633;
+// body unchanged): the team test ahead of `valid = true` 633; the two flags declared in the other order 633; the
+// group's value pointer declared after the flags 633; the logon test negated with the reset arm first 633 (the same
+// code each); the identity copied after the properties 635. BLOCKED-BY 0x647d0 and the file flags as above.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

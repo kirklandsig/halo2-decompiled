@@ -2338,6 +2338,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // with a match); with an index and `--count` 534; a walked pointer under `while (count-- > 0)` 569. On the held 138
 // lead (re-measured 138): the guarded walked scan 732 (1976 B: a normalize stops expanding), the guarded index loop
 // 555, the mask named before the loop 552. Body unchanged.
+// M3 lane 14 r216 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, +0x2b). Retail
+// sums the length (i*i + j*j) + k*k and loads the lightmap and the bias ahead of the length store; ours sums k, j, i.
+// Forms: the length taken from the normal's copy 547 (2194 B; 0xd4080 414); the length as the root of dot3f of the
+// query's normal 501 (same code); direction0's k set to -0.75 in place of its pin (the pin can give nothing else under
+// that test) 558 (2151 B); a named entries pointer for the scan 534 (2197 B, first +0x0; 0xd4080 393); direction0's
+// normalize sum through dot3f 521 (+0x19). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3047,6 +3053,12 @@ real function_30bf0(vector3f *vector);
 // the record ahead of the three colour scales 304; the mobile flag started false and set under the type test 351 (first
 // difference +0x140: retail's entry store, but the rotation's product order moves; aligned 110, masked 63); the
 // normal's copy declared ahead of the length 469. Body unchanged.
+// M3 lane 12 r248 (fast screens with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215, aligned 83 with stack offsets masked). The base colour's 0.25..0.75
+// limit through the existing lighting_pin_color with const bound colours 537 (1737 B: the limit no longer matches
+// retail's per-field compares), with plain bound colours 537 (same); the doubled product colour pinned into color2
+// through lighting_pin_color with 0..1 bound colours 412 (1884 B); both 501 (1770 B); the limit pins reading the base
+// colour's fields directly with no copy 424 (1848 B). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

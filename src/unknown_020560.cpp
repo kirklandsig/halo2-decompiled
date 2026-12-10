@@ -2125,6 +2125,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // code); scan 2's nearest skip as `if (i == nearest) continue;` 418 (the same code); the first-sample pointer declared
 // ahead of the second 439 (2088 B, 215 rows apart with registers and offsets masked against 262); the upper fraction
 // test written `1.0f <= fraction` 418 (the same code). Body unchanged.
+// M3 lane 4 r324 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at 2094 B,
+// aligned 273, masked 262). Retail's scan-2 distance reuses the offset's differences summed k, j, i (not the
+// distance helper's k, i, j) and addresses the samples through the same two walking pointers as scan 1, where ours walks
+// one. Forms: the distance as `length_sq3f(&offset)` 646 (2039 B: the loop is then laid out differently), as
+// `dot3f(&offset, &offset)` 646 (same code), that with the dot's arguments swapped 646 (same code); the offset declared
+// ahead of the `i != nearest` test 418 (same code), with the length form 646; delta declared ahead of the samples local
+// 418 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

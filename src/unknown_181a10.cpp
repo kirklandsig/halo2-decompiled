@@ -1666,6 +1666,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // in a named local for its kind call and radius 330 (1264 B); the origin bound as a const reference to the transform's
 // position 381 (1208 B); the component test written component first 313 (1245 B); the clamp's upper bound in a named
 // local used twice 238 (aligned 184 against 180). Body unchanged.
+// M3 lane 4 r324 (fast screen with 0x181db0, 0x182b90, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410, all
+// MATCH; control 238 at 1247 B, aligned 180, masked 104). Forms: the key's range as `key < 0 || key >= count` with no
+// clamp 307 (1243 B, aligned 193: retail keeps the clamp's register arms); the else arm's indices as `entity ? ... :
+// NONE` ternaries 258 (1259 B); the result's fraction named ahead of its test 238 (same code); the instance arm's plane
+// side test as `... > plane.d` 305 (1243 B, aligned 183: retail subtracts d and compares with zero); the contact
+// normal's k named ahead of the final test 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
