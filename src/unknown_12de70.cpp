@@ -1111,6 +1111,13 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // its test and pointer 51; the overlay form with a tail block local 51 (both the listed EDI/EBP swap); the arm also
 // guarded by the block local's resource count (a second real use) 49 (272 B: the local keeps ESI, no split). Body
 // unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 16 r255 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the whole
+// guarded body as a new file-local inline routine taking (cache block, index) 285 (59 B: kept out of line, a call);
+// that routine with the loop read at each use 285 (the same); the routine taking the index alone and looking the cache
+// block up itself 319 (28 B, a call); the busy loop alone as a new file-local inline routine taking (cache block, index)
+// 217 (128 B, a call); the each-use loop in that routine with a tail block local 219 (126 B, a call). The same five as
+// `__forceinline` routines: 27, 27, 27, 27 (the same code as main) and 51 (the listed EDI/EBP swap). A routine boundary
+// around the guard or the loop does not split the loop's block. Body unchanged; still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
