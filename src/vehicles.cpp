@@ -8304,6 +8304,17 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // change` 948 (same code); the spin divide reading the turn-rate limit from the definition again 1025 (5107 B); the
 // side-flip bool preset false and set in an if 1021 (5107 B); the flipped copy as three row copies 1135 (5171 B); the
 // driver lookup starting from the vehicle pointer 1179 (5075 B). Body unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each
+// run; control 948 at 5094 B, brackets = [aligned, registers and slots masked], control [1024, 486]). Retail sums the
+// quaternion axis's squares k, then j, then i, as the source line reads, and lays the normalising arm out first (`ja` to
+// the zero arm) with axis.j and axis.k loaded into XMM2/XMM3 ahead of the test; ours re-associates the bare chain to i,
+// j, k and falls through to the zero arm. Forms: the axis sum as `(k * k + j * j) + i * i` 948 [1014, 486] (the pair
+// then comes out j, k); as `(j * j + k * k) + i * i` 948 [1010, 486] (the whole sum in retail's order); that with the
+// arms swapped and the test negated 948 [1007, 481] (the length block row for row as retail's up to the two early
+// loads), the swapped arms alone 948 [1021, 481]; on the last, axis.j and axis.k scaled in place (or all three) 948
+// (same code); the desired up's length grouped `(i * i + k * k) + j * j` 948 [1237, 492], with the axis grouping 959.
+// Lead, not kept: the positional count does not move (the frame and the index's register shift every later row), and
+// the arm swap is a reverted form without a match. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

@@ -2402,6 +2402,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // cross helper 505 (3057 B); the direct arm's two bounded copies member by member 597 (3015 B); its step scale with y
 // first 198 (same code); the three flag bits as bool casts of the shifted word 196 (3050 B: the head is unchanged, the
 // damping bit still in ECX; the change is a longer sequence further on, not a gain). Body unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B, aligned 153, masked 113). Forms: the direct arm's bound written back into delta (no fallback
+// copy) 574 (3029 B), the general arm's 471 (3068 B), both 561 (3050 B); the direct arm's delta and bounded copy as
+// one two-element local (delta first) 560 (3039 B), the general arm's (bounded copy first) 400 (3049 B: the pair then
+// takes one 24-byte cell and every later home moves up), both 427 (3049 B); the general length through sqrtf 305
+// (3036 B), the history length through sqrtf 198 (same code), both 313 (3033 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3040,6 +3046,12 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // `!(flags & 2)` 413, the object index read from the contact at each use 413, the result's compare threshold-first
 // 413, the height sum split into `height = z; height += settings` 413, the height through the request point's z 413
 // (all the same code: the local's sum keeps the settings field first). Body unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0x1f19c0, 0x1f2a80 and 0x1f2e60, MATCH each run; control 413 at 2089 B).
+// Lane 2 r145's lead (held as a patch) rebuilt on today's body: 277 at 2084 B (aligned 98, masked 51). Its count-2 arm's
+// cross: retail multiplies the first contact's j by the second's k in written order, ours loads the second's k first.
+// On the lead: the final loop's height summed at its use (no local) 347 (2087 B); the count-2 dot with its arguments
+// swapped 277 (same code); both 347; the two contacts' normals named as const pointers ahead of the cross 273 (2084 B,
+// aligned 112, masked 58: the cross rows move, others shift); that with the swapped dot 273. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

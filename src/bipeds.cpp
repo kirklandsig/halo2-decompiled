@@ -5747,6 +5747,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // (2730 B); the kept form plus the first wall block's side through `cross3f` 567 (2720 B). The orientation buffer typed
 // as the quaternion-transform record does not compile here (the type is incomplete in this file). Body unchanged at
 // 408.
+// M3 lane 5 r315 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722 B, aligned 344, masked 164). Forms: the planar turn reading the forward vector directly for both rows (no
+// `turned_i` temporary) 578 (2715 B, aligned 404); that with the turn sine computed ahead of the cosine 578; the turn
+// sine ahead of the cosine alone 408 (aligned 349, the same rows); the planar form with the 0.98 test's products
+// written turned-first 578 (same code as the planar form); with the planar overshoot written facing-first 578 (same
+// code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
