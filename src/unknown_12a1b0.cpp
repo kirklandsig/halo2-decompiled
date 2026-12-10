@@ -831,6 +831,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // leaf back 0x11bed0 and 0x21dde0 MATCH (the repeated test of the global merges) and this 148, still expanded;
 // the walk with one implied level 148, and 160 on the 0x11be90 form. Body unchanged. Still BLOCKED-BY 0x11bed0's
 // inline decision: a calibration of 11 to 13 cost units on this callee, with no source form found that supplies it.
+// M3 lane 5 r311 (H2M_FAST with the eleven peers listed above, all MATCH each run; control 77, aligned 79, register-masked
+// 62). Loop shapes on this absolute-index walk: the advance through the called 0x16bc00 scan 130 (165 B); the first
+// pointer as one conditional expression like the advance 77 (same code); the advance as an assignment and an if like
+// the first 77 (same code); a plain `while (index != NONE)` loop forming the element pointer in its body 100 (191 B,
+// aligned 74, masked 43); that with the called scan for the advance 148 (147 B). 0x11bed0 stays expanded in all five.
+// Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
