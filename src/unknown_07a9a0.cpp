@@ -2467,6 +2467,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // compare's operands swap, same count); the group average summed from `summary->first[j]` 882 (2744 B); the team size
 // divided by a second `ratings_variant_teams(variant)` call 831 (2832 B, aligned 973 -> 984, so not a gain). Still
 // BLOCKED on the top 0x192e60 inline. Body unchanged.
+// M3 lane 6 r307 (reduced-image screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, all MATCH;
+// control 832 at 2812 B, aligned 973, masked 391). Retail's party histogram is sixteen dwords (`rep stosd` with 0x10,
+// cells read as `[esp + eax*4 + 0x40]`). Forms: `long histogram[16] = {0}` alone 889 (2764 B, masked 359); the player
+// value through the matched 0x63220 984 (2636 B, it stays a call); both 975 (2648 B); the group clamp as a max that
+// calls 0x1931a0 twice 965 (2680 B); the long histogram with its first pass as a plain indexed loop 875 (2768 B).
+// Still BLOCKED on the link's inline split. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

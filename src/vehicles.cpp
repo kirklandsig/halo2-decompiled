@@ -1836,6 +1836,14 @@ long function_10f5f0(long object_index);
 // after 0xefc30, `changed |= f()` as a memory `or`, the case layout, the sum's accumulator, the kill-volume xmm
 // numbering, the 0x348 writes, `fast != lit` and the frame. None kept: the chain rests on the loop respelling, the
 // `inline` move and the two-definition helper. Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320 and 0xefc30, MATCH each run; control
+// 561 at 2264 B, aligned 354). Retail's 0x348 writes after 0xba7f0: in the alternate arm a bit-1 `or` or `and` in each
+// branch of the fast test, then the bit-0 clear in a block both reach (shared with the plain arm's not-fast clear),
+// each in memory. Forms: the alternate arm as a bit-1 if/else followed by the bit-0 clear 574 (2252 B, aligned 346:
+// the byte is still carried in a register); that with bit 5 read again for the arm test 582 (2244 B); two if/else
+// writes (bit 1 on `alternate && fast`, bit 0 on `!alternate && fast`) 581 (2244 B); the existing byte_flags_set for
+// bit 1 in the alternate arm and bit 0 in the plain arm 573 (2248 B); the unattached test written into the 0xbba20
+// condition (no local) 574 (2252 B, aligned 365). Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -8226,6 +8234,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // magnitudes written as the field ternaries 1180 (5207 B, 1205/1179 instructions) [442: the maximum and lift blocks
 // then differ by one row; the surplus is the unrolled reversal loop and the scheduling around it]. All held as a patch
 // (lead); every form raises the positional count until the reversal loop is rolled as retail's. Body unchanged.
+// M3 lane 6 r307 (reduced-image screens with 0xf44a0 118, 0xf1380 and 0x30bf0 MATCH; control 948 at 5094 B, frame 0xf8,
+// aligned 1024, masked 486). Every form gave the same code (948): the side brake limit as `definition field * g_4678d0`
+// (retail loads the global first, ours the field); the brake sign as `if (!(0.0f > side_speed)) brake = 0.0f - brake;`;
+// the strafe call's last scale as `flip_scale * strafe_fraction * field` (retail multiplies fraction by flip scale, then
+// the field from memory; ours loads the field first); the strafe target's i row as `facing.left.i * strafe` like j and
+// k; `along` summed in i, j, k order. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

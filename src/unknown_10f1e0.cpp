@@ -2717,6 +2717,16 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // (its screen_b test is implied by the enclosing test) 653 at 3403 B, NOT kept: retail tests screen_b there (`test edi,
 // edi` before the second copy) and the masked aligned rows rise 143 -> 161, so the gain is only the length; the second
 // projection into its own vector 696, with the `&&` activity 695 (3392 B). Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Diagnostic, reverted: an inline-depth
+// limit of zero around the overlay loop's play statement alone 685 (3390 B): the loop's channel_play is then called as
+// in retail, but the first 0x11df30 stays a call (retail expands it), so the two decisions are independent. Real forms,
+// each new as a set on 677: `for` overlay loop + the projection input as three named reals 701 (3388 B, 257/164/76);
+// existing cross3f + three reals 699 (3403 B, 290/175/71); `for` + cross3f + three reals 695 (3409 B, 235/125/50);
+// that with the first activity as one `&&` expression 689 (3408 B, 235/125/50); that with the 0x114 id copied before its
+// own test, nested under the seat/vehicle test (retail loads 0x114 then tests its index) 696 (3413 B, 202/123/48).
+// Every listed site still differs only where earlier notes say. Body unchanged; still BLOCKED-BY the overlay loop's
+// inline decision (calibration) and the /Ob1 0xcd660 expansion retail shows.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3778,6 +3788,14 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 556 (`al=127, mk=87`); `local_29` via bitwise `|=` 619 (`2578 B`); split `if`/`else if` clear test 624 (`2562 B`);
 // `long *weapons` pointer loop 612 (`2565 B`); dropping `local_24` in case `0xc000043` 570 (`2565 B`). Still
 // BLOCKED-BY contributor 0xe6a20. Body unchanged.
+// M3 lane 5 r311 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, aligned 204, register-masked
+// 78). A stack-slot count of both listings puts retail's extra cell at the decision byte (+0x1b, three references).
+// Re-measured: the decision as a cleared flag set by `if (local_6 || !local_28)` 526 (2578 B, frame 0x80, aligned
+// 116, masked 74; match-only lead), with local_28 first 704, local_28 first with the direct decision 691. Forms:
+// local_28 first with the flag set by `if (local_6) ... else if (!local_28)` 693 (2580 B); a `short` counter in the
+// periodic weapon loop 557 (same code); the three channel blocks' `local_10 = true` tests as `local_10 |= ...` 651
+// (2603 B); the state's still-running test that way 656 (2605 B); both 696 (2633 B). Still BLOCKED-BY contributor
+// 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
