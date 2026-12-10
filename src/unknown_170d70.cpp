@@ -1573,6 +1573,13 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // product 280 (1464 B); the up vector's transform result kept as a pointer for the cross product and the second up
 // transform 320 (1485 B); the tail dot read through a `vector3f const *` 288 (1475 B); `vector3f const original` 199;
 // the difference vector brace-initialised 199 (both the same code). Body unchanged.
+// M3 lane AO r14 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run; 0x22850 now 124 in
+// the control and in every trial; control 199 at 1468 B, +0x2a). The floor as `1.f / (dot > limit ? dot : limit)` 303
+// (1466 B); the deviation as `sqrt` of the written-out squared sum 303 (1466 B); the differences divided by the dot (no
+// reciprocal) 330; the second angle copied into a local for its sine and cosine 287 (1474 B); the original direction
+// assigned in its own statement after the matrix declaration 199 (same code); the floor as a literal at both places
+// (no local) 330; the deviation through length_sq3f 199 (same code); the half angle's tangent in a named double 328
+// (1477 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

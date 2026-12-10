@@ -23,11 +23,10 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-09)
+## Latest whole-game build (2026-12-10)
 
-`python tools/game_build.py` on `main` at `8648bc009` (after #1979 and #1985),
-with the same counts as the earlier measurements (batch 575 since then
-changed notes only):
+`python tools/game_build.py` on `main` at `4fa688fab` (after batch 579, #2006),
+with the same counts as the 2026-12-09 measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
 | --- | --- | --- | --- | --- | --- | --- |
