@@ -4772,6 +4772,12 @@ struct s_weapon_projectile_creation
 // actor read last 1107 (5197 B, 0x1e9c; the walk then loads the tag first and player_controlled lands at retail's
 // byte, but the parent value spills); that with the walk on a `long *parent_slot` 1110; that with the single-store
 // tracer test 1107 (0x1e9c, dual moves to 0x13). Body unchanged.
+// M3 lane 13 r220 (fast screen with 0x1055b0, 0x101fb0 and 0x138880, MATCH each run; control 845 at 5200/5212 B, 561
+// rows differ once aligned, most by the frame's extra 4 bytes). Forms: the unit index chosen by a conditional 1130;
+// the create flag declared after the two false flags 844 and the network and synchronize flags declared the other
+// way round 844 (declaration orders, 1 under the bar each); the average declared beside the synchronized point 845
+// (same code: the scale still multiplies the reciprocal first, retail the sum first); the two marker-count resets
+// joined in one test 1167 (5187 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
