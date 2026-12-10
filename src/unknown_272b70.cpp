@@ -1172,7 +1172,7 @@ struct s_scenario_273040_view
 	s_scenario_entry_273040 *entries;
 };
 
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 void function_201df0(void);
 
 /* puts a unit into a squad */
@@ -1193,7 +1193,7 @@ void function_273040(long unit_index, long squad_index)
 				long entry_index = entry->index;
 				if (entry_index != NONE)
 				{
-					function_1e0160(index, entry_index, unit_index, (bool)((squad->flags >> 10) & 1));
+					function_1e0160(entry_index, index, unit_index, (bool)((squad->flags >> 10) & 1));
 					function_201df0();
 				}
 			}
@@ -1913,6 +1913,229 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `(long)(word)(load ? 1 : 0) + 0x1d` 22/22 (847 B), `long exit_type = (short)/(word)(load ? 0x1e : 0x1d)` (also with
 // staged `u`) 18/18/18 (847/846 B, 222/222 insns, al 4, mk 2: only `movsx`/`movzx ecx, ax` vs `mov ecx, eax` and
 // `dl`/`bl`; NOT kept: width cast + aggregate without match). Still BLOCKED-BY contributor 0xe68c0's held order.
+// M3 lane 6 r289 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the busy query reading the
+// appended row's actor index back 32 (same code); the iterator and the actor pointer declared with the outer block's
+// locals 32; the vector formed ahead of the actor-index store 46 (as before); the vector declared beside the position 32;
+// the candidate's unit index named once from the lookup and used at its four uses 150 (830 B). Body unchanged; the
+// match still needs the held callee order.
+// M3 lane 1 r209 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the load parameter
+// declared `bool const` 32; the sorted candidate and its actor as const pointers 32; the chosen seat's unit view const
+// 32; the busy flag as `!(... == NONE)` 32; the outer guard split into two nested ifs 32 (all five the same code).
+// Allocator reading unchanged: in the append block the count's sign extension (84) takes ECX ahead of the iterator's
+// actor-index load (56), retail's takes ESI. Body unchanged; the match still needs the held callee order.
+// M3 lane GB r70 (12 untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80,
+// 0x2116f0 and 0xc8200, all MATCH; control 32 at 846/846 B, +0x9f, al=32, mk=17; body unchanged): scoping `request`
+// inside `if (load)` without the `{slot, iterator}` aggregate (outer `slot`+`iterator`, inner `slot`+`iterator`, or
+// main's scopes) overlays `request` onto `iterator` (`fr=0x68c`, 193/193/193, `ms=13`); eliminating `bool success` by
+// duplicating seat clears in both arms 97 (862 B) on main and 91 (860 B) on r209's 65-base; on r209's 65-base, shared
+// 2-use `long`/`short` `exit_type` or `load_flag` across leave and `if (load)` 89/87/93 (846 B), split `if (load)`
+// leave calls 58 (853 B, `mk=11`); on main's 32-base, indexed `candidates[candidate_index]`, 2-use `candidate_unit` for
+// `object_get` + leave, and `best_score < score` + prefix `++` all 32 (same code). Still BLOCKED-BY contributor
+// 0xe68c0's held parameter order.
+// M3 lane GB r72 (12 untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80,
+// 0x2116f0 and 0xc8200, all MATCH; control 32 at 846/846 B, +0x9f, al=32, mk=17; body unchanged): on main's 32-base,
+// wrapping `qsort` + candidate loop under `if (candidate_count > 0)` 173 (862 B), guarding only the candidate loop 32
+// (same code), reversed `vector3d_from_points3d(&position, &actor->position, &vector)` 176 (862 B), direct ternary
+// priority chain on `seat->definition->flags` 33 (846 B), `!(score <= best_score)` 106 (854 B), `k*k + j*j + i*i` squared
+// distance 44 (846 B). On r209's `{slot, iterator}` + inline request + `0x274470` slot order 65-base (without touching
+// contributor `0xe68c0`): `0x1d ^ (load ? 3 : 0)` 65, `0x1d - (load ? -1 : 0)` 71 (846 B, al 9, mk 8: `neg/sbb/sub`
+// 1 B shorter), `(load & 1) + 0x1d` 73, `(load != false) ? 0x1e : 0x1d` 65, `leave_type = 0x1e; if (!load) = 0x1d` 77,
+// outer-scope `request` 68. Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane 11 r211 (H2M_FAST with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32). On main: the leave type as a named short local 69 (847 B), as a word 69; that with the request
+// written at the call as 0x274da0 writes its own (no function_274a51) 38 (846 B); that with the slot stores seat,
+// vehicle, flags (retail's order) 25 (847 B: the append and slot blocks are then retail's; left the leave type's movsx,
+// the load flag in DL for BL, and the unit load after the request stores; under the bar and match-only); with a long
+// leave type 68; with `request` in the `if (load)` arm 197 (frame 0x68c), the same with a long type 193, with `slot` in
+// the else arm too 197, `request` in the best-seat block 197, `slot` there 198, both 197. Frame reading: `request` is
+// live from its outer block, so it interferes with the iterator; any inner scope lets the 48-byte iterator join its
+// 32-byte slot. HELD (needs the owner's OK), as a patch: with 0xe68c0 taking (unit_index, type), as retail's setup
+// here implies (the type computed in EAX before the unit's push, then `mov ecx, eax`), changed at every call, the
+// order alone 55, with the slot order 63 (848 B), with the written-out request 31, with both 7 at 846 B (0xe68c0 and
+// its 39 matched callers MATCH; the load flag then takes BL as retail). Left on that lead: the unit load and the
+// request address still follow the request stores. On it, `request` in the `if (load)` arm 196 (retail's load order,
+// frame 0x68c), that with the iterator declared among the outer locals 196, the seat and unit reads staged in locals
+// ahead of the stores 63, the unit read into a local between the stores 62 (848 B).
+// On the held lead, the candidate's unit re-fetched through a fresh actor lookup at the 0xe6900 call 109 (871 B), so
+// the actor pointer held across both calls is retail's.
+// M3 lane 4 r312 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32 at 846/846 B, aligned 31). On main: the slot stores seat, vehicle, flags 41 (that arm's stores then
+// run in retail's order, but the seat's index is read ahead of the clear and the arm's temporaries trade AX/CX/DX); the
+// slot's vehicle, seat, flags 41; seat, vehicle, both floats, flags 41; the appended actor index in a two-use local 32
+// (same code); the append through a candidate pointer 150 (first difference at +0x7b); that local with retail's slot
+// order 41. All match-only and none lower; still BLOCKED-BY contributor 0xe68c0's parameter order (the leave type is
+// computed ahead of the unit's push only when the unit is declared first).
+// M3 lane 1 r215 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32). The displacement computed ahead of the actor-index store 46; the append index in a three-use
+// `long index` local 32, the count's increment folded into the last store's subscript 32 (same code each); the two
+// float bounds in one chained assignment 34; `success` initialised false at its declaration 32 (same code). Still
+// BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
+// M3 lane GC r16 (11 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200 all MATCH each run; control 32 at 846/846 B, al=21, mk=9; body unchanged): on main's
+// 32-base, `function_274a51` taking references (`const &`, `&`), staging `seat` fields into locals before `type`, writing
+// `seat` fields before `type`, and slot flag order `flag3/flag0/flag6/flag5` all 32 (same code); inline `z, y, x` vector
+// sub + squared distance 36 (846 B, +0x84); `function_274a51` taking `s_actor_datum const *` + `0x274470` slot order 77
+// (846 B, mk=8). On r209's `{slot, iterator}` + inline request + `0x274470` slot order 65-base (without touching
+// contributor `0xe68c0`): inline `leave_type_274a50(load)` helper 65 (mk=5), embedded assignment `(leave_type = ...)` 65
+// (mk=5), `(load ? 2 : 1) + 0x1c` 64 (mk=5), `(load ? 0x1f : 0x1e) - 1` 64 (mk=5), `(((dword)(load != false)) & 1) + 0x1d`
+// 45 (847 B, al=22, mk=4). Still BLOCKED-BY contributor 0xe68c0's held parameter order. Body unchanged.
+// M3 lane 5 r299 (fast with 0x274a10, 0x274da0, 0x274470, 0xe68c0 and 0xe6900 MATCH; control 32). Lane 11 r211's held
+// lead re-measured on today's tree 7 (846 B; left: the unit load and the request address follow the five request
+// stores); on it `request` declared in the seat-count block 7 (same code), and with `request` in the `if (load)` arm the
+// iterator joins its slot (frame 0x68c) wherever the iterator is declared, since a local declared in an inner block is
+// live only from that block. On main: `request` declared in the seat-count block 32, `slot` there 32, both 32 (same
+// code each). Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane 7 r279 (fast with 0x274a10, 0x274da0, 0x274470, 0xe68c0 and 0xe6900 MATCH; control 32). Lane 16 r209's form
+// still matches on today's tree: 0xe68c0 with its two parameters swapped at its definition, declarations and every
+// call; the slot and the iterator as one local aggregate; the load request written out in the load arm; and the slot
+// filled seat, extents, vehicle, flags. HELD (needs the owner's OK): 0xe68c0 is a contributor's function (its
+// definition and 88 call lines in 24 files), held as a patch. Ablations on it: without the swapped order 65; without
+// the aggregate 196 (849 B: the iterator shares the request's home); the existing request helper called in the load arm
+// 63 (848 B); main's slot store order 24. On main: the append through a short index local for its three stores 179.
+// Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane GB r84 (14 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200 all MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged): on main's 32-base,
+// inverted seat-loop `continue`, explicit `byte pad[3]` in `s_vehicle_load_candidate`, prefix `++` on all three counters,
+// and aggregate vector initializer `{ position.x - actor->position.x, ... }` all 32 (same code); `else if (bit11) 0.1f;
+// else 1.0f;` 33; `score = 1.0f` initializer 45; leave check merged into `if (load)`/`else` 106 (868 B); `memset` inside
+// `function_274a51` 123 (877 B); `request` declared inside `if (load)` with `function_274a51` 190 (+0x2); `slot` declared
+// inside `else` with `function_274a51` or inline request 199/199 (+0x2). On r209's `{slot, iterator}` + inline request +
+// 0x274470 slot order 65-base (without touching contributor 0xe68c0): request `object_index`/`seat_index` before `type` 66,
+// main's slot store order 69, leave check merged into `if (load)`/`else` 99 (866 B). Still BLOCKED-BY contributor 0xe68c0's
+// held parameter order.
+// M3 lane GD r25 (12 compiled untried fast trials with all 9 matched peers 0x274a10, 0x274da0, 0x274470, 0xe68c0,
+// 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH each run; control 32 at 846/846 B, +0x9f, al=79, mk=16;
+// body unchanged): on main's 32-base, `long const &actor_id` in append, direct `vector.i/j/k` squared distance, 2-use
+// `parent_index` local in leave guard, plain `inline function_274a51`, 2-use `max_extent` float local, and early
+// `continue` on NONE seat all tie 32 (same code); `else` ternary for bit 11 33; 3-use `seat_def` pointer 39;
+// `function_274a51` flags-first 34; `slot` filled seat, extents, vehicle, flags 41 (846 B, mk=14); inline request
+// without `function_274a51` 72 (846 B, +0x11, mk=13), and with `slot` filled seat, extents, vehicle, flags 68 (846 B,
+// +0x11, mk=11: fixes the +0x9f append block verbatim without the aggregate, leaving only the 2-byte-shorter 0xe68c0
+// call setup and late `unit_index`/`&request` loads). Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane GC r24 (12 compiled untried fast trials with all 9 matched peers 0x274a10, 0x274da0, 0x274470, 0xe68c0,
+// 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged):
+// `s_unit_request` declared inside `function_274a51` 190 (846 B, +0x2, shrinks frame to 0x68c); `function_274a51` param
+// orders `(seat, unit, req)`, `(req, seat, unit)` and scalar `(obj, seat, unit, req)` all tie 32, and `(req, seat,
+// actor)` 81 (846 B, +0x11); `slot` store order `seat, flags, vehicle, extents` 51 (846 B, +0x11) and `extents, seat,
+// vehicle, flags` 41 (846 B, +0x9f); `request` store order `type, flags, object, seat` 34; plain `for` actor iterator
+// loop 32, outer decls in retail stack order 32, and `leave_type` local 32 (same code each); seat bit 11 tested first
+// in `else if` 33. Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane 6 r299 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). Allocator reading: the
+// count's sign extension (priority 84) takes ECX as the first free register although ESI is free for it as well;
+// retail's takes ESI. Forms: the busy test written `NONE != ...` 32 (same code); the unit test with the unit index on
+// the left 33 (first +0x91); the best seat index as a long 168 (first +0x2); `success` declared with the request and
+// the slot in the outer block 32 (same code); the chosen seat cleared index first 34. Body unchanged; still BLOCKED-BY
+// contributor 0xe68c0's parameter order.
+// M3 lane 5 r304 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). Allocator reading: the
+// count's sign extension in the append has no preference for ESI (only EBX is scored), so it takes ECX ahead of the
+// actor-index load; retail's shares ESI with the scaled row index. Forms: the row index taken with the count stepped at
+// the top of the append, `long index = candidate_count++;`, 38; the leave call's unit index named in a block of its own
+// inside the guard 32 (same code); the request helper taking the unit index by const reference 81 (first +0x11: the unit
+// is read after the request stores and the distance products reorder); the helper reading the seat's two fields into
+// locals ahead of the stores 32 (same code); the sorted count named once as a long for qsort and the loop bound 180
+// (860 B). Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane GA r94 (17 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200, all MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged): on main's
+// 32-base, reversed relational bounds (`0 <`, `64 >`, `count > idx`), truthy `while (actor = ...)`, inner seat-loop
+// `s_object_seat const *`, explicit `(short)`/`(size_t)` casts, and `sizeof(s_vehicle_enter_slot)` all tie 32 (same
+// code); `0x274470` slot order with reversed `flag6/5/3/0` 41; outer inline `request` in `OSTF` order + `0x274470` slot
+// order 68 (846 B, +0x11); non-inline `PRIVATE bool function_274a51` 223 (810 B). On r209's `{slot, iterator}` + inline
+// request + `0x274470` slot order 65-base (without touching contributor `0xe68c0`): `0x1du + (load ? 1u : 0u)` 65;
+// flags-first `request` 66; static const 2-entry `long` table `[load ? 1 : 0]` 73 (848 B) and `[load]` 82 (846 B);
+// `(load ? 2 : 0) + 0x1d - (load ? 1 : 0)` 83 (854 B); `0x1c | (load ? 2 : 1)` 45 (846 B); `0x1d + ((load ? 1 : 0) & 1)`
+// 45 (847 B); `0x1e - (load ? 0 : 1)` and `0x1e - (long)!load` 19/19 (848 B: every line outside the leave call verbatim,
+// leaving `sete`/`mov ecx,0x1e; sub` vs `setne`/`add eax,0x1d; mov ecx,eax`; NOT kept: non-retail arithmetic + aggregate
+// without match). Still BLOCKED-BY contributor `0xe68c0`'s held `(unit_index, type)` parameter order.
+// M3 lane GB r93 (14 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200, all MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged): on main's
+// 32-base, `request` / `slot` / both declared inside `for (candidate_index)` 190/199/190 (`fr=0x68c`/`0x67c`/`0x68c`,
+// overlaying `iterator`), `candidate_count != 64` cap test 33 (`+0x9d`), `!=` candidate and seat loops 35, direct
+// `vector.i/j/k` component subtractions + `length_sq3f` 32 (same code), and `busy` ternary `!= NONE ? true : false` 32
+// (same code). With inline request + `0x274470` slot order (no aggregate): `request` or both `slot`/`request` declared in
+// `if (seat_count > 0)` after `iterator` 68/68 (`846 B`, `fr=0x6ac`, fixes `+0x9f` append, `unit_index`/`&request` stay
+// after the stores), `request` in `for (candidate_index)` 193 (`fr=0x68c`), `iterator` outer-early + `request` in
+// `if (load)` 193 (`fr=0x68c`, moves `unit_index` load before `0x1c`). On r209's 65-base (without touching `0xe68c0`):
+// `(load ? 0x1d : 0x1c) + 1` 64 (`mov bl` for `load`, still builds type in `ecx` after `push ecx`), `0x1d + ((load != 0)
+// ? 1 : 0)` 65, `0x1d + (load ? 1 : 0) * 1` 65. Still BLOCKED-BY contributor `0xe68c0`'s held parameter order.
+// M3 lane 8 r293 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and
+// 0xc8200, all MATCH each run; control 32). Diagnostic: one to eight unused initialised locals ahead of the function's
+// locals 32 each (same code: the append's order is not a numbering state). The slot's two flag clears, then seat and
+// vehicle, then the two flag sets 51 (the clears and sets still merge into one and/or pair), with the two far limits
+// between seat and vehicle 51; the load request written out at the call with those two slot orders 73 / 73; that with
+// the leave type in a short local 41 (diagnostic). Retail's slot arm stores seat, vehicle, flags with the flag byte
+// live past the first push, which no split of the flag statements gives. Body unchanged; still BLOCKED-BY contributor
+// 0xe68c0's parameter order.
+// M3 lane 6 r302 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). On main's body: the append's
+// actor-index store after the distance and busy stores 253 (878 B); the count limit tested ahead of the unit test 36
+// (first +0x91); the chosen block's unit lookup ahead of its seat pointer 42; `success` initialised false 32 (same
+// code); the seat loop's two NONE tests as a `continue` ahead of the 0xc8200 test 32 (same code). Body unchanged; still
+// BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane 13 r214 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and
+// 0xc8200, all MATCH each run; control 32 at 846 B, first +0x9f). On main's body, the append block: a whole local row
+// filled and assigned to the array element 202 (859 B, first +0x11); the busy query's level in a `short` local ahead of
+// its test 32 (same code); the walk as `for (;;)` with the NULL test and a `break` 32 (same code); the busy query and
+// its store ahead of the vector and the distance 254 (879 B, first +0x6); the three stores through `(candidates +
+// candidate_count)->` 32 (same code); the count stepped in the first store's subscript with `candidate_count - 1` in the
+// other two 198 (859 B). None lower: the first difference is still retail's iterator handle load ahead of the count's
+// sign extension. Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane GA r112 (20 untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80,
+// 0x2116f0 and 0xc8200, all MATCH each run; control 32 at 846/846 B, fr=0x6ac, +0x9f; body unchanged). On main's
+// 32-base: reusing `actor` in the candidate loop, nested seat validity/suitability ifs, `candidate_index`/`seat_index`
+// declared in `if (seat_count > 0)`, `&candidates[0]`/`&vehicle_load_candidate_compare` to qsort, seeded `while`,
+// `iterator` in its own `{...}` block, and `slot`/`request` declared in `if (seat_count > 0)` after `while` all tie
+// 32 (same code, fr=0x6ac). With `0x274470` slot order: `function_274a51(actor, seat, req)` reading `unit_index` first
+// 50 (846 B, +0x9f, reorders y/x distance squares); `function_274a51(seat, actor, req)` 77 (846 B, +0x11, fixes +0x9f,
+// reorders y/x squares). On clean non-aggregate inline-request + `0x274470` slot order (68 at 846/846 B, fr=0x6ac,
+// +0x11: fixes all 160 opening insns including +0x9f verbatim): reusing `actor`, declaring `request` in
+// `if (seat_count > 0)` after `while`, outer `candidate_actor` with `request` in `if (seat_count > 0)`, early returns,
+// and copying `load` to a local bool all tie 68; staging `load_unit` before `type` / after `type` / after `seat_index`
+// 41 / 42 / 42 (restores the +0x9f diff via `mov eax, esi`); `unit` lookup before `seat` 78; outer `iterator` +
+// `request` in `if (load)` 193 (847 B, fr=0x68c, still overlays `iterator` and uses `eax/cx` because `0xe68c0` uses `dl`
+// instead of `bl`). Body unchanged; still BLOCKED-BY contributor `0xe68c0`'s held `(unit_index, type)` parameter order.
+// M3 lane GB r111 (13 compiled untried fast trials with all 9 matched peers 0x274a10, 0x274da0, 0x274470, 0xe68c0,
+// 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH and 0 caveats each run; control 32 at 846/846 B, fr=0x6ac,
+// +0x9f, al=29, mk=16; body unchanged): `slot` store order `seat, vehicle, flags, extents` (SVFE) and `seat, vehicle,
+// extents, flags` (SVEF) both 41 (`846 B, +0x9f, al=33, mk=11`, matching retail's walk-slot store schedule masked-exact
+// while hoisting `mov dx, [ebp+4]` ahead of `movss xmm0`), `flags, seat, extents, vehicle` (FSEV) 32 (same code),
+// inline request + SVFE 68 (`846 B, +0x11, mk=11`), inline request SOTF + main slot 71 (`846 B`); `function_274a51`
+// taking `(actor, seat, req)` or `(seat, actor, req)` with main's slot order both 81 (`846 B, +0x11, mk=16`);
+// `if (load) function_e68c0(0x1e, ...); else function_e68c0(0x1d, ...)` 82 (`855 B`); 3-use `candidate_unit_index` in
+// chosen block 88 (`846 B, mk=14`) and 4-use in candidate loop 204 (`803 B`); dropping `bool success` with per-arm
+// seat clears 97 (`862 B`); ternary seat score chain 33 (`846 B`); `0x1d + (load ? 1 : 0)` on main 32 (same code).
+// Body unchanged; still BLOCKED-BY contributor `0xe68c0`'s held `(unit_index, type)` parameter order.
+// M3 lane GD r56 (12 untried compiled fast trials with all 9 matched peers 0x274a10, 0x274da0, 0x274470, 0xe68c0,
+// 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH and 0 caveats each run; control 32 at 846/846 B, fr=0x6ac,
+// +0x9f, al=31, mk=16; body unchanged): on main's 32-base, early returns on entry and `seat_count <= 0`, `if/else` for
+// the busy store in append, and dropping the `candidate` pointer local (direct `candidates[candidate_index]`) all tie
+// 32 (846 B, same code); `unit_index` declared ahead of `candidate_count` 36 (`+0x28`); file-local always-inlined
+// walk-slot helper 55 (`846 B, +0x11`); `leave_type` via `if (load)` 59 (`850 B, +0x11`); swapped `if (!load)` /
+// `else` 60 (`846 B, +0x11`); append `entry` pointer local 150 (`846 B, +0x7b`); `long seat_index` loop counter 165
+// (`860 B, +0x11`). On clean inline-request + `0x274470` slot order (68-base, no aggregate): swapped `if (!load)` /
+// `else` 72 (`846 B, +0x11`), file-local always-inlined walk-slot helper 75 (`846 B, +0x11`), and `leave_type` via
+// `if (load)` 80 (`846 B, +0x11`). Body unchanged; still BLOCKED-BY contributor `0xe68c0`'s held parameter order.
+// M3 lane GB r119 (14 untried compiled clean single-file fast trials with all 9 matched peers 0x274a10, 0x274da0,
+// 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH and 0 caveats every run; control 32 at
+// 846/846 B, +0x9f, fr=0x6ac, al=32, mk=17; body unchanged): nested entry guards, nested leave guard, nested append
+// guard, slot flag order `flag5/6/0/3`, extents before flags then seat/vehicle, flat `else if (!bit11)` seat score,
+// and reversed `best_score < score` all tie 32 (same code); swapped `unknownb`/`unknowna` in `function_274a51` 34;
+// `best_seat_index` stored before `best_score` 34; leave guard `parent_index != seat->object_index` ahead of
+// `unknown1fc != NONE` 37; `0x274470` slot order with `flag5/6/0/3` 41 (mk=15); void init-only `function_274a51` with
+// `function_e6900` in caller 72 (846 B, +0x11, al=31, mk=14) and with `0x274470` slot order 68 (846 B, +0x11, mk=12);
+// direct bitfield reads without `TEST_FIELD_BIT` 134 (829 B). Still BLOCKED-BY contributor `0xe68c0`'s held parameter
+// order.
+// M3 lane 5 r310 (H2M_FAST with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and
+// 0xc8200, MATCH each run; control 32): the load arm's unit read again through the candidate record (no
+// candidate_actor at that call) 110 (870 B); the enter slot declared inside the unload arm 199 (first +0x2); the
+// seat's two NONE tests swapped 38; the position query after the seat query 132 (847 B); the slot's two max-float
+// stores chained 34. Still BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x274a10, 0x274da0 and 0x274470, MATCH each run; control 32): the chosen seat
+// cleared through `seats[best_seat_index]` on success 110 (869 B, first +0x11); the busy query passed the stored
+// record's actor index 32 (same code); the leave guard's last test as `seat->object_index != unit->parent_index` 33;
+// the unit index declared after the request and assigned at the top 32 (same code); the actor's position through a
+// one-use const pointer 32 (same code). The allocator ranks the scaled append index (6 references) above the actor
+// index (3) and the count's sign extension (2); a forced-ranking search's best moves only the actor index (ECX to
+// EDX) for 31 with the first difference at +0xa6. Still BLOCKED-BY contributor 0xe68c0's parameter order. Body
+// unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

@@ -500,6 +500,98 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // through the clamp helper with the still-zero total 215 (3718 B; it renumbers the first site, which breaks); the path
 // step's add through vector3f_add_scaled 212 (same code); that clamp with the previous dot vector-first 410 (3716 B); the
 // previous dot vector-first re-measured 408 (3716 B). Body unchanged.
+// M3 lane 5 r291 (fast screen listing the same six, all MATCH; control 212, aligned 17 rows). Diagnostic scan, unused
+// initialised locals (removed): on this body the walk's alignment i term is retail's only at 5 extra, the first steering
+// site at 6-8, the second at 2-4, the scaled centre at none; 1-7 placed after the walk instead of at the top give the
+// same codes as 6-12 at the top, so the phase follows the count wherever the locals sit, not their place. Ranks: the
+// first site's current/previous loads take grid slots 1/2 and the second's 5/6, with nothing numbered between them;
+// retail's operand sides need 0/1 and 7/0, i.e. three more numbered temporaries between the two sites (or five fewer).
+// Lane 16 r213's form (centroid sum through vector3f_add, reciprocal unnamed, request's speed vector stored first)
+// re-measured 389 at 3720 B (aligned 10); on it the walk term and first site are retail's only at 0 extra, the second
+// site only at 3-4. With the initialisers ordered count, the two zero vectors, nearest distance, speed: 385 (aligned 6),
+// left only the second site and the reload of the scaled forward vector after the walk (retail i, k, j; ours k, j, i).
+// On that 385 form: the k drop written field-first 385 and the path add through vector3f_add_scaled 385 (same code
+// each: neither adds a numbered temporary), the path strength summed before the add 422, the second site called before
+// the strength sum 419, the scaled forward copied then scaled in place 778 (3731 B). Body unchanged.
+// M3 lane 8 r278 (fast screen listing the same six, all MATCH; control 212). Statements between the two steering helper
+// sites, to change the temporaries numbered there: the k drop as `local_19.k = local_19.k - ...` 212, the path strength
+// summed as `local_5 = local_5 + path_strength` 212, both 212, the avoidance strength summed that way 212 (each the same
+// code), the path minimum declared with the path strength 727 (3719 B). Body unchanged.
+// M3 lane 7 r275 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). The two zero vectors (and the count) initialised ahead of the nearest distance, its point and the
+// speed 208 (the entry block is then retail's); with that, the request's speed vector stored before its forward 204
+// (the tail stores retail's too; both are order moves, kept only with a match); on that 204 form the forward scale
+// written per component 216 (3716 B: the reload after the walk becomes retail's, the entry moves again), the scaled
+// add's i product written field-first like j and k 204 (same code), the count declared ahead of the centroid sum 204
+// (same code). Left on the 204 form: the operand sides at the walk's alignment i term, the two steering helper sites
+// and the scaled centre, and the reload order after the walk. Body unchanged.
+// M3 lane 13 r203 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). The steering helper's two resets through a nested reset-if-opposed inline called twice 212 and the helper
+// taking the direction by const reference 212 (both identical code: the helper's own shape does not renumber either
+// site); lane 7 r275's 204 form re-measured 204. Code moved between the two sites: the avoidance test's arms the other
+// way (`if (!(strength > 0)) { if (!flag) k drop } else` the helper) 237 (3721 B), 229 on the 204 form; the second site
+// called ahead of the path step's scaled add and strength sum 487 (3708 B), 483 on the 204 form. In none of them does
+// either site fold the previous dot's i load (`mulss xmmN, [ebx + 0x28]`) as retail does. Body unchanged.
+// M3 w2e r1318 (fast; control 212): the walk's cone cosine named ahead of the dot test 212 (same code). The remaining
+// rows are the rank-decided operand sides already listed (the forward scale-add's i term loads the forward member into
+// xmm5 and multiplies, where retail copies the strength and multiplies by memory; retail 0x29466c). Body unchanged.
+// M3 lane 12 r238 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30 with addresses masked). The steering helper's first dot written direction-first 212, the avoidance
+// k drop's product named 212, the neighbour's forward through a pointer local 212, the path strength declared ahead of its
+// vector 212 (identical code each); the neighbour alias dropped (the iterator result cast once in the `while` condition)
+// 408 at 3716 B, aligned 27: the first steering site is then retail's (`mulss xmm3, [ebx + 0x28]`) and the second still
+// ours, the same as the diagnostic phase 7 (one symbol fewer). Diagnostic (removed): on that form 1-5 unused locals placed
+// between the two sites 212 (1 and 2 give this body's exact code), 212, 500, 502, 483, so the sides follow the count of
+// symbols, not where they sit. Body unchanged.
+// M3 lane 1 r219 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30 rows, 23 with registers masked). The helpers' parameter orders, which renumber the temporaries
+// the operand sides follow: the scaled add taking (sum, direction, strength) 164 at retail's 3716 B (first +0x14c,
+// aligned 25/18; a helper parameter order chosen by count with no retail call to show it, match-only, not kept), on
+// lane 16 r213's 385 lead 411 (3721 B, aligned 11); the steering reset taking (direction, record) 212, on the lead 385
+// (same code each); the clamp helper taking its strength by value (the target step passes the field, its named
+// strength gone) 530 at 3738 B, on the lead 552 (3747 B); the wander step through the clamp helper on the lead 464
+// (3725 B). A screen with this file compiled alone for LTCG and linked with chosen objects (its count for this body 31
+// rows), all 288 orders of the three helpers' parameters (6 x 2 x 24) on this body, on the 385 lead and on the
+// entry-order plus tail-order form: only the scaled add's order changes the code (aligned rows by its order, this body
+// 31/26/31/26/31/34, the lead 7/12/9/14/12/15, the third form 25/20/25/20/25/28; the reset's and the clamp's orders
+// never do), no order matches. A second screen on the entry-order plus tail-order form, the scaled add's six orders by
+// the four spellings of the reset's two dots, with and without the unnamed reciprocal, the wander step through the
+// clamp helper and the centroid sum through vector3f_add either way (288 forms): least 7 rows, the 385 lead itself,
+// where only the second reset site's previous dot is left. Re-measured: the entry initialisers ordered count, the two
+// zero vectors, nearest distance, speed 208; the 385 lead 385 (3720 B, aligned 6). Every add through the existing
+// vector3f_add_scaled (sum, direction, strength, sum), the file's own add helper gone, 408 at 3716 B (aligned 27/23),
+// on the 385 lead 411 (3721 B, aligned 11); the file's helper calling it 236 (3718 B). Body unchanged.
+// M3 lane 2 r208 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050 and 0x295600, all MATCH each run; control 212). The steering
+// reset's two dots through a file-local k-first accumulate dot (`d = k * k; d += j * j; d += i * i;`, the flock sibling
+// 0x293d30's own dot) 485 at 3716 B (both reset sites unchanged: the sums are reordered either way, the extra symbol moves
+// other sites); the scaled add in sibling 0x294050's form (`a->i = s * v->i + a->i;`, j and k likewise) 212 (same code); the
+// reset helper taking the two wander vectors and the direction (the call sites pass both member addresses) 212 (same code);
+// the reset helper reading through named pointers to the two wander vectors 408 at 3716 B (the first site's previous dot
+// then folds `mulss xmm3, [ebx + 0x28]` as retail, the second site still loads the stored i into a register and multiplies
+// it after the k product, retail multiplies the direction's i register by memory first); on that: the second dot
+// vector-first 408, the pointers declared previous first 408, only the previous pointer 410, only the current pointer 408,
+// both dots vector-first 408, a named direction copy as well 216 (3717 B). Body unchanged.
+// M3 lane 14 r214 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The walk's cone cosine through cosf 212 (same code); the centroid's scaled centre
+// declared as a vector3f (the casts moved to the offset call) 212 (same code); the path maximum declared with the path
+// strength re-measured 727 (3719 B); the path direction and strength declared at function scope 761 (3735 B); the
+// avoidance flag declared at function scope 718 (3731 B); the path strength left without its zero 505 (3711 B,
+// first +0x65). Body unchanged.
+// M3 lane 2 r213 (fast screen listing the same six, all MATCH each run; control 212, aligned 30, masked 27). Both reset
+// sites load the previous vector's i and multiply it by the direction, where retail multiplies the direction's
+// register by memory. Order moves between the two sites: the avoidance strength summed before its scaled add 241; on
+// the path step the reset first 487 (3708 B), the sum first 486 (3720 B); the k drop's product field first 212 (same
+// code); the 0xb75a0 call after the avoidance reset and k drop 617 (3701 B, first +0x65). Body unchanged.
+// M3 lane 14 r216 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30). Order moves around the two steering helper sites: the path strength summed after the path
+// step's reset 208 (3717 B; the second site still loads the previous i and multiplies it); the avoidance strength
+// summed after the reset / k drop 487 (3716 B), after the 0xb75a0 call 251; the 0xb75a0 call ahead of the avoidance
+// add 634 (3690 B, first +0x65); both sums moved late 521 (3716 B). Body unchanged.
+// M3 lane 3 r373 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30, masked 23). Forms: the walk's alignment add through the existing vector3f_add_scaled 212 (same
+// code); the path direction zero-initialised ahead of its query 555 (3759 B); the avoidance strength zero-initialised
+// 605 (3726 B); the avoidance strength declared ahead of its direction 212 (same code); the scaled add helper's i row
+// written member-first like j and k 212 (same code). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

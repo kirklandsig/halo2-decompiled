@@ -388,7 +388,7 @@ void c_class_1473c9::select_pane(short *pane_offset)
 }
 
 /* the screen with a list */
-// @retail 0x230451
+// @retail 0x230451 abstract
 c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list) :
 	c_class_1473c9(screen_id, channel, window_slot, user_flags),
 	list(list)

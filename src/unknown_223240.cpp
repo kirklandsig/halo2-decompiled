@@ -55,10 +55,11 @@ typedef char assert_render_view_size[(sizeof(s_223240) == 0x118) ? 1 : -1];
 
 #define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
 	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }
-s_223240 g_47f0f8[6] =
+s_223240 g_47f0f8 = INITIAL_RENDER_VIEW;
+s_223240 g_47f210[5] =
 {
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW,
-	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
+	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
 };
 #undef INITIAL_RENDER_VIEW
 
@@ -73,11 +74,11 @@ void function_13f10(long, long);
 // @retail 0x2232a0
 void function_2232a0(void)
 {
-	function_223080(1, NONE, NONE, (s_223080 *)&g_47f0f8[0], 0, 0, 0);
-	function_2c8a0((byte const *)&g_47f0f8[0]);
+	function_223080(1, NONE, NONE, (s_223080 *)&g_47f0f8, 0, 0, 0);
+	function_2c8a0((byte const *)&g_47f0f8);
 }
 
-// score 47 (was 47): The terminal record gets its base before the stores, and the dispatch stub carries the count in EDX.
+// score 22 (was 47): Terminal stores and lea now match byte-for-byte via split g_47f0f8 + g_47f210[5] with &g_47f210[view_count - 1]; only the 0x2b5d0 dispatch stub's EDX vs EAX count remains (BLOCKED-BY 0x2b5d0).
 // M3 lane 7 r208 (H2M_FAST with 0x223240 and 0x2232a0, MATCH throughout; control 47, aligned 20): the terminal record
 // indexed `local_0 + 1` (the loop counter, equal to the view count after the loop) 182 (584 B, first difference +0x0); that
 // with the stub call's count `local_0 + 1` and no view-count local 99 (575 B); the terminal record indexed `local_2 + 1`
@@ -624,6 +625,245 @@ void function_2232a0(void)
 // the type store, the view and the copy; in this build's generation order the type store comes first and is only
 // scheduled after the six stores. Not tried: the six stores in index form with the rest in a callee expanded at link
 // time (with a same-file helper it is the listed 56, every use folded). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 5 r290 (fast screen with 0x223240, 0x2232a0 and 0x223080, plus 0x12b450, 0x12b690, 0x137ed0, 0x25820 and 0x2b790
+// on the activation runs; control 47). 0x2b5d0's disabled body activated with the stub off, re-measured: this body 28,
+// 0x2b5d0 60, and the same four losses (0x223240 19, 0x12b450 120, 0x12b690 23, 0x137ed0 42). On the activation, the
+// named doubles of three unmatched functions below 0x2b790 narrowed to `real`, one at a time and together (0x37260's
+// magnitude, 0x36b50's time, 0x2d140's scale; a diagnostic): the four callers lose identically each time, so those
+// three are not what pads them. In 0x223080's body on the stub build: the type store moved into each arm, after the
+// rectangle stores 47 and ahead of them 47 (the same code here; 0x223080 32 and 35); the type store removed (a
+// diagnostic) 85, with the base still added ahead of the stores, so the type store is not what forms the pointer early;
+// 0x223080 defined in this file ahead of its callers 47 (the same code). Retail passes 0x2b5d0 its mode in ECX and its
+// count in EAX, so the standard-convention marker cannot go on it before it matches. Body unchanged; still BLOCKED-BY
+// 0x2b5d0.
+// M3 lane 1 r208 (H2M_FAST with 0x223240, 0x2232a0 MATCH and 0x223080 2 on the reduced image, each run; control 47),
+// aimed at the terminal record's address form: `g_47f0f8 + view_count` 47; byte arithmetic on the array with the
+// record size 47; a named const record pointer passed to the call 47 (the same code each: the base is still added
+// ahead of the six stores); `&g_47f0f8[1 + local_2]` 183 (583 B); the view count and both terminal calls in a block
+// of their own after the loop 40 (the moved-declaration lead re-measured; match-only, under the bar). Body unchanged;
+// still BLOCKED-BY 0x2b5d0.
+// M3 lane GB r69 (12 fast trials with 0x223240 and 0x2232a0, both MATCH; control 47 at 575/575 B, +0x13a, aligned 23 /
+// reg-masked 22; body unchanged): `g_47f0f8[6]` wrapped in a struct 47, forward-declared `extern` and defined after
+// `function_2234e0` 47, `if (local_2 > 0)` guard ahead of the `while` 47 (same code each); `head + tail[5]` struct
+// indexed by `local_2` 183 (583 B); `view_count` assigned in the player-count branches 172 (585 B); separate loop
+// record pointer with `&g_47f0f8[view_count]` kept for the terminal call 51 (+0xa7); inner scan as `while (++local_1 <
+// 4 && !local_player_exists(local_1))` 309 (439 B); found arm ternary `g_4686c4 != NONE ? ... : 0` on the `while` loop
+// 90; nested default-1 layout `if` 144; `short local_2` 146; `local_1` and `local_0` moved before the loop 98 and 161.
+// Base still adds ahead of the six terminal stores; still BLOCKED-BY 0x2b5d0.
+// M3 lane 6 r292 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image, each run; control 47).
+// Retail's tail pushes the source, the layout and the player count and copies the view count from EDX into EAX for
+// 0x2b5d0 (mode in ECX), a register the stub's convention cannot take; with that left out the difference is the
+// terminal record's base, added ahead of the six stores here and folded into their displacements in retail, which forms
+// the pointer after them for the type store, the view and the copy. Forms on the two closing calls: the terminal call
+// given the player count and the layout for its two unused arguments 47 (same code); its source passed as the loop's
+// source pointer cleared just ahead 306 (442 B: 0x223080 is then called there, not expanded); the stub's count written
+// `local_2 + 1` 47 (same code); the stub's count from the loop counter 161 (597 B); the terminal's player index as
+// `local_1 = NONE` 47 (same code); the terminal record from a typed base pointer plus the view count 50. Body
+// unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 11 r211 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image, each run; control
+// 47 at 575/575 B, +0x13a). The view count written `1 + local_2` 47; the view loop as a `for` 47; the terminal call's
+// source as NULL 47; the view count declared after the source pointer 47; the stub's views as `g_47f0f8 + 1` 47 (the
+// same code each: the base is still added ahead of the six terminal stores). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 4 r312 (fast screen; 0x2b5d0's disabled body in src/unknown_02b5a0.cpp switched on in place of its stub): 47 ->
+// 28 (575 B; left: the terminal record's base, still added ahead of the six stores), 0x2b5d0 60 with retail's own
+// `and esp, -8` frame, but 0x137ed0 42, 0x12b450 120, 0x12b690 23 and 0x223240 19 (each gains an entry pad). Taken apart
+// under that switch, the pads come from two 8-byte values below 0x2b790 (0x2b790 -> 0x2ba10 -> 0x13680 -> 0x2bcd0 ->
+// 0x36b50 -> 0x37260): 0x36b50's `double now` and the two double parameters of 0x37260's random-step helper. Either one
+// written as real keeps all four losses; both written as real clears them, but then 0x2b5d0 loses its aligned frame
+// (107), 0x25820 its pad (12: `sub esp, 0x34` against retail's 0x38) and this function goes to 53. So retail carries
+// the 8-byte need up to 0x2b5d0 and 0x25820 but not on into 0x223240's callers; the switch stays off. Body unchanged;
+// still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r15 (13 compiling untried fast trials with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on reduced image; control
+// 47 at 575/575 B, +0x13a): s_223080 embedded as first member of s_223240 (no casts) 47, inherited base class 47, embedded
+// with view_count after loop 40 (re-measure, moved decl), incomplete `extern g_47f0f8[]` defined after functions 47,
+// non-zero-offset wrapper struct 47, function_2232a0 defined after function_2234e0 47, `unsigned long local_0` 47 (same
+// `add eax, base` at +0x13a each); local `views` pointer for loop + terminal only 50. Diagnostics in 0x223080 (restored):
+// `s_2f800_view` struct assignment in place of memcpy 47, rectangles inside view struct + struct assignment 47, `field_0`
+// store moved before/after memcpy 78/78 (breaks 0x2232a0 and 0x223080); cross-TU inline helper for the last 3 uses with
+// the 6 stores in index form (lane 14 r198's untried hypothesis) 56 (+0x17e, all 9 uses fold, still no `lea`). Body
+// unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 8 r285 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image, each run; control 47).
+// 0x2b5d0's disabled body switched on with the stub removed (plain check): this body 53, 0x2b5d0 107 (no `and esp, -8`,
+// 313 B against 332: mode in EAX and count on the stack where retail has count in EAX and mode in ECX), 0x137ed0 42,
+// 0x12b450 120, 0x12b690 23 and 0x223240 19; with 0x223240 also built /GL-, 0x223240 matches but 0x13f10 goes to 150;
+// with the standard-convention marker on this function instead, every neighbour matches (0x137ed0, 0x12b450, 0x12b690,
+// 0x223240, 0x13f10) and this body is 53 (held as a patch; the marker needs this function's byte match). That reads as
+// retail's link knowing no alignment for this entry. Round 286's 0x2b5d0 match was not reproduced on this tree. Forms on
+// the stub build: the count clamp tested high first 53 (first +0x4a); the view loop bounded `local_0 + 1 < view_count`
+// 161 (598 B); the view count `unsigned long` 47; the source pointer typed as the callee's record pointer, the cast moved
+// to the read 47; the layout from one nested conditional expression 47 (the same code each). Body unchanged; still
+// BLOCKED-BY 0x2b5d0.
+// M3 lane GD r19 (12 compiling fast trials with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on reduced image; control 47 at
+// 575/575 B, +0x13a, al 23, mk 22): `PRIVATE` (`static`) `g_47f0f8` 47, C++ reference `s_223240 &view` to terminal
+// element 47, explicit `if`/`else if`/`else` clamp 47, loop-scoped `local_5` 47, post-inc/dec 47 (same code each);
+// `view_count` before `for (long local_0 = 0; ...)` 161; `long local_3 = 0` without `else` 169; `++local_1; while
+// (local_1 < 4 && !local_player_exists(local_1)) ++local_1;` 306 (`442 B`); `s_223240 *base = g_47f0f8` for all three
+// sites 50; `PRIVATE g_47f0f8` + `view_count` after loop 40 (moved decl); in-place `local_2` clamp 154. Diagnostic
+// (restored, writes 0x223080's terminal body by hand): six index-form stores on `g_47f0f8[view_count]` followed by `term`
+// pointer for `field_0`/`0x2f800`/`memcpy` 56 (`575 B, +0x17e, al 18, mk 17`: matches all six folded `[eax+BASE+off]`
+// stores verbatim through `0x223658`, then folds the last three uses too instead of emitting `lea eax, [eax+BASE]`). Body
+// unchanged at 47; still BLOCKED-BY 0x2b5d0.
+// M3 lane 7 r279 (fast with 0x223240, 0x2232a0 and 0x223080; control 47). 0x2b5d0's parked body in 0x2b5a0's file
+// switched on (its stub removed) 28, but 0x223240 19, 0x12b450 120, 0x12b690 23 and 0x137ed0 42; with `standard` on
+// this marker as well 28 with 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x223080, 0x2232a0, 0x25820, 0x2b790 and 0x13f10
+// all MATCH (0x2b5d0 60). So with that copy the only gap left here is the terminal record's base, added right after the
+// multiply where retail folds it into each store; the marker can stay only once that matches. On that base: 0x223080's
+// closing copy removed (diagnostic) 104 and its type store moved after the copy (diagnostic) 70, the base still added
+// early in both; a forced-ranking search over 12 decisions never folds it (the search's best 53, the record pointer
+// kept out of registers 69), so the fold is settled before allocation; the view count declared after the loop 62;
+// 0x2b5d0's parameters record cleared after the 98304 store gives 0x2b5d0 69 (that file is built without SSE code, so
+// the float store stays an integer immediate). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r23 (14 compiling untried fast trials + 1 `/G6` flag diag with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on
+// the reduced image, each run; control 47 at 575/575 B, +0x13a): retail function order (223240, 2232a0, 2234e0) 47,
+// nested typed `s_223240_view` inside `s_223240` 47, `void *` 4th param on 0x223080 47, `s_223080` member method 47,
+// `s_223080 &` reference param on 0x223080 47, `__stdcall` on 0x223080 47, `memcpy` for `field_b0`/`field_b8` in
+// 0x223080 47, nested typed view struct in `s_223080` keeping `memcpy` 47, `view_count = 1; view_count += local_2;` 47,
+// `local_0` declared at top 47, `short local_4` declared at top 47, `++local_1` hoisted ahead of `for` 47, `views =
+// &g_47f0f8[1]` for loop and tail only 47, uninitialized `.bss` `g_47f0f8` diagnostic 47, `/G6` diagnostic 47 (same
+// `add eax, base` at +0x13a each). Whole-image scan confirms 0x2234e0 is the sole game function with 6 same-block folded
+// stores before `lea reg, [reg + base]`; matched 0x298d90 emits folded `+4` then `lea [reg + base]` before `+0` only
+// when the zero-offset address also feeds an out-of-line call. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 16 r244 (fast screens with 0x223240, 0x2232a0, 0x223080, 0x2b5d0, 0x137ed0, 0x12b450, 0x12b690, 0x13f10, 0x25820
+// and 0x2b790; control 47). 0x2b5d0's parked body switched on (stub removed) re-measured 28, with 0x137ed0 42, 0x12b450 120,
+// 0x12b690 23 and 0x223240 19; with `standard` on this marker as well 28, all of them MATCH (0x2b5d0 60). On that pair: the
+// terminal record as `g_47f0f8 + view_count` 28; as the address of its first member 28 (same code each); indexed
+// `local_2 + 1` with the view count declared after it 73; 0x223080's three header stores with the type store last 28
+// (0x223080 itself 3); its two rectangle copies as one pair copy 88 (0x223080 33). The base is still added ahead of the six
+// stores. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r27 (24 compiled untried fast trials across 2 batches with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the
+// reduced image unless noted; control 47 at 575/575 B, +0x13a): in-file forms on the 47 base — `long` array fields for
+// `field_c`/`field_80` 47, `if (local_2 > 0) do ... while` 47 (same code each); `view_count` declared in place and
+// assigned `local_2 + 1` after the loop 40 (reproduces the moved-declaration `xor cl, cl` shift with early `add eax,
+// base`, under the bar) or `local_0 + 1` 42 (`+0x126`); `g_485ac2` tested first 59 (`+0x68`); `++local_0` after the
+// loop or inline in the terminal index (no `view_count`) 84/84 (`+0x9`); `local_1 < 4` first 104 (`576 B`); `local_1 ==
+// 4` 113; `bool found` scan 118 (`556 B`); `long local_4` 154 (`+0x3e`). Diagnostics (all restored): `0x223080` with
+// `switch (arg_0)` 47 (`0x223080` 117), duplicated `memcpy` in both arms 47, four explicit dword rectangle copies 47,
+// `PRIVATE` same-TU `0x223080` 47, `0x2f800` without `(void)&second;` 47, and compiler flag probes `/O2 /Ob1`, `/O2 /Oi`,
+// `/O2 /G7`, `/Ox`, `/O2 /Oa`, `/O2 /Ow` and `0x223080` without `/arch:SSE` 47 each (`/O1 /Oi` 416 at `332 B`, breaks
+// peers). Every trial still emits `add eax, base` before the six terminal stores rather than six folded stores followed
+// by `lea eax, [eax + base]`. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 6 r299 (fast screen with 0x223080, 0x223240 and 0x2232a0; control 47, 0x223080 2 on the reduced image). Retail's
+// inlined terminal call folds the base into the stores at +4, +8 and +0xb0 to +0xbc and forms the pointer with `lea` only
+// ahead of the +0 store and the two address uses (+0xc, +0x80). Forms in 0x223080 (which must keep its match): the
+// constant arm's view call ahead of its two rectangle copies 69 (0x223080 14, 0x2232a0 19); the non-constant arm's four
+// locals declared inside that arm 47 (same code); the type store after the two sentinel stores at the source level 47
+// (0x223080 3); the arms swapped under `if (arg_0)` 47 (0x223080 117). Here: the source pointer declared ahead of the
+// view count 47 (same code). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r30 (14 untried fast trials with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image; control 47 at
+// 575/575 B, +0x13a, al=16, mk=15; kept form plain-checked at 22 with 0x223080/0x223240/0x2232a0 all MATCH): retail .data
+// and .text show 0x47f0f8 (single s_223240, used only by 0x2232a0) and 0x47f210 (s_223240[5], used only by 0x2234e0) are
+// two separate objects, and 0x2234e0 indexes the terminal view as `&g_47f210[view_count - 1]` so the compiler folds
+// `g_47f210 - 0x118` (= 0x47f0f8) into all six `[eax + disp]` stores and emits `lea eax, [eax + 0x47f0f8]` before the +0
+// store. Kept: split `s_223240 g_47f0f8` + `s_223240 g_47f210[5]` with `&g_47f210[local_0]`, `&g_47f210[view_count - 1]`
+// and `g_47f210` 22 (plain-confirmed; 575/575 B, +0x202, al=5, mk=4, 152/174 exact prefix, 2 trailing int3 bytes matching
+// retail's missing 2-byte `mov eax, edx` for 0x2b5d0). Other trials: split + uninitialized `.bss` `g_47f210[5]` 22, byte
+// arithmetic `(byte *)g_47f210 + (view_count - 1) * sizeof` 22, `1 + local_2` 22 (same code each); split + `view_count`
+// declared after loop 18 (`+0x1dc`, worse al=10/mk=9 from spurious `xor cl, cl`, not kept); split + `&g_47f210[local_2]`
+// 183 (`583 B`), `&g_47f210[local_0]` 182 (`584 B`); single-object `{ single; views[5]; }` or `{ single; player[4]; extra; }`
+// with `views[view_count - 1]` 47 (`views[local_2]` 183, `view_count` after loop 40), `(&g_47f0f8[1])[view_count - 1]` 47,
+// `(&g_47f0f8[1] + (view_count - 1))` 47, `s_223240 *views = &g_47f0f8[1]` 50 (single symbol folds `+0x118 - 0x118 = 0` so
+// eager `add eax, base` stays). Kept at 22; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r32 (10 untried fast trials + 2 diagnostics on the split 22 base with 0x223240 and 0x2232a0 MATCH,
+// 0x223080 2 on reduced image; control 22 at 575/575 B, +0x202; body unchanged): pointer arithmetic `g_47f210 +
+// (view_count - 1)` 22, terminal pointer local 22, `for` view loop 22, passing `local_2, local_3` to terminal call 22,
+// `view_count` after `local_5` 22, nested-ternary layout 22, `local_2 + 1` in `0x2b5d0` call 22 (same code each);
+// shared `views = g_47f210` local 43 (`577 B`, `+0x148`); `__stdcall` / `__cdecl` on `0x2b5d0` decl+stub 36 / 40
+// (`+0x192`). Diagnostics (restored, cross-range `0x2b5d0` outside queue): enabling `0x2b5d0`'s parked body (stub
+// off) makes `0x2234e0` MATCH byte-for-byte (`0`, 575/575 B, with `0x223080`/`0x2232a0`/`0x13f10`/`0x25820`/`0x2b790`
+// MATCH and `0x2b5d0` 60, but alignment pads regress `0x223240` 19, `0x12b690` 23, `0x12b450` 120, `0x137ed0` 42);
+// adding `standard` on `0x2234e0` keeps `0x2234e0` MATCH and restores all 9 peers/callers to MATCH (`0x2b5d0` 60).
+// Confirms current body is exact and purely BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r241 (reduced-image screens with 0x223240, 0x223080, 0x2232a0, 0x12b450, 0x12b690, 0x137ed0, 0x25820,
+// 0x2b790, 0x12190, 0x13f10 and 0x2c790; control 22 at 575/575 B, +0x202; body unchanged). The r32 diagnostic was taken
+// to a full check this round: 0x2b5d0's parked body switched on with its stub removed, and the standard-convention word
+// on this marker, give this function MATCH with all eleven neighbours MATCH on the reduced image (0x2b5d0 itself 60 at
+// 332/332 B). The full check of that tree counts one function more than main: this function and 0x24cf66 gained, the
+// layout flipper 0x185be0 lost (2, 3777/3777 B, +0x21c). Held as a patch because of that flipper; main's bodies, stub
+// and markers are restored. Three probes of what raises the callers' pads, each with 0x2b5d0 live and no marker word:
+// its view loop without the 0x25820 and 0x2b790 calls 125 (298 B) with every caller MATCH; without the direct 0x2b790
+// call only 114, no self-aligned frame in 0x2b5d0 but the callers still pad; without the 0x25820 call only 92,
+// self-aligned frame, callers still pad. So the alignment need reaches 0x2b5d0 through either callee and travels up
+// the whole chain of direct calls (0x12190, 0x12b690, 0x12b450, 0x223240, this function). The marker word on 0x223240
+// in place of this function's gives the same all-MATCH reduced image. Retail holds no absolute reference to 0x2234e0,
+// 0x2b5d0 or 0x223240 anywhere in its image, so the word has no address escape in retail behind it, and 0x2b5d0 cannot
+// carry it (retail passes its mode in ECX and its count in EAX). Still BLOCKED-BY 0x2b5d0; what is open is why
+// retail's link saw no alignment need along this chain, not this body.
+// M3 lane 12 r242 (reduced-image screens with 0x2b5d0, 0x223240, 0x223080, 0x2232a0, 0x12b450, 0x12b690, 0x137ed0,
+// 0x25820, 0x2b790, 0x12190, 0x13f10 and 0x2c790; control 22 at 575/575 B, +0x202; body unchanged). 0x2b5d0 now has a
+// body that matches retail byte for byte: in the /arch:SSE file that holds 0x2b790 and 0x25820, a plain `for` over
+// `source + i` with the 0x2c790 arm in the `else`, and the parameter block cleared after the 98304.0 store. Live, with
+// its stub removed and the standard-convention word on this marker, this function and 0x2b5d0 both MATCH and all eleven
+// neighbours keep theirs. The full check of that tree gains 0x2b5d0, 0x2234e0 and 0xc2d00 and loses the layout flippers
+// 0x185be0 and 0x24cf66 (2 each), so it is held as a patch again, with the matching body; main's stub, marker and
+// game-build draft are kept. Last round's form with the draft in
+// its old file re-measured: this function MATCH, 0x2b5d0 60. Without the marker word, the matching 0x2b5d0 live: this
+// function and 0x2b5d0 MATCH, 0x223240 19, 0x12b450 120, 0x12b690 23, 0x137ed0 42 (0x223240, 0x12b450 and 0x12b690
+// move a register push up to their entry, 0x137ed0 gains a `push ecx`). The word higher up the chain instead: on
+// 0x12b450, 0x223240 still pads (19); on 0x12b690, 0x12b450 120, 0x137ed0 42 and 0x223240 19 still pad, with or without
+// the word on 0x217c40. So an entry whose address escapes stops the padding only for itself and the functions above
+// it, and the lowest point that clears the whole chain is this function (or 0x223240, as measured last round). What
+// stays open is the two flippers, not this body or 0x2b5d0's; and retail holds no absolute reference to this function,
+// so the marker word has no retail evidence of its own. Still BLOCKED-BY 0x2b5d0 on main.
+// M3 lane 2 r210 (reduced-image screen with 0x223240 and 0x2232a0, MATCH each run; control 22, +0x202): the stub call's
+// source argument as `&g_47f210[0]` 22; `local_5` declared inside the view loop (no outer reset) 22; the `local_1 >= 4`
+// arms swapped behind `local_1 < 4` 111 (583 B); the player scan as `++local_1; while (local_1 < 4 && !exists) ++local_1;`
+// 306 (442 B); the two countdowns post-decremented 22 (the 22s the same code). The count still reaches the stub in EDX
+// where retail's 0x2b5d0 takes it in EAX. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 8 r295 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x25820, 0x2b790,
+// 0x12190, 0x223080 and 0x2232a0; control 22 at 575/575 B, +0x202). Lane 12 r242's matching 0x2b5d0 body switched on
+// (stub removed, no marker word) right after the 0x487b10 arena definition: this function and 0x2b5d0 MATCH, 0x137ed0
+// 42, 0x12b450 120, 0x12b690 23, 0x223240 19 (unchanged since r242); the same body at the end of its file gives the same
+// six results, so its place in the file is not the cause. Probes on that tree (diagnostics, restored), each removing
+// calls from 0x2b790's body: the 0x2b720 test, the sky lookup, the 0x12e5e0 call, the 0x2f970 call, the 0x154310 call
+// or the 0x2ba10 call one at a time, two at a time, and all six together: the four callers pad the same way in every
+// probe (42/120/23/19). So the alignment need reaches 0x2b5d0 from 0x2b790's own frame (0x16c bytes, 16-aligned with
+// the return address; no double and no aligned SSE store in it), not from anything below it. Body unchanged; still
+// BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r245 (reduced-image screen with 0x223240 and 0x2232a0, MATCH each run; control 22, +0x202): the player
+// scan through the existing next-local-player helper 313 (430 B); the loop's view argument as a pointer sum 22; the
+// g_510c50 byte read as a bool 22; the layout test written out by De Morgan 22 (the 22s the same code); the found arm's
+// repeated `local_5 = 0;` removed 103 (+0xa8: retail keeps it). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 2 r212 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690 and 0x137ed0; control 22 at
+// 575/575 B, +0x202; every probe a diagnostic, restored). The matching 0x2b5d0 body switched on in a new /arch:SSE
+// file, and again at the end of the file that holds 0x2c790: this function and 0x2b5d0 MATCH, 0x223240 19, 0x12b450
+// 120, 0x12b690 23, 0x137ed0 42 both times, so neither the file nor its place in the build order is the cause.
+// Cuts of that body: without its 0x25820 and 0x2b790 calls it no longer realigns (116, 306 B), the four callers MATCH
+// and this function scores 33; without the 0x25820 call only it realigns and the callers pad (0x2b5d0 51); without
+// the direct 0x2b790 call only it does not realign and the callers still pad (106); with 0x2b790's body emptied, or
+// without 0x2b790's 0x2ba10 call, it realigns and the callers pad (28 and 33). One-call hosts (the body replaced by a
+// single call): 0x25820 alone, the host pads around the call with `push ecx`/`pop ecx` and the four callers MATCH;
+// 0x2b790 alone, the host pads and the callers pad as well; 0x352e0 alone, no pad anywhere. So the need rises from
+// 0x2b790 and from 0x25820 separately, and 0x2b5d0's own `and esp, -8` does not stop it above. Callees of 0x2b790
+// with named double locals written inline instead (0x36b50, 0x37260, 0x2d140, then 0x3c650 as well): the callers pad
+// the same; 0x3e5a0's shared dot through a float copy (ours spills a double there, retail reloads the float): the
+// same. 0x39e50's two named double angles written inline (334 to 381 there): 0x137ed0 returns to MATCH while
+// 0x12b450 120, 0x12b690 23 and 0x223240 19 stay, so 0x137ed0's `push ecx` only answers 0x12b450's pad on behalf of
+// 0x39e50, and three callers are what is left to explain. Retail under 0x2b790 and 0x25820 keeps no 8-byte stack slot
+// in any function that does not realign itself, bar pushed double arguments and 0x13bc00's `movq`; retail's 0x25820
+// frame is its 0x34-byte matrix plus 4. In the baseline image the checker's own generated callers of 0x2b790 and of
+// 0x25820 already pad with `push ecx`/`pop ecx`, and those of 0x2c790, 0x2ca00 and 0x2c8a0 do not. Not tried: why
+// 0x2c790 realigns without its callers padding (no named double, no marker word) where 0x2b5d0 gets both. Body
+// unchanged; the activation is HELD as a patch (the flipper losses of r241 stand); still BLOCKED-BY 0x2b5d0.
+// M3 lane 14 r214 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x2b790, 0x25820,
+// 0x2c790 and 0x12190; control 22 at 575/575 B, +0x202; every probe a diagnostic, restored). Lane 12 r242's matching
+// 0x2b5d0 body switched on right after the 0x487b10 arena (stub removed, no marker word): this function, 0x2b5d0,
+// 0x2b790, 0x25820, 0x2c790 and 0x12190 MATCH; 0x12b450 120, 0x12b690 23, 0x137ed0 42 and 0x223240 19, as in r242.
+// On that tree, aimed at what in 0x2b790 makes the need climb past 0x2b5d0's own realignment: its 0x120-byte
+// geometry buffer as a dword array; its sky overlay as a record of a vector and a spare float; its shake copy as an
+// aggregate assignment; and in 0x2b5d0 the parameter block declared in a block of its own around the 0x12a50 call:
+// the same results each time (0x2b790 still MATCH). The chain's root 0x12190 is entered from library startup code in
+// retail, which the build already models with an address escape there. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 3 r371 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0 and 0x25820; every probe
+// a diagnostic, restored). Lane 12 r242's matching 0x2b5d0 body switched on after the 0x487b10 arena (stub removed, no
+// marker word) re-measured: this function, 0x2b5d0 and 0x25820 MATCH, 0x137ed0 42, 0x12b450 120, 0x12b690 23, 0x223240
+// 19. On that tree: 0x36b50's double time local as a float 0x36b50 282 (1032 B) and the four callers still pad; the
+// random-step helper's two double parameters as floats 0x37260 507 (2014 B) and the callers still pad; both together
+// the callers MATCH, 0x25820 12 (its frame pad goes), 0x2b5d0 95 and this function 33. With 0x2b5d0's parameter block
+// declared 8-byte aligned (`__declspec(align(8))`) 0x2b5d0 builds an unrealigned EBP frame (105, 317 B) and this
+// function MATCHES with either double alone (callers still pad) and with both: then this function and all four callers
+// MATCH, while 0x25820 drops to 12, 0x36b50 282 and 0x37260 507. Retail's 0x36b50 and 0x37260 keep no 8-byte stack slot
+// (no qword access outside 0x36b50's load of the frame time), so the need retail carries into 0x25820 and 0x2b5d0 comes
+// from elsewhere and still stops at 0x2b5d0. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
@@ -672,12 +912,12 @@ void function_2234e0(void)
 			if (g_4686c4 != NONE)
 				local_5 = g_4e9c8c[local_1].field_0;
 		}
-		function_223080(0, local_0, local_1, (s_223080 *)&g_47f0f8[local_0 + 1],
+		function_223080(0, local_0, local_1, (s_223080 *)&g_47f210[local_0],
 			local_2, local_3, (s_223081 const *)local_5);
 		++local_0;
 	}
-	function_223080(1, NONE, NONE, (s_223080 *)&g_47f0f8[view_count], 0, 0, 0);
-	function_2b5d0(3, view_count, local_2, local_3, &g_47f0f8[1]);
+	function_223080(1, NONE, NONE, (s_223080 *)&g_47f210[view_count - 1], 0, 0, 0);
+	function_2b5d0(3, view_count, local_2, local_3, g_47f210);
 }
 
 // @retail 0x223240

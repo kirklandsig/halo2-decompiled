@@ -383,12 +383,12 @@ class c_game_engine_event
 public:
 	virtual long v0();
 	virtual const char *v1();
-	virtual long v2() { return 0; }
-	virtual void v3() {}
-	virtual void v4() {}
+	virtual long v2() { return 0x24; }
+	virtual long v3() { return 0; }
+	virtual bool v4() { return false; }
 	virtual bool v5(struct s_event_holder *a, struct s_event_mask *b);
 	virtual void v6(void *a, long b, long *size);
-	virtual void v7() {}
+	virtual real v7(long a, long b, long c);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);

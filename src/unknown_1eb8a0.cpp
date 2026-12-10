@@ -1994,8 +1994,7 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   for (long index = state->field_13 + 1; index < 3; index++)
   {
    byte *shape = *(byte **)(*(byte **)(input + 8) + 0x24) + index * 0x80;
-   real radius = *(real *)(shape + 0x2c) - extra;
-   if (g_47f05c > radius) radius = g_47f05c;
+   real radius = MAX(g_47f05c, *(real *)(shape + 0x2c) - extra);
    c_2def90 sphere(radius);
    transform.m_translation.set(*(real *)(input + 0xe8), *(real *)(input + 0xec), *(real *)(input + 0xf0));
    transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, *(__m128 *)(shape + 0x70));
@@ -2018,6 +2017,12 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
+// score 110 (was 313), 2140/2140 B, full check 0 LOST (0x1c5210 and 0x1ed340 MATCH): 0x1c5210 matrix copy via
+// component_matrix_frame/havok_from_vector3d stops LTCG hoisting 1.0f/matrix stores out of the probe loop; dropped
+// component_index/component_data locals; vector3d_from_points3d; real a/b in planar slowdown; direct input target
+// reads and plain x/y scaling (delta.i *= scale gave 327; scalar x/y gives 110 without a 1-caller vector2f_scale); length_sq3f(output + 0xc); MAX(g_47f05c, ...) in probe; current before field_13
+// store; bool valid contact scan loop with per-iteration contact pointer. Remaining 83 diffs are register/schedule
+// ties (entry spills, disabled velocity.i store order, moving-object/field_50/probe regs, target add, closing adds).
 // score 313 (was 323): the rotated planar target feeds the two-point difference. Its components reach
 // the magnitude in XMM0 and XMM1 as in retail. At +0x58 the change byte still clears after the two
 // pointer spills. The frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
@@ -2144,9 +2149,7 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
- long component_index = *(long *)(input + 0x18);
- byte *component_data = g_51e9b8->data;
- byte *component = component_data + (component_index & 0xffff) * 0xa0;
+ byte *component = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
  bool disabled = *(byte *)(*(byte **)(component + 0x70) + 0x44) != 0;
  vector3f *velocity = (vector3f *)(output + 0xc);
  *velocity = *(vector3f *)(input + 0x124);
@@ -2174,15 +2177,13 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  else if (*(long *)(input + 0xc) != NONE)
  {
   byte *object = *(byte **)(g_4e0300->data + (*(long *)(input + 0xc) & 0xffff) * 12 + 8);
-  byte *other_component = g_51e9b8->data + (*(long *)(object + 0xb4) & 0xffff) * 0xa0;
-  short rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)other_component);
+  s_havok_component *other_component = havok_component_get(*(long *)(object + 0xb4));
+  short rigid_body_index = havok_component_main_rigid_body_index_get(other_component);
   if (rigid_body_index != NONE)
   {
    vector3f current;
-   havok_component_rigid_body_point_velocity_get(&current, rigid_body_index, (s_havok_component *)other_component, (point3f *)(input + 0xe8));
-   change.i = current.i - state->field_50.i;
-   change.j = current.j - state->field_50.j;
-   change.k = current.k - state->field_50.k;
+   havok_component_rigid_body_point_velocity_get(&current, rigid_body_index, other_component, (point3f *)(input + 0xe8));
+   vector3d_from_points3d((point3f const *)&state->field_50, (point3f const *)&current, &change);
    changed = length_sq3f(&state->field_50) > 0.0f;
    state->field_50 = current;
   }
@@ -2190,8 +2191,8 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  else state->field_50 = *g_4687a4;
  if (state->field_0c && (0.01f > *(real *)(output + 0x14) || 0.01f > *(real *)(input + 0x12c)))
  {
-  double a = *(real *)(output + 0x10);
-  double b = velocity->i;
+  real a = *(real *)(output + 0x10);
+  real b = velocity->i;
   real magnitude = (real)sqrt(b * b + a * a);
   real decrement = g_510c54->rate * 2.0f;
   if (magnitude > decrement)
@@ -2208,8 +2209,8 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   if (*(dword *)output & 1) *(dword *)output |= 1;
   else *(dword *)output &= ~1;
   point2f desired;
-  desired.x = *(real *)(input + 0xf4) * target->i - *(real *)(input + 0xf8) * target->j;
-  desired.y = target->i * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * target->j;
+  desired.x = *(real *)(input + 0xf4) * *(real *)(input + 0x138) - *(real *)(input + 0xf8) * *(real *)(input + 0x13c);
+  desired.y = *(real *)(input + 0x138) * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * *(real *)(input + 0x13c);
   vector2f delta;
   vector2d_from_points2d((point2f const *)(input + 0x124), &desired, (point2f *)&delta);
   real length = magnitude2d(&delta);
@@ -2217,11 +2218,11 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   real y = delta.j;
   real acceleration = (input[0x14] & 4) ? *(real *)(input + 0x148) : *(real *)(input + 0x144);
   real maximum = g_510c54->rate * acceleration;
-  if (length > maximum) { real scale = maximum / length; x *= scale; y *= scale; }
+  if (length > maximum) { real scale = maximum / length; x = scale * delta.i; y = scale * delta.j; }
   velocity->i += x;
   *(real *)(output + 0x10) += y;
  }
- if (!(input[0x14] & 2) && !(2.25f > velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k))
+ if (!(input[0x14] & 2) && !(2.25f > length_sq3f((vector3f const *)(output + 0xc))))
  {
   state->field_0e = 0;
   state->field_0f = movement_counter_increment(state->field_0f);
@@ -2237,8 +2238,8 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   long selected = function_1ec690_clear_probe(input, state);
   if (selected != NONE)
   {
-   state->field_13 = (byte)selected;
    byte *current = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
+   state->field_13 = (byte)selected;
    function_1c3770(*(long *)(current + 8), 0);
   }
  }
@@ -2246,11 +2247,17 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  if (count)
  {
   long rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)component);
-  s_movement_contact_1ed4a0 *contacts = *(s_movement_contact_1ed4a0 **)(component + 0x88);
-  long i;
-  for (i = 0; i < count; i++)
-   if (contacts[i].field_14 != NONE && contacts[i].field_18 != *(long *)(input + 0xc)) break;
-  if (i == count && rigid_body_index != NONE)
+  bool valid = true;
+  for (long i = 0; i < count; i++)
+  {
+   s_movement_contact_1ed4a0 *contact = &(*(s_movement_contact_1ed4a0 **)(component + 0x88))[i];
+   if (contact->field_14 != NONE && contact->field_18 != *(long *)(input + 0xc))
+   {
+    valid = false;
+    break;
+   }
+  }
+  if (valid && rigid_body_index != NONE)
   {
    real x = PIN(velocity->i, -0.05f, 0.05f);
    if (x == velocity->i)

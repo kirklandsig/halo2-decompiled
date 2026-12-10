@@ -41,7 +41,7 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 266 (was 298): frame 0x8a0 agrees (3036/3077 B, +0x2a); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
+// score 257 (was 266): frame 0x8a0 agrees (3038/3077 B, +0x2a); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
 // Earlier 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
 // M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
 // named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
@@ -613,6 +613,282 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 0x262a30's expansion with 0x13e2d0 left a call (with `inline` on 0x262a30 this link expands 0x13e2d0 too: the
 // link-time inliner's limit, not a source form) and the sorted-loop 0x2600a0 site (its file is another lane's this
 // round).
+// M3 lane 15 r192 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 266 at
+// 3036/3077 B). Frame packer reading: our two flag bytes pack first (4 and 3 references) and the result home sits at
+// the top of the 4-byte group (4 references), where retail has the flags at +6/+7 and the result at +8, so retail's
+// result carries more references (the expanded owner lookup, BLOCKED-BY 0x262a30, as before). Forms in the owner
+// block: `*reported_owner = owner != actor_index ? owner : NONE;` 619 (3031 B); `if (owner == actor_index) owner =
+// NONE;` then one store 318 (3031 B); the lookup stored through the out pointer and compared there 315 (3034 B);
+// `selected` as long 356 (3027 B); the two history resets through one two-caller file-local inline 855 (2988 B).
+// Body unchanged.
+// M3 lane GB r68 (12 compiled trials, fast with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/
+// 0x11e000/0x260160 all MATCH; control 266 at 3036/3077 B, +0x2a, al=173, mk=152): swapped if/else in main loop
+// (0x11e000 first) 266 and nested post-loop `actor[0x5e8]` guard 266 (same code each); swapped 0x618/0x53 loop
+// if/else + early `source.unknown4c = 0.0f` 263 (al=171, mk=150; -3 from statement order, under bar); dropping
+// `path` local in `parameters[0x56]` tail 270; `entries[selected]` memcpy + nested `actor[0x3f2]` guard 270;
+// `bool stop` sorted loop 304 (3054 B); deep-nested sorted loop (`if (position->score > best_score)` inside
+// `if (function_2600a0(...))`) 317 (3032 B, site 2 still expands 0x2600a0); `basis_dot_xzy` in main loop 458
+// (3052 B); ternary `target_object` + `*has_path = function_2715a0(scratch)` 588; 2-use `score` local in sorted
+// loop 610; `for (long i = 0; i < 4; i++)` history resets 726 (3078 B); reusing `actor` in history resets 858
+// (2988 B). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0 inlining. Body unchanged.
+// GA r73 (12 compiled untried fast trials with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/0x11e000/
+// 0x260160/0x2623a0/0x261280 all MATCH; control 266 at 3036/3077 B): post-count0 `else` + nested positive sorted loop
+// 317 (3032 B, site 2 still expands 0x2600a0), + `unknown4c` in `for` condition 312 (3048 B); split `0x67c` nested break
+// 266 (same code, with post-count0 `else` 266); direct `i*i + k*k + j*j` distance_squared (`>` or `<`) 462 (3020 B),
+// inline without `distance_squared` 396; `for (short i = 0; i < 4; i++)` history resets 590 (3046 B); nested post-loop
+// `0x5e8` guard 266 (same code); `while` sorted loop 266 (same code); diagnostic `inline` on `0x262a30` + post-count0
+// `else` + nested sorted loop 610 (3169 B, `0x13e2d0` still expands), + `selected == NONE`/`!parameters[0x56]` early
+// returns 364 (3155 B, `al=283, mk=80`, snaps `result`/`within_limit`/`finite_distance`/`selected`/`best_score` homes to
+// retail, `0x13e2d0` and site-2 `0x2600a0` still expand). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
+// M3 lane 4 r310 (fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160,
+// 0x2623a0 and 0x261280, all MATCH; control 266 at 3036/3077 B, aligned 171, masked 93): the sorted index as `long
+// index = (short)sorted_indices[i];` 322 (3032 B); read without the cast 266 (same code); the sorted loop's counter
+// `long` 320 (3045 B); the index fill loop's counter `long` 322; the position as `positions + index` 266 (same code).
+// Retail keeps the sorted loop's counter in a stack cell and the index in SI (stored to `selected` with a dword store);
+// ours keeps the counter in EAX and spills the index. Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
+// M3 lane GA r76 (12 untried clean fast trials + plain confirm with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/
+// 0x260060/0x2600e0/0x11e000/0x260160/0x2623a0/0x261280 and all 3 layout flippers MATCH; control 266 at 3036/3077 B,
+// al=310, mk=85): KEPT 266 -> 257 (-9 plain, 3038/3077 B, frame 0x8a0, al=285, mk=65): setting `selected = NONE;` on
+// `!function_260160(...)` removes the 16-byte duplicate epilogue and matches retail's `je 0x261264; jmp 0x2610b9` plus
+// 48 consecutive instructions verbatim (alone 260, al=287, mk=67), combined with setting `source.unknown4c = 0.0f;` ahead
+// of `function_270590(...)` as retail does at 0x2607d0 (alone 263, `0x270590` only writes +0x10..+0x27). Also tried:
+// direct `dot3f < range * range` 530 (with `selected = NONE` 530); `distance_squared < range * range` 266 (same code);
+// `chosen` pointer after / before `memcpy` 610 / 744 (with `selected = NONE` 610 / 744, + early `unknown4c` 607);
+// `short candidate` assigned on positive `function_260160` 338 (3022 B); `return result` in `count == 0` 804; `while`
+// sorted loop with `short i = 0;` 260 (same code as `selected = NONE`). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
+// M3 lane 13 r200 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH;
+// control 257 at 3038/3077 B, aligned 73). Forms: the finite-distance test as `position->unknown18 < FLT_MAX` 257;
+// the reported entry copied by aggregate assignment 257; the idle-flag clear as nested ifs (selected entry's flag
+// inner) 257; the two flags declared in one statement 257 (the 257s the same code); the empty-count history reset
+// through the entry actor pointer 804 (first +0xd). Still BLOCKED-BY 0x262a30 (its file is /Ob1, retail expands the
+// owner lookup here) and the site-2 0x2600a0 call. Body unchanged.
+// M3 lane 2 r200 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0 and 0x262a30, all MATCH each run; control 257).
+// Diagnostic, restored: 0x262a30 moved unchanged into the neighbouring /O2 file (no /Ob1) 585 at 3166 B (it and
+// 0x2623a0, 0x2628f0, 0x13e2d0 still MATCH): the owner lookup then expands here as in retail, but 0x13e2d0 expands
+// inside it as well, while the out-of-line 0x262a30 keeps 0x13e2d0 a call at its top level, so that call is not set by
+// this site's nesting alone; with the source's distance pair through an inline setter on top 661 (same decisions).
+// Forms: the source's `unknown45`/`unknown48` pair through one file-local inline setter at both sites 257 (same code);
+// the source's goal block through one two-site inline helper 605 (the second arm's +0x14/+0x10 store order is lost);
+// the random seed as `&g_4e7408->unknown0` 257 (same code); both history resets through the actor view's typed
+// `unknown3fe` and `unknown400[]` entries in the same walk 607 (3039 B). Body unchanged.
+// M3 lane 7 r277 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH
+// each run; control 257 at 3038/3077 B, aligned 144). The hash-table find 0x13e2d0 is called by all five of its retail
+// callers, so retail never expands it. Diagnostic (flags, restored): `inline` on 0x262a30's definition with `/Ob1` on the
+// hash table's file 625 at 3115 B: the owner lookup then compiles to retail's block exactly (the 0x13e2d0 call, the
+// unfolded `lea ecx; test ecx, ecx`, `rep movsd`/`movsb`) while 0x1e280, 0x140b20, 0x2628f0 and 0x2623a0 still MATCH;
+// the 38 bytes over retail's length are the sorted-loop 0x2600a0 site, still expanded. Forms: the direction block's
+// source set-up through 0x1f90f0's path-source initialiser (a file-local copy for the screen) 266 (one squared-length
+// product row of the expanded 0x11e000 flips); `if (selected == NONE) return result;` with `if (!parameters[0x56])
+// return result;` for the tail 253 (3050 B, aligned 159), with the initialiser as well 262; the NONE return alone 250
+// (3054 B, aligned 164); the 0x56 return alone inside the selected block 246 (3050 B, aligned 152: a second epilogue
+// with the result in EBX, where retail jumps to one shared exit, so not kept); both returns with the random failure
+// as `return result;` 299; the count-0 path returning `result` 805. Body unchanged; still BLOCKED-BY 0x262a30 and the
+// sorted-loop 0x2600a0 site.
+// M3 lane GB r79 (20 clean untried fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060,
+// 0x2600e0, 0x11e000, 0x260160, 0x2623a0 and 0x261280 all MATCH; control 257 at 3038/3077 B, +0x2a, al=141, mk=114):
+// passing `positions[selected].reference` directly to `function_262a30` 254 (3041 B, `al=135, mk=111`, under keep bar:
+// matches retail's `mov edx, ecx; push edx` setup), + positive direct-line branch first 254, + `const` range 254, +
+// store-first `*reported_owner` 256 (`al=137, mk=113`), + `selected == NONE` early return 261 (`al=142, mk=116`), +
+// `!parameters[0x56]` early return 245 (3052 B, `al=147, mk=119`, second epilogue: not kept), + `result` assigned after
+// `if (reported_owner)` 238 (3057 B, `al=161, mk=132`, duplicates `imul 0x78` index math: not kept). Other forms on 257:
+// `range *= range` 607 (`al=146`, flips `0x55` normalize `inv * j`), drop `(double)` cast and `length` local 261
+// (`al=146`), `sqrtf` for `unknown2c` 607, `basis_dot_xzy` in main loop 450 (3054 B, `al=230`), positive direct-line
+// branch first 257 (`al=139, mk=112`), `unknown4c` test in sorted `for` header 250 (3050 B, `al=159, mk=125`, extra
+// sorted-loop load: not kept), `!0x2600a0` `continue` / `bool valid` / nested `0x5e8` / all-nested sorted `if`s 257
+// (`al=139, mk=112`), positive nested sorted `else break` 260 (3034 B), drop `path` local in `0x56` tail 261 (`al=146`),
+// `position` pointer in `0x54`/`0x55` setup loops 607 (`al=146`). Site-2 `0x2600a0` stays expanded in all 20 trials.
+// Body unchanged; still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
+// M3 lane GC r18 (16 compiled untried fast trials across 2 batches with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30,
+// 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0 and 0x261280 all MATCH; control 257, 3038/3077 B, +0x2a,
+// al=113, mk=41): `positions[selected].reference` directly to `function_262a30` alone, with dropped `length` local
+// (keeping `(double)`), with `range` loaded before `delta`, with split/nested sorted `break` + nested `function_2600a0`,
+// and with `else if` split `break` all score 254 (3041 B, `al=109, mk=40`, -3, under keep bar); swapped
+// `g_51eca0`/`g_51ec9c` store order + `positions[selected].reference` 256 (`al=110, mk=41`); flipped `0x5e8` condition,
+// `positions[selected]` in `0x260160`, typed `context->unknown51..618` bools, pre-increment `++i` in all 7 loops, and
+// `<=` + swapped `best_score`/`selected` assign all tie 257 (`al=113, mk=41..42`); `result` assigned before
+// `if (reported_entry)` 272 (3023 B, `al=118, mk=55`); `prop_index` two-use local 525 (`al=117, mk=45`); direct
+// `*has_path = function_2715a0(scratch)` 529 (3022 B, `al=141, mk=53`); scoped `s_path_source` in its 3 blocks 607
+// (`al=119, mk=45`); reversed ternary `*reported_owner = owner == actor_index ? NONE : owner` + direct reference 609
+// (3036 B, `al=117, mk=47`). Site-2 `0x2600a0` stays expanded and main-loop `range` load stays hoisted above the three
+// squares in all 16 trials. Body unchanged; still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
+// M3 lane 5 r300 (H2M_FAST with the evaluator, owner-lookup and hash-table peers, all MATCH each run; control 257).
+// Call-site rating: the main loop and the 0x54 loop as `while` give retail's evaluator call pattern (first pass
+// expanded, sorted-loop site a call) 622 (2998 B); the index fill as `while` alone 257, the main loop alone 257, both
+// 661 (2951 B), with the 0x55 loop instead of 0x54 661. On 622: `inline` on 0x262a30's definition 600 (3118 B: 0x13e2d0
+// then expands inside the owner lookup); plus `/Ob1` on 0x13e2d0's file (retail calls it at all five sites) 163 at
+// retail's 3077 B with every peer matched; plus `if (selected == NONE) return result;` ahead of the tail 42, `if
+// (!parameters[0x56]) return result;` ahead of the path step 42, both 37 (frame retail's except result/selected/actor:
+// result has 6 counted references against selected's 7). On 37: the random failure as `return result;` 239/250 (own
+// epilogue); the count-0 path as `return result;` 767; result assigned ahead of the reported-entry copy 170; the lookup
+// key through the selected position 495; one delta for both blocks 41; the range unnamed 479, read ahead of the dot 37,
+// compared with field reads 481; length_sq3f for the distance 37. The 37 form is held as a patch (its `inline` on
+// 0x262a30 and the flag are match-only). Left on it: result's frame rank, the range load hoisted above the squares
+// (our XMM2 against retail's XMM1), the expanded 0x11e000's product orders and the `mov al, 1` against the 0x680
+// store order. Body unchanged.
+// M3 lane GA r86 (25 fast trials across 3 batches with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060,
+// 0x2600e0, 0x261280, 0x2623a0, 0x2628f0, 0x1e280, 0x140b20, 0x260160, 0x25f7b0, 0x11e000 and 0x1e1c0; control 257
+// at 3038/3077 B, +0x2a): verified on the held 37 lead (`T00` 37, 3077/3077 B, `mk=4`) that `/Ob1` on
+// `src/fixed_hash_table.cpp` breaks matched `0x1e1c0` (`179`, `75/191 B`, because retail `0x1e1c0` inlines `0x13e270`),
+// so bare `/Ob1` on the hash-table file is not viable. On the 37 lead: `if (count <= 0) return result;` fixes all 17
+// frame-slot diffs (`fd=+0x568`, first 349 insns byte-exact, 186 at 3077 B from 2-insn `test ax, ax` shift); manual
+// `i,j,k` `delta` subtraction recovers retail's `0x11e000` `j,k,i` load and `k,j,i` dot order (`405`, swaps
+// `xmm3`/`xmm6`); `distance_squared < range * range` 37; renaming `result` to `a_result` 37 (confirms ref-count 6 vs
+// 7, not name order); `goto done` for all three exits 163; `if (!0x260160) return result;` 239 (`+0x568`, 3078 B,
+// second epilogue); `short candidate` 275; `delta` `i,k,j` 404; `basis_dot_xzy` 438; `*(real *)(parameters + 0x680)`
+// or `context->unknown67c[0]` 479/479; `range_sq` local 562; `chosen` pointer after `reported_entry` 685 (with
+// `candidate`/`<`/`basis_dot`/`p680`/`range_sq`/`i,k,j` 637-765). On HEAD (257, all 16 peers MATCH): `chosen`+`p680`
+// 257; `0x54` loop as `while` alone or with `0x56` loop as `while` 257/257; `if (count <= 0) return result;` 244
+// (3054 B, NOT kept: redundant test of sorted loop's own bound). Body unchanged at 257.
+// M3 lane GC r22 (12 compiled untried fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060,
+// 0x2600e0, 0x261280, 0x2623a0, 0x2628f0, 0x11e000, 0x260160 and 0x25f7b0 all MATCH; control 257 at 3038/3077 B,
+// +0x2a, al 155, off 119, mk 92; body unchanged): reusing `range` at the post-if `unknown18` compare 629 (3038 B,
+// fr 0x8a4: spills `range` across the inner calls; with `length_sq3f` 629); `range * range > dot3f(&delta, &delta)`
+// 257 (same code); `delta.i*i + delta.j*j + delta.k*k` 440 (3022 B); shared `s_type_f17a25 *path` across both
+// `0x271300` sites 257 (same code); `while` loop subsets: `0x56`+main 257, `0x53`+main 257 (site-2 still expanded),
+// all 5 pre-sort loops 661 (2951 B), all 7 loops 997 (2832 B), `0x54`+main + early tail exits 611 (3010 B, fr 0x8a4,
+// off 84, mk 77; + reused `range` + shared `path` 541), `0x54`+main + direct `positions[selected].reference` +
+// `selected == NONE` early return 620 (3001 B, fr 0x8a4, off 70, mk 69: sorted loop including `call 0x2600a0` matches
+// retail except the +4 frame). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane GB r87 (21 compiled untried fast trials across 2 batches with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30,
+// 0x13e2d0, 0x260060, 0x2600e0, 0x261280, 0x2623a0, 0x2628f0, 0x11e000, 0x260160 and 0x25f7b0 all MATCH every run;
+// control 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=123, mk=77; body unchanged): `0x54`+main `while` with scoped or
+// unscoped `i` both 622 (`2998 B`, `fr=0x8a4`, `al=71, mk=48`: sorted loop and `call 0x2600a0` match retail, but
+// `sorted_i` merges into the 4-byte cell between `within_limit` and `finite_distance`, splitting the two bools to
+// `+0xb`/`+0x13`), + early `selected == NONE`/`!parameters[0x56]` returns + direct `positions[selected].reference`
+// 609 (`3012 B`, `fr=0x8a4`, `al=79, mk=57`); `0x54`+`0x56`+main and `0x54`+`0x53`+main `while` 661 each (`2951 B`,
+// both `0x2600a0` sites called); `0x54`+sorted, `0x54`+`0x55`, `0x54`+`0x53`, `0x54`+`0x56` `while` (without main)
+// and `memcpy` for `position->unknown1c` all 257 (same code); positive direct-line + dropped `length` + direct
+// `positions[selected].reference` 254 (`3041 B`, `al=117, mk=78`, -3 under keep bar); `!(range * range <= d)` 259;
+// `selected == NONE` early return + random failure returning `g_470fa0` 289 (`3070 B`); `target_object` `if/else`
+// 353; `*(real *)(parameters + 0x680)` + swapped sort globals 524; `context->unknown67c[0]` 525; manual `i,j,k` /
+// `i,k,j` `delta` 563/563 (`3032 B`, `fr=0x8a4`); `s_actor_view` tail 567 (`fr=0x8a4`); `const` `request` range 607;
+// `if/else` setting `parameters[0x67c]` 239 (`3058 B`, `al=129, mk=83`: NOT kept, adds an extra branch absent in
+// retail). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane 7 r283 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, 65 rows with
+// registers and offsets masked, the first the main loop's range load ahead of the three squares, retail's after
+// them). Forms on this body: the range bound by const reference 257; the compare written `distance_squared < range *
+// range` 257; the range read at the loop top, ahead of the delta 257 (the same code each: the load stays above the
+// squares); one delta declared ahead of the 0x618 block and shared by both blocks 358; the distance through
+// length_sq3f 257 (same code). Body unchanged; still BLOCKED-BY 0x262a30 and 0x13e2d0 (another lane's).
+// M3 lane 8 r291 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 257). Frame
+// reading: with the frame over 0x80 the slots sort by density; the result (3 references) lands at +0x2a, where retail
+// keeps it at the bottom beside the inlined owner lookup's NONE default and copy buffer. Forms: the sorted loop's index
+// read as a `long` 518 (3033 B); the reported owner through one conditional expression 613 (3033 B); the result declared
+// just ahead of the selection block 579; the sorted loop's break as two tests 257; the reported entry copied by
+// aggregate assignment 257 (same code each). Body unchanged.
+// M3 lane 6 r301 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH
+// each run; control 257, aligned 142, register-and-stack-masked 73). The main loop's range load: retail evaluates the
+// three squares first and loads the range after them, the order of a test with the squared distance on its left and
+// the field read on its right. A diagnostic second use of `distance_squared` (a dummy store, removed) 496 puts the
+// load after the squares, so in main's form the one-use distance is folded into the test behind the range local's
+// load. Forms: `distance_squared` and `range` declared bare and assigned in two statements 257; the range assigned
+// inside the test 257 (same code each); the field read at both operands with no range local 525, with the distance
+// written in the test as well 525 (the load then moves ahead of the last delta row); the test turned round with the
+// field read at both operands, `dot3f(&delta, &delta) < r * r`, 527 with or without the distance local (the main
+// loop's block is then retail's row for row, but the 0x55 loop's `inv * j` product flips and the main loop's head pad
+// follows it); that with an element pointer in the 0x54 loop 527, in the 0x55 loop 248 (aligned 134, masked 71), in
+// both 248; the field reads with the 0x55 element pointer but the test not turned round 257; the turned test through
+// a const reference to the field 248 (no element pointer needed); the 248 form with the 0x680 clear written inside
+// the first-pass call's context argument 248 (same code: retail's `mov al, 1` ahead of that store stays). LEAD 248,
+// not kept: the gain needs the test's operands exchanged, an operand order, which is match-only, and the reference
+// form is match-only as well. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 16 r249 (fast screens with the 15 peers above, 0x1e1c0, 0x13e270, 0x140b80, 0x13e210, 0x13e1a0, 0x13e320,
+// 0x226b0 and 0x1c79e0; control 257; body unchanged). Lane 5's held 37 form rebuilt: 37 at 3077/3077 B, 43 rows
+// different once aligned, 13 masked, 0x1e1c0 lost (179) as GA r86 found. New: with `inline` on 0x13e270's
+// definition as well, 0x1e1c0 matches again under the hash-table file's `/Ob1` and all 23 peers match (0x260670
+// still 37), so the flag's one known loss has a remedy; the flag and both `inline` keywords stay match-only. The
+// frame on that form: the frame packer orders the 4-byte cells by reference count, selected 7, the actor 6 and
+// result 6, where retail has result lowest, then selected, then the actor. The random failure as `return result;`
+// (one more reference) gives retail's frame at once (first difference +0x568, aligned 37) but its own epilogue
+// (239 at 3078 B, where retail has `je` to the shared return and `jmp` to the tail, the `selected = NONE` shape).
+// Other spellings: a copy of result as the lookup key 562 (aligned 51); `return result;` at the end of the path
+// block 37, the tail with its test un-nested and two returns 37 (same code, adjacent returns merge and count
+// once); the chosen position through a pointer after the reported-entry copy 685 (3057 B); the 0x5b flag read
+// through the entries parameter 479 (aligned 47). So what is missing is one counted reference to result that
+// leaves no code. HELD as a patch, not kept. Still BLOCKED-BY 0x262a30 and 0x13e2d0 (their expansion here needs
+// the keyword and the file flag).
+// M3 lane GD r42 (13 compiled untried clean-main fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060, 0x2600e0, 0x260160 and 0x25f7b0, all 9 MATCH each run; control 257 at 3038/3077 B, +0x2a, fr=0x8a0,
+// ins=769, al=104, mk=61; body unchanged): reversed `<` comparisons for `unknown18`, negated `0x5e8` counter branch,
+// `0x56`+`0x54`+`0x55` `while`, and `0x53`+`0x54`+`0x55` `while` all tie 257 (same code each); swapped random/sorted
+// arms 256 (3036 B, al=125, mk=79, -1 under bar and worse aligned); positive `if/else break` in sorted loop 260
+// (3034 B); direct `sqrt` + `normalize3d(&delta)` without `length` local 261 (3038 B); 2-use `prop_ref` + ternary
+// `target_object` 590 (3038 B); scoped `sorted_indices`+`sorter` inside `else` 607 (3038 B); all 4 pre-main loops
+// as `while` (keeping `main` as `for`) 622 (2998 B, fr=0x8a4, al=68, mk=37: turns site-2 `0x2600a0` into a call);
+// `chosen` pointer at top of `if (selected != NONE)` 744 (3022 B); plain `for` history resets 751 (3080 B); reusing
+// `actor` in history resets without `actor_get` 874 (2972 B, fr=0x898). Still BLOCKED-BY 0x262a30 and 0x13e2d0.
+// M3 lane 13 r214 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, +0x2a, aligned
+// 143, masked 76). Forms on main's body: the scoring loop reading `positions[i]` at each use with no element pointer
+// 624 (3048 B, first +0x2); the count-0 arm fetching the actor again into the entry `actor` local 261; the tail's path
+// step with the scratch cast written at both uses (no `path` local) 261 (the same code as the one before: one local
+// fewer turns the 0x55 loop's j and k scale products round, so those two products follow the function's local count);
+// the 0x54 loop through an element pointer 257 (same code); the 0x55 loop through an element pointer 607. Body
+// unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site (both are expansion decisions).
+// M3 lane GC r45 (15 untried compiled single-file fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all 13 MATCH each run; control
+// 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=164, mk=64; body unchanged): reversed `owner == actor_index` two-store
+// `if/else`, `selected == NONE` and/or `!parameters[0x56]` `goto done;` tails, and `while` subsets `main`+`sorted`,
+// `0x54`+`0x55`+`0x56`, and `0x53`+`0x55`+`0x56` all tie 257 (site 2 stays expanded); direct
+// `positions[selected].reference` to `0x262a30` + `owner ==` + `goto done;` 254 (`3041 B`, -3 under keep bar);
+// `parameters` cast directly from `request` 525 (`3038 B`, flips `0x55` `inv * j`); named `real d2 = function_11e000(...)`
+// 607 (`3038 B`); `while` subsets `0x55`+`main` and `0x54`+`0x55`+`idx` both 661 (`2951 B`, `fr=0x8a4`, cool both
+// `0x2600a0` sites); single-return `if (count == 0) ... else ...` 790 (`3038 B, +0x25`); `0x54`+`main` `while` or all 4
+// pre-main `while` combined with `r301`'s `dot3f < r * r` + `0x55` ptr both 622 (`2998 B, fr=0x8a4, al=202, mk=35`:
+// leaves only the unexpanded `0x262a30` block, 2 loop-head pads, 1 `0x55` `inv * j` flip and 1 `mov al, 1` swap). Still
+// BLOCKED-BY 0x262a30 and 0x13e2d0.
+// M3 lane GC r47 (12 untried compiled single-file fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all 13 MATCH each run; control
+// 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=164, mk=64; body unchanged): sorted-loop `continue` on `!function_2600a0`
+// and `position->score + context->unknown680 <= best_score` tie 257 (same code); `if (selected == NONE) return result;`
+// 250 (`3054 B, al=184, mk=75`, -7 under keep bar and worse aligned/adds epilogue, moves `result` `+0x30 -> +0x20`);
+// `*reported_owner = NONE;` default 258 (`3036 B`); random failure `return result;` 263 (`3036 B`, moves `result` to
+// `+0x20`); random history `= result` 327 (`3022 B`); `chosen` pointer after `reported_entry` copy 607 (`3038 B`, +
+// `count == 0` `return result;` 472); `count == 0` `return result;` 805 (`3038 B, +0x7`, keeps `result` in `EDI` across
+// `count == 0`, ruling it out as the missing counted reference), history `= result` 789, both 819 (`3022 B`), `count ==
+// 0` + random `return result;` 809. Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0. Body unchanged at 257.
+// M3 lane 5 r309 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, aligned 113,
+// masked 82). Reading: matched 0x260160 evaluates one position with the sorted loop's own sequence (0x618 test and
+// 0x25f7b0, the 0x50 store, then 0x2600a0), and retail's sorted loop keeps that order with the position in EBX, the
+// counter in a stack cell and the index in SI. Forms on the sorted arm's declarations: one counter shared by the
+// index fill and the sorted loop 525; the best score declared at the sorted arm's top 387 (+0x16); declared just
+// ahead of the sorted loop 342 (3047 B); the index and position declared at the arm's top and assigned in the loop
+// 257 (same code); the shared counter with the arm-scope best score 596. Body unchanged; still BLOCKED-BY 0x262a30
+// and the sorted-loop 0x2600a0 site (both expansion decisions).
+// M3 lane GB r119 (15 untried compiled clean single-file fast trials across 2 batches with all 13 matched peers
+// 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0, 0x261280,
+// 0x2628f0 and 0x25f7b0 MATCH and 0 caveats every run; control 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=106, mk=67;
+// body unchanged): direct `positions[selected].reference` to `function_262a30` alone 254 (3041 B, al=100, mk=66, -3
+// under keep bar; with swapped `!within_limit && parameters[0x15]` 260); typed 6-byte history slot struct, existing
+// named `s_type_967e20` context flags, inverted 0x64c loop `if`, positive direct-line branch alone, `+= 1` fail
+// counter, nested sorted-loop `function_2600a0` `if`, `best_score < position->score` with `best_score` stored first
+// (mk=68), block-scoped `settings`, and nested `actor[0x3f2]` clear all tie 257 (3038 B); swapped `parameters[0x618]
+// && parameters[0x46]` 260 (3038 B); block-scoped `source` (alone or with `settings`) 607 (3038 B, al=114, mk=73);
+// reusing `actor` in `count == 0` reset alone 804 (3038 B, +0xd). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane 15 r211 (reduced-image fast trials with the same 13 matched peers MATCH every run; control 256 at
+// 3039 B, al=144, mk=78): sorted-loop test as `if (position->unknown4c && !(...)) { ... } else break;` 257 (3038
+// B, same code); owner as one `*reported_owner = owner != actor_index ? owner : NONE;` 613 (3033 B); `result` read
+// before the `reported_entry` copy 272 (3023 B); `long index = (short)sorted_indices[i];` 262 (3034 B); the two
+// sorted-input globals stored in the other order 259 (3038 B); `context->unknown680` cleared before the sort 267
+// (3038 B). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 8 r299 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x261280,
+// 0x2623a0, 0x2628f0, 0x1e280, 0x140b20, 0x260160, 0x25f7b0, 0x11e000, 0x1e1c0 and 0x13e270, all MATCH each run;
+// control 257). Lane 5 r300's held 37 form rebuilt (main and 0x54 loops as `while`, `inline` on 0x262a30 and 0x13e270,
+// `/Ob1` on the hash-table file, both early `return result;` exits): 37 at 3077/3077 B, aligned 44. On it: the path
+// step nested with its own `return result;` ahead of the final one 37 (same code); the main loop's range test turned
+// round through a const reference to the field, `dot3f(&delta, &delta) < range * range` (r301's 248 form on main), 28
+// (aligned 36: the range load moves below the three squares as in retail, all peers still MATCH). On 28: the nested
+// path return 28, the distance kept as a named local 28 (same code each), the delta written as three subtractions 402
+// (3061 B), the result declared first 32 (+0xd), the selection declared ahead of the result 30. Frame reading on 37
+// (the same rows at 28): result counts 6 references (its initialiser, the result store, the key read and three
+// returns) where the selection counts 7 and the actor 6, so the packer orders selection, actor, result where retail has
+// result, selection, actor; result needs one more counted reference with the selection at six, or two more. Left on
+// 28: those three homes, 0x11e000's expanded load and dot order (retail loads j, k, i and sums k, j, i), and the
+// `mov al, 1` ahead of the 0x680 clear. The 28 form is HELD as a patch (r299): its loops, both `inline` keywords, the
+// file flag and the reference are match-only. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0
+// site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
@@ -659,8 +935,8 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			source.unknown04 = actor[0x3e4];
 			source.object_index = NONE;
 			source.unknown0c = NONE;
-			function_270590(&source, (s_type_c3b527 *)(parameters + 0x650), *(long *)(parameters + 0x64c));
 			source.unknown4c = 0.0f;
+			function_270590(&source, (s_type_c3b527 *)(parameters + 0x650), *(long *)(parameters + 0x64c));
 			source.unknown45 = true;
 			source.unknown48 = 20.0f;
 			function_1f9240(actor_index, &settings);
@@ -781,7 +1057,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			history += 6;
 		} while (--remaining);
 		if (!function_260160(actor_index, (s_prop_search *)context, &entries[selected]))
-			return result;
+			selected = NONE;
 	}
 	else
 	{

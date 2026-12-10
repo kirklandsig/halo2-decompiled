@@ -2,12 +2,7 @@
 // Havok (third-party physics library): a shape's closest point to a query,
 // turned into world space by the body's rotation and handed to a collector
 // when the shape finds one (without the body's key, unlike 0x2df110).
-#include <xmmintrin.h>
-
-struct found_2fc980
-{
-	bool value;
-};
+#include "sphere_set_shape.h"
 
 struct hit_2fc980
 {
@@ -37,24 +32,8 @@ public:
 	long field_4;
 };
 
-class shape_2fc980
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual found_2fc980 find_point(void const *query, __m128 *out) const { found_2fc980 found = { false }; return found; }
-
-	void function_2fc980(void const *query, body_2fc980 const *body, collector_2fc980 *collector) const;
-};
-
 // @retail 0x2fc980
-void shape_2fc980::function_2fc980(void const *query, body_2fc980 const *body, collector_2fc980 *collector) const
+void c_sphere_set_shape::collect_hit(void const *query, body_2fc980 const *body, collector_2fc980 *collector) const
 {
 	hit_2fc980 hit;
 	hit.field_14 = collector->field_4;

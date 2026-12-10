@@ -510,6 +510,41 @@ struct s_2fd90_projection
 // moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
 // (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
 // length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
+// M3 lane 14 r214 (h2m fast with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). A
+// forced-ranking search over 90 single decisions finds one gain: plane.j coloured XMM3 120 (retail's j XMM3, d XMM1;
+// ours j XMM1, d XMM3, the three rows tying at 146 and colouring by stamp, j first). Forms: the scaling written j then i 120;
+// as `plane.i *= reciprocal * scale` for both 122; plane.d's last product written plane first 122 (same code); the
+// bounds copied as four element assignments 324 (1300 B), interleaved with the half sizes 323. Lead (a statement
+// order, not kept): half_width computed before the bounds copy and half_height after it 110 at 1278 B (first +0x2c9,
+// aligned 85; the copy and half-size rows then match), 108 with the scaling written j then i, 110 with the plane-first
+// product; half_height before the copy and half_width after 115. On the 108 form a forced-ranking search over 40
+// decisions finds nothing lower: what is left is the j/d colours, retail's copy of the reciprocal out of the divide's
+// register (`divss xmm7, xmm0; movaps xmm0, xmm7`, scale then in XMM7) and the scaling's unshared reciprocal-times-scale
+// product (computed once per row in retail). Body unchanged.
+// M3 lane 2 r213 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122, aligned 93, register-masked 46). Retail
+// does not share the scaling's reciprocal-times-scale product between the rows (j row first; the reciprocal copied to
+// a second register for it), which also gives the scale its extra references. Forms: the rows j then i 120 (an order
+// move); with either row spelled scale first 120 (same code), i first with the j row spelled scale first 122 (same
+// code: commuted spellings are still shared); the two rows as a counted loop over the normal's array 119 ascending,
+// 121 descending, ascending with `*=` 119 (1279 B each, first +0x12: the product is then computed per row, but the
+// first cross product's operand sides flip); on the held half-size order (110), the descending loop 109 and the
+// ascending loop 107 (1279 B, +0x12, register-masked 33), its counter declared at the top or first 107 (same code),
+// a `short` counter 259 (1321 B). Diagnostic: 1-7 unused initialised locals at the top of the 107 form 109, 111,
+// 111, 129, 129, 109, 107, the +0x12 flip in each. Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a). Retail divides into
+// the 1.0 register and copies the reciprocal out to XMM0 (its own colour, ranked above the divide's temporary: one more
+// reference from the unshared second row product); ours keeps it in the divide's register. Forms: the scale stored
+// straight into plane.k and read from there by the rows and the d row 138 (1263 B, first +0x30), with the j row first
+// 138; the reciprocal written over plane.k (and read from it) 205 (frame 0x70); the far distance read from the view
+// at each use 198 (1264 B, +0x2); the inverse matrix read through the projection at each use (no pointer local) 126
+// (+0x30); the plane copied whole from the cutting plane and its normal rotated through a copied vector 372 (1324 B).
+// Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). The near
+// plane written as matched 0x168b40 writes the same transform (a position pointer, a distance local summed z, then d
+// times scale, then y, then plane-first x) 137 (aligned 118: the rows' colours move away from retail's); the same with no
+// position pointer 137; the position pointer alone on this body's sums 122 (same code); a distance local with this
+// body's operand order 137; the flip through the existing plane_negate_168b40 122 (same code); the scaling rows j
+// first as `plane.j * (reciprocal * scale)` 120 (still one shared product; an order move). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1005,7 +1040,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
     return result;
 }
 
-// score 832 (was 832): the 0xd0 frame agrees. Retail uses XMM2 for zero and receives the state
+// score 822 (was 832): the duration read from the definition at each use and the volume scan written as a search
+// loop (`while (k < nearby_count && !function_38390(...)) ++k; inside = k < nearby_count;`), m3 lane 3 r356, at
+// retail's 3483 B. Left: the 0x38390 call still expands, so the state stays on the stack where retail passes it in
+// EBX. Earlier at 832: the 0xd0 frame agrees. Retail uses XMM2 for zero and receives the state
 // in EBX, while the build uses XMM3 and loads the state into EBP. Named fade progress 832; fade
 // from separate progress branches 833; geometry-success scope 850; promoted player divisor 857;
 // radius through the extent view 832; horizontal radius local 860 at retail length; partition-relative
@@ -1240,6 +1278,345 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // and the frame delta read from its global at each use 827 (same code each); the wrap test as `if (!wrapped)` with the
 // alpha arm first 852 (3507 B, aligned 707, masked 327: retail's block order, but the alpha product still folds its two
 // constants). Body unchanged.
+// M3 lane 4 r309 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 832, aligned 745): the
+// duration read from the definition at each use 827 (aligned 732); on it, the position update through the existing
+// point_offset_along_vector (the vertex position is a point, so no casts) 827, the particle pointer declared ahead of
+// the vertex pointer 841, the three jitter clamps through PIN 827 (same code); the point helper alone 832 (same code).
+// Body unchanged.
+// M3 lane GD r10 (31 compiled fast trials across 3 batches with 0x38390/0x391f0/0x28580 MATCH and 0x36b50 listed;
+// control 832 at 3491/3483 B, +0x8; body unchanged): on the `if (volume_count > 0)` + direct-duration + `fade`-first
+// match-pursuit lead (`+0xbe`, 0xd0 frame), capturing `real life = random_real_range_28580(0.1f, 0.8f); particle->lifetime
+// = life;` before `1.0f / life` matches Arm 2's `fst [esp+0xc]; divss xmm, [esp+0xc]; fstp [ebp+0x18]` verbatim; per-arm
+// `vector3f_scale` + `accel.k -= gravity` + `vector3f_add_scaled` snaps all eight lifetime SSE registers (`xmm0..xmm7`)
+// and Arm 1's `divss xmm0, [ebp+0x18]` (`807`, `al=98, mk=60`), while MSVC still tail-merges `vx*inv` and `vz*inv` even
+// with per-arm `/` by `particle->lifetime` vs `life` (`807`, `al=114..130`), scalar `vx/vy/vz` per-arm velocity updates
+// (`825`), or separate `inv` in both arms (`689`, `3483/3483 B`, `al=213`). Direct `g_48568c[13]` eliminates all five
+// extra `movaps` in Transform 2's scale guard (`798`, `3419 B`, `al=160`; `transforms` pointer `869`, inline T1 `820`,
+// `vector3f_rotate_into_axes` / `matrix_transform_vector` T1 `818` each, T2 `vector3f_scale`/`vector3f_rotate_into_axes`
+// `816`/`809`, `px/py/pz` copy `811..842`), though raw `g_48568c[14..25]` folds Transform 2 row loads where `m1->` matches
+// them; capturing `real r = random_real_28580()` in the bounds helper and spawn velocities matches the entire spawn block
+// verbatim (clean main + direct duration + float spawn velocities `827`, -5 under the keep bar, `0x38390` still inlined).
+// M3 lane 3 r356 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 832, aligned 745): the
+// duration read at each use 827 and the search loop alone 827 (3483 B) re-measured; together 822 (3483 B, aligned
+// 741; plain check 822, kept); the lifetime test written `<= 0.0001f` 846, with the duration form 841. On the kept
+// form: the three jitter draws through random_real_range_28580(-1.0f, 1.0f) 824 (aligned 726); all nine plus-or-minus-
+// one draws through it 853 (3495 B); every draw through the float helpers 886 (3519 B); the 0.1 to 0.8 lifetime
+// through random_real_range_28580 824; that with the jitter draws 856 (3499 B); the three spawn velocities as
+// random_real_28580() times the scale 822 (same score).
+// M3 lane 16 r237 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 822, aligned 741): the
+// volume count read from the structure in the loop condition 822 (same code); the scan as `for (k ...) if (call) {
+// inside = true; break; }` under `if (!inside)` 827 (3491 B); the wrap test as `if (!wrapped) { alpha } else {
+// transform }`, retail's block order, 839 (3499 B, aligned 715), with the alpha product as `distance / (0.2f * 0.2f)
+// * fade * 256.0f` 839 (same code); the structure pointer read ahead of the radius (retail reads the global there)
+// 822, with the count as well 822. The 0x38390 call expands in every form (`ret 8`). Body unchanged.
+// M3 lane GD r13 (32 fast trials across 4 batches with 0x38390, 0x391f0 and 0x28580 MATCH; control 822 at 3483/3483 B,
+// +0x17; body unchanged): on clean HEAD (822): combined point_offset_along_vector + `<` volume/exclusion + `/(0.2f*0.2f)`
+// alpha 869 (3499 B), split lifetime arms 854 (3499 B), direct g_509418 + point_offset_along_vector 822 (same code). On the
+// `if (volume_count > 0)` lead (`b3_t06`: `al=75, mk=43`; `b4_t01`: `al=74, mk=53`; `3435..3451/3483 B`, `+0xbe`,
+// `0x38390` out-of-line, `3/3` calls): `1.0f / (particle->lifetime = random_real_range_28580(0.1f, 0.8f))` drops `al`
+// `90 -> 84` (`mk 58 -> 52`); direct `g_509418` + `vector3f_scale(&particle->velocity, scale, &particle->velocity)` +
+// `r * *(real *)(state + 0x30..0x38)` eliminates all 11 spawn diffs and reaches **0 masked diffs across the entire
+// second half (`R[498..855]`, 358 insns)** (`al=75, mk=43`, `825`); `vector3f_scale(&accel, g_509418, &accel)` +
+// `vector3f_add` snaps `length_sq3f`, velocity clamp `.j`, and position step `.j` verbatim (`al=74`, `809`); raw `g_48568c`
+// Transform 1 sinks `pz` past the extent guard (`798`, `al=185, mk=97`); Arm 1/2 `vz * inv`, `vz` before `vy`, `/=`,
+// post-gravity `vector3f_scale`, outside `inv`, and ternary `inv` all still tail-merge `vx*inv`/`vz*inv` (`791..841`,
+// `mk=54..101`); dropping the volume guard still inlines `0x38390` (`942`, `3596 B`). Body unchanged.
+// M3 lane 2 r201 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x36b50; control 822): the particle loop as `for (j = start;
+// j < start + count; ++j)` (retail's `lea; cmp; jge` entry) with the scan as a for loop that breaks on a hit under
+// `if (!inside)` 831 (3491 B); the volume element read through the structure global per element, with that loop, 866
+// (3499 B); the structure global read ahead of the radius with the for-break scan 827 (3491 B), with the loop as well
+// 830, alone 822 (same code); the element per global read, the loop and the for-break scan 863 (3507 B). The 0x38390
+// call expands in every form. Body unchanged.
+// M3 lane GA r80 (13 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x142570 MATCH;
+// control 822 at 3483/3483 B, +0x17; body unchanged): cross-TU transform4x3f_apply_point stays out of line (1171 at
+// 3141 B, + !wrapped + for/break 1152); main + long divisor + for(j=start; j<start+count; ++j) 831 (3483 B). Full clean
+// retail bundle without if(volume_count>0) (long divisor, direct g_4e0348, for-j, random_real_28580/range, split
+// lifetime, vector3f_scale/add, point_offset_along_vector, if(!wrapped), for/break scan): 1ret 969 (3605 B), 2ret 949
+// (3591 B), direct g_48568c[13..25] 941 (al=367, mk=141), vector3f_rotate_into_axes 1057 (3687 B, fr=0xe8), bool
+// geometry_ready 979, else-scan exclusion 941 -- all still inline 0x38390 (c=2, ret 8) despite exceeding retail size,
+// confirming the volume-loop zero-trip branch itself stops inlining. On if(volume_count>0) diag (c=3, ret 4, fr=0xd0),
+// moving accel.k -= gravity outside if/else collapses /=, vector3f_scale and asymmetric inv*k vs k*inv to identical
+// 825 (3437 B, al=177, mk=82; + vector3f_rotate_into_axes 794, fr=0xe8). Body unchanged.
+// M3 lane GC r17 (20 untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH; control 822 at
+// 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `if (!outside) result = true;` in 0x38390 840
+// (breaks 0x38390, still inlines); pre-radius `volume_count` + direct `g_4e0348` volume loop 870 (`c=2`). On the
+// `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0, +0xbe`): refined base (GC r1 + GD r13) 784 (`al=124,
+// mk=44`); pre-radius `volume_count` 698 (`3483 B`, `al=159, mk=52`); direct `g_4e0348` in `if`/`for` 791 (`mk=40`);
+// Transform 1 left-first row 2/3 (`left*y + forward*x + up*z`) + no-`s` Transform 2 787 (`mk=42`), + raw `g_48568c[13]`
+// scale guard with `m1->` rows 809 (`mk=40`, eliminates all 5 extra `movaps` while keeping Transform 2 row loads);
+// single-if `/=` lifetime 795 (`al=87, mk=44`); Arm 1 `inv*` + Arm 2 `/= life` 809 (`mk=40`); both-arms full velocity
+// update (`vector3f_scale` + `accel.k -= grav` + `vector3f_scale` + `vector3f_add`, both operand orders) 804 (**`al=59,
+// mk=34`**); `g_509418 * accel + velocity` inside both arms 818 (**`mk=33`**, `al=72`, 0 masked diffs across `R[642..855]`
+// and `R[500..605]`; outside 818 `al=89`; `lo`-first bounds 818 `mk=33`; no-`r` bounds + inline jitter 841; `z*up` T1 +
+// `local.x*forward` T2 818 `mk=39`; `real life; inv=1/life; lifetime=life` 818 `mk=41`; + direct `g_4e0348` 824);
+// ternary `vector3f_scale` 828 (`mk=59`); mixed Arm 2 `k*inv` 809 (`mk=40`). Still blocked by `0x38390` inlining and
+// lifetime-arm tail-merging. Body unchanged.
+// M3 lane 3 r362 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 822). The volume loop
+// written as `long i = 0; while (i < volume_count) { ...; ++i; }` keeps the 0x38390 call out of line with no extra
+// test (the `for` ahead of the particle loop is what makes the site hot enough to expand): 986 at 3316 B, but the state
+// is still passed on the stack (`ret 8`): the allocator ranks the seed pointer 1378, the particle 788, the vertex 428
+// and the state 279, where retail's registers (vertex ESI, seed EDI, state EBX, particle EBP) need the state above the
+// particle. On the while loop: each volume read through the structure global 998; the maximum speed read from the state
+// at both uses (retail reads it twice) 983; the particle loop as `for (j = start; j < start + count; ++j)` 989; the
+// structure and count read ahead of the radius 986; the particle pointer declared in each arm 995; the vertex pointer
+// declared in each arm 972 (3337 B), with the two-use maximum and the plain particle loop 970; both pointers per arm 968.
+// Body unchanged.
+// M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH unless noted;
+// control 822 at 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `vector3d_from_points3d` +
+// `basis_dot_xzy` in `0x38390` (with/without `plane_distance_to_point`) 822 (`0x38390` 2, still `c=2`); `result`-only /
+// early-return `0x38390` 840 (`0x38390` 51/74, `c=2`); no-`break` `for (... && !outside)` `0x38390` 1026 (`c=3`,
+// `0x38390` 381); `vector3d_from_points3d` + `length_sq3f` volume loop 858 (`c=2`); `real_truncate` wrap 906 (`fr=0xdc`,
+// same with typed `g_4e0348` struct); per-arm asymmetric velocity update without volume guard 873 (`c=2`; + vol/excl vec
+// helpers 868, `c=2`). On the `if (volume_count > 0)` lead (`c=3, ret 4, fr=0xd0, +0xbe`): velocity clamp `*= scale` 818
+// (`al=74, mk=35`, fixes clamp load order); Arm 1 `inv*k` vs Arm 2 `k*inv` with per-arm `g_509418 * accel + velocity`
+// (and with `real life` local or direct `g_4e0348` count) 798 (`3435 B`, `al=81/84, mk=38/34`; scalar `vx/vy/vz` 815);
+// both-arm `/=` (`particle->lifetime` vs `life`) outside 815 (`mk=35`), inside 818 (`mk=35`), Arm 1 `/=` vs Arm 2
+// `vector3f_scale` 815 (`mk=35`) -- all still tail-merge `vx*inv`/`vz*inv`. Still blocked by `0x38390` inlining and
+// lifetime-arm tail-merging. Body unchanged.
+// M3 lane GA r87 (23 compiled untried fast trials across 3 batches with 0x38390, 0x391f0 and 0x28580 MATCH throughout;
+// control 822 at 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `nearby_count < 32` in volume
+// `for` / `if` 883/865 (`c=2, ret 8`), `for/break` exclusion 827 (`c=2`), single `for (!inside && k < nearby_count)` 844
+// (`c=2`), direct `g_4e0348` volume loop + `for/break` 865 (`c=2`). Clean guard-free `while (i < volume_count)`
+// breakthrough (solves lane 3 r362's `ret 8`): pairing `while (i < volume_count)` + `for/break` exclusion + two-read
+// `*(real *)(state + 0x18)` keeps `0x38390` out of line (`c=3`), 4x-unrolls the volume loop, puts `state` in EBX
+// (`ret 4`), and hits exact `fr=0xd0` with zero extra guard and no `/Ob1` (`975`, `3321 B`, `al=373, mk=236`; without
+// `extent` copy `1069, fr=0xbc, ret 8`; with direct `g_4e0348` inside `while` `971, al=368, mk=229`, identical to `/Ob1`
+// no-guard diag `971`); adding `random_real_28580`/`random_real_range_28580` `956 (mk=197)`, + `if (!wrapped)` `945
+// (mk=178)`, + `for (j = start; j < start + count; ++j)` + `long divisor` `900 (al=296)`, + split lifetime +
+// `point_offset_along_vector` + `vector3f_scale` + direct `g_509418` `845 (3391 B, +0x52, al=285, mk=190; single life
+// 900; m0/m1 879)`, + direct `g_4e0348` volumes inside `while` reaches **`al=233, mk=121`** (`901`, `3405 B, fr=0xd0,
+// ret 4, c=3, 842/856 insns` — closest clean guard-free build; `m0/m1` `884`, + alpha `/(0.2f*0.2f)` `884`, pre-radius
+// `volume_count` `889`, `remaining_count` `922`; unaligned score stays above 822 only from the -14 insn shift due to
+// missing `test ebp, ebp; jle` and lifetime tail-merge). On `if (volume_count > 0)` diag: Arm 1 `inv*` vs Arm 2 `/= life`
+// `901`, double `0.7/0.1` + `vector3f_add_scaled` `910`, `inv` before `particle->lifetime = life` `910` (all still
+// tail-merge). Still blocked by volume zero-trip branch and lifetime-arm tail-merge. Body unchanged.
+// M3 lane 5 r302 (H2M_FAST with 0x38390 and 0x391f0 MATCH; control 822): the spawn arm's vertex writes through the
+// records' vertex element at each use 885 (3544 B); its particle writes the same way 996 (3621 B, frame 0xd8); both
+// 957 (3599 B); the exclusion radius read from the state at each use 849 (3499 B); the wrapped position copied as one
+// point3f aggregate ahead of the transform 866 (3509 B). Still the expanded 0x38390 call. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x38390, 0x391f0 and 0x36b50; control 822): retail's scan block clears the inside
+// byte, jumps from the exclusion hit straight to the flag store, and otherwise runs a zero-trip-tested for loop over the
+// nearby list with the index in memory. That shape (`if (exclusion > 0.0f && exclusion * exclusion >
+// length_sq3f(&offset)) inside = true; else for (k ...) if (function_38390(...)) { inside = true; break; }`, the offset
+// through vector3d_from_points3d) 841 (3491 B, the call still expands); with 0x38390's plane test through
+// plane_distance_to_point 841 (same code); with the gather test as `z*z + y*y + x*x < combined * combined` 862; with the
+// plain `j < start + count` particle loop 845; with the gather as `while (i < volume_count) { ...; ++i; }` 991 (3305 B:
+// the call out of line, the state in EBX and `ret 4`, but no zero-trip test ahead of the unrolled gather and the cells
+// 4 bytes off). Body unchanged.
+// M3 lane GC r26 (25 compiled untried fast trials across 3 batches with 0x38390, 0x391f0 and 0x28580 MATCH throughout;
+// control 822 at 3483/3483 B, +0x17; body unchanged): clean guard-free `while (i < *(long *)((byte *)g_4e0348 + 0x8c))`
+// with direct `g_4e0348` volumes, `if (function_12de70(...))`, `fade`-before-`camera`, `for (j = start; ...)`, jitter
+// preloads, `random_real_28580`/`random_real_range_28580`, two-read max speed, `point_offset_along_vector`, `!wrapped`
+// alpha, `for/break` exclusion and raw `g_48568c` transforms reaches `al=168, mk=71` (`833`, `3420 B, fr=0xd0, ret 4,
+// c=3`; with `m0`/`m1` `836, al=193, mk=79`; with `point3f local` `803` at `3452 B, fr=0xdc`; with `while` count local
+// `815` at `3439 B, fr=0xdc`; with single-if lifetime `819` at `3404 B, fr=0xd0`; with `while` exclusion `933, ret 8`;
+// minimal `while` + two-read max on `822` `983, ret 8`; typed `s_vol_bsp` + `point3f const *cam` `for` `881, c=2`).
+// Lifetime tail-merge breakthrough on the `if (volume_count > 0)` lead (`c=3, ret 4, fr=0xd0`): writing
+// `particle->lifetime = life;` after `vz = vz * inv - gravity;` in Arm 2 stops MSVC from tail-merging `vx*inv` and
+// `vz*inv` while keeping `vy*inv` at the join (`828, mk 68 -> 64`; scalar `vx/vy/vz` + `g_509418 * v + vel` `811,
+// al=164, mk=55`, also restoring `divss [ebp+0x18]`; + 2-site transform helper `791, al=138, mk=38`; store after full
+// velocity update `777` at `3483 B, al=161, mk=62`; on clean `while` `806` at `3452 B, al=171, mk=73`, NOT kept: length
+// off 3483 B and parts regress; on `822` `874, c=2`; store after mul without gravity inside `817`, mid-store `824`,
+// `x,z,y` arms `820`, direct vel `818`, `/=` + gravity `820`, single-if `mass` `835`, `accel.k -= grav` inside `833`,
+// vel-in-arms mid-store `840` still tail-merge). Retail's `0x385a3 test ebp, ebp; jle` before `cmp ebp, 4` is unique in
+// retail outside `0x16dce0`'s explicit `else if (count > 1)`. Body unchanged.
+// M3 lane GC r29 (20 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 all MATCH;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, ins=864/856, al=869, mk=611, c=2, ret 8; body unchanged). Testing whether
+// full retail particle-loop complexity or alternative volume loops keep `0x38390` out of line or emit `test ebp, ebp;
+// jle` (`zt=1`) without a volume guard: on full retail particle body (`for j=start..`, two-arm post-gravity lifetime,
+// `random_real_range_28580`, `/(0.2f*0.2f)` alpha, two-read max speed, `for/break` exclusion): plain `for`, outer-`i`
+// `for`, unsigned `dword i` `for`, and a block-record `for` all 1012 (`3607 B, c=2, ret 8, zt=0`); pointer-range volume
+// `for` 907 (`3575 B, c=2, ret 8, zt=0`; on HEAD 883 at `3451 B`, with `end` local 883); `while` with `i++` at top
+// 1297 (`2989 B, c=3, ret 4, zt=0`, disables 4x unroll); clean `while` (with/without `real_bounds` helper) 884/884
+// (`3440 B, c=3, ret 4, zt=0`); guarded `if (volume_count > 0)` control 807 (`3453 B, c=3, ret 4, zt=1`). On HEAD 822:
+// `static inline` volume-gather helper 1630 (`2703 B, c=4`, stays out of line); `transform4x3f`,
+// `point_offset_along_vector`, and `real_bounds` spawn 822 each (same length); `max_real` radius helper 871; `!wrapped`
+// first 839 (`mk=576`); `if (function_12de70)` + plain `for (j = start; ...)` 849 (`c=2`; + `while` vol loop 964 at
+// `c=3, ret 8, zt=0`); two-arm post-gravity lifetime 874 (`c=2`). Body unchanged.
+// M3 lane GA r96 (19 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH unless noted;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): on HEAD 822: `radius` from `extent` fields
+// 821 (3468 B, -1 under keep bar), `radius` if-chain 871, typed `s_38450_state` struct 822 (same code), sibling
+// `0x391f0`-style `bool result = true; bool geometry_ready = function_12de70(...); if (geometry_ready)` and bare
+// `if (function_12de70(...))` block 840 each (3496 B, `c=2`; + `long divisor` + `for j=start` + `for/break` 849 `c=2`),
+// `for (i = 0; i != volume_count; ++i)` 1281 (`fr=0xd4`), `camera` copy + direct `g_4e0348` volumes 853,
+// `vector3d_from_points3d` + direct `g_4e0348` volumes 861, `if (!inside && nearby_count > 0)` around `while` scan 859
+// (`c=2`), asymmetric `inv*vz`/`vz*inv` lifetime arms and `vector3f accel` per-arm `/=` (gravity outside) 854 each
+// (`c=2`). Clean `while` volume loop combos: + `bool geometry_ready` 973 (`fr=0xcc, c=3, ret 8, zt=0`), + `for j` +
+// `for/break` + two-read max speed 919 (`3349 B, fr=0xd0, c=3, ret 4, zt=0`), typed `s_38450_state` + `while` +
+// `for/break` + two-read max speed 975 (`3321 B, fr=0xd0, c=3, ret 4, zt=0`). Equivalent `0x38390` spellings: `planes +
+// i` and `while (i < volume->count)` keep `0x38390` MATCH and stay 822 (`c=2`); single-expression `distance` and
+// `radius_sq` local break `0x38390` while leaving `0x38450` 822 (`c=2`). Body unchanged at 822.
+// M3 lane GC r33 (34 compiled untried fast trials across 4 batches with 0x38390, 0x391f0 and 0x28580 all MATCH;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged). On the `if (volume_count > 0)` match-pursuit
+// lead (`c=3, ret 4, fr=0xd0, zt=1`, held as a patch; match-only because of the repeated guard and one-caller helpers):
+// combining GC r26's post-gravity `particle->lifetime = life;` with raw `g_48568c[13]` scale guard + `m1->` rows, direct
+// `point3f local`, `*= scale` clamp (no `normalize3d.h`), and `real r` spawn velocities reaches `804` (`3453 B, +0xbe,
+// al=95, mk=44`, 0 masked diffs across the first 68 insns, `R[498..600]`, and the last 250 insns `R[605..855]`; with
+// `px/py/pz` copy `810`, `al=181, mk=70`; `vy` after join `824`; `vector3f accel` scale `810`; full velocity in arms
+// `802..808`; `structure` before `radius` `810`; raw T1+T2 `809`; `vector3f_scale`+`vector3f_add` `790`; mid-store `x,z,y`
+// `829`); moving `vz -= gravity` outside `if/else` with `particle->lifetime = life;` after `vz * inv`, after `vx/vy/vz`,
+// or with Arm-2 `/=` all tail-merge again (`797`, `3435 B, al=94..106, mk=48..49`), proving MSVC hoists the lifetime store
+// past register-only `mulss` unless a memory read (`*(real *)(definition + 0x9c)`) sits ahead of it. On clean guard-free
+// `while` (`c=3, ret 4, fr=0xd0, zt=0`, `0x36b50 242 -> 249`): with helper/one-use combos `753..799` (`3450..3468 B, +0x9,
+// al=223..300, mk=97..124`); spotless (no one-caller helpers, no one-use locals, consistent transforms): plain jitter
+// `873..909` (`mk=130..238`), `varied = particle->jitter_*; varied += ...;` + post-gravity store `792` (`raw12`, `3466 B,
+// al=281, mk=117`) / `802` (`m01`, `3451 B`), single-if lifetime `809` (`3434 B, al=270, mk=133`) -- NOT kept (length off
+// retail's 3483 B, early `push edi` regresses entry `+0x17 -> +0x9`, `0x36b50` rises `242 -> 249`, and post-gravity store
+// is non-retail). `__forceinline` volume gather helper keeps `0x38390` out of line without a guard (`785`, `3450 B, +0x26,
+// c=3, ret 4, zt=0, mk=120`), still lacking `test ebp, ebp; jle`. HEAD-based clamp/bounds combos stay `842..881` (`c=2,
+// fr=0xd4`). Body unchanged at 822.
+// M3 lane GC r35 (14 compiled untried fast trials with 0x38390, 0x391f0 and 0x28580 all MATCH throughout; control 822 at
+// 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242; body unchanged). Binary scan of all 11,159 matched game functions
+// confirms 0 of 12 matched 4x-unrolled loops emit `test r, r; jle` before `cmp r, 4`. On HEAD: pre-radius typed volume
+// block `for` `856` (`c=2, zt=0`) and `while` `998` (`fr=0xcc, c=3, ret 8, zt=0`); `if (volume_count > 0) do ... while`
+// `1472` (`2863 B`, disables 4x unroll); `point3f const *cam` + direct `g_4e0348` `for` `882` (`c=2, zt=0`); both-arm
+// `/= particle->lifetime` (scalar or `vector3f accel`) `893`/`893` (`3531 B, c=2`). On the `if (volume_count > 0)` lead
+// (`c=3, ret 4, fr=0xd0, 0x36b50 249`, without one-caller helpers): both-arm `/= particle->lifetime`, Arm-1 `/=` vs Arm-2
+// `1/life`, `vector3f accel` mixed `/=`, mid-store `particle->lifetime = life` between `vx` and `vy/vz`, and direct
+// `particle->lifetime = ...; inv = 1/particle->lifetime` all collapse to identical tail-merged `828` (`3433 B, zt=1`,
+// proving MSVC hoists `fstp [ebp+0x18]` past register-only `vx * inv` whenever `vz -= gravity` sits outside `if/else`);
+// post-gravity lead + `real delta` local `814` (`3449 B, zt=1, mk=108`), + `vector3f scaled` + `vector3f_add` `797`
+// (`3465 B, zt=1, mk=123`), + pre-radius `volume_count` + grouped T1/T2 `713` (`3465 B, zt=0`, spills `volume_count` to
+// `[esp+8]` and reloads `g_4e0348` into `eax` at both preheaders). Body unchanged at 822.
+// M3 lane GC r38 (21 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all MATCH
+// throughout; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242; body unchanged): on HEAD (`c=2, ret 8`),
+// `PIN` macro `822` (same code), `vector3f_scale` (+ `vector3f_add_scaled` or direct velocity) `827`/`827` (`3483 B`),
+// `random_real_28580`/`random_real_range_28580` `887` (`+ for j=start + PIN 864`), direct `g_4e0348` in `for` header `894`
+// (`1064` on full retail body with or without `particle_direction_squared_2b`, still `c=2`). On `if (volume_count > 0)`
+// (`c=3, ret 4, zt=1, fr=0xd0, 0x36b50 249`): `x, z-grav, y` in both arms `771` (`3497 B`; re-read lifetime `803`; full
+// velocity `799`; Arm-2 `/=` `781`; `store-after-div` `781`; `vector3f_scale`+`/=` `773`; `vector3f_scale` both `788` at
+// `3483 B`; ternary `inv` `789`; ternary `mass` `789` at `3483 B`; diag `vx/vz` in arms with `vy` in join `744` at `3484 B`)
+// -- every one still tail-merges `vx*inv` and `vz*inv` into the join unless `particle->lifetime = life` follows `vz -=
+// gravity` (`832`). On clean guard-free `while` (`c=3, ret 4, zt=0, 0x36b50 249`): `x, z-grav, y` `838` (`3483 B`),
+// `vector3f_scale` both `776` (`3466 B, +0x9`, NOT kept: off length, `+0x9` entry and `0x36b50 249`). Body unchanged at 822.
+// M3 lane GA r104 (33 compiled untried fast trials across 3 batches + full-check confirmation with 12630 matched,
+// 0 lost, 0x38390/0x391f0/0x28580/0x12de70/0x142570/0xc2d00 and flippers 0x1c4590/0x24cf66/0x214ac0/0x214b80 all MATCH,
+// 0x2fd90 122, 0x185be0 2; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242): HELD 822 -> 691 (-131,
+// 3449/3483 B, +0x26, exact fr=0xd0, exact 856/856 insns, ret 4, c=3, al=331, mk=268, 0x36b50 249): file-scope
+// `s_38450_vol_block`/`s_38450_bsp` + guard-free `while (i < block->count)` + `nearby_count` next to `nearby[32]`
+// (clearing early `push edi`), `if (function_12de70(...))`, `for (j = start; j < start + count; ++j)`,
+// `random_real_range_28580`/`random_real_28580`/`PIN`, `vector3f accel` scaled by shared `inv` (direct `inv *` without
+// `#include "normalize3d.h"`, which triggers a 2-pt LTCG flip on `0xc2d00`) + `vector3f_add_scaled`,
+// `point_offset_along_vector`, `!wrapped` alpha `/(0.2f*0.2f)`, and `for/break` exclusion (`fade`-before-`camera` 688,
+// kept HEAD `camera`-first 691). Other untried trials: cross-TU `transform4x3f_apply_point` (0x142570) stays out of line
+// (`1171` both / `1012` T1 / `1152` combo on HEAD, `1209` on `while`, `1138` on `ifvol`); `matrix_transform_vector` on
+// HEAD `878`; on `if (volume_count > 0)` lead (`c=3, ret 4`), asymmetric Arm-1 `inv*vz`/Arm-2 `vz*inv` (`x,y,z` 799,
+// `x,z,y` 801), Arm-2 post-mul `801`, Arm-2 `/= life` (`x,z,y`, gravity outside) `801`, `mass` local `801`, `vector3f
+// accel` + `vector3f_scale` / `/=` + `vector3f_add_scaled` `786`/`786` (`3483 B`), and full velocity in both arms `798`
+// (`+0xbe`) all still tail-merge `vx`/`vz`; clean `s_38450_vol_block` `for` `987` (`c=2`), `while` early `nearby_count`
+// `800` (`+0x9`; + `vector3f_scale` clamp `800`, + `accel` `816`, + `remaining_count` `897`); clean direct-`g_4e0348`
+// `for` / outer-`i` `for` `1050`/`1050` (`c=2`); clean late-`nearby_count` `while` variants: split arms `784` (`al=399`),
+// scalar shared `inv` block/raw `774`/`821` (+ `vector3f_scale` clamp `774`), single-if `807`, `accel` raw `792` (`3483
+// B`), flat `s_38450_bsp` with/without `normalize3d.h` `885`/`885`; HEAD `vector3f_scale` clamp +
+// `point_offset_along_vector` `822` (same code), HEAD `accel` `vector3f_scale` + `vector3f_add_scaled` `827`.
+// HELD by machine 3 (GA r104 review): the 691 bundle mixes real forms (existing helpers) with match-only ones (the
+// while loop, moved declarations, the early return turned into a block) and a partial struct over the structure block;
+// saved as a lead, body back at 822.
+// M3 lane GC r42 (21 compiled untried fast trials across 2 batches; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2,
+// ret 8; 4/4 matched peers 0x38390/0x391f0/0x28580/0x12de70 MATCH every run): on clean HEAD (c=2, ret 8): volume loop
+// `continue`, `transform4x3f const *m0, *m1`, and `real progress = remaining / ...` all tie `822` (same code; `m0/m1`
+// identical 3483 B); `extent.field_14` for `exclusion` `827` (3483 B); `short k` scan `836` (3491 B); single-expr
+// ternary `fade` `837` (3483 B, `+0x8`); inactive-first + `continue` `840` (3483 B); `if/else` `for/break` exclusion
+// (`>` kept) `840` (3491 B); `vector3d_from_points3d` + `length_sq3f` `<` volume & exclusion `859` (3499 B); clean
+// retail combo (`long divisor` + `<` vol + `for j=start` + `if/else for/break` exclusion) `865` (3491 B, `al=758,
+// mk=317`, still `c=2, ret 8`); stepped `volume` ptr in body `886` (3435 B); direct `records->particles[j]` in live
+// arm `1001` (3622 B); `short i` volume loop `1268` (3066 B, `fr=0xd4`). Diagnostic on `if (volume_count > 0)` lead
+// (`c=3, ret 4, fr=0xd0, 3449 B`): base `inv*` (`x,y,z`), both `/=` (`x,y,z`), and `particle->lifetime = life` after
+// multiplies (`x,y,z`) all emit identical tail-merged `814` (`al=377, mk=101`, 6 `divss`); Arm-1 `/=` vs Arm-2 `inv*`,
+// Arm-1 `inv*` vs Arm-2 `/=`, both `/=`, `inv` before store + `vz * inv`, and `particle->lifetime = life` after
+// multiplies (all `x,z,y`) all collapse to identical tail-merged `811` (`al=413, mk=106`, 6 `divss`), proving MSVC
+// tail-merges all three scales regardless of `/=` vs `inv*` or store placement. Body unchanged at 822.
+// M3 lane 5 r308 (reduced-image screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483/3483 B, +0x17). Bottom-tested loops and one-caller helpers, none listed above: the volume loop as `if
+// (volume_count > 0) { long i = 0; do { ... } while (++i < volume_count); }` 1468 (2865 B, +0x2: retail's zero-trip
+// test appears, but the loop is no longer unrolled by four, which retail's is); that with the volume list read from
+// the global at each pass and no `structure` or `volumes` local 1472 (2863 B); the exclusion scan as `if (!inside &&
+// nearby_count > 0) { long k = 0; do { if (function_38390(...)) { inside = true; break; } } while (++k <
+// nearby_count); }` 838 (3500 B, the call still expands); both do-while loops 1419 (2879 B, +0x26), with the list read
+// from the global 1436 (2863 B); the exclusion scan in a file-local inline helper returning bool (a for loop with an
+// early `return true`) 841 (3483 B, same length, the call expands inside it); the volume collection in a file-local
+// inline helper returning the count 1633 (2703 B, +0x2); both helpers 1668 (2666 B). A do-while spelling costs the
+// four-way unrolling, so retail's zero-trip test over an unrolled loop is a top-tested loop under a guard, as the
+// volume-count leads above have it. Body unchanged.
+// M3 lane 13 r215 (reduced-image screens with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483/3483 B, +0x17; body unchanged). Two readings of retail's bytes. Its exclusion scan is one if/else: the
+// exclusion test's hit and the scan's hit share the store that sets the flag (0x38ef2; the scan's hit reaches it
+// through the reload at 0x38eeb), and the scan is a counted loop with the index in a frame cell around the 0x38390
+// call. Its volume loop reads the count through the structure global ahead of the radius select, tests it for zero
+// (`test ebp, ebp; jle`), and reads the global again for the volume list inside that test, so the list is not a local
+// read beside the count. Forms: the hit written as `if (...) inside = true;` with the scan as a for with a break under
+// `if (!inside)` 840 (3491 B, re-measure of the recorded form); the flag assigned from the compare with that for scan
+// 827 (3491 B); the volume list read from the global in the loop body with the count in a local 856 (3499 B, first
+// difference +0x9: the unrolled loop then steps retail's two cursors, `lea edx, [ecx + 8]; add ecx, 0x20`, but there
+// is still no zero test and the global is read once); the count read from the global in the loop test as well 856
+// (3499 B, the volume loop is the same code); the list form with the first scan form 864 (3507 B), with the second
+// 864, the global-count form with the first scan form 865. 0x38390 expands in every one and the state stays a stack
+// argument. Not kept: all are above 822.
+// M3 lane GA r118 (22 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all
+// MATCH unless noted, 0x36b50 242 on HEAD / 249 on ret-4 leads; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2,
+// ret 8; body unchanged): on HEAD (c=2, ret 8): equivalent `0x38390` spellings -- swapped parameter order (`volume,
+// point`) keeps `0x38390` MATCH and ties 822 (`c=2`), `vector3d_from_points3d`+`real radius` (`0x38390` 2) 822 (`c=2`),
+// hoisted `count`/`planes` (`0x38390` 23) 855 (`c=2`), and value-copied `plane3f plane` (`0x38390` 105) stops inlining
+// (`c=3`, 993 at 3318 B, `fr=0xcc, ret 8, zt=0`); clean HEAD forms (`structure` before `radius` + direct `g_4e0348`
+// volumes 871, `vector3f_scale`+`vector3f_add`+`point_offset_along_vector` 827, `vector3d_from_points3d`+`length_sq3f`
+// direct-global `for` 877, spawn `r * (hi - lo) + lo` 842 at `fr=0xd4`, `extent` radius + `point3f local` T1 + `m1->`
+// T2 854 at `856/856`) all stay `c=2, ret 8`. On the `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0,
+// zt=1`, match-only): pre-radius `structure` + direct `g_4e0348` volumes 806 (`3453 B, +0x26, 853/856`, same without
+// `volume_count` local and with `0x142570` `scale*x`/rows, matching all 4 unrolled volume iterations reg-for-reg);
+// dropping `structure` + `g_509418 * v + velocity` + `point3f local` T1 + `m1->` T2 + spawn `r * (hi - lo) + lo`
+// (`random_real_28580()`, eliminating spawn `fxch`/`fstp st(0)` and matching `R[403..434]` verbatim) 828 (`3439 B,
+// al=226, mk=92`, `extent` radius 900); lifetime split: separate `vector3f force`/`accel` 830, inline-normalize-style
+// `k = force.k * inv` (both arms or Arm 2 only, with `vector3f_scale`+`vector3f_add` inside both arms) 822 (`al=184,
+// mk=111`), and `x,z,y` without duplicated velocity update 841..842 all still tail-merge `vx`/`vz`; duplicating the full
+// velocity update with `x,z-grav,y` in Arm 2 stops tail-merging (`825`, `3517 B`, `867/856`). Body unchanged at 822.
+// M3 lane GB r116 (16 compiled untried fast source trials + 1 inline-depth diag across 2 batches with 0x38390,
+// 0x391f0, 0x28580 and 0x12de70 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at
+// 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): moving `function_38390` below `function_38450` in this file
+// ties `822` (`c=2`, same code, `0x38390` MATCH); `_mm_store_ss`/`_mm_rsqrt_ss` realigns the frame (`896`, `3517 B`;
+// + `if/else` inverse lifetime `915`), confirming inline asm `rsqrtss` for `particle_inverse_sqrt`; clean `if/else`
+// single-`inverse` lifetime (`random_real_range_28580(0.1f, 0.8f)` `fst`/`divss`/`fstp`) `873` (`3515 B`), asymmetric
+// per-arm `inv_a`/`inv_b` `848` each (`3499 B`, still tail-merges `vx`/`vz`); `for (j = start; j < start + count; ++j)`
+// alone `831` (`3483 B`), + single `if/else` exclusion `for/break` `845` (`3491 B, al=920, mk=595`); single `if/else`
+// exclusion `for/break` alone `841` (`3491 B, al=923`, same with `vector3d_from_points3d`+`length_sq3f` `841`, or
+// `else if (nearby_count > 0)` `841`); `for (k < nearby_count && !inside)` `840` (`3501 B`); clean bundle of all real
+// retail forms (`PIN` divisor, `for (j = start)`, `random_real_range_28580`/`random_real_28580`/`PIN`,
+// `point_offset_along_vector`, `/(0.2f*0.2f)`, single `if/else` exclusion) `897` (`3527 B, al=919, mk=577`, same with
+// `function_38390` moved below; + asymmetric lifetime `909` at `mk=557`), all keeping `0x38390` inlined (`c=2, ret 8`).
+// Adding `nearby_count > 0` to `if (!inside)` around `for/break` stops `0x38390` inlining without touching the volume
+// loop (`975` at `3321 B, fr=0xd0, ret 4, c=3, al=755, mk=547, 0x36b50 249`; match-only repeated guard). Diagnostic
+// `#pragma inline_depth(1)` around the function ties `822` (`c=2`). Body unchanged at 822.
+// M3 lane GC r54 (20 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580, 0x12de70 and
+// 0x259d0 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on HEAD (`c=2, ret 8`): cross-TU `function_259d0`+`function_x82e52f` 886
+// (`3519 B, mk=393`), `function_x82e52f` alone 875 (`3511 B`), `function_259d0` for spawn velocities too 904 (`3531 B`);
+// inline `1.0f / particle->lifetime` per component and single-if `/=` both tie 822 (`3483 B`); `real mass` local +
+// `/=` 850 and flipped `if (particle->lifetime <= 0.0001f)` 850 (`3499 B`); `reciprocal_normalize.h`
+// (`particle_direction_squared_2b`+`inverse_sqrt_2b96`+`scale_particle_vector_2b`) 827 (`3483 B, 858/856`, +
+// `scale_particle_vector_2b` lifetime 834, + outer `k` & `bool hit` 833); outer `k` & `bool hit` alone 827 (`3491 B`).
+// On `if (volume_count > 0)` lead (`zt=1`): with `if/else` exclusion `0x38390` still inlines (`c=2, fr=0xd8`, inline
+// `1.0f /` 1012, flipped `<=` 1015, single `/=` 963, `double life` 998, `function_259d0` 1012); with `if (!inside)`
+// (`c=3, ret 4, fr=0xd0`) `reciprocal_normalize.h` + `scale_particle_vector_2b` (both arms or asymmetric) 814 (`3423 B,
+// mk=152`, + `function_259d0` 815), `vector3f *` pointer alias around mid-arm lifetime store 830 (`3407 B`, still
+// hoists store and tail-merges `vx`/`vz`). Body unchanged at 822.
+// M3 lane 12 r247 (reduced-image screens with 0x38390 MATCH; control 822 at 3483/3483 B, +0x17; body unchanged):
+// the state parameter as `void *` with a `byte *` local cast from it, as the matched draw function 0x391f0 takes it,
+// 822 (same code); the parameters as (remaining, state, definition), the order retail's caller setup implies (EBX
+// set before XMM0), with the declaration and the one call changed together, 822 (same code), as (definition, state,
+// remaining) 821; the exclusion hit and the search loop as one if/else (`exclusion > 0 && within` sets the flag, the
+// search in the else arm, the three deltas computed ahead) 822 (same code); the maximum speed read ahead of the
+// magnitude 822 (same code); the search as `for (k = 0; !inside && k < nearby_count; ++k) inside = 0x38390(...)`
+// 844 (3470 B). Retail's call to 0x38390 passes the point in ESI and the volume in ECX; its vertex stays in ESI for
+// that call. All five keep 0x38390 expanded and the state on the stack.
+// M3 lane 16 r255 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B; still
+// expands 0x38390, the inliner calibration the notes above record): the admission count declared at the top beside
+// the volume count 848 (+0x9); the nearby-volume array declared at the top 822; the nearby append as a store and a
+// separate increment 822; the player count clamped by two ifs 822 (the three 822s the same code); the exclusion radius
+// read from the state at each use with no local 849 (3499 B). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B): the
+// player count as a `long` local 817 (not kept: under the bar, and retail keeps it a short, `cmp ax, 1` and `movsx ecx,
+// ax` ahead of the divide); the gather's volume centre through a named point pointer 821; the exclusion deltas from a
+// named vertex position pointer 822; the three jitter draws in their own named locals 822; the alpha test as
+// `distance < 0.04f` 822 (the last three the same code). The 0x38390 call still expands in every form. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
@@ -1250,9 +1627,8 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
     long nearby_count = 0;
     if (remaining > 0.0f)
     {
-        real duration = *(real *)(definition + 0xac);
-        if (duration > 0.0f)
-            fade = 1.0f - (remaining / duration < 1.0f ? remaining / duration : 1.0f);
+        if (*(real *)(definition + 0xac) > 0.0f)
+            fade = 1.0f - (remaining / *(real *)(definition + 0xac) < 1.0f ? remaining / *(real *)(definition + 0xac) : 1.0f);
         else fade = 0.0f;
     }
     *(real *)(state + 0x80) += g_509418;
@@ -1362,8 +1738,12 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
                 inside = exclusion * exclusion > dz * dz + dy * dy + dx * dx;
             }
             if (!inside)
-                for (long k = 0; k < nearby_count; ++k)
-                    if (function_38390(&vertex->position, nearby[k])) { inside = true; break; }
+            {
+                long k = 0;
+                while (k < nearby_count && !function_38390(&vertex->position, nearby[k]))
+                    ++k;
+                inside = k < nearby_count;
+            }
             if (active <= limit && !inside) ++active;
             else particle->age = -1.0f;
         }

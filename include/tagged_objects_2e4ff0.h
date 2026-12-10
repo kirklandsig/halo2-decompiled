@@ -7,8 +7,12 @@
 #include "reference_counted_2d88a0.h"
 #include "unknown_0a9f20.h"
 
-// arrays of 2-, 4- and 16-byte elements that give their blocks back when
-// destroyed (the 4-byte one's destructor is out of line, 0x2d7540)
+#include "axis_sweep_2e1090.h"
+
+struct block_30c150;
+void __cdecl function_30c150(block_30c150 *block);
+
+// The short array owned by a grid entry gives its block back when destroyed.
 #define ARRAY_2E4FF0(name, type) \
 	struct name \
 	{ \
@@ -29,7 +33,6 @@
 	};
 
 ARRAY_2E4FF0(shorts_2e4ff0, short)
-ARRAY_2E4FF0(words_2e4ff0, long)
 
 inline shorts_2e4ff0::shorts_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
 
@@ -40,34 +43,15 @@ struct entry_2e4ff0
 	shorts_2e4ff0 values;
 };
 
-ARRAY_2E4FF0(entries_2e4ff0, entry_2e4ff0)
-
-inline entries_2e4ff0::entries_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
-
-// an object of 0x80 bytes: two arrays of its own, three more of words, and
-// a block of entries it frees itself
-class class_2e4ff0 : public referenced_2d88a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x1c)
-	class_2e4ff0(long arg_0, long arg_1, int bits);
-	virtual ~class_2e4ff0();
-
-	char unknown8[0x40 - 8];
-	entries_2e4ff0 field_40;
-	words_2e4ff0 field_4c[3];
-	long entry_count;
-	long field_74;
-	entry_2e4ff0 *entries;
-	long field_7c;
-};
+typedef class_2e1090 class_2e4ff0;
+typedef char assert_sweep_size[(sizeof(class_2e1090) == 0x80) ? 1 : -1];
 
 struct s_311340;
 
 class class_30bf50
 {
 public:
-	REFERENCED_NEW_2D88A0(0x28)
+	REFERENCED_NEW_WITH_RELEASE(0x28, block_30c150, function_30c150)
 	// built from a body's description (0x30beb0)
 	class_30bf50(s_311340 const *description);
 	virtual ~class_30bf50();
@@ -75,14 +59,7 @@ public:
 };
 
 // an object of 0xe0 bytes made from a source (0x2fdcf0 builds it)
-class class_2fdcf0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x22)
-
-	char storage[0xe0];
-
-	class_2fdcf0(void const *source);
-};
+struct c_shape_arrays;
+typedef c_shape_arrays class_2fdcf0;
 
 #endif

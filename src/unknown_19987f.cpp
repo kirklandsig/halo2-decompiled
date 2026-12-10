@@ -897,9 +897,7 @@ bool function_19a179(long player_index)
 }
 
 /* the voice/peer list (unknown_0b35e0.cpp) and its state */
-struct s_0b35e0_entry;
-s_0b35e0_entry *session_search_results_get(long index);
-extern long g_4d8f14;
+#include "session_search_results.h"
 
 s_peer_list_globals g_4ee4c4;
 

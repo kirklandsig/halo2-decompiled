@@ -94,7 +94,7 @@ struct s_unknown_485a88
 extern s_unknown_485a88 g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 
-// @retail 0x22e27b
+// @retail 0x22e27b abstract
 c_class_1a2c81::c_class_1a2c81(long type, word user_flags)
 {
 	s_type_0cfb31 animation;
@@ -1076,7 +1076,7 @@ void c_user_interface_text_buffer::set_text(word *string)
 	update_length();
 }
 
-// @retail 0x253746
+// @retail 0x253746 abstract
 c_text_widget_45a5e0::c_text_widget_45a5e0(word user_flags) :
 	c_class_1a2c81(6, user_flags)
 {
@@ -1084,7 +1084,7 @@ c_text_widget_45a5e0::c_text_widget_45a5e0(word user_flags) :
 }
 
 /* the constructors for one controller's user (any user when NONE) */
-// @retail 0x25371e
+// @retail 0x25371e abstract
 c_text_widget_45a5e0::c_text_widget_45a5e0(long controller_index) :
 	c_class_1a2c81(6, controller_index != NONE ? 1 << controller_index : 0)
 {
@@ -1169,7 +1169,7 @@ c_class_1473c9::c_class_1473c9(long screen_id, long a, long b, word user_flags) 
 // @retail 0x2c883c deleting c_class_1473c9
 // @retail 0x1473d0 destructor c_class_1473c9
 
-// @retail 0x24bb00
+// @retail 0x24bb00 abstract
 c_class_1474e8::c_class_1474e8(word user_flags) :
 	c_class_1a2c81(1, user_flags),
 	data(0),

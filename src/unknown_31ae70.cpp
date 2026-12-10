@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "motion_31ad80.h"
 // Havok (third-party physics library): impulses on a body: one at a point,
 // changing both velocities, and a turning one, changing the angular velocity
 // through the inverse inertia held in the body's frame.
@@ -194,4 +195,24 @@ solver_state_31b300 *body_31ae70::function_31b300(step_31b1c0 const *step, __m12
 		_mm_mul_ps(rows[2], _mm_shuffle_ps(w, w, 0xaa)));
 	out->flag_c = 0;
 	return out + 1;
+}
+
+void class_31ad80::apply_accumulated(float const *step, __m128 const *gravity)
+{
+	((body_31ae70 *)this)->function_31b1c0((step_31b1c0 const *)step, gravity);
+}
+
+void *class_31ad80::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+{
+	return ((body_31ae70 *)this)->function_31b300((step_31b1c0 const *)step, gravity, (solver_state_31b300 *)out);
+}
+
+void class_31ad80::apply_impulse_at(__m128 const &value, __m128 const &point)
+{
+	((body_31ae70 *)this)->function_31ae70(&value, &point);
+}
+
+void class_31ad80::push_angular_change(__m128 const &value)
+{
+	((body_31ae70 *)this)->function_31af90(&value);
 }

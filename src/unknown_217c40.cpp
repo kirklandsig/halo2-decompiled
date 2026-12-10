@@ -3,12 +3,6 @@
 #include "globals.h"
 #include <math.h>
 
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
-
 struct s_gamepad_preferences
 {
     real look_sensitivity_horizontal;
@@ -36,11 +30,6 @@ struct s_217c40
     byte field_4f;
 };
 
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
-extern byte g_51ea18[0x6f * 4];
-extern bool g_51ebcc[4];
 bool function_218510(long arg_0);
 
 PRIVATE real const g_4570a0[4] =
@@ -466,6 +455,89 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // becomes a `lea`), a second pointer to the preferences used for one test 29, one or both of the boolean stores
 // through a file-local inline taking the field's address 2, a second pointer to the input state for one trigger read
 // 2 (the last three the same code). The entry pair does not move in any of them. Body unchanged.
+// M3 lane 2 r193 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25): the snap test on `fabs(first_offset)`
+// written in the condition with the named absolute declared inside the arm for the two products 366 (2024 B: the test's
+// fabs and the arm's are not merged), both sticks so 404 (2024 B); both offsets `real const` 25; the first stick's
+// quadrant centre read into a named local ahead of its offset 25; both centres through a file-local inline accessor on
+// the quadrant 25 (the last three the same code). Body unchanged.
+// M3 lane 11 r210 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): both absolute offsets as
+// `offset < 0.0f ? -offset : offset` 564 (2076 B); both absolute angles so 580 (2028 B); both absolute angles through
+// `fabsf` 25; both absolute offsets declared bare at the top of the snap block and assigned where they were 25; the first
+// offset in two steps (`first_offset = first_angle; first_offset -= table[quadrant];`) 25 (the three 25s the same code:
+// the offset is still forwarded into its one fabs). Body unchanged.
+// w3e r1320 (fast with 0x12b450/0x12b690/0x218510, all MATCH; control 25). LEAD, not kept without a byte match (ruling
+// on #1879, as for lane 2 round 192): each offset's `(real)fabs(offset)` written at its three uses (the gate and the two
+// snap products) in place of a named absolute is 2 (2012 B; only the two hoisted constant loads differ, the link-order
+// block above). The recorded `raw / larger * step` with a named larger absolute (20) is not plain: it scores above 2
+// and the named larger exists only to move registers.
+// M3 lane 11 r215 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; every form on the fabs-at-each-use
+// body, re-measured 2). A forced-ranking search over scheduler decisions finds one byte match: the scale's entry load
+// given one more level of height. The three entry loads (1.0, the scale, zero) have equal priority and go out in
+// code-generation order, which follows the constants' stamps. Forms, all 2 (same code): both reciprocals through a plain
+// function in another file, inlined at link; the products as `raw / 32767.0f * boost`; the scale bound to a
+// `real const &` at the top of the stick block; the controller loop as a do-while; the clamp helper plain `inline`.
+// Body unchanged.
+// M3 lane 6 r298 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use form re-measured 2):
+// on the at-each-use form the scale and the reciprocal's 1.0 as file-scope named constants, the scale defined first, 2 (same
+// code: both fold into the shared literals, the entry pair unchanged); on the kept body the quadrants built by `|=` under
+// two ifs each 387 (1988 B); the clamp helper as two early returns 25 (same code); the clamp tests as `<=` / `>=` 41; both
+// gates as `!(absolute >= limit)` 343 (2020 B). Body unchanged.
+// M3 lane 7 r285 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use body
+// re-measured 2). The link map gives the entry pair's cause: the constants are laid out in creation order, and ours
+// takes the 1.0 from a graphics library object (pre-defined, so created first) while the 1/32767 scale is first created
+// by the link-time compile of 0x157450's file; retail takes the scale from the video library's own data (0x43ba70, a
+// library object our link replaces with stubs) and the 1.0 from the link-time constants (0x45dbc0, beside this
+// function's). So retail's scale was created first, and no source form in this file can move it. On the at-each-use
+// body: the clamp helper defined after this function (declared ahead) 2; that with the scale as a named `real const`
+// at the function's top 2 (both the same code). On main: both absolutes taken straight from the subtraction ahead of the
+// magnitudes (no offset locals) 531 (2000 B); both absolutes named right after the offsets 531 (2000 B); the snap
+// block (gate, arms, fallback, clamps) through one inline called for each stick 538 (1996 B). Body unchanged.
+// M3 lane 8 r293 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use body re-measured
+// 2: only the two entry loads). On the at-each-use body: the clamp helper taking its value by `real const &` 2; the
+// quadrant table defined after this function (declared ahead) 2; only the reciprocal's numerator as a file-scope named
+// constant 2 (folds into the literal); the whole per-controller body as a new forced-inline helper taking the input
+// state and the index 2 (the four the same code); the next controller index computed at the top of the loop body 551
+// (2028 B). On main: the clamp helper taking `real const &` 26. Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25). Link order: objects link
+// sorted by name, and the video library's stub object links 1824th of 1888, long after the first non-link-time object
+// that defines 1.0, so a literal in a stub cannot be created ahead of it. Forms on the kept body: both offsets declared
+// bare at the top of the snap block and assigned in place 25; the four plain sign products written magnitude first 25;
+// both magnitudes ahead of both offsets 25; the quadrant-centre table as a static const local of the snap block 25
+// (the four the same code); both quadrants with the y term first 33. Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): both
+// absolute offsets taken straight from the subtraction where the body names them, no offset locals, 405 (1996 B); each
+// offset declared just ahead of its absolute, after the magnitudes, 405 (1996 B); both magnitudes ahead of the
+// quadrants 47; the stick-layout preference read from its field at the snap test and the switch, no short local, 25
+// (same code); the inversion flag as one `a || b && call` expression 133 (2020 B). Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): both absolute offsets
+// `real const` 25; the first offset typed `double` 25; the first absolute offset assigned inside its gate's test 25 (the
+// three the same code: the offset is still forwarded into its one fabs); the first offset declared between the two
+// quadrants 410 (2028 B); each stick's `1.0f - absolute * 1.637f` named once ahead of its inner angle test 494 (2032 B).
+// Body unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): the second stick's
+// absolute offset written at its three uses with the first stick's named 25; both angles declared at function scope
+// ahead of the controller loop and assigned at the atan2 25; both axis pairs declared at function scope 25; both angles
+// `real const` 25 (the four the same code as main); the two axis pairs as one `point2f [2]` array 35. Body unchanged.
+// M3 lane 7 r288 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25). On the kept body:
+// both quadrant centres bound to `real const &` ahead of the offsets 25; both gates written threshold first 25; both
+// centres read as `*(g_4570a0 + quadrant)` 25; both offsets as `-centre + angle` 25 (the four the same code: the first
+// offset is still forwarded into its one fabs); both magnitudes kept as `double` 554 (2012 B). Body unchanged.
+// M3 lane 11 r224 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). On the
+// kept body: the larger absolute named with the products as `raw * scale * (1.0f / larger)` 43 and as `scale * raw *
+// (1.0f / larger)` 43 (the scale's first reference ahead of the reciprocal's 1.0 in one expression; the entry loads
+// keep their order, so it follows the constants' symbol order, not reference order); the larger absolute chosen by an
+// `if` 30; the larger absolute named for `1.0f / larger` 25; the products as `raw * scale * axis_scale` 25 (the last
+// two the same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): both quadrants typed
+// `byte` 27; both magnitudes `real const` 25; the second absolute offset named beside the first, after both magnitudes
+// and ahead of the first gate, 530 (2000 B); both offsets declared bare at the top of the controller block and assigned
+// in place 25; both absolutes assigned from `fabs` without the `(real)` cast 25 (the 25s the same code). Body unchanged.
+// M3 lane 6 r308 (fast screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Reading: the first
+// offset has one use, in the same block, so it is forwarded into its fabs after both magnitudes; the second's use sits in
+// a later block, so it is computed early and spilled (both builds). Forms: both absolute offsets through `fabsf` 25; the
+// two offset statements swapped 25 (both the same code); both quadrants `long` 352; both magnitudes through the shared
+// 2-D magnitude helper 26 (the sum still y first, the offset still late, one store moves); both axis pairs typed as the
+// shared 2-D vector (i, j members) 25 (same code). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

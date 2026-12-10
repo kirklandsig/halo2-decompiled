@@ -7,6 +7,8 @@
 #include "reference_counted_2d88a0.h"
 #include "constraint_helpers_314090.h"
 
+kind_object_3192b0 g_480bb8;
+
 class hkEntity;
 
 // the object an entity keeps for its kind, with the query of that kind

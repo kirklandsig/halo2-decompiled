@@ -299,12 +299,13 @@ struct s_havok_component_element48
 	short material_b;
 	/* the other havok component, NONE when there is none */
 	long component_b;
-	byte unknown18[0x1c - 0x18];
+	long object_index_b;
 	point3f position;
 	vector3f normal;
 	byte unknown34[0x38 - 0x34];
 	real impulse;
-	byte unknown3c[0x45 - 0x3c];
+	byte unknown3c[0x44 - 0x3c];
+	byte flags44;
 	char rigid_body_index_a;
 	char rigid_body_index_b;
 	byte unknown47;
@@ -513,6 +514,12 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 		rigid_body_index = NONE;
 	}
 	return rigid_body_index;
+}
+
+/* the game's simulation tick length, shared by 0x1d2280 and 0x1d24a0 */
+inline real component_time_step(void)
+{
+	return g_510c54->rate;
 }
 
 #define HAVOK_PROPERTY_COMPONENT_INDEX 0x2001

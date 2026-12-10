@@ -265,20 +265,24 @@ bool __stdcall function_10b2c0(long item_index, long a, long b)
 	return true;
 }
 
-/* the item object type definition */
+/* the item object type definition: its datum size, the callbacks it
+   dispatches to, and its type list (object, then item) */
 struct s_item_type_definition
 {
 	char const *name;
 	dword group_tag;
 	short datum_size;
 	short unknown0a;
-	short unknown0c;
-	short unknown0e;
-	void *unknown10[4];
-	void (__stdcall *handler20)(long);
-	void *unknown24[2];
-	bool (__stdcall *handler2c)(long, long, long);
+	long unknown0c;
+	void *functions[29];
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
 };
+
+void function_175f40();
+bool __stdcall function_10b4d0(long object_index);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
 
 s_item_type_definition g_467c08 =
 {
@@ -287,11 +291,13 @@ s_item_type_definition g_467c08 =
 	0x16c,
 	NONE,
 	NONE,
-	NONE,
-	{ 0, 0, 0, 0 },
-	function_10b190,
-	{ 0, 0 },
-	function_10b2c0
+	{
+		(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40,
+		(void *)function_10b190, NULL, NULL, (void *)function_10b2c0,
+		NULL, NULL, NULL, NULL,
+		(void *)function_10b4d0
+	},
+	{ &g_4678e8, &g_467c08 }
 };
 
 void function_b7680(long object_index, real scale, real seconds);
@@ -593,7 +599,10 @@ struct s_item_collision_bsp
 	s_item_collision_instance *instances;
 };
 
-// score 190 (was 198): Frame 0xa0, both plane calls and instance addressing agree. The rotated normal and contact-point registers still differ.
+// score 18 (was 190; my stand-in image): the instance plane rotated in place through matrix_transform_vector and dot3f, the
+// distance and contact point through plane_distance_to_point and point_offset_along_vector, the spin through vector3f_scale
+// in both arms. Left: marker x/y register tie, the two cross products, 0x1462e0's argument order and the first angular sum.
+// Earlier: score 190 (was 198): Frame 0xa0, both plane calls and instance addressing agree. The rotated normal and contact-point registers still differ.
 // Earlier detail: Frame 0xa0 and both plane calls agree. The transformed normal, contact point and pending x87 spin scale still use different homes.
 // MiniMax C (11-19): no new form, no lower score (190): retail keeps the spin scale in the x87 stack across the branch
 // merge where this build gives it a stack home, and the plane distance written as one expression scores 203 against the
@@ -1217,6 +1226,101 @@ struct s_item_collision_bsp
 // reversed), through cross3f_staged 18; the two up-k products spelled impulse first and the first angular sum item first
 // 18 (same code); with the offset in a named local 18; with the distance through dot3f 18 (all the same code); the contact
 // written back into the marker's position and passed from there 77 (1373 B); the contact through vector3f_add_scaled 18.
+// M3 lane 13 r208 (fast screens with 0x10d710, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0 MATCH; control 18 at
+// 1361/1361 B, aligned rows 17; body unchanged). Operand-rank reading of the rows left: (1) the contact distance's x
+// product: the plane's i and the marker's x are adjacent numbered temporaries (337 and 338; j 340, k 344, y 347, z
+// 348), so ours leads with x where retail leads with the plane's i, keeps x in its register for the contact sum and
+// reads y again from the frame; (2) the spin cross: the loads through the up pointer weigh 0x8008 (j), 0xa008 (i)
+// and 8 (k) against the impulse's 0x4008 (k and j) and 0x6008 (i), so the two up-k products lead with the impulse
+// where retail leads with up in all six; (3) the first angular sum: the item field's address rank (height 2) is above
+// the spin's i (a named leaf), and retail has the spin first there with the item first for j and k; (4) the two
+// argument moves ahead of the 0x1462e0 call. Forms: the seed passed to 0x1462e0 as the global's field address 18 (the
+// same code); an up pointer local in the cross arm 22; one up pointer shared by the fallback copy and the cross 187
+// (1345 B); the angular sums through a pointer local to the item's angular velocity with the spin first for i 18, with
+// the item first for all three 18 (the same code both); cross3f for the spin with the seed's field address 18.
+// M3 lane 11 r218 (fast screens with this file's other functions at their main counts, and 0x1462e0, 0x24cf66,
+// 0x185be0, 0x1c4590, 0x41640, 0x1b2c0, 0xc2d00 and 0x54590 MATCH; control 18 at 1361/1361 B, +0x24a; the plain check
+// agrees at 12). Measured, 18 -> 12 at 1361 B: the spin axis through the existing cross3f (18 alone, as before: the six up-first
+// products need the operands' node phase one or two steps on), no `distance` local (16 alone), the instance index as a
+// plain `short` (22 with cross3f alone; with both 14), then both velocity sums through vector3f_add with the item's
+// linear velocity first and the spin first in the angular sum, as main's first row (12). Also tried: the velocity sums
+// and the 0xb77d0 call written in each spin arm 210 (1332 B); the angular sum alone through vector3f_add 23 (on the 14
+// form 46, either order); the linear sum alone 23; both sums item first 14; the speed as sqrt(length_sq3f(impulse)) 22;
+// the marker position through a two-use pointer 18 (same code) or copied to a local point 227 (1382 B); `position`
+// declared ahead of the distance 18 (same code); the hand-written cross in its five other row orders on both operand
+// sides 24-29; cross3f_staged 18, 14 at a shifted phase; the speed fallback through function_x82e52f 143 (stays out of
+// line); a pointer local to the item's angular velocity at three placements 18/18/22; on the 12 form the contact
+// through vector3f_add_scaled 12, the offset in a named local 12, the distance through dot3f 20, the contact written
+// back into the marker 73. Diagnostics, reverted at once: unused initialised locals and redundant float paren pairs
+// shift the node phase; the cross rows follow a four-phase cycle while the marker's x/y rows never move. The marker's
+// x, y and z are three float candidates of equal priority in the contact block with two registers left, and the
+// creation-order tie drops x where retail drops y (retail reloads y for the contact while x and z stay in XMM5/XMM4);
+// a forced-ranking search's best takes y out of the candidates (4), y one priority lower gives 13 on this form. The
+// three retail callers push the bool and the item and then take the impulse's address, so the parameter order stands;
+// 0x1462e0's two argument moves stay in our order (0x249170's calls do not settle it). Machine 3 review: on the
+// older base this set scored 22 with 0x24cf66 MATCH; after batch 526 it scores 22 with 0x24cf66 still at 2, so the
+// body is unchanged here and the cross3f, plain short and vector3f_add forms stay a lead (the `distance` drop is
+// match-only while unmatched).
+// M3 lane 1 r222 (H2M_FAST with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10d710 and 0x1462e0, all MATCH; control 18 at
+// 1361/1361 B, +0x24a; body unchanged). Lead, 10 at 1361 B (the full image agrees), held as a patch: r218's 12 set (the
+// spin axis through cross3f, no `distance` local, the instance index as a plain `short`, both sums through vector3f_add)
+// plus random_unit_vector's parameters as (seed, result) at its definition, all six declarations and all nine calls
+// (retail's call here sets up EAX before EDX; 0x1462e0, 0x146320, 0x1544e0, 0x249170 and 0xfa820 stay matched, 0x117dd0
+// unchanged at 114): the two setup rows go, but only this caller moves, so it waits for a match. Left on it: the marker's
+// x/y tie (10 rows). Allocator reading: the marker's x, y and z are three candidates of equal priority (32) in the contact
+// block with two registers left; the tie goes to the one created last, and they are created in the contact rows' order
+// (x, y, z), so x loses where retail drops y. With y one priority lower (a forced decision) the 10 lead is 2 rows: the x
+// product then copies x where retail copies the plane's i (ranks: the plane's i and the marker's x are adjacent, 321 and
+// 322; j 323, k 334, y 337, z 338, so only the x product leads with the marker). Forms on the 10 lead: the distance
+// written out by hand in all six term orders 240-243 (1367 B: the plane's members in this body re-rank the plane);
+// hand-written contact rows (diagnostic) in x, y, z order 36, with the y row first 45 (y then loses as in retail, but the
+// plane re-ranks), y, z, x 52; the `distance` local restored 20; the distance as dot3f(normal, point) - d 18 and as
+// dot3f(point, normal) - d 18 (only the cross rows move); the contact through vector3f_add_scaled 10 (same code); the
+// offset as `-(distance - 0.05f)` 196 (1364 B), the same without the local 196; the marker declared in each block that
+// queries it 17 (same frame); the marker declared ahead of spin 10 (same code). The keepable subset (cross3f, plain
+// short, both vector3f_add sums, main's `distance` local) 22, with the parameter order 20. Permuter (600 s, 25 tries) on
+// the 10 lead: nothing lower.
+// M3 lane 4 r318 (fast screens with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10d710, 0x1462e0, 0x24cf66, 0x185be0,
+// 0x1c4590, 0x41640, 0x1b2c0, 0xc2d00 and 0x54590; control 18). On main's body: the contact point through a helper local
+// to the file writing the y row first (y, x, z) 21 (the marker's x/y tie unchanged, only the stores move), with rows
+// y, z, x 23; the plane distance through a helper local to the file with the y term first 18 (same code): neither the
+// contact rows' order nor the distance's term order creates the marker's three candidates in another order. The angular
+// sum written into spin in place and spin handed to 0xb77d0 55 (first +0xb); the random-vector call through a wrapper
+// local to the file taking (seed, result) 139 (1410 B). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10d710, 0x1462e0, 0x146320, 0x1544e0,
+// 0x249170 and 0xfa820; control 18 at 1361 B, +0x24a). MATCH, held as a patch (fast and plain check): the support-plane
+// query (both arms, the in-place transform and d) moved into an inline helper local to the file that takes the item and
+// the plane by reference, plus random_unit_vector as (seed, result) at its definition, all declarations and all calls,
+// the spin axis through cross3f, the angular sum through vector3f_add(spin, item's angular velocity), and main's
+// hand-written linear sum and `distance` local. The plain check with it loses the layout flippers 0x185be0 and 0x24cf66
+// (2 each) and 0x54590 (2) besides the accepted 0xc2d00, so main's body stays. Why the helper works: the plane's and the
+// marker's members become numbered temporaries in another order (the marker's x below the plane's i, y and z last), so
+// the contact block keeps x and z in registers and re-reads y, and the i*x product leads with the plane's i, as retail.
+// Forms (score at 1361 B unless noted): the helper `static inline` 616 (1066 B, not inlined); `__forceinline` on the
+// r222 12 lead 37 (the contact block becomes retail's, the transform sums k, i, j); with main's sums 35; the plane by
+// reference 35; parameters (plane, item) 35; a `short const &` index in it 43; with the `distance` local 43; d's dot3f
+// operands swapped 35; its instance arm first 105 (1362 B); one helper for the plane, the distance and the contact 232
+// (1364 B); only the distance and contact in a helper 236 (1367 B); on the 35 form main's hand-written cross 8, plus the
+// (seed, result) order 6 (left: d's scale x d, the cross's last product and the angular sum's first row, each an operand
+// rank pair). On that 6: both sums through vector3f_add 36 (1360 B), the angular sum alone 9, d spelled scale first 6,
+// the instance as a pointer 6, a non-const item 6, an up pointer local 10, the seed as the global's field address 6, a
+// non-static helper 6, both seed draws through the existing random_next 6 (on main's body 18, the same count); every
+// combination of {angular sum through vector3f_add, linear sum through vector3f_add, the speed as sqrt(length_sq3f),
+// cross3f, `distance` local} on it: angular + cross3f + distance the match, linear + cross3f + distance 7, distance
+// alone 8, angular + linear + distance 8, the other 27 from 9 to 46.
+// M3 lane 1 r225 (fast screen with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0 and 0x10d710, all MATCH each run; control 18).
+// r224's held match re-measured on the merged base: still a byte match, and the plain check with it now loses 0x185be0
+// and 0x54590 (2 each; 0x24cf66 stays matched), so it stays held. HELD 18 -> 14 (plain check 14 with 0x185be0, 0x24cf66,
+// 0x1c4590, 0x54590, 0x41640, 0x1b2c0 and 0xc2d00 matched): the one-use `distance` written into the offset argument, the
+// spin axis through cross3f and a plain `short` instance index (the three together; the cross rows then take retail's
+// operand order). Each alone: the distance 16, cross3f 18, the plain index 18; distance + cross3f 22, distance + plain
+// index 16. On 14: the angular sum spin first in every row 14 (same count); the speed as sqrt(length_sq3f) 20; the plane
+// declared at function scope ahead of the marker or ahead of the spin 14 each; random_unit_vector as (seed, result) at
+// its definition, every declaration and every call 12 (callers' setup order only, under the bar; held as before).
+// Permuter on 14 (600 s, 21 tries): nothing lower.
+// HELD by machine 3: the gain comes from match-only forms (the one-use `distance` folded into the offset argument,
+// the reference to the field turned into a plain copy); cross3f alone stays at 18. Kept only inside a byte match;
+// body unchanged.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1236,21 +1340,16 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 
 	if (TEST_FIELD_BIT(item->flag5))
 	{
-		if (!(0.0001f > impulse->i * impulse->i + impulse->j * impulse->j + impulse->k * impulse->k))
+		if (!(0.0001f > length_sq3f(impulse)))
 		{
 			if (function_b8d30(item_index, 0xc0000c1, &marker, 1, false))
 			{
 				plane3f plane;
-				plane3f surface_plane;
 				short const &instance_index = item->surface_index;
 				if (instance_index == NONE)
 				{
 					s_item_collision_data *collision = (s_item_collision_data *)g_4e0340;
 					bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item->material_index].plane_index, &plane);
-					surface_plane.d = plane.d;
-					surface_plane.k = plane.k;
-					surface_plane.j = plane.j;
-					surface_plane.i = plane.i;
 				}
 				else
 				{
@@ -1258,28 +1357,12 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 					s_item_collision_instance const &instance = bsp->instances[instance_index];
 					s_item_collision_data *collision = (s_item_collision_data *)(bsp->sections + instance.section_index * 0xc8 + 0x70);
 					bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item->material_index].plane_index, &plane);
-					transform4x3f const *matrix = &instance.matrix;
-					surface_plane.i = matrix->up.i * plane.k;
-					surface_plane.i += matrix->left.i * plane.j;
-					surface_plane.i += matrix->forward.i * plane.i;
-					surface_plane.j = matrix->up.j * plane.k;
-					surface_plane.j += matrix->left.j * plane.j;
-					surface_plane.j += matrix->forward.j * plane.i;
-					surface_plane.k = matrix->up.k * plane.k;
-					surface_plane.k += matrix->left.k * plane.j;
-					surface_plane.k += matrix->forward.k * plane.i;
-					surface_plane.d = matrix->position.z * surface_plane.k;
-					surface_plane.d += matrix->position.y * surface_plane.j;
-					surface_plane.d += matrix->position.x * surface_plane.i;
-					surface_plane.d += matrix->scale * plane.d;
+					matrix_transform_vector(&instance.matrix, &plane.n, &plane.n);
+					plane.d = dot3f((vector3f const *)&instance.matrix.position, &plane.n) + instance.matrix.scale * plane.d;
 				}
-				real distance = (marker.matrix.position.z * surface_plane.k + marker.matrix.position.y * surface_plane.j) +
-					surface_plane.i * marker.matrix.position.x - surface_plane.d;
-				real offset = 0.05f - distance;
+				real distance = plane_distance_to_point(&plane, &marker.matrix.position);
 				point3f position;
-				position.x = surface_plane.i * offset + marker.matrix.position.x;
-				position.y = surface_plane.j * offset + marker.matrix.position.y;
-				position.z = surface_plane.k * offset + marker.matrix.position.z;
+				point_offset_along_vector(&marker.matrix.position, &plane.n, 0.05f - distance, &position);
 				function_b75a0(item_index, &position, NULL, NULL, NULL, false);
 			}
 			function_10c850(item_index);
@@ -1300,9 +1383,7 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 		else
 			axis = *g_4687b0;
 		spin_scale = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
-		spin.i = axis.i * spin_scale;
-		spin.j = axis.j * spin_scale;
-		spin.k = axis.k;
+		vector3f_scale(&axis, spin_scale, &spin);
 	}
 	else
 	{
@@ -1319,11 +1400,11 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 		if (!(function_30bf0(&spin) > 0.0f))
 			random_unit_vector(&spin, seed);
 		*seed = *seed * 0x19660d + 0x3c6ef35f;
-		spin_scale = (real)(*seed >> 16) * (1.0f / 65535.0f) * speed * 1.5707964f;
-		spin.i *= spin_scale;
-		spin.j *= spin_scale;
+		spin_scale = (real)(*seed >> 16) * (1.0f / 65535.0f);
+		spin_scale *= speed;
+		spin_scale *= 1.5707964f;
+		vector3f_scale(&spin, spin_scale, &spin);
 	}
-	spin.k = spin.k * spin_scale;
 	{
 		vector3f velocity;
 		vector3f angular_velocity;
@@ -1385,6 +1466,9 @@ long function_1895f0(s_sound_position const *position, real scale, long tag_inde
 // fields in lookup dependency order, 61 at 376 B (first difference +2, against +9 now). Both images still load
 // `mov eax, [ebp+0]` at +36 where retail has `mov eax, [ebx]`; the tags/item and kind/material registers do not change,
 // only the stack homes and frame operands move (frame 0x3c -> 0x48). Stopped on the failed allocation prediction.
+// score 18 (was 23): naming other_definition instead of byte other_kind fixes all six eax/ecx swaps in the 0x188180 setup.
+// Bounded register tie: tags/item swap (EBX/EBP -> 376/375 B) and other_definition reusing EBX instead of EAX; permuter
+// (--fast --anneal --depth 4, 23 tries) and decl/clamp/init/ITEM_GET A/Bs left tags/item unchanged.
 // @retail 0x10c880
 void function_10c880(long item_index, s_item_impact const *impact, vector3f const *velocity, point3f const *point)
 {
@@ -1401,8 +1485,8 @@ void function_10c880(long item_index, s_item_impact const *impact, vector3f cons
 		long kind = definition->kind;
 		if (impact->type == 4)
 		{
-			byte other_kind = ((s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes)->kind;
-			kind = definition->kind > other_kind ? other_kind : definition->kind;
+			s_item_impact_definition *other_definition = (s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes;
+			kind = definition->kind > other_definition->kind ? other_definition->kind : definition->kind;
 		}
 		function_188180(effect_index, item_index, kind + 10, kind, impact->material,
 			&impact->point, &impact->normal, (long)&direction, &impact->location, scale);
@@ -2275,6 +2359,111 @@ struct s_item_flags_view_10b850
 // three tests 844 (4096 B, only the third store kept); the three named bools with the +0x112 test and the bit-29 set
 // through a fresh item lookup 873 (4121 B: retail's `or dword ptr [item + 4]`, but the lookup is recomputed); with
 // `settled` and the collision record's NONE store declared ahead of the carrier call 873 (4077 B). All restored.
+// M3 lane 14 r201 (H2M_FAST with 0x10b360, 0x10d5f0, 0x10ca80 and 0x10d710, all MATCH; control 813). Frame reading:
+// nine 12-byte vectors get slots of their own here; retail keeps the side in XMM registers and shares the ray's home
+// with the flow's, so the side, the cross product's returned copy and the ray hold the extra bytes. The impact callee
+// that takes the velocity's address (0x10c880, unmatched) copies the vector, so it does not explain the second
+// gravity load. Forms: the predicted position and the ray written per component, interleaved, 860 (4100 B);
+// `settled` and the collision record declared ahead of the carrier call with `surface` cleared ahead of the impact
+// call (retail's store order) 856 (4103 B); both 858 (4108 B); `surface` early with the interleaved rows 858; the
+// early declarations with them 859 (4100 B). Body unchanged.
+// M3 lane GA r74 (18 clean fast trials across 2 batches with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00,
+// 0x10b4d0, 0x10d710, 0x170d70 and 0x54590 all MATCH each run; control 813 at 4096/4096 B, fr=0x154, al=985, mk=513;
+// body unchanged). On 813 base: all four entry/gravity tests through TEST_FIELD_BIT 813 (same code); fresh ITEM_GET
+// bit-29 check/set 880 (4107 B); point_offset_along_vector on pred + both 0.05f nudges 862 (4096 B), nudges only 813,
+// pred + vector3d_from_points3d ray 890 (fr=0x148); ternary lift `(-dot < 1.5f ? 1.5f : -dot) * 1.8f` 813 (al 967);
+// direct `*(short *)(hit + 0x46)` read + case 4: default: 846 (mk 475); nested cap if + lift + nudges 813 (al 968);
+// mixed cross3f (matrix) + cross3f_staged (tail) 820 (al 949, mk 496); swapped bounce `||` + lift + direct node 906
+// (fr=0x158); case 4: only (no default:) 856 (4102 B), + named entry bools (no __assume) 880 (4071 B, fr=0x148: no
+// dead entry byte stores without unreachable default), + direct node + lift 886; TEST_FIELD_BIT bit14+flag4 + lift +
+// nudges 842 (mk 480); SSE >=0 abs + lift + nudges 878 (fr=0x150, mk 435); typed s_collision_result_1697c0 + poav +
+// lift + direct node 878 (fr=0x144, mk 461); full non-helper clean combo 865 (4096 B, fr=0x144, mk 456); clean flow +
+// word_flags_set + cross3f_staged + case 4: only 945 (4011 B, fr=0x13c, mk 389). Blocked on entry dead-byte stores,
+// double gravity reload and noinline 0x16a040.
+// M3 lane 11 r211 (H2M_FAST with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710, all MATCH;
+// control 813). Frame reading: the written-out ray stays live from the query to the end of its block, so it cannot
+// share the flow's home as retail's does (there it is a local of the expanded two-point query). Forms: the flow side
+// declared, then assigned from item_cross 813; the settle arm's projection under its own name 813; the side computed
+// ahead of the push amount 850; the flow lookup's result in a named bool 813; angular declared ahead of velocity 813
+// (the same code where 813). Body unchanged; BLOCKED-BY 0x16a040.
+// M3 lane 4 r312 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0, 0x10d710 and 0x54590;
+// 0x54590 2 in the control too; control 813). Frame reading: retail's three entry-test byte stores and the store of
+// 0x109a00's result all go to one stack byte, which is read back for the carrier add, so one bool variable holds the
+// three tests and then the carrier result. Forms: one bool assigned the three tests and then 0x109a00's result 813; the
+// three tests in one bool and the carrier result in another 813; each with the second collision-type switch written
+// `case 4:` plus `default: __assume(0)` 813 and 844; the shared variable typed byte 813, with that switch 813 (the same
+// code where 813: the variable is split per assignment, and the dead stores are dropped). Body unchanged; still
+// BLOCKED-BY 0x16a040.
+// M3 lane 5 r297 (fast screens with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813; body
+// unchanged). The two-point ray test's out-of-line declaration is still on main, in a file another lane holds this
+// round, so still BLOCKED-BY 0x16a040. Forms through the shared bit-vector helpers: the two entry tests through
+// bit_vector_test 897 (4132 B); the bit-14 test through it 834 (4080 B); the gravity flag through it 813 (same code);
+// all four 860 (re-measure); the bit-29 set through bit_vector_set 897 (4132 B: retail's `or dword ptr [item + 4]` on
+// memory, but the entry tests lose their shape), with the bit-29 test through bit_vector_test too 860 (4096 B). On lane
+// 1 r186's held lead (re-measured 777 at 4112 B), the bit-29 set through bit_vector_set in place of its one-caller
+// orientation helper 787 (4111 B), with the test under the second lookup 789 (4125 B): that helper is worth ten there.
+// M3 lane GC r16 (12 untried fast trials with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710
+// all MATCH each run; 0x10c880 18; control 813 at 4096/4096 B, fr=0x154, al=582, mk=307; body unchanged): on 813 base,
+// explicit flow if/else side/flow adds 893 (4130 B, fr=0x144, mk=305), item->flags_word RMW 891 (4136 B), swapped dot
+// args / bounce position-before-velocity / commuted second gravity product / outer marker matrix / reordered switches /
+// early spin_axis / typed s_item_tag_def_10b850 / commuted 12.0f and 15.0f multiplies all 813 (4096 B, mk 307-309); on
+// GB44 clean stack (zero __assume, zero new helpers), adding mixed physics_gravity_get() + g_51e9c4->unknown0 drops
+// masked diffs to 186 (876 at 4062 B, fr=0x13c, al=455, double gravity load restored), and with flow if/else + early
+// bounce position + swapped dots reaches 854 (4080 B, fr=0x138, al=450, mk=201). Still blocked by noinline 0x16a040,
+// entry dead-byte stores needing unreachable default, and double gravity reload.
+// M3 lane 5 r299 (fast with 0x10b360 and 0x109a00 MATCH; control 813). With stack offsets masked only 391 of 869
+// instructions line up. One bool for the three entry tests and the carrier result with its address taken (diagnostic,
+// reverted) 889 (4131 B): retail's entry byte stores come back, but not its re-read of the object flags before the bit-29
+// test nor the memory `or`, so retail wrote those results through a pointer (an inline helper's out-parameter, most
+// likely); the same bool without the pointer 813 (same code). The gravity-flag test ahead of the velocity copy 861; the
+// tick length read after the carrier call 872 (4110 B); the velocity and angular copies ahead of the carrier call 867.
+// Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 7 r279 (fast with 0x10b360, 0x109a00, 0x10d5f0 and 0x10ca80 all MATCH; control 813). One bool for the three
+// entry tests, the flags_c1 test and 0x109a00's result, with its address stored to a global (diagnostic, reverted),
+// gives retail's entry instruction for instruction: the byte stores, the flags dword read again after each, and the
+// memory `or` for the bit-29 set (896 at 4138 B, frame 0x150); with the address stored after the last statement instead
+// 866 (4136 B), the same entry. So retail's byte behaves as if its address escaped, though retail never forms that
+// address. The same bool volatile (diagnostic) 920 (4152 B: the bool is reloaded, not the flags); the carrier result
+// read through a const reference 845 (4121 B); one bool for all four read through a const reference 889 (4130 B); that
+// bool and the velocity copy as one local aggregate (retail's copy sits right after the byte, and its address goes to
+// three callees) 889 (4131 B: the stores come back but the flags are read once; the known callees do not keep the
+// address). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 6 r299 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710, all MATCH;
+// control 813). Retail's second collision-type switch tests 1, 3 and 4 separately and keeps a default; its settle arm
+// stores the two flags ahead of the 0xb9b90 call. Forms: the bit-14 test spelled like the entry tests, `(bool)((flags >>
+// 14) & 1)`, 846 (4122 B); the flow material as a short 813; the zero velocity copied after the angular projection
+// 813; the 0xb9b90 call ahead of the two flag stores 813 (the same code each); the second nudge as `position = point;`
+// then three `+=` rows 888 (4144 B). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 5 r304 (fast screen with 0x10b360, 0x109a00, 0x10d5f0 and 0x10ca80, all MATCH; control 813). Reading: retail
+// loads the collision's surface flags byte into DL right after the impact call and tests that register at the settle
+// test and again at the flow test (no call between), reading the field again only in the settle arm; ours tests the
+// field in memory both times. With stack offsets and registers masked, 307 of 877 instructions still differ (the spin
+// rows, the flow abs and the settle/bounce chain). Forms: the flags byte named after the impact call for those two tests
+// 813 (same code: the local folds back into the memory tests); named after the surface switch 813 (same code); that
+// local also stored to the settle arm's copy 857 (4102 B: it then lives in EBX, not DL); the collision type named once
+// after the impact call for its five reads 859 (4107 B); both named 873 (4076 B). Body unchanged; still BLOCKED-BY
+// 0x16a040.
+// M3 lane GB r94 (31 compiled untried fast trials across 3 batches with 9 companions, all 8 matched peers MATCH;
+// control 813 at 4096/4096 B, +0x2, fr=0x154; body unchanged): tail-focused clean trials on the 813 base combining
+// bit-14 + TEST_FIELD_BIT(flag4) + existing rotate_vector_170d70 + cross3f_staged hit 801 (4109 B, ins=875) with
+// bit_vector_test(14) vs 831 (4121 B) with TEST_FIELD_BIT(14) (flag4-only 829, bit14-only 817; + early settled/coll
+// 830; + point_offset_along_vector nudges 831; + settle dot3f/vector3f_scale 806 at 4106 B); with function_x84d9e8
+// 811 (4123 B, 97 exact lines) / with bit_vector_test(14) 846 (836 + settle vscale), with rotate_direction 831 (813
+// with bvt14 + settle vscale); cross3f / item_cross_product 836/846/846. On the 801 base: + settle vscale / vscale
+// alone / all shared vector helpers / nudges+vscale all 802 (4100 B, ins=875); + bit_vector_test(gravity) 789 (4120 B,
+// ins=876, 112 exact lines locking tail calls/jumps L542..L837 and matching 46 new exact lines in the else spin tail
+// L733..L846; NOT kept: lengthens body past retail 4096 B and bvt14/bvt_grav gain over TEST_FIELD_BIT comes from
+// symbol-count phase alignment); + word_flags_set 882 (4072 B, fr=0x148; + vscale 872); + settle-first 922 (4162 B).
+// Typed s_collision_result_1697c0 (fr=0x144) on 801/T01/T02 bases 861/860/866 (4098/4096/4096 B; + early 860,
+// + vscale/allvec 888, + wflags+vscale 875, + settle-first 888). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 11 r220 (fast screen with 0x10b360 and 0x10d5f0, MATCH; control 813). With stack offsets and registers
+// masked 570 of 877 rows line up; from the first 0x168f40 call on, both listings keep the same instruction count
+// through the tail calls. Retail's spin rotation reads each component from the vector at every use, sums the dot
+// product k, j, i, and forms `k*ai - i*ak` and `aj*i - j*ai` before the first store. Forms through item_spin_vector:
+// every component read from the vector at each use in retail's order 883 (4158 B); the dot product written k, j, i
+// with the component locals 813 (same code); that with retail's cross spelling and no direct_* locals 821 (4098 B);
+// main's order without the direct_* locals 829 (4105 B); the projection read from the vector ahead of the component
+// locals 840 (4116 B). Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

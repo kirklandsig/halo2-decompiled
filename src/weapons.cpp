@@ -13,6 +13,9 @@
 #include "unit_requests.h"
 #include "object_tag_definitions.h"
 #include "bit_vector.h"
+#include "axis_rotation.h"
+#include "normalize3d.h"
+#include "vector_products.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
@@ -2470,6 +2473,9 @@ struct s_weapon_bits_102540
 	word : 1;
 	word flag16c_1 : 1;
 	word : 14;
+	word : 6;
+	word flag16e_6 : 1;
+	word : 9;
 };
 
 // @retail 0x102540
@@ -2572,71 +2578,6 @@ struct s_weapon_target_model
 
 bool function_106280(long object_index, long *out_index, byte *out_entry);
 
-// score 83 (was 130): the loop now reads the pool state before the magazine definition
-// pointer, which matches retail's frame, prologue and loop register roles (definition in edx,
-// entry weapon in ebx, magazine pointer in edi); the entry weapon and definition still swap their
-// spill slots ([esp+0x18]/[esp+0x1c]), the scaled weapon index stays in esi instead of the stack
-// slot retail reloads it from, and the target-position copy uses edx/eax/ecx where retail uses
-// ecx/edx/eax.
-// Earlier at 130 (was 130; a stacked score line, merged in m3 lane 16 r203): frame 0x88 versus 0x84 and
-// current-object spill remain; loop register roles and the post-loop scratch registers (ours eax/ecx/edx where
-// retail uses edx/eax/ecx) differ.
-// Retail tests `idle` through the entry weapon pointer (ebx), not the reloaded one: that form
-// alone gives retail's 0x84 frame and prologue but 171, as the loop reloads its index offset at
-// the latch where retail reloads it at the loop head (and again after the loop).
-// Tried: current magazine view 180; unsigned active range 207; marker position memcpy 130;
-// signed trigger state 130; charging result lifetime 129; settings-record reference, query-result
-// and elapsed-fraction locals 130; native output initialization 218; promoted target state 128
-// (rejected); true-default active result alone/with settings reference 194; settings reference
-// plus final receiver 130; query output names 130; output record reference 219; current receiver
-// first 132; nested range tests 130; staged active result 206; natural while 130; read-only tags
-// 130; float consistency 130; object/header getters 130/130; entry weapon/tag references 130/130;
-// output magazine reference 219; byte/long active carriers 192/194; target-model reference 130;
-// one-use marker identifier local 125 (reverted in review); halfword active 169; signed-byte
-// active 192; loaded/total/both capacity values 130/130/130; target query/status noinline 130/130;
-// idle through the entry weapon 171; with the magazine pointer declared first 171; with the
-// magazine fields read in full 225; with a short state 170; with new locals for the final reread 171.
-// w1D (11-05): walked against retail (field offsets, magazine entries at 10-byte stride, trigger and target
-// paths, charging test, marker copy): no logic difference. One byte shared by the loop's active flag and the
-// target query's entry 178; magazine pointer declared before the state read 171.
-// Permuter, 25 minutes (11-05): 79 (full image 78) only with function_b8d30's first and last arguments swapped; not kept.
-// Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 82 at 853 B, first
-// difference +0xaf; forms on the fast path): the magazine-definition pointer declared first in the loop,
-// before the active flag and the state load, 171 at 846 B; the pointer, then the state load, then the flag
-// 184 at 839 B; the late marker entry as a long const reference to the signed-char value 138 at 846 B; the
-// weapon and definition pointers grouped in a record local to the body 87 at 853 B (first difference +175);
-// the flag dropped and the store made straight from the state range test 182 at 842 B; the flag set from the
-// range test after the state load 194 at 836 B.
-// M3 lane 16 r203 (fast screen, control 83; full check 82): the magazine-definition pointer declared first in the
-// loop re-measured 171 at 846 B, but an aligned listing diff counts 29 differing instructions there against main's
-// 62: the frame (weapon spill at +0x18 below the definition's at +0x1c) and every loop register are then retail's.
-// Left on that form: the scaled weapon index, which retail reloads at the loop head and again after the loop where
-// ours keeps it in ESI into the loop head and reloads it at the latch (the magazine base then takes ECX, retail
-// ESI); and the marker block's scratch rotation (the marker name in EAX against retail's ECX, then the position
-// copy, the charge block and the final block each one register on). On that form: the flag declared ahead of the
-// pointer 171 (same code); a short state 170; idle as `!state` 171; the tick count without the duration local 171
-// (same code; on main 83, same code); a pointer to the output magazine entry for its six stores, declared at the
-// loop top 228 (826 B) or ahead of the first store 221 (829 B). A forced-ranking search on it finds no single
-// decision that matches (the search's best, the badc0 result's register pick, 110). The existing 0x100880 has the
-// same 1..6 state test but loops over every magazine, so it is not the code inlined here.
-// M3 lane 5 r262 (h2m fast with 0x1008f0, 0x106280; control 83). On the magazine-pointer-first form (171 at 846 B) the
-// loop is retail's but for one move: retail loads the magazines base into ESI and only then reloads the scaled weapon
-// index into ESI for the state's lookup (and again after the loop); ours reloads it at the latch and takes the base
-// in ECX as a scratch value, so every later line is one instruction off. A forced-ranking search (130 decisions:
-// ranks, picks, cuts and reload flags of the index, definition, weapon and loop candidates) finds none that moves
-// it. Forms on that form: the magazines base read into a named local first 171 (folded); the loop counter declared
-// ahead of the loop 171; the magazine pointer to const 171 (all three the same code); the base read into a named
-// local ahead of the loop 190 (860 B), on main 210 (846 B); on main, the magazine fields read straight through the
-// definition (no pointer) 225 (844 B). All restored.
-// M3 lane 16 r207 (fast screen with 0x1008f0, 0x106280, 0xbadc0, 0xb8d30; control 83). On the magazine-pointer-first
-// form (re-measured 171 at 846 B; an aligned diff leaves 29 lines against main's 62): the frame, the slots and the
-// loop's candidate registers are retail's; left are the loop head (the magazines base in a scratch ECX where retail
-// has ESI, because our scaled weapon index is still live in ESI at the head and is reloaded at the latch), and the
-// marker, position-copy, charge and final blocks, whose scratch registers are each one cursor step on from retail's
-// (ours EAX, ECX, EDX where retail has EDX, EAX, ECX): the scratch cursor advances once for the base temp, so those
-// blocks follow the loop head. A forced-ranking search on that form over 134 cut and reload-flag decisions and 48
-// picks finds none below 169. Forms on it: the pointer as `definition->magazines + i` 171 (same code); the state
-// read ahead of the flag's declaration 184 (839 B); the state typed `short` 170 (848 B).
 // @retail 0x100520
 void function_100520(long weapon_index, s_weapon_status *status)
 {
@@ -2651,13 +2592,14 @@ void function_100520(long weapon_index, s_weapon_status *status)
 	status->magazine_count = (short)definition->magazine_count;
 	for (short i = 0; i < definition->magazine_count; i++)
 	{
+		s_weapon_magazine *current_magazine = &weapon->magazines[i];
+		s_weapon_magazine_definition *magazine = &definition->magazines[i];
 		bool active = false;
 		long state = WEAPON_GET(weapon_index)->magazines[i].state;
 		if (state > 0 && state <= 6)
 			active = true;
-		s_weapon_magazine_definition *magazine = &definition->magazines[i];
 		status->magazines[i].active = active;
-		status->magazines[i].idle = weapon->magazines[i].state == 0;
+		status->magazines[i].idle = current_magazine->state == 0;
 		status->magazines[i].loaded = WEAPON_GET(weapon_index)->magazines[i].rounds_loaded;
 		status->magazines[i].loaded_maximum = magazine->rounds_loaded_maximum;
 		status->magazines[i].unloaded = (short)function_1008f0(i, weapon_index, false);
@@ -2689,7 +2631,8 @@ void function_100520(long weapon_index, s_weapon_status *status)
 						if (entry >= 0 && entry < model->marker_count)
 						{
 							s_object_marker marker;
-							if (function_b8d30(index, model->markers[entry].name, &marker, 1, false) == 1)
+							long name = model->markers[entry].name;
+							if (function_b8d30(index, name, &marker, 1, false) == 1)
 								status->target_position = marker.matrix.position;
 						}
 					}
@@ -3089,7 +3032,8 @@ bool __stdcall function_ff5f0(long weapon_index, long name, real *value, bool *a
 	return true;
 }
 
-/* Prefix of the retail weapon type definition through its export callback. */
+/* The retail weapon type definition: callbacks through its export callback,
+   then the type list (object, item, weapon). */
 struct s_weapon_type_definition_view
 {
 	char const *name;
@@ -3105,14 +3049,25 @@ struct s_weapon_type_definition_view
 	bool (__stdcall *update)(long);
 	void *unknown44[2];
 	bool (__stdcall *export_value)(long, long, real *, bool *);
+	void *unknown50[13];
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_item_type_definition;
+extern s_item_type_definition g_467c08;
+extern s_weapon_type_definition_view g_467cd0;
 
 s_weapon_type_definition_view g_467cd0 =
 {
 	"weapon", 'weap', 0x25c, 0x90, 0x98, 0x54,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	function_fdad0, function_fda00,
-	{ NULL, NULL, NULL }, function_fdfb0, { NULL, NULL }, function_ff5f0
+	{ NULL, NULL, NULL }, function_fdfb0, { NULL, NULL }, function_ff5f0,
+	{ NULL },
+	{ &g_4678e8, &g_467c08, &g_467cd0 }
 };
 
 
@@ -3195,534 +3150,11 @@ struct s_ammo_conversion_entry
     long definition_index;
 };
 
-// score 144 (was 190): Frame 0x20 agrees; weapon/other saved homes (EDI vs EBP, other spilled vs EBX) and tail weapon_index/other spills remain.
-// MiniMax A (11-18, run 94): no new form, no lower score (190): the permuter's annealed run (300 s) again stops at
-// 190 with the prologue's saved registers as its first difference (retail saves ebx, ebp, esi and holds the
-// destination weapon in ebp and the other weapon's definition index in edi, ours saves ebx, esi, edi, holds the
-// destination in edi and spills the other); the acquisition flag in retail's sense gives its `setg`, its `mov byte,
-// 1` and its `mov al` tail but measures 202, the type byte read again at each of its three tests 212, the
-// transfer's second minimum as an int 191, the type byte read again with that minimum as an int 215, the
-// destination's definition index in a local inside the available block 190 and at the top of the loop 210, the
-// conversion scan without the entry's null test 199, and the sum's two terms swapped 190 (which only moves that
-// null test); the body stands.
-// MiniMax B (11-18): no new form, no lower score (190): the conversion scan written as a while loop with the count in
-// its condition measures 198, and the permuter's annealed run (900 s) over this body finds nothing below 190, so the
-// conversion entry keeps its null test and the destination weapon stays in edi where retail holds it in ebp.
-// MiniMax I (11-17, run 103): no new form, no lower score (190): retail still holds the destination weapon in EBP and
-// stores the acquired flag with setg, where this build holds the destination in EDI and stores the not-acquired flag
-// with setle, and the conversion scan still needs its entry tested for null; the entry kept by its index measures 194
-// and the acquisition flag with retail's polarity 211, so the body stands.
-// MiniMax I (11-17): no new form, no lower score (190): the conversion scan still needs its entry tested for null, and the
-// destination weapon's register and the acquisition flag's sense still differ (this build holds the destination in edi and
-// stores the not-acquired flag with `setle`, retail holds it in ebp and stores the acquired flag with `setg`); the forms
-// measured around it (a found flag 206, the entry kept by its index 194, clearing the available count when the scan finds
-// nothing 206, the scan counter as a long 210) all rise, so the body stands;
-// MiniMax S (11-16): no new form, no lower score (190): the conversion scan still needs its entry tested for null - using the scan counter for the entry with a local found flag scores 206, keeping the entry by its index 194, clearing the available count when the scan finds nothing 206, and the pointer form with the skip as the else of the found test stays 190; the scan counter as a long instead of a short gives 210, and the destination weapon's register and the acquisition flag's sense still differ.
-// MiniMax G (11-14): no new form, no lower score (190): the type byte re-read at each of its three tests 212, the acquisition flag with retail's polarity 211 (715 bytes), the same with a found flag in the conversion scan 216, the destination magazine without its own pointer 207, both of those together 211 (743 bytes), the capacity minimum without its cast 190 (unchanged code, different allocation); a 300 s permuter run found nothing below 190.
-// MiniMax B (11-12): no new form, no lower score (190): the difference is in the homes and the
-// carriers only (retail holds the destination weapon in ebp and spills it around the conversion
-// scan, keeps the other weapon's definition index in edi, and stores the acquisition flag with
-// retail's polarity); flipping the flag's sense compiles worse, and the one lower permuter form
-// swaps two calls' arguments, which contradicts their declarations.
-// MiniMax G (11-10): no new form, no lower score (190).
-// MiniMax A (11-04): no new form, no lower score; the acquisition flag with retail's polarity 202, the
-// conversion path's flag before its minimum 205, the transfer's second minimum as a long 191.
-// MiniMax H (11-03): no new form, no lower score; retail saves ebx and ebp and keeps the weapon in ebp where ours saves ebx, esi and edi and keeps it in edi, so the stack slots and the loop's registers differ.
-// MiniMax I (11-14): no new form, no lower score (190): the destination weapon is in edi where retail has ebp and the loop
-// index in edi where retail has eax, and that one-register swap shifts the whole stream; the conversion entry used in place
-// (a goto out of the scan, so no null test) measures 206, that same body with retail's acquisition polarity and the
-// transfer's two accumulators as long 214, the goto body as it stands 206, `int` for the loop index 278 (785 bytes), the
-// transfer's accumulators as int 191 and the acquisition flag with retail's polarity 211; a 300 s permuter run found
-// nothing below 190, and the frame, the length and every other function in this file are unchanged.
-// MiniMax A (11-19) remained at 190. Retail opens with `push ebp` and keeps the
-// definition pointer in EBP, without a frame pointer, where this build pushes esi and edi, keeps EBP as the frame
-// pointer and leaves the definition pointer in EDI, and retail reads the definition table after the weapon lookup
-// where this build reads it before, so the saved-register set and the destination home differ before the first
-// case body; the frame size and the length still agree.
-// MiniMax R (11-20): no new form, no lower score (190, 731 bytes, retail 731): the frame and the length agree, and what
-// is left is the register colouring and one test - retail keeps the destination weapon in EBP and the other weapon in
-// EBX, sets the acquisition flag with setg on the clamped count and reaches the conversion entry without a nullable
-// test, while this build holds the destination in EDI, spills the other and tests the entry for null.
-// Earlier measurement 190 (was 190): Frame 0x20 agrees; destination/tag homes and conversion staging remain.
-// Earlier 190 (was 190): Frame 0x20 agrees; destination/tag homes and conversion staging remain.
-// Earlier score 190 (was 190): Frame 0x20 agrees; destination/tag homes and conversion staging remain.
-// Earlier: Frame 0x24 versus 0x20; destination/tag homes and conversion staging remain.
-// Earlier: frame 0x24 versus 0x20; destination/tag saved roles and conversion staging differ.
-// Frame 0x24 versus 0x20, destination/tag homes and conversion staging remain.
-// Earlier: Frame 0x24 versus 0x20, destination/tag homes and conversion staging remain.
-// Earlier: frame 0x24 versus 0x20; destination/tag saved roles and conversion staging differ.
-// Fast long loaded 203, unloaded 204, retained-rounds flag 205, acquired flag 209; shared return 205.
-// Earlier: frame agrees; destination/tag and search carriers remain.
-// Wide truncated capacity 207; search-key snapshot 203; unloaded value clamp 203;
-// direct retention predicate 213; loaded value clamp 203. Original body restored.
-// Earlier: Frame 0x20 agrees; destination EDI/EBP and conversion staging remain.
-// Conversion ordinal 203; same-definition carrier 224; destination object reference 203; magazine
-// reference 203; source sum order 203; native conversion fields 203.
-// Round 132: word acquisition result 198 plain kept (731/731 bytes), frame 0x24/0x20;
-// destination/tag and conversion staging remain. Byte result/retention/both 200/203/200; word
-// retention/both 207/199; result/both at entry 200/202; word/byte result with type rereads
-// 238/215; word result/both at entry 225/226.
-// Frame 0x20 agrees; destination EDI/EBP, source/tag allocation and conversion entry staging remain.
-// Earlier: destination/tag saved roles and conversion-entry address staging differ.
-// Earlier: frame agrees; destination/tag and search carriers remain.
-// Earlier: Frame 0x20 agrees; destination EDI/EBP and conversion staging remain.
-// Round 109: Entry-result/ordinal join 206; ordinal-only scan 219; remaining transfer accumulator 203; both objects before tags 215; retained-rounds truth accumulation 203 (731 bytes).
-// frame 0x20 agrees; destination/tag roles and conversion-entry staging remain.
-// Reusable magazine count 211; read-only tag receivers/result names/outer ordinal/conversion
-// scope 203/203/203/203; result-conditioned search 202 (below gate); plain while 203;
-// source-count store order 203. Opening body restored.
-// Round 356: Unsigned-word acquisition 198; complete acquisition arms 198; early uninitialized tag declarations 198; table declaration before count 198; unsigned word with arms 198.
-// Success-path return 209; source from each path/after conversion 204/219; conversion count/table/both at use 197/198/198; short current/successor 205; combined ownership 205. One-point gain rejected.
-// Existing object getter for destination/source/both/all lookups 198/198/198/198;
-// both objects before tags with word acquisition 208; source-first pairs 211;
-// source then destination then tags 209; source-first shared getters 210.
-// Round 318: actual unloaded/loaded/both source-count values 207/201/202;
-// native source state 236; capacity arm 197 (gain 1, rejected); values/state with capacity arm
-// 202/236; both values with Boolean acquisition 220. Frame and saved roles remain; all restored.
-// Round 159: Native leading tag byte/conversion fields/both 198/198/198; native fields with machine-width
-// loaded/unloaded/both transfers 198/205/205; native fields with common acquisition result 212 (740
-// bytes); native kind at every use 236 (747 bytes). Original word acquisition, raw observations, transfer
-// types and return flow restored.
-// Early unloaded publication after/before remaining calculation 198/198; with candidate entry 217/217;
-// early publication with conversion quantity 198; numeric home names 198; wide loaded quantity 198;
-// numeric names/conversion quantity/earliest publication 198. Original body restored.
-// Round 183 complementary acquisition word/byte/long 212/194/215; source depletion
-// bool/byte/short 197/197/212; both word-plus-bool/bytes 215/200 (fast). Byte acquisition
-// recovers frame 0x20 but gains only four, so all restored; destination/tag and conversion homes remain.
-// Complementary byte acquisition with source counts/capacity branch/source scope/
-// table at every use 210/193/207/195; source counts with capacity/source scope 210/210;
-// twice-used offered count 194, with source scope 207. Capacity form has frame 0x20
-// and retail length but gains only five; all combinations restored.
-// State declaration order, acquisition/retention names, source declaration order, capacity and
-// conversion comparisons 198 each; explicit return truth 202; source minimum branch 197.
-// Destination round-field pointer with short/bool/byte/complementary-byte acquisition 201/218/213/210;
-// with result-controlled first-match search 216/211/208/212. All restored; frame and saved homes remain.
-// Complementary byte acquisition plus destination/source/tag/magazine/transfer
-// and index home names, individually and together, 194 each (fast; four-point gains dropped).
-// Round 337: actual published round total short/word/long 225/225/229;
-// mode-test return producer 197 (gain 1, rejected); with short/word/long totals 231/231/235;
-// short total and mode producer with complementary byte acquisition 208. All restored.
-// Round 351: persistent tag/magazine/both/conversion/tag-conversion/magazine-conversion/all
-// cursors 205/222/228/228/224/217/232; all cursors with Boolean acquisition 236. All restored.
-// Complementary bool/byte/short/long acquisition with the tag byte at every type test
-// 216/216/234/232; with result-controlled first-match scan 246/246/261/259. All restored.
-// Round 204: Shared three-use type-bit result bool/byte/word/dword with word acquisition
-// 218/215/214/221; with complementary byte acquisition 212/204/219/224. Original type
-// observation and result restored; extra frame word, destination/tag and conversion homes remain.
-// Round 196: Ordinary/inline/noinline post-transfer updater and retention-query declaration
-// pairs, excluding the original pair, 198 each. Original declarations and body restored.
-// Lane 10 r11: source transfer clamp computed in int (retail's movsx/sub/cmp/cmovle shape) 197;
-// with bool acquisition 202 (718 bytes, frame 0x20); plus conversion work inside the search
-// loop with an index test after it 202; found-flag search (retail's lea-before-je, no NULL test)
-// 211; bool/int clamp with the tag byte read at each of its three uses 213 (731); that with the
-// found flag 207; source sum operands swapped 207 (no change); short acquisition with clamp and
-// rereads 237; short with clamp and found flag 216. Retail keeps the other weapon in EBX
-// throughout and spills the weapon and loop index instead. Original body restored.
-// Round 14: byte result 200 (frame 0x20); early conversion publication 206; candidate entry 210;
-// declaration order, capacity, table at use and offered count 200 each; source scope 211;
-// complementary early publication 199; complementary early publication with offered count 204.
-// Original word result and body restored.
-// Lane 10 r13: retail keeps the other weapon in EBX across the inner scan and spills the scan
-// count instead (all seven registers busy there). Ternary retention result (retail's je/call/jmp/
-// xor al,al and other index in EDI) 203, with bool acquisition 208; that with the type byte at
-// each use 239; bool, ternary, int loaded clamp, type byte at each use and scan count/table read
-// at use 215 (731 bytes, frame 0x20; the count still gets a register); same with count/table
-// locals 215; short acquisition with those 240; short with int clamp and ternary 202.
-// Lead: retail sign-extends the passed round total (movsx) where ours zero-extends it; 0xa88a0's
-// count taken as long would give the movsx (its file was not edited this round).
-// Round 404: native signed notification count with acquisition/retention/kind combinations
-// 208/191/214/204/233/213/236/213; capacity updates both/source/conversion 190/190/191. Kept source minimum
-// branch and complementary byte result with long notification formal; full 190 at 731/731, first +0x18, all
-// matches and callee preserved. Seven-point 191 lead alone rejected.
-// Round 406: Frame 0x20 agrees; destination/tag homes and conversion staging remain. Branch-owned
-// source magazines with direct definition equality at transfer, complementary byte/bool and
-// positive bool/word acquisition, each with cached or complete per-use type observations. Scores
-// 231/231/226/235/248/248/224/242. All restored.
-// Round 410: Complete destination/source/both object observations 243/228/300;
-// source tag after transfers 213, with destination/source/both observations 243/221/317;
-// complete graph with consistent type-byte reads 328. Original object/tag graph restored.
-// Round 429: Ordinal-owned first match: post-search entry 194/218, candidate entry 207/207,
-// in-search capacity 199/198, offered quantity 202/216 (once/live count). Original body
-// restored.
-// Real notification/updater ordinary, inline and noinline declaration pairs, excluding the
-// original pair: 190 each. Both complete defining files, all declarations and the transfer body restored;
-// destination/tag/search homes remain with the correct 0x20 frame and signed notification count.
-// Round 87: retail keeps the weapon in EBP (spilled around the conversion scan) and the other weapon in EBX
-// throughout; ours puts the weapon in EDI and spills the other. Positive bool/byte acquisition 211/202; type byte
-// read at each of its three tests 212 (pushes all four saved registers up front); source pointer declared inside
-// the available block 210 (715 bytes); positive result with per-use type reads 214.
-// Round 43: positive byte acquisition 202; ordinal conversion scan on it 215; direct destination,
-// both-element and definition-only observations 207/235/228; unsigned conversion quantity 204,
-// with conditional minimum 196, plus direct destination 205. Original body and field type restored.
-// Round 94: positive returned acquisition, found-flag conversion search and the type byte at each test,
-// together 198 (731 bytes; `other` in EBP and spilled, the conversion count in a register where retail
-// spills the count and keeps `other` in EBX); plus the entry pointer taken before the test 219; that with the
-// count read in the loop condition 211; with the unloaded term read through the other weapon 230; the
-// first form with the acquisition declared first 198.
-// Round 319: Capacity-failure continue with cached count, conversion-first arm and
-// twice-used offered quantity subsets 210/207/196/207/210/207/196/207. All
-// restored; frame 0x20 agrees but destination/tag and conversion homes remain.
-// Round 455: Actual persistent source header pointer/reference, with acquisition declaration priority
-// and retained-rounds constant lifetime: 209/211/209/211/209/211/209/211, 713/720 bytes.
-// Original lookup graph, declarations, transfer expressions and complete body restored.
-// Walk against retail (w1C, 11-05): all blocks of 0xffc60 match retail's logic (fields, conditions, callees and
-// arguments, loop bounds). What differs is only homes (retail weapon EBP spilled around the scan, other EBX, other's
-// definition index EDI) and the conversion scan's shape: retail computes &entries[j] at the top of each pass and jumps
-// from the match straight to the shared `available > 0` tail, with no test after the loop. Tried: entry pointer at the
-// top of the pass with `if (j >= count) continue;` after the loop 207 (713 bytes); a goto from the match to the tail 214
-// (712 bytes) (both fast, control 190).
-// Permuter, 25 minutes (11-05): 182 only with a volatile other_has_rounds and the same-definition test inverted; not kept.
-// MiniMax E (11-10): no lower score (190). Retail holds the destination weapon in EBP and spills it to
-// [esp+0x14], keeps the other weapon's definition index in EDI across the conversion scan, and stores the
-// acquisition flag the other way round (`setg` on "acquired", initialised to 0 in the prologue). Ours holds
-// the destination in EDI, keeps the other definition index in EBX (the other weapon is spilled instead) and
-// stores "not acquired" (`setle`). Flipping the flag to retail's sense compiles worse (202 at 720 bytes), so it
-// was reverted; the frame also differs by one slot. A permuter over this body (10 tries, 302 s) found only one
-// lower form, 186 against 190, and it swaps the arguments of two calls (function_1896c0's scale and tag, and
-// function_a88a0's player index and definition indices), which contradicts those declarations and is a
-// parameter-order change, so it was dropped. The parameter layout is the same as retail's (the weapon
-// index at [esp+4], the other index at [esp+8], the player index at [esp+12], the event index at [esp+16] and
-// the rounds pointer at [esp+20], the callee popping twenty bytes), so nothing here is blocked by the
-// declaration.
-// MiniMax G (11-13): no new form, no lower score (190): both streams are 215 instructions long and the
-// divergence starts in the prologue, where retail holds the destination weapon in EBP and the other
-// weapon in EBX while ours holds the destination in EDI; the acquisition flag is stored the other way
-// round as well (`setg` against our `setle`). An annealed permuter run over this body (300 s) again
-// found only the argument swaps of `function_1896c0` and `function_a88a0`, which contradict those
-// declarations, so it was dropped.
-// MiniMax I (11-14): no new form, no lower score (190): both streams stay 215 instructions long and
-// the divergence starts in the prologue, where retail holds the destination weapon in EBP and the
-// other weapon in EBX while ours holds the destination in EDI and spills the other; the acquisition
-// flag is stored the other way round as well, and flipping it to retail's sense compiles worse.
-// MiniMax G (11-20): no new form, no lower score (190): retail keeps the destination weapon in EBP and the other weapon in EBX, stores the acquisition flag the other way round (a byte zeroed with the loop counter's dword and set with setg on acquired) where this build keeps a byte of its own that starts at one, and retail keeps the conversion entry without a nullable test; the flag's polarity, the two products' operand orders and the entry's null test were re-measured and give the same or a worse score.
-// MiniMax S (11-15): no new form, no lower score (190): retail keeps the destination weapon in EBP and the other weapon in
-// EBX, stores the acquisition flag the other way round (a byte zeroed in the prologue and set with `setg` on "acquired") and
-// keeps the conversion entry without a nullable test, while ours holds the destination in EDI, spills the other and tests the
-// entry for null.
-// Lane N round 411 (fast control 190).
-// Shared source definition index 190.
-// Capacity and transfer 192.
-// Transfer join result 204.
-// Conversion block 190.
-// Updated source rounds 209.
-// Retained kind expression 207.
-// Initial transfer flags 196.
-// Both definition indices 190.
-// m3 lane 2 r105 (fast): the other weapon's definition index in a named local at function scope 199, also passed
-// to 0xa88a0 218, declared in the `available > 0` block 190 (same code), at loop scope 210; the source pointer
-// declared inside the `available > 0` block 210 (715 bytes); the magazine read through the weapon at each use 207.
-// Round 103 (m3 lane 15, fast): the other definition's type byte read at each of its three tests (retail reloads it
-// after each call) 212; the conversion scan ended on `j >= count` with the entry picked by index 202 (718 bytes; the
-// re-test is not threaded); a separate transfer count started at 0, set in the same-definition arm and in the scan's
-// found arm (retail's shape: no null test, source cleared just before the definition compare, the count tested again
-// after the same-definition `setg`) 202 (716 bytes); that with retail's flag polarity (acquired false at entry,
-// `= transfer > 0`, `= true` in the scan, returned) 208 (709 bytes); plus the total's operands swapped 208 (same
-// code); plus `retained` as a ternary (retail's `xor al, al` in the else arm) 215 (702 bytes); plus the type byte
-// at each use 205 (719 bytes). The last form matches retail's opcode shape in 180 of 215 instructions (158 before);
-// what is left: retail keeps the weapon in EBP and pushes EDI only after the loop guard (the early exit returns the
-// cleared flag in AL), the scan count is spilled with the index in EBP, and the found entry is reached through the
-// pointer formed in the scan. Not kept: no count below 190. Original body restored.
-// M3 lane 2 r110 (fast; control 190; aligned = LCS line count, 135 for this body). Behaviour fix kept: the call to 0xa88a0 passed
-// its two definition indices the other way round. Retail loads EDI from the weapon's index and ESI from the other weapon's
-// (0xffed6-0xffee0) and the matched callee tests the type byte of the one in ESI, its first definition parameter. Count stays 190.
-// Lead, match-only (build/r110/lead-0xffc60-52.patch in m3-lane2): 52 at 731 bytes, first difference +0xa1, every remaining line
-// the ECX/EDX choice from the loop head on. It is: one exit (`if (mode == 4) acquired = false; else { ... }` for the early
-// `return false;`, which puts the result in AL through the first block: `xor al, al`, the store from AL, EDI pushed after the
-// loop guard, the count loaded for the guard); the two flags declared ahead of `*rounds = 0;` (retail stores other_has_rounds as
-// an immediate and the result from AL); a transfer count started at 0; the same-definition clamp as a long ternary (`movsx esi,
-// si` in place); the conversion scan reading its count and table from the magazine definition at each use with the entry pointer
-// taken in the loop (the scan is then retail's instruction for instruction, count spilled); the loaded clamp in long; `retained`
-// as a ternary; the type byte read at each use; the magazine pointer declared ahead of the definition's; the unloaded count read
-// through `other` beside the source pointer. The last two make it match-only: with the definition's pointer first the loop index
-// takes ECX for retail's EAX (207 at 713 bytes, aligned 33), with both sum operands through the source pointer `other` loses EBX
-// to the weapon (204). Without those and the flags-first order the retail-shaped body measures 204-210.
-// Steps (fast): retail-shaped transfer body 218; with ternary `retained` 205; count and table at use 229; that with no magazine
-// local 159 (161 with the call fix); 36 declaration combinations with the fix 161-231; explicit returns after the loop
-// 233/233/235; single exit with the magazine pointer first and unloaded through `other` 58, through the source 157, magazine
-// pointer last 210; flags-first order and long ternary 52. Clean steps alone on this body: call fix + single exit 203, with the
-// positive flag 203, flags first 204, long ternary 203, long loaded clamp 202, type byte at use + ternary `retained` 209.
-// Same code or worse (compile-only screen, about 1500 forms): loop condition reversed, post-increment, index declared at
-// function scope, a while loop, compare operands reversed, a named other-definition index, transfer and source declaration
-// places, MIN or if forms of the three clamps, the existing game-mode helper, inline accessors for the two magazine pointers or
-// the count, a short pointer or reference to the unloaded count, `acquired = true` ahead of the conversion clamp (the cmov
-// becomes a branch), the leftover-rounds flag as an `||` chain (gives retail's loop-head registers but reads the flag).
-// Permuter on the 52 form (600 s, 43 tries): best 52.
-// Residues captured after both stores or one at a time 190/190 with sequential tests,
-// 191/191 with both predicates evaluated, 189/189 with sticky accumulation. Calculated
-// residues carried into both stores or published as calculated 209/209. NOT kept: one-point
-// gain at 189, with destination and conversion search register homes unchanged.
-// Paired weapon references, source tag reference and magazine tag reference 190 each.
-// Source selected at capacity 208, reserve field reference 207, removal predicate 188,
-// shared weapon-kind predicate 214, shared type mask 190. NOT kept: the removal predicate
-// gains two with the same extent and saved-register divergence.
-// Initial object-table base, tag-table base, both, or both scoped to the
-// lookup phase 190 each. Source slot decoded as word/long, with the original
-// lookups or the paired bases 203/217 and 203/217. NOT kept: the base reads
-// tie, and naming the source ordinal regresses. Destination EBP and delayed
-// EDI save remain.
-// Rounds clear before the lookups or after the destination object/tag or source object 215/221/220/211.
-// Early declarations for the retained/acquisition/both flags 190 each. Source tag deferred until acquisition 211.
-// NOT kept: the early clear changes load order, the declaration forms keep EDI, and the deferred tag shrinks the frame to 0x1c.
-// Shared absolute source slot 190, word slot 203, typed conversion block 190, read-only entries 190, entry
-// formed before comparison 214, shared slot with all type tests reread 212, shared slot and typed block 190,
-// also full-width total selection 191. NOT kept: the forms tie or regress and retain the saved-register
-// divergence.
-// Transfer amount and mode guards 190, Transfer amount and nested mode admission 190, Positive
-// acquisition with transfer guards 202, Positive acquisition with nested mode admission 202, Final mode
-// selects complementary acquisition outcome 203, Final mode selects positive acquisition outcome 199,
-// Final mode outcome with three kind reads 218, Positive final mode outcome with three kind reads 215.
-// NOT kept: The separated transfer gates tie. Positive acquisition shortens the body, and the final mode branches and kind reloads raise the score.
-// The 0x20 frame agrees. The destination home, delayed save and conversion-entry join still differ.
-// Bound and key in the search test 202, with the key carried 202;
-// short search ordinal and offered count 202; key shared across both arms 202;
-// single exit through negative acquisition 207; source reserve or loaded member lvalues 205 each;
-// transfer cap inside the successful search 199. NOT kept: the ordinal searches shorten the body
-// to 718 bytes, and the forms at retail length still miss the destination and key registers.
-// Cached conversion membership as shifted bool, masked bool, result of a test or shifted byte 214/214/209/214.
-// Byte or word type mask 204/190. Boolean membership with conditional retention or ternary retention 197/188.
-// NOT kept: the two-point gain leaves the source and destination register roles unresolved.
-// Destination magazine bank 207, source bank 190, both runtime banks 207, both runtime
-// arrays by reference 207, persistent tag bank 208, destination and tag banks 209, source
-// and tag banks 208, all three banks 209. NOT kept: the source bank ties, the destination
-// bank shortens the body, and retaining the tag bank does not recover the destination save.
-// The destination save and conversion-scan homes still differ in the 0x20 frame.
-// Separate short transfer, arm-selected or capacity-initialized, with negative/positive
-// acquisition 192/195 and 190/202. Long transfer equivalents 205/202 and 205/206.
-// NOT kept: the short form ties and the positive or widened forms tie no lower or shorten the body.
-// Conversion candidate as mutable or const reference before the match test 214/214;
-// with an unequal-entry continue 214/214; the same four forms as a pointer 214/214/214/214.
-// NOT kept: all shorten the body to 712 bytes and leave the first saved-register difference.
-// Promoted ordinal for both destination rows 211, both runtime rows 190, definition and source 190,
-// all three 190, all three with runtime row declared first 197, and source branch only 190.
-// Same-definition predicate with separate source observations 234, also with shared source key 234.
-// NOT kept: The four ties preserve the exchanged saved roles. Both separate-source forms grow to 760 bytes.
-// Retail saves EBP for the destination and defers EDI until the magazine loop. The frame is 0x20 in both.
-// Conversion miss joined as zero, success/failure first 190/190; arm-owned source with both joins 218/218.
-// Conditional conversion cap at the join 190; signed pickup amount short/long 200/207; short with joined miss 200.
-// NOT kept: the joined conversion paths tie or shorten the body, and holding the pickup amount adds a frame word. The caller and both callee controls retain their scores.
-// M3 lane 11 r157 (H2M_FAST; control 190): lane 2 r110's 52 lead rebuilt 52; on it the conversion clamp written like the
-// unloaded clamp (`count > available ? available : count`) 51 at 731 B, register-masked 2 (retail's 16-bit count load and
-// flag store order then agree); left only the loop's ECX/EDX pair (offset 16 in ECX for retail's EDX, base and source in
-// EDX for retail's ECX) and the tail's scratch phase from the 0xa88a0 call on. Compile-only screens on the 51 form (the
-// loop's pair reproduces there): the four sum forms, source/transfer declaration places and order, the magazine
-// definition first (pair right, index in ECX and base in EDI), references to the magazine, definition or source, a long
-// index or available, a redundant loop guard, flag initialisation orders, compare operand orders, `continue` for the
-// capacity and mode tests, the clamp as if/MIN/swapped ternaries: the pair never flips; with no clamp in the same-
-// definition arm (diagnostic) it does. Available clamped in place with a `continue` on a scan miss 165 (fast; offset 16
-// right, available and source then swap ECX/ESI). Tail: the call's count in a named long or short local, the sound
-// store as a block, the existing-object pointer for the last lookup 51 each (same phase). On main's body the gt clamp
-// alone 190 (same code). Lead saved as build/r157/lead-0xffc60-51.patch. Permuter on the 51 form (900 s, 66 tries): best 51.
-// More tail forms on the 51 form (H2M_FAST): the sound picked by if/else 51, both NONE compares written constant first 51
-// (same phase each), the other's definition re-derived through the pool for the sound 110 (747 B), `retained` as false
-// plus an if 136 (741 B).
-// M3 lane 11 r164 (H2M_FAST with 0xa88a0, 0x1896c0, both MATCH; round 157's 51 lead rebuilt, 51). Reading on the lead:
-// the loop's ECX/EDX pair is a colouring order: the `i * 16` magazine offset (priority 166) is coloured before `source`
-// (156) and takes ECX first; retail's pair follows when `source` outranks it. `source` loses 96 for being live but
-// unreferenced across the conversion scan (16 blocks); the offset gains 128 in the loop head (eight candidates
-// referenced there). With the offset forced into EDX (a diagnostic, not source) the lead measures 14, the loop exact and
-// only the tail's scratch phase left (from the 0xa88a0 argument setup on the cursor starts one register later than
-// retail's). Tried on the lead: `source` set to NULL in the conversion arm after the scan (not at its declaration) 162;
-// set to NULL at the start of the conversion arm 173 (732 B); the other definition's type byte read once into a local
-// (with the forced offset) 130 (an extra frame cell); the magazine definition pointer formed only in the conversion arm,
-// the loop head reading the field through the definition, 208 (713 B); the same-definition sum read through `source`
-// for both operands (re-measured: it does flip the loop pair) 204 (718 B: the weapon and the other weapon swap
-// EBX/EBP and the loop entry changes).
-// Generic source view mutable/const, generic destination view, and paired mutable/const views 190 each.
-// Existing header accessors for the destination, source with generic refresh, and both with generic refresh
-// 190 each. NOT kept: all preserve the exchanged saved-register roles and 731-byte extent.
-// Destination, source and tag-array lvalues, single and paired loop-entry bindings 190 each;
-// all three bound together at loop entry or per iteration 190 each. Saved destination and
-// conversion-key registers remain different.
-// The 0x20 frame agrees. The destination weapon and conversion key still use different saved registers.
-// separate source-magazine selections 234, separate selections with positive acquisition 226.
-// separate selections with one exit 227, conditional source pointer with positive acquisition 216.
-// shared source tag key and scoped magazine 234, full-magazine continue with scoped magazine 226.
-// transfer-gate continue with scoped magazine 226, source pointer assigned by the selected arms 242.
-// NOT kept: every form raises the score. The conditional source pointer changes the save prefix but shortens the body to 698 bytes.
-// Shared tag key by value or field reference 190/190. Keyed scan with hit-owned
-// cap 205, hit-owned offer 197, joined comparison 202 or delayed table read 202.
-// Positive acquisition with hit-owned cap 212; named key and ordinal with
-// hit-owned offer 197. NOT kept: the key binds as before, and the scan rewrites
-// raise the score. The 0x20 frame and destination/scan register difference remain.
-// Shared long minimum for same-definition with conversion/unloaded/loaded 205/205/191;
-// conversion with unloaded/loaded 197/204, both debits 204, all four 203;
-// shared short minimum for conversion and both debits 204.
-// NOT kept: all retain the 0x20 frame and 731 bytes, but the saved-register discrepancy persists.
-// The 0x20 frame agrees; destination, source and conversion search register homes still differ.
-// Declared source kind, destination sound, source sound, both sounds and simulation index 190 each.
-// Declared kind at each use 212; all declared fields with one kind read or per-use reads 190/212.
-// Both source counts shared with the limits or carried into the debit stores 211/221.
-// NOT kept: one kind read ties; per-use reads grow and the count snapshots change the frame and raise the score.
-// Existing reserve accumulator for the same-definition offer, capacity and unloaded debit
-// 190/197/217. Offer/capacity 197, offer/debit 244, capacity/debit 202, all three 223.
-// Accumulator after debit for the remaining reserve 236.
-// NOT kept: offer ties and the other forms raise the score. Destination and search register
-// homes still differ, and the debit-only and post-debit forms also grow.
-// Immutable capacity carried to a mutable offer 225. Separate capacity and selected offer 192.
-// Immutable tag/object pointers, conversion bound/entries/key, named ordinals and named conversion
-// offer 190 each. Existing reserve query with loaded first or unloaded first 190/190, with a
-// separate capacity 192. NOT kept: the immutable-capacity handoff grows to frame 0x24, the
-// separate offers raise the score, and the rest tie. The destination and conversion-search homes differ.
-// M3 lane 13 r159 (H2M_FAST; round 157's 51 lead rebuilt, 51). Reading on the lead: the magazine offset `i * 16` ranks
-// 166 (128 of it from the loop head, where eight candidates are referenced) against `source` 156 (96 lost across the
-// conversion scan); one candidate fewer in the loop head, or one more in the debit block (where `source` has six
-// references), would put `source` first. Forms on the lead: `if (source != NULL)` 51, the loaded clamp as a ternary 51,
-// the unloaded clamp as an if 51, the total's operands swapped 51, the definition compare written other-first 52,
-// `transfer` declared ahead of `source` 51, `available >= 1` 57, the magazine definition pointer first 208 (713 B), the
-// conversion compare written other-first 51. With the offset forced into EDX (a forced-ranking search, 14 left: the tail's
-// scratch rotation from the 0xa88a0 setup on, one register late): the sound as an if/else, the last lookup's index not
-// named, `!(other_has_rounds || retained)`, the sound call braced 14 each; `retained` as main's if 102; the last lookup
-// through `other` 232.
-// M3 lane 8 r243 (H2M_FAST with 0xa88a0; round 157's 51 lead rebuilt, 51). Reading on the lead (allocator priorities):
-// the magazine offset 166 = 128 from the loop head (eight candidates referenced there: the counter, the offset, the
-// weapon definition, the magazine definition, the weapon, the magazine address, `available` and the zero) + 48 from the
-// same-definition arm - 10; `source` 156 = 252 referenced (144 of it from the debit block, six candidates) - 96 live
-// across the conversion scan unreferenced; so one more candidate in the debit block (+24) or one fewer in the loop head
-// (-16) puts `source` first. Forms on the lead: `loaded` as a short 74; `unloaded` as a long 53; the 0xa88a0 count read
-// into a named local 51 (same code); the other weapon's type-2 test held in one bool for the sound and the tail 145;
-// the debit's destination store through `weapon->magazines[i]` 214 (737 B). Body unchanged.
-// M3 lane 7 r236 (H2M_FAST with 0xa88a0 and 0x1896c0; round 157's 51 lead rebuilt, 51). Per-block ledger on the lead:
-// the offset = loop head +128 (eight candidates: the counter chain, the offset, the definition, the magazine-definition
-// copy, the weapon, the magazine pointer, `available` and the zero of `available > 0`) + 48 in the same-definition arm
-// - 10 = 166; `source` = 252 referenced (144 in the debit block, six candidates) - 96 live across the conversion scan =
-// 156. Forms on the lead: no magazine-definition local (`definition->magazines[i]` at its three uses) 208 (713 B);
-// `source` uninitialised and set NULL at the start of the conversion arm 173 (732 B); in the debit, `remaining` as its
-// own local with `loaded` its clamp 162 (733 B), `short loaded` 74, `remaining` copied into `loaded` then clamped 51
-// (same code), the clamp as `loaded >= source->rounds_loaded` 53.
-// M3 lane 5 r261 (H2M_FAST with 0xa88a0 and 0x1896c0, both MATCH; round 157's 51 lead rebuilt, 51 at 731 B). Two readings
-// on the lead. The tail: scratch registers are handed out by a cursor over EAX, ECX, EDX that moves on after each
-// temporary; at the 0xa88a0 setup ours starts at ECX (rounds pointer ECX, count EDX, weapon EAX) where retail starts at EAX
-// (EAX, ECX, EDX), although the six temporaries before it (the mode pointer, both shifted ones, the second sound arm's
-// index, table and definition) take retail's registers. Retail's order is what the cursor gives when the rounds pointer's
-// load at that call is a coloured piece (first free register, EAX) and not a scratch temporary; ours is a scratch
-// temporary because the parameter's piece runs from the entry store to the call with two references and a negative
-// weighted cost (the loop's `*rounds +=` piece, two references in one block, is coloured). The loop pair: `source` gains
-// 20 in the same-definition test block (five candidates referenced there) and the magazine offset loses 10 for being
-// live and unreferenced in it, so two more candidates referenced in that block would also put `source` first (+8, -4),
-// besides one fewer in the loop head or one more in the debit block. Forms on the lead: the sound arms as an if/else
-// with the second arm's definition pointer named 51; the other weapon's definition index named in the `available > 0`
-// block for the test and the scan 51; the type byte named for the sound select 51; a second pointer to the rounds for
-// the 0xa88a0 count 51; the last lookup's NONE test folded into the type test 51; an inline accessor for the second
-// sound arm's definition 51, for all three definition lookups 51; an inline helper for the whole sound select 51; the
-// weapon's definition index named ahead of the 0xa88a0 call 51 (all the same code); the leftover-rounds flag as one
-// `||` expression 133 (744 B); the rounds total credited ahead of the magazine 53.
-// M3 lane 8 r256 (fast screen; round 157's 51 lead rebuilt, 51). Reading on the lead: the magazine offset 166 (loop head
-// +128: four references with eight candidates; same-definition arm +48; -10) against `source` 156 (debit block +144:
-// six references with six candidates; -96 live across the conversion scan), and named constants count among a block's
-// candidates, so one more candidate in the debit block (+24) or one fewer in the loop head (-16) flips the pair. On
-// the lead, each folding into the same code (51): the leftover-rounds test with an explicit else keeping the flag, the
-// transfer remainder named before the clamp, the source's loaded count named (long or short) for the clamp, that
-// count bound through a `long const &`, the clamp operand bound as `long const &`, the source's unloaded count named
-// for its clamp; the two debit stores swapped 148; the debit through a reference to the source magazine 188 (732 B).
-// Body unchanged.
-// M3 lane 8 r258 (fast screen with 0xa88a0 and 0x1896c0 MATCH; round 157's 51 lead rebuilt, 51 at 731 B; aligned, 53
-// rows: one ECX/EDX swap through the loop and the tail's scratch rotation from the 0xa88a0 setup on). Reading on the
-// lead: the magazine offset (166) is coloured ahead of `source` (156) and takes ECX, the first free register; the
-// scratch load of the definition's magazine array and the destination-magazine address then land in EDX. Candidates
-// referenced per block: loop head 8 (the extended counter, the offset, the definition, the magazine definition, the
-// weapon, the destination-address temporary, `available` and the shared zero constant), same-definition test block 5
-// (`source`, the other definition's index, the weapon, the other weapon, zero), debit block 6. The zero constant is one
-// candidate for the whole function (21 cost-free references) and counts in every block that compares with or stores
-// a zero. In the tail the rounds pointer's piece outside the loop (the entry store and the 0xa88a0 count) is not
-// coloured, so its load is a scratch temporary and moves the cursor one step where retail's does not. Forms on the
-// lead: `source` picked by one conditional with the arms on its value 219 (746 B); `transfer` cleared in the
-// conversion arm instead of at its declaration 51; the leftover-rounds test as two tests with a store each 51; the
-// scan's key in a named local in the `available > 0` block 51; the notification's count spelled `rounds[0]` 51; the
-// mode test nested under the transfer test 51 (the 51s the same code); the credit to the destination magazine ahead
-// of the debit 202 (738 B). Body unchanged.
-// M3 lane GA r50 (26 fast trials with 0x150e30, 0xa88a0, 0x1896c0 all MATCH; control 190, rebuilt r157 51 lead at
-// 731 B, +0xa1; body unchanged). On the 51 lead: named capacity local, both definition indices named in the same-def
-// test, while conversion scan, if-form unloaded clamp, and copied rounds pointer 51 each (same code); both debits long
-// 53; magazine lookup inlined without loop-head local 214 (737 B); conversion table hoisted above the same-def test
-// 160 (736 B); without a separate transfer local (goto match + continue on miss) 165 (731 B, +0x8b: puts i*16 into
-// retail's EDX, swapping available/source ECX/ESI), with source declared outside if(available>0) 155 (731 B), with
-// if-clamps 166, with transfer copy 228 (753 B), early mode-4 return 216, unloaded pointer local 199 (733 B), hoisted
-// magazine definitions 223 (744 B).
-// M3 lane 15 r170 (fast screen with 0xa88a0, 0x1896c0, 0x150e30, 0xb7360, 0x101640, 0xa7cd0 and 0xb58c0, all MATCH;
-// control 190; round 157's 51 lead rebuilt, 51 at 731 B). Allocator reading on the lead: the magazine offset (priority
-// 166: loop head +128 with eight candidates, same-definition arm +48, -10) is coloured ahead of `source` (156: +252,
-// -96 live as NULL through the conversion scan) and takes ECX. With that pair the other way round (a forced decision,
-// not source) the whole loop is retail's and 14 remain, all in the tail: from the 0xa88a0 setup on every scratch
-// register is one step round the cycle from retail's, which fits the rounds pointer's tail piece being coloured (EAX)
-// in retail where ours is left to a scratch load. No other single forced decision of the 68 tried goes below 51.
-// Forms on the lead: the scan through a conversion pointer with `continue` and the clamp after it 51 (same code);
-// `available` clamped in place with a found flag or the conversion pointer 165 (the offset then takes EDX, but
-// `available` outranks both, 178, and takes ECX); that with the scan re-indexing the entries 202 (741 B); the total read
-// twice through `source` 204 (718 B); a short `loaded` 74; `loaded` as a conditional 51; `loaded` initialised by one
-// conditional 162 (733 B); `source != NULL` 51; the debit as `x = x - y` 51; the sound select as if/else, with a named
-// other-definition local, with a named definition index 51 each; `transfer` declared first 51; `if (available <= 0)
-// continue;` 51; the magazine-definition local declared first 208 (713 B) or removed 208 (713 B); the rounds count
-// through a pointer copy, through a local, through a copy taken ahead of the b7360 calls 51 each; the retained flag in
-// two statements 136 (741 B); the mode test's arms the other way round 118 (735 B). On main: the lead without its
-// match-only forms 207 (735 B), with the conversion-pointer scan 207. Body unchanged.
-// M3 lane 15 r173 (fast screen with 0xa88a0, MATCH; control 190; round 157's 51 lead rebuilt, 51 at 731 B). Ledger on the
-// lead: the offset 166 = loop head 128 (eight candidates) + same-definition arm 48 - 10; `source` 156 = 252 - 96 (live
-// as NULL over sixteen scan blocks). In the tail the rounds pointer's outer piece totals -3 (entry 32, the 0xa88a0
-// block 12, -47 live-only), so its load there stays a scratch temporary. Forms on the lead: `transfer` declared ahead of
-// `source` 51; the capacity test as an early `continue` 51; the other's definition index named once for both arms'
-// tests 51; the scan's count named in the conversion arm 51 (all the same code); `transfer` as a long 162. Body unchanged.
-// M3 lane 15 r174 (fast screen with 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190; round 157's 51 lead rebuilt,
-// 51 at 731 B). Reading of the tail on the lead: from the 0xa88a0 setup on, every scratch register is retail's one step
-// later round EAX, ECX, EDX, and the sound block before it leaves the same registers in both, so retail's rounds pointer
-// load there is a coloured piece (EAX, first free) where this build's is a scratch load. Forms on the lead: the mode-4 arm
-// as an early `return false` (retail's own second exit) 229 (715 B); `*rounds = 0` ahead of the two flags 55; `source`
-// declared at the loop body's top 155; the debit's first clamp as `transfer < unloaded` 51 (same code); the not-acquired
-// case as an early `return false` 219. Body unchanged.
-// M3 lane GA r60 (24 untried fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH;
-// control 190 at 731/731 B; rebuilt r157 51 lead at 731 B, +0xa1, al=59, mk=2): on the 51 lead, debit inline helpers
-// (bool return or out-flag), two-if debit clamps, `*rounds = *rounds + transfer`, tail notify helper, `rounds` const-ref
-// read, `while` outer loop, conversion pointer declared in B5, named `other->magazines[i].rounds_unloaded`, and
-// `out_rounds` pointer copy used at all three sites 51 each (same code); `same_def` inline helper 61 (731 B); debit
-// `min` macro / `<` or `<=` / inline `min` helpers 166 (735 B); `src_u`/`src_l` locals in B28 155 (734 B); `short rem`
-// in B28 161 (732 B); `source = NULL` inside conversion match 199 (731 B); ternary `source` 219 (746 B); `unloaded_slot`
-// pointer 221 (747 B); direct `weapon->magazines[i]` 214 (737 B); `magazine` moved into `if (available > 0)` or transfer
-// block 223 (744 B); `magazine_definition` before `magazine` 208 (713 B). Body unchanged.
-// M3 lane 11 r202 (fast screen with 0xa88a0, 0x1896c0, 0x150e30 and 0x101640, all MATCH; control 190; round 157's 51 lead
-// rebuilt from lane 15 r174's patch, 51 at 731 B). Allocator ledger on the lead: the magazine offset 166 = loop head +128
-// (eight candidates, the shared zero among them) + same-definition arm +48 - 10, `source` 156 = +252 - 96 (live as NULL
-// through the same-definition clamp and the conversion scan); one candidate fewer in the loop head would flip the pair.
-// In the tail the rounds pointer's outer piece totals -3 (entry +32, the 0xa88a0 block +12 with six candidates, -47
-// live only), four short of being coloured. Forms on the lead: `available` read through `weapon->magazines[i]` (the
-// magazine pointer used only at the credit) 183 (744 B); the definitions' magazine array hoisted into a local ahead of
-// the loop 95 (first +0x2); `source` assigned after the clamp and the flag, both sum operands through
-// `other->magazines[i]`, 60; `*rounds = 0` ahead of the four lookups 201 (first +0x3); the rounds pointer indexed
-// `rounds[0]` at the entry and the call 51 (same code). Body unchanged.
-// Both signed post-debit balances before the stores 209, tested before the stores 208, each balance
-// finished in turn 208. Recording retention after each debit 226. Passing the remaining demand from
-// reserve to loaded 190. Exhaust-or-subtract for reserve, loaded, or both 244/200/247. Testing both
-// narrowed balances before subtracting 197. The two-balance form saves EBP at +0x18, then holds the
-// destination in ESI. Retail loads the destination into EBP there.
-// M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
-// rebuilt r157 51 lead at 731 B, +0xa1, aligned 59, masked 2): on the 51 lead, `source->rounds_loaded` first in total,
-// `else if` leftover-rounds test, `<=` if-form loaded clamp, named conversion block fields in
-// `s_weapon_magazine_definition`, named max/current capacity locals, and `transfer = 0` inside `else` 51 each (same
-// code); both sum operands via `other->magazines[i]` 56, with `source` assigned after total 59; `rem_u`/`rem_l`
-// temporaries 190; `mode != 4` tail inversion 118 (735 B); clean named conversion fields + single exit on main 210
-// (720 B). Body unchanged.
-// M3 lane GB r62 (38 untried fast trials across 3 batches + plain full-LTCG confirmation over all weapons.cpp peers
-// and flippers; 7/7 matched peers MATCH throughout; control 190 at 731/731 B, +0x18, aligned 199, masked 165): kept
-// clean retail-shaped body 190 -> 144 (731/731 B, +0x18, aligned 80, masked 49; positive acquired flag with flags
-// ahead of *rounds = 0, magazine pointer ahead of magazine_definition, source at loop top with both same-def sum
-// operands through source, separate transfer count, typed conversion_count/conversions and object_type fields,
-// direct conversion scan, long loaded clamp via MIN, single exit on mode == 4, ternary retained, per-use object_type
-// reads; matches loop ECX/EDX and all 28 debit instructions). On 144: magazine_definition first 175 (with *rounds = 0
-// first 207); *rounds = 0 first 144 (aligned 82, masked 52); acquired first 143 (aligned 82, masked 51); loaded first,
-// transfer at loop top, source before available/first in loop/function scope, early continue on available <= 0 all 144
-// (same code); early return on mode == 4 164 (720 B); mode != 4 first 249; cached other_type 247 (693 B); direct
-// conversions[j] without conversion local 190. On r157 51 lead: nested delete if, mode-4 goto done, transfer found
-// flag, hoisted weapon->magazines, entry headers pointer, and sound if/else + nested delete if all 51 (same code);
-// && retained 110 (737 B); *rounds = 0 between flags 55 / before other_definition 69; tail shift-2 idiom 95 (737 B);
-// conversion arm first 172; debit short loaded from source 167 (736 B); debit single MIN expr 162 (733 B); loaded
-// first via other->magazines[i] 56; hoisted other->magazines 204 (718 B); mode != 4 first 239 (752 B); transfer init
-// available 213 (738 B); source at loop top + both sum via other->magazines[i] 196 (741 B).
-// M3 lane GB r64 (17 compiled fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0, 0x101640, 0xb7360,
-// 0xa7cd0, 0xb58c0, 0x138880 and 0x138860, all MATCH; control 144 at 731/731 B, +0x18; body unchanged): on 144,
-// existing mode helpers function_138880 / function_138860, typed pickup_sound and simulation_index fields, and
-// long magazine_offset all 144 (same code); clean other->magazines[i] sum with source after 196 (741 B); magazine
-// inside if (available > 0) 164 (735 B); long available 149 (720 B). On rebuilt 51 lead (731 B, +0xa1; acquired-first
-// variant 58 at +0x78): function_138860/function_138880, long magazine_offset, inline weapon/definition getters,
-// long idx copy of i, bool same_def, long unloaded copy, named 0xa88a0 argument locals, and inline debit / credit
-// helpers all tie 58/51 (same code); short & debit field references 159 (733 B, loop ECX/EDX unflipped).
+/* Takes ammunition for one weapon from another: per magazine, the room left against what the other weapon holds (the
+   same definition) or against a conversion entry's count, debited from the other weapon's magazine and credited to this
+   one and to *rounds. The same-definition count is the sum of the source magazine's two counts written inside the
+   minimum, with no local for it. The sound is tested and played in each arm of the type test, and the last lookup's
+   object is read for the test and again for the call. */
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -3738,15 +3170,14 @@ bool __stdcall function_ffc60(long weapon_index, long other_index, long player_i
         s_weapon_magazine *magazine = &weapon->magazines[i];
         s_weapon_magazine_definition *magazine_definition = &definition->magazines[i];
         short available = magazine_definition->rounds_total_maximum - magazine->rounds_unloaded;
-        s_weapon_magazine *source = NULL;
         if (available > 0)
         {
+            s_weapon_magazine *source = NULL;
             short transfer = 0;
             if (weapon->definition_index == other->definition_index)
             {
                 source = &other->magazines[i];
-                long total = source->rounds_unloaded + source->rounds_loaded;
-                transfer = (short)MIN(total, available);
+                transfer = (short)MIN(source->rounds_unloaded + source->rounds_loaded, available);
                 acquired = transfer > 0;
             }
             else
@@ -3793,16 +3224,23 @@ bool __stdcall function_ffc60(long weapon_index, long other_index, long player_i
             if (!other_has_rounds && !retained) function_b8540(other_index);
             if (event_index != NONE)
             {
-                long sound = ((1 << other_definition->object_type) & 4) ? *(long *)((byte *)definition + 0x268) :
-                    *(long *)((byte *)WEAPON_DEFINITION(other) + 0x138);
-                if (sound != NONE) function_1896c0(1.0f, sound);
+                if ((1 << other_definition->object_type) & 4)
+                {
+                    if (*(long *)((byte *)definition + 0x268) != NONE)
+                        function_1896c0(1.0f, *(long *)((byte *)definition + 0x268));
+                }
+                else
+                {
+                    byte *other_tag = (byte *)WEAPON_DEFINITION(other);
+                    if (*(long *)(other_tag + 0x138) != NONE) function_1896c0(1.0f, *(long *)(other_tag + 0x138));
+                }
             }
             function_a88a0(player_index, other->definition_index, weapon->definition_index, *rounds);
             function_a7cd0(weapon_index);
             if ((1 << other_definition->object_type) & 4)
             {
-                long index = *(long *)((byte *)WEAPON_GET(other_index) + 0xd4);
-                if (index != NONE) function_b58c0(index, 0x2000);
+                byte *other_object = (byte *)WEAPON_GET(other_index);
+                if (*(long *)(other_object + 0xd4) != NONE) function_b58c0(*(long *)(other_object + 0xd4), 0x2000);
             }
         }
     }
@@ -4544,20 +3982,20 @@ point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *p
 s_location *object_get_root_location(long object_index, s_location *location);
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index);
-void function_a7d50(long index, long group, long target, short node, point3f const *point);
+void function_a7d50(long index, long group, long target, long node, point3f const *point);
 extern short g_47d8e0;
 extern short g_4686c4;
 
-PRIVATE __forceinline void weapon_emission_rotate(vector3f *direction, vector3f const *axis, real angle)
+union u_weapon_mark_code
 {
-    real sine = (real)sin(angle), cosine = (real)cos(angle);
-    real amount = (direction->i * axis->i + direction->j * axis->j + direction->k * axis->k) * (1.0f - cosine);
-    vector3f result;
-    result.i = direction->i * cosine + axis->i * amount - (direction->j * axis->k - direction->k * axis->j) * sine;
-    result.j = direction->j * cosine + axis->j * amount - (direction->k * axis->i - direction->i * axis->k) * sine;
-    result.k = direction->k * cosine + axis->k * amount - (direction->i * axis->j - direction->j * axis->i) * sine;
-    *direction = result;
-}
+    byte raw;
+    struct
+    {
+        byte type : 6;
+        byte flag6 : 1;
+        byte flag7 : 1;
+    };
+};
 
 /* what function_b7930 builds and function_b7b40 makes a projectile from */
 struct s_weapon_projectile_creation
@@ -4571,8 +4009,8 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 1120 (was 1121): The first difference at +0x1 is the 0x1ea4-byte stack probe against retail's 0x1e98.
-// Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
+// score 845 (was 943): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
+// earlier 1120). Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
 // values and call tuples.
@@ -4988,6 +4426,352 @@ struct s_weapon_projectile_creation
 // unit velocity's j and k above forward's; forward j and k loaded before i and held, i read from memory at each use),
 // which no statement order of the three velocity rows gives, so the i member's late number has a cause not found yet.
 // Term orders are match-only forms: leads for a round that can match the whole body.
+// M3 lane GD r4 (fast with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
+// 0x146320, 0x1ecf50, all MATCH; control 1120 at 5212 B, fr=0x1ea4, aligned 1128 / masked 474; 40 trials): best bundle
+// rotate_vector_146320 + function_259d0 + dot3f(&motion, &direction) + has_motion vector3f_scale/vector3f_add +
+// actor_speed vector3f_scale/vector3f_add (no one-use desired) + no marker ptr + short projectile_code + barrel++ >= def
+// + TEST_FIELD_BIT (flag10a_2, flag6) + actor/barrel0/owner arms + spread fallbacks -> 1110 (5212 B, fr=0x1e98, +0x75,
+// sy=0xf8, cr=0x104, al=758/mk=155; same 1110 with rotate_direction or uv dot without actor delta; without duplicated
+// actor call 1135 at 5185 B, +0x79, al=729/mk=149). Other trials: vector3f_scale/add average 1161 (5191 B); velocity
+// vector3f_scale + has_motion + vector3f_add_scaled 1119 (mk=384, 0x1fddd0 in line), with staged actor delta 1120
+// (mk=396); has_motion vector3f_scale/add alone 1130 (5223 B, mk=373, 0x1fddd0 in line and clipped above creation);
+// rotate_direction alone 1197 (5143 B, fr=0x1ea0, mk=349, exact 7 xmm7 zero sites); rotate_vector_146320 alone 1196
+// (mk=371); rotate_direction + function_259d0 1213 (mk=299, exact 222 rotation rows); tracer limit <= barrel++ alone 1121;
+// short projectile_code alone 1137 (5197 B); clean non-rot bundle 1121; full rot_dir + scale_avg + staged_vel 1203
+// (mk=266); same keeping weapon_emission_rotate 1154 (mk=318); rotate_direction + has_motion 1184, + 259d0 1164, no
+// marker ptr 1185, + has_motion 1139 (cr=0x10c); clean full nomot 1169 (mk=243), + has_motion 1124 (5212 B, cr=0x10c),
+// dword code 1181/1125, 146320 1124, swapdot 1161 (5165 B, fr=0x1e98, +0x75, sy=0xf8, al=823/mk=155), + no mode local
+// 1146; kept form with orig has_motion 1139/1116 (fr=0x1ea0, x7=7), with desired kept 1153 (5166 B, cr=0x110, mk=146),
+// with vector3f_scale inherited_speed 1142 (5176 B, cr=0x110).
+// Held by machine 3 (not on main): the 1110 bundle also splits the chained target store, re-indexes markers[] and
+// re-reads the spread fields, types the header byte as long, writes delayed > 0 and duplicates the 0x1fddd0 call;
+// those count only with a byte match. The helpers alone score worse (rotate_vector_146320 alone 1196).
+// M3 lane GB r69 (36 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; plain-confirmed 1105 at 5194/5212 B, 89/89 matched peers and flippers
+// MATCH). Kept 1120 -> 1105 (aligned 1151 -> 827, reg-masked 794 -> 723): short projectile_code, three-use pos pointer
+// in the average loop, TEST_FIELD_BIT on flag10a_2 and flag16e_6, byte-width barrel flag0 test, if-form primary_index,
+// player_controlled, barrel0, owner (single WEAPON_GET), type == 0 / else if (type != 1), mode != 4 damage wrapper, and
+// post-increment barrel shot counter. Also tried (restored): with delayed > 0, ternary spread fallbacks and markers[]
+// re-indexing 1051 (5232 B, match-only forms); without re-indexing 1092 (5212 B); without arms 1113/1127 (5212 B);
+// existing axis_rotation.h + function_259d0 + dot3f + has_motion/actor_speed vector3f_scale/vector3f_add (breaks the
+// outer-loop xmm7 zero web without touching 0x101fb0 or 0xb7930) recovers retail's 0x1e98 frame and all large stack
+// struct offsets at 1179/1170/1174 (5146-5153 B, first +0x53/+0x79, aligned 526-620, reg+stack-masked 152-193 vs 488),
+// and with player_controlled as if (frame 0x1e9c) 1156-1178 (reg+stack-masked 136-153, diagnostic probe with split
+// 0x1fddd0 1147, reg+stack-masked 113); vector3f_scale on inherited_speed 1197; in-place parent walk 1120/1163;
+// pointer parent walk 1174; dot3f alone on kept 1139 (frame 0x1ea8); switch(header[3]) 1173-1178.
+// M3 lane 8 r279 (fast screen; control 1105 at 5194 B, aligned 827, stack-masked 562, register-masked 486).
+// Diagnostic (0x101fb0 is not this lane's): `inline` on 0x101fb0's definition 1201 (5152 B, aligned 909,
+// register-masked 376: the zero sites are then retail's, the rest moves). LEAD (a score rise, not kept): 0xa7d50's
+// node parameter typed `long` at its definition and this file's declaration (retail sign-extends the synchronized
+// node from its word home at the call, `movsx edx, word ptr [esp + 0x8c]`): 0xa7d50 stays MATCH and the tail is
+// retail's instruction for instruction, but 1124 (5195 B, aligned 835): the average loop changes with it (a pad
+// ahead of it, the z accumulate folds its load). With that, the marker name and marker object in named locals ahead
+// of the marker call 1164; those two locals alone 1165; the mode range as `mode == 4 || mode == 5` 1105 (other code,
+// aligned 829). Allocator reading: the three direction components are float candidates over the dot product to the
+// rotation with 9, 7 and 6 references and cost 4 x references - 24, so the third stays in memory; the zero is
+// coloured in a later pass and finds only XMM7 free. Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558): the mode local
+// typed `char`, the field's own type, 1155 (5178 B); the mode read twice with no local 1155 (5178 B, same code); the
+// rejected target reset as two statements, object first (retail's store order), re-measured on this base 1125; the two
+// loop-top flags renamed so their name order swaps 1105, the create flag renamed to sort after the network flag 1105
+// (both the same code: these byte homes do not follow name order). Body unchanged.
+// M3 lane 1 r214 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
+// 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827): scope moves for the frame packer, each the
+// same code (1105, aligned 827): the center and clipped points declared at the marker loop's top or at the function's
+// top; the creation record declared ahead of the projectile loop; the synchronized node's point and inverse declared at
+// the projectile loop's top; the damage buffer declared at the marker loop's top. The packer follows interference and
+// reference counts, not scope. BLOCKED-BY 0x101fb0 (a contributor's: its unknown register summary is what puts the zero
+// and the direction components where retail has them, see lane 11 r208 above). Body unchanged.
+// M3 lane 6 r296 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, register-masked 486). Reading of the
+// mode block: retail sign-extends the mode once (`movsx eax, byte ptr [eax + 0xc]`) and runs the range test and the
+// expanded 0x138880's `== 4` on that one value, keeping 0x138880's result byte (clear, set under the test, then
+// negated into the create flag); ours keeps the byte in AL for 0x138880's compare and widens it apart for the range
+// test. 0x138880 itself compares the byte in retail, so the expanded copy reads the caller's widened value. Forms:
+// 0x138880 (a machine 3 body, restored) with a widened `long` local in either declaration order 1105 (same code;
+// 0x138880, 0x138860 and 0x138840 MATCH), reading the mode through a one-line accessor 1105 (same code); here the
+// mode local as `int` 1105 (same code), as `short` 1108; the create flag from the mode local (`mode != 4`, three
+// spellings) 1177 (5178 B, aligned 828: the one sign-extending load and all three compares on EAX are then retail's,
+// but the flag is a setne with no result byte); the range test as `mode > 3 && mode < 6` 1105 (other code, aligned
+// 829); 0x138880 at the loop's end in place of the open `!= 4` test 1109 (5212 B, aligned 848); the create flag
+// stored ahead of the network flag 1123; the kind as an if chain 1131; the default arm falling through into case 2
+// 1099 (aligned 825, under the threshold; its synchronize store then follows the create flag where retail stores it
+// ahead of the second kind test), with the create flag first 1123, with case 1 last 1099 (same code), with the
+// `> 3 && < 6` range 1099, with 0x138880 at the loop's end 1084 (5212 B, aligned 838, register-masked 499: a
+// positional gain from the equal size while more rows differ and the mode block is further from retail's, not kept).
+// Diagnostics with file-local predicates (new one-caller helpers, leads only): the `== 4` test through a predicate
+// of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
+// the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
+// (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000,
+// 0x138880, 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558). The
+// marker select as one preset flag (`bool selected = true;`, set from the modulo test under the count and bit-12
+// test, then `if (!selected) continue;`) 1151 (5192 B, aligned 832: retail's `sete` / `test` / `je` rows, the rest
+// moves); the average loop's adds as `average.x += pos->x` 1105 (same code); the average's scale as `reciprocal *
+// average.x` 1105 (same code: retail multiplies each sum by the reciprocal in place, ours copies the reciprocal
+// first, and the operand spelling does not decide it); both 1105; the preset flag with the compound adds 1151.
+// BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane GA r86 (9 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH each run; control 1105 at 5194/5212 B, +0x1, fr=0x1ea4, 1192/1198 insns,
+// al=827, mk_st=488): on 1105, `function_259d0(&seed, NULL, 0, lower, upper)` alone 1105 (`mk_st=477`); dropping
+// one-use `desired` with `actor_speed > 0.0f` 1109 (`5212 B`); calling existing `function_d6660` for `damage` init
+// 1234 (`5065 B`, stays out of line because `damage.cpp` is `/Ob1`); `vector3f_scale` on `inherited_speed` +
+// `vector3f_add_scaled` on `actor_speed` (no `desired`) 1104 (`5212 B`, -1 under bar); `has_motion` via `dot3f` +
+// `vector3f_add_scaled` + `vector3f_add` alone 1137 (`5212 B, fr=0x1ea8, mk_st=307`). On the clean `axis_rotation.h` +
+// `function_259d0` + `dot3f` x2 + `has_motion`/`actor_speed` helper base (deleting `weapon_emission_rotate`):
+// `rotate_vector_170d70` 1170 (`5167 B, fr=0x1e9c, 1178/1198 insns, al=775, mk_st=147`, net-0 length across both
+// rotations); `function_x84d9e8` + `vector3f_add_scaled` 1170 (`5166 B, fr=0x1ea0, mk_st=181`); `function_x84d9e8` +
+// `vector3f_scale` on `inherited_speed` 1188 (`5148 B, fr=0x1e9c, mk_st=155`); `function_x84d9e8` + `uv` dot +
+// `vector3f_add_scaled` `actor_speed` 1194 (`5159 B, fr=0x1e9c, mk_st=158`). Body unchanged at 1105.
+// M3 lane 8 r288 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH each run; control 1105 at 5194/5212 B, first +0x1). Forms: the
+// dual-wield scale as `scale = (real)dual;` 1190 (5178 B); the special marker as a short, the draw narrowed at its
+// store, 1144 (5190 B); the marker count as a long 1126 (5212 B); the damage tag read at its test and at its store
+// with no local 1105 (5194 B); the target type byte read by index with no header pointer 1105 (5194 B).
+// BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane GD r29 (98 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; plain-confirmed 802 from 1105 at 5216/5212 B, +0x1,
+// fr=0x1e9c vs 0x1e98, 1199/1198 insns, al=515, st=183, mk_st=61 vs baseline 5194/5212 B, fr=0x1ea4, al=827, st=564,
+// mk_st=487): disproves the earlier 0x101fb0/0xb7930 block — deleting file-local `weapon_emission_rotate` and calling
+// existing shared helpers (`axis_rotation.h` `rotate_vector_170d70`, `function_259d0` for both angle and turn, `dot3f`
+// x2, `vector3f_scale` x4, `vector3d_from_points3d`, `vector3f_add` x2) breaks the outer `xmm7` zero web naturally
+// without editing 0x101fb0 or 0xb7930, brings `0x1fddd0` inline (26/26 exact with the two-arm bit-8 `if/else` call),
+// and matches Seg 19 (92/93) and Seg 20 (90/90 exact). Kept by machine 3 at review (real forms only, full check 943, 0 lost): the shared vector/rotation helpers,
+// the `u_weapon_mark_code` 6-bit bitfield union for the `0x15cca0` mark code (retail's exact bitfield insert
+// `xor/and 0x3f/xor/and 0xffffff3f`), the two-arm bit-8 `0x1fddd0` call (retail has two call setups), `long type =
+// header[3]`, `delayed > 0`, and `0xa7d50` taking `long node` (sole caller; `0xa7d50` stays MATCH, Seg 31 23/23).
+// Held as a match-only lead (802 together with the forms above): dropping `desired` and the `marker` pointer local,
+// reading `up` before the two angles, split target clears, `spread` fallbacks as ternaries, `owner` field order
+// (`unknown4, unknown0, unknown8`) and `damage` field order matching `0xd6660` (Seg 28 64/64). At 802 (mk_st=61) what remained: frame 0x1e9c vs 0x1e98 (4 B: `actor_index` has 16 refs
+// vs retail's 15 from one reload after the parent walk, splitting `0x10..0x13` into `0x12..0x13` + `0x1a..0x1b`, and
+// `dual` coalesces with `has_motion` rather than `tracer`); Seg 4 `mode == 4` widened compare (`cmp al, 4` vs retail
+// `cmp eax, 4`, tied to `0x138880`); Seg 8 unit setup + parent walk (`add eax, 0x24c; cmp [eax], -1` + `selected` bool);
+// Seg 10/17 `direction` dot order `(k+j)+i` vs retail `(i+k)+j` (8 masked diffs in 222-insn Seg 17); Seg 21
+// `creation.linear_velocity` reg set `xmm2,5,6` vs retail `xmm1,2,5` (5 masked diffs). Not kept (fast scores): on main,
+// `u_weapon_mark_code` + `damage`/`owner` order 1069 (fr=0x1ea8, bigger); clean helpers without bit-8 split 1165
+// (5163 B, fr=0x1ea0, mk_st=115), + `u_weapon_mark_code`/`node`/`type`/`delayed>0` 1141 (fr=0x1e9c), + `markers[]`/
+// ternaries/`damage`/`owner` 1110/1109; bit-8 split without `u_weapon_mark_code` or with `code.modifier = 0` 1158;
+// without `damage`/`owner`/`node` 802 (5215 B, mk_st=73); without `spread` ternaries 893; keeping `marker` pointer 992;
+// `vector3f_add` in `average` loop 1131; `function_138860()` 1110 (same code); `player_controlled = player_index != NONE`
+// 1110 (exact fr=0x1e98, first +0x75, al=415, mk_st=86; on match-only base 1078, fr=0x1e98, al=393, mk_st=71);
+// `rotate_vector_146320` / `rotate_direction` / `function_x84d9e8` on helper base 1144/1144/1150 (fr=0x1ea0);
+// `basis_dot_xzy` 945 (fr=0x1ea0); `has_motion` `dot3f`/`vector3f_add` arg swaps unchanged. Match-only structural leads
+// (held as patches, not kept unmatched): one-use `marker_name`/`marker_object`/`ignore_object`/`error` + unit setup order
+// 736 (5212 B, mk_st=58), + `mode == 4` predicate + `damage` + `node` 726 (1198/1198 insns, al=493, st=154, mk_st=47);
+// + `selected` bool + `long *parent_slot` 1022 (5212 B, 1198/1198 insns, al=350, mk_st=56; with `uordA` 1119, mk_st=45).
+// M3 lane 2 r209 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at 5182/5212 B, first +0x1, frame 0x1e9c,
+// aligned 564, 245 with stack offsets masked, 195 with XMM registers masked as well). Re-measured on this body:
+// `player_controlled = player_index != NONE;` 1129 (5170 B, frame 0x1e98 as retail, first +0x75, aligned 494 but
+// stack-masked 291: the frame is retail's and more rows differ); the parent walk on an object pointer
+// (`while (parent of active_unit != NONE)`, the index read from the pointer each turn) 1120 (5178 B, stack-masked
+// 247: retail's `add eax, 0x24c` / `cmp dword ptr [eax], -1` slot walk is not reached); the unit block's locals
+// declared tag, player, actor, active index, aim 943 (same code); the direct flag with the pointer walk 1128
+// (stack-masked 287); the direct flag with that declaration order 1129 (same code as the flag alone). Body unchanged.
+// M3 lane GD r34 (21 compiled untried fast trials across 2 batches with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930,
+// 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at
+// 5182/5212 B, fr=0x1e9c, 1195/1198 insns, al=551, st=259, mk=111): existing shared `vector3f_add_scaled` on
+// `actor_speed` (dropping `desired` and `delta`) 943 (al 538, st 239, mk 109: matches Seg 21 `creation.linear_velocity`
+// and `speed` registers `xmm1/xmm2/xmm5/xmm6` verbatim, 0 score change so not kept); `long *parent_slot` (with or
+// without `parent` local) 909 (5182 B, al 565, mk 125: positional only because `unit` stays live after the loop);
+// `long gunner` before loop + `parent_slot` 941 (al 547, st 255), + `vector3f_add_scaled` 941 (al 534, st 235), +
+// retail unit setup order 1134 (al 538, st 245); `long gunner` + `unit` walk (no `parent_slot`) 941 (al 536, st 245),
+// + `vector3f_add_scaled` 1120 (al 528, st 230); `average` 3-use `reciprocal` in-place mul 943 (same code);
+// `normalize3d(&creation.up)` 1120; `bool selected` 1152 (mk 106); `basis_dot_xzy(&motion, &direction)` 1127
+// (fr=0x1ea0); standalone re-measures of GD r29's held leads on 943: dropping `desired` 943 (same code), dropping
+// `marker` pointer 932 (5194 B, al 561), + no `desired` 928, `spread` ternaries 845 (5200 B, al 545, st 251, mk 107),
+// dropping `marker` + `spread` ternaries 708 (5212 B, 1198/1198 insns, al 555, mk 105), + `reciprocal` + no `desired`
+// 836, + `parent_slot` 1126; match-pursuit stack (`GD r29` lead + `selected` + `parent_slot`) 851 (5213 B, al 524,
+// st 194, mk 56), + `uord` + `gunner` + `vector3f_add_scaled` 1103 (5212 B, al 487, st 187, mk 60: eliminates the
+// post-loop `actor_index` reload and lands `player_controlled` at retail `[esp+0x26]`). Body unchanged at 943.
+// M3 lane 12 r242 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, MATCH each run; control 943 at 5182 B, frame 0x1e9c, aligned 184 of 1195
+// with stack offsets masked). Frame reading from the packer's order (byte homes first, most referenced first; a later
+// object joins the newest home it does not overlap; homes are then laid out densest first, references x 1000 / size):
+// here synchronize 5, tracer 4, player_controlled 3, has_motion 3, create_projectile 3, network_projectile 3, then dual
+// (2) joins has_motion and the mark code (1) joins network_projectile; the dword home shared by the projectile counter,
+// actor_index and the two angle temporaries has 17 references (4250) and so sorts between the two 5000 bytes and the
+// two 4000 bytes, which costs the extra 4 bytes. Retail (bytes at 0x11 synchronize, 0x12 dual then tracer, 0x13
+// network_projectile, the dword at 0x14; create_projectile, player_controlled and has_motion at 0x25 to 0x27) needs
+// two counts: tracer at 3 references, so that it is the newest home dual can join, and that dword home at 16 (retail
+// has 15 visible accesses of 0x14 where this build has 16: retail keeps actor_index in EDX from its load through the
+// parent walk to the `!= NONE` test, this build reloads it once after the walk because ECX is reused for the tag
+// lookup). Forms: the tracer test as one `||` condition with a single store and the counter reset in its block gives
+// tracer 3 references and dual joins it, but with the dword home still at 17 the frame grows to 0x1ea0, 1128; the
+// parent walk on a slot pointer (`long *parent_slot`, re-measured) 909 (frame 0x1e9c, aligned 179, 131 against 124
+// with registers masked, the reload stays); both 1130 (0x1ea0, the dword home still 17); both with the tag and
+// project flag read ahead of actor_index 1131 (5179 B, 0x1e9c), the single store with that order 1129. The mode
+// predicate: 0x138880 with a `long mode` local, as its 2-to-5 sibling has, 943 (same code here, 0x138880 and its
+// seven callers still match); 0x138880 through an inline accessor returning long 943 (same code); a predicate taking
+// this function's own `mode` local (diagnostic, a one-caller helper) gives retail's `movsx eax` load and `cmp eax, 4`
+// rows, 1096 (aligned 179). Body unchanged.
+// M3 lane 4 r319 (fast screen with the same twelve callees, all MATCH; control 943; with registers and offsets masked
+// 1128 of 1195 rows align, the same 32 calls as retail): the primary-weapon bool passed as the comparison itself 1129
+// (5185 B, retail's 0x1e98 frame, first difference +0x53: one byte home fewer, the slots then shift); the projectile
+// tag's byte pointer read in the test 943 and the unit tag's pointer read in the projection flag 943 (same code each);
+// the spread angle bounds passed directly 1012 (5198 B); the marker array declared first 943 (same code). Body
+// unchanged.
+// M3 lane GA r103 (18 compiled untried fast trials across 2 batches with all 12 matched peers/callees MATCH throughout;
+// control 943 at 5182/5212 B, +0x1, fr=0x1e9c; body unchanged): `active_unit` pointer walk (`while (active_unit->24c
+// != NONE)`) with `unit_tag`/`project` before `player_index`/`actor_index` eliminates the post-loop `actor_index`
+// reload (`cmp edx, -1`) but spills `unit->gunner` to `[esp+0x14]` (`fr=0x1ea0`, `1152`; + `||` tracer `1153`; +
+// `basis_dot_xzy(&direction, &motion)`/`(&creation.forward, &unit_velocity)` `1115`, matching both `(i+k)+j` dots; +
+// `vector3f_add_scaled` `actor_speed` `1122`; + reloading `spread` ternaries `1127` at `5212 B`; + no `marker` ptr
+// + `add_scaled` `1100`, + `basis_dot_xzy` `1127`, + `axis`/`owner` order `1102`); `active_unit` walk keeping HEAD
+// unit order `1120` (`fr=0x1e9c`, + `||` tracer `1155` at `fr=0x1ea0`); `basis_dot_xzy` both sites alone on HEAD
+// `1177` (`fr=0x1ea0`); HEAD + `spread` ternaries + `||` tracer `1111` (`fr=0x1ea0`); `long gunner` + `long *parent_slot`
+// keeping HEAD unit order `941` (`-2`, `fr=0x1e9c`; + `||` tracer `1128` at `fr=0x1ea0`); `long gunner` + `parent_slot`
+// + `unit_tag` first + `||` tracer keeps `gunner` in `edi`, eliminates the post-loop `actor_index` reload, drops the
+// `[esp+0x14]` dword home to 14 refs and `[esp+0x12]` tracer to 3 refs, and lands `player_controlled`/`has_motion` at
+// retail `[esp+0x26]`/`[esp+0x27]`, but leaves `network_projectile` isolated at `[esp+0x1b]` (`fr=0x1e9c`, `1134`; on
+// the `708` base + `add_scaled` + `0xd6660` damage order `1110`); `0xd6660` damage init order alone `944`; `unit_tag`
+// first alone `1129` (`fr=0x1e9c`). Body unchanged at 943.
+// M3 lane GB r103 (21 compiled untried fast trials across 2 batches with all 12 matched peers/callees MATCH throughout;
+// control 943 at 5182/5212 B, +0x1, fr=0x1e9c, 1195/1198 insns, al=646, st=188, mk=70; body unchanged): on the `long
+// gunner` + `parent_slot` + `unit_tag` first + `||` tracer base (`1134`, `fr=0x1e9c`, `[esp+0x14]` at 16 total refs
+// tying `network_projectile+code` at 4 refs / density 4000), replacing the two-arm bit-8 `0x1fddd0` `if/else` with a
+// single ternary `0x1fddd0(actor_index, bit8 ? &average : &origin, ...)` drops `actor_index` by 1 packer ref and snaps
+// `fr` to exact retail `0x1e98`, `+0x53`, and all six low slots (`+0x11` sync, `+0x12` dual/tracer, `+0x13` net/code,
+// `+0x14` 15, `+0x18` 14, `+0x1c` 13) (`1152`, `al=538`; on `nomarker` + `vector3f_add_scaled` + `spread` ternaries +
+// `up` first `1108` at `al=493, st=156, mk=53`; + `0xd6660` damage/`owner` order `1118` at `al=489, st=152, mk=49`),
+// though losing retail's two `0x1fddd0` push setups and shifting `+0x20` below `create_projectile`/`player_controlled`/
+// `has_motion` (`+0x21..+0x23`). Keeping the two-arm `0x1fddd0` on `nomarker` + `add_scaled` + `spread` ternaries +
+// `up` first + `0xd6660` damage/`owner` order hits `st=139, mk=38` (`1113`, `5197 B, fr=0x1e9c`; without damage/`owner`
+// order `1113`, `st=149, mk=46`; without `spread`/`up` `1127`, `st=180, mk=70`). Other untried forms: `byte *active_unit`
+// walk with retail unit setup order `1163` (+ `active_index != unit_index` `1141`, + `||` tracer `1164`); `bool selected`
+// wrapping the loop body on HEAD `1152` (`mk=67`, on `t04` `1158`, + direct `g_4e6948->mode` `1142`); direct `g_4e6948->mode`
+// `958` (`mk=69`); `mode == 4 || mode == 5` `1131`; pre-init `owner = { NONE, NONE, NONE }` `1125`; `average` without
+// `pos` ptr `946`; nested `if (synchronize) if (...)` `943` (same code); `t04` bool decl order `1134`, `parent_slot`
+// before `gunner` `1134`, `long i` `1157`. Body unchanged at 943.
+// M3 lane GA r109 (20 compiled untried fast trials across 2 batches with all 12 matched peers MATCH throughout; control
+// 943 at 5182/5212 B, +0x1, fr=0x1e9c, 1195/1198 insns, al=564, st=251, mk=125; body unchanged): `real error =
+// WEAPON_REAL_AT(barrel, 0x1c)` ahead of ternary `low`/`high` fallbacks (`918` at `5212/5212 B`, `mk=118`; + dropping
+// `marker` ptr + `vector3f_add_scaled` `918`, `st=214, mk=107`, NOT kept: hoisted one-use memory read is match-only)
+// matches all 34 instructions of retail's `0x104dd1..0x104e58` spread block verbatim (including `movss xmm5, [ebx+0x1c]`
+// hoisted before the `0x5c` compare and `mulss xmm0, xmm5`). Clearing the upper mark-code bits (`code.flag6 = 0;
+// code.flag7 = 0;`, `code.modifier = 0;`, `code.raw &= 0x3f;`, `code.raw &= (byte)~0xc0;`, or plain bitfield struct)
+// collapses the bitfield insert to `and cl, 0x3f` (`1158` at `5175 B` alone; with `||` tracer `1180`, `fr=0x1e98, +0x53,
+// al=441`; + `gunner`/`parent_slot`/`unit_tag` first `1193`, `5150 B`; + match-pursuit stack `1135`/`1154`, `al=405/399,
+// mk=77/80`, losing retail's `xor/and 0x3f/xor/and 0xffffff3f` at `[esp+0x13]`). On the `gunner` + `parent_slot` +
+// `unit_tag` + `||` tracer base (keeping `code.raw & 0x3f` and two-arm `0x1fddd0`), renaming `network_projectile`/
+// `actor_index` (`1134`, `fr=0x1e9c`) and reordering the entry bools (`1135`, `fr=0x1e9c`) do not flip the density-4000
+// tie against `[esp+0x14]`. Other untried forms on HEAD: 1-expression ternary `spread` `855` (`5200 B, al=572, mk=125`,
+// NOT kept: worse `al`), `dot3f(&direction, &motion)` `904` (`al=565, mk=131`, NOT kept: worse `al`/`mk`, still
+// `(j+k)+i`), `switch (g_4e6948->mode)` `1131`, `for`-loop `gunner` + `unit_tag` first `1122` (`fr=0x1ea0`). Body unchanged.
+// M3 lane 11 r222 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943, aligned 564, masked 126). Kept 943 -> 845
+// (fast and plain checks agree; 5200 B): the spread fallbacks as conditional expressions reading the definition field
+// at each use (`low = field 0x5c == 0 ? field 0x74 : field 0x5c`, the same for high with 0x60 and 0x78); retail's
+// non-zero arm reloads `movss xmm0, [ebp + 0x5c]` (0x104deb, and 0x104e05 for 0x60) instead of keeping the tested
+// value (aligned 561, masked 112). Other forms: the parent walk through a `long *parent_slot` 909 (aligned 573, worse:
+// our build folds the pointer back into the value walk, so the gain is positional); that plus the marker selection as
+// a `bool` 1154. On the kept body: the up-vector copy ahead of the two angle calls (retail copies it at 0x104934,
+// before both 0x259d0 calls) 823 (aligned 550, masked 84; a declaration moved past calls, held as a lead); the
+// slot-pointer walk 784 (positional); no `marker` pointer, `markers[marker_index]` indexed at each use (retail's
+// [esp+0x20] home holds `marker_index * 0x70` and every use indexes `[esp + eax + 0x308]`) 708 at retail's 5212 B,
+// 1198/1198 instructions (a named local written out at each use, held as a lead); the `tracer` test as one `||`
+// condition 1111 (frame 0x1ea0); the up-vector copy and the indexed marker together 686 (5213 B, aligned 540, masked
+// 78), the best lead.
+// M3 lane 4 r321 (fast screen with the same twelve callees, all MATCH; control 845; with stack offsets masked 1018 of
+// 1198 rows align, with registers masked too 1128). The clip's ignore index named before the 0x16a7c0 call, as matched
+// 0xc8290 writes the same clip (retail calls 0xbaf40 before it pushes the clipped point) 732 (5197 B, 1198/1198
+// instructions; masked alignment unchanged, so the gain is positional; a one-use call result, held as a lead); the
+// unit tag and projection flag read first in the unit block 1108 (5197 B); the average scaled in place by a named
+// reciprocal 845 (same code); the damage event's three 1.0f stores as separate statements 845 (same code); the
+// actor-speed correction through the existing `vector3f_add_scaled` 840 (under the bar). Body unchanged.
+// M3 lane GA r117 (14 compiled untried fast trials on the 845 base with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH each run;
+// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, st=251, mk=107; body unchanged): `average /= marker_count`
+// 989 (`5192 B, st=256, mk=109`, still emits `movaps` + `inv * avg`); `switch` rewritten as `if (pred != 1) ... if
+// (pred != 2)` 1078 (`5197 B, fr=0x1e9c, st=260, mk=110`); `case 2: network_projectile = false` 849 (`5200 B, st=253`,
+// folded away before packing); `bool selected` with `continue` (no body wrap) 1139 (`5197 B, st=253, mk=102`);
+// `byte *walk_unit` + `bool has_parent` 768 (`5192 B, fr=0x1e9c, ins=1198/1198, st=241, mk=110`, NOT kept: emits
+// non-retail `setne dl`, shorter than 5200/5212 B and worsens `mk`); `byte *walk_unit` + `long gunner` 843 (`5200 B,
+// st=247, mk=108`); `point3f const *aim_origin` `if/else` into single `0x1fddd0` 1121 (`5182 B, fr=0x1e9c`); split
+// tracer reset in both arms 845 (`5200 B, st=253, mk=107`); `0xd6660` damage store order on 845 845 (`5200 B, st=235,
+// mk=98`); `owner` store order `(unknown4, unknown0, unknown8)` on 845 845 (`5200 B, st=249`); `has_motion` via
+// `vector3f_add_scaled(..., 0.0f - along)` + `vector3f_add` 1101 (`5200 B, st=321, mk=142`); `average /=` + `0xd6660`
+// damage order + `vector3f_add_scaled` actor_speed 840 (`5200 B, st=217, mk=96`, -5 under bar); frame-tie probes on
+// `gunner` + `parent_slot` + `unit_tag` first + `||` tracer with `if (pred != 1)` 1123 and `case 2: net=false` 1010
+// (both `5213 B, fr=0x1e9c`, leaving the density-4000 tie unbroken). Body unchanged at 845.
+// M3 lane GC r52 (24 compiled untried fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH each run;
+// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, ex=561, st=251, mk=107; body unchanged): on the `long
+// gunner` + `parent_slot` + `unit_tag` first + `||` tracer base (`1115`, `fr=0x1e9c`), explicit `network_projectile =
+// false` in `case 1`, `case 2`, and `else` breaks the density-4000 tie while keeping both two-arm `0x1fddd0` and
+// `u_weapon_mark_code` (`1134`, `5181 B, +0x53, fr=0x1e98, ex=472, st=262, mk=113`, emitting an extra `else` store;
+// `else` alone `1010` and `case 1` alone `979` stay `fr=0x1e9c`, and on `else`-only + match-pursuit stack `1122` at
+// `5212 B, ex=479, st=182, mk=72`), and `point3f const *aim_origin` `if/else` into a single `0x1fddd0` call snaps to
+// `fr=0x1e98` (`1100`, `5171 B, +0x75, ex=439`, losing the two push blocks); `byte *walk = unit` + `long gunner` `1100`
+// (`5212 B, fr=0x1ea0`, does not emit `add eax, 0x24c`), ternary over two `0x1fddd0` calls `1115`, `while` projectile
+// loop `1113` (`fr=0x1ea0`), post-inc `i++`/`i == 0` `1115`, function-scope `u_weapon_mark_code` `1115`, `else { if
+// (actor_index != NONE) }` `1115`, explicit `case 0` `981`, an inline actor-state check helper `1119` (`fr=0x1e9c`),
+// and an inline bit-8 `0x1fddd0` wrapper `935` (`fr=0x1ea0`) all leave the tie unbroken. On 845 HEAD: `byte *walk` +
+// `gunner` + `unit_tag` first `1100` (`fr=0x1ea0`); `vector3f average` `989`; single-expression `bool fire` marker
+// select `734` (`5197 B, ins=1198, ex=566, st=256, mk=105`, NOT kept: shorter, worse `ex`/`st`, and a flag set inside
+// a test and tested right after); pre-initialized `projectile_index`/`projectile_count` `797` (`5212 B, ins=1209,
+// ex=605, st=299, mk=152`, NOT kept: positional only); 4-use `dword *proj_flags` `857`; `vector3f_add_scaled` +
+// `0xd6660` damage order + `owner` store order `844` (`5194 B, ex=528, st=218, mk=100`, -1 under bar); ternary over
+// two `0x1fddd0` calls, `else { if (actor_index != NONE) }`, `bit_vector_test` on sync flags, and the inline
+// actor-state check helper all tie 845 (`5200 B`). Body unchanged at 845.
+// M3 lane GA r121 (22 compiled untried fast trials across 3 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 plus 0x138860
+// in batch 3 MATCH every run; control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, ex=568, st=257, mk=150; body
+// unchanged): on the `long gunner` + `long *parent_slot` + `unit_tag` first + `||` tracer base (keeping two-arm
+// `0x1fddd0` and `u_weapon_mark_code`), the full retail stack (`nomarker` + `up` first + `vector3f_add_scaled` +
+// `0xd6660` damage/`owner` order + split target clear + `bool selected` + `marker_name`/`marker_object`/`ignore_object`
+// + hoisted `error`) hits exact `5212/5212 B` and `1198/1198` insns at `1117` (`fr=0x1e9c, ex=510, st=189, mk=55`, with
+// `[esp+0x1b]` still above `[esp+0x14]`; with `function_138860()` at `create_projectile` alone identical `1117`; with
+// `function_138860()` at the damage gate alone or both sites `1107` at `5198 B, ex=478, st=216, mk=84`, flipping the
+// density-4000 tie so `+0x11..+0x30` match retail's low slots while keeping `fr=0x1e9c` from a higher spill; without
+// `selected` `1145` at `5212 B, mk=57`; with `long projectile_code` + `long synchronized_node` `1018` at `5199 B,
+// mk=94`, + `basis_dot_xzy` x2 `1109` at `fr=0x1ea4`; `long projectile_code`/`synchronized_node` alone on `G` `1092`, +
+// `selected` `1156`, + `nomarker`/`up`/damage/`owner`/split `1151`). On 845 HEAD: split target clear `843` (`5200 B,
+// mk=148`), + `vector3f_add_scaled` + `0xd6660` damage/`owner` order `838` (`5200 B, ex=532, st=221, mk=134`, -7 under
+// bar); `function_138860()` at both sites `734` (`5197 B, ins=1198, ex=573, st=262`, NOT kept: positional from 3 B
+// shrink, worse `ex`/`st`; at `create_projectile` alone `845` identical); `TEST_FIELD_BIT` on barrel `flag3/5/7/8` ties
+// `845`; `long projectile_code` `1135`, `long synchronized_node` `1044`, both `1113`; `gunner` + `parent_slot` keeping
+// HEAD unit order `1116`; typed damage struct in `0xd6660` order `1109` (`fr=0x1ea0`); `vector3f_add` in `average` loop
+// `1152`; `||` tracer + split target + `vector3f_add_scaled` `1132` (`fr=0x1ea0`). Body unchanged at 845.
+// M3 lane 16 r254 (16 fast screens; control 845 at 5200/5212 B, 608 rows different once aligned, 281 with stack
+// offsets masked; body unchanged). HELD lead, not kept: the damage event started through a call to the existing
+// initialiser 0xd6660 in place of that body written out here by hand, with 0xd6660 defined `inline` in its own file.
+// Retail expands the initialiser at this site (the `rep stosd` of 0x22 dwords at 0x10541b with the NONE and 1.0f
+// stores after it, no call). The form gives the same 845 (5200 B, aligned 585, masked 268) with 0xd6660 and the
+// seven users screened beside it unchanged, but the full check then loses four matched users of the initialiser,
+// which expand it where retail calls it: 0xcfc90 233 (520/432 B), 0xcffc0 20 (181/177 B), 0x1da6d0 167 (812/774 B)
+// and 0x1da9e0 173 (586/541 B). Retail calls 0xd6660 from 27 functions and expands it only here, so a plain `inline`
+// on it is not retail's form; screen all 27 before trying another. Without `inline` the call stays a call: 972
+// (5071 B), and 1311 / 1318 / 1448 with one or both early `continue`s ahead of it dropped as a diagnostic, so the
+// site's weight is not the limit; a callee of an `/Ob1` file is expanded in another file only from an `inline`
+// definition. Other trials: the marker row indexed at each of its three uses with no marker pointer 708 (5212 B and
+// retail's 1198 instructions; a value written out at each use, match-only); `vector3f_add_scaled` for the actor-speed
+// correction 840 (aligned 594, masked 263; 5 under the bar); `long gunner` named for the loop entry and the test
+// after the loop, the walk stepping the value, 845 (other code, aligned 605, masked 283); both 980 (5192 B); the mode
+// range test as a file-local inline predicate with its own widened local (diagnostic) 734 (5197 B; the mode rows stay
+// `mov al` / `movsx ecx, al` / `cmp al, 4`); both marker-call arguments named in retail's call order 1113 (5197 B),
+// with `vector3f_add_scaled` 837 (5192 B; one-use locals, match-only); `vector3f_add_scaled` + the two target clears
+// as separate statements 838 (5200 B, aligned 592, masked 261; 7 under the bar); indexed markers +
+// `vector3f_add_scaled` + the named arguments 1109 (5212 B). On the held form: + `vector3f_add_scaled` 1101 (5212 B,
+// 1203 instructions), + the split clears as well 1148 (5190 B). The frame is still 4 bytes over (0x1e9c against
+// 0x1e98) from the packing of the byte homes, as the earlier paragraphs say.
+// M3 lane 12 r248 (fast screens with the twelve matched peers, all MATCH each run; control 845 at 5200/5212 B, 180
+// rows different once aligned with stack offsets masked). The marker fetch through a file-local inline wrapper taking
+// the object, the marker name, the buffer and the count (the false flag passed inside it) gives retail's
+// call-then-push order at the 0xb8d30 call (both argument calls first, the marker name kept in EBX, then `push 0x40`),
+// 1113 (5197 B, aligned 180: the has-motion dot product's operand order moves the other way; with the dot's operands
+// swapped as well 1113); a one-caller helper, held as a lead. The has-motion dot with its operands swapped 845 (same
+// code); the actor-speed correction reading `actor_speed` with no `desired` copy 845 (same code); the primary slot read
+// through the unit's typed `current_weapon_slot` field 845 (same code); the pending reload count at +0x1a2 in a local
+// used for the test and the product 848. Body unchanged.
+// M3 lane 7 r292 (fast screens; control 845 at 5200/5212 B; with stack offsets masked 181 rows differ once aligned,
+// 71 with registers masked too). The bool tracer initialised from the one `||` expression 993 (5212 B, frame 0x1ea0);
+// the unit tag lookup ahead of the player and actor reads with the single-store `||` tracer test 1111 (0x1ea0; the
+// scheduler still loads the actor first); the tag and projection flag first, then player, aim, the aim flag and the
+// actor read last 1107 (5197 B, 0x1e9c; the walk then loads the tag first and player_controlled lands at retail's
+// byte, but the parent value spills); that with the walk on a `long *parent_slot` 1110; that with the single-store
+// tracer test 1107 (0x1e9c, dual moves to 0x13). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5003,7 +4787,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
     bool create_projectile = true;
     bool network_projectile = false;
     bool synchronize = false;
-    dword projectile_code = NONE;
+    short projectile_code = NONE;
     bool dual = function_101690(weapon_index);
     real scale = function_d1490(unit_index, weapon_index);
     long synchronized_target = NONE;
@@ -5038,12 +4822,12 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         average = *g_468788;
         for (short i = 0; i < marker_count; ++i)
         {
-            average.x = markers[i].matrix.position.x + average.x;
-            average.y = markers[i].matrix.position.y + average.y;
-            average.z = markers[i].matrix.position.z + average.z;
+            point3f const *pos = &markers[i].matrix.position;
+            average.x = pos->x + average.x;
+            average.y = pos->y + average.y;
+            average.z = pos->z + average.z;
         }
-        real reciprocal = 1.0f / (real)marker_count;
-        average.x *= reciprocal; average.y *= reciprocal; average.z *= reciprocal;
+        vector3f_scale((vector3f *)&average, 1.0f / (real)marker_count, (vector3f *)&average);
     }
     if (WEAPON_BYTE_AT(barrel, 4) & 0x20)
     {
@@ -5055,8 +4839,9 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         long player_index = WEAPON_LONG_AT(WEAPON_GET(owner_index), 0x13c);
         if (player_index != NONE)
         {
-            byte code = WEAPON_BYTE_AT(g_4e3b44[projectile_tag & 0xffff].bytes, 0x128) & 0x3f;
-            projectile_code = function_15cca0(player_index, code);
+            u_weapon_mark_code code;
+            code.type = WEAPON_BYTE_AT(g_4e3b44[projectile_tag & 0xffff].bytes, 0x128);
+            projectile_code = function_15cca0(player_index, code.raw & 0x3f);
         }
     }
     vector3f repeated_direction;
@@ -5078,7 +4863,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         if (!(TEST_FIELD_BIT(((s_weapon_barrel_definition *)barrel_definition)->flag6)) && unit_index != NONE)
         {
             byte *unit = (byte *)WEAPON_GET(unit_index);
-            if (!(bool)((WEAPON_BYTE_AT(unit, 0x10a) >> 2) & 1))
+            if (!TEST_FIELD_BIT(((s_weapon_bits_102540 *)unit)->flag10a_2))
             {
                 long active_index = unit_index;
                 long player_index = WEAPON_LONG_AT(unit, 0x13c);
@@ -5087,7 +4872,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 s_unit_definition const *unit_tag = (s_unit_definition const *)g_4e3b44[WEAPON_LONG_AT(unit, 0) & 0xffff].bytes;
                 bool project = (bool)((unit_tag->unit.flags >> 3) & 1);
                 bool use_aim = true;
-                player_controlled = player_index != NONE;
+                if (player_index != NONE) player_controlled = true;
                 long parent = WEAPON_LONG_AT(unit, 0x24c);
                 while (parent != NONE)
                 {
@@ -5104,7 +4889,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 function_c8290(active_index, &origin, &direction, &motion,
                     player_index != NONE ? (real *)(barrel_definition + 0x7c) : NULL, project, use_aim, true);
                 has_motion = function_109e00(active_index, &unit_velocity, true);
-                inherited_speed = direction.i * motion.i + direction.j * motion.j + direction.k * motion.k;
+                inherited_speed = dot3f(&motion, &direction);
                 if (inherited_speed < 0.0f) inherited_speed = 0.0f;
                 if (WEAPON_BIT_AT(barrel_definition, 0, 3))
                 {
@@ -5117,9 +4902,10 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 {
                     s_weapon_unit *original_unit = WEAPON_UNIT_GET(unit_index);
                     short primary_slot = (signed char)*((byte *)original_unit + 0x212);
-                    long primary_index = primary_slot != NONE ? original_unit->weapon_indices[primary_slot] : NONE;
+                    long primary_index = NONE;
+                    if (primary_slot != NONE) primary_index = original_unit->weapon_indices[primary_slot];
                     bool primary = primary_index == weapon_index;
-                    if ((WEAPON_LONG_AT(barrel_definition, 0) & 1) && aim->object_index != NONE &&
+                    if ((WEAPON_BYTE_AT(barrel_definition, 0) & 1) && aim->object_index != NONE &&
                         WEAPON_REAL_AT(aim, 0x1c) > 0.0f)
                     {
                         if (!(function_106400(weapon_index, true) && barrel_index == 1 && !function_106320(aim)))
@@ -5134,14 +4920,21 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
                 else if (actor_index != NONE)
                 {
-                    bool aimed = function_1fddd0(actor_index,
-                        WEAPON_BIT_AT(barrel_definition, 0, 8) ? &average : &origin, &direction,
-                        &actor_speed, &spread, &target.object_index);
+                    bool aimed;
+                    if (WEAPON_BIT_AT(barrel_definition, 0, 8))
+                        aimed = function_1fddd0(actor_index, &average, &direction, &actor_speed, &spread, &target.object_index);
+                    else
+                        aimed = function_1fddd0(actor_index, &origin, &direction, &actor_speed, &spread, &target.object_index);
                     if (WEAPON_BIT_AT(barrel_definition, 0, 13) && target.object_index != NONE)
                     {
                         byte *header = (byte *)g_4e0300->data + (target.object_index & 0xffff) * 12;
-                        byte type = header[3];
-                        if ((type == 0 && WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) == NONE) || (type != 0 && type != 1))
+                        long type = header[3];
+                        if (type == 0)
+                        {
+                            if (WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) == NONE)
+                                target.object_index = target.entry_index = NONE;
+                        }
+                        else if (type != 1)
                             target.object_index = target.entry_index = NONE;
                     }
                     if (!aimed) continue;
@@ -5152,22 +4945,27 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         {
             real lower = WEAPON_REAL_AT(barrel_definition, 0x40) * 0.01745329238474369f;
             real upper = WEAPON_REAL_AT(barrel_definition, 0x44) * 0.01745329238474369f;
-            real angle = lower + function_x82e52f(&seed, NULL, 0) * (upper - lower);
-            real turn = function_x82e52f(&seed, NULL, 0) * 6.2831854820251465f;
+            real angle = function_259d0(&seed, NULL, 0, lower, upper);
+            real turn = function_259d0(&seed, NULL, 0, 0.0f, 6.2831854820251465f);
             vector3f axis = marker->matrix.up;
-            weapon_emission_rotate(&axis, &direction, turn);
-            weapon_emission_rotate(&direction, &axis, angle);
+            rotate_vector_170d70(&axis, &direction, (real)sin(turn), (real)cos(turn));
+            rotate_vector_170d70(&direction, &axis, (real)sin(angle), (real)cos(angle));
         }
-        long projectile_index = WEAPON_LONG_AT(barrel_definition, 0x90);
-        short projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a);
+        long projectile_index;
+        short projectile_count;
         if (barrel_index == 0 && WEAPON_SHORT_AT(weapon, 0x1a2) > 0)
         {
             projectile_index = WEAPON_LONG_AT(definition->barrels, 0x17c);
-            projectile_count *= WEAPON_SHORT_AT(weapon, 0x1a2);
+            projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a) * WEAPON_SHORT_AT(weapon, 0x1a2);
             WEAPON_SHORT_AT(weapon, 0x1a2) = 0;
         }
+        else
+        {
+            projectile_index = WEAPON_LONG_AT(barrel_definition, 0x90);
+            projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a);
+        }
         word delayed = (word)WEAPON_SHORT_AT(barrel, 0x2c);
-        if (delayed) { projectile_count = (short)(projectile_count * (delayed + 1)); WEAPON_SHORT_AT(barrel, 0x2c) = 0; }
+        if (delayed > 0) { projectile_count = (short)(projectile_count * (delayed + 1)); WEAPON_SHORT_AT(barrel, 0x2c) = 0; }
         if (projectile_index != NONE)
         {
             long projectile_owner_index = function_101fb0(weapon_index);
@@ -5175,9 +4973,19 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
             {
                 bool tracer = false;
                 s_effect_owner owner;
-                owner.unknown0 = projectile_owner_index != NONE ? WEAPON_LONG_AT(WEAPON_GET(projectile_owner_index), 0x13c) : NONE;
-                owner.unknown4 = projectile_owner_index;
-                owner.unknown8 = projectile_owner_index != NONE ? WEAPON_SHORT_AT(WEAPON_GET(projectile_owner_index), 0x138) : NONE;
+                if (projectile_owner_index != NONE)
+                {
+                    byte *owner_obj = (byte *)WEAPON_GET(projectile_owner_index);
+                    owner.unknown0 = WEAPON_LONG_AT(owner_obj, 0x13c);
+                    owner.unknown4 = projectile_owner_index;
+                    owner.unknown8 = WEAPON_SHORT_AT(owner_obj, 0x138);
+                }
+                else
+                {
+                    owner.unknown0 = NONE;
+                    owner.unknown4 = NONE;
+                    owner.unknown8 = NONE;
+                }
                 s_weapon_projectile_creation creation;
                 function_b7930(&creation, projectile_index, projectile_owner_index, &owner);
                 creation.position = origin;
@@ -5186,24 +4994,19 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 /* retail: a barrel whose +0x10 is zero always fires a tracer; otherwise the
                    signed shot counter at +0xe counts up to the definition's +0x2e */
                 if (WEAPON_REAL_AT(barrel, 0x10) == 0.0f) tracer = true;
-                else
-                {
-                    short previous = WEAPON_SHORT_AT(barrel, 0xe);
-                    WEAPON_SHORT_AT(barrel, 0xe) = (short)(previous + 1);
-                    if (previous >= WEAPON_SHORT_AT(barrel_definition, 0x2e)) tracer = true;
-                }
+                else if (WEAPON_SHORT_AT(barrel, 0xe)++ >= WEAPON_SHORT_AT(barrel_definition, 0x2e)) tracer = true;
                 if (tracer) WEAPON_SHORT_AT(barrel, 0xe) = 0;
                 if (spread == 0.0f)
                 {
-                    real low = WEAPON_REAL_AT(barrel_definition, 0x5c);
-                    real high = WEAPON_REAL_AT(barrel_definition, 0x60);
-                    if (low == 0.0f) low = WEAPON_REAL_AT(barrel_definition, 0x74);
-                    if (high == 0.0f) high = WEAPON_REAL_AT(barrel_definition, 0x78);
+                    real low = WEAPON_REAL_AT(barrel_definition, 0x5c) == 0.0f ?
+                        WEAPON_REAL_AT(barrel_definition, 0x74) : WEAPON_REAL_AT(barrel_definition, 0x5c);
+                    real high = WEAPON_REAL_AT(barrel_definition, 0x60) == 0.0f ?
+                        WEAPON_REAL_AT(barrel_definition, 0x78) : WEAPON_REAL_AT(barrel_definition, 0x60);
                     low = low * scale + WEAPON_REAL_AT(barrel_definition, 0x74) * (1.0f - scale);
                     high = high * scale + WEAPON_REAL_AT(barrel_definition, 0x78) * (1.0f - scale);
                     spread = low + (high - low) * WEAPON_REAL_AT(barrel, 0x1c);
                 }
-                if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && ((WEAPON_BYTE_AT(weapon, 0x16e) >> 6) & 1)))
+                if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && TEST_FIELD_BIT(((s_weapon_bits_102540 *)weapon)->flag16e_6)))
                 {
                     real minimum = WEAPON_REAL_AT(barrel_definition, 0x58) * scale +
                         WEAPON_REAL_AT(barrel_definition, 0x70) * (1.0f - scale);
@@ -5218,26 +5021,24 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 normalize_inline(&creation.up);
                 function_1055b0(&creation.forward, &creation.up, i, WEAPON_SHORT_AT(barrel_definition, 0x68),
                     WEAPON_REAL_AT(barrel_definition, 0x6c), projectile_count);
-                creation.linear_velocity.i = creation.forward.i * inherited_speed;
-                creation.linear_velocity.j = creation.forward.j * inherited_speed;
-                creation.linear_velocity.k = creation.forward.k * inherited_speed;
+                vector3f_scale(&creation.forward, inherited_speed, &creation.linear_velocity);
                 if (has_motion)
                 {
-                    real along = creation.forward.i * unit_velocity.i + creation.forward.j * unit_velocity.j +
-                        creation.forward.k * unit_velocity.k;
-                    creation.linear_velocity.i += unit_velocity.i - along * creation.forward.i;
-                    creation.linear_velocity.j += unit_velocity.j - along * creation.forward.j;
-                    creation.linear_velocity.k += unit_velocity.k - along * creation.forward.k;
+                    real along = dot3f(&creation.forward, &unit_velocity);
+                    vector3f parallel, perpendicular;
+                    vector3f_scale(&creation.forward, along, &parallel);
+                    vector3d_from_points3d((point3f *)&parallel, (point3f *)&unit_velocity, &perpendicular);
+                    vector3f_add(&creation.linear_velocity, &perpendicular, &creation.linear_velocity);
                 }
-                if (actor_speed > 0)
+                if (actor_speed > 0.0f)
                 {
                     real speed = WEAPON_REAL_AT(g_4e3b44[WEAPON_LONG_AT(barrel_definition, 0x90) & 0xffff].bytes, 0x17c);
                     real desired = actor_speed;
                     if (speed > desired)
                     {
-                        creation.linear_velocity.i += (desired - speed) * creation.forward.i;
-                        creation.linear_velocity.j += (desired - speed) * creation.forward.j;
-                        creation.linear_velocity.k += (desired - speed) * creation.forward.k;
+                        vector3f delta;
+                        vector3f_scale(&creation.forward, desired - speed, &delta);
+                        vector3f_add(&creation.linear_velocity, &delta, &creation.linear_velocity);
                     }
                 }
                 if (create_projectile)
@@ -5247,7 +5048,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                     {
                         byte *projectile = (byte *)WEAPON_GET(index);
                         WEAPON_REAL_AT(projectile, 0x188) = (1.0f - scale) + WEAPON_REAL_AT(barrel_definition, 0x64) * scale;
-                        WEAPON_SHORT_AT(projectile, 0x1a8) = (short)projectile_code;
+                        WEAPON_SHORT_AT(projectile, 0x1a8) = projectile_code;
                         if (actor_speed > 0) WEAPON_LONG_AT(projectile, 0x12c) |= 0x100;
                         *(s_entry_pair *)((byte *)WEAPON_GET(index) + 0x144) = target;
                         if (!tracer) bit_vector_set((dword *)((byte *)WEAPON_GET(index) + 0x12c), 1, false);
@@ -5280,30 +5081,33 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
             }
         }
-        long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
-        if (g_4e6948->mode != 4 && damage_tag != NONE)
+        if (g_4e6948->mode != 4)
         {
-            byte damage[0x88];
-            memset(damage, 0, sizeof(damage));
-            WEAPON_LONG_AT(damage, 0) = damage_tag;
-            WEAPON_LONG_AT(damage, 4) |= 8;
-            WEAPON_LONG_AT(damage, 8) = WEAPON_LONG_AT(damage, 0xc) = NONE;
-            WEAPON_SHORT_AT(damage, 0x10) = NONE;
-            WEAPON_LONG_AT(damage, 0x14) = NONE;
-            WEAPON_LONG_AT(damage, 0x18) = unit_index;
-            WEAPON_LONG_AT(damage, 0x1c) = NONE;
-            WEAPON_SHORT_AT(damage, 0x20) = NONE;
-            WEAPON_SHORT_AT(damage, 0x22) = g_4686c4;
-            *(point3f *)(damage + 0x24) = origin;
-            *(point3f *)(damage + 0x30) = origin;
-            WEAPON_REAL_AT(damage, 0x54) = WEAPON_REAL_AT(damage, 0x58) = WEAPON_REAL_AT(damage, 0x5c) = 1.0f;
-            *(vector3f *)(damage + 0x6c) = direction;
-            WEAPON_SHORT_AT(damage, 0x7c) = g_47d8e0;
-            WEAPON_SHORT_AT(damage, 0x7e) = NONE;
-            damage[0x84] = barrel_definition[0x88] & 0x3f;
-            object_get_root_location(weapon_index, (s_location *)(damage + 0x1c));
-            if (unit_index != NONE) object_get_damage_owner(unit_index, (s_damage_owner *)(damage + 8));
-            function_d6c80((s_type_1e6529 *)damage, unit_index);
+            long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
+            if (damage_tag != NONE)
+            {
+                byte damage[0x88];
+                memset(damage, 0, sizeof(damage));
+                WEAPON_LONG_AT(damage, 0) = damage_tag;
+                WEAPON_LONG_AT(damage, 4) |= 8;
+                WEAPON_LONG_AT(damage, 8) = WEAPON_LONG_AT(damage, 0xc) = NONE;
+                WEAPON_SHORT_AT(damage, 0x10) = NONE;
+                WEAPON_LONG_AT(damage, 0x14) = NONE;
+                WEAPON_LONG_AT(damage, 0x18) = unit_index;
+                WEAPON_LONG_AT(damage, 0x1c) = NONE;
+                WEAPON_SHORT_AT(damage, 0x20) = NONE;
+                WEAPON_SHORT_AT(damage, 0x22) = g_4686c4;
+                *(point3f *)(damage + 0x24) = origin;
+                *(point3f *)(damage + 0x30) = origin;
+                WEAPON_REAL_AT(damage, 0x54) = WEAPON_REAL_AT(damage, 0x58) = WEAPON_REAL_AT(damage, 0x5c) = 1.0f;
+                *(vector3f *)(damage + 0x6c) = direction;
+                WEAPON_SHORT_AT(damage, 0x7c) = g_47d8e0;
+                WEAPON_SHORT_AT(damage, 0x7e) = NONE;
+                damage[0x84] = barrel_definition[0x88] & 0x3f;
+                object_get_root_location(weapon_index, (s_location *)(damage + 0x1c));
+                if (unit_index != NONE) object_get_damage_owner(unit_index, (s_damage_owner *)(damage + 8));
+                function_d6c80((s_type_1e6529 *)damage, unit_index);
+            }
         }
     }
     if (synchronize) function_a7d50(weapon_index, barrel_index,

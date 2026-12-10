@@ -1303,6 +1303,278 @@ void function_245400(s_source_245400 const *source, long index,
 // sides are retail's but retail loads the first normal's k once ahead of the two products and copies it (`movaps`),
 // where this build loads it for each product; the rotation's rows sum in another order (retail forward, up, then
 // left in the i row) and the point transform's rows likewise. Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane 4 r308 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run unless noted; control 163;
+// 0x142640's file is free this round, so its `inline` was measured on its own definition). On main's body: the edge
+// scaled and rotated by one call of 0x142640 with `inline` on that definition 163 (the same code as the scale and
+// matrix_transform_vector pair; 0x142640 still MATCH, and the `inline` is match-only); the facing dot written i, j, k
+// 163 (same code); the plane table read at each plane pointer, no table local, 165 (0x245aa0 3), with the dot i, j, k
+// 165; the transformed point through the existing out-of-line 0x142570 in place of this file's copy of its body 393
+// (599 B: it stays a call). Body unchanged; still BLOCKED-BY 0x142640 for the lead's statement order.
+// M3 lane GD r7 (fast with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH unless noted; control 163 at 783 B, fr 0x24,
+// +0x2, al 180, mk 111): dropping local_2/local_3 widening copies 223 (763 B, 0x245aa0 DIFF); word material codes 206;
+// first_mat + second_mat pointers used through the final call (first-second or second-first) 163/163 (same code), with
+// named masked plane indices 163 (mk 107), with shifted sides and late plane table 191 (al 171, mk 101); separate
+// transformed_edge pointer 243 (fr 0x38, 0x245aa0 DIFF); point copied and transformed in place 231 (0x245aa0 DIFF);
+// direct component edge subtraction on main 209 (al 144); De Morgan same_side test 205; split NaN-preserving if/else
+// 221; `!(scale == 1.f)` 163 (same code); short local_1 199; ternary bool pass 209. Body unchanged; still BLOCKED-BY
+// 0x142640.
+// M3 lane GB r70 (12 untried fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and 0x142640, all MATCH;
+// control 163 at 783/783 B, fr=0x24, +0x2, al=200, mk=109, ms=83; body unchanged): on main's 163-base, `basis_dot_xzy`
+// 235 (757 B, al=147), split `if (arg_2)` + ternary point transform 163, `vertices[2]`/`surfaces[2]` arrays 163,
+// `.n[0/1/2]` cross 163 (same code each), union bitfield `plane_index : 15; side : 1` 212 (783 B), `!=` arm first in
+// facing test 159 (783 B, -4 under bar and worse al=201/mk=114), ternary negated facing 209 (786 B), `*=` scale without
+// `vector3f_scale` 166 (785 B, mk=168); on the `0x2c`-frame clean-helper head, split `if (arg_2)` 219 (764 B, mk=61),
+// bitfield sides 233 (749 B), `.n[0/1/2]` cross 202 (783 B, al=116, mk=64), and `scale * x` without `vector3f_scale`
+// 192 (783 B). Still BLOCKED-BY 0x142640 (`/Ob1`) and match-only statement-order move.
+// M3 lane 15 r195 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, MATCH unless noted; control
+// 163): the material test written second code first 163; the final call's material fields through a named material
+// pointer 163; the surface bound as a const reference first 163 (the same code each); the surface's first index read
+// from the surface at each use 205 (0x245aa0 DIFF); the side flags ahead of the plane pointers 208 (0x245aa0 DIFF).
+// Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GA r75 (27 untried fast trials with 0x245270, 0x244de0, 0x245400, 0x245850 and 0x245aa0 MATCH unless noted;
+// control 163 at 783/783 B, +0x2): on main's body, `matrix3x3 const *rot = &arg_2->rotation` in edge / both 180 / 179,
+// direct `plane3f` `.i/.j/.k` cross 163, `vector3f_assign` edge 163, `transform4x3f const &xform` 212. On the 0x2c-frame
+// flat-row lead (110 at 783 B, +0x35): `arg_2->rotation.` union syntax / `plane3f` `.i/.j/.k` / `vector3f_assign` /
+// separate `local_4 = &local_14` all 110; `matrix3x3 const *rot = &arg_2->rotation` in edge (or both, or before scale,
+// or with `pos`, or with `k*k+j*j+i*i`, swapped `dot3f`, `vector3d_from_points3d`) drops 110 -> 71 (791 B, shifting
+// `[edx+4]`/`[edx+0xc]` out of level-0 memory-operand rank in both transforms and locking the point-scale and tail),
+// with `cross3f_staged` 73, `rot` only in point helper 70 (790 B), axis pointers `fwd`/`lft`/`up` 66 (790 B), `rot` +
+// 2-step edge 67 (791 B), + 2-step point 59 (`0x245400` 13), `rot` + accumulated edge and point 60 (787 B, shifting
+// `left.i`/`left.j` into level 0), `rot` + `scale` local 150, `rot` + in-place `vector3f_scale` 156, `rot` vec helper
+// 150. Body unchanged at 163; still BLOCKED-BY 0x142640.
+// M3 lane 3 r357 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control
+// 163). On lane 3 r271's statement order (match-only), re-measured 136 (787 B, +0x35): the edge scaled and rotated by
+// one call of 0x142640 with `inline` on its definition 170 (791 B); plus the facing dot through dot3f 110 (783 B), with
+// cross3f_staged 110 (same code); the 170 form with the cross product and the dot written as one triple-product
+// expression (no cross local) 55 (787 B: the edge in XMM3-5 and the 1.0 constant in XMM6, as retail); its terms written
+// i, j, k or edge first 55/55 (same code); its sum grouped (k + (j + i)) or ((k + j) + i) 117/117 (783 B); the two
+// normals as const reference locals 213 (789 B, +0x2); the cross components as three named reals, then the dot k, j, i
+// 55 (787 B). Allocator reading of the 170 form: the cross local's three components are colour candidates in the cross
+// block and are coloured ahead of the dot result, which takes XMM3; the edge (live across the cross and the rotation)
+// then gets XMM4-6 and the 1.0 constant XMM3/XMM7. Without a cross local the dot result takes XMM0 after the rotation
+// and the edge falls to XMM3-5, retail's. Left on 55: the cross block's product order (retail forms the three cross
+// components first, then the dot k, j, i), both transforms' row operand orders, and 4 B. Body unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control 163).
+// On main's body: the first code's index read after the second material code 165; the edge vector formed after the
+// two sides 205 (retail's 0x2c frame, first difference +0x3); the first form with the plane indices named once for their
+// pointers and the index test 165 (same code as without); the first two together 205; all three 205. Body unchanged;
+// still BLOCKED-BY 0x142640.
+// M3 lane 14 r205 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run unless given; control
+// 163): the edge vector declared ahead of the material test 163 (same code); the widened codes declared ahead of the
+// material test, which then compares them, 213; the plane-index test as a compare of the two plane pointers 224 (766 B;
+// 0x245aa0 108); the material table read through the source at each use, no table local, 208 (0x245aa0 3); the
+// transformed point at function scope 163 (listed, re-measured). Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GD r17 (19 compiled fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and 0x142640, all MATCH
+// unless noted; control 163 at 783/783 B, +0x2, al 200, mk 83): `cross3f_staged` 163 (same code); `dot3f(&local_12,
+// &local_6)` / `dot3f(&local_6, &local_12)` / `cross3f_staged` + `dot3f` 235 each (757 B, al 146); three named cross
+// reals (no `local_12`) 241 (748 B); single triple-product expr (k,j,i or i,j,k) 241 (748 B); hoisted `vertices` pointer
+// 163 (same code, with triple-product 241); `vector3f_rotate_into_axes` 266 (832 B); out-of-line `function_142640` call
+// 377 (613 B, `0x245aa0` 3); `((word)code >> 15) != 0` 226 (760 B; with triple-product 230); signed `(bool)((code >>
+// 15) & 1)` 226 (760 B); separate `local_4 = &local_14` 163 (same code); inline `scale * local_6` 166 (785 B);
+// edge-first facing dot 209 (al 166); `first_mat` pointer only 163 (same code). Body unchanged at 163; still BLOCKED-BY
+// 0x142640.
+// M3 lane GD r19 (32 compiling fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and
+// 0x142640, all MATCH unless noted; control 163 at 783/783 B, +0x2): on HEAD, unsigned `((dword)local_2 >> 15) & 1`
+// sides 226 (`760 B`), `second_mat` pointer before `local_1` 165 (`783 B`), both 226, 3 named `a`-first cross reals 241
+// (`748 B`). On edge-before-planes `0x2c` order (`5/6` peers): main transforms + 3-real/triple 236 (`756 B`), file-local
+// `0x142640` copy + `a`/`b`-first 3-real or retail rows 228 (`759 B`), + `ak` CSE 224 (`762 B`), + `scale` local 236.
+// On `r271` `0x2c` order (`6/6` peers MATCH, `+0x11`, matching `0x245579..0x245605` verbatim): main transforms + 3-real
+// `a`-first (`sub`/`vector3d_from_points3d`) 195/195 (`783 B`), file-local `0x142640` copy + 3-real `a`-first
+// (`ijk`/`kji`/`v3d`) 197/197/198 (`784 B, al 77, mk 63`), + `ak` CSE 104 (`787 B`), + stepwise dot 197 (`768 B`), +
+// `rot` accumulated retail rows 198 (`al 75, mk 53`) / with `ak` CSE 114 (`al 77, mk 58`), flat accumulated rows
+// 197/178/188 (`783 B`). Same `r271` order with `second_mat` before `local_1` (`+0x18`, `6/6` peers MATCH): `0x142640`
+// copy + 3-real `a`-first 200 (`784 B`) / `ak` CSE 198 (`783 B, mk 58`), main transforms 196 (`783 B`), `rot` accumulated
+// retail rows + 3-real `a`-first 200 (`al 72, mk 54`) / `ak` CSE 198 (`al 73, mk 49`) / `cross3f` 201 (`al 58, mk 46`,
+// matches edge scale and point scale verbatim, only missing retail's dead `lea edx, [ecx+edx*8]` at `+0x21` and row
+// operand orders). Body unchanged at 163; still BLOCKED-BY 0x142640.
+// M3 lane 5 r300 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control 163).
+// Lane 3 r357's 55 form (r271 statement order, one 0x142640 call with `inline` on its definition, the triple-product
+// dot) re-measured 55 (787 B, +0x35). Reading: retail keeps the first normal's k in a register for both of its
+// products and leaves every other normal component as a memory operand. On the 55 form: the first normal's k named
+// once 61 (786 B: the second normal's k is the one held); the second normal's k named 161 (790 B); every product
+// written with its operands swapped 55; 0x142640's rows written forward, left, up 55, with the scalar first 55, and
+// the point transform's rows forward, left, up 55 (same code each; 0x142640 and 0x245400 stay matched: the rows
+// follow operand rank, not written order). Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GC r21 (24 compiled fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850, 0x142640 and
+// 0x16c2f0, all MATCH unless noted; control 163 at 783/783 B, fr 0x24, +0x2, off 190, mk 110; body unchanged).
+// On main's 163 base: second_mat pointer read twice (compare and local_3) 213, both first_mat and second_mat
+// read twice with first_mat tail 213, second_mat before local_1 read twice 213, early return on equal materials
+// 163 (same code), NaN-preserving De Morgan facing test without same_side 216 (783 B), NaN-preserving ternary
+// facing test 209 (786 B), structured bool emit without inner early return 210 (783 B, off 146, mk 113). On
+// edge-before-decode with second_mat before local_1 read twice, named masked plane indices and shifted sides
+// (no 0x142640 edit): 191 (783 B, fr 0x24, off 149, mk 100, 7/7 peers MATCH: matches all 17 opening instructions
+// 0x245543..0x245573 verbatim including retail's dead `lea edx, [ecx + edx*8]` at +0x21); without named masked
+// indices (with main cross or triple product, second_mat or both_mat) 225/225/226/226 (765/762 B, 0x245aa0 3).
+// On decode-before-edge 0x2c order with second_mat read twice, named masked indices and shifted sides (7/7 peers
+// MATCH): main transforms 219 (796 B; both_mat 219), triple product 218 (793 B), inline 0x142640 body + triple
+// product 213 (796 B, off 128, mk 114), split NaN-preserving if/else facing returns 209 (783 B, fr 0x28). Key
+// blocker finding: adding `inline` to 0x142640's definition in src/unknown_141590.cpp (6 trials, 206..225)
+// regresses matched caller 0x16c2f0 (MATCH -> 107, 528/508 B: LTCG drops ecx-preserved knowledge across
+// consecutive `call 0x142640` sites, adding 5 `lea ecx, [esp+0x14]` reloads), proving 0x142640 was not declared
+// `inline` in retail. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank ties.
+// M3 lane 14 r207 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control
+// 163). Listing: retail keeps two dead address forms (the second material entry's `lea` and the second vertex's `add`)
+// and re-reads the matrix scale from memory for each point component, where ours holds it in XMM4. Lane 14 r156's
+// one-point form (second plane pointer and second side declared first) re-measured 200 (786 B); the second vertex
+// pointer local removed, its address written in the edge call, 163; `inline` on 0x244de0's definition (diagnostic,
+// 0x245540 is its only caller) 163; the first code's index read in the material read and again at the emit call 165;
+// the scale test written `!(scale == 1.f)` 163. Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane 3 r364 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x142640 and 0x16c2f0, plus 0x109a00 and
+// 0x2105b0 for the move below; all MATCH unless noted; control 163). Lane 3 r357's 55 form re-measured 55 (787 B), with
+// 0x16c2f0 107 under the `inline` on 0x142640's definition. The same form with 0x142640 moved unchanged into a file of
+// its own built /O2 without /Ob1, no `inline` (retail's evidence: 0x142640's copies, scale select and rows are expanded
+// here while 0x16c2f0, 0x109a00 and 0x2105b0 call it) 55 (787 B), and 0x142640, 0x16c2f0, 0x109a00 and 0x2105b0 all stay
+// MATCH: the /Ob1 blocker is lifted without the `inline` (held as a patch; a file move for flags is kept only with a
+// match here). On r357's order without 0x142640: main's scale and matrix_transform_vector pair with the triple product
+// 153 (784 B); the edge scaled into a copy, then matrix_transform_vector, 182 (819 B); a `__forceinline` re-declaration
+// of 0x142640 in this file 359 (631 B, still a call; 0x245aa0 3). On the moved-file 55 form: the transformed point
+// declared at the block top 55, the edge declared at the block top 55 (same code each), the plane table read first in
+// the block 199 (783 B), the two normals bound to const references for the triple product 213 (789 B), the cross through
+// cross3f into a local with the facing value through dot3f 110 (783 B), through cross3f_staged 110 (same code). Body
+// unchanged; left on the 55 form: the cross block (retail holds the first normal's k in a register for its two
+// products) and the rows' term order in both transforms.
+// M3 lane GB r90 (30 fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850, 0x142640,
+// 0x16c2f0, 0x109a00 and 0x2105b0, all 9 matched peers MATCH unless noted; control 163 at 783/783 B, +0x2, fr 0x24;
+// body unchanged): clean single-file forms: existing `function_2477b1` on main 266 (832 B), on edge-first/decode-first
+// triple-product heads 252/256; nested NaN-preserving `if/else` facing test on main 221, on `r271` 205 (`0x245aa0` DIFF);
+// edge-first triple product 211 (with `second_mat` read twice 196); `second_index` local ahead of `local_1` on main 165;
+// decode-first `second_mat` read twice + triple product without `0x142640` 153 (784 B, +0x35, fr 0x2c, al 101, mk 72;
+// match-only order/reads, not kept). On the file-local `0x142640` diagnostic (reverted): single-read `second_mat` head
+// (`+0x18`, 201) with `rot` pointer in edge/point/both 201/202/201, edge-first 197, both `k` locals 203, `plane3f` `.i/.j/.k`
+// 201, nested facing 203 (`0x245aa0` DIFF), and accumulated rows in both helpers 202 (al 53, mk 32, `0x245400` DIFF); on the
+// exact `second_mat`-twice decode-first `55` form (787 B, +0x35, fr 0x2c, al 68, mk 44, matching entry through `pop ebp; je`
+// and tail verbatim), `edge_first` 200 (3-real 201), 3-real `i/j/k` and `k/j/i` 55/55 (al 72, mk 46), `plane3f` `.i/.j/.k`
+// / direct edge sub / `local_14` at top all 55 (same code), `rot` pointer in edge or both 77 (790 B), 2-step edge rows 133
+// (783 B), and 3-step accumulated edge rows 56 (791 B, al 59, mk 29, 9/9 peers MATCH, matching vector x/z and point scale
+// verbatim). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank ties in cross (`a.k` in `xmm2`) and row terms (`forward.j`).
+// M3 lane 6 r301 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x142640 and 0x16c2f0; control 163 at 783 B,
+// al 200, mk 83, all six MATCH; body unchanged). Every form below sits on the reverted `inline` diagnostic for `0x142640`
+// (which leaves 0x16c2f0 at 107) with the decode-first head and `second_mat` read twice; all are match-only and none is
+// kept. Rebuilt: the triple-product `55` form 55 (787 B, +0x35, al 58, mk 40); `cross3f` + `dot3f` on that head 110
+// (783 B, al 60, mk 42). Cross written out into the vector local: 170 (791 B), first `k` named 176, both 177, second 170;
+// file-local cross helpers: first plane's `k` named ahead 135 (783 B: one load and a `movaps` copy as retail has, but
+// the two plane pointers swap ESI/EDI), second plane's `k` named 132, both 124, every product second-plane first or
+// first-plane first 110/110 (same code: the product sides follow rank, not the written order).
+// Operand-rank reads of the cross block: a load through pointer `p` at offset 0 has level (symbol number of `p`) mod 8
+// (rank 0x10008 + 0x2000 x level); the +4/+8 loads take their levels from the address temporaries' numbering; a named
+// float local ranks 0x10000 + 0x20 x its symbol number (0x103c0 here, just above level 0). At the 110 form the levels
+// are first.i 4, second.i 5, first.j 6, second.k 4, second.j 2, first.k 4; retail's six products need second.k > first.j,
+// first.k > second.j, first.k >= second.i, second.k >= first.i, second.j > first.i and second.i >= first.j. Dead
+// initialised locals at the top (long or float, 1..7) move only the two `.i` levels (+1 each); the edge written as three
+// member differences with ONE of them parenthesised moves every +4/+8 level by +2 (first.j 0, second.k 6, second.j 4,
+// first.k 6), which is retail's set: with it all six products take retail's sides (129 at 783 B, al 84, with 0, 4, 5, 6
+// or 7 dead locals: same code) and the cross block differs only in the first plane's `k`, loaded twice where retail
+// loads it once into XMM2 and copies it. Grid over 0/1/2/3 parenthesised differences: members written directly + `dot3f`
+// 110/129/48 (789 B, al 47)/50 (787 B); + written dot the same four; staged helper 112/131/50/52; three reals then the
+// dot 55/117/138/55. First plane's `k` written out in row i and named for row j: 131 / 46 (789 B, al 44, mk 44,
+// companions as the control) / 48 (787 B) = new best lead on the diagnostic; named for row i and written out in row j,
+// or two locals with the same initialiser (either declaration order): the same three codes; three reals with the name
+// between 117/138/55; named ahead of both rows 135 (783 B, shared load, pointers swapped)/158/169. The 46 form's
+// listing differs from retail's in that load (5 rows), one add/mul pair of the dot, and the term order of the rotation
+// and point rows. No spelling shares the load at retail's ranks. By this model (not screened) a named `k` at 0x103c0
+// leads both of its products only when second.i and second.j sit at level 0, and then second.j > first.i cannot hold,
+// so retail's shared value is not a low-numbered named local. Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GC r32 (40 compiled fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850,
+// all MATCH unless noted; control 163 at 783/783 B, fr 0x24, +0x2, al 182, mk 81; body unchanged). Clean single-file
+// forms on HEAD (163): by-value `vector3f` cross 256 (827 B, fr 0x30), inline k-j-i triple-product helper 251 (739 B),
+// named `ak` in cross 201 (786 B), `matrix_reference` in `function_245400_transform` 163 (same code), `x,z,y` copies in
+// `function_245400_transform` 169 (`0x245400` 16), masked `long` indices with `(first_material & 0x8000) != 0` 225 (762 B),
+// direct `k,j,i` edge subtraction 209 (783 B), `__forceinline` cross+dot3f 235 (757 B), 3-step accumulated dot 214 (783 B).
+// On the `0x2c`-frame + file-local `0x142640` diagnostic (reverted; `55` repro at 787 B, `al 55, mk 32`, `48` repro with
+// `cross3f+dot3f` + 2 edge parens at 789 B, `al 47, mk 29`): triple product (k-j-i or i-j-k) with 1/2/3 edge parens
+// 117/138/55 (at 1 paren all 6 cross products take retail's sides and dot sums `k+j+i`, yet `a->k` still loads twice 3
+// insns apart and `cross.k` runs first), inline triple helper 55, by-value cross + `dot3f` 219 (840 B, fr 0x38), named
+// `ak` + swapped plane pointer decls 57 (786 B, `mk 28`; + 1 paren 134: `local_9` still beats 5-ref `local_8` for ESI),
+// `matrix_reference` in point transform 55 (same code), `__forceinline` cross+dot3f 48 (same code), 3-step accumulated
+// dot 110 (with helper edge 182), `x,z,y` copies in both transforms 55 (`al 48`, `0x245400` 16), `x,z,y` in `0x142640`
+// alone (`0x245400` MATCH) 47 (`al 37, mk 30`: matches edge i and k rows + point-load interleaving verbatim; bare `x,z,y`
+// decl with `x,y,z` assign 55; `yxz`/`yzx`/`zxy`/`zyx` 76/69/75/72; `x,z,y` scale order 53 on `55` / 46 on `48`), and
+// `x,z,y` in `0x142640` + `cross3f+dot3f` (or `k,j,i` dot) with 2/3/1 edge parens hits new diagnostic lead 40 (789 B,
+// `al 30, mk 27`) / 42 (787 B, `al 30, mk 24`) / 128 (`5/5` peers MATCH). Clean `vector3f_scale` + `matrix_transform_vector`
+// on `0x2c` order with 2 edge parens + `cross3f+dot3f` / triple product 155 / 157. Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GD r42 (12 untried clean single-file fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850,
+// all 5 MATCH unless noted; control 163 at 783/783 B, +0x2, fr=0x24, ins=210/210, al=182, mk=81; body unchanged):
+// separate `origin` pointer, late `first_mat` pointer right before emit, direct inline point transform body, and
+// `real scale = arg_2->scale` local inside `if (arg_2)` all tie 163 (same code each); direct `j, i, k` cross into
+// `local_12` 163 (783 B, al=181, mk=87); positive `bool valid` ternary facing test and `same_side` computed ahead of
+// `cross3f` with ternary facing test both 209 (786 B, al=238, mk=107); `s_vertex_245400` pointers `v0`/`v1` 210
+// (794 B, fr=0x28); `scaled` edge copy before `matrix_transform_vector` 230 (804 B, al=133, mk=87); value copy of
+// first normal 248 (814 B, al=142, mk=99), of both normals 263 (827 B, fr=0x30); branched `function_244de0` call in
+// `if (arg_2)`/`else` 282 (844 B, fr=0x2c, 0x245aa0 DIFF). Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GD r44 (12 untried clean single-file fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and
+// 0x142640 all 6 MATCH each run; control 163 at 783/783 B, +0x2, fr=0x24, ins=210/210, al=182, mk=81; body unchanged):
+// inline `y, z, x` point transform with `(fwd + up) + left + pos` rows 161 (783 B, al=179, mk=77, -2 under bar); inline
+// `x, z, y` edge transform 163 (783 B, al=128, mk=69), inline `b`-first cross 163 (al=181), `word` vertex indices 163,
+// and C89 top-of-block declarations 163 (same code); decode-first `0x2c` order with `word` masked plane indices + shifted
+// sides 193 (802 B, +0x35, mk=57); dot grouped `k + (j + i)` or `(k + j) + i` 210 each (783 B); `word` plane indices on
+// main 211 (783 B); direct `||` NaN-preserving facing test 216 (783 B); `same_side` `if`/`else` returns 221 (768 B);
+// `edge_copy` before `vector3f_scale` 230 (804 B). Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GD r47 (26 untried fast trials + 1 repro across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270,
+// 0x245850, 0x142640, 0x16c2f0, 0x109a00 and 0x2105b0, all 9 MATCH each run; control 163 at 783/783 B, +0x2, fr=0x24,
+// al=182, mk=81; body unchanged): on HEAD, inline `j,k,i`/`i,k,j`/`k,i,j` cross 163 each (`al=181`), inline `y,x,z` point
+// transform and `second_index` local tie 163, vector-first scale 166, inline `z,y,x`/`z,x,y` point transform 169, XOR
+// facing test 208; clean single-file `r271` `0x2c` order with `cross3f+dot3f` (no parens, no `0x142640` edit) 158 (767 B,
+// +0x35, fr=0x2c, al=131, mk=60, -5 under bar and -16 B); edge-before-decode / early-plane-table `cross3f+dot3f` 224/206
+// (`j,i,k` cross 198, `x,z,y` point 206). On the `r271` `0x2c` + file-local `x,z,y` `0x142640` diagnostic (`40` repro at
+// 789/783 B, +0x35, al=30, mk=27, 183/210 insns exact): inline `j,i,k`/`j,k,i`/`i,k,j`/`k,i,j`/`k,j,i` cross 44/47/43/45/48;
+// inline point-transform copy orders `y,z,x` 40 (`al=30, mk=27`), `x,z,y`/`z,x,y`/`z,y,x` 46 each (`al=30, mk=27`); `k,j,i`/
+// `j,i,k` edge sub 52/51; naming both `ak` and `bk` (5-vs-5 ref tie) 167 (`al=40, mk=35`); edge-first / early-table
+// variants 199..233. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties (`a.k` shared load and `j`/`y` rows).
+// M3 lane GC r46 (14 untried + 1 repro fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850 all 5 MATCH
+// throughout; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged): on HEAD, retail `+0xa` ->
+// `materials` -> `second_mat` -> `+0x8` order 165; `materials` first with `first_material` before `second_material` 213;
+// `cross3f_staged` + stepwise `k,j,i` dot 214; edge-first grouped `(k+j)+i` or `k+(j+i)` dot 217 each (768 B); hoisted
+// plane table before material compare 219; structured inline facing predicate without inner `return` 224 (765 B);
+// branched scaled-vs-unscaled `matrix_transform_vector` 360 (908 B). On the `r271` `0x2c` + file-local `x,z,y`
+// `0x142640` diagnostic (`40` repro at 789/783 B, +0x35, al=38, mk=27): edge-first dot ties 40; structured predicate
+// without inner `return` 65 (`al=58, mk=50`); named `ak` (original or swapped plane pointers) 168 / 164 (`mk=22/29`);
+// inline 2-step `y` point transform hits 39 (789/783 B, al=31, mk=23); adding 2-step `j` vector transform hits 40
+// (791/783 B, al=25, mk=19, 185/210 insns exact, leaving only cross `a.k`/sides and `x * forward.j` operand side in both
+// transforms). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane GB r112 (29 untried clean single-file fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0,
+// 0x245270 and 0x245850 all 5 MATCH unless noted; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24, al=180,
+// mk=88; body unchanged): on HEAD, flat `x,z,y` edge + `y,z,x` point transform 161 (`783 B, 210/210 insns, al=120,
+// mk=62`, -2 under bar), direct `k,j,i` cross into `local_12` 162 (-1 under bar), direct `*=` scale edge transform
+// 163 (`al=123, mk=69`), `j,k,i` / `k,i,j` dot and `1.f != arg_2->scale` all tie 163, 2-step direct edge transform
+// 179 (`al=149, mk=78`), + 2-step direct point transform 168 (`al=125, mk=70`), negated-inside-ternary facing test
+// 209 (`786 B`), aggregate brace-init `local_6` 209 (`783 B`); on `second_mat`-before-`local_1` decode-first /
+// edge-first single-file forms with inline 2-step `x,z,y`/`y,z,x` transforms, `cross3f+dot3f` 208/213, triple product
+// 207/207 (`fr=0x2c/0x24, al=117/77, mk=75/51`), `fwd`/`rot` pointers 206..214, `*=` scale 207/207, and `real const
+// *a`/`b` array-indexed cross / triple product / `axes` pointers 215..230 (`fr=0x20`, `0x245aa0` DIFF). Still
+// BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane 15 r210 (reduced-image screens; control 163; brackets = [aligned, registers and slots masked]). `inline` on
+// 0x142640's definition with lane 6 r301's body (the 46 lead) re-measured: 46 at 789 B [44, 29], but 0x16c2f0
+// (matched, its file expands inline functions) then expands 0x142640 too and drops to 107 (528 B), so the keyword
+// cannot be kept even with a match here. The same body through an always-expanded file-local copy of 0x142640's body
+// (0x142640 untouched; a match-only form): copies x, y, z 46 [44, 29]; x, z, y 38 [32, 22] (0x142640's own copies in
+// that order give the same 38 but break 0x142640, 16); y, z, x 62; x, z, y with two parenthesised edge differences 40
+// (787 B), with three 116 (783 B); the first plane's k named ahead of both cross rows (one load, as retail) 158 at 783 B
+// (the plane pointers swap ESI/EDI and the rotation rows reorder), named ahead of the cross block 158; the copy's j row
+// as `(up.j * z + forward.j * x) + left.j * y` 38 at 791 B [19, 14] (new best alignment; held as a patch), written
+// without the parentheses 38 [32, 22], with the product as `x * forward.j` 38 (same code), plus a file-local point
+// transform with its j row grouped either way 38 (same code). Left on the [19, 14] form: the first plane's k loaded
+// twice in the cross (retail once, then copied), one product scheduled a row late, one XMM1/XMM4 copy, and `forward.j
+// * x` with forward.j loaded where retail copies x and folds forward.j (both transforms; no source order moves it).
+// Body unchanged.
+// M3 lane GA r123 (24 untried single-file fast trials across 2 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270
+// and 0x245850 all 5 MATCH unless noted; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged):
+// on HEAD (163), flat `x,z,y` edge + `x,z,y` point 166 (`783 B, al=151`), `cross3f_staged` + `i,j,k` dot + flat
+// `x,z,y`/`y,z,x` 173 (`783 B, mk=96`), `local_2`/`local_3` widening ahead of edge 214 (`783 B`), `goto emit` split
+// facing 221 (`768 B`), shared `scale` local across inline edge+point 227 (`761 B`). On edge-before-decode
+// `second_mat`-twice (`fr=0x24`, `0x245aa0` 3..108): 9 variants 224..237. On true `r271` decode-before-edge `0x2c`
+// head (`second_mat` read twice, shifted sides; all 5 peers MATCH unless noted): `cross3f` + `k,j,i` dot + main
+// transforms 131 (`783/783 B, +0x35, fr=0x2c, 210/210 insns, al=139, mk=82`; NOT kept: match-only order/re-read), +
+// flat `x,z,y`/`y,z,x` transforms 117 (`783 B, al=69, mk=55`) or triple product 66 (`787 B, al=76, mk=37`; NOT kept:
+// hand-written helpers + order); with file-local `x,z,y` `0x142640` copy and `(up.j*z + forward.j*x) + left.j*y` (no
+// edge parens): triple product 124 (`783 B, al=72, mk=52`), + 2-step `j`/`y` file-local helpers 121 (`783 B, al=70,
+// mk=45`), + `fwd` pointer 129 (`783 B`), `cross3f+dot3f` 131 (`783 B`), `n0`/`n1` vector pointers 206 (`fr=0x24`),
+// `ak`+`bi`+`bj` 215 and `ak`+`bk`+`bi` 224 (5-vs-4 ref counts break `0x245aa0` 3). Still BLOCKED-BY 0x142640 (`/Ob1`)
+// and cross/row operand-rank ties. Body unchanged at 163.
+// M3 lane 8 r299 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, all MATCH each run; control 163,
+// aligned 200). Forms: the two side flags declared inside the plane test 222 (794 B); the point through the existing
+// out-of-line point transform (0x142570) 393 (599 B, stays a call); the facing compares written constant first 163
+// (same code); the material table read ahead of the surface 165; the material compare's sides swapped 163 (same code).
+// Still BLOCKED-BY 0x142640 (its file's /Ob1). Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

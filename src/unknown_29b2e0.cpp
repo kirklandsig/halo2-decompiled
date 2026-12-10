@@ -12,7 +12,6 @@
 #include "object_dispatch.h"
 
 real function_11ce20(vector3f const *arg_0, vector3f const *arg_1);
-void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_170d70.cpp */
 real function_11cc90(vector2f const *a, vector2f const *b);
 
 struct s_29b2e0

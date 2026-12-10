@@ -1,6 +1,9 @@
 #include "unknown_4cf790.h"
 #include "unknown_11c920.h"
 #include "globals.h"
+#if GAME_BUILD
+#include "game_results_object.h"
+#endif
 
 /* Read-only paths used by the network and map loaders. */
 extern wchar_t const g_450ab0[] = L"network_configuration.dat";
@@ -69,11 +72,13 @@ extern s_machine_type_definition g_468310;
 extern s_control_type_definition_view g_4683d8;
 extern s_light_fixture_type_definition_view g_4684a0;
 extern s_crate_type_definition_view g_468180;
-extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
+extern s_sound_emitter_type_definition g_4680b8;
+struct s_creature_type_definition_view;
+extern s_creature_type_definition_view g_468568;
 /* the object types' definitions; retail's table has 13 entries (g_468664
    follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
-   (src/sound_emitter.cpp), and entry 12 points to the creature definition
-   at 0x468568 in retail */
+   (src/sound_emitter.cpp), and entry 12 is the creature definition
+   (src/unknown_118e80.cpp) */
 s_object_type_definition *g_468630[13] =
 {
 	(s_object_type_definition *)&g_467a78,
@@ -86,9 +91,9 @@ s_object_type_definition *g_468630[13] =
 	(s_object_type_definition *)&g_468310,
 	(s_object_type_definition *)&g_4683d8,
 	(s_object_type_definition *)&g_4684a0,
-	(s_object_type_definition *)&g_sound_emitter_type_definition,
+	(s_object_type_definition *)&g_4680b8,
 	(s_object_type_definition *)&g_468180,
-	0
+	(s_object_type_definition *)&g_468568
 };
 vector3f *g_4687a8 = (vector3f *)&g_440b2c.forward;
 vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
@@ -129,13 +134,28 @@ s_match_globals *g_4e0348;
 s_range g_485ad4;
 s_player_4e9bd4 g_4e9bd4[4];
 byte g_510ca0;
+#if GAME_BUILD
+/* the game results object as one global; the names below are its fields
+   (include/game_results_object.h) */
+s_game_results g_game_results;
+byte &g_510cb0 = g_game_results.valid;
+byte &g_510cb1 = g_game_results.final;
+dword &g_510e2c = g_game_results.game_type;
+dword &g_510e30 = g_game_results.unknown0180;
+s_input_counters &g_511bf4 = g_game_results.counters;
+s_input_device_globals &g_511000 = g_game_results.input;
+byte &g_510cb2 = g_game_results.unknown02;
+byte &g_510ddb = g_game_results.team_mode;
+long &g_510de0 = g_game_results.unknown0130;
+long &g_510de4 = g_game_results.unknown0134;
+#else
 byte g_510cb0;
 byte g_510cb1;
 dword g_510e2c;
 dword g_510e30;
 s_input_counters g_511bf4;
 s_input_device_globals g_511000;
-s_creation_weight g_4cef68[1];
+#endif
 s_sound_globals *g_51ebd4;
 short g_4686c4 = NONE;
 s_physical_memory_globals g_global_f9ae07;
@@ -182,3 +202,7 @@ long g_47ff38 = NONE;
 
 s_record_pool *g_502418;
 s_record_pool *g_50241c;
+
+#if GAME_BUILD
+extern long const g_444ae0 = 0;
+#endif

@@ -56,11 +56,6 @@ struct s_185be0
     bool field_4e;
     byte field_4f;
 };
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
 struct s_185be6
 {
     long field_0;
@@ -91,9 +86,6 @@ struct s_havok_component;
 struct s_unknown_13bf00;
 struct s_player_action;
 struct s_player_action_triggers;
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 extern s_unknown_13bf00 *g_510c50;
 extern byte g_51ea18[];
 real magnitude3d(vector3f const *arg_0);
@@ -146,6 +138,62 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
     else *hold_time = 0.0f;
 }
 
+// 0x185be0 status (2026-12-08, full check, 2 differing instructions): after the pow() call retail loads
+// a float constant into xmm4 and then emits `xorps xmm6, xmm6`; ours emits the xorps first. Nothing
+// else differs, and the reduced image (--fast) scores 0, so only the full image shows it. What flips it, measured
+// by reverting parts of 1d46e9ca1 (the commit after which it stopped matching) on this base, each with a full check:
+//   - revert all of 1d46e9ca1: 0x185be0 matches, 11162 matched, 0 lost;
+//   - revert only its gamepad part (g_51ea18, g_51ebcc, g_51ebd0): no change, 0x185be0 stays near;
+//   - revert only its particle part (g_4f93b8 as one object in particle_direction_cells.h, in place of the separate
+//     g_4f93bc in unknown_20fe20.cpp): 0x185be0 matches but 0x24cf66 stops matching, 11161 matched, the same total;
+//   - the voice part was not tested alone; reverting it with the particle part gives the particle result;
+//   - defining g_4f93b8 in unknown_20fe20.cpp instead of unknown_11be40.cpp: no change;
+//   - an unreferenced pad after g_4f93b8, 8 bytes and then the old form's 0xd08 bytes: no change, so it is not the
+//     address shift of what follows (and a referenced pad would only steer, so it was not kept);
+// So one layout change trades 0x185be0 for 0x24cf66. Nothing in this function's source was found to matter: 30 permuter
+// tries on the full image found nothing under 2.
+// 2026-12-08 on main after batch 570: 0x185be0 and 0x24cf66 are both near on main now, so the trade above no longer
+// holds; an unreferenced 0xd08-byte pad in unknown_20fe20.cpp, where the old separate g_4f93bc sat, leaves both near
+// too. Other data changes since have moved it again, so no fixed layout of the cells looks stable to aim for.
+// 1d46e9ca1 stays (each global defined once, one shared header), so what would count is a form of the particle cells
+// that keeps that and matches both 0x185be0 and 0x24cf66, or a change in this function that matches with it in place.
+// M3 lane 4 r322 (plain check of each, full image; control 2: after the pow() call retail reloads the 1.0f constant
+// into xmm4 ahead of `xorps xmm6, xmm6`, ours the other way round): a named exponent local read once for the test and
+// the call 888 (3784 B); the fraction declared without a value and zeroed in an else arm 244 (3784 B); the distance
+// call's result in a named local ahead of the division 2 (same code); pow() with both arguments cast to double 6 (the
+// reload pair moves below the result's store and reload, still reversed, and a later add's operand sides turn); the
+// clamp written as two ifs 2 (same code). Body unchanged.
+// M3 lane 4 r323 (plain check of each with 0x24cf66 and 0x1c4590 listed, both MATCH throughout; control 2): pow()
+// without the `(real)` cast on its result 2 (same code); powf() by name 4 (the pair unchanged, and the operands of a
+// later word `and` change sides); the pow() result through a named double local 200 (3780 B); `(double)` on the
+// arguments of the two fabs() calls ahead of the square root 2 (same code); `(double)` on the square root's argument 4
+// (the same `and` sides); `(double)` on the stick in the hold-scale helper's fabs() 8 (a store moves across the
+// helper's compare, the same `and` sides); `(double)` on the first two fabs() arguments of the last test 4 (their
+// limit becomes a double constant). One argument of pow() cast to double does not compile (ambiguous overload). None
+// moves the pair after pow(): the two reloads keep their order whatever the float calls around them look like, and
+// the reduced image still gives retail's order with main's body. Body unchanged.
+// M3 lane 16 r255 (the reduced image now shows the same 2 as the full image; plain check of the diagnostic with
+// 0x24cf66 and 0x1c4590 listed). Reading: the two reloads after pow() tie in the scheduler and come out in the order of
+// the pieces the allocator's split pass gives the zero and the 1.0f constant (zero's piece numbered below 1.0f's, so
+// zero first); the numbering follows the function's symbol count. LEAD, not kept (symbol-count steering, the layout
+// flipper rule): two unused `long` locals at the top MATCH in the reduced image and in the full image (0x24cf66 and
+// 0x1c4590 stay matched); one 2 (the same code), three 2 (another tie: a later `addss` operand pair turns), four, five
+// and six MATCH (reduced image). Forms: the shared `object_get` in place of the file-local object getter copy 2 (the
+// same code); the fraction clamped in the one statement that computes it 969 (3812 B, frame 0xe4); the fraction as one
+// conditional initialiser 947 (3816 B); the exponent tested without `!= 0.0f` 2 (the same code); the two angle ranges
+// read through `real_bounds` pointers 2 (the same code: two pointer locals do not move the count); `* 2.0f` on the pow()
+// result (diagnostic, wrong code) 881. Body unchanged.
+// M3 lane 12 r249 (plain check, full image, with 0x186ab0, 0x1c4590 and 0x24cf66, all MATCH; control 2. The reduced
+// image cannot screen this function: main's body reads 2 there with 0x24cf66 listed and matches without it). Forms:
+// the two angle pairs as the code base's vector2f in place of this file's own two-view overlay type 2; the action record's first
+// pair as a vector2f, as the caller's file declares it 2; the gamepad pair's state pointer typed, the trigger and
+// button reads through its fields (both files' copies of the record) 2; that pair's length test through the shared
+// 2-D dot 2; the stick pair as a vector2f with its length test through the shared 2-D dot 4 (the two squares'
+// loads turn); the stick scale through magnitude2d of a vector2f of the two absolute components 72 (reduced image).
+// The end's gamepad-state lookup through the existing getter 0x1249a0 934 (3759 B; the convention moves and caller
+// 0x186ab0 goes to 412), with the top's lookup through it as well 1021; the gamepad index named as a `short` at the top
+// for its four uses 2 (the same code); the look-angle pair through a named pointer 60, with the short index 59.
+// None moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

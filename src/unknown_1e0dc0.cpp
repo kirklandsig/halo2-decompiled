@@ -13,14 +13,13 @@
 #include <string.h>
 #include "unit_requests.h"
 
-extern bool g_4f55e8;
 void function_caf00(long unit_index);
 long function_1e4a10(long tag_index);
 void function_d5c90(long object_index, real *body_vitality, real *shield_vitality);
 bool function_1df5d0(short first, short second);
 bool function_1e11b0(long actor_index, bool active);
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 
 void function_1e04a0(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
@@ -52,7 +51,7 @@ long function_1e0dc0(short team, long unit_index, short request_value, short squ
 		definition_index = *(long *)(g_4e3b44[*(long *)unit & 0xffff].bytes + 0x304);
 	if (definition_index != NONE)
 	{
-		result = function_1e0160(*squad_reference, definition_index, *unit_reference, false);
+		result = function_1e0160(definition_index, *squad_reference, *unit_reference, false);
 		if (result != NONE)
 		{
 			if (*squad_reference == NONE)

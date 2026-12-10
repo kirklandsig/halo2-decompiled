@@ -69,14 +69,8 @@ long function_17cfa0(long definition_index, long first_index, short cluster_inde
 void __stdcall function_180b60(s_cluster_query const *arg_0, real arg_1, long arg_2);
 dword vector3d_pack(vector3f const *arg_0);
 
-__forceinline void function_180d81(real const *arg_0, real const *arg_1, real *arg_2)
-{
-    real const volatile *local_0 = arg_0;
-    real const volatile *local_1 = arg_1;
-    if ((local_0[1] - local_0[0]) * *local_1 + local_0[0] < 0.0f) *arg_2 = 0.0f;
-    else if ((local_0[1] - local_0[0]) * *local_1 + local_0[0] > 1.0f) *arg_2 = 1.0f;
-    else *arg_2 = (local_0[1] - local_0[0]) * *local_1 + local_0[0];
-}
+#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
+
 __forceinline real function_180d82(void)
 {
     g_4e7408->seed = g_4e7408->seed * 0x19660d + 0x3c6ef35f;
@@ -556,6 +550,310 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // vertex sum turns). Centre sums on the lead: the three range differences through an inline helper 292 (2651 B),
 // the three sums through one 292, both 294, the three tests in an inline predicate 293 (2663 B), the three sums in
 // an inline helper taking the vector 51 (same code), predicate and that helper 293. Body unchanged.
+// M3 lane GD r4 (fast with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830, 0x142570,
+// all MATCH; control 91 at 2683 B, +0xa, aligned 130 / masked 26; 26 trials; body unchanged): dropping /Ob1 and
+// trailing #pragma inline_depth(255) to match the other decal files 91 (same code), with real 0x142570 still out of
+// line 1352 (1929 B), with short count index + shared counter/base 292 (2667 B), both 1358; plain PIN macro without
+// volatile or function_180d81 91 (same code, proves volatile is not needed for retail's 3x evaluation), with .k store
+// moved into vertex loop 545 (2695 B, still not hoisted by LICM), with no /Ob1 + shared base + rbg luminance 279 (ry=4/4);
+// function_180d81 returning real by value 412, with .k in loop 544, with short+shared+rbg 357; vertex loop through
+// existing vector3f_add + vector3d_from_points3d + length_sq3f 508 (same without /Ob1), distance helpers alone 504,
+// + short+shared 509; vector3f_rotate_into_axes + vector3f_add 906 (3085 B); unrolled `for (long v = 0; v < 4; v++)`
+// over the 4 transform calls shifts the mod-4 phase naturally without paren pairs: alone 284 (2663 B, all 4 x-rows
+// exact), + y/z single-expr 109 (2683 B, 4/4 x-rows), + 3 accumulators 284, + short index 289 (4/4 x-rows), + shared
+// counter/base 102 (2683 B, exact [esp+0x10]/[esp+0x14] slots), + PIN + rbg luminance 100 (2683 B), + short+shared 107
+// (2683 B, +0x29), + shared count/strip/base 277, short v 976/988 (not unrolled), ptr loop 679 (pipelines next vertex
+// load ahead of z-store, proving retail wrote the 4 calls separately).
+// M3 lane 1 r208 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91; lane 7 r226's leads re-measured 40 and
+// 51). Reading: this build evaluates the three luminance products in the reverse of their written order (green, blue,
+// red written gives red, blue, green; red, green, blue gives blue, green, red), where retail's follow the written green,
+// blue, red. Forms: the luminance written constant first in blue, green, red order 92; constant first in green, blue, red
+// order 91; red, green, blue 91 (blue, green, red emitted); red, blue, green 89 (retail's product order, a gain of two by
+// a reordered sum, match-only), constant first in that order 89; the count loop as a `while` with its index reused for
+// the allocation 91 (same code); the three bound pairs at +0x8c typed as the existing two-real bounds record read as
+// `.hi - .lo` 91 (same code), on the 51 lead 51 (same code: the centre sums stay lower field first). Body unchanged.
+// M3 lane GB r70 (44 untried fast trials across 3 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH; control 91 at 2683/2683 B, +0xa, al=61, mk=45, ms=35; body
+// unchanged): on main, guarded vertex loop `if (arg_5->field_5000 > 0)` alone 543 (2683 B, al=59, mk=43, ms=32: 1-byte
+// pad shift), + rbg luminance 541; in `function_180d83`, symmetric 4-stmt `local_4 += pos` 91 (same code), 2-stmt
+// `a + b; += c` 323 (2639 B), `a + b; + c + pos` 292 (2663 B), 2-stmt `local_4 = a + b + c; out = local_4 + pos` 121
+// (2683 B), x-row `left` before `up` 92 (same with `+= pos`, 323/121 with 2-stmt), 3-arg `(arg_0, in, out)` 120,
+// `matrix_transform_vector` + `vector3f_scale` 314 (2665 B); on shared counter/base (`S`) alone, those row forms
+// 281/112/283/310; on `S` + unshared `short` count index, `local_4 = a + b + c` 294 (132 without `S`). New zero-paren
+// lead (held as a patch, NOT kept: shared locals whose parts individually regress and `mk` rises 45 -> 52): `S` +
+// shared `short` count/strip index + symmetric 2-stmt `local_4 = forward*x + left*y + up*z; out = local_4 + pos` (same
+// code in all 3 term orders, with `+= pos`, `scale * x`, or hoisted index) scores 76 at exact 2683/2683 B (635/635
+// insns, +0xe0, al=61, mk=52, ms=50: prologue, count loop, `[esp+0x10]/[esp+0x14]` slots, 4/4 y-rows and 4/4 z-rows
+// byte-exact without paren pairs; 74 with rbg luminance; + guarded vertex loop 539/537 at al=58/56; + `short local_4`
+// 104 at mk=40; + `z,y,x`/`x,z,y`/`y,z,x` 128/120/144; + 3-arg/separate `rx,ry,rz` 163/163; + flat 1-stmt 283; + PIN
+// 295; + `matrix_transform_vector` 310/323).
+// M3 lane GC r10 (54 untried fast trials across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH; control 91 at 2683/2683 B, +0xa, al=57, mk=30; body unchanged).
+// Structural finding on the vertex-loop preheader: replacing the `s_180d85` union with three sibling-scoped locals
+// (`color3f` in the luminance `if`, `vector3f` inside the vertex loop with `.k = local_10` at loop top, and `color3f`
+// in a sibling block or inline tint helper) keeps the exact `0x4040` frame (all three share `[esp+0x38]`) and lets
+// LICM hoist `.k = local_10` cleanly after `jle` to match retail's preheader without a loop guard (scores 212 on main
+// at 2667 B and 213/211 on GB r70's 76 base at 2671/2667 B because the hoisted store rotates XMM0/1/2 in transform
+// copy 3/4; two un-scoped locals grow the frame to `0x404c` at 266/215; keeping the union blocks LICM at 545/561,
+// 2695/2699 B). Other trials on main: plain `inline` helpers 91, without `#pragma inline_depth(1)` 91, dropping
+// `local_13` with plain PIN 91 (102 with unshared short count index), `for (long v = 0; v < 4; v++)` + 2-stmt rows 90
+// (130 with `S`, 128 + rbg), x-row 3 product locals (`term_a/b/c`) 214/284, `vector3f rot` 296, inline count helper
+// 661. On GB r70's 76 base: x-row `luf`/`lfu` 76, 3-stmt 291/296, 2+1 92 (`mk=46`), 1-expr 315, `term_a/b/c` 319,
+// `vector3f rot` 304, `matrix3x3 const *` 139, plain `inline` 76, `for (long v = 0; v < 4; v++)` 301 (299 + rbg),
+// inline count helpers 672/678, `bounds[3]` struct 104 (`mk=38`), `bounds[3][2]` 76, `<< 6` 76, `lo + hi` + rbg 74,
+// sep + no `local_13` + PIN 144.
+// M3 lane 2 r197 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91 at 2683/2683 B, +0xa, aligned 61; body
+// unchanged): the 0x131c20 mode argument without its `(dword)` cast 91 (same score); the point copied into the record as
+// three component stores 570 (2662 B); the vertex counter zeroed again in its `for` (a redundant store) 142, the first
+// store drops and the frame shifts while the count-sum/vertex-counter slot pair stays swapped; the fourth corner's index
+// named as a short local in the strip loop 388 (2666 B, first +0x1); the count loop accumulating through a `long &`
+// bound to the count sum 284 (2663 B). Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91, aligned 61, masked 34). The
+// fourth corner's index chosen by an if/else in place of the ternary 413 (2648 B), with the short count-loop index 427
+// (2647 B); the result read after the 0x180b60 call with no local 123; the flag store as a bool cast of the masked byte
+// 91 (same code); the three range tests as nested ifs 91 (same code), with the short count-loop index 102 (same code as
+// the short index alone, re-measured 102: entry and count loop are then retail's, first difference +0x29). Body
+// unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x142570, 0x180b60 and 0x17cfa0, all MATCH each run; control 91). The four transforms
+// as calls of the existing 0x142570 with `inline` on its definition (a held form; its other callers not screened), so
+// the link expands it here as retail's copies might be: 210 (2668 B; the x rows keep our product sides and the y and z
+// rows lose theirs, the same code as its own text written here); that with the short count-loop index 221; the four
+// expanded calls through a plain `for` over the corners 139 (2683 B), with the short index 144; the file's helper
+// through that loop with the luminance written constant first in blue, green, red order (as the matched lighting
+// code spells it) 285 (2663 B). The short count-loop index alone re-measured 102. Body unchanged.
+// M3 lane 11 r214 (H2M_FAST with 0x180b60, 0x180c60 and 0x17cfa0, all MATCH each run; control 91). Kept: the two clamps
+// through the PIN macro that the neighbour file uses, in place of the file-local helper with volatile pointer reads
+// (same code, 91: the macro's per-test evaluation gives retail's three reads of each bound). The whole body moved into
+// the file of 0x180b60/0x180c60 (its retail neighbours, no /Ob1) 91 (same code). A grid of C89-style forms: one short
+// strip index shared by the count loop and the strip loop, the vertex counter also the strip loops' running base, the
+// colour/vector overlay replaced by scoped locals (the colour inside a nested luminance test, the packed vector inside
+// the vertex loop with its `.k` stored there, the tint colour in a block), and two-statement rows; the shared index with
+// the shared counter and two-statement rows 104 at 2683 B (entry, count loop and the count/counter slot pair retail's;
+// left the centre sums, call setups, luminance, preheader and rows); scoped locals alone 165 (the vertex loop's
+// preheader becomes retail's: the `.k` store after the pretest), with two-statement rows 118; the shared index with
+// main's rows 291 (2663 B). The three draws through the existing random-real helper of unknown_0259d0.h (NULL/0 or the
+// file and line, same code) 281 (2667 B; the x row's first product and the y row's third turn to retail's, the z row
+// then multiplies in x's own register); on it the rows in 0x142570's own text (one expression each) 140 at 2683 B,
+// shared index and counter 122, scoped locals 134, short index 151 (each row's sum is grouped up + forward first where
+// retail's x row adds up + left first); unused locals 1-7 at the top of that form (diagnostic) 122-199, the grouping
+// never moves. Body otherwise unchanged.
+// M3 lane 8 r286 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91). On the short count-loop
+// index (re-measured 102, first difference +0x29: the count sum's slot, the centre sums' operand order, the 0x13d370
+// call setup): the count sum declared just ahead of the count loop 128; the count sum typed short 102 (same code); the
+// strip loops' running base typed long 375 (2660 B); the vertex counter declared in its for 152; the 0x13d370 size
+// written as a shift 102 (same code). Body unchanged.
+// M3 lane GD r23 (58 compiling untried fast trials across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged): on GC
+// r10's 3-sibling-scope preheader fix (`3SC`, exact `0x4040` frame, LICM hoists `packed.k = local_10` cleanly after `jle`
+// with no union or loop guard): moving `packed.k = local_10` right before `vector3d_pack` (or brace-initializing
+// `vector3f packed = { PIN, PIN, local_10 }`) restores exact `2683/2683 B` and fixes transform copy 3 (`165`/`163` with
+// rbg on main, `158` on GB r70's 76 base with prologue, count loop, `[esp+0x10]/[esp+0x14]`, preheader, 4/4 y-rows and
+// 3/4 z-rows exact, leaving only copy 4 swapping `xmm0`/`xmm1` on main or `xmm0`/`xmm2` on 76); same `158` with `packed`
+// declared in a block before `for`, inline `tint` helper, `vector3f delta`, or `local_4` declared first/late in helper
+// (`163` on main), and `180` dropping `local_13` or typing `local_4` short; inline luminance helper breaks preheader
+// hoisting (`521`/`567`); `3SC` + `S` (shared counter/base) + `2S` (symmetric 2-stmt rows) on long / unshared short /
+// short `local_4` 283/294/293 (`281`/`292` rbg, `2660 B`), with main rows 281/292 (`279` rbg), with 1-stmt rows (`1S`,
+// no `local_4`: eliminates copy-4 swap) 90/101 (`88`/`99` with `kpack` + rbg, `2683 B`, `+0xe0`, 4/4 z-rows; on main/short/76
+// 310/321/278, 3-arg 313/280, `c4ok` restored on 76 with 4/4 y-rows); 3-accumulator `rx/ry/rz` on `3SC + kpack` eliminates
+// copy-4 swap on main+`2S` (`116`, `2683 B`, 4/4 z-rows), `S`+`2S` 283/294, 76+`2S` 211, main/76+`M` 210/294; `3SC` +
+// `for (long v = 0; v < 4; v++)` + `2S` on long count index 88 (`86` with rbg or `kpack` + rbg, `2683 B`, clean preheader
+// and 4/4 y-rows, under keep bar), + unshared short 91 (`+0x9f`), + `S` long/short/shared 127/132/296 (`125`/`130` rbg), +
+// main rows 280 (`2663 B`). Without `3SC`, `vector3f delta` ties main 91 verbatim and shifts GB r70's 76 base to 102
+// (`2683 B`, `+0xe0`, 4/4 z-rows).
+// M3 lane GD r25 (24 compiled untried fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all MATCH each run; control 91 at 2683/2683 B, +0xa, al=130, mk=26; body
+// unchanged): removing the extra inner `{...}` block after the entry guard or replacing `vector3f_scale` with direct
+// `*=` stores tie main 91 (and unshared short count index 102, +0x29, mk=24); `(short)((field_5002[i] - 1) / 2)`
+// accumulation 572 (2668 B). On `3SC` (`kpack` + rbg luminance): `for (long v = 0; v < 4; v++)` with 3-accumulator
+// `rx/ry/rz` (either `forward+left+up` or `up+left+forward`, or 2S without inner brace) scores 86 (2683 B, +0xa, 4/4
+// y-rows and 4/4 z-rows exact, 18 cross-copy pipelining diffs from loop unrolling; with unshared short count index 91,
+// +0x9f; with `S` 125), with 1S or 0x142570-style 1-expr rows 272 (2667 B; short 277; + `S` 299 at 2647 B), and with
+// main's 3-stmt helper 280 (2663 B). With 4 separate transform calls on `3SC` + rbg: 3-accumulator 3-stmt (main order)
+// 210 (2667 B, mk=34; short 221, mk=32; + `S` 281/292 at 2663 B), symmetric 3-stmt 228, 2-stmt `up+left+forward` 116
+// (2683 B, same code as `forward+left+up`), and 1-stmt temp 315 (2637 B).
+// M3 lane GC r24 (56 compiled untried fast trials across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged):
+// `arg_0->rotation` member access 91, `.n[0..2]` subscripting 91, 3-arg returning `point3f *` 3-stmt 91, and C++ ref
+// params 91 (same code each); 3-arg returning `point3f *` 1-expr `rotation` 317 (2647 B) and 2-stmt 143 (2683 B, 4/4
+// y-rows); `vector3f_rotate_into_axes` + `vector3f_add` 344 (2718 B); grouped 1-expr rows 292 (2663 B); `vector3f_scale`
+// in transform 247 (2652 B); 3-axis loop 295 (2663 B); 2-use `pool` local for `g_509448` on main / short 597 / 449;
+// `real_bounds bounds[3]` on short 102; `3SC` + rbg + short prefix `++` 174; `3SC` + rbg + short + `2S` `rotation` 127,
+// + `S` 158 (same with 3-arg `2S` or 3-assign zero `local_3`, + `function_x82e52f` 300, + 1-expr `rotation` 280); `3SC`
+// + rbg + long + 3-arg `2S` 118. Major zero-paren lead (NOT kept: new field references without a byte match): local
+// axis/position references inside `function_180d83` shift the mod-4 load counts cleanly with no parenthesis hacks:
+// `fwd/lft/up` 78 (2683 B, 4/4 y-rows, 4/4 z-rows; on 3SC+rbg 75, on 76-base 81, at helper top 79, with `2S` 140, `1E`
+// 142, hoisted outside the 4 calls 381); `rot` 80 (2686 B), `rot+pos` 79 (2687 B), `lft` alone 75 (2686 B), `up` 89,
+// `fwd` 86, `up+lft` 84; all 4 refs (`fwd, lft, up, pos`) in 11 orders at exact 2683/2683 B with 4/4 y-rows and 4/4
+// z-rows: `flup` 75 (`73` rbg, `76` 3SC+rbg, `78` 76-base), `ulfp` 75, `pflu` 76, `lfpu` 76, `pulf` 74, `lufp`/`fulp`
+// 83, `plfu` 66, `flpu` 66 (Copies 1-2 100% verbatim retail, `64` rbg, `58` on 3SC+rbg at exact 2683/2683 B with only
+// 10 transform diffs left), `fplu` 62, and `lpuf` 60 (Copies 3-4 100% verbatim retail). Body unchanged.
+// M3 lane 8 r289 (fast screens with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570,
+// all MATCH each run; control 91). On the short count-loop index (102 re-measured, first +0x29: entry and count loop
+// retail's, the centre sums flip to the low field first): the centre test and sums through a `real const *` to the
+// first bound 102 (same code), the definition pointer declared after the zero vector and count sum 103, the count sum
+// declared just ahead of its loop 128, each centre sum spelled low + high 102 (same code: spelling does not order
+// them). The bounds pointer on the long index 93. Body unchanged.
+// M3 lane 14 r209 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570,
+// all MATCH each run; control 91, aligned 61, masked 34). Rank reading: the centre sums' two field leaves rank high 0x18008
+// over low 0x14008 on this body and low 0x1c008 over high 0x18008 on the short count index (re-measured 102), so only the
+// low field's leaf moves. Forms: the three range tests written bound first (`0.5f >= hi - lo`) 91 (same code), with the
+// short index 102 (same code); the luminance as weight times channel in red, green, blue order 91 (same code); the vertex
+// record written and read back through one named element pointer (six uses) 499, with the short index 507. Body unchanged.
+// M3 lane GA r94 (19 compiled untried fast trials with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0,
+// 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged): on main, `lo + (hi - lo)*t`
+// in PIN, in the two scale random lerps, in both, and `t*(hi - lo) + lo` in PIN all tie 91 (same code); reversed `<` 4th
+// corner ternary 96 (2683 B); stepwise squared distance 281 (2667 B); 1+2 and symmetric 1+2 transform rows 291/291
+// (2663 B); inner strip test `local_16 < local_15 - 1` 369 and `<= local_15 - 2` 367 (2683 B); field-wise quad copies 375
+// (2699 B); `real_point3d_set` for vertex position 504 (2698 B); `short` do-while count loop 613 (2664 B, +0x29); direct
+// stepwise `arg_1->x/y/z` transform 794 (2826 B); `short` count index + `PIN lo+` 102 (+0x29). On shared short count/strip
+// index + shared counter/base + symmetric 2-stmt rows (`2S`, 104 on PIN main): `PIN lo+` 104, scale random `lo+` 104,
+// reversed `<` ternary 109 (all 2683 B, +0xe0), and symmetric 1+2 rows 301 (2663 B, +0x29). Body unchanged.
+// M3 lane GB r93 (56 compiled untried fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa, al=57, mk=44; body
+// unchanged): clean zero-ref helper/row forms on main: reversed helper params, 3-arg `(in, mat, out)` pt-first, and
+// `!(scale == 1.0f)` all tie 91 (same code); `decal_rotate_vector_17fd20`-style 3-accum `rx/ry/rz` (`up,left,fwd`) 196
+// (2683 B); mixed `x3_y2_z2` 311 (2651 B), `x2_y3_z3` 291 (2659 B), `x2ab_y3_z3` 295 (2659 B); `3SC + rbg` (long) 163
+// (same with `kpack`); `long + S + rbg` 279 (2667 B). On shared short count/strip index + shared counter/base + rbg
+// (`74base`, prologue/count loop/slots retail): `x3_y2_z2` 290 (286 with `3SC`, 2659 B) and `x3_y3_z3` (`up,left,fwd` y/z)
+// 286 (2663 B, 289 with `3SC`) hit 4/4 verbatim retail X-rows with zero refs or parens, while Y/Z collapse; `x2ab_y2_z2`
+// 114 (2683 B); `decal_17fd20` 291; `main` 3-stmt rows 289 (287 with `3SC`/`3SC+kpack`, 2662 B; 290 without `S` or with
+// unshared short + `S`); `x3_y2_z3` 300 (297 with `3SC`/`3SC+kpack`, 2659 B; same with `up+left+fwd` y2); `x3_y3_z3`
+// (`ufl`/`flu`) 295/295 on `3SC`, `flu` 297 without `3SC`. Match-only / diagnostic (remaining 13 of 24 `fwd/lft/up/pos`
+// ref perms, all 24 now exhausted; NOT kept without a byte match): on main at 2683/2683 B, `uplf` 60 (al=37, mk=24,
+// Copies 1-2 verbatim retail), `lpfu` 62, `pluf`/`ulpf` 66/66 (al=35, mk=22, Copies 3-4 verbatim retail and Copies 1-2
+// off only on `z * up.i` = 4 transform lines total), `fpul`/`upfl` 70/70, `lupf` 74, `pufl`/`fupl` 82/82, `uflp`/`lfup`
+// 83/83, `pful`/`ufpl` 84/84; on `3SC + rbg` (long, 2683/2683 B), `ulpf` 58 (al=34, mk=21), `uplf` 62 (al=30, mk=17:
+// Copies 1-2 verbatim retail, Copy 3 and Copy 4 each off by 2 insns, clean preheader and luminance), `pluf` 76 (same
+// with `kpack`, 74 with `S`), `flpu`/`lpuf` + `S` 66/72; on `3SC + 74base` (`p=1, sl=1, ph=1`), `uplf` 76 (`mk=22`),
+// `flpu` 78 (`mk=22`), `lpfu` 79, `lpuf`/`pluf`/`ulpf` 80 (2684-2685 B; `pluf` without `3SC` 86 at 2683 B). Body
+// unchanged.
+// M3 lane 8 r293 (fast screens with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91). Rank reading of the centre sums: each sum orders its two field loads by
+// rank, high over low on the long count index and low over high on every 16-bit index form (short, word, a named
+// bound, a while loop, the index declared outside the for, the count sum declared ahead of the loop: one pair). The
+// first range difference named ahead of the tests (`real dx = hi - lo; if (dx <= 0.5f && ...`, the tests' code
+// unchanged) puts the high field first in all three sums on the short index; the second named instead leaves one sum
+// turned, the third two, the first two or all three one. Each named difference moves the transform rows one step, as
+// a paren pair does: the short index with dx has main's rows right with three diagnostic pairs in the distance terms
+// (98), with the shared counter/base two (91), with the index shared with the strip loop one (98), with both none: 91
+// at 2683 B, entry, count loop, centre sums and slot pair retail's, 24 row lines and the rotated call setups left. Row
+// forms on that last form with zero to three pairs: each row one sum, then the position, in two statements
+// 119/290/306/72; in one expression 314/100/111/279 (any written order: the sum is sorted by rank). So the
+// two-statement rows want one step fewer, which is the same form without the shared counter. best, 79 at 2683 B: the
+// short shared index, dx and the two-statement rows (the y and z rows exact in all four copies). On the kept form: the
+// luminance written red, green, blue 79; the colour/vector overlay as three scoped locals 164; the second or third
+// difference named in place of the first 81 / 83; with the shared counter/base 119 (121 / 123 with the second / third
+// difference). The x row term by term with the y and z rows each one sum, zero to three pairs: in two statements
+// 294/318/79/95, in one expression 98/286/318/95 (the 98 has the x and z rows exact and the y row's up and left
+// products turned). Row model read from the ranks: a row written as one sum gives its up and left elements one level
+// and forward the next, so retail's x row (left alone component first) is not one sorted sum, and no step makes it one;
+// the helper locals' declaration order does not move their ranks (they follow first assignment). The shared
+// counter/base still gives retail's slot pair but costs one row step that no accepted form here takes back.
+// HELD by machine 3: the 79 form relies on the one-use dx local and the merged loop index (match-only forms);
+// the row sums alone on main are 143, with a short count-loop index in its own for 154. Body unchanged (91).
+// M3 lane 3 r367 (fast screens with 0x180b60 and 0x17cfa0, MATCH each run; control 91). A forced-ranking search on main
+// finds no decision below 91. Lane 8 r293's form (the short index shared by the count and strip loops, the first range
+// difference named, the vertex counter as the strip base, two-statement rows, three pairs on the distance terms)
+// re-measured 72; with the luminance red, blue, green 70; with that and the vertex loop under its own test 67 (2683 B,
+// first +0x18f). Left on the 67 form: the 0x13d370 and 0x17cfa0 call setups' scratch rotation (our count takes EDX,
+// retail's EAX; the rotation runs on to the vertex loop head and turns retail's `mov eax, -1` into `or eax, -1`), the
+// x-row left and forward product forms in all four copies, and the x component of the centre add. Allocator reading (own
+// words): that count is a scratch pick, not a ranked value, so no single ranking decision moves it. On the 67 form the
+// rows in two statements with zero to three distance pairs 114/285/301/67; the x row term by term with the y and z rows
+// in two statements 306/67/83/282 (the 83 turns the x row's forward product only). All match-only; body unchanged (91).
+// M3 lane 14 r211 (fast screen with 0x180b60 and 0x180c60, both MATCH; control 91; the short count-loop index re-measured
+// 102). On the short index: the colour/vector overlay as three scoped locals (the colour inside the luminance test, the
+// packed vector brace-initialised in the vertex loop, the tint colour in a block of its own) 176, the same with the
+// vector's k stored at the loop top 176 (the preheader is retail's, the last two transform copies rotate); that with the
+// transform helper in 0x142570's own text 323 (2647 B); the definition record typed with named fields (flags, type, the
+// returned long, two colours, two ranges) 102 (same code); the vertex loop as a `while` 102 (same code). A forced-ranking
+// search on the short index finds no single decision below 102 (16 tried). Body unchanged (91).
+// M3 lane GB r104 (55 compiled untried fast trials across 5 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged):
+// unrolling the three centre sums via `for (long k = 0; k < 3; k++) local_3.n[k] = arg_0->field_8c[k].hi + lo` (or
+// `real field_8c[6]`, matching 0x17fd20) fixes all three centre sums to retail's high+low on the `short` count-loop index
+// without paren hacks or a one-use `dx` local (alone long/short 283/288 at 2667 B, 4/4 Y-rows; range+sum loop 697 at
+// 2742 B). Lead (held as a patch, NOT kept: individual parts regress on main): centre-sum loop + unshared `short` count
+// index + shared vertex counter/strip base (`S`) + symmetric 2-stmt rows scores 70 with rbg luminance / 72 with main
+// luminance at exact 2683/2683 B (`first=+0x18f`, al=59/61, mk=39, matching the entire first 400 bytes, prologue, centre
+// sums, count loop, `[esp+0x10]/[esp+0x14]` slots, and 4/4 Y/Z-rows verbatim; same 70 with `real field_8c[6]` or typed
+// `s_decal_180d80`; `short local_4` 96; `vector3f_add` 515; `for (long v = 0; v < 4; v++)` 301; `function_x82e52f` 296;
+// `3SC` kpack/ktop/brace 154 each). Row forms on that base: `x3_y3_z1` 77 (79 orig lum, 2683 B, al=51, mk=31, 4/4 X-rows
+// and 4/4 Z-rows verbatim = 108/120 transform insns exact; + `3SC` 154; `y3` ufl 81; on `long` count index 72 at al=42,
+// mk=34, + `3SC` 149); `x2ul_y2z2` 77 (2687 B, al=47, mk=27, 4/4 Y/Z and 2/3 X exact; + `3SC` 145; on `long` index 72 at
+// al=38, mk=30); `x3_y1_z1` 89 (88 + `3SC`, 4/4 X and Z); `x2ab_y2z2` 86 (96 + `3SC`); `sym_2p1` ul/fu 118/118;
+// `x2ul_y2fu_z2fu` 110; `x3_y2z2` 285 (283 + `3SC`, 4/4 X); `main3s` 285; `1E` 277 (275 + `3SC`); `x3_y2fu_z1` 284 (279
+// long); `x3_y2ab_z1` 316 (311 long); `x3_y2_z1` 285; `x2ul_y1_z1` 304. On `cloop` + `S` + shared `short`: `x3_y2z2` 70
+// (`first=+0x18f`, al=59, mk=39, 4/4 Y/Z; + `3SC` 156); `1E` 98 (95 + `3SC`); `2S` 288 (same `arr6`, + `3SC` 288); `3S`
+// 286 (286 + `3SC`); `x2ul_y2z2` 284; `x3_y1_z1` 309; scale loop 555; `short k` 673. Other untried trials:
+// `function_x82e52f` with `2S` (main/short/3SC/3SC+short/3SC+S+sh) 300/311/300/311/300, with `3S` (3SC/S+sh/3SC+S+sh)
+// 283/290/290, with `x3y2z2+3SC+S+sh` 201; `random_next` main / `2S+3SC+S+sh` 281/292; `bounds_lerp` helper main /
+// `2S+3SC+S+sh` 584/571. Compile-only check confirms `__stdcall` method on `s_physical_object` for `0x13d370` emits
+// identical IR to the free function; `0x180f0d` scratch rotation on `short` index remains open. Body unchanged (91).
+// M3 lane GA r112 (70 untried fast trials + 2 repros across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0,
+// 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa; body
+// unchanged). Typing `local_4` as `short` (dropping both `(short)` casts) shifts the post-count mod-4 rank phase by +1
+// without parens or refs and fixes `local_0[local_12].field_0.x` (`[edi] + [esp+0x24]`) verbatim. On `cloop + S +
+// rbg + short local_4` (unshared `short` count index): `x3_y3_z1` and `x3_y3_z2_full` both score 75 at 2683/2683 B
+// (al=48, mk=28; 4/4 X and 4/4 Z rows verbatim, leaving only 3 lines/copy in Y `fwd.j*x` plus `0x180f0d` rotation and
+// preheader; with `3SC` 152 at mk=25; `y3` ufl/flu/ulf 79/87/87; `x3_y1_z1` 119, 86 with `3SC` at 2683 B; `2S` 96 at
+// mk=28; `x2ul_y2full_z1` 108; `main3s` 283; `1E` 278; `x3_y2_full_z1` 284 / 281 `3SC`; `x3_y2_fu_l_z1` 314; on `long`
+// count index `x3_y3_z1` 70 at 2683 B, al=44, mk=30; `2S` 93; `x3_y1_z1` 114; `main3s` 278; `1E` 273 / 267 `3SC`).
+// On `cloop + S + shared_short + short local_4 + rbg`: symmetric `0x142570`-style `1E` rows drop from GB r104's 98 to
+// 84 at exact 2683/2683 B (`first=+0x18f`, al=68, mk=40; 86 orig lum; same 84 with `scale * x`; without `S` 320), and
+// adding `3SC` (`kpack`/`ktop`/`brace`) scores 93 (95 orig lum, 2683 B) with clean preheader and zero Copy-4 XMM
+// rotation; `x3_y2_z2` 92; `main3s`/`2S`/`x3_y3_z1`/`x3_y1_z1` 284/287/276/310. With `function_x82e52f` + `short
+// local_4`: unshared `main3s`/`2S`/`1E`/`x3_y3_z1`/`x3_y2_z2` 284/296/114/287/120; shared_short `2S` 118 (mk=28, 197
+// `3SC`), `x3_y3_z1` 109, `main3s`/`1E` 283/291 (`3SC` 286); `long` `main3s`/`2S` 279/291. `for (long v = 0; v < 4;
+// v++)` + `short local_4` `main3s`/`2S`/`1E` 275/299/142. On `cloop + unshared short + S + rbg` (`long local_4`, repro
+// 70): `3SC` + `rx/ry/rz` `2S`/`3S`/`x3_y3_z1` 205/293/207 (without `S` 317; without `3SC` 157); `x3_y1_z1`+`3SC` 88.
+// On main: `s_180d82_quad` struct ties 91 (70 on 70-base); `cloop` + `x3_y3_z1`/`3SC+rxryrz_2S`/`2S` 313/314/308. Nine
+// `0x180f0d` scratch-cursor probes on 70/75 bases (`if ((local_5 = ...))`, `if ((local_6 = ...))`, `local_4 = local_4
+// + ...`, `while` post-inc, `++local_5`, `s_180d82_quad`, `decl local_5` early, `((long)local_4)*0x40` all tie 70/75;
+// `__forceinline count_quads` 108) leave `movsx edx / mov eax, [g_509448]` unchanged. None kept (unmatched / merged
+// variables or asymmetric rows); body unchanged (91).
+// M3 lane GD r51 (25 untried compiled fast trials + 1 repro across 2 batches with 0x30bf0, 0x439d0, 0xd47d0, 0x131c20,
+// 0x13d830, 0x142570, 0x17cfa0, 0x180b60 and 0x180c60 all MATCH each run; control 91 at 2683/2683 B, +0xa, al=56,
+// mk=26; body unchanged): on HEAD (91): `rbg` luminance alone 89 (2683 B, -2 under keep bar); reversed `0.5f >= ...`
+// range check 91 and `real_bounds field_8c[3]` without centre loop 91 (same code each); 3-arg in-place `1E` transform
+// 317 (2647 B), 3-arg `2S` 323 (2639 B), `rx/ry/rz` `1E` 282 (2683 B); moving `local_11.field_c.k = local_10` inside
+// the vertex loop without splitting `local_11` (at loop top 545, before `vector3d_pack` 507, + `rbg` 505, all 2695 B,
+// al=54, mk=23: hoists only the load while keeping the store inside the loop because `&local_11.field_c` escapes);
+// `if (arg_5->field_5000 > 0)` guard around `k` + loop 543 (2683 B, al=53, mk=23: adds `mov ax / test ax, ax` shift).
+// On `cloop + S + rbg` bases: unshared `short` count (`70` repro 70 at 2683 B, +0x18f, al=54) with asymmetric `2S`
+// (`up.i*z + y*left.i`) 117, 3-arg `1E` 277, 3-arg `2S` 117, `rx/ry/rz` `1E` 310, `vector3f_scale` inside transform
+// 534 (2773 B), early `long local_5` 117, named `short n` in count loop 115, `k` inside loop 553; `shared_short +
+// short local_4` with 3-arg `1E` 84 (2683 B, +0x18f, al=68, mk=40: matches 0x142570-style 1E verbatim on Z-rows and
+// first 400 B), `rx/ry/rz` `1E` 287, `k` inside loop 553, `if (field_5000 > 0)` 527 (2683 B, al=65); `long` count +
+// `short local_4` + `x3_y3_z1` with `k` inside loop 500 (2695 B, al=42, mk=27), `if (field_5000 > 0)` 534 (2683 B,
+// al=41, mk=27). Body unchanged (91).
+// M3 lane 11 r223 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa, aligned 61, masked 34). Frame reading on main: the count
+// sum shares the strip loops' running base (11 references, the densest cell, +0x0) and the vertex index shares the strip
+// size (7, +0x4); retail has the vertex index's cell at +0x0, as the shared counter/base forms above give. Forms: the
+// inner strip index as a long 443 (2661 B); the strip size as a long 333 (aligned 98); the outer strip index as a long
+// 409 (2692 B); the output's seeded flag read once into a bool for both tests 566 (2695 B); the fourth quad index as
+// the negated selection (`local_16 + 2 < local_15 ? local_13 + local_16 + 2 : local_13`) 96 (aligned 66); the vertex
+// output through one element pointer re-measured 499. Still BLOCKED-BY 0x17cfa0 (contributor) for the call setup.
+// Body unchanged (91).
+// M3 lane GA r123 (26 untried compiled fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0,
+// 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all 9 MATCH every run; control 91 at 2683/2683 B, +0xa; body
+// unchanged): on main (91), `scale * local_0..2` + `rbg` luminance and `box2f` texture bounds + `field_8c[6]` +
+// `rbg` both score 89 (`2683 B, al=59, mk=42`, same code as `rbg` alone, -2 under keep bar); remaining five
+// point-transform first-assignment copy orders on main: `x,z,y`/`z,y,x`/`y,x,z` 99 (`97` with `rbg`), `y,z,x`/`z,x,y`
+// 103 (`2683 B`); `rx,rz,ry` and `rz,rx,ry` row orders stored `x,y,z` 296 each (`2683 B`); X-row-only changes
+// keeping main's Y/Z (`x2` `up+left`/`up+fwd`/`left+fwd` 295/295/296, `x1` 293, all `2659..2663 B`). On `cloop +
+// unshared short + rbg` bases: `x,z,y` / `y,z,x` copy order on `75` (`S + short local_4 + x3_y3_z1`) 99 / 115
+// (`2683 B`) and on `70` (`S + 2S`) 114 / 138 (`2683 B, +0x18f`); clean non-`S` combinations without merged
+// variables (`cloop + unshared short + rbg`): `2S` 311 (`309` `short local_4`, `313`/`311` with `3SC`), `main3s`
+// 286 (`284` `short local_4`), and symmetric `1E` with `short local_4` 134 (`116` with `3SC` at `2683 B, al=91,
+// mk=65`). Body unchanged (91).
+// M3 lane 11 r225 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683 B, +0xa). Forms: the vertex array declared inside the guarded
+// block 91; the count sum declared ahead of the centre offset 91 (the same code each); the strip length named in the
+// count loop 93; the strip length less one narrowed to short before the halving 172; one result local with the guard
+// as a positive test and a single return 627. Retail tests the strip count in 16 bits and zero-extends it for the
+// trip count (a short loop index), with the record pointer in EAX from before the pushes. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
@@ -597,8 +895,8 @@ long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1
                     for (; local_12 < arg_5->field_5000; local_12++)
                     {
                         s_180d80 const *local_13 = &arg_5->field_0[local_12];
-                        function_180d81(&arg_0->field_ec, &local_13->field_c, &local_11.field_c.i);
-                        function_180d81(&arg_0->field_f4, &local_13->field_10, &local_11.field_c.j);
+                        local_11.field_c.i = PIN((arg_0->field_f0 - arg_0->field_ec) * local_13->field_c + arg_0->field_ec, 0.0f, 1.0f);
+                        local_11.field_c.j = PIN((arg_0->field_f8 - arg_0->field_f4) * local_13->field_10 + arg_0->field_f4, 0.0f, 1.0f);
                         local_0[local_12].field_c = vector3d_pack(&local_11.field_c);
                         local_0[local_12].field_0.x = local_13->field_0.x + local_3.i;
                         local_0[local_12].field_0.y = local_13->field_0.y + local_3.j;

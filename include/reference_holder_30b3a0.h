@@ -14,13 +14,20 @@ struct element_30b3a0
 	long field_4;
 };
 
-struct elements_30b3a0
+// The shape owner returns this array's eight-byte entries with tag 0x12.
+class class_30d130
 {
+public:
 	element_30b3a0 *data;
 	long size;
-	long capacity_and_flags;
+	union { long capacity_and_flags; unsigned long capacity; };
 
-	elements_30b3a0() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	class_30d130() : data(0), size(0), capacity(0x80000000) {}
+	void release();
+};
+
+struct elements_30b3a0 : public class_30d130
+{
 	~elements_30b3a0()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
@@ -77,6 +84,7 @@ public:
 	collidable_30b3a0 collidable;
 
 	virtual ~class_30b3a0();
+	virtual void *v3();
 };
 
 #endif

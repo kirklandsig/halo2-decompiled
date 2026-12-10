@@ -92,7 +92,7 @@ bool __stdcall function_1b0ab0(long actor_index, s_slot *slot)
 
 /* the squared distances within which the actor follows the object */
 // @retail 0x1b0710
-void function_1b0710(long object_index, long actor_index, real *distance_squared, real *maximum_distance_squared)
+void function_1b0710(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {
 	real result = 100.0f;
 
@@ -123,7 +123,7 @@ short __stdcall function_1b0780(long actor_index)
 			real maximum_distance_squared;
 			point3f position;
 
-			function_1b0710(element->unknown80, actor_index, NULL, &maximum_distance_squared);
+			function_1b0710(actor_index, element->unknown80, NULL, &maximum_distance_squared);
 			function_b9dd0(element->unknown80, &position);
 			vector3f offset;
 			vector3d_from_points3d(&position, &actor->position, &offset);
@@ -201,13 +201,16 @@ void __stdcall function_1b0c70(long actor_index, s_slot *slot)
 	}
 }
 
+long g_46f668 = 0xfff;
+
 // retail sets mask at start-up (0x377b00) from the constant at 0x46f668
 s_slot_handler_2 g_47df10 =
 {
 	{
-		6, 2, 0xfff, -2, 0,
+		6, 2, 0, -2, 0,
 		function_1b0780, function_1b0a10, function_1b09b0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)function_1b0ab0, slot_proc_nothing, function_1b0c70
 };
+static c_slot_mask_initializer initialize_mask_47df10(g_47df10.head.mask, g_46f668);

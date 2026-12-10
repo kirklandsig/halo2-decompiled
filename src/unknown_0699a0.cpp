@@ -466,6 +466,5 @@ c_simulation_view *function_6acb0(c_class_6a600 *world);
 c_simulation_view *function_6ad40(c_class_6a600 *world, const s_machine_address *address);
 void function_825e0(const s_weapon_activity_result *input, s_player_action *action);
 bool function_14d0a0(const s_player_action *action);
-real g_4ced44;
 
 

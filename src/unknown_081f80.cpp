@@ -2,6 +2,12 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_075870.h"
+#include "network_lifecycle.h"
+#if GAME_BUILD
+#include <new.h>
+#include "unknown_08ad30.h"
+#include "unknown_08b110.h"
+#endif
 
 struct s_a0c4_object
 {
@@ -17,9 +23,10 @@ struct s_flagged
 	bool field29;
 };
 
-s_network_observer g_5291a0;
+#if !GAME_BUILD
 byte g_450cb8[4];
 byte g_450d60[4];
+#endif
 s_a0c4_object *g_4d87e8;
 s_flagged *g_4d87f0;
 s_flagged *g_4d87ec;
@@ -39,12 +46,17 @@ void __stdcall function_78880(void *p);
 // @retail 0x81f80
 void function_81f80(void)
 {
-	function_78880(&g_5291a0);
+	function_78880(&g_528000.observer);
 
 	if (g_4d87e8)
 	{
+#if GAME_BUILD
+		new (&g_4d87e8->vtable_a0ac) c_vtable_450cb8();
+		new (&g_4d87e8->vtable2098) c_entry_table();
+#else
 		g_4d87e8->vtable_a0ac = g_450cb8;
 		g_4d87e8->vtable2098 = g_450d60;
+#endif
 		g_4d87e8 = 0;
 	}
 	if (g_4d87f0)
@@ -122,16 +134,6 @@ long function_821c0(void **arg_f0f1ad, c_replication_view_storage **out_storage)
 	*out_storage = storage;
 	return index;
 }
-
-/* the simulation definition registry's two tables (layout as in
-   src/unknown_067eb0.cpp, whose 0x67e30 fills it through 0x82240) */
-struct s_simulation_definition_registry
-{
-	long entity_count;
-	void *entities[32];
-	long event_count;
-	void *events[32];
-};
 
 
 class c_game_engine_player_entity_definition;

@@ -579,6 +579,297 @@ static __forceinline long real_to_long(real value);
 // test and the reciprocal 373 (same code); the timer count local typed `long` 427 (1855 B); the over-limit ratio named
 // ahead of the limit's assignment 427 (1863 B); the first cap's arc tangent rounded to real ahead of its compare 373
 // (same code). Body unchanged; still BLOCKED-BY 0x210850 (retail expands it at this unconditional site only).
+// M3 lane 5 r290 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850, 0x259d0 and 50 of 0x210850's 51 calling
+// functions; control 373, the 48 matched callers MATCH). The real 0x210850 called here 445 (1807 B; it stays a call);
+// with `inline` on its definition 466 (1889 B): it is expanded here with the NONE path's copy laid out at the end as
+// in retail, but 28 matched callers expand it as well, and the head does not move (the random state still takes ESI
+// and the record address is still formed again after the 0x2104b0 call). With that keyword, 0x210850's own body
+// written five other ways leaves the same 28 callers expanding it: the lookup's result in a named bool 466; the
+// output index in a named short 466; the output through a result pointer 466; the stored point through a named
+// pointer with the named bool 466 (0x210850 MATCH in all four); the NONE test first with an early return 457
+// (0x210850 28); both copies member by member 510 (0x210850 41, and 35 matched callers differ). So no spelling of the callee
+// separates this unconditional site from the callers that reach theirs under one test. Ranking ledger of the
+// integer registers: one random-state value runs from the timer draw to the three range draws across the 0x2104b0
+// call (priority 63: the range draws' block 60, the timer draw 24, the sign draw 12, less 33 for 17 blocks spanned
+// unread) and takes ESI after the actor record (306) and the second input (76); the third input is only placed
+// afterwards (3, EDX, from its second read to the +0x1c test). Retail ends the random-state value at the 0x2104b0
+// call (reloaded on the call's two paths only; the NONE path jumps past the reload with the head's value still in
+// ECX), so its pieces need no saved register and ESI is the third input's from the entry. Body unchanged; still
+// BLOCKED-BY 0x210850 (single-site expansion) and by what ends the random-state value at the 0x2104b0 call.
+// M3 lane GA r71 (fast with 0x1fdce0/0x1fe410/0x2104b0/0x210850/0x259d0, all MATCH each run; control 373, 18 trials;
+// body unchanged): existing `&g_440b2c.up` with `cross3f` / `cross3f_staged` 378/378, with `vector3f_scale` +
+// `vector3f_add_scaled` + `vector3f_negate_ab` for `local_25`/`local_26` 487 (1911 B), full helper combo 483 (1905 B),
+// `-local_15` scale + `basis_dot_xzy` 457; `basis_dot_xzy(&local_5, &local_5)` alone 373 (same code); typed struct
+// views for `arg_1` (blend) 373 (same code), `arg_2` (weapon) 415 (1852 B), both 373; typed blend view with all three
+// range draws through `function_259d0(&local_10->unknown0, ...)` 438 (1856 B: confirms MSVC 7.1 still aliases typed
+// `blend->field_14`/`18` against `local_10->unknown0`, storing the seed before draw 3); `slot_random_range` for draws
+// 1+2 395 (`+0x4`, frame `0x48`, `g_4e7408` still in ESI), draws 2+3 378, all four draws 412 (`+0x4`, frame `0x48`),
+// head draw through `slot_random_range` + all three range draws through `function_259d0` 436; clean helper combo
+// (`basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 376 (1854 B), plus `(local_11 & 0x80000000) > 0` 372 (1861 B,
+// 1-point gain rejected), plus `(real)(local_12 / local_19)` 426, plus named `+0x38` 375. Still BLOCKED-BY 0x210850.
+// M3 lane GB r70 (12 untried fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control
+// 373 at 1861/1861 B, fr=0x4c, +0x2, al=324, mk=187, ms=112; body unchanged): on main's 373-base, `if/else` for
+// `+0x7c0` 437 (1862 B), existing `normalize_inline(&local_6)` 378 (al=322, mk=183), unary `-` on `local_26.i/.j`
+// 373 (same code), 3-use `g_510c54` local 459 (fr=0x50, 1863 B), inline `real_to_long` calls without `timer_value`/
+// `timer_result` locals 373 (same code), 2-step `vector3f_scale` for `local_25`/`local_26` 430 (mk=233); on the
+// match-only r204/r297 composite (control 340 at 1861 B, fr=0x48, +0x1ad, al=130, mk=25, ms=18), `normalize_inline`
+// 340 (al=137, mk=33), `length_sq3f(&local_5)` / `.n[0/1/2]` cross / `g_440b2c.up` direct rows all 340 (same code),
+// 2-step `vector3f_scale` for `local_25`/`local_26` 247 (1861 B, +0xa3, worse al=198/mk=116/ms=60). Still BLOCKED-BY
+// 0x210850 single-site expansion and 0x1697c0 point capture.
+// M3 lane 15 r195 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the
+// prop flag declared just ahead of the prop test 395; the +0x30 scale read once into a named local for its test and
+// store 440 (1851 B); the prop flag set by `if (...) local_0 = true;` 415 (1855 B); the timer's result local dropped 373
+// (same code); the prop flag declared after the actor pointer 373 (same code); the +0x84 multiplier read once into a
+// named local 430. Re-measured: the held flag from `flag && function_1fdce0(...)` 468. Body unchanged.
+// M3 lane 1 r212 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 324, masked 112). The sign step through the existing random_next on the state's first word, testing bit 15
+// of its result 417 (1861 B: retail tests the full seed's top bit, `test eax, 0x80000000`); the prop test spelt
+// `<= 0 || !flag` 373; the stored point's record pointer const 373; the 0x70e clear written as 0 373 (same code each);
+// the sign test as a signed `< 0` 417. Retail keeps the random-state global in ECX and reloads it after the 0x2104b0
+// and 0x1fe410 calls (their write summaries reach it there), so the third input gets ESI; still BLOCKED-BY 0x210850
+// (single-site expansion) and 0x1697c0's parameter-address locals. Body unchanged.
+// M3 lane GA r78 (15 fast trials + composite control with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH
+// unless noted; control 373 at 1861/1861 B): on main's body, typed actor struct view `s_actor_1fe620` 373 (same code),
+// cross-TU typed blend/weapon parameters in both `0x1fe620` and `0x1fc7e0` 438 (`1856 B`, confirms LTCG still aliases
+// `arg_1` against `g_4e7408->unknown0` and shifts `0x1fc7e0`), draw 1 alone via `slot_random_range` 395 (`1861 B`, frame
+// `0x48`, `+0x4`), local `{0, 0, 1}` up vector in `local_25`/`local_26` 373, interleaved trig (`cos`/`sin` per vector)
+// 379, inline subtraction without `vector3d_from_points3d` 378, nested `if` on `0x70e` 373, nested `if`s on both angular
+// caps 373, post-scaled `local_25`/`local_26` with `-local_15` 430, `memcpy` for `0x768` copy 378; on Lane 6 r204's
+// match-only composite (`340` at `1861 B`, `+0x1ad`), interleaved trig 348 (`+0xa3`), inline `k, j, i` subtraction 340,
+// local `{0, 0, 1}` up vector for both cross and outputs 340, `vector3f *side = &local_6` 340. Body unchanged; still
+// BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane 15 r199 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373).
+// The sign step through the header's generator step on the state's first word, testing bit 15 of its result, 417; through
+// random_next with its result compared above 0x7fff 435 (1869 B); the new seed compared unsigned against the top bit 380
+// (1863 B: `cmp`/`jb`, retail `test eax, 0x80000000`/`jbe`); one random-state pointer read ahead of the timer draw and
+// used by every draw 458 (1866 B); the two lower bounds written at the draws' arguments 389; both limits read from the
+// settings at each use 426 (1824 B). Ranking reading (main's body): the random-state value ranks 63 (the range draws'
+// block +60 with six references, a load and a store per draw) and takes ESI; the third input ranks 3 (B5-B8 and B18,
+// less 15 for eight blocks spanned unread). Retail forwards the seed in EAX from the sign step through the three range
+// draws and stores it once, so its random-state value has one reference there instead of six; ours reloads and stores
+// at every draw. The alias view lists the resolved point as aliased with the calls (its address reaches 0x1fe410 and
+// 0x2104b0), which is the capture recorded above for 0x1697c0's parameter-address reads. Body unchanged.
+// M3 lane 1 r217 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 324, masked 112). Diagnostics on 0x2104b0, reverted: an opaque import call in its node branch gives 359 here
+// (masked 93) but costs six other matched callers of 0x2104b0/0x210850 (0x1adff0, 0x1c0b80, 0x1f4a20, 0x25a380,
+// 0x26d570, 0x275380), so retail's 0x2104b0 is not opaque to its callers; a store through a pointer to its own flag
+// 373 and a global stored to itself 373 (same code each). Forms: the +0x38 rate named for its two uses beside the two
+// limits 375; with the third draw's bounds named there too 420; all three range draws through function_259d0 on the
+// state local 438 (1856 B, masked 85), with the rate local 434; the state local read ahead of the timer draw and used
+// there and in the sign step 477 (1875 B); the displacement length through magnitude3d 373 (same code). Body unchanged.
+// M3 lane GB r80 (20 untried fast trials across two batches with caller 0x1fc7e0 plus 0x1fdce0, 0x1fe410, 0x2104b0,
+// 0x210850 and 0x259d0, all 5 matched peers MATCH each run; control 373 at 1861/1861 B, +0x2; body unchanged): on
+// main's 373 base, `out_offset` pointer for `0x784` 376 (1854 B), `(local_11 & 0x80000000) > 0` alone 375 (1863 B),
+// `(real)local_17 * (local_12 / local_19)` 427, clean combo with `+0x3c` per use 446 (1846 B), direct `+0x744`
+// without `local_3` 375, draw 2 through `function_259d0(&g_4e7408->unknown0, ...)` 413 (mk=168), with inline `0.0f -
+// limit` 418, `local_10` at entry for all 5 draws 444, `local_6` computed `j, i, k` 425, nested `if` on prop check
+// 373 (same code). On the match-only r204/r297 composite with caller 0x1fc7e0 linked (340 at 1861/1861 B, +0x1ad,
+// al=141, mk=25): `local_6` computed `j, i, k` drops positional score 340 -> 140 (1861/1861 B, +0x1c4, al=152, mk=44;
+// + inline `k, j, i` subtraction 138, mk=40) by restoring retail's cross-block instruction count while keeping the
+// `xmm1..xmm4` rotation; `k, j, i` 348, `i, k, j` 341, `k, i, j` 348, inline `i, j, k` with `* 1.0f` 340, member-by-
+// member `local_4` copy 354 (+0x1ab), `local_21 * local_6.i` swap 340 (same code), interleaved `local_25` before
+// `cos/sin(local_14)` 158 (+0xa3). Still BLOCKED-BY 0x210850 single-site expansion and 0x1697c0 point capture. Body unchanged.
+// M3 lane 16 r242 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373, aligned
+// 324, masked 112). Same code (373) each: both clamps' tangent products written distance first; the rescale written
+// count * rate * +0x38; the doubled limit written `2.0f * limit` in its test and its tangent; the three end sums written
+// point first. The doubled limit named once for its test and its tangent 431 (1870 B). Body unchanged.
+// M3 lane GC r20 (20 untried fast trials with 0x1fc7e0, 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, plus
+// 0x1fe1e0 and 0x1fed70 in batch 2, all matched peers MATCH each run and 0x1fc7e0 unchanged at 1547; control 373 at
+// 1861/1861 B, +0x2, fr=0x4c, al=237, mk=64; body unchanged): copying `+0x14/+0x18` into a `real_bounds` local ahead
+// of the three range draws with all three draws via `&local_10->unknown0` and inline `0.0f - limit` reaches 334
+// (1856 B, +0x1ab, fr=0x48, al=190, mk=36; same 334 via `dword *seed` at the sign draw; with `first_lower`/`second_lower`
+// 348 at fr=0x4c; with `+0x38` rate local 356; with timer `real_bounds` too 370; with the match-only expanded resolver
+// and `+0x3c` per use 304 at +0x1ad, 1871 B), not kept because `third_bounds` is moved ahead of two draws to work
+// around aliasing and its fields are used once at draw 3 (declared right before draw 3 gives 444, al=240, mk=47;
+// linking 0x1fe1e0 and 0x1fed70 without hoisting `third_bounds` still aliases at 436, al=238, mk=46). Other untried
+// forms on main: `dword *seed` at the sign draw for all three range draws 438; local `dword seed` copied across the
+// three range draws 439 (fr=0x48); timer draw via `slot_random_range` 395; draw 3 alone via `local_10` 373 (same code);
+// inline `0.0f - limit` on main's draws 389; `*local_3` copy at end 380; existing `vector3f_add` at end 378; `local_12 <
+// local_20` and `local_20 / local_12 * local_15` 373; negated prop conjunction 373; `if/else` for `0x70e/0x70d` 431;
+// `local_17` declared inside the timer-cap `if` 378. Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r24 (14 untried clean-main fast trials with caller 0x1fc7e0 unchanged at 1547 and 0x1fdce0, 0x1fe410,
+// 0x2104b0, 0x210850 and 0x259d0 all MATCH throughout; control 373 at 1861/1861 B, +0x2, fr=0x4c; body unchanged):
+// tail through direct `((vector3f *)(local_1 + 0x784))->i/j/k` cast, typed `s_aim_tail` struct at `+0x784`, `* 1.0f`
+// on `local_25.k`/`local_26.k`, `cos * local_6` product order on main, `0.0f - (...) * local_15` on `local_26.k`,
+// `rate * +0x38 * count` order for `local_18`, and `local_13 + slot_random_range(...)` add order all tie 373 (same
+// code); draws 1+2+3 via `slot_random_range` (with or without `local_10`) 391 (1861 B, +0x4, fr=0x48, `g_4e7408`
+// stays in ESI); ternary for `+0x7c0` 430 (1844 B); nested `if/else` resolver with two `local_4 = local_3->point`
+// copies 466 (1889 B), combined with draws 1+2+3 `slot_random_range` and direct `vector3f` tail 468 (1889 B, +0x4,
+// fr=0x48); flipped `if (local_12 >= local_20)` cap arm 378 (1861 B); all three range draws via `function_259d0` with
+// `first_lower`/`second_lower` 413 (1861 B). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane 14 r207 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373). Retail reloads the random-state global after the 0x2104b0 join and after the 0x1fe410 call; all of retail's
+// references to it are memory operands in code, so it is not address-taken there. `inline` on 0x2104b0's definition
+// 373 (its 17 matched callers stay matched); the state pointer read just after the displacement, ahead of the cross
+// product, 373; the prop flag typed `long` 408 (1866 B); the sign step ahead of normalize3d and the magnitude 453
+// (1878 B); the resolver's result named in a bool tested for the fallback copy 378. Body unchanged.
+// M3 lane 3 r364 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373):
+// the prop flag declared just ahead of the prop test 395; the prop test reading the +0x722 short first 373; the
+// displacement length summed i, j, k 373; both clamps written with the limit on the left 373 (same code each); the +0x3c
+// limit read ahead of the three draws 389. Diagnostic, restored: 0x210850 moved unchanged into a file of its own built /O2
+// without /Ob1 and called here for the resolver 466 (1889 B), and it is then expanded in 8 of its first 17 matched
+// callers (0x1adff0, 0x1af810, 0x1b13b0, 0x1b2770, 0x1b3c60, 0x1b85a0, 0x1bcfd0, 0x1bdad0 lose), unlike 0x142640 (see
+// 0x245540's note), so the flag move does not give retail's single expansion. Body unchanged; still BLOCKED-BY 0x210850.
+// M3 lane GB r90 (25 compiling fast trials across 2 batches with 0x1fc7e0 unchanged at 1148 and 0x1fdce0, 0x1fe410,
+// 0x2104b0, 0x210850 and 0x259d0 all MATCH each run; control 373 at 1861/1861 B, +0x2, fr 0x4c; body unchanged): on
+// main's 373 base, `local_21..24` declared at top, C89 top declarations of `local_4/5/6/21..24`, ticks-first timer
+// product, `tan` locals in both angle caps, `local_6` declared before `local_5`, and `0.0f *` LHS cross products all
+// tie 373 (same code); draws 1+2+3 via `slot_random_range` with inline `0.0f - limit` 391 (1861 B, +0x4, fr 0x48);
+// `real_bounds` timer draw (`+0x20/+0x24` only) 413 (1870 B, +0x4, fr 0x48); member-by-member `local_4` copy 470
+// (1896 B); two-step `local_25`/`local_26` `*=` scaling 441 (1871 B); inline linear-combination + `vector3f_scale` +
+// `vector3f_negate_ab` 410 (1865 B). On the match-only `r204/r297` composite (control 340 at 1861 B, +0x1ad, fr 0x48,
+// al 187, mk 20): `local_21..24` before `local_5` or at top, `local_6` before `local_5`, C89 `local_6/5/21..24`, `0.0f *`
+// LHS cross, `cross3f(&local_5, &g_440b2c.up, &local_6)`, `cross3f` with auto `{0,0,1}`, and `cross3f_staged` with
+// `&g_440b2c.up` all tie 340 (mk 20); scoped `{c, s}` blocks for `local_25`/`local_26` 348 (+0xa3); `vector3f_scale` +
+// `vector3f_add_scaled` + `vector3f_negate_ab` with `&g_440b2c.up` 354 (1880 B); inline linear-combination + scale +
+// negate (with or without `cross3f`) 248/252 (1863 B, +0xa3, worse al 267/269, mk 103/101: moves `local_25.k`/`26.k` to
+// SSE). Still BLOCKED-BY 0x210850 single-site expansion and 0x1697c0 point capture.
+// M3 lane 13 r211 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0 and 0x210850, all MATCH each run; control 373; body
+// unchanged): the +0x714 copy moved up beside the flag stores, ahead of the timer draw, 392; the game-time store moved
+// there 391; the +0x7bc/+0x7c0 initial stores moved there 443 (1852 B); the sign step in a block of its own (the state
+// local's scope ends after the flip) 373; the timer count converted once as a named real for its three uses 373 (same
+// code; retail converts it once too). Retail reuses the third input's argument slot as the float scratch at +0x58
+// once the input is dead (that is the frame's missing 4 bytes); this build keeps the slot. BLOCKED-BY 0x210850 as above.
+// M3 lane GA r99 (16 fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373 at 1861/1861 B, +0x2, fr=0x4c, al=255, mk=114; body unchanged): on main's 373 base, ticks-first timer product,
+// multiplier-first sign step with `local_11 >> 31`, `local_16 + local_16` in cap 2, and `local_27 * local_26` product
+// order all tie 373 (same code); ternary prop flag 427 (1861 B, al=259, mk=121); scoped `max_angle = +0x3c * 2.0f` with
+// direct `+0x3c` 447 (1846 B, al=245, mk=105); storing `+0x71c` directly then reading `local_9` from it 431 (1855 B,
+// al=299, mk=117); all three range draws and sign draw via `&g_4e7408->unknown0` (no `local_10`, no `slot_random_range`)
+// 438 (1856 B, al=221, mk=83); timer-cap `<` tests + named `ratio` 427 (1863 B, al=250, mk=108); `out_offset` and
+// `out_pos` pointers at tail 376 (1854 B, al=246, mk=105). On the match-only r204/r297 composite (control 347 at 1855 B,
+// +0x1ad, fr=0x48, al=117, mk=16): scoped `max_angle` 347 (al=119, mk=18); inline `k, j, i` diff + named `kz` cross 347
+// (same code); `* 1.0f` cross terms 347 (same code); `j, i, k` cross + `local_27` LHS 215 (1861 B, +0x1c4, al=127,
+// mk=27); reading `+0x38` directly instead of hoisting `rate` 347 (1856 B, al=125, mk=21: confirms LTCG aliases `arg_1`
+// with `g_4e7408->unknown0` without hoisting `+0x38`). Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r42 (12 untried clean-main fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all 5
+// MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, ins=466, al=254, mk=110; body unchanged): nested `if`
+// on `0x70e`, ternary `local_18` cap, nested `if`s for both angular caps and timer block, and shared inner
+// `timer_value`/`timer_result` inside `if (local_12 > local_19)` all tie 373 (same code each); `cross3f` and
+// `cross3f_staged` against `&g_440b2c.up` both 378 (1861 B, al=250, mk=106); interleaved `local_25` before
+// `cos`/`sin(local_14)` 379 (1861 B); 2-use locals for `+0x30` and `+0x84` 407 (1856 B); draw 1 alone through
+// `&local_10->unknown0` 423 (1861 B); unscaled `local_25`/`local_26` + `vector3f_scale` 430 (1861 B); `if/else`
+// for `+0x7c0` 437 (1862 B); `vector3f_scale` + `vector3f_add_scaled` + `vector3f_negate_ab` with `&g_440b2c.up`
+// 487 (1911 B). Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r44 (26 untried fast trials across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all 5
+// MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, al=254, mk=110; body unchanged): on main's 373 base, both
+// caps `(real)atan2` and `&g_440b2c.up` direct rows tie 373; late `rate` local 374; `local_5` k,j,i sub 378; `sin` before
+// `cos` 380; `vector3f_assign` 399; `neg_mag` local 431; `vector3f_add` + `> 0` sign + k,j,i sub 372 (1857 B, al=244,
+// mk=100); `function_x82e52f` on head draw only 459, on all 4 draws via global 474 or `local_10` 464, on draws 1-3 via
+// global 443. Key structural finding: `dword *seed = &g_4e7408->unknown0;` at the sign step with `function_x82e52f(seed,
+// ...)` on draws 1-3 (371 at 1839 B, +0x1ab, fr=0x48, al=199, mk=80; LHS form 371; via `local_10` with inline neg 372) or
+// `function_259d0(seed, ...)` on draws 1-2 with `0.0f - limit` and `function_x82e52f(seed, ...)` on draw 3 (372 at 1839 B,
+// +0x1ab, fr=0x48, al=153, mk=48; with `r3` local 372, al=148, mk=44; with `first_lower`/`second_lower` 377, fr=0x4c; with
+// draw 2 `slot_random_range` 440; with `r1/r2/r3` on all 3 draws 372, al=152, mk=48) recovers retail's 0x48 frame, ESI
+// third input, single seed store and all 105 opening insns without early bound locals; adding `> 0` sign + direct `+0x3c`
+// + `+0x38` rate local + `(real)local_17 * (real)(local_12 / local_19)` + `out_offset` scores 385 (1824 B, al=133, mk=34;
+// all-3 `x82e52f` 383; + j,i,k cross 362 at 1827 B, al=148, mk=42), and with the match-only two-arm resolver 348 (1853 B,
+// +0x1ad, al=127, mk=27; + j,i,k cross 322 at 1856 B, al=142, mk=35). Not kept: draw 3 still reads +0x14/+0x18 after the
+// seed store (not hoisted onto x87 as retail), expands `function_259d0` for draw 3, and moves length away from 1861 B
+// without the single-site 0x210850 expansion. Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r47 (32 untried fast trials + 1 repro across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and
+// 0x259d0, all 5 MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, al=255, mk=114; body unchanged): on main's
+// 373 base, `dot3f(&local_5, &local_5)` magnitude, `k,j,i` magnitude sum, and `1.5f` LHS products tie 373 (same code);
+// `(local_20 / local_12) * local_15` and `local_20 <= local_12` flip 378 each (`al=251/264`); `k,j,i` output stores 393
+// (`fr=0x40`); `k,j,i`/`i,k,j`/`j,k,i`/`k,i,j` cross 442/437/423/443; `local_26` before `local_25` 443; 2-site inline
+// blend / rotate-ptr / rotate-val helpers 434/433/579. On GD r44's `seed` lead (`fr=0x48`, `+0x1ab`): `x82e52f` on
+// draws 2+3 or 1+3 372 each (`1839 B`, `al=148, mk=49`); `slot_random_range` on draw 3 438; `k,j,i`/`i,k,j` cross 338
+// (`1848 B`, `al=150, mk=64`, not kept: hand-expanded draw 3, -13 B length, worse `mk`) / 361 (`1845 B`). On the
+// match-only `r204`/`r297` composite (`M01` repro 340 at `1861/1861 B`, `+0x1ad`, `al=120, mk=18`, where all six
+// `local_6 * cos` products rank `cos` above `local_6`): `j,k,i` sub, top-declared `local_21..24`, `sx/sy/sz` side copy,
+// and `cos * local_6` operand swap all tie 340 (`mk=18`); vector-first `normalize3d` 340 (`mk=20`); `point2f` trig pairs
+// 349 (`mk=18`); `j,k,i`/`k,i,j` cross 142 (`+0x1c4`, `mk=23`) / 348 (`mk=33`); interleaved `i,j` then `k` outputs 332
+// (`mk=43`); `k,j,i` outputs 344 (`fr=0x3c`, `mk=20`); 2-site blend / rotate-ptr / rotate-val helpers 346/345/487. Still
+// BLOCKED-BY 0x210850 (single-site expansion), 0x1697c0 (point capture), and `local_6` vs `local_5`/`cos` ranking.
+// M3 lane GC r46 (19 compiled untried fast trials + 1 repro across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0,
+// 0x210850 and 0x259d0, all 5 MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c; body unchanged): on main's 373
+// base (10 untried), inline `0.0f - first_limit` on draw 1 only ties 373 (same code); draw 2 alone via
+// `function_259d0(&local_10->unknown0, ...)` 377 (1861 B, mk=107); inline `0.0f - second_limit` on draw 2 only 389
+// (`fr=0x48`); `function_x82e52f` on draw 1 only 395 (`fr=0x48`, mk=105), on draw 2 only 417 (`mk=92`); `bool boosted`
+// for `0x70d || 0x70c` 409 (1852 B); `dword *seed` on draws 1-2 with global draw 3 432 (`fr=0x48`); direct actor output
+// vector pointers without `local_25`/`local_26` 451 (1840 B, `fr=0x40`); early `ticks` local 466; `bool special` for
+// `0x70e` 470. On the match-only `r204`/`r297` composite (`M00` repro 340 at 1861/1861 B, +0x1ad, `fr=0x48`, al=146,
+// mk=15; 9 untried): `magnitude3d(&local_5)`, `basis_dot_xzy(&local_5, &local_5)`, `dot3f(&local_5, &local_5)`,
+// `vector3f_negate_ab` sign flip, `vector3f_scale` timed step, and `vector3f_add` tail all tie 340 (`mk=15`); 2-site
+// rotate helper with direct `cos`/`sin` args 297 (1861 B, +0xa3, worse `al=204, mk=72`); `vector3f_negate_ab` on
+// `local_26` 345 (`mk=40`); `vector3f side = local_6;` after `local_21..24` 402 (1913 B, `al=138, mk=22`: flips all 6
+// SSE/x87 `side * cos` products and `local_25.i`/`.j` store order to retail's exact instructions except the struct copy,
+// confirming non-address-taken / post-trig rank is what separates `local_6` from `cos`). Still BLOCKED-BY 0x210850 and
+// 0x1697c0.
+// M3 lane 16 r252 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH unless noted; control
+// 373 at 1861/1861 B, aligned 324, masked 112; body unchanged). Re-measured, all as listed: the early-bounds forms 340 /
+// 337 / 350 / 367, their parts 436 / 424, the 0x210850 call 453, with `inline` on its definition 269 / 299 / 341, lane 6
+// r204's composite with the count-first quotient 340 (aligned 130, masked 18) and its j, i, k cross 140 / 138. Those two
+// are further from retail than the 340 form (aligned 154 / 150, masked 27 / 23): the positional drop is the row count
+// (467 as retail, 469 before), and the side vector's sum of squares then pairs k with i where retail pairs k with j, so
+// retail's cross is written i, j, k.
+// New, on that composite (first difference +0x1ad): the side vector written only through existing helpers ahead of the
+// output rows, cross3f against g_440b2c.up for the cross and vector3f_negate_ab for the sign flip, 32 at 1861 B (first
+// difference +0x1c4, aligned 31, masked 6); with the displacement length through basis_dot_xzy as well 28 (aligned 27,
+// masked 6); cross3f_staged in cross3f's place and the resolver written out in its two arms in place of the `inline`
+// 0x210850 call 28 each (same code). Each helper alone leaves 340 as listed, and the negate helper with
+// basis_dot_xzy beside the written cross is 340 again: the side vector's members must not be named in the body ahead
+// of the trig results. That one change gives retail's cross block (the side vector in XMM1, XMM2, XMM3 with the copy of
+// the k zero product), the scale rows, the sign flip, all six cosine products with the side component first and both
+// output rows. Left at 28: the two point copies (retail loads the three words, then stores them) and one register
+// pair in the timer block (retail keeps the converted count in XMM3 and the scaled limit in XMM6, this build the other
+// way round). Ledger of that pair (a diagnostic trace): the scaled limit 52 (32 for four references in its test block,
+// 20 for two in the else arm), the converted count 47 (16 + 6 + 30, less 5 for two blocks it spans unread), so the
+// limit is coloured first and takes XMM3; the count named in a real inside its block and the rate product written
+// count first 28 each (same code), the count named beside its short 62.
+// The copies: the resolved point counts as captured through the 0x1fe410 call. Diagnostics, all restored: a copy of
+// the point passed to that function's first 0x1697c0 call, or NULL there, gives retail's copies and a register-masked
+// difference of 0, 85 by position (the displacement's and the side vector's XMM numbers move). 0x1697c0 with its
+// parameter-address locals removed leaves the copies as they are (28), so those locals are not the only source: with
+// the point's address local removed, the capture stays when the point is still handed to 0x1de630, to 0x244980 or to
+// 0x169510 alone (28 each) and goes when it is handed only to the plane distance, to 0x11e5e0 or to the
+// point-along-vector helper (masked 0 each); with every onward use cut and the address local kept it stays (28); a
+// single onward use cut changes nothing (28, six ways). So four things keep the point captured: 0x1697c0's own
+// parameter-address local and those three callees. BLOCKED-BY 0x1697c0, 0x1de630, 0x244980 and 0x169510 for the copies.
+// On this body the helper spelling alone is 430 at 1863 B (aligned 211, masked 102), with basis_dot_xzy or
+// cross3f_staged 432: not kept, the count rises. Without the two one-use bound locals the composite is 419 (1873 B),
+// and with this body's resolver 421 (1844 B).
+// HELD lead (held as a patch; match-only, it needs the two one-use locals for the third draw's bounds): a seed pointer
+// for the sign step and the three draws, the limits read in retail's load order with the third draw's bounds and the
+// +0x38 rate named, all three draws through function_259d0 with the lower bounds written in the calls, the masked
+// `> 0` sign test, +0x3c read at each use, the helper-only side vector and length, the count-first quotient and the
+// end sums through a pointer to the stored offset: 211 at 1832 B (first difference +0x1ab, aligned 34, masked 13);
+// 216 with the limits left in this body's declaration order; 284 with only the helpers added to the listed 337 form.
+// What is left on it is the resolver's shape, the two copies and the register pair above. Still BLOCKED-BY 0x210850
+// (expanded at this site only).
+// M3 lane GD r57 (16 untried compiled fast trials + 1 repro with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0
+// all 5 MATCH each run and caller 0x1fc7e0 unchanged at 1148 unless noted; control 373 at 1861/1861 B, +0x2, fr=0x4c,
+// 467/467 insns, al=255, mk=114; body unchanged): on main's 373 base, `final_ticks` local + `vector3f_scale` ties 373
+// (same code); inline sign store without `local_11` + `(local_10->unknown0 & 0x80000000) > 0` 375 (`1863 B`); all 3
+// tail output pointers + `vector3f_add` 376 (`1854 B, al=246, mk=105`); dropping `local_20` local 378 (`1861 B`);
+// named `double` `atan2` locals inside nested `if`s 418 (`1861 B, 0x1fc7e0 1146`); full existing-helper spelling
+// (`cross3f` + `vector3f_negate_ab` + `basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 434 (`1861 B, al=147,
+// mk=100`); `local_25`/`local_26` via `vector3f_scale` + `vector3f_add_scaled` + `vector3f_negate_ab` without
+// `cross3f` 487 (`1911 B`); `dword *seed` + all 3 draws via `function_259d0(seed, ...)` (no one-use bound locals) +
+// helper-only side vector/length 415 (`1861 B, +0x4, fr=0x48, al=117, mk=70`). On GD r44's `seed` base (no one-use
+// bound locals): adding helper-only side vector/length (`cross3f` + `vector3f_negate_ab` + `basis_dot_xzy`) hits 299
+// (`1842 B, +0x1ab, fr=0x48, al=48, mk=42`, NOT kept: expands `function_259d0` via `function_x82e52f` for draw 3 and
+// moves length 1861 -> 1842 B), and + `> 0` sign + direct `+0x3c` + `rate` + count-first quotient + `vector3f_add`
+// tail hits 309 (`1827 B, al=52, mk=29`, NOT kept for same reasons). On lane 16 r252's single-file `28` composite
+// (repro 28 at `1861/1861 B, +0x1c4, fr=0x48, al=27, mk=6`): ternary `local_18` clamp, `local_12 < local_20`, named
+// `ratio` local in `else`, and `ticks_f` local + no `local_20` all tie 28 (`mk=6`); dropping `local_20` alone 30
+// (`mk=8`); flipped `local_12 >= local_20` 40 (`mk=25`). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane GA r123 (14 untried compiled fast trials + 1 repro with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and
+// 0x259d0 all 5 MATCH and caller 0x1fc7e0 unchanged at 1148 every run; control 373 at 1861/1861 B, +0x2, fr=0x4c;
+// body unchanged): on main's 373 base, `final_ticks` read ahead of trig block, `local_18` with `+0x38` first,
+// empty-if resolver, `(local_11 & 0x80000000u) != 0`, and named `actor_pos` pointer all tie 373 (same code);
+// `+0x7c0` init ahead of `+0x7bc` 419 (`1852 B`), tail sums directly from `local_25` 429 (`1861 B`), single `&&`
+// prop flag without `local_2` 451 (`1861 B`). On lane 16 r252's single-file `28` composite (repro 28 at
+// `1861/1861 B, +0x1c4, fr=0x48, 467/467 insns, al=27, mk=7`): named `cap_factor = 1.5f` ties 28; `rate > 0.0f`
+// first 33 (`1861 B, al=31, mk=11`); `else` updating `local_15`/`local_12` before `real_to_long` 144 (`1861 B,
+// al=37, mk=20`); shared `real_to_long` after `if/else` 166 (`1841 B, al=68, mk=21`); reading `*(real *)(local_1 +
+// 0x754)` ahead of `local_18` clamp 173 (`1873 B, al=31, mk=12`); `if/else` `tan` 175 (`1854 B, al=52, mk=36`).
+// All keep the timer-block `XMM3`/`XMM6` pair swapped; still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane 11 r225 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373; body unchanged): the timed block's count and rate tests as two nested ifs 373; the inner cap test written
+// `local_12 < local_20` 373; the prop test with the state word first 373; the point declared ahead of the record
+// pointer 373 (the same code each); both angular caps testing the magnitude first 442 (1855 B). BLOCKED-BY 0x210850
+// as above.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

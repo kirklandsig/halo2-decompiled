@@ -6,14 +6,14 @@
 /* the characters whose glyphs are loaded ahead of time */
 word const g_459a60[28] = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 0 };
 word const g_459a98[28] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0 };
-word const g_459ad0[12] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 0 };
+word const *const g_459ad0 = L"0123456789";
 
 bool function_13ee20(word const *string, long font);
 long g_470a60 = NONE;
 long g_51ea10;
 
 void function_24a190(void *p);
-void function_249fcc(c_unknown_249fa3 *p);
+void function_249fcc(c_list_24a64d *p);
 void function_24a150(void *p);
 
 // @retail 0x18f3d4 deleting c_unknown_249fa3
@@ -21,7 +21,7 @@ void function_24a150(void *p);
 // @retail 0x18f40e destructor c_unknown_249fa3
 
 // @retail 0x249fa3
-void c_unknown_249fa3::v1()
+void c_list_24a64d::v1()
 {
 	g_470a60 = NONE;
 	function_24a190(this);
@@ -30,14 +30,14 @@ void c_unknown_249fa3::v1()
 }
 
 // @retail 0x249fc0
-void c_unknown_249fa3::v2()
+void c_list_24a64d::v2()
 {
 	g_470a60 = NONE;
 	((c_widget *)this)->c_widget::v10();
 }
 
 // @retail 0x24a01f
-void c_unknown_249fa3::v3()
+void c_list_24a64d::v3()
 {
 	function_13ee20(g_459a98, 1);
 	function_13ee20(g_459ad0, 1);

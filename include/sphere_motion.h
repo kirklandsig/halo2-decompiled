@@ -1,6 +1,7 @@
 #ifndef SPHERE_MOTION_H
 #define SPHERE_MOTION_H
 #include "motion_dispatch.h"
+#include <stddef.h>
 #include "motion_step_319f70.h"
 
 // Four cleared vectors follow the motion state. Forces accumulate in the
@@ -32,15 +33,12 @@ public:
 	quad_311890 saved_40;
 	quad_311890 saved_50;
 	OBJECT_NEW_3114B0_ALLOCATE
-	static void operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object, ((referenced_2d88a0 *)object)->memory_size, 0x29);
-	}
 
 	virtual void integrate(lane_a_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
 	virtual void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
 	virtual void const *read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result);
+	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 2; }
 	virtual void inertia(__m128 *out) const;
 	virtual void get_inverse_inertia(__m128 *out) const;
@@ -62,6 +60,20 @@ protected:
 	void move_31a2b0(float duration, float fraction);
 	void add(__m128 const &vector);
 };
+
+// The solver reads the same two vectors as the force and torque operations.
+class c_motion_solver_view : public c_motion_fields
+{
+public:
+	union { __m128 force; __m128 sum; };
+	__m128 torque;
+
+	void add(__m128 const &vector);
+	void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
+};
+
+typedef char assert_sphere_force_offset[(offsetof(c_motion_solver_view, force) == offsetof(class_311890, push)) ? 1 : -1];
+typedef char assert_sphere_torque_offset[(offsetof(c_motion_solver_view, torque) == offsetof(class_311890, sum)) ? 1 : -1];
 
 // 0x414428 changes how the solver result advances the pose.
 class class_311920 : public class_311890

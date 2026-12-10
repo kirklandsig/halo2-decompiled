@@ -5,6 +5,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "hud_messages.h"
 
 /* a sound tag's definition, as this file reads it */
 struct s_sound_duration_definition
@@ -61,7 +62,7 @@ long function_219430(s_animation_state *state, s_animation_ref *ref);
 long log2_ceiling_plus_one(dword value);
 
 extern byte *g_51e9ec;
-bool g_4f55e1;
+#define g_4f55e1 (g_4f55dc[5])
 
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
 #define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))

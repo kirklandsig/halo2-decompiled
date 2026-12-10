@@ -1359,6 +1359,253 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // early `!= 2` return `243`, `(long)(short)hull_count * sizeof(short)` `124`, `!clip_points_equal_23a6f0` departure
 // `189`, lowest-scan `point` ptr `119`, reordered pass locals `118` (-1, order-only, not kept), `long span` with
 // `(short)span` copy size `278` (0x239d50 80).
+// M3 lane GA r69 (23 compiled untried fast trials across 2 batches with 0x239b80, 0x239cb0, 0x239d50 MATCH unless
+// noted, 0x23a6f0 129; control 119 at 784/784 B, +0x28, fr 0x14; body unchanged): on pure `short hull_count = 0` +
+// `sizeof(short) * (i - j)` (0x239d50 MATCH throughout), early `previous_angle = 0.f` + `lowest_y` first `125` (784 B,
+// mk 22, same with signed `2 * (i - j)`), + `current = count` first `122` (784 B, mk 25), `indices[hull_count++]` `129`;
+// on pure `short hull_count` single-return with early `previous_angle`, `bool compacted` in `for (i)` `163` (792 B,
+// 0x239d50 MATCH: recovers retail `mov ax, word [esp+0x10]` fail epilogue and `sub/movsx/shl` compaction), in both
+// loops `230` (761 B, MATCH); `long hull_count` single-return + `bool compacted` `166` (784 B, MATCH); `short hull_count`
+// + `long span` + `goto done` `199` (752 B, MATCH); `while` + `goto done` compaction-after forms `266-274` (743-758 B,
+// MATCH); `short hull_count` single-return with `bool done`, top `if (hull_count >= count)`, `point2f lowest`, or
+// lowest-scan ptr `216` each (784 B, 0x239d50 80), `goto done` `243` (762 B, 0x239d50 80). On HEAD: dropping `span` to
+// `sizeof(short) * (i - j)` `153` (784 B) or `2 * (short)hull_count` `124` (784 B, +0x2c), compaction `break`s keeping
+// post-loop return `174` (784 B), outer `short next` `119`, shared `short i` `119`.
+// M3 lane 13 r196 (fast with 0x239d50, 0x239b80 and 0x239cb0 MATCH, 0x23a6f0 129; control 119 at 784 B, frame 0x14;
+// body unchanged): the lowest scan reading y once into a local 233, x and y both 233; those two with the previous
+// heading zeroed before the scan 232/238; the compaction source as `indices + j`, the distance test as
+// `0.000244140625f < distance`, the first ranking test as `best_delta - k_real_epsilon > delta` and the lowest-scan
+// tests with the point on the left are all the same code (119).
+// M3 lane 13 r197 (H2M_FAST with 0x239d50, 0x239b80 and 0x239cb0 MATCH; control 119 at 784 B; body unchanged): the
+// hull count as a short with the compaction `hull_count = i - j;` and `sizeof(short) * hull_count` 281 (748 B,
+// 0x239d50 80); the candidate read through a const reference to points[j] 119 (same code); the lowest scan's point
+// through a const reference 119 (same code); the short count with the candidate reference 281 (748 B, 0x239d50 80);
+// the current point as a const reference ahead of the candidate scan 262 (763 B, frame 0x10).
+// M3 lane 12 r233 (fast with 0x239b80, 0x239cb0 and 0x239d50 MATCH unless noted, 0x23a6f0 129; control 119 at
+// 784 B; body unchanged): lane 7 r262's 102 (the heading zeroed first in the `== 2` block, the equality helper on
+// (from, to)), held as a patch, rebuilds at 102, both parts match-only; on it the count's piece keeps EDX from
+// `current = count` through the pass head, and a forced-ranking search (40 of 880 decisions) finds nothing under 100
+// (the search's best keeps that span in EBX: 100). On that patch a short `current = count` copy at function scope
+// ahead of the classifier call 125 (795 B, the count then stays in ESI from entry; the same on main 197, 792 B) and a
+// short hull count with one return 236 (762 B, 0x239d50 80: the count arrives in EAX). On main the lowest-point state
+// in a block of its own around the scan 119 and the classifier's result in a named local tested on the next line 119
+// (same code each).
+// M3 lane GB r74 (46 valid compiled fast trials across 4 batches with 0x239b80/0x239cb0/0x239d50/0x23a160/0x23a220
+// MATCH unless noted and 0x23a6f0=129; control 119 at 784/784 B, +0x28; body unchanged): `if (!left_start) left_start
+// = points2d_differ(&points[indices[0]], &points[current]);` matches retail's `jne 0x23a089` skip (118 alone; + early
+// `previous_angle = 0.f` 113 at al=28, mk=11; + retail decl order `previous_angle, left_start, current, lowest_y,
+// lowest_x` 112 at 784/784 B, al=26, mk=11; + inline closure or `(from, to)` equality helper 100 at 784/784 B, al=14,
+// mk=11; on HEAD `if (!left_start)` + inline closure 106 at 784 B, NOT kept: helper body written out). Adding a
+// hoisted `short target = indices[i];` ahead of `for (j)` on pure `short hull_count = 0` + `hull_count = i - j;
+// memmove(..., sizeof(short) * hull_count);` keeps `0x239d50 MATCH` and matches all 34 compaction/memmove insns
+// verbatim (`mov ebx, edi; sub ebx, esi; movsx edx, bx; shl edx, 1`), scoring 118 alone, 117 with `if (!left_start)`,
+// 111 with retail decl order (NOT kept: hoisted `target` moves load above `test di, di; jle` plus decl order), and
+// new record **99** (held as a patch; match-only; 784/784 B, +0x40, al=15, mk=15, 0x239d50 MATCH) with `(from, to)`
+// equality or inline closure (`target` inside `for (j)` folds back to 203-281 with 0x239d50 80; `outer_tgt`/`else
+// return` tie 99; `c1brk` 133; `no1482` 178-188; `1ret` 229; `bool done` 130; `early_ret != 2` 232). Other trials:
+// `memcpy` + `if (!left_start)` 255/241; `short hull_count` + `sizeof(short)*(i-j)` + `if (!left_start)` 128/123/122
+// (`1ret` 257/229, `goto` 190, `no1482` 189, `bool compacted` 162 at 789 B); `long hull_count` + `span` + `goto` 188;
+// `if (hull_count >= count)` first 166; `switch` 159; separate `lowest` 211 (0x239d50 80); `long current` 245 (0x239d50
+// 34); `long i` lowest scan 658; `byte_count`/`count_copy`/`(long)hull_count` 203 (0x239d50 80); `long span` on 99
+// base 118.
+// M3 lane GB r76 (142 valid compiled fast trials + 16 diagnostics across 10 batches with 0x239b80/0x239cb0/0x239d50/
+// 0x23a160/0x23a220 MATCH unless noted and 0x23a6f0=129; control 119 at 784/784 B, +0x28; body unchanged): solved
+// Epilogue 3 (`mov ax, word ptr [esp+0x10]` instead of `xor ax, ax`) and dropped `bool done`: a single `return
+// hull_count;` at function end with `done_loop:;` right after `do-while` (inside `if (== 2)`), `if (j < i) goto
+// done_loop;` and `break;` at the end of `else` keeps Epilogue 1 before compaction, Epilogue 2 after `for (i)`, cold
+// `memmove` after Epilogue 2, and Epilogue 3 at `!= 2` (matching all 40 tail insns `0x23a0ff..0x23a15d`). On clean
+// HEAD + `if (!left_start)` this single-exit form scores 114 at 785/784 B (-5 under bar, +1 B; 115 without `if
+// (!left_start)`; 122 with `short hull_count` + `sizeof(short) * (i - j)`). Match-only leads (held as patches): on
+// GB r74's `short hull_count` + hoisted `short target = indices[i]` + `(from, to)` equality (or inline closure), this
+// single-exit form reaches **93** (`784/784 B`, +0x40, al=11, mk=11, 0x239d50 MATCH; `current` first in `if (== 2)`
+// reaches **92**, al=11, mk=11; identical 93 with `if (hull_count >= count)` first, `bool done`, `while` lowest scan,
+// `point2f lowest`, `while (!left_start || !eq)`, `if (!= 2) {} else`, `count > ...`, `next` outer/post-scan, shared
+// `i`, `PRIVATE`, `__stdcall`, TU reorder, lowest-scan ptr, forceinline lowest helper, `short current;` at top; 94-95
+// with other decl orders or forceinline candidate helper; 96 with `switch`; 98 at 785 B with `short const *pi =
+// &indices[i]` moving load after `jle`; 170 with `short current = count` before `if (== 2)`; 210 with two `break`s and
+// no `goto`; 226 with `done_loop:` outside `if (== 2)` or `if (j < i) return` 229). Without hoisted `target` on single-
+// exit (`CL=1, E3=1, 0x239d50 MATCH`): `long hull_count` + `short span` reaches **96** (`785/784 B`, al=11, mk=8, held
+// as a patch; same with `unsigned long` or `(long)span << 1`; 99 at 784 B with `long hull_count` + `(short)hull_count`
+// or `short hull_count` + `int span` + `(short)span`; 104 with `sizeof(short) * (i - j)`; 116 with `long/int span`; 117
+// with `sizeof(short) * (short)(i - j)` or `<< 1`), whereas pure `short hull_count` + `sizeof(short) * hull_count`
+// (`target` inside `for (j)`, `if (i > 0)`, `short/unsigned short span`, `src`/`bytes`/`(long)hull_count`, `limit = i`,
+// `while (j < i)`, `__stdcall`, postinc/preinc, forceinline compaction/candidate helpers) drops `0x239d50` to 80
+// (203-236; `for (j = 0; j < i && indices[j] != indices[i]; j++)` 253; `short const *pc`/`&rc = count` 253 fr=0x10;
+// `first = indices[0]` 314). Diagnostics (reverted): on the 93 base, making ONLY `current = count` a volatile read
+// (plain `hull_count < count`!) drops to **7** (`784/784 B`, al=6, mk=6: 241/247 insns exact, `hull_count < count`
+// automatically flips to `cmp bx, word ptr [esp+0x28]` with zero back-edge `edx` reload; **10** with al=6, mk=3 on
+// the 96 base; **12** on `pi`; **31** on `(short)(i - j)`), and non-volatile value-changing `current = 0` or `NONE`
+// also flips `hull_count < count` to `cmp bx, word ptr [esp+0x28]` (al=7), whereas `current = count + 1` keeps the
+// back-edge `edx` reload (93) and unreachable `memmove(&count, &count, 0)` regresses (267/282), proving the two
+// remaining pockets are (1) any direct `count` read for `current` in BB2 pulling `hull_count < count` into `count`'s
+// `edx` split, and (2) `short hull_count` needing a fifth compaction value to keep `indices` above `current` without
+// hoisting `indices[i]` above `test di, di; jle`.
+// M3 lane 5 r298 (H2M_FAST with 0x239b80, 0x239cb0 and 0x239d50 MATCH, 0x23a6f0 129; control 119 at 784 B, aligned
+// 25, masked 14). Most of the count is one row of shift from the head (retail zeroes the heading first and reads the
+// current point's start from the count's home; ours keeps the count in EDX and reloads it for the pass head). Forms
+// (declaration orders in the `== 2` block, match-only): departure flag, current, lowest x, lowest y 119 (same code);
+// departure flag, lowest y, lowest x, current 119; heading, departure flag, current, lowest y, lowest x 113 (aligned 26,
+// masked 11); heading, current, departure flag, lowest y, lowest x 112 (aligned 26, masked 11: left are the current's
+// read from the count's home, the pass head's count compare against memory, the lowest scan's loop-head pad, the
+// closure's operand order, the compaction's span and the third exit); current, heading, departure flag, lowest y,
+// lowest x 112 (same code). The compaction as `hull_count = i - j;` with `sizeof(short) * (i - j)` 153. Body unchanged.
+// w4b r1322 (wave 4, fast with 0x239b80, 0x239cb0 and 0x239d50, all MATCH; control 119 at 784/784 B): adopted retail's
+// statement order in the `== 2` block (`short current = count;`, `bool left_start = false;`, `real previous_angle =
+// 0.f;` moved ahead of the lowest scan, `lowest_y` before `lowest_x`) with the departure as `if (!left_start)
+// left_start = points2d_differ(...)` 111 (784/784 B; 112 with the `left_start || points2d_differ(...)` form). Other
+// declaration orders 111-116 (previous_angle first, current last, left_start/current swapped), none lower. Not
+// reproduced: the 104 of GA r50 on this base; what is left is retail's `mov edi, [esp+0x28]` reading the count's home
+// for `current`.
+// M3 lane GD r36 (17 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160 and 0x23a220 MATCH
+// unless noted, 0x23a6f0 42; control 111 at 784/784 B, +0x28, fr=0x14, al=26, mk=11; body unchanged): `inline` on
+// `function_239b80` or `function_239e50` 111 each (same code, peers MATCH); `switch (function_239b80(...))` with
+// explicit `case 0: case 1: break; case 2:` + single-exit `done_loop:` 111 (785 B, al=24, mk=9, E3=1); `for (i = 0,
+// current = count; i < count; ++i)` + single-exit `done_loop:` 110 (785 B, al=23, mk=8, E3=1, -1 under keep bar);
+// `if (count > 0)` splitting `current = count` 257 (753 B, 0x239d50 80); `short hull_count = 0` + single-exit
+// `done_loop:` with `size_t`/`long` `bytes = sizeof(short) * (short)(i - j)` before or after `hull_count = i - j`
+// 128 each (784 B, al=45, mk=31, CL=1 CS=1 E3=1, 0x239d50 MATCH: keeps `indices` above `current` without hoisting
+// `indices[i]` above `jle`, but moves the `memmove` block ahead of the outer loop increment); `short hull_count = 0`
+// with `long span = i - j; hull_count = (short)span; sizeof(short) * hull_count` 246 (multi-return 212; with `src`
+// local 246; `(size_t)hull_count * sizeof(short)` 246; `short diff` + `long copy_bytes` 246; all 0x239d50 80);
+// `(from, to)` equality helper at both departure and closure 263 (`static inline` or `__forceinline`; with `short
+// diff` + `long copy_bytes` 255; with `size_t bytes` 223). Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x239b80, 0x239cb0 and 0x239d50 MATCH each run; control 111 at 784 B, first
+// +0x28: the body after the head is retail's one instruction out of step, since ours keeps the count in EDX for the pass
+// head and copies it to `current`, where retail reads the count's home for `current` and compares it from memory).
+// Forms: the lowest x and y declared at function scope ahead of the classifier call 169 (first +0x3); the lowest scan
+// reading the point into named `real x` and `real y` locals 238; the pass block's `next` declared after the best angle
+// and delta 111 (same code); the pass block's four locals declared ahead of the index store 109 (only the store, the
+// increment and the hull count's spill swap places; a statement order, not kept); the lowest scan copying the point into
+// a `point2f` local 259 (799 B); the scan arm setting `current` first 111 (same code); the scan arm storing y before x
+// 110 (the two stores swap; a statement order, not kept); the NONE and closing-index exits joined in one test ahead of
+// the departure update 220 (first +0x4); both scan loops' counters stepped the other way (`i++`, `++j`) 111 (same code).
+// Body unchanged.
+// M3 lane GC r38 (30 compiled untried fast trials across 2 batches with all 8 peers 0x23a430, 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a6f0 and 0x23a2b0 MATCH unless noted; control 111 at 784/784 B, +0x28, fr=0x14,
+// al=26, mk=11). Measured, HELD by machine 3 (plain-confirmed 111 -> 99, 784/784 B, +0x28, al=14, mk=11, all 8 peers MATCH): unified
+// `clip_points_equal_23a6f0(from, to, epsilon)` with `points2d_differ(from, to)` right above it (`to - from`), updating
+// its call in 0x239e50 (`(&points[indices[0]], &points[current], k_real_epsilon)`) and both calls in 0x23a6f0 together,
+// matching retail's closure block (`0x23a089..0x23a0d4`, `mov cx, [ebp]` / `mov al, [esp+0x30]` / `movsx edx, dx` /
+// `movsx ecx, cx`, 122 consecutive insns exact from wrap loop through Epilogue 2). Also tried on the unified helper:
+// multi-return `hull_count = i - j; sizeof(short) * (short)hull_count` 104 (`784 B, +0x40, al=22, mk=15`); single-exit
+// `done_loop:;` inside `if (== 2)` with `if (j < i) goto done_loop;` + `break;` in `else` 95 (`785/784 B, +0x28,
+// al=11, mk=8, E3=1`, NOT kept: +1 B over retail and in-block goto; same 95 with `2 * span`, outer `short next` used in
+// all 4 post-scan tests, `short total = count` for all/scan/hull, `previous_angle` before `current`, reversed `count >`
+// compares, De Morgan `while`, `point2f const *pt = &points[j]`, or `hull_count >= count` first; 98 with `current` last,
+// `__forceinline` lowest-point helper, `while` lowest scan with `current` after `i`, or `sizeof(short) * (short)hull_count`
+// at `784 B, +0x40, al=18`; `done:` at final return 225; `current = next` after `NONE` or bottom 240 with `0x239d50` 80;
+// separate `lowest_index` 226 with `0x239d50` 80; `while (true)` 266; `!clip_points_equal_23a6f0` departure 232;
+// `hull_count = i - j` + `(short)(i - j)` or `short span` 131 at `786 B`, `memmove` first 272; `short hull_count = 0` +
+// `size_t copy_bytes = sizeof(short) * (short)(i - j)` 116 at `784 B, sh=1` with multi-return 122 or `i < (long)hull_count`
+// 116, `long copy_bytes` 226 with `0x239d50` 80). Left at 99: `mov edi, [esp+0x28]; mov edx, ebx` + `cmp bx, word ptr
+// [esp+0x28]`, compaction `sub/movsx/shl edx, 1`, and Epilogue 3 `mov ax, word ptr [esp+0x10]`.
+// HELD by machine 3: each call computes the same difference either way, so the helper's argument order is picked by
+// score; reverted until it is part of a byte match. Body unchanged at 111.
+// M3 lane GD r43 (13 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted; control 111 at 784/784 B, +0x28, ins 247/247, al 25, mk 9; body
+// unchanged): 0x239b80 parameters as (points, count), PRIVATE 0x239b80, pre-increment hull_count/compaction loops,
+// indices[(short)hull_count++], and inline distance2d helper all 111 (same code); split current decl/assign 114;
+// drop span using sizeof(short) * (short)hull_count 116 (784 B, +0x40, al 32, mk 12); short hull_count with
+// (size_t)sizeof(short) * (short)(i - j) 134 (784 B, +0x40, 0x239d50 MATCH, shl edx,1 inlined before inc edi),
+// with sizeof(short) * (short)hull_count 212 (0x239d50 80); drop only post-loop return 186 (759 B), also break after
+// compaction loop 228 (763 B); if ((short)hull_count == count) swap 165 (784 B); plain static inline lowest_point
+// helper 358 (668 B). Body unchanged at 111.
+// M3 lane GA r108 (18 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted; control 111 at 784/784 B, +0x28, ins 247/247; body unchanged):
+// `switch (function_239b80(count, points))` without `goto` (`case 0: case 1: break; case 2:` with return 235 at 787 B,
+// with break 160 at 784 B, `case 2:` only 235 at 787 B, + `sizeof(short) * (short)(i - j)` 234 at 788 B matching `shl
+// edx, 1`, with `short hull_count` 277 at 752 B breaking `0x239d50`); function-scope `short current = count` before
+// classifier 157 (792 B, matches Epilogue 3); `long current = count` 245 (765 B, breaks `0x239d50`); top-tested
+// `while`/`for` `((short)hull_count < count)` with early returns and post-loop compaction 231/231 (784 B, matches
+// Epilogue 3; + `switch` 253); `point2f lowest` 253 (799 B); compaction `(long)(short)hull_count << 1` 116 (784 B,
+// +0x40) and `sizeof(short) * (short)(i - j)` 138 (784 B, matches `shl edx, 1` with `0x239d50` MATCH); `__stdcall`,
+// `point2f const *point = &points[i]`, `better` bool in lowest scan, `classification` local, and bare function-scope
+// `short current` all tie 111 (same code). Body unchanged.
+// M3 lane 15 r209 (reduced-image screens with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and
+// 0x23a6f0, MATCH unless named; control 111, aligned 26, masked 11). Symbol count (diagnostic): 1, 2, 3 or 8 unused
+// initialised locals at the top 111 each (same code), so the count home's memory reads, the closure's register roles
+// and the compaction are not a count state. The hull count as a short with `hull_count = i - j` and its length
+// `sizeof(short) * hull_count` 212 (764 B; the count then arrives in EAX and 0x239d50 goes to 80: with the long hull
+// count the count stays a stack argument as in retail, so the caller's match rests on it). The first point's address
+// named ahead of the departure test 231 (+0xe); the departure as `left_start = left_start || points2d_differ(...)`
+// 112; the closure's two points written `points + current` and `points + indices[0]` 111 (same code). The candidate
+// update's four stores in the reverse order (next, delta, angle, distance) 115; the first acceptance test named as a
+// bool ahead of the `if` 111 (same code); the angle wrap as an empty-bodied `for` 111 (same code). Body unchanged.
+// M3 lane GA r114 (23 untried clean fast trials + 5 `standard` diagnostics across 2 batches with 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at
+// 784/784 B, +0x28, fr=0x14; body unchanged): `unsigned long`/`int hull_count`, `while (j < count)`, `bool done`
+// do-while, `sqrt(dy*dy+dx*dx)`, `dpx/dpy` locals for `atan2`, `while (-k_real_epsilon > delta)`, flipped `best_delta`
+// compares, `indices[(short)hull_count++]`, `short total = count` (before classifier for call+i, for `current`, or
+// inside for `i` only), `(long)i < (long)count`, De Morgan `while (!left_start || !eq)`, and `short limit = count` for
+// `hull_count < limit` and `j < limit` all tie 111 (same code, all 8 peers MATCH); `long count` param 111 (`0x239d50`
+// 11); late `current = count` assign 114; compaction `bool found` 159 (792 B); `memmove` after `for (j)` 212 (784 B);
+// `short hull_count` keeping `span` 212 (764 B, `0x239d50` 80); `if (count > 0) for (i != count)` 230; post-scan
+// `short first_index = indices[0]` 247 (794 B, `0x239d50` 80); `hull_count = 0` split into `if`/`else` 267 (761 B,
+// `0x239d50` 80). Diagnostics (reverted): `standard` marker on HEAD 187 (fr=0x10), on pure `short hull_count` +
+// `done_loop:` + `hull_count = i - j; memmove(..., sizeof(short) * hull_count)` 257 (766 B, fr=0x14, `0x239d50` MATCH;
+// same 257 with unified `(from, to)` equality, al=20: matches all 34 compaction/memmove insns verbatim without
+// hoisting `indices[i]` above `jle`, while `hull_count = 0` claims `ebp` over `indices`), on `long hull_count` +
+// unified equality 248 (with `done_loop:` 239, `0x239d50` 34). Body unchanged.
+// M3 lane GD r53 (16 untried compiled fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at 784/784 B, +0x28; body unchanged):
+// `(short)hull_count != count`, `(long)(short)hull_count < (long)count`, folding `current != indices[0]` into `while`,
+// `if (current != NONE) { ... } else break;`, and direct returns on `NONE`/`indices[0]` all tie 111 (same code);
+// `hull_count < count` and `hull_count < (long)count` 119 (784 B); `(short)hull_count * 2` and `(size_t)(short)hull_count
+// * sizeof(short)` 116 (784 B); `short current = count` before `if` + `(short)hull_count` compaction 156 (791 B, E3=1),
+// all three locals before `if` 245 (792 B, E3=1); `unsigned short current` 244 (784 B, E3=1); `long j` candidate scan
+// 198 (`0x239d50` 34); compaction `long i` 148, `long j` 221 (`0x239d50` 80); early `if (!= 2) return 0;` 233 (787 B).
+// M3 lane GB r115 (28 compiled untried fast trials across 2 batches checking all 8 matched peers 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats on 0x239e50; control
+// 111 at 784/784 B, +0x28, fr=0x14, 247/247 insns; body unchanged): lowest-scan stepped pointer 110 (784 B, -1 under
+// bar, swaps `add eax, 8`/`inc ecx`); `best_distance` after `hull_count++` 111 and `real const eps` 111 (same code);
+// forceinline lowest out-param helper 112 (784 B); reversed `(points, count)` forceinline lowest helper 211 (765 B,
+// `0x239d50` 80); `previous_angle` stored ahead of `current` 113; `polygon_difference_23a220` in candidate loop 231
+// (784 B); hoisted current-point pointer 259 (763 B, fr=0x10); stepped candidate pointer 171 (784 B); pre-increment
+// `++hull_count` 226 (784 B); `if (count > 0 && ...)` 208 (`0x239d50` 80); compaction `if (>= count)` early-return
+// 165 (784 B); `while (j < i && indices[j] != indices[i])` 212 (long or short `hull_count`, 784 B); `break`+`break`
+// single-exit 228/227 (763/764 B); `long hull_count`: `sizeof(short) * (i - j)` 145, `memcpy` 170 (800 B), `short *src`
+// 138, `memmove` before `hull_count = i - j` 226, `(short)hull_count << 1` 116 (784 B, +0x40), `(unsigned short)span *
+// 2` 134; `short hull_count = 0`: `sizeof(short) * (i - j)` (with or without `short span`) 121 (784 B, `0x239d50`
+// MATCH), `long span = i - j; hull_count = (short)span; sizeof(short) * (short)span` 116 (784 B, +0x40, `0x239d50`
+// MATCH), `memmove` before `hull_count = i - j` 132 (`0x239d50` MATCH), `(size_t)hull_count * sizeof(short)` or
+// `hull_count << 1` 212 each (764 B, `0x239d50` 80). Body unchanged at 111.
+// M3 lane GC r54 (22 compiled untried fast trials across 2 batches checking all 8 matched peers 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at
+// 784/784 B, +0x28, fr=0x14, 247/247 insns; body unchanged): closure through `points2d_differ` (`!left_start ||
+// points2d_differ(...)` or `!(left_start && !points2d_differ(...))`) 114 each (784 B, 248/247: matches closure register
+// roles `cx/al/edx/ecx` except adding `fxch st(1)`); single-exit `done_loop:` inside `if (== 2)` with `points2d_differ`
+// closure recovers Epilogue 3 (`mov ax, word ptr [esp+0x10]`) at 110 with `short span` (785/784 B, -1 under bar, +1 B),
+// 114 with `sizeof(short) * (short)hull_count` (784 B, +0x40; same 114 with `long span` or `count > i`), 146 with
+// `sizeof(short) * (short)(i - j)` (786 B, `shl edx, 1`, `0x239d50` MATCH), multi-return `(short)hull_count` 120 (784 B,
+// +0x40), `if ((short)hull_count >= count)` with `break` or `bool done` 209 each (784 B), `short next = NONE` before
+// `if (< count)` 251 (807 B, `shl edx, 1`), `long i` lowest scan 663 (1111 B); a `static inline` lowest-point helper
+// returning `short` 350 (672 B, out of line; `__forceinline` 211 at 765 B, `0x239d50` 80); a `static inline` compaction
+// helper returning `short` 307 (682 B, out of line); `short hull_count = 0` with `size_t` byte count `sizeof(short) *
+// (short)(i - j)` 134 multi-return / 128 single-exit (both 784 B, `shl edx, 1`, `0x239d50` MATCH), with `2 * (int)hull_count`
+// 212 (764 B, `0x239d50` 80), and with `(i - j) * sizeof(short)` 121 (784 B, `0x239d50` MATCH); `long hull_count` with
+// `long` span cast `(short)` in copy size 116 (784 B, +0x40); `if (i > 0)` compaction guard and folding `NONE`/`indices[0]`
+// into `while` both tie 111 (same code). Body unchanged at 111.
+// M3 lane 12 r247 (reduced-image screens with 0x239b80, 0x239d50 and 0x23a6f0 MATCH; control 111 at 784/784 B,
+// +0x28, masked 15 rows; body unchanged): the first index read as `*indices` 111 (same code); the candidate test with
+// the first index on the left (`indices[0] == j || indices[0] != next`) 113; the closure's points as (first, current)
+// 107 (masked 16: first index in ECX, flag in AL and current sign-extended in place in EDX as retail, but first minus
+// current; the same reading as the earlier 110 on the 114 base, an argument order picked by score, not kept); the
+// lowest-point tests with the point on the left (`points[i].y < lowest_y - k_real_epsilon || ...`) 111 (same code);
+// the pass test as `count > (short)hull_count` 111 (same code). Body unchanged at 111.
+// M3 lane 13 r218 (fast with all eight matched neighbours, MATCH each run; control 111 at 784/784 B, +0x28, aligned
+// 26). Reading: the count's register piece (EDX, split late from the whole count, which is not coloured) takes the
+// lowest scan's bound, `current = count` and the first pass test, so ours reloads the count into EDX on the closure's
+// back edge where retail tests the count from its home; with EDX then free, retail sign-extends the current index in
+// place and the closure's first index takes ECX. A forced-ranking search (128 single decisions) found nothing below
+// 107 (the first index in ECX), 109 (the span in EBX). Forms: the lowest scan and its two coordinates in a block of
+// their own 111 (same code); the first point's address named once after the NONE test and used by the departure test
+// and the closure 231 (+0xe); `short next = NONE` first in the pass 111 (the NONE load moves up, aligned 28), with
+// the scan block as well 111; the copy size as `span * sizeof(short)` 111 (same code). Body unchanged at 111.
+// M3 lane 16 r256 (H2M_FAST with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0,
+// all MATCH each run; control 111 at 784/784 B, +0x28). Forms: the current index declared after the flag, heading and
+// lowest coordinates, just ahead of the scan 114; the lowest scan as a `while` loop with its own increment 111 (same
+// code); the lowest x declared ahead of the lowest y 113; the current index declared after the flag and heading,
+// ahead of the coordinates 112; the flag and heading declared after the lowest scan 118. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1366,11 +1613,11 @@ short function_239e50(short count, point2f const *points, short *indices)
 
 	if (function_239b80(count, points) == 2)
 	{
-		bool left_start = false;
-		real lowest_x = FLT_MAX;
-		real lowest_y = FLT_MAX;
 		short current = count;
-
+		bool left_start = false;
+		real previous_angle = 0.f;
+		real lowest_y = FLT_MAX;
+		real lowest_x = FLT_MAX;
 		for (short i = 0; i < count; ++i)
 		{
 			if (lowest_y - k_real_epsilon > points[i].y ||
@@ -1383,7 +1630,6 @@ short function_239e50(short count, point2f const *points, short *indices)
 			}
 		}
 
-		real previous_angle = 0.f;
 		do
 		{
 			if ((short)hull_count < count)
@@ -1422,7 +1668,8 @@ short function_239e50(short count, point2f const *points, short *indices)
 				previous_angle = best_angle;
 				if (current == NONE)
 					break;
-				left_start = left_start || points2d_differ(&points[indices[0]], &points[current]);
+				if (!left_start)
+					left_start = points2d_differ(&points[indices[0]], &points[current]);
 				if (current == indices[0])
 					break;
 			}
@@ -1517,584 +1764,14 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 	return result;
 }
 
-// MiniMax S (11-20): no new form, no lower score (129): retail reads the count argument as a dword home (mov ecx, [ebp+8]; movsx edi, cx) and keeps it in ECX to the loop guard, where this build reads a word home and keeps the previous side in CL instead of a byte home; the count's width comes from the caller's declaration in src/unknown_17d9a0.cpp, and an int copy of the count measures 320.
-// MiniMax G (11-19): no new form, no lower score (129): retail reads the count's home as a dword and narrows it
-// afterwards (`mov ecx, dword [ebp+8]` then `movsx edi, cx`), so retail's count parameter is a four-byte type while this
-// declaration's `short count` is read as a word home and sign-extended at once; that prototype is also declared in
-// src/unknown_17d9a0.cpp, which this lane may not edit, so the count's width is BLOCKED-BY: the zero constant follows
-// the count into XMM4 where retail builds it in XMM2, and the two side bytes keep their homes. Body unchanged.
-// MiniMax G (11-19): no new form, no lower score (129): retail keeps both side bytes in memory and loads the count into
-// ECX at the alias join where our build narrows it to a sign-extended word, and the count's width comes from the
-// `short count` prototype in src/unknown_17d9a0.cpp, which this lane may not edit; the previous side computed
-// straight from the distance expression, the side test as `previous_inside != inside`, the side updated before the
-// previous point, `inside` declared once ahead of the loop and the count named once all score 129 or worse.
-// Body unchanged.
-// MiniMax S (11-17): no new form, no lower score (129): retail reads the count argument as a dword home and keeps the low word in cx, where this declaration's short count is read as a word home and the previous side is kept in cl; the parameter's width is declared in another file this lane may not edit, so the zero and epsilon registers and the side bytes stay out of step.
-// MiniMax E (11-14): no new form, no lower score (129): retail still reads the count argument as a dword home and keeps
-// it in CX, and that parameter's type is declared in another file this lane may not edit; the zero constant still takes
-// xmm4 where retail creates it in xmm2, and the previous side byte still sits at [esp+0xd] where retail has it at
-// [esp+0xc]; the count guard in front of the loop (92) is not taken, as it repeats the loop's own i < count test.
-// MiniMax E (11-14): no new form, no lower score (129): retail still reads the count argument as a dword home and
-// sign-extends the low word, where this declaration's short count is read as a word home, and that parameter's type is
-// declared in src/unknown_17d9a0.cpp, which this lane may not edit; retail also keeps the previous side in memory where
-// this build keeps it in CL.
-// MiniMax B (11-14), NOT kept: 92 (was 129) with a `count > 0` guard in front of the loop (retail's count load
-// into ECX and its `test cx, cx` loop guard at 0x23a78b), the fraction as an if/else (retail's else arm that
-// materialises the zero at 0x23a887) and the products spelled `current->x * plane->n.i`. The guard repeats the
-// loop's own `i < count` test, so it is kept only with a byte match: without it the other two changes score 249,
-// and the guard around the `previous` setup and the loop together (where it would also protect the
-// points[count - 1] read) scores 271 (coordinator). At 92 what was left: the zero constant in XMM1 late where retail
-// creates it in XMM2 early, so the loop's float homes are one register out; 890 bytes against retail's 887.
-// MiniMax B (11-12): no new form, no lower score (129, was 129): retail reads the count argument as a dword home
-// (`mov ecx, [ebp + 8]; movsx edi, cx`) where this declaration's short count is read as a word home, and that type
-// is declared in src/unknown_17d9a0.cpp, so the first difference stays; retail also keeps the previous side in
-// memory where this build keeps it in CL.
-// MiniMax G (11-13): no new form, no lower score (129): the SIMD homes carry the bulk of the score and
-// they are a pure renaming: retail holds the zero constant in xmm2 and the difference dy in xmm0 (the
-// dead loop temp), where this build holds dy in xmm2 and the zero in xmm4, so every instruction of the
-// clipped branch differs while the arithmetic is the same. The count's ECX home is reproducible only by
-// a third use of the count: the `count > 0` guard (211, wrong control flow) or moving
-// `previous_inside = inside;` to just before `if (inside)` (157); that second form reproduces retail's
-// general registers exactly (`mov ecx,[ebp+8]`, `movsx edi,cx`, `test cx,cx`, the loop head's
-// `mov ecx,[ebp+0xc]` and the `mov edi,edi` pad) but swaps the two side bytes (this build keeps the
-// previous side at [esp+0xc] and the current at [esp+0xd], retail the other way round) and keeps the
-// SIMD renaming. Declaring the side flags in retail's order (current, previous, positive, negative)
-// changes no code (157, same bytes).
-// MiniMax G (11-13): no new form, no lower score (129): retail materialises the count in ECX at the top of
-// the main path (mov ecx,dword ptr [ebp+8]; movsx edi,cx; test cx,cx), so the previous side has no register
-// and lives in the byte at [esp+0xd]; this build re-reads the count from its home (movsx edi,word ptr
-// [ebp+8]; cmp word ptr [ebp+8],0) and keeps the previous side in CL, and the loop head takes EDI where
-// retail takes ECX. The count stays a short in retail (the alias branch loads word ptr [ebp+8] and the
-// guard compares ax with word ptr [ebp+8]), so this is the count's lifetime inside the body and not its
-// width; the declaration that fixes its width lives in src/unknown_17d9a0.cpp, which is not mine to edit.
-// MiniMax I (11-15): no new form, no lower score (129): retail loads the count's four-byte home and keeps the low word
-// in CX for the loop guard, so the previous-side bool is spilled to esp+0xd, while this build loads the sixteen-bit home
-// and keeps the bool in CL; the home is read as a dword only when the parameter is a thirty-two-bit type, and that width
-// is fixed by the declaration in src/unknown_17d9a0.cpp, which is not this lane's file.
-// MiniMax D (11-16): no new form and no lower score (129): a `count > 0` guard in front of the loop does give retail's count load (`mov ecx, dword ptr [ebp + 8]`, `movsx edi, cx`) and its `test cx, cx` guard, but the flow then differs elsewhere - `i = 0` is stored after the guard where retail stores it before the `jle`, the zero constant stays in XMM4 against retail's XMM2 and the function grows to 893 bytes (211; 92 only together with retail's fraction if/else and `current->x * plane->n.i`); the guard repeats the loop's own `i < count` test, so it may be kept only with a byte match and is restored here; the permutation search over the body (44 tries, 409 s, annealed, one job) reached 128, one point better than the baseline.
-// MiniMax C (11-19): no new form, no lower score (129): retail reads the count argument as a dword and narrows it to a short for the indexing (`mov ecx, dword ptr [ebp + 8]`, `movsx edi, cx`, `test cx, cx`) where this build reads it as a word; the count's width is this function's signature and the caller in src/unknown_17d9a0.cpp declares the same short parameter, so widening it here is a signature change this lane may not make (a measurement with a dword count and a narrowed short scored 332 and 826 bytes).
-// MiniMax I (11-20): no new form, no lower score (129): retail reads the count's home as a dword and narrows it afterwards, while this declaration's short count is read as a word and sign-extended at once; the prototype is also declared in a file this lane may not edit, so the count's width is BLOCKED-BY.
-// score 129 (was 129): Retail length and the mask update agree; retail keeps the previous side in memory
-// aligned frame and stride/prior homes agree; prior-side byte and SIMD homes differ.
-// MiniMax D (11-11): no new form, no lower score (129); retail reads the count argument as a dword home (`mov ecx, [ebp+8]; movsx edi, cx`) where this declaration's short count is read as a word, and that parameter type is declared in src/unknown_17d9a0.cpp, so the first difference stays.
-// M3 lane 1 r96 (fast, no guard): the two side-presence flags in one declaration 129; the crossing deltas as a vector2f
-// (j then i) 129; the crossing outputs y first 131; dx written at its two uses 241 (880 B); the clamp as if/else-if 129.
-// Widening the count is BLOCKED-BY 0x17dd80 (its only caller, a contributor's, pushes the short raw).
-// MiniMax S (11-08): no new form, no lower score (129); retail keeps the previous side in memory and this build keeps it in CL across the back edge, and the prior-side byte and SIMD homes differ.
-// MiniMax G (11-06): no new form, no lower score; retail's count parameter is a dword (mov ecx, [ebp + 8]; movsx edi, cx;
-// test cx, cx, and mov ebx, [ebp + 8] for the returned count) where this declaration takes a short, retail keeps the current
-// side at [esp + 0xc] and the previous side at [esp + 0xd] where this build keeps the previous side in CL.
-// Round 132 (m3 lane 5, fast): the previous side's register is the one cause of the entry and loop-head
-// differences. `previous_inside = inside;` moved from the loop end to just before `if (inside)` spills it
-// (its life then crosses the append's `shl cl` shifts): count is then loaded once into ECX (`mov ecx,[count];
-// movsx edi,cx ... test cx,cx`), `points` is loaded into ECX at the loop head and the pad is `mov edi,edi`, all
-// as retail, but the copy merges into the inside test (157); with the fraction as if/else as well, retail's
-// XMM4/XMM5 constants and the shared zero-fraction block (164; zero XMM1, dy/fraction XMM2/XMM0 remain).
-// No form with the copy at the loop end spilled it: `points[i]` at each use (no `current`) 129 (same code);
-// the previous side declared uninitialised with the flags 129; both sides declared first 129; on the if/else
-// fraction those and `inside` at function scope 249 each; a separate source pointer for the alias copy
-// 170/172 (points arrives in ECX); zero-denominator arm first 198, on the moved copy 223; if/else-if clamp
-// 249, on the moved copy 164. Diagnostics: a volatile previous side 246; a two-element side array 147
-// (scalar-replaced, back in CL).
-// Earlier: Retail length and the mask update agree; retail keeps the previous side in memory
-// (ours CL across the back edge, one instruction short from the side test on), loads count once into ECX
-// for the scaled index and the guard, and keeps zero in XMM2. Earlier: count/stride/prior homes remained
-// (retail keeps the copy size at +0x18, the previous point at +0x1c and both side flags in memory).
-// Earlier: count/stride homes and distance/intersection lifetimes differ. Tried capacity break common result 245; shared mask return 254; existing plane dot 243; plain previous side 265; previous side branches 259; byte side presence 243; named distance products 243; native clipping role homes 243.
-// Native current ordinal 249; long side states 264; prior-point ordinal 288; ordered fraction clamp 243; clear-mask arm first 243; shared normalized count 275; existing point difference 243.
-// Explicit source bit 243; unsigned input ordinal 237; word side states 263; retained signed distance 273; parallel edge scales 243.
-// signed side-presence words 248; signed current-side byte 256; double equality tolerance 302; native equality references 237; ordinary unsigned previous-side byte 278.
-// Round 212: Current-side unsigned word/native long 257/250; input ordinal name 237; true-first current side 341; positive-first final policy 236. Count/stride/prior homes and shared publication remain.
-// Round 229: Equality helper native first/second/both point arguments 356/357/444;
-// result-first with those arguments 356/357/444; pointer result-first/early rejects 237/237.
-// Original helper/body restored.
-// Previous-point, distance, positive-state, negative-state and result names 237 each;
-// status declaration order 264; previous-point address 237; displacement order 237.
-// Actual NONE failure/common publication unsigned/signed ordinal 212/252; ordinary previous side 227/254;
-// positive-first policies 211/251/256/253. Keep only the minimal 212 form; one-point tail edit restored.
-// Native previous/plane/both observations 378/370/354; both native points 355;
-// all native inputs 376; complete plane/previous/both scalar observations 347/359/368.
-// Original inputs, copies and body restored.
-// Fraction default between/before deltas, before clipped publication and at iteration entry:
-// unsigned ordinal 211/211/209/209; signed ordinal 259/259/263/275. All restored;
-// the best three-point change does not qualify. Count/stride/prior and SIMD homes remain.
-// On the common failure-result graph: signed word/native count at entry or after
-// alias handling, each without/with shared copy extent: 212/289/211/211/303/225/212/212.
-// One-point forms rejected; original count observations, helpers and body restored.
-// Round 143: retail materialises the point-mask test as a 0/1 value (`neg; sbb; neg; je`) before
-// the set/clear; SET_FLAG with TEST_FLAG / with a `(bool)` test 212/212, a named bool 212, `!!` 212,
-// `? true : false` 212 (all simplified to `test`); SET_FLAG plus signed short index 252, plus the
-// previous side not volatile 227, plus both 254.
-// Round 59: retail keeps the index as a word in memory (+0x14, tested `cmp ax, [count]`), the
-// previous point at +0x1c, the copy size at +0x18 and the plane reloaded from its argument home.
-// Tried: the previous side's volatile removed 227; signed short index 252 (869 B; retail's loop
-// tail, but the previous point stays in ESI); both 254 (frame +8, the widened index spilled);
-// long index without the volatile 272; the distance sums with the terms swapped (loop, fraction,
-// both) 212 (identical).
-// Common-failure graph mask production: conditional result 212/252; clear then set
-// 275/266; named output bit 222/252; named bit with conditional result 222/252
-// (unsigned/signed word ordinal). Original ordinal, mask and body restored.
-// Round 62: without the volatile the plane sits in ESI and the previous point spills as in retail,
-// but the previous side stays in CL and the frame grows 8 (227); with a signed short index too it
-// gives retail's loop tail but spills the widened index separately (254, 879 B); signed short alone
-// 252; `(bool)` on the point-mask bit 212 (identical; retail materialises it with neg/sbb/neg),
-// with no volatile and short index 254.
-// Round 102: with the volatile: previous side as `= false; if (...) = true` 255, long index 266;
-// without it: that if/else 250, the current side declared beside the previous one 227, the previous
-// point through a named `count - 1` index 229 (harness: `points + count - 1` and a word-cast index
-// 220/277, unchanged or worse; without the volatile the previous side lives in CL, retail's in memory).
-// Round 105: the mask update as SET_FLAG(mask, result, point_mask ? TEST_FLAG(...) : false) (retail's
-// materialised bit, `neg; sbb; neg`, with the NULL mask threaded to the clear arm; `&&` folds it to `test`)
-// with a signed short index and the previous side's volatile removed 133, plus the previous distance
-// named like the loop's 129 (kept); the bit as `(*point_mask >> i) & 1` alone 177; on 129: the fraction as
-// an if/else 249 (XMM4/XMM5 constants as retail, flag still in CL); side flags byte/char/long/short,
-// function-scope sides, swapped side test or loop-end copies, dot_product2d distances, a named
-// `count - 1` or copy size, the current point after the distance: no gain.
-// Round 17: entry previous-side direct assignment with signed/unsigned ordinal 254/227; entry previous
-// pointer with signed ordinal 254; false-first entry side with signed/unsigned ordinal 272/246;
-// previous-point lexical name 254; shared copy extent 265; output-mask lexical name with that extent
-// 265. Original declarations, qualifier, ordinal, names and body restored.
-// Round 267: On the native mask graph, prior true-first/false-first side results 132/130;
-// current true-first/false-first 284/284; paired true/true, true/false, false/true,
-// false/false results 284 each. Count ECX and prior-side byte home remain; original body restored.
-// Round 366: previous-distance carry 156; two-use intersection pointer 129; both 156; shared 2-D difference 129, with distance/pointer/both 156/129/156; joint point cursor 262. All restored.
-// Round 369: prior/current/both outside values 257/268/325; outside values with test-assigned fraction 253/266/316; both with negative accumulation 344; complementary side presence 134. All restored.
-// Round 109: retail loads count once into ECX after the alias copy (`mov ecx, [count]; movsx edi, cx`,
-// guard `test cx, cx`), so ECX is busy at entry and the previous side spills (+0xd, current +0xc);
-// ours reads count from memory twice and keeps the previous side in CL. The alias test reversed 130;
-// the clipped reset after the alias copy 220; mask declared first 132; plane n.j * dy 129; the
-// previous side as `0 <= distance` 129 (compile-only screens of nine more orders and spellings: none).
-// Round 262: equality-producer byte/short/long result domains and ordinary inline
-// metadata 129 each; single-exit bool/byte/short/long equality results on the
-// native-mask/signed-ordinal graph 129 each. Original helper and body restored.
-// Round 256: Native short/native long point counts at entry/alias join, each with default/test-
-// assigned fraction 129/249/133/251/296/298/254/259. All restored.
-// Round 217: shared final-copy predicate with original/positive-first policy and copy
-// after/before normalization 279/299/287/291; with reused byte extent 292/308/296/300. Original
-// body restored; count ECX, prior-side byte and SIMD homes remain.
-// DL196: coordinated equality parameter priorities 129/129/129/129/129;
-// complete intersection and two priority interactions 255/255/255.
-// Original executable body and all supporting contracts restored.
-// Round 171: retail loads count once after the alias copy (`mov ecx,[ebp+8]` for the stride and
-// `test cx,cx` for the guard), so ECX is busy at entry, the previous side stays in memory and the
-// loop head gets ECX for `points`; ours keeps the previous side in CL (loop end one store short).
-// Every operand order of both distances, the deltas, the denominator, the numerator and the outputs
-// compiles identically (120-form screen); mask first 132; side flags before the result 132; the
-// fraction default before the deltas 240 (880 bytes); one named copy size 129; one inline
-// append-and-dedupe helper for both tails 129; `points + count - 1` / `&points[count] - 1` 129.
-// Round 453: Plain current-point cursor with native/memcpy/memmove publication 280/280/306;
-// original indexed walk with point memcpy/memmove 129/337. Native intersection on the cursor
-// graph with native/memcpy append 235/235; complete memmove publications 298.
-// All original indexed traversal, native stores, copies and helper contracts restored.
-// Round 54 (lane 16, fast): the previous side computed straight from its distance expression (no previous
-// distance local) 133; the previous side stored before the previous point at the loop end 129 (same code); the
-// result declared after the flags and mask 132; the side test as `previous_inside != inside` 129 (same code); the
-// current side `bool const` 129 (same code). Diagnostic only: an `if (count > 0)` guard around the loop 211.
-// Round 46 (lane 1, fast): the previous side as `!(distance < 0.f)` 129 (same code); the previous point as
-// `points + (count - 1)` 129; a named `count - 1` index local 273; the loop test `count > i` 130; the clipped
-// reset after the alias copy 220; the fraction negated with unary minus 129 (same code).
-// Round 56 (lane 16, fast): the previous side as `= false; if (distance >= 0) = true` 130; the inside test written
-// as `distance >= 0.f` at the append 265 (874 bytes); the side flags renamed (side/previous_side, last_inside,
-// was_inside) 129 each (same code and slots: the names do not move the byte flags here).
-// The NONE result arm written first (`if (result == NONE) memcpy ...; else {...}`) 129 (same code).
-// Round 63 (lane 12, fast; an LTCG env link with the stand-in callers and 0x17dd80 is exact): the negative test as
-// `-epsilon > distance` 129 and as `distance < 0.f - epsilon` 129 (same code); the current point as `points + i` 129;
-// the entry distance with the x term first 129 (same code); the inside test after the epsilon tests 136. Retail loads
-// `points` into ECX at the loop head (ours into EDI, coalesced with the current point), so ECX is never free across
-// the loop there and the previous side stays in memory; a `(void)&` on the previous side, both sides or count changes
-// nothing (env).
-// Round 51 (lane 11, fast): `if (count > 0)` directly around the for loop 211 (893 B): count is then loaded once
-// into ECX (`movsx edi, cx` stride, `test cx, cx` guard), the previous side goes to memory and the loop head
-// takes ECX, all as retail (aligned 85 -> 38); with the fraction as if/else (or a ternary) 92 (890 B, aligned 32,
-// eps/one in XMM4/XMM5): left are the zero in XMM1 (retail XMM2), the intersection registers permuted (retail
-// dy XMM0, denominator/fraction XMM1), `i = 0` stored after the guard (retail before `jle`) and count hoisted
-// into ECX for `result = count`. The guard repeats the loop's first test, so it needs a match. On that graph:
-// dx written at its uses 147 (887 B, aligned 27, zero XMM2); dy at its uses 300; both 289; dx first 95;
-// outputs y first 97; clamp as if/else-if 92; denominator terms swapped 92; `fraction = 0.f` default before the
-// deltas 97; fraction/dx/dy declaration orders 92/95/92/92; vector2f delta j-i/i-j/initializer 91/94/94;
-// polygon_difference_23a220 deltas 94; clipped store after denominator/clamp/deltas 286/250/99; `result =
-// count` after the copy 264; NONE arm first 96; index `= 0` before the guard 249 (129, the original code, without the else).
-// Without the guard: `if (count > 0)` around the previous point too 274; `if (count != 0)` 265; index at
-// function top with the guard 263; guarded do/while 128; while loop / function-scope index 129 each; previous
-// distance from points[count - 1] 268; count read through its address 129; 1-6 unused locals 129 (diagnostic);
-// previous side volatile 149 (diagnostic, count still read twice; reverted).
-// Round 480: Unified polygon side-presence mask, byte/word/dword/long, branched
-// 278/278/278/278 and conditional collection 302/278/278/278. All restored;
-// native count ECX, prior-side byte and SIMD homes remain.
-// Round 41 (lane 14): no matched game function has retail's `mov ecx,[count]; movsx edi,cx ... test cx,cx`
-// entry (retail scan). On the if/else fraction (249, 880 B): if/else-if clamp 249; clamp inside the nonzero
-// arm 249; `short last = count - 1` 273; previous side declared before the previous point 249; loop test
-// `i != count` 249; `points + count - 1` 249. Zero-denominator arm first (`== 0.f`) 198 (887 B).
-// Round 294: uninitialized current-point/distance/both declarations before the loop
-// or at entry, 129 each; both with the current-side declaration at those scopes
-// 129/129. Original declaration scopes and body restored; count ECX/prior-side byte remain.
-// Round 480: Unified polygon side-presence mask, byte/word/dword/long, branched
-// 278/278/278/278 and conditional collection 302/278/278/278. All restored;
-// native count ECX, prior-side byte and SIMD homes remain.
-// Round 27 (lane 17, harness exact): lead. `if (count > 0)` before the for (repeats the loop's test, match-only)
-// gives retail's entry: count once in ECX, both side flags in memory, points in ECX at the loop head (211, aligned
-// 36); with the fraction as if/else 92 (890 bytes, aligned 29, constants XMM4/XMM5 as retail). Left on that: zero,
-// lateral and denominator in other XMMs (ours zero XMM1 set after the entry distance, retail XMM2 set first), `i = 0`
-// after the jump (retail before it), a count reload at the tail. On it: zero arm first 228; clamp in the nonzero arm 96;
-// `0 <= distance` for either side and denominator spellings 92; dx before dy 95. Without the guard: `i` before a guarded
-// for/while/do-while 129/129/128; if/else fraction 249 (880 bytes); current after the distance through points[i] 249; named
-// size 249; `short last` 273; sides in a `bool[2]` 259 (frame +8, element 1 still CL); volatile previous side (diagnostic,
-// removed) 246. What it takes is a third read of count near the loop; no natural source for it found.
-// Round 507: Complete paired coordinate differences or absolute errors, xy/yx and
-// first/neighbor peer priorities, 129/143/147/151 each. Count ECX, prior-side byte and
-// SIMD homes remain; original equality helper and complete body restored.
-// Round 300: independent positive/negative Boolean accumulators with logical/
-// bitwise OR pairs, positive-test bool 288/304/318/315 and byte
-// 288/304/318/321. Original conditional collectors restored; count ECX,
-// prior-side byte and SIMD homes remain.
-// Round 359: Prior signed-distance state with test-assigned fraction, nonzero/zero first,
-// native/full-decision clamp and both denominator product parts: 270/270/270/270/255/255/255/255.
-// Original state and arithmetic graph restored; count/prior-side and SIMD homes remain.
-// Round 362: End-bounded input traversal, crossed with short/native mask ordinal, default/test-assigned fraction and loop-end/pre-append prior side.
-// 326/321/310/304/176/176/273/273. Original executable source restored.
-// Round 364: Coordinated long/int input-count contracts: direct 283/283; reused signed-word
-// count at entry 198/198 or alias join 199/199; entry word-normalized parameter 296/296.
-// All restored; count ECX, prior-side byte and SIMD homes remain.
-// Round 366: Actual crossing result before the epsilon collectors, bool/byte/short/long
-// 247/247/300/299; with prior state advanced at that producer 232/232/311/310.
-// Advanced bool/byte state recovers count ECX and both side-byte homes, but adds
-// crossing-result work and leaves SIMD homes different. Original complete body restored.
-// Actual output cursor at alias join: native/memcpy with rollback 286/286, deferred commit 342/342; at
-// entry: rollback 285/285, deferred commit 325/325. Count/prior-side and SIMD homes remain; original
-// indexed output body restored.
-// M339: Actual current/intersection/last-output element references, subsets 1/2/4/3/5/6/7 then previous
-// endpoint: 129/129/129/129/129/129/129/129. Original pointer/output forms and full body restored.
-// Round 202 (lane 3, harness exact, confirmed --fast): retail keeps both side flags in memory (current +0xc,
-// previous +0xd, the loop end copies through CL); ours keeps the previous side in CL, so count is not loaded once into
-// ECX. `long last = count - 1` index 129; `points + count` then `previous--` 129; the result/flags/mask declared after
-// the clipped reset 137; the current side as `= false; if (...) = true` 284 (923 bytes); the previous side as an
-// if/else 129; a `long original_count` copy for the previous point and the loop 293 (865); a forceinline side helper
-// writing the flag through a bool pointer, for both sides 131, previous only 131, loop only 129 (the flags are
-// promoted after inlining). Restored.
-// DH313: Crossing XOR/current-conditional/prior-conditional/complement predicates, original
-// fraction 184/268/279/250; denominator-produced zero 112/255/277/247. NOT kept:
-// 112 is a nonmatching predicate/fraction interaction; all exact-only forms restored. Count ECX,
-// prior-side byte and SIMD homes remain.
-// M339: Actual current/intersection/last-output element references, subsets 1/2/4/3/5/6/7 then previous
-// endpoint: 129/129/129/129/129/129/129/129. Original pointer/output forms and full body restored.
-// Lane 13 r58 (fast): a `short total = count` copy (as matched 0x23a160) for the previous point and the loop 133;
-// for the loop only 129 (same code); the previous side re-derived from `distance >= 0.f` at the loop end 258; the
-// previous distance folded into the side's initializer 133; `!(distance < 0.f)` for the side 130.
-// B395: Actual NONE result terminates the input walk, short/long ordinal, failure/success
-// capacity arms and tail/post-crossing prior-state publication: 282/282/284/284/250/309/257/311.
-// NOT kept: all regress; original capacity breaks, indexed walk and complete body restored.
-// F364: Native point-owned equality, instance/static and ordinary/forced boundaries,
-// original/recovered count-fraction graphs: 129/129/129/129/281/92/281/92. NOT kept: repeated loop
-// guard requires a match. Original helper and body restored; count/prior-side and SIMD homes remain.
-// B399: Pre-collector crossing with immediate prior-side publication plus four complete
-// denominator/fraction/clamp decisions, bool then byte: 239/241/239/241/239/241/239/241. NOT kept:
-// every exact-only combination regresses; original state, fraction and complete body restored.
-// Count/prior-side and SIMD homes remain.
-// B401: Crossing-only prior-side updates, inside/outside polarity, entry/intersection-completion
-// and copy/Boolean-transition owners: 163/223/209/219/219/224/214/220. NOT kept: unmatched
-// conditional state forms regress; original unconditional tail, complete body and helper restored.
-// B403: Indexed-output prospective accepted-count decisions, reject/accept/conditional/negated
-// rejection, native short then signed-short-normalized long: 217/255/255/255/238/260/236/260.
-// NOT kept: all regress; original incremental count, indexed outputs and complete body restored.
-// B416: Entry-distance/crossing-math/current-distance last-consumer regions, seven
-// subsets then all with complete geometric role names: 129 each. Original body restored;
-// count ECX, prior-side byte and SIMD homes remain.
-// B418: Normal pointer/reference, complete coefficient references and plane
-// reference before/after alias copying: 131/131/200/130/131/131/200/130. NOT kept:
-// no match or gain; original field observations and complete body restored.
-// B420: Wrapped predecessor from the real input ordinal, four natural address
-// producers with tail then completed-crossing prior-side publication: 326/326/386/333/318/318/381/324.
-// NOT kept: no exact match; original complete body restored.
-// B424: Standard min/max interpolation clamp, nested lower/upper, sequential lower/upper,
-// named lower/upper and single standard lower/upper boundary: 357/357/371/372/371/372/376/383.
-// NOT kept: no exact match; original fraction clamp, include set and complete body restored.
-// B448: Complete closed-edge write provider, output pointer/reference and plane pointer/reference, forced/ordinary inline:
-// 198/198/198/198/945/945/945/945. NOT kept: no byte match; complete original body restored.
-// Round 62 (m3 lane 14, fast; each with the `if (count > 0)` guard, match-only, restored): if/else fraction and the
-// previous side folded into its initializer 93 (889 bytes, aligned 36); if/else with the fraction declared at function
-// scope `= 0.f` 151 (887; zero set first but in XMM3); if/else, folded side, dx at its uses 154 (887, aligned 33, zero
-// XMM2 as retail, first difference +0x9e); the same with dy at its uses instead 300 (926). Without the guard: `short i
-// = 0; if (count > 0) do ... while (i < count);` 235. Compile-only screen (900 forms, base aligned 81): declaration
-// orders of dx/dy/fraction/denominator, statement orders with a fraction default and every product operand order:
-// none below aligned 25; retail's x output copies the fraction and its y output multiplies dy in place, and no spelling
-// gives that split; `i = 0` before a guard folds the guard away, so the store stays after the `jle`.
-// Round 166 (m3 lane 4, one-file LTCG harness exact at 129; no source change): random search, 1500 forms over the loop
-// guard, fraction (default, if/else, zero arm first, ternary), clamp (ternary, if/else-if, in the nonzero arm), delta order,
-// dx or dy at their uses, x/y output operand orders, output order, denominator terms, fraction declaration, previous and
-// current side spellings, tail order and declaration order: no guard best 131 (887); `if (count > 0)` around the for
-// 95 (890), around a for with an outer index 98 (890); guarded do-while 102 (891), and 131 (887) where the guard folds.
-// B448: Complete closed-edge write provider, output pointer/reference and plane pointer/reference, forced/ordinary inline:
-// 198/198/198/198/945/945/945/945. NOT kept: no byte match; complete original body restored.
-// F396: Complete scalar coordinate-pair equality input, real/double epsilon, bool/byte result, forced/ordinary inline: 129/129/244/244/129/129/244/244.
-// NOT kept: no byte equality; count ECX, prior-side byte and SIMD homes remain. Original complete body and helpers restored.
-// MiniMax G (11-18): no new form, no lower score (129): the count's width is still the first difference and the
-// parameter's declared type is not ours to change; the pre-loop side still stays in a register byte where retail
-// keeps it at F-0xd, the loop's side still takes F-0xd where retail has it at F-0xc, and the zero constant
-// still lands in XMM4 against retail's XMM2. This round's forms: the two sides in a two-element holder (the
-// loop's side takes a home of its own, 149), the count copied into a local for the previous point and the loop
-// test (133), the pre-loop side as a conditional assignment (133) and the entry distance with the x term first
-// (129, the same code); all were restored.
-// M3 lane 15 r60 (fast): the side carried in one variable, the previous side copied from it at the loop top 288 (922 bytes);
-// the side-change test as `previous_inside ? !inside : inside` 279 (915); the epsilon side tests moved to the loop end 264 (877);
-// one `short point_count = count` copy at all six uses 129 (same code); the current side declared before the loop 129 (same
-// code, as round 294); the `*clipped = false` reset moved just before the loop 221.
-// MiniMax C (11-10): no lower score this round (129, was 129). The count's 32-bit form is what
-// the first difference is: retail loads the whole home into ECX and narrows it (`mov ecx, dword ptr
-// [ebp + 8]; movsx edi, cx`), this build sign-extends the word home directly, and every int-typed use
-// of the count folds back into that word load: an int index 129, a long index 129, an int count used
-// for the index and the loop test 293. The zero also lands in XMM4 against retail's XMM2 and the
-// epsilon in XMM5 against XMM4, which follows from the same allocation.
-// MiniMax C (11-10): no lower score this round (129, was 129). Retail's count argument is 32 bits
-// wide: it loads the whole home (`mov ecx, dword ptr [ebp + 8]`) and narrows it (`movsx edi, cx`) for the
-// previous point's address, while the copy size reads the same home as a word (`movsx ecx, word ptr
-// [ebp + 8]`); with this declaration's short count the address reads the word directly, so every
-// instruction after the first difference is out of step. Widening the parameter to 32 bits and narrowing
-// the copy sizes back to words reproduces retail's frame (0x1014), its flag homes (F-0xe, F-0xf, F-0x10)
-// and its count load, but the points argument then takes EAX instead of ESI and the score rises to 163;
-// the parameter's declared type is not ours to change.
-// MiniMax A (11-05): retail reads the count argument as a dword and narrows it (`mov ecx, [ebp + 8]; movsx edi, cx`) where this declaration's short count is read as a word (`movsx edi, word ptr [ebp + 8]`), so the parameter type, not the body, keeps the rest of the function out of step; no lower score.
-// Lane 11 round 80 (fast; al/m = difflib-aligned and register-masked aligned counts, this body al 85 m 20): previous side
-// as byte 129 (same code), char 242 (892 bytes), long 266 (893); `previous_inside = inside;` between the two appends (round
-// 132's form) 157 with al 47 m 9; that with an if/else fraction 164 (m 13), a ternary fraction 164 (same code), the loop's
-// distance reused in the fraction 248 (857 bytes); alone, the if/else or ternary fraction 249 (880), the reused distance 256
-// (853); the two loop-end statements swapped 129 (same code); `previous_inside != inside` 129 (m 19), on the moved copy 158;
-// on the moved copy five renames of the side locals 157 each (same code: names move no slot here), a byte previous side 157,
-// with the if/else fraction 164. The parameter is read as a dword wherever it is enregistered in this body too (`mov ebx,
-// [ebp + 8]` at the tail), so the count's declared type is not the cause. All restored.
-// Round 224 (m3 lane 3, fast): none of these loads count once into ECX (only the repeated `if (count > 0)` guard
-// does). The four flags as members of one local aggregate 198 (scalar-replaced, 887 bytes), with the if/else
-// fraction 127 (880); the two side flags as one aggregate 147, with the if/else fraction 259; the fraction as one
-// ternary initialiser 249 (880); a named `long size` after the alias copy for both tail copies 129 (same code),
-// with the if/else fraction 249; the entry distance read through points[count - 1] with the if/else fraction 256
-// (893); `count ? &points[count - 1] : points` for the previous point 293 (903), with the if/else fraction 288;
-// `points + count` then a separate `previous--` statement 129 (same code). Guard with the if/else fraction and
-// the four-flag aggregate 99 (890).
-// Lane 6 r167 (fast, base 129, aligned 85, masked 20: count read from memory twice where retail loads it once into ECX
-// and tests `test cx, cx` at the loop entry, so retail's previous side has no byte register and lives at +0xd; ours
-// keeps it in CL): `short const count` in the definition 129, `real const previous_distance` 129, the previous side as
-// `>= 0.f ? true : false` 129, the crossing's mask bit through SET_FLAG(mask, result, true) 129 (all same code); the
-// `*clipped = true` store moved to the end of the crossing block 277 (856 B); the loop end's previous point as
-// `&points[i]` 129 (same code); re-measure on this body: the loop test `i != count` 130 (listed at 249 on the if/else
-// fraction).
-// Round 70 (m3 lane 15, fast): both dedupe tests nested under `if (result != 1)` 129, the alias copy size as
-// `sizeof(point2f) * count` 129, the crossing bit as `SET_FLAG(mask, result, true)` 129 (same code); `points = (point2f
-// const *)memcpy(copy, ...)` 372 (975 B); re-measured: the deltas through polygon_difference_23a220 129 (round 366's shared
-// 2-D difference). No untried natural form targets the cause: the one lever is the count's ECX at the alias join, which only
-// the repeated `if (count > 0)` guard gives (match-only, best 92 with the if/else fraction).
-// M3 lane 12 r113: no unlisted natural form, no trial: retail holds count in ECX from the alias join to the loop guard
-// (`mov ecx, [ebp + 8]; movsx edi, cx ... test cx, cx`), so the previous side gets no byte register (+0xd) and the loop
-// head takes ECX for `points`; ours reads count from memory twice and keeps the previous side in CL. Body unchanged.
-// Round 80 (m3 lane 13, fast with the file; no caveat): retail's only caller 0x17dd80 pushes the short count raw
-// (`mov ecx, dword ptr [esp + 0xa0]; push ecx`, no movsx) and passes the output in EDX, so the parameter is retail's
-// short and a 32-bit count would also change that contributor's caller. The inside arm's copy written per member 129,
-// `previous = &points[i]` at the loop end 129 (same code each); the crossing point built in a point2f initializer and
-// stored whole 255 (899 bytes). Body unchanged at 129.
-// MiniMax H (11-18): no new form, no lower score (129): what is left is allocation only - retail reads the count as
-// a dword into ECX and keeps it there (`mov ecx, dword ptr [ebp + 8]`, `movsx edi, cx`, `test cx, cx` at the loop
-// entry) while this build reads it as a word and keeps the previous side in CL where retail has it in a byte home at
-// +0xd, and the zero constant is in XMM4 here against XMM2 in retail; the count's width is fixed by declarations
-// outside this lane's files, the only lever for it (a repeated `if (count > 0)` guard) is match-only, and the
-// recorded way to spill the previous side (moving its assignment to just before the inside test, which does give
-// retail's count in ECX) merges the alias copy into the inside test at 157, so the body stands.
-// MiniMax G (11-14): no new form, no lower score (129): the count's width is still the first difference - retail reads
-// the argument as a dword home (`mov ecx, dword ptr [ebp + 8]; movsx edi, cx`) where this declaration's `short count`
-// is read as a word home - and that width is declared by the caller in src/unknown_17d9a0.cpp, so it cannot be changed
-// from this lane; the permuter gain recorded in the lines above needed `volatile` reads, so it stays discarded.
-// b8H (11-17) walk against retail, fast build on r836: no logic or structure difference found, 129 unchanged.
-// Walked 0x23a6f0-0x23aa65 block by block (ours does the same work on the same side of every jcc, NaN included):
-// *clipped cleared 0x23a716-0x23a718; alias copy of count * 8 bytes into the 0x1014 frame 0x23a71d-0x23a741; previous
-// point &points[count - 1] and its side (distance >= 0, jae 0x23a784) 0x23a743-0x23a786; loop guard 0x23a78b-0x23a796;
-// current side (jae 0x23a7e0), positive (jbe 0x23a7ea) and negative (0 - eps > d, jbe 0x23a7fd) tests; crossing
-// 0x23a812-0x23a91a (capacity test on the result word, deltas previous - current, denominator ni*dx + dy*nj, divide
-// skipped only for == 0 by ucomiss/test ah,0x44/jnp 0x23a85a, fraction 0 - d/den with the lower then the upper clamp
-// against 1.0 at 0x45dbc0, outputs fraction*d + current, mask |= 1 << result, then the dedupe against the first point
-// and result - 2); inside arm 0x23a91b-0x23a9d9 (mask bit from *point_mask when non-null, else cleared); tail
-// 0x23a9f9-0x23aa65 (NONE -> raw copy, < 3 -> 0, no positive -> 0, no negative -> count and raw copy, *point_mask =
-// mask). The difference left is allocation only: previous side in CL against [esp+0xd], zero in XMM4 against XMM2.
-// M3 lane 1 r118 (fast, the linked build; control 129, aligned 85, register-masked 20): the three plane distances
-// (previous point, loop, fraction numerator) through one new forced-inline distance helper, in either x-product order,
-// or the first two only 129/129/129 (same code); the two outputs as `fraction * dx` / `dy * fraction` in the three other
-// operand-order pairs 129 each (same code: the products are canonicalised in the linked build too); the fraction as an
-// if/else with the clamp inside (retail's shared zero block) 249 (880 B; aligned 49, masked 21), the same with each of
-// the three other output operand-order pairs 249 each (same code). Retail's split (the x output from a copy of the
-// fraction times dx, the y output as dy times the fraction in dy's own register, and `dy` copied before its product
-// with the normal's j) puts dy first in both of its products; no spelling here moves dy's rank. Body unchanged.
-// 463: crossing normal components shared by denominator and numerator, before/after deltas
-// and in x/y or y/x order, 263 each; with named numerator products 270 each. NOT kept:
-// longer crossing code leaves the count load and prior-side home different.
-// Round 182 (m3 lane 7, fast; body unchanged at 129): with every register masked the kept body is 28 aligned lines
-// from retail (the count load, the previous side's home, the crossing's product operands). Retail holds count in ECX
-// only from the alias join to the entry guard (the loop's bottom test and `result = count` read its home), so it is the
-// stack parameter enregistered over that stretch, which takes ECX before the previous side is defined. Distance from
-// `points[i].y` / `points[i].x` with `current` named after it 129 (same code: this build already loads indexed and
-// forms the pointer afterwards, from EDI where retail uses ECX); the entry distance from `points[count - 1]` at both
-// reads 268 (896 B, the stride goes to ECX and the previous side is reloaded into CL ahead of the loop); the side test
-// as `inside ^ previous_inside` 184. Re-measured on this tree, guard forms (match-only): `if (count > 0)` around the
-// loop 211 (893 B, aligned 38); with the fraction as if/else and the clamp inside 96 (890 B, aligned 35), the same with
-// the denominator's terms swapped 96 (same code); with dx written at its two uses 151 (887 B, aligned 30, first
-// difference +0x9e: zero XMM2, entry and loop head as retail); on that, the clamp as if/else-if 151 and the x output
-// as `fraction * (...)` 151 (same code each), the clamp as if/else-if after the if/else 147 (aligned 27). Left on that
-// form: `i = 0` stored after the guard's branch (retail before it), dy/dx/denominator in XMM3/XMM1/XMM0 against
-// retail's XMM0/XMM3/XMM1 with dy first in both its products, retail's zero-fraction arm sitting between the two
-// clamp tests, and count hoisted into ECX for `result = count` where retail reads its home.
-// M3 lane 12 r148 (fast with 0x239e50/0x239d50/0x239b80; control 129). Reading: retail keeps both side bytes in memory
-// (inside +0xc, previous +0xd), so the count it loads into ECX at the alias join is still there for the loop guard; ours
-// keeps the previous side in CL and so reads the count twice. Tried: the previous side computed straight from the
-// distance expression (no previous_distance local) 133; the side test as `previous_inside != inside` 129; the previous
-// side updated before the previous point at the loop end 129; `inside` declared once ahead of the loop 129; the count
-// named once as `short total = count;` for every use (0x23a160's spelling) 129 (same code each). Body unchanged.
-// M3 lane 3 r274 (fast with 0x239e50; control 129): the previous side declared, then assigned 129; recomputed from the
-// distance at the loop end 258; the crossing written through a pointer to its output element 129; the previous point as
-// `points + count - 1` with the inside copy written per member 129; the epsilon test as `epsilon < distance` 129.
-// Diagnostic (reverted): a volatile previous side 149 (the frame moves, the entry is not retail's).
-// M3 lane 8 r202 (fast; control 129, aligned 89, register-masked 28): on the repeated-guard graph (match-only), re-measured guard +
-// if/else fraction 92 (890 B, aligned 36: the zero made late in XMM1, `i = 0` after the guard's branch, the crossing's dy
-// copy, the tail's count in ECX) and guard + clamp inside + dx at its uses 151; new on the 92 form: `inside` after the epsilon
-// tests 101, the entry side as an if/else assignment 92 and `fraction` declared ahead of the deltas 92 (same code each), the
-// guard spelled `0 < count` 251 (880 B) and `count >= 1` 271 (906 B).
-// Ordinal before point/side, between them, before side/point, or between
-// side/point 133/132/133/130. Publishing the side in each input-acceptance
-// branch, before or after the point copy, after the mask update, or after duplicate
-// suppression 216/216/166/135. Early publication recovers count in ECX, swaps
-// the side slots and grows the body to 895 bytes. Late publication leaves the side in CL.
-// M3 lane 6 r214 (fast with 0x239e50; control 129, aligned 81, masked 16). Retail keeps both side bytes in memory (the
-// copy at the loop end goes through CL into +0xd), so the count holds ECX from the top; ours keeps the previous side in
-// CL. The listed copy moved ahead of `if (inside)` re-measured 157 (masked 9: left the two side-byte slots swapped, the
-// copy's place, the XMM renaming); on it the previous side renamed to sort between the two others, the current side
-// renamed to sort last, and both renamed: 157 each (same code: the byte slots do not follow names); the current side
-// renamed on main 129 (same code); the crossing result named ahead of the copy (`bool crossed = inside !=
-// previous_inside; previous_inside = inside; if (crossed)`) 226 (894 B). Body unchanged.
-// MiniMax E (11-20): score 129 (was 129): no new form and no lower score; the first difference is the count's load width -
-// retail reads the count slot as a dword (`mov ecx, dword ptr [ebp + 8]`) and takes its low word (`movsx edi, cx`), this
-// build reads a word directly (`movsx edi, word ptr [ebp + 8]`). Retail's dword load means its count parameter is 32-bit,
-// and the declaration may not change here. Behind that: retail keeps the previous-side flag in memory at [esp + 0xd] where
-// this build keeps it in CL, and retail's zero is XMM2 where this build uses XMM4.
-// M3 lane 12 r171 (H2M fast; control 129): the loop test as `count > i` 130; the crossing deltas declared dx then dy 129;
-// the denominator's terms swapped (`dy * n.j + n.i * dx`) 129; the alias test as `output == points` 130 (first +0x2e); the
-// crossing's mask update ahead of the two output stores 131. Re-measured: the copy moved ahead of `if (inside)` 157 (count in
-// ECX and retail's loop head; retail's copy is at the loop end through CL, so the moved copy is not retail's statement order:
-// at the loop head retail holds `points` in ECX, which is what leaves the previous side without a byte register). Body unchanged.
-// M3 lane 2 r141 (h2m fast with 0x239e50; control 129): both dedupe tests as `result > 1` 131; the dedupe through a named
-// `last` output pointer (`last - 1` for the one before) 269 (891 B); the y output as `current->y + fraction * dy` 129 (same
-// code); the kept-point bit as `point_mask && TEST_FLAG(...)` 252 (880 B); `result = 0` set just ahead of the loop 255.
-// Reading: the count's dword load is a cross-block CSE of `count` that only appears when the guard is in the source (the
-// rotated loop test is formed after CSE here), which is why the repeated `count > 0` guard reproduces it. Body unchanged.
-// M3 lane 8 r234 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85, masked 20; body unchanged). Allocator
-// reading: the count's candidate over the entry, the loop guard and the tail has three references and a weighted cost of exactly
-// 0, so it is not coloured; the previous side (cost 12, priority 10) then takes ECX. One more reference of the count in that
-// range makes its cost positive, it takes ECX first and the previous side has no byte register left, which is retail's entry
-// (and why the repeated `count > 0` guard reproduces it). A forced decision that leaves the previous side uncoloured gives the
-// closest structure (209 positional, 5 structural rows from 19); changing either candidate's priority alone changes nothing.
-// Forms: the previous side started true and cleared under `if (!(previous_distance >= 0.f))` 132; started false and set 130;
-// as `previous_distance >= 0.f ? true : false` 129 and `!(previous_distance < 0.f)` 129 (same code each); one `inside` at
-// function scope set at entry and copied into the previous side 200.
-// M3 lane 5 r245 (h2m fast with 0x239e50, 0x239d50 and 0x239b80; control 129, sequence-aligned 85 rows exact, 20 with
-// registers and stack offsets masked; body unchanged), each looking for a natural extra use of the count between the
-// entry and the loop's zero-trip test: the previous point's distance read through `points[count - 1]` 268 (896 B); the
-// alias copy reading from `output` 205; `sizeof(point2f) * count` 129 (same code); the previous distance's second
-// product written `plane->n.i * previous->x` as in the loop 129 (same code); `points + count - 1` 129 (same code).
-// M3 lane 14 r155 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129; body unchanged). Allocator reading: the
-// count's piece from the alias join to the tail (references at the join, the loop guard and `result = count`) has a
-// weighted cost of exactly 0, so it is skipped and the previous side takes ECX; main's tail is retail's one instruction
-// late. In the `!negative` arm the copy written before `result = count` 207 (891 B) but aligned 85 -> 34: the count is
-// then in ECX at the join and both side bytes stay in memory as retail (statement order, match-only). LEAD (match-only,
-// needs that order): with it, the fraction as `if (denominator != 0.f) fraction = ...; else fraction = 0.f;` (retail's
-// zero block shared with the low clamp) 42 at 888 B, aligned 28; left the zero in XMM1 made late (retail XMM2 at the
-// join), the crossing's dy and fraction in XMM2/XMM0 (retail XMM0/XMM1: the allocator ranks the fraction, 148, above dy,
-// 50) and one extra `movaps`. On that 42 form: the clamp inside the if 46, the denominator's terms swapped 42 (same code),
-// the deltas declared dx first 45, `real fraction;` ahead of the deltas 42 (same code); the reordered tail with
-// `fraction = 0.f` ahead of the deltas 49. Without the reorder: the if/else fraction 249 (880 B); the tail copy sized
-// from the result 129 (same code); the NONE copy as the first arm 129.
-// M3 lane 5 r252 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129). Re-built lane 14 r155's LEAD (the tail
-// copy ahead of `result = count`, the fraction as if/else): 42 at 888 B. Allocator reading of it: the float values
-// colour fraction (148) > denominator (92) > distance (76) > zero (54) > dy (50) = dx (50), so the zero takes XMM1
-// and dy XMM2 where retail has dy XMM0, fraction XMM1, zero XMM2. A forced-ranking search: dy ranked first 13 (left:
-// the dy * n.j and dy * fraction operand orders, which make ours one byte long, and the plane reload ahead of the
-// previous y load); dy one step above the zero 22; the zero one step below dy 29; lowering the fraction or the
-// denominator alone changes nothing. On the lead: the clamp into a separate `clamped` local 42, the clamp as
-// if/else-if 42, the outputs as `fraction * dx` / `fraction * dy` 42, the deltas declared at function scope, at the
-// top of the crossing arm, or dy alone at function scope 42 each, `real fraction;` at function scope 42 (same code
-// each: neither declarations nor spelling move these ranks); the deltas through the file's point-difference helper
-// 45 and through vector2d_from_points2d 45. Body unchanged.
-// M3 lane 15 r154 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129; on the 42 lead, 888 B): the allocator's
-// float ledger on the lead: the fraction 148 (its divide block 36, five clamp blocks 8 each, the two output products 72),
-// the denominator 92, the zero 54, dy and dx 50 each (their block 64, the output 12, -26 over the six clamp blocks
-// where they are live and unread); retail's colours need dy above all three, about 100 more, which no spelling of the
-// crossing gives. Forms on the lead: the y output written first 47; the denominator written `dx * n.i + dy * n.j` 42,
-// `dy * n.j + dx * n.i` 42; the outputs as `fraction * dx + x` 42 and `x + dx * fraction` 42 (same code each). Body
-// unchanged.
-// Scaling the crossing edge in place or into a separate displacement gave 235/235, with the shared planar dot 186/186.
-// Copy before count with a test-assigned fraction restored the ECX count load. The same four forms gave 202/202/192/192.
-// Zero occupied XMM4 with the scalar denominator and XMM3 with the shared dot, against retail's XMM2.
-// M3 lane 8 r259 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85): lane 14 r155's lead rebuilt
-// (the copy ahead of `result = count`, the if/else fraction), 42 at 888 B, aligned 28. On it: the crossing through a
-// named output pointer (two uses) 42 (same code); the mask update ahead of the two output stores 44; the crossing test
-// as `previous_inside != inside` 43; the clamp as two separate ifs 42 (same code); the fraction's zero arm first 222
-// (893 B). The only caller is now listed as this machine's, but the count's dword load comes from its allocation (the
-// count candidate's cost), not from its declared width. Body unchanged.
-// M3 lane 2 r176 (H2M_FAST; control 129, the copy-before-count lead 42). On the lead: dx written at its two uses 185
-// (887 B, the zero in XMM2 and the entry as retail); dy at its two uses 271 (912 B); both 260; dy at its uses with the y
-// output first 261; dx at its uses with the y output first 269; dy named after the clamp with the y difference written in
-// the denominator 270 (912 B: that difference is computed again, never shared); dy named after the if/else 199 (893 B);
-// dx named after the clamp 185; the plane bound to a const reference for the denominator 42, for both sums 44; 1-8 dead
-// locals between dy and dx 42 each (diagnostic). Reading, from the product sort's ranks: a float product's higher-ranked
-// leaf becomes its destination (copied when still live). The plane's n.j load ranks 0x8008 in every form tried (1-7 dead
-// locals, extra trailing parameters as a diagnostic), named locals 0x2a0-0x3a0 and a shared difference 0x7b80, so a
-// named or shared dy always loses `dy * n.j` to n.j; retail copies dy there, so its y difference is still an expression
-// when the products are sorted. Among locals the later-declared ranks first: deltas and the fraction in the orders
-// dx/dy/fraction 45, dx/fraction/dy 27, dy/dx/fraction 42, dy/fraction/dx 185, fraction/dx/dy 189, fraction/dy/dx 189
-// (the fraction initialised to 0.f ahead of the if/else, a dead store; 888/888/888/887/887/887 B). With dx, then the
-// fraction, then dy, the x output copies the fraction and the y output multiplies dy in place as retail: 27 (888 B,
-// aligned 20). The same ranks without the dead store: the denominator held in `fraction` itself (`real fraction =
-// plane->n.i * dx + (dy = previous->y - current->y) * plane->n.j;`, then the divide) 27; dy assigned inside the sum
-// with a separate denominator 45; both deltas assigned inside it 189. On the 27 form a forced decision that ranks the
-// fraction one step down leaves 13: only the `dy * n.j` operand order (one byte) and retail's y-before-x load order.
-// Not reached: an uninitialised fraction declared between the deltas 45 (declarations alone do not rank); the fraction
-// defaulted to 0.f with no else arm 211 (891 B); the clamp inside the nonzero arm on a live 0.f default, three delta
-// orders 211/49/50; the late dy with an if/else-if clamp, two ifs, or either numerator spelling 270 each. Both 27 forms
-// are match-only (a dead initialiser; one variable for two values) and are restored. Body unchanged.
-// M3 lane 4 r289 (fast screens with 0x239b80, 0x239d50 and 0x239e50; control 129): `++i` 129 (same code); the
-// crossing point through a named output pointer on main's body 129 (same code); the kept point appended as
-// `output[result++] = *current` with the mask bit at `result - 1` 235 (873 B); the loop distance with the x term first
-// 129 (same code); the current side as `!(distance < 0.f)` 130. Body unchanged.
-// M3 lane 1 r194 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129). Allocator reading on main: the count's
-// candidate has three references (the previous point's stride at the join, the loop guard and `result = count` in the
-// tail), each weighing 2, and a weighted cost of 0, so it is not coloured and the previous side takes CL (priority 10).
-// Forms: the loop as `short i = 0; while (i < count) { ...; i++; }` 129, the alias copy buffer declared inside the alias
-// branch 129, the deltas as one `vector2f delta = { ... }` initializer read by the denominator and the outputs 129
-// (same code each); the side-presence flags declared negative first 131; a `long` loop index (as the matched 0x23a430
-// walks its points) 229; a `long point_count = count;` copy for the previous point and the loop 312 (841 B). Body
-// unchanged.
-// M3 lane 14 r188 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85): the loop index declared
-// at function scope 129 (same code); the crossing deltas as one `vector2f delta` initializer read by the denominator and
-// the outputs 129 (same code); the kept point's mask bit as `point_mask && TEST_FLAG(...)` 252 (880 B). On the 42 lead:
-// the function-scope index 42 (same code), the delta initializer 45. Rank reading on the 27 form (dx, then the fraction,
-// then dy): each +4 load in the crossing (the normal's j and the current point's y) weighs 0x8008 and the normal's i
-// 0xa008, against 0x2a0-0x2e0 for the three locals, so `dy * n.j` takes n.j as its destination under any local
-// numbering. A forced-ranking search of 16 decisions on main found nothing below 128. Body unchanged.
-// M3 lane 5 r282 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129): the fraction as `0.f - x / denominator`
-// written as a unary minus 129 (same code); the `!negative` arm's copy ahead of `result = count` 207 (891 B); that arm
-// returning `count` directly after the copy 248 (917 B); the copy ahead of the count with the fraction as an if/else
-// (zero in the else) 42 (888 B, the 42 lead again). On the 42 lead: the deltas as a `vector2f` assigned field by field
-// 42; the fraction declared at function scope as `0.f` 189 (the zero is then made ahead of the first distance, as
-// retail, but in XMM3); the first side test as `0.f <= previous_distance` 42; the y output as `fraction * dy` 42; the
-// denominator as `plane->n.i * dx + plane->n.j * dy` 42 (same code each). Reading of the 42: retail makes the zero at
-// the top of the join block after the alias copy and keeps it in XMM2 for the whole function (dy in XMM0, denominator
-// and fraction sharing XMM1); ours makes it at the first compare in XMM1 (dy XMM2, denominator and fraction XMM0).
-// Body unchanged.
-// M3 lane 6 r282 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129; body unchanged). Allocator reading
-// on main: the count's piece from the join to the tail (join, guard, `result = count`) weighs 22 but costs 0, so it is
-// not coloured and the previous side takes ECX; with the `!negative` arm's copy ahead of `result = count` the piece ends
-// at the guard (cost 2) and takes ECX, the entry then retail's row for row (207). On the 42 lead (that order and the
-// if/else fraction): the fraction as one conditional expression 42, dy, dx and the denominator `real const` 42 (same
-// code each); `inside` assigned after the two epsilon tests 51; the `if (count > 0)` guard as well 264 (898 B); the
-// numerator named inside the nonzero arm 43 (893 B). dy weighs 50 on the lead (its first block 64, the output 12, minus
-// 26 over the six clamp blocks) against the fraction's 148; retail's colours need dy above the fraction and denominator.
-// M3 lane 1 r204 (fast screen with 0x239e50, 0x239d50 and 0x239b80; control 129; the 42 and 27 forms rebuilt, 42 and 27).
-// Following the matched sibling 0x23a430, whose crossing is an inline helper that starts with the zero fraction ahead
-// of dx and dy: the zero fraction declared ahead of the deltas 240 (880 B), with dx ahead of dy 241; either on the 42
-// form's tail copy order 49/52; the crossing (deltas, fraction, clamp, both outputs) as an inline helper taking the
-// plane, both points and the output 254 to 281 over six orderings (906-923 B, the frame changes at +0x7). Body unchanged.
+/* clips the polygon against the line, keeping the points whose distance is not negative, and writes them to
+   output (which may be the input array); a crossing point is added wherever an edge changes side, and a point
+   that lands within epsilon of the first or of the previous output point is dropped. The result is 0 when
+   nothing lies clearly on the kept side, the input unchanged when nothing lies clearly on the other side,
+   and otherwise 0 when fewer than three points remain; when output fills up the input is copied back and
+   NONE returned.
+   point_mask, when given, has a bit per input point and comes back with a bit per output point: an input
+   point keeps its bit, a crossing point always has it set */
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
@@ -2111,10 +1788,11 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 		memcpy(copy, points, count * sizeof(point2f));
 		points = copy;
 	}
-	point2f const *previous = &points[count - 1];
-	real previous_distance = previous->y * plane->n.j + previous->x * plane->n.i - plane->d;
+	short total = count;
+	point2f const *previous = &points[total - 1];
+	real previous_distance = (previous->y * plane->n.j) + (previous->x * plane->n.i) - plane->d;
 	bool previous_inside = previous_distance >= 0.f;
-	for (short i = 0; i < count; i++)
+	for (short i = 0; i < total; i++)
 	{
 		point2f const *current = &points[i];
 		real distance = current->y * plane->n.j + plane->n.i * current->x - plane->d;
@@ -2132,13 +1810,16 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 			}
 			if (clipped)
 				*clipped = true;
-			real dy = previous->y - current->y;
 			real dx = previous->x - current->x;
-			real denominator = plane->n.i * dx + dy * plane->n.j;
 			real fraction = 0.f;
+			real dy = previous->y - current->y;
+			real denominator = plane->n.i * dx + dy * plane->n.j;
+			real unclamped;
 			if (denominator != 0.f)
-				fraction = 0.f - (current->y * plane->n.j + plane->n.i * current->x - plane->d) / denominator;
-			fraction = fraction < 0.f ? 0.f : fraction > 1.f ? 1.f : fraction;
+				unclamped = 0.f - (current->y * plane->n.j + plane->n.i * current->x - plane->d) / denominator;
+			else
+				unclamped = fraction;
+			fraction = unclamped < 0.f ? 0.f : unclamped > 1.f ? 1.f : unclamped;
 			output[result].x = dx * fraction + current->x;
 			output[result].y = dy * fraction + current->y;
 			mask |= FLAG(result);
@@ -2172,12 +1853,12 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 			result = 0;
 		else if (!negative)
 		{
-			result = count;
-			memcpy(output, points, count * sizeof(point2f));
+			memcpy(output, points, total * sizeof(point2f));
+			result = total;
 		}
 	}
 	else
-		memcpy(output, points, count * sizeof(point2f));
+		memcpy(output, points, total * sizeof(point2f));
 	if (point_mask)
 		*point_mask = mask;
 	return result;

@@ -32,7 +32,7 @@ void c_helper_a::v0(long a, long b)
 }
 
 // @retail 0x73750
-void c_helper_a::v8(long a)
+void c_helper_update::v8(long a)
 {
 	source = (s_helper_source *)a;
 	ba = 0;
@@ -2552,6 +2552,219 @@ bool function_1900a5(long index);
 // two-test due flag 659 (on unnested base 619 at 2862 B, aligned 362, masked 235: lead, one-use flag); logon `switch`
 // (`dec eax; jne` matches retail) 741 (masked 208); `/arch:SSE` diagnostic 766 (762 on combined, masked 178); user xuid
 // pointer 742 (masked 214).
+// M3 lane 8 r276 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633, aligned 439). Reading of the request loop: retail keeps the
+// record cursor (anchored at the record's +0x14) in EBX and the property cursor in EBP across the group loop, tests
+// `records_used > 0` as a compare of that cursor, and walks the expanded 0x192e60 by a variant pointer stepped 0x614;
+// the identity reaches the record from three registers at the join. Forms: the owner copy as memcpy 633, the
+// type-5 identity as an aggregate copy 633, `existing` set in the else arm 633 (same code each); the state update as an
+// if/else 633 (same code); `properties_used += record->count` ahead of the fill loop 681 (2910 B). Body unchanged.
+// M3 lane GC r7 (45 compiled fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x755d0, 0x647d0 and 0x75890, all MATCH each run; control 633 at 2862/2862 B; body and other files
+// unchanged): clean local-only forms (no /arch:SSE, no cross-file edits) with direct g_509454[group] completion,
+// `property->type == 0 ? 0 : property->unknown08`, `XUID team_owner`, `XUID`/`dword` cache record fields, `if (records_used > 0)`
+// with `existing_record` pointer, `properties++` fill loop, and switch logon/read/write polls: with if/return `query_time_now()`
+// 670 (2846 B, aligned 65, masked 39), with ternary `query_time_now()` and no logon switch 737 (2926 B, aligned 220),
+// with nested `last_read`/`last_write` 661 (2862 B, aligned 161, masked 63), without poll switches 738. Match-push
+// diagnostics (/arch:SSE + `inline` on 0x647d0 and 0x75890, not keepable because `inline` on 0x75890 breaks 0x72700 and
+// 0x776a0; held as a patch): alphabetical out-params (`records`/`properties`/`buffers`, the count and both index out-parameters)
+// + `if (records_used > 0)` + `existing_record` + `variant->field_8 == existing_record->type` reaches 491 (2846 B,
+// 769/772 insns, aligned 36, masked 19); record-first reaches 508 at 2862/2862 B, first difference +0x2e7 (771/772 insns,
+// aligned 39, masked 22); pointer-first identity reaches 487 (2862 B, +0x2e7, aligned 52); without 0x75890 edit 532
+// (2862 B, aligned 48, masked 25); `continue`-on-mismatch 525; direct `g_509454[group]` identity 535; plain `for` dup
+// scan 541; `properties_used += 6` mid-fill or ahead of record setup 557..604 (2878..2910 B). Remaining diffs on the
+// 19-masked-row lead: `mov edx, [esp+0x18]` hoist ahead of `variant->type == 5`, `cmp [mem], reg` on `record->type` at
+// both sites, `properties_used` in EDI ahead of record stores, and `0x749b0` clamp copy in EDX. Body unchanged.
+// M3 lane GA r74 (22 clean local-only fast trials + 1 /arch:SSE diagnostic across 2 batches with 12 peers MATCH; control
+// 633 at 2862/2862 B, mk=251; body unchanged): reading `unknown10` ahead of `memcpy(properties, ...)` alone or with outer
+// locals 633 (same code, anchor stays `[esp+0x14]` at `+0x14`), via `s_session_interface_user *user` 741 (`2862 B`,
+// `mk=228`, anchor moves to `ebp` at `+1`, confirming `0x647d0`'s inlined boundary is needed for `+0`); clean local-only
+// combinations (nested `last_read`/`last_write`, `remaining_records`/`remaining_properties`, `if (records_used > 0)` dup
+// scan with `existing_record` pointer or `for`, `j < 6` fill, direct completion with `type == 0 ? 0 : ...` and `failed =
+// true` in `else`, `switch` read/write polls, single-return `if/else` or `if/return` `query_time_now()`): with `goto`-free
+// `if (records_used > 0)` 646 (`2894 B`, `mk=128`, 1-arm write switch 645, `mk=140`; with `goto` 646, `mk=123`; `properties_used
+// += 6` before fill 683), original dup/fill + tail clean + `if/return` `query_time_now()` 636 (`2862 B`, `mk=192`; with
+// original `query_time_now()` 709), original dup + new fill/times/space 682 (`2878 B`, `mk=139`; without times 696),
+// pointer completion 669 (`2846 B`), logon switch 835 (`2928 B`); `/arch:SSE` diagnostic on clean base 774 (`mk=121`).
+// Lines 384-776 lock into retail's stream (off by one alignment NOP at `0x7519c`), still blocked by `0x647d0`/`0x75890`
+// `/Ob1` inlining and `/arch:SSE` `cmovne`.
+// M3 lane 2 r197 (h2m fast with 0x6cd50, 0x1900a5, 0x192e60, 0x749b0, 0x647d0 and 0x75890, all MATCH; control 633 at
+// 2862 B). The users loop's cursor is the record's properties (+0x14) where retail's is the record itself, and the two
+// spilled cursors swap homes (users cursor 0x14 here, 0x18 in retail; the request loop's variant cursor the reverse);
+// the users loop is otherwise retail's. Forms: the properties copied ahead of the identity 635; the identity copied by
+// `memcpy` 633 (same code); no properties copy, the record's bytes read in place 798 (2829 B, the cursor moves to +0x70);
+// the request loop's variant fetched in a nested `if` instead of the assignment inside the condition 633 (same code);
+// the two flags declared ahead of the value-group pointer 633. Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0
+// and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 411, masked 246). Forms: the duplicate scan's index
+// declared beside the two counts and assigned per player 633 (same code); the scanned record read through a const
+// reference local 633 (aligned 411, masked 213: the scan pointer starts at the record base as retail's 0x50c474 cursor,
+// type compared at +0xc; lead, no positional gain); the request loop's `added < 4` bound replaced by a break after the
+// fourth request 660 (2846 B); the record taken as `read_records[records_used++]` 662 (2894 B). Retail jumps straight to
+// the next player when the scan finds a duplicate, with the scan index, the record count and the variant all re-read
+// from the stack each pass. Body unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 253, masked 273). Forms: the scanned record as
+// a const reference local with `if (existing < records_used) continue;` after the type-5 scan 659 (2878 B, masked 252);
+// that reference with the last read time in a two-use local ahead of the request test 636 (masked 241); the user flags'
+// 0xbad00000 test ahead of the low-bits test 637; the slot state test ahead of the type/team test 640; both users-loop
+// clear loops counted by a `dword` index 633 (same code). Body unchanged.
+// M3 lane 11 r214 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, plus 0x647d0 and 0x755d0 on the lead forms, all MATCH each run; control 633 at 2862 B, aligned
+// 411, masked 255). M3 lane GB r33's lead (/arch:SSE on this file, `inline` on 0x647d0, match-only forms) rebuilt on
+// today's sources 111 (+0x2af, aligned 82, masked 32); on it the player cursor taken from a players array pointer read
+// once per group 107 (+0x2e7, aligned 78, masked 28), held as a patch. On the 111 lead: `properties_used += 6` ahead of
+// the fill loop at five placements 415/415/546/553/253; the record-type compares spelled record-first in the duplicate
+// scan 112, in the completion match 401, both 402; a new inline matching helper (record, identity, type) in the scan 561
+// and in both 342 (2878 B). On the 107 form the fill placements 411/411/253/411. A forced-ranking search on the 111 lead
+// found nothing better. Left on the 107 form: the identity pieces in ecx/edx/esi where retail has eax/ecx/edx (retail
+// keeps the variant on the stack and loads the stack word at +0x18 ahead of the type-5 test), the record fill order
+// (retail reads properties_used first and steps both cursors ahead of the fill loop), the 0x75790 call setup and the
+// completion loop's registers. Body unchanged.
+// M3 lane GB r80 (18 fast trials across 2 batches with 13 peers all MATCH; control 633 at 2862/2862 B; body and
+// src/unknown_054fe0.cpp unchanged): on main's 633 base, request-loop `players` pointer 633, `dword type/count` 633,
+// two-use `last_read`/`last_write` 640, `if/return query_time_now` 656. On the 107 lead (`/arch:SSE` + `inline 0x647d0`,
+// match-pursuit only): nested two-use `last_read`/`last_write` without the `query_time_elapsed` twin 265 (2862 B,
+// `al=76, mk=42`: confirms retail's `mov eax, [read_time]; test; je; mov esi, eax` comes from inlined `0x75890`), +
+// `goto next_player` dropping `duplicate` 272 (identical code to flat 2-use), + `properties_used += 6` before fill 578
+// (2846 B); `record->properties` before `record->count` with `properties_used += 6` ahead of stepped `properties++` loop
+// 405 (2846 B, `al=89, mk=44`, matches `mov esi, 6`, `add ebp, 0x60` and `add eax, 0x10; inc ecx` verbatim; with `memcpy`
+// identity 405), `properties_used += 6` ahead of `record` 595 (hoists `values` ahead of `cmp [ecx], 5`); `long type`
+// cast 398, nested `if` on `record->type` 398, local `view_id` 398, `!= continue` 397 (`al=69, mk=39`); direct
+// `g_509454[group]` in request loop 511, `grp` local ahead of `type == 5` 511. Still blocked by `/arch:SSE` and cross-TU
+// `/Ob1` inlining of `0x647d0` and `0x75890`.
+// M3 lane 8 r286 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862 B, first difference +0x1a). Forms: the logon test as
+// `if (g_467214 != NONE)` around a one-case `switch` on the status whose case ends in `return`, the logged-out code
+// after it, 759 (2878 B: retail's `dec eax; jne`, but the users loop head loses its alignment padding); the same
+// with `== 1` in an `if` that returns 633 (same code); the user's valid flag tested a second time at the head of the
+// slot test 757 (2862 B: the second read folds into the first, and the users-loop cursor moves to the record base
+// with retail's `cmp byte ptr [eax], 0` and the identity at +1; the identity slot stays 4 below retail's, whose
+// extra slot fits the inlined 0x647d0's out-value; lead only, a re-read); `delay` declared ahead of the users loop
+// 633; `team` declared ahead of `valid` 633; the identity and property buffers declared at the group loop's scope
+// 633 (same code each). This supports the earlier reading: the cursor follows the most-read field, and retail's two
+// inlined user getters (0x647a0, 0x647d0) each test the valid flag. Body unchanged.
+// M3 lane GC r21 (11 compiled untried fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940,
+// 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 all MATCH each run; control 633 at 2862/2862 B,
+// +0x1a, off=479, mk=354; src/unknown_054fe0.cpp and body restored): on main's 633 base, XUID-typed `unknown10` and
+// `record->identity` struct copies 633 (same code, off=387, mk=301); `records_used++` at `record` + `properties_used
+// += 6` ahead of `j < 6` fill 679 (2894 B, same with XUID fields); literal `j < 6` + `+= 6` alone 696 (2910 B); `bool
+// due` flag set by two ifs for `state == 1` / `state == 4` 612 (2878 B, NOT kept: flag set in test and length grows);
+// XUID + fill + `due` 726; `bool logged_in` from one-case logon `switch` 759 (2878 B); completion-loop `values` pointer
+// 633 (same code). Match-pursuit combos without a `0x75890` twin (two-use `last_read`/`last_write` + `if/return`
+// `query_time_now` + `logged_in` + `due` + XUID + fill): `/arch:SSE` only 811, `/arch:SSE` + `inline 0x647d0` 650
+// (off=325, mk=244; confirms `last_read`/`last_write` still load straight into ESI without `0x75890`'s `mov esi, eax`
+// copy), + `dword type/count` + stepped `while` dup scan 685. Still blocked by `/arch:SSE` and `/Ob1` inlining of
+// 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 11 r218 (fast screens with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862/2862 B, +0x1a). Forms: the request's state step as
+// `player->state++` (1 -> 2, 4 -> 5) 643 (2862 B); the completion's incomplete arm as `player->state--` (2 -> 1, 5 -> 4)
+// 675 (2830 B); the retry test with the configured interval first, `valuec74 <= now - player->time`, 633 (only that
+// compare's operands swap, to `cmp eax, ecx; jg`, where retail and main compare the elapsed time first); the type-5
+// duplicate scan as an empty-body loop with the match in its condition 633 (same code); both polls' range tests as one
+// unsigned compare each, `(dword)state > 1` and `(dword)state <= 1`, 655 (2846 B). Still blocked by `/arch:SSE` and
+// the `/Ob1` inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 1 r222 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x755d0, 0x73ae0 and 0x73040, all MATCH each run; control 633 at 2862 B, +0x1a). Forms: the
+// logged-out arm as an early return through the existing online_logon_connected() 762 (2864 B); the read-failure count
+// as one conditional assignment 633; the logged-out reset loops through a group pointer 633; the incomplete arm as a flat
+// else-if chain 633; the request's state step as an if/else 633 (the last four the same code). Body unchanged.
+// M3 lane GD r31 (20 untried clean-main fast trials across 2 batches with 15 matched peers/callees all MATCH each run;
+// control 633 at 2862/2862 B, +0x1a, ins=768/772, al=400, mk=574; body unchanged): `failed = true;` inside the
+// `received == 6` `else` arm (dropping the redundant `received != 6` test) 658 (2846 B, al=393, mk=544); two-use
+// `remaining_records`/`remaining_properties` locals (`80 - records_used`, `480 - properties_used`) 640 (2862 B, al=379);
+// `switch (online_task_poll(...))` matching peer 0x72f60 on read poll 633 (2878 B, 772/772 ins, al=396), on write poll
+// with duplicated cleanup 695 (2910 B) or shared post-switch cleanup (`case 0/1: return;`) 640 (2862 B, al=392: matches
+// retail's `cmp 0/jl`, `cmp 1/jle`, `cmp 2/jne` sequence), on both (duplicated 716; shared 654); `property->type == 0 ?
+// 0 : property->unknown08` 633 (2862 B, al=396, mk=570); clean combo (`failed` in else + remaining locals + shared read/
+// write switches + `type == 0`) 658 (2846 B, al=353, mk=522; with duplicated write cleanup 674, al=359, mk=535; + `task`
+// locals 674; + record-fill order 758, mk=515; + dup `goto next_player` 718, mk=497); `failed` + both shared switches
+// 636 (2862 B, al=382, mk=557); remaining + `failed` + `type == 0` 656 (al=369, mk=523); write switch + `type == 0` 640;
+// `if (state < 0) goto write_done; if (state <= 1) return;` alone 640 / in combo 658 (same code as shared switch);
+// direct `variant->type` in completion 633 (al=399); dup `goto next_player` alone 667. Still blocked by `/arch:SSE`
+// (`cmovne` at 0x74b25) and cross-TU `/Ob1` inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 13 r211 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862 B, +0x1a; body unchanged): the logged-out arm's two times
+// cleared by one chained assignment 633 (same code); the read poll's failure test as `state != 0 && state != 1` 633
+// (same code); the request record's type stored after its count and properties 643; the users loop's variant index
+// as `long` 714; the request's `added++` after the state step 634. Still blocked by /arch:SSE and the /Ob1 inlining of
+// 0x647d0 and 0x75890.
+// M3 lane 8 r294 (fast with 0x749b0, 0x75790, 0x75890, 0x73ca0, 0x741f0, 0x192e60, 0x80940, 0x80bf0, 0x80aa0 and 0x80d70,
+// all MATCH each run; control 633). Forms in the read completion and the users loop: the property counter as a signed
+// `long` against the record's count 633 (same code); the property's value as `value = 0; if (type) value = ...` 642;
+// the failure flag set by `if (received != 6) failed = true;` 658 (2846 B); the completion identity chosen by if/else
+// 633 (same code); the users loop's variant counter as `long` 714. Still blocked by /arch:SSE (cmovne at 0x74b25) and
+// the /Ob1 inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane GC r34 (22 untried clean-main fast trials across 2 batches with 13 matched peers all MATCH each run; control
+// 633 at 2862/2862 B, +0x1a, al 376, mk 252; body unchanged): `bool connected`, `bool changed`, `else if` delay, nested
+// read-gate if, `dword j` fill, nested builder if, `long property_index`, completion group `values` pointer, completion
+// `variant_type != 5`, and `if (!failed)` all tie 633; `added < 4 && i < 16` 640; return-free `if (state < 0 || state > 1)`
+// write poll 640 (al 367, mk 248); `state == 4` first 640 (mk 220); request `variant->type != 5` else-first 641 (mk 213);
+// `if (property->type)` value 642; `if (records_used > 0)` around duplicate scan 646 (2878 B, mk 221; with `!failed` +
+// completion `!= 5` 646); completion state switch + `failed = true` 658 (2846 B); `bool duplicate` 667 (2894 B, mk 208);
+// default-300000 delay 668 (mk 234); `if (variant) ... else player->state = 1;` 674 (2894 B); copying local `&identity`
+// 741 (mk 230). Still blocked by /arch:SSE and the /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 13 r213 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x75890, 0x73ca0 and 0x741f0, MATCH each run; control
+// 633): the users loop's variant test inverted (`if (!variant) ... else if`) 649; the users loop's player through an
+// element pointer used three times 635; the identity-change test and copy on the named owner and unknown10 fields 633
+// (same code); the completion's failure step as `state == 2 ? 1 : 4` 634; the write poll's pending test as `state == 0
+// || state == 1` 633. Still blocked by /arch:SSE and the /Ob1 inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane GD r45 (12 compiled untried clean-main fast trials with all 13 matched peers 0x749b0, 0x75790, 0x192e60,
+// 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 MATCH each run, 0
+// caveats; control 633 at 2862/2862 B, +0x1a; body unchanged): alphabetical out-params (`a_records`, `b_properties`,
+// `c_buffers`) on `function_80940` alone or on both `function_80940` and `function_80bf0` tie 633 (2862 B);
+// `properties` pointer ahead of `memcpy`/`record->type` 637 (2878 B); fallthrough write-poll `switch` (`case 0/1: break;
+// case 2: ...; default: cleanup;`, no early return) 640 (2862 B, same with typed `&values->owner`/`values->unknown10`
+// or completion `values` pointer); single-return `if/else` `query_time_now()` 656 (2846 B); `failed = true` inside both
+// `state == 2` and `state == 5` arms (dropping `failed = failed || received != 6`) 658 (2846 B, same with alpha out-params
+// + write switch, or with `if (variant) ... else player->state = 1` at 2878 B); remaining + alpha + `failed` 674
+// (2830 B); full clean combo 665 (2830 B). Still blocked by /arch:SSE and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// Body unchanged.
+// M3 lane GA r111 (14 compiled untried clean-main fast trials with all 13 matched peers 0x749b0, 0x75790, 0x192e60,
+// 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 MATCH every run, 0
+// caveats; control 633 at 2862/2862 B, +0x1a, fr 0xc0; body unchanged): single-expression nested `delay` ternary,
+// top-of-loop `if (added >= 4) break`, outer completion `switch (player->state)` filter, outer-scoped `long index`,
+// `continue`-based users loop (no `valid` bool), swapped `memcmp` operand orders in request and completion loops, and
+// nested write-gate `if` all tie 633 (2862 B); `dword` logged-out reset counters 634 (2862 B); `player->state == 4 ? 5 : 2`
+// 640 (2862 B); combined `||` `delay` ternary 665 (2862 B); default-2000 `||` `delay` 668 (2862 B); duplicated `if/else if`
+// write-poll cleanup 697 (2910 B); shared read-poll cleanup under `state < 0 || state > 1` 770 (2734 B). Still blocked
+// by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane GA r113 (17 compiled untried clean-main fast trials across 2 batches with all 13 matched peers 0x749b0,
+// 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0
+// MATCH every run, 0 caveats; control 633 at 2862/2862 B, +0x1a, fr 0xc0, al 400; body unchanged): ternary
+// `logon_status` local, early return on logged-out path, struct assign `values->owner` with `memcpy(values->unknown10,
+// ...)`, `if`-scoped users `variant` decl, chained `records_used = properties_used = 0`, nested `if` guards for `80940`
+// and `online_stats_read`, and `received++` ahead of `function_75790` all tie 633 (2862 B); `records_used++` after
+// `record->type` with `record->properties` ahead of `record->count` 634 (2862 B, al 395); nested `if (state < 0 ||
+// state > 1) { if (state == 2) ... }` on read poll 639 (2862 B, al 394) and on both polls 635 (2862 B, al 386);
+// flipped `read_failures <= 3 ? 2000 : 300000` 636 (2862 B); cached `property_count` completion bound 641 (2862 B);
+// direct `g_509450.read_records[records_used]` without `record` local 644 (2862 B, al 373); split `variant->type != 5`
+// users check 658 (2862 B); cached `record_count` completion bound 658 (2846 B); inverted `if (received != 6) { ...
+// failed = true; } else player->state = 3;` 659 (2846 B, al 392). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and
+// cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r223 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x647d0 and 0x755d0, all MATCH each run; control 633 at 2862/2862 B, +0x1a, aligned 411, masked
+// 255). Forms: the type-5 request identity copied as one XUID assignment from the stored bytes instead of memcpy 633
+// (same code); the request's property index as a `dword` against the count cast to `dword` 633 (aligned 398, masked
+// 269); the running record and property totals as shorts 679 (2874 B); the per-group added count as a short 638
+// (2878 B); the existing-record search ending on `existing != records_used` 646 (2878 B). Still blocked by /arch:SSE
+// (the slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890 (an /Ob1 file). Body unchanged.
+// M3 lane GC r56 (15 compiled untried clean-main fast trials across 2 batches with all 13 matched peers 0x749b0,
+// 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0
+// MATCH and 0 caveats every run; control 633 at 2862/2862 B, +0x1a, fr=0xc0, 768/772 insns, al=376, mk=252; body
+// unchanged): `dword i` user resets, splitting `variant = function_192e60(i)` out of the request `if`, named `bool
+// ready` request guard, completion inner `continue`, `properties[j].type = 1` before `unknown00`, and `buffers = 0`
+// init all tie 633 (identical code); write-poll `write_task = NONE` before `write_state = 0` 633 (`mk=254`);
+// logged-out `read_state`/`write_state = 0` before `function_6b640` 633 (`al=387, mk=263`); `!values->players[i].state`
+// ahead of `variant->type != 5 || team` 640 (`2862 B`); `long task = g_509450.read_task` in read poll 646 (`fr=0xc8`);
+// `if (++added >= 4) break;` at request loop end 660 (`2846 B, mk=234`); `if (received != 6)` with ternary state reset
+// and `failed = true` 673 (`2830 B`); duplicating user reset into both `else` arms without `valid` 695 (`2894 B`);
+// `s_session_interface_user *user` cursor 741 (`2862 B, mk=230`); plain `inline query_restore_pending()` 835 (`2670 B`,
+// outlined). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r225 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH each run; control 633;
+// body unchanged): the team test ahead of `valid = true` 633; the two flags declared in the other order 633; the
+// group's value pointer declared after the flags 633; the logon test negated with the reset arm first 633 (the same
+// code each); the identity copied after the properties 635. BLOCKED-BY 0x647d0 and the file flags as above.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

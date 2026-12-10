@@ -1624,7 +1624,7 @@ real function_2683f0(long actor_index, long node_index, short type)
 	return result;
 }
 
-// score 158 (was 158; 168 before lane 2 r119): The 0x80 frame agrees. The contact head reverses the base and index in its address.
+// score 82 (was 149; 158 before GB r79; 168 before lane 2 r119): The 0x80 frame agrees. Left: the contact head's base/index order (+0x5c), the players iterator and loop-1 search (BLOCKED-BY 0x1c8180's /Ob1 file), and the 16 dot3f component-order rows (i,k,j vs k,j,i).
 // Earlier stacked line, merged: 158 (was 158; 168 earlier): The 0x80 frame agrees. The contact head reverses the base and index in its address.
 // M3 lane 6 r223 (h2m fast with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810, all MATCH; control 158): 0x26be00 is now
 // this machine's and its file is open, so its lookup was respelled there: `(index & 0xffff) * size + data` 158, the
@@ -2559,6 +2559,330 @@ real function_2683f0(long actor_index, long node_index, short type)
 // gives 620, nesting the inner count 642, and publishing both from the inner path 631.
 // Rejecting missing or weaker views first gives 158. Sampling strength once gives 403.
 // Clearing an ineligible facing score gives 262, and gating its contribution gives 235.
+// M3 lane 5 r290 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 158; the held lead re-measured 1, its one row the head's `[offset + data + 0x58]`). What that row
+// follows (diagnostics on the lead, each reverted at once): 107 dead initialised locals at the top leave it, 108 give
+// the byte match; `actor = actor_get(actor_index);` repeated after the first lookup leaves it up to seven times and
+// matches from eight; the same lookup written without the inline getter needs 16; eight repeats just ahead of the
+// players loop match as well. So the base and index order follows the amount of intermediate code ahead of the shared
+// offset's temporary (one inline getter instance is worth about 13.5 dead locals), and retail's source carries about
+// eight getter instances' worth more than the lead. Forms on the lead: the props loop as a `for` with the iterator's
+// start in its init clause 1; the enemy test through the real 0x1df560 (`inline` on its definition, it and three
+// callers still match) 1; the vehicle guards nested positively around the players loop with one reset in the else 1;
+// the players loop as a `for` holding the three iterator stores 1; the three written dots through dot3f 1; the game
+// time through the real getter 0x146650 1; those two together 1 (the same code each); `data` from its own actor
+// lookup 681 (two actor pointers stay live); the lead without the `__forceinline` declaration of the forward-vector
+// helper 746 (2706 B, the helper stays a call: one counted `for` ahead of it leaves it a call, two expand it, and
+// main's two written-out searches are those two loops). Body unchanged; the lead stays held as a patch.
+// GA r71 (32 fast trials with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810/0x1c8180/0x1c8150, all MATCH; control 158;
+// body unchanged): no-`positive` scoring block (`if (visible || established) { if (!established) { if (distance > 3.5f &&
+// approach < 0.5f) score = 0.0f; } else { bonus } }` + `if (score > 0.0f)`, no repeated `established` and no redundant
+// store): 224 alone on main, 86 (`2880 B`, `mk=28`) with `forward = {0,0,0}`, and 34 (`2880 B`, `mk=4`, ONLY `+0x5c` and
+// `ja neg; jmp` vs `jbe score; jmp neg` left) with `ai_player_index_get` x2 + `__forceinline object_get_forward` +
+// `vehicle_def` + positive-arm reorder (no `src/ai.cpp` edit needed; nested `if`, ternary, and `bool keep` tie at 34,
+// reversed ternary 143, `if (established)` first 144, `positive` in both arms 162 at `2889 B`, `mk=5`). Without
+// `forward = {0,0,0}`, `vector3d_from_points3d` + `dot3f` x3 reaches `mk=5` (178 at `2889 B`, sums `i,k,j`);
+// `forward = *g_4687a4` and `vector3f_assign` stay `112` (`mk=27`). Adding real existing helpers (`event_player_get` x2,
+// `function_146650()`, `dot3f` x3) gives 158 on main and 144/162 on leads (`+0x5c` still unchanged). NOT kept: match-only.
+// GA r73 (30 fast trials across 3 batches with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810/0x1c8180/0x1c8150, all MATCH;
+// control 158; body unchanged): `bool allow = true; if (!established) { if (distance > 3.5f && approach < 0.5f) allow =
+// false; } else { ... } positive = allow && score > 0.0f;` (and `bool reject = false;` twin) eliminates both the repeated
+// `established` test and the redundant `else positive = false;` store while reaching `1` (`2880 B`, `mk=0`, only `+0x5c`
+// left) on the match-only `ai_player_index_get` x2 + `__forceinline object_get_forward` + `forward = {0,0,0}` +
+// `vehicle_def` + positive-arm reorder lead (no `src/ai.cpp` edit needed; `allow` alone on main 215, + `forward = {0,0,0}`
+// 75, + `vehicle_def` + positive-arm reorder without `ai_player_index_get` 354, without positive-arm reorder 10, without
+// `forward = {0,0,0}` with `vector3d_from_points3d` + `dot3f` 17). Adding real existing inline helpers (`event_player_get`
+// x2, `function_146650()`, `dot3f` x3, `real_to_long` x2) stays `1` (`mk=0`; + `vector3d_from_points3d` for `direction` 18;
+// + `prop_node_view` / `countdown_prop_view` / `prop_node_state` x2 / `object_header_get` x3 / `prop_node_get` x3 all `1`),
+// and diagnostic dead-local counts (reverted) show `event_player_get` x2 cuts the `+0x5c` wrap threshold from 108 down to
+// 76 (74 -> 1, 76/78/80 -> MATCH; without `event_player_get` 80 -> 1; without `dot3f` 80 flips `+0x5c` at `sc=34`; extra
+// replacements of already-inline getters still need > 65). NOT kept: match-only.
+// M3 lane 15 r195 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158; lane 5 r284's lead patch re-applied: 1). On main: the two rounded tick counts through a file-local
+// seconds-to-ticks helper (the per-file idiom of six other files) 158; that plus the two 0x1fb7e0 unit arguments through
+// event_player_get and the game time through 0x146650 158 (same code each); the unit arguments through
+// `event_player_get(player->player_index)` 505 (2845 B: retail indexes the player table again); a `__forceinline`
+// declaration of the forward getter alone 158 (same code). On the lead: the greeting and vehicle phases as inline steps
+// with their own actor lookup 762 (2974 B), the vehicle phase alone 642; the steps taking the caller's actor pointer 1.
+// Dead-local readings on the lead (diagnostic): with the three helpers above the wrap needs 70 < K <= 76 locals (76
+// MATCH), so they add under six locals' worth; with the two steps taking the actor pointer K=60 still gives 1. Body
+// unchanged; the lead stays held as a patch.
+// GA r76 (74 fast trials across 7 batches + plain LTCG check with all 33 functions in this file, 7 peers, and 3 layout
+// flippers MATCH; control 158 -> 17 at 2880/2880 B, mk=0): dropped `bool positive` and `if (visible || established)`
+// cleanly by clearing `score = 0.0f` inside `if (visible)` when `!established && distance > 3.5f && approach < 0.5f` and
+// testing `if (score > 0.0f)`, paired with `byte *vehicle_def`, `ai_player_index_get` x2, `__forceinline` redeclaration of
+// `object_get_forward`, `vector3d_from_points3d` for `direction`, `dot3f` x3, and the positive-arm reorder (zero dead
+// stores, zero flags, zero `src/ai.cpp` edits). Ablations on that body: drop `vector3d_from_points3d` 191 (2882 B),
+// drop `dot3f` 205 (2882 B), drop `__forceinline object_get_forward` 779 (2692 B), drop `vehicle_def` 363, drop
+// positive-arm reorder 26 (`mk=6`), add `event_player_get` x2 + `function_146650()` + `real_to_long` x2 17, swapped
+// `dot3f` args 17, `countdown_prop_view`/`prop_node_state` 17. Other clean scoring forms tested: `established || !(...)`
+// guard 50 (`mk=1`), `positive = false` else-arm 17 (`mk=0`), uninitialized `positive` 25 (`mk=2`), ternary/combined-and
+// forms 151/155/158, `else if (...) score = 0.0f` outside `if (visible)` 191 (2853 B) / 160 (with `visible || established`).
+// Diagnostics (reverted): on the `positive = false` twin + `event_player_get`/`0x146650`/`real_to_long`, 76 dead locals
+// hits 0 (MATCH, 2880 B); five inline helpers right above the function + 10/20/48 dead locals flips all 16 `dot3f` lines
+// (`sc=1`, only `+0x5c` left). Best form 17 (plain LTCG confirmed), held by machine 3: it rests on the
+// `__forceinline` redeclaration (779 without it, measured by machine 3), accepted only with a byte match.
+// M3 lane 13 r200 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158, aligned 70). Forms on main: the props loop's record test through the looked-up `prop` (one lookup
+// fewer) 653 (2845 B); the view test joined to the state test (`node->state >= 1 && view`, no `continue`) 158 (same
+// code); the level test as `best_level < level` 160; the strongest test with `view != NULL` 158 (same code); the
+// players iterator's two NONE stores in the other order 160. Body unchanged.
+// M3 lane 2 r200 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158; lane 5 r284's one-row lead re-applied: 1; 106 dead initialised locals 1, 108 MATCH, as recorded).
+// Symbol weight of candidate forms on the lead (diagnostics, reverted): the character settings through a file-local
+// getter with its own actor lookup 410 (that lookup is not merged); 0x26be00's lookup through the existing actor_get
+// (`actor->first_prop_index`, 0x26be00 still MATCH) 1, still 1 with 106 dead locals (a getter inside an expanded
+// callee adds under two locals' worth); the AI-player slot through a file-local `&g_4f55cc[index]` getter at its three
+// uses 1 (104 dead locals still 1); the integer tick counts through one file-local helper 1; the two rounded tick
+// counts through a file-local seconds-to-ticks helper 1 (the same code each); those three with event_player_get at
+// both unit arguments and 0x146650 for the game time: 40, 60 and 70 dead locals still 1; the vehicle definition
+// through a file-local getter 1, with event_player_get and 60 or 68 dead locals still 1. event_player_get at both
+// sites: 72 dead locals 1, 76 MATCH; at the first site only: 76 MATCH, 80 23 (first +0x638, another row's window), 84
+// MATCH. Only getters holding a whole pool lookup carry weight (about 16 locals each); with both event_player_get
+// calls about 76 locals' worth is still missing on the lead. Body unchanged.
+// M3 lane 7 r277 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 158, aligned 96). Kept (identical code, 158): the three dot products through dot3f in place of their
+// written-out k, j, i sums, and the elapsed-time test reading the game time through 0x146650. Also identical: the two
+// 0x1fb7e0 unit arguments through event_player_get (not kept: it needs that header included here). Forms on main: the
+// direction through vector3d_from_points3d 164, with the dots 196 (aligned 71); the slot search through
+// ai_player_index_get 653 (2686 B: the forward-vector helper then stays a call), both searches through it 653; the
+// scoring block without the `positive` flag (the score cleared inside the visible arm when not established, far and
+// slow, then `if (score > 0.0f)`) 215 (aligned 70), with the dots 215; that with the direction call and the vehicle
+// definition read at each use 354 (aligned 51), plus the positive arm's NONE case first 354 (aligned 45); the flag-free
+// block with the vehicle definition 362 (2882 B), with the dots as well 362. The positional count rises in each because
+// the players loop keeps main's search shape, where retail's is 0x1c8180 expanded (BLOCKED-BY 0x1c8180's file flags).
+// M3 lane GB r79 (30 clean + 9 diag fast trials, plus plain LTCG confirm with all 33 in-file functions, 7 external peers
+// and 0x185be0/0x1c4590 MATCH; control 158, 2880/2880 B, +0x5c, al=96, mk=54): KEPT 158 -> 149 (-9 plain, 2880/2880 B,
+// +0x5c, al=90, mk=48) by flattening the positive arm's slot check (`if (actor->unknown31c != NONE && actor->unknown31c !=
+// player_slot) continue;` ahead of `if (actor->unknown31c == NONE) ... else if (...)`), matching all 17 instructions of
+// retail's positive arm and its tail-merged count store verbatim. Other clean forms on main: flag-free `score = 0.0f` 215
+// (`al=70, mk=34`), + positive-arm reorder 215 (`al=64, mk=28`), + `byte *vehicle_def` 365 (`al=67, mk=25`), +
+// `vector3d_from_points3d` for `direction` 354 (`al=45, mk=19`); `player = NULL` ahead of loop 1 with `short` index 350,
+// single `long` index 367 (`+ real_to_long` 367), direct `player = &g_4f55cc[p]` 369; `ai_player_index_get` at site 1 /
+// both without `__forceinline` 780 / 779 (2692 B, `object_get_forward` drops out of line); `prop_get` as file-local inline
+// + `long` seconds-to-ticks + the tag-data lookup + `data_iterator_init` + `event_player_get` + `real_to_long` 158 (same code).
+// Match-only lead (NOT kept: widens loop 1's `short` index through a `long` copy around the hand-written `0x1c8180` loop):
+// `player = NULL` ahead of loop 1 + `long` index copy + `vehicle_def` + `vector3d_from_points3d` + `score = 0.0f` +
+// positive-arm reorder reaches 17 (`2880/2880 B, al=19, mk=14`, + `event_player_get`/`real_to_long` 17; without
+// `vector3d_from_points3d` 191) with zero `__forceinline` and zero edits outside this file. On GA r76's 17 form (also
+// match-only): index-first `actor_get` 17; `event_player_get` + `real_to_long` 17; file-local inline `prop_get` 17;
+// 2-level `pool_datum_get` variants 17; `short`-returning int ticks 496 (`al=23`); `long`-returning int ticks +
+// the tag-data lookup + `data_iterator_init` + `max_real` 17; `positive = false` twin with inline `prop_get` / 2-level 197.
+// Diagnostics (reverted) on GA r76's 17 form + `event_player_get`/`real_to_long`: inline `prop_get` keeps the exact same
+// `+0x5c` dead-local wrap threshold (`d44/d56 -> 1`, `d68 -> 11`, `d76 -> 0 MATCH`, same as without inline `prop_get`),
+// while 2-level `pool_datum_get` cycles the `dot3f` rows (`d16/d56/d76 -> 1`, `d36 -> 17`) with `+0x5c` still unflipped.
+// M3 lane GC r18 (22 compiled untried fast trials across 2 batches + plain LTCG confirm with all 32 other in-file
+// functions, 7 external peers and 0x185be0/0x1c4590 MATCH; control 149, 2880/2880 B, +0x5c, al=68, mk=26): KEPT
+// 149 -> 82 (-67 plain, 2880/2880 B, +0x5c, al=39, mk=7) by replacing hand-written `direction` subtraction with
+// `vector3d_from_points3d(&point, &actor->position, &direction)` and dropping `bool positive` / `if (visible ||
+// established)` in favor of clearing `score = 0.0f` inside `if (visible)` when `!established && distance > 3.5f &&
+// approach < 0.5f` and testing `if (score > 0.0f)`. The entire scoring block, positive/negative arms, retain check, loop
+// bottom and both epilogues now match retail verbatim (137 consecutive instructions, `mk=0` from the dot3f block to the
+// end). Other untried forms on 149: `player = NULL` hoisted ahead of loop 1 (short index) 365 (`al=71, mk=26`), direct
+// `player = &g_4f55cc[p]` 373 (`al=82, mk=35`), with clean `score = 0.0f` 368 (`al=68, mk=22`), single `long` index 367
+// (`al=77, mk=30`), `real_to_long` + typed `state->unknown62`/`view->unknown3c`/`unit->unknown1fc` 149 (same code),
+// `positive = score > 0.0f` inside `if (distance < 15.0f)` without `if (visible || established)` 215 (`al=56, mk=15`).
+// Follow-up trials on the kept 82 form: `event_player_get` x2, `real_to_long` + typed fields, `s_player_datum`,
+// `object_header_get` x3, all combined, swapped `dot3f` args, and `for`-header players iterator all 82 (same code);
+// `else if (distance > 3.5f && approach < 0.5f) score = 0.0f;` after `if (established)` 232 (2851 B, `al=55, mk=17`);
+// `score` declared inside `if (unit->unknown1fc == NONE)` 100 (`al=43, mk=9`). On GA r76's match-only 17 form: adding
+// `event_player_get` x2 + `s_player_datum` + `real_to_long` + typed fields + `object_header_get` x3 stays 17 (`al=16,
+// mk=0`); adding `forward = {0,0,0}` on top gives 18 (`al=16, mk=0`, `vector3d_from_points3d` still `i,k,j`).
+// M3 lane 1 r219 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, MATCH each
+// run; control 82, aligned 44 rows, 10 with registers masked: the head's address order, the players loop's search and
+// the dot rows). The one-row lead rebuilt on this body (`inline` on 0x1c8180's definition, its call and
+// ai_player_index_get for the two searches, the always-inline declaration of object_get_forward, the vehicle
+// definition named, `forward = {0, 0, 0}`): 18 at 2880 B (no row left with registers masked: the head and the dot rows'
+// component order), match-only as before. Diagnostics on it (unused initialised locals, removed at once): 1 extra 18,
+// 2 or 4 extra 1 (the dot rows become retail's; only the head is left), 76 extra 1, 108 extra MATCH, as recorded; the
+// same 108 placed in another function of this file, ahead of this one (0x2640c0) or after it (0x2641c0), 18 each, so
+// the count that decides the head is this function's own; the events header included without a use, 76 extra 1 and 108
+// extra MATCH (an include alone carries no weight). Forms on that lead: the iterator's datum index named and passed
+// to both searches 18 (same code); event_player_get at both unit arguments 18 (same code); the tick rate named as a
+// real and used at both rounded counts 150 (2881 B), with the datum index named 133. On this body: 1, 2, 3, 4 or 6
+// unused locals 82 each (the dot rows do not move here), the tick rate named 378, event_player_get at both unit
+// arguments 82 (same code). Still BLOCKED-BY 0x1c8180's file flags, and the head by this function's own symbol count
+// (about four 64-number steps short on the lead). Body unchanged.
+// M3 lane GA r86 (16 compiled fast trials + 6 diagnostics with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810,
+// 0x1c8180 and 0x1c8150, all MATCH each run; control 82 at 2880/2880 B, +0x5c, al=215, mk=11): on 82, `byte
+// *vehicle_def` with `vehicle_type` 82, `forward = *g_4687a4` 82, two-use `vector3f const *unit_vel = &unit->velocity`
+// 82, existing header getters (`event_player_get` x2 + `real_to_long` x2 + `handler_object_get` x3, and +
+// `actor_datum_get` x2) 82/82 (all same code); `forward = { 0.0f, 0.0f, 0.0f }` 83; `s_ai_player *player = NULL` ahead
+// of loop 1 364 (`+ players.datum_index` before `index` + `vehicle_def` 366); direct `*(short *)(vehicle_def + 0x1f0)`
+// without `vehicle_type` 354 (`mk=6`, with early `player = NULL` 350, `mk=7`); `ai_player_index_get` at site 2 alone
+// 651 (`2689 B`: drops `object_get_forward` out of line). On the match-only `17` lead (`ai_player_index_get` x2 +
+// `__forceinline object_get_forward` + direct `vehicle_def`): adding `event_player_get` x2 + `real_to_long` x2 +
+// `handler_object_get` x3 + `actor_datum_get` x2 stays 17 (`mk=0`; keeping `short vehicle_type` shifts to 363, `mk=3`,
+// with/without `unit_vel` or on the `long`-widened lead), and dead-local diagnostics (`d40/d56/d68 -> 1`, `d76 -> 0
+// MATCH`) show wrapping already-inline `object_get`/`actor_get` adds 0 symbols toward the `+0x5c` wrap threshold
+// (still 76). Body unchanged at 82; still BLOCKED-BY 0x1c8180's file flags and `+0x5c` symbol count.
+// M3 lane 16 r244 (fast screens with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 82). On this body: the two event counts assigned in an if/else on the settings (no defaults first) 518 (2862 B);
+// the prop test reading the loop's `prop` local 652 (2846 B); the prop lookup moved inside the state test 92; the iterator
+// index read at its two uses (no `index` local) 82 (same code); the state lookup ahead of the view lookup 106. Lane 1 r219's
+// lead re-measured 18, every other caller of 0x1c8180 still MATCH in the reduced image (0x1bbc00, 0x1bbcc0, 0x1bbf40,
+// 0x1c9c80, 0x25c050, 0x267840, 0x267c50, 0x26ba60). Diagnostics on it (unused initialised locals, removed at once): 78 to
+// 102 extra 1, 108 MATCH, and 108 or 300 placed at the end of the body or ahead of the players loop MATCH as well, so the
+// count is the whole function's. The head's shared slot offset sorts by its symbol block: 102 extra locals move it three
+// blocks of 32, 108 four, and the fourth wraps it below the reloaded table pointer (retail's operand order). The lead still
+// needs about 100 more symbols (or 13 blocks fewer); no natural form found. Body unchanged.
+// M3 lane GB r87 (14 compiled untried fast trials + 4 diagnostics across 2 batches with 0x26be00, 0x26be30, 0x25d690,
+// 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150 all MATCH; control 82 at 2880/2880 B, +0x5c, fr 0x80; body unchanged).
+// Clean forms on 82: declaring the 5 unit vectors at block top in retail frame order 82, `actor_prop_view_get(actor_index)`
+// 82, positive nested `unknown31c` guard 82, positive `if (distance > 0.0f)` wrap 82, `direction` first in `dot3f` sites
+// 1 and 2 82, renaming `direction` 82 (all same code); `players` iterator `datum_index, index, data` 83, `data, datum_index,
+// index` 84; `established`/`retain` after `distance` check 97; manual `relative` subtraction 101 (`2881 B`); `relative`
+// before `velocity` 248; `relative` from local `velocity` 262; `bool visible` initialized at `reference` check 420
+// (`fr 0x7c`); `switch (vehicle_type)` 679 (`2689 B`: drops `object_get_forward` out of line). Diagnostics on 82 (reverted):
+// `d32`/`d64` dead initialised locals stay `82`, `d96` flips all 16 `dot3f` rows to retail's `k, j, i` (`66`), and `d112`
+// also flips `+0x5c` (`65`, first diff `+0x428`), confirming both the 16 `dot3f` rows and `+0x5c` on 82 are the same
+// symbol-count wrap.
+// M3 lane 7 r283 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82, 10 rows with registers and offsets masked, all in the players loop's start and first search:
+// retail sets the pointer NULL, compares the short index in 16 bits, then sign-extends it again for the multiply).
+// Forms on this body: the player pointer as one conditional expression on the short index 97; the iterator's data
+// stored after its two NONE stores 84; the unit index read ahead of the player test 84; the two NONE stores chained
+// 84 (the same 10 masked rows); the threshold held in a `short` with no casts at its two compares 82. Body unchanged.
+// M3 lane 8 r291 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 82): declaration places and local names at the top, none of which moves the symbol count the +0x5c operand
+// order and the dot rows follow: the node iterator declared first 82; the node index read from the iterator at each use
+// 82; the two node results declared separately 82; the entry pointer declared ahead of the iterator's first call 82; the
+// byte view of the actor declared ahead of the node results 82 (same code each). Body unchanged.
+// M3 lane 5 r305 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82 at 2880 B). What weighs in the symbol count the dot rows and the +0x5c head follow, measured
+// with unused initialised locals at the top (diagnostics, removed at once). The scale on this body is not one
+// threshold: 72 extra 82, 74 extra 78, 76 extra 89, 78 to 96 extra 66 (all sixteen dot rows retail's), so the rows sit
+// in three windows two locals apart. Against the 72 mark: one more local initialised from an actor field 78, four 89
+// (one local each); one initialised by a second actor_get of the same index 78, four 88 with the head's base and index
+// in retail's order (first difference +0x428) but the dot rows out of phase; one from a conditional or from an `&&`
+// 78; one zero-initialised vector 66 (at least six locals' worth); four locals renamed to names 120 characters longer
+// 82 (names carry no weight); with 80 extra, one unused 64-element array or a record of one 80: 66 (no more than the
+// 80 alone). Without extra locals: one to eight unused actor_get results 82 (same code); `data` taken from a second
+// actor_get instead of the actor pointer 681 (first +0x13).
+// Zero initialisers on this body's own vectors (each a dead store, so match-only at best): `forward` 83 (as
+// recorded), `direction` 215, `relative` 92, `direction` and `relative` 215, `forward` and `direction` 66 (2880 B: the
+// sixteen dot rows become retail's with no extra local; the head and the players loop are left), all three 66. Not
+// kept: the gain comes from the symbol count through stores that emit no code. Lead: on the one-row lead the same two
+// initialisers should stand in for the two to four extra locals its dot rows needed. Still BLOCKED-BY 0x1c8180's
+// file flags, and the head by this function's own symbol count. Body unchanged.
+// M3 lane 8 r294 (fast with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150 and the eleven other
+// callers of 0x1c8180/0x1c8150, all MATCH each run; control 82). Lane 15 r179's recipe re-measured on this body without
+// its dead store and arm change: the vehicle type read at each of its three compares through a named definition
+// pointer 354 alone; both searches through the existing 0x1c8180/0x1c8150 with `inline` on 0x1c8180's definition 643
+// (2691 B: the forward helper stays a call), with a __forceinline declaration of the forward helper here 363; all three
+// together 17 (2880 B; left: the head's +0x5c operand order and the sixteen dot rows), the same with the slot search
+// kept as this body writes it 17. Not kept: `inline` on 0x1c8180's one definition is match-only. Diagnostic on that
+// 17 form, reverted: `forward` and `direction` zero-initialised (dead stores) 1, only the head left. A dummy function
+// with 160 initialised locals placed just ahead of this one, static or external, leaves this body at 82, so the
+// symbol count the head follows is this function's own (with its inlined helpers), not the file's. Body unchanged.
+// M3 lane GC r34 (20 compiled untried fast trials across 2 batches with 13 matched peers all MATCH each run; control
+// 82 at 2880/2880 B, +0x5c, al 26, mk 10; body unchanged): all real existing inline header helpers combined
+// (`event_player_get` x2 + `prop_node_view` + `prop_node_get` x3 + `object_header_get` x3 + `real_to_long` x2 +
+// `actor_prop_view_get`) 82/82 (same code: does not reach the dot3f or +0x5c symbol-count threshold); `s_player_iterator`,
+// `s_player_datum` local, nested second greeting check, reversed `strongest` compare, `decrease` ternary, and ternary
+// `approach` max all tie 82 (same code); `greeting_slot` local 86; chained `unknown31e = unknown320 = 0` 88;
+// `vector3f_assign` for `relative` 100 (2884 B); flat `&&` first greeting 101; direct `retain = !(...)` 130 (2883 B,
+// mk 9); combined `very_close` if 264; component/`vector3f_assign` `velocity` copy 276 (2900 B); direct `player =
+// &g_4f55cc[p]` loop 372; nested positive vehicle early-out 430 (2840 B); combined `||` `close` 618 (fr 0x7c). Still
+// BLOCKED-BY 0x1c8180's file flags and the symbol count for +0x5c and the 16 dot3f rows.
+// M3 lane GA r103 (20 compiled untried fast trials across 2 batches with all 13 matched peers MATCH throughout;
+// control 82 at 2880/2880 B, +0x5c; body unchanged): typed `s_actor_view` fields (`unknown054`, `unknown328`,
+// `prop_index`), inverted greeting elapsed `if`/`else`, negated `||` `vehicle_type` guard, `else if (actor->unknown31c
+// == player_slot)` branch, and `if (node->state >= 1 && view)` without `continue` all tie 82 (identical 2880 B code);
+// `facing` declared before `approach` 84; `vehicle_type` `4, 0, 1` order 87; `threshold` before `score` 87; `short`
+// search loop counters 94 (`2884 B`); inline `decrease` ternary 184; `approach > 0.5f` before `distance < 2.5f` 196;
+// explicit `(k+j)+i` dot sums 221; reusing `state->unknown5e` 351 (proving retail calls `function_25d690` twice);
+// `player_slot` loop before `player` loop 366; pointer walk in loop 1 385 (`2864 B`); `visible` initialized from
+// `reference` expression 420 (`+0x0`); `retain` declared before `if (score > 0.0f)` 422 (`2890 B`); swapped
+// `team_is_enemy` + `4.0f` 426; combined single vehicle early-return 430 (`2840 B`); `for`-loop props walk 758
+// (`2929 B`). Still BLOCKED-BY 0x1c8180's file flags and the symbol count for +0x5c and the 16 dot3f rows.
+// M3 lane GB r103 (20 compiled untried fast trials + 2 diagnostics across 2 batches with all 13 matched peers MATCH
+// each run; control 82 at 2880/2880 B, +0x5c; body unchanged): `player_table_index >= 0`, dropping `entry`, nested
+// `if (view)` inside `state >= 1`, `real_bounds *settings` without `elapsed`, `basis_dot_xzy` x3, and new-to-file
+// header getters (`event_player_get` x2 + `actor_moving_get` x2 + `moving_object_get` x3 + `s_player_datum *`, with
+// or without `real_to_long` x2) all tie 82 (same code); swapped `||` in negative retain 94; 3-way positive arm 175
+// (`2891 B`); two-use `within_range` bool 223; direct `<= 0.0f`/`<= 3.5f` compares 265 (`2881 B`); `if` lookup for
+// `other` 299; hoisted `player = NULL` + single `long player_table_index` 364 (+ `vehicle_def` 367, + `long
+// player_slot` 368 at `2890 B`); `long player_slot` alone 369 (`2900 B`); `long first, second` 491; initialized
+// `close` + `if` `very_close` 587; `do ... while` search loops 778 (`2689 B`, drops `object_get_forward` out of line).
+// On GB r79's match-only single-file 17 lead: adding `event_player_get` + `actor_moving_get` + `moving_object_get` +
+// `s_player_datum *` stays 17 (`d40` 13, `d76` 0 MATCH, reverted: replacing already-inline `actor_get`/`object_get`
+// adds 0 symbols beyond `event_player_get`'s 76-local threshold). Still BLOCKED-BY 0x1c8180's file flags and symbol
+// count for +0x5c and the 16 dot3f rows.
+// M3 lane GA r109 (17 valid compiled untried clean single-file fast trials across 2 batches with all 13 matched peers
+// MATCH throughout; control 82 at 2880/2880 B, +0x5c, al=44, st=26, mk=10; body unchanged): dropping `byte *data`,
+// `(long)` cast in loop-1 check after loop 1, positive nested vehicle guards around players loop, twice-inlined
+// `dot3f(&relative, &direction)`, and prefix `++i` without `(short)` cast in loop 2 all tie 82 (identical code);
+// nested shared-target `my_prop`/`other_prop` 84 (`al=46, mk=12`); symmetric `elapsed == first && player_index != NONE`
+// 101 (`mk=11`); De Morgan `retain = (<= && >=)` 130 (`2883 B, al=43, mk=9`); `if/else` `decrease` 202; outer
+// `if (!established) ... else` 228 (`2855 B`); `if (...) very_close = true` 264 (`&&` init 614); loop-1 `long ai_idx`
+// ternary 363 (`mk=8`) and hoisted `player = NULL` + `ai_player_get` body without `vehicle_def` 363 (`al=40, mk=3`);
+// outer `player->player_index != NONE` 456; direct `function_1df560` call 503 (`2800 B`); four explicit dword clears
+// replacing `memset` 687 (`+0xe`). Still BLOCKED-BY 0x1c8180's file flags and symbol count for +0x5c and the 16 dot3f rows.
+// M3 lane GA r113 (17 compiled untried clean single-file fast trials with all 13 matched peers 0x26be00, 0x26be30,
+// 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150, 0x266540, 0x2662f0, 0x267180, 0x2672e0, 0x267700 and 0x267770
+// MATCH every run, 0 caveats; control 82 at 2880/2880 B, +0x5c, fr 0x80; body unchanged): loop-1 post-inc `p++`,
+// loop-1 `(short)p` cast, nested `if (player) { long unit_index = ...; if (unit_index != NONE) ... }`, greeting
+// `+= 1` then read `elapsed`, nested `if (!established) { if (...) score = 0.0f; }`, and explicit `score = score + ...`
+// in established arm all tie 82 (identical 2880 B code); bottom-reset chained `unknown31e = *(short *)(data + 0x320) = 0`
+// 84 (2880 B); explicit `if/else` for `player` pointer 97 (2880 B); explicit `i+j+k` dot sums 221 (2880 B); direct
+// `distance <= 0.0f` alone 267 (2880 B); `bool established = false; if (...) established = true;` 342 (2880 B, `+0x35`);
+// one shared `goto` target for the two vehicle guards 400 (2862 B); `best_node = index` before `best_level = level`
+// 411 (2880 B); split `unknown26c`/`unknown018` vs `team_is_enemy` guards 414 (2892 B); nested `actor->unknown086 < 8`
+// greeting guard 510 (2880 B); single-expression `bool close = ... || ...` 618 (2880 B, `+0x0`, fr 0x7c); `while` search
+// loops 651 (2689 B, drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol count
+// for +0x5c and the 16 dot3f rows.
+// M3 lane 4 r321 (fast with the thirteen peers above, all MATCH each run; control 82; with registers masked only the
+// players loop's two searches differ). The AI player pointer as one conditional-expression initialiser 97; the
+// iterator's datum index named and used by both searches 82 (same code); the player's unit index read once ahead of
+// the player test and used in it 84; `visible` declared after the 0x25d810 lookup 101; the strongest-node comparison
+// with the actor's field first 83. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and the head's symbol count.
+// M3 lane 11 r223 (fast screen with the thirteen peers above, all MATCH each run; control 82, aligned 44 rows, 11 with
+// registers masked). The held lead rebuilt on this body (`inline` on 0x1c8180's definition, its call and
+// ai_player_index_get for the two searches, the always-inline declaration of object_get_forward, the vehicle
+// definition named) 17, with `forward` and `direction` zero-initialised 1 (only the head's base and index order). The
+// sort that orders that address has the shared slot offset as temporary 0x702 (weight 0xe040) above the reloaded
+// table pointer (0x8008), as recorded. Diagnostics on the one-row lead, each removed at once, on where the missing
+// symbols can come from: same-file `static inline` copies of 0x26be00/0x26be30, of 0x25d690/0x25d740 and of all four
+// in place of the cross-file ones 1 each (17 without the two initialisers: an expanded helper counts the same from
+// either file); 300 file-level variables, static or external, all read by another function ahead of this one 1 each;
+// 150 extra functions with a variable each ahead of this one 1; 160 comparison statements with no effect 1 (they
+// never reach the optimizer); twelve unused actor_get calls as bare statements 1; one constant-false `if` block
+// holding sixty calls 23 (first difference +0x638: the head's order becomes retail's and another row's window
+// opens, as with 80 unused locals). So the count is this function's own and compiled-out blocks under a
+// constant-false test do feed it: retail's body most likely carried such blocks, which no kept form can supply.
+// Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol count.
+// M3 lane GB r119 (12 untried compiled clean single-file fast trials with all 13 matched peers 0x26be00, 0x26be30,
+// 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150, 0x266540, 0x2662f0, 0x267180, 0x2672e0, 0x267700 and 0x267770
+// MATCH and 0 caveats every run; control 82 at 2880/2880 B, +0x5c, fr=0x80, al=26, mk=10; body unchanged): nested
+// `visible` guard, `approach < value`, and nested bonus increment check all tie 82 (same code); `threshold` before
+// `score` 87 (2880 B); direct `distance <= 3.5f` alone 185 (2882 B); two-use local for the greeting wait 215 (2880 B);
+// nested `if (view)` with `strongest` before `strongest_node` 240 (2880 B); compound `&&` loop conditions without
+// `break` in loop 2 (`365` at 2881 B) and loop 1 (`367` at 2880 B); aggregate `players` iterator init 377 (2884 B,
+// mk=9); `close` initialized from `< 8.0f` 600 (2894 B); calling `ai_player_get` at site 1 alone 835 (2651 B, fr=0x84,
+// stays out of line and drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol
+// count for +0x5c and the 16 dot3f rows.
+// M3 lane 15 r211 (fast screen with the thirteen peers above, all MATCH each run; control 82). Declaration and
+// statement orders not listed above: `very_close` declared ahead of `close` 400; `best_level` declared first 82 (same
+// code); the distance test ahead of the `established` and `retain` initialisers 97; `retain` declared after `visible`
+// 89; `facing` and `approach` as two declarations, `facing` first, 84. Body unchanged; still BLOCKED-BY 0x1c8180's file
+// flags and this function's own symbol count.
+// M3 lane 5 r311 (H2M_FAST with the seven peers 0x26be00 to 0x1c8150 above, all MATCH each run; control 82, aligned 44,
+// register-masked 10). Of the 82 rows, seven are branches to the tail one byte off and most of the rest are
+// relocation rows after that byte: the players loop's table pointer goes through ECX (six bytes) where retail loads
+// EAX (five), which also moves the loop pad. Forms: `player->player_index` at both greeting call arguments 504 (2846
+// B); the players iterator declared at the top 82 (same code); `entry` declared in the `while` condition 82 (same
+// code); `long level` 626; the hold counter's two increments as one `+= approach < 0.0f ? 2 : 1` 149; a `short`
+// counter in the slot search only 86 (2884 B). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this
+// function's own symbol count.
+// M3 lane 11 r227 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82). The players iterator's table pointer is a scratch temporary outside the colouring list, so
+// its ECX is the rotation step recorded above. Forms: both player searches comparing `players.datum_index ==` the
+// table entry 84 (the compares swap their operands); `threshold` computed first in the loop body 371; `unit_index`
+// read before the player test, the test on the local, 84 (EDI/EBP swap at the slot product); the slot-mismatch
+// `continue` after the unit lookup 603 (+0x2); the vehicle-type test as `==` arms wrapping the loop with the reset in
+// its `else` 82 (same code). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol
+// count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
@@ -2630,7 +2954,7 @@ void function_266640(long actor_index)
 		*(short *)(data + 0x310) < 2 && actor->unknown086 < 8)
 	{
 		s_ai_player *player = &g_4f55cc[*(short *)(data + 0x310)];
-		if (player->unknown0c <= 0 || g_510c54->game_time - player->unknown0c > g_510c54->field_2_3 * 3)
+		if (player->unknown0c <= 0 || function_146650() - player->unknown0c > g_510c54->field_2_3 * 3)
 		{
 			short first = g_510c54->field_2_3 * 3;
 			short second = g_510c54->field_2_3 * 15;
@@ -2698,9 +3022,7 @@ void function_266640(long actor_index)
 				point3f point;
 				function_b9dd0(unit_index, &point);
 				vector3f direction;
-				direction.i = actor->position.x - point.x;
-				direction.j = actor->position.y - point.y;
-				direction.k = actor->position.z - point.z;
+				vector3d_from_points3d(&point, &actor->position, &direction);
 				real distance = function_30bf0(&direction);
 				bool established = actor->unknown31c == player_slot && actor->unknown31e > (short)threshold;
 				bool retain = true;
@@ -2711,47 +3033,40 @@ void function_266640(long actor_index)
 				vector3f relative;
 				vector3d_from_points3d((point3f const *)&vehicle->velocity, (point3f const *)&unit->velocity, &relative);
 				if (function_30bf0(&velocity) > 0.0f)
-					approach = velocity.k * direction.k + velocity.j * direction.j + velocity.i * direction.i;
+					approach = dot3f(&velocity, &direction);
 				if (function_30bf0(&relative) > 0.0f)
 				{
-					real value = relative.k * direction.k + relative.j * direction.j + relative.i * direction.i;
+					real value = dot3f(&relative, &direction);
 					if (value > approach) approach = value;
 				}
 				if (reference != NONE && prop_ref_get(reference)->unknown27 < 1)
 					visible = false;
-				bool positive = false;
 				if (distance < 15.0f)
 				{
 					if (visible)
 					{
-						facing = direction.k * forward.k + direction.j * forward.j + direction.i * forward.i;
+						facing = dot3f(&direction, &forward);
 						if (facing > 0.8660253882408142f) score = (facing - 0.8660253882408142f) * 7.4641008377075195f;
 						else if (distance < 1.0f) score = 1.0f;
+						if (!established && distance > 3.5f && approach < 0.5f) score = 0.0f;
 					}
-					if (visible || established)
+					if (established)
 					{
-						if (established)
+						if (distance < 2.5f) score += 1.0f;
+						else if (!(distance > 3.5f))
 						{
-							if (distance < 2.5f) score += 1.0f;
-							else if (!(distance > 3.5f))
-							{
-								real decrease = distance - 2.5f;
-								if (decrease < 0.0f) decrease = 0.0f;
-								score += 1.0f - decrease;
-							}
-							if (approach > 0.5f) score += 1.0f;
+							real decrease = distance - 2.5f;
+							if (decrease < 0.0f) decrease = 0.0f;
+							score += 1.0f - decrease;
 						}
-						if (established || !(distance > 3.5f && approach < 0.5f)) positive = score > 0.0f;
+						if (approach > 0.5f) score += 1.0f;
 					}
 				}
-				if (positive)
+				if (score > 0.0f)
 				{
-					if (actor->unknown31c != NONE)
-					{
-						if (actor->unknown31c != player_slot) continue;
-						if (*(short *)(data + 0x320) > 0) *(short *)(data + 0x320) -= 2;
-					}
-					else { actor->unknown31e = 0; *(short *)(data + 0x320) = 0; }
+					if (actor->unknown31c != NONE && actor->unknown31c != player_slot) continue;
+					if (actor->unknown31c == NONE) { actor->unknown31e = 0; *(short *)(data + 0x320) = 0; }
+					else if (*(short *)(data + 0x320) > 0) *(short *)(data + 0x320) -= 2;
 					actor->unknown31c = player_slot;
 				}
 				else

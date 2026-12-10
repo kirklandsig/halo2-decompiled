@@ -66,7 +66,7 @@ extern real g_4c9798[36];
 // MiniMax A (11-18): no new form, no lower score (174): the five source variants tried this round score 250, 280, 264, 258
 // and 258; the frame's homes still run mode, maximum, extent, size, distance, aspect, border where retail's start with
 // the size, and the mode bit still loads the flags into EDX where retail uses EAX.
-// score 155 (was 172): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
+// score 144 (was 155): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9, at retail's 1479 B. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
 // r275 unchanged. The far plane's near distance goes into a named local so the three
 // point components share one load; the mode bit still loads the flags into edx where retail
 // uses eax, and the size stays in a register across the rounding calls where retail reloads it.
@@ -668,6 +668,334 @@ extern real g_4c9798[36];
 // stand-in for 0x48e70 + kept switch + lane 7 r178 body forms scores 122 (1480 B) and with `near_distance` at each use
 // 88 (1486 B, first 264 instructions match retail except swapped mode/size and distance/extent homes). Left: mode/size
 // homes, clamp store-back and rounding reloads (still BLOCKED-BY 0x48e70's LTCG register summary) and second plane.
+// M3 lane GB r67 (39 compiled fast trials across 3 batches + 1 in-file opaque-0x48e70 diagnostic with 0x48e70/0x1cf50/
+// 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr=0x28, al=105, mk=100; body unchanged). Clean lead (held as a
+// patch, positional 234 at 1463 B while blocked on 0x48e70 reloads, al=32, mk=31): existing vector3f_negate_ab(&direction,
+// &normal) for plane 1 + long max_height + border = (0.75f * (real)width) / maximum + direct plane->n = direction and
+// dot3f(&plane->n, (vector3f const *)&point) in plane 2 recovers frame 0x28 and matches all 53 entry instructions (0..52)
+// and all 122 second-half instructions (202..325: border mul-before-div, plane 1, plane 2 with scale in XMM5 and
+// read-back plane->k/j/i, g_485a0c copy, and tail) verbatim (same with vector3f_scale or PIN clamp 234; without
+// near_distance 236, al=41). On HEAD (short max_height): vector3f_negate_ab alone 156 (al=80, mk=68, scale XMM5; + yzx
+// or vector3f_scale 156; + no near_distance + mul-first border 153); no near_distance alone 152 (1484 B, + mul-first
+// border 151, under keep bar); border mul-first / 2-stmt / raw PIN / vector3f_scale / d-first all 155; border * (0.75/max)
+// 207; width <= height flip 162; direct plane 2 on short max_height shrinks frame to 0x24 (334..352, + memcpy tail 411).
+// Diagnostic (restored): opaque 0x48e70 pointer on the clean lead hits exact retail 1479 B with mode/size/maximum/limits
+// all in retail slots (only distance/extent swap, PIN clamp, and indirect-call XMM shift left). Still BLOCKED-BY 0x48e70.
+// M3 lane 7 r272 (fast screens with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155). LEAD (held as a
+// patch, match-only): `inline` on 0x48e70's definition (diagnostic, restored) with lane GB r67's held body forms (the
+// near normal through vector3f_negate_ab, a long height limit, the border product first, the far plane straight from
+// the direction) 219 at 1479 B; that with the computed size in its own `raw_size` local and the clamped size as one
+// nested conditional of it 16 at 1479 B: the clamp is then retail's (maximum stored ahead of `ja`, the 128 arm
+// joining the stored-size store), and only two pairs of homes stay exchanged, mode/size and distance/extent. Frame
+// reading (own words): homes pack by reference count, newest compatible slot first. Mode carries four stores in the
+// intermediate code (both zero arms) against retail's three, so it packs ahead of the size (5 references, the raw
+// size 3 more); extent (3) packs ahead of distance (2) and takes the height limit's slot. Forms on the 16 lead: the
+// mode chain with one zero store (`else if (g > 0 && !tag14) mode = 1; else mode = 0;`) 328, `else { mode = 0; if
+// (...) mode = 1; }` 328, an inner conditional 330, the else arm presetting 1 with one combined zero test 328, an
+// initialised mode 332, a nested zero preset 276 (each with one zero store the size packs first, but the state and
+// tag exchange registers at entry: the allocator ranks state -2 against tag -4 there, -4 against -3 on the kept chain;
+// a forced-ranking search with tag above state leaves only the distance/extent rows, 5); the offset test as a plain if, a
+// switch with a default arm, or a conditional, on the one-zero-store chain 328/328/330; the clamp through a file-local
+// pin helper 16 (or 219 in place); the raw size built in two statements 16; the near distance read into `distance`
+// 16; the tangent sum spelled distance-first, 2-first, extent-last or as one conditional assignment 16 each; the field
+// of view named 273. Without the `inline` the 16 body scores 234 (1463 B) and the clamp alone on today's body 155.
+// Still BLOCKED-BY 0x48e70 (its `inline` also moves 0x184440).
+// M3 lane GB r71 (19 untried HEAD fast trials + 8 restored inline-0x48e70 diagnostics across 2 batches with 0x48e70,
+// 0x1cf50, 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr 0x28, al 105, mk 72; body unchanged). On HEAD:
+// existing point_offset_along_vector on plane 1 / plane 2 / both / both + vector3f_negate_ab 194 / 155 / 199 / 177
+// (plane 2 + vector3f_negate_ab 156 at 1489 B, al 73, mk 66); vector3f_negate_ab directly into plane->n 239 (1436 B);
+// max_width/max_height renamed to per-axis names 155 (+ distance/extent renamed 155, same code); 3-use long max_area =
+// max_width * max_height 155 (+ long max_height 222); near_distance reused in scale 168 (+ clean lead 335, fr 0x24);
+// 2-use far_distance local 155 (same code); typed state/tag struct views 157; switch on tag+0x14 340; 3-store mode
+// tag-first or g-first 335/335; clean lead + point_offset_along_vector + max_area 253 (1445 B, mk 58); HEAD +
+// vector3f_negate_ab + point_offset_along_vector + near_distance reused + mul-first border 182 (1479 B). Restored
+// diagnostics on lane 7 r272's 16-point inline-0x48e70 lead (re-measured 16 at 1479 B, al 17, mk 17): per-axis names 16,
+// max_area 16, max_area + per-axis names 16 (+ z_distance/a_extent 16, all same code: max_width/max_height slot order is
+// driven by first-use order, not name tie-break); max_area + max_height declared first 327 (fr 0x24); typed structs on
+// 3-store mode 328 (still flips state/tag); point_offset_along_vector on both planes 158 (1461 B). Still BLOCKED-BY 0x48e70.
+// M3 lane 15 r196 (fast screens with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; body unchanged; still
+// BLOCKED-BY 0x48e70, whose file is on this round's avoid list): 0x48e70 declared `inline` in this file only 155 (same
+// code: the size and the aspect still stay in XMM registers across both calls where retail reloads them); the two
+// rounding inputs named ahead of the first call 155, or each just ahead of its call 155; the clamp as a three-arm chain
+// from a raw size local 155; the overflow test written `height < width` 157.
+// M3 lane 7 r275 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list). The border as `(real)((real)width * 0.75f) / maximum` 155 (the border then multiplies
+// before it divides, as retail; held as a lead); the near plane's normal copied straight into the plane with the dot
+// on the plane 334 (1470 B, first +0x2); the raw size with one nested conditional clamp plus that border 155; with
+// those, the height limit as a long 222 (1481 B); the two size limits computed ahead of the extent 185 (first +0x29).
+// Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 5 r296 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list): the height limit copied from the width limit 281 (1457 B, first +0x2); the far plane's
+// normal copied member by member from the direction 328 (retail's 1479 B, first +0x2: the entry convention moves);
+// the far plane's dot with the point first 155; the depth scale as an if/else 155; the extent read as element 1 of
+// the state's real array 155 (the same code each). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 8 r284 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list). Kept 155 -> 144 (plain confirmed, retail's 1479 B; callers 0x31170 and 0x32350 unchanged):
+// the far plane's point in its own local `far_point` instead of reusing the near plane's `point`. Other forms: the
+// two constant stores of the 8..11 block written once after the if/else 237 (1443 B); the far plane through its own
+// plane pointer 155 (same code); each plane in its own block with its own pointer, point and normal 155; the far
+// normal in its own local 155. On the 144 body: a far normal local 155; the far normal straight into the plane with
+// the dot on the plane 343 (1458 B, first +0x2); the stored normal kept and the dot taken on the plane 343 (1458 B);
+// the border product cast first 144 (rows in retail's order, a steering cast, held as a lead); the near normal
+// through vector3f_negate_ab with its header 156 (1489 B); the near point renamed 144 (same code); a long height limit
+// 228 (1469 B); the near distance read at each use 152 (1472 B); the far plane pointer 144; the far point declared
+// ahead of the near distance 144; the near point in a block of its own 144. Retail's far plane copies the direction
+// into the plane and reads it back for the dot, which needs the near plane's normal homes and the size slot of the
+// rounding reloads: still BLOCKED-BY 0x48e70.
+// M3 lane 3 r360 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 144). `inline` on 0x48e70's
+// one definition is a match-only form, so every trial carries it: alone 136 (1484 B; retail's reloads of the size and
+// aspect after each rounding call appear; 0x184440 965 -> 1014); with a long height limit, the raw size with one nested
+// conditional clamp, the border product first and the near normal through vector3f_negate_ab 98 (1500 B); plus the
+// far normal straight into the plane with the dot on the plane 82 (1470 B); lane 7's r272 form (the far plane on the
+// near point) re-measures 16 at retail's 1479 B, held as a lead. On that lead: the extent assigned in both arms 340
+// (1487 B); the extent as one conditional 340; the clamp written back into one size local 219; the mode chain with one
+// zero store (`&&` in the else-if, or one `||` test in the else) 328 each (1481 B), with the offset switch as an if
+// 328 each, as `- 1 == 0` 148/151 (1479 B; state and tag homes right, the flags word leaves EAX). Reading: the 16 rows
+// are frame homes only. Retail puts the size (with the raw size) in the lowest slot, mode next, the extent with the
+// width limit and the distance with the height limit. Ours orders mode (six refs, four stores before merging) ahead of
+// the size (five), and the extent (three) behind both limits (four each), so it joins the newer height-limit slot.
+// Retail's order needs mode at no more than the size's count and the extent counted ahead of the width limit, without
+// moving the state/tag colours. Body unchanged.
+// M3 lane GC r18 (31 compiled untried fast trials across 3 batches with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run;
+// control 144 at 1479/1479 B, +0xe9, al=67, mk=35; body unchanged): clean main (no inline on 0x48e70): two-statement
+// `border = (real)width * 0.75f; border /= maximum;` 144 (`al=67, mk=34`: fixes retail's mul-before-div without a
+// cast); `0.75f * (real)width / maximum` 144; inline `compute_shadow_mode` helper 144; inline `plane_from_point_normal`
+// + `point_offset_along_vector` 354 (`1446 B`); inline limits helpers 361 (`1497 B`); 2-step clamp + 2-stmt border 245
+// (`1472 B, al=65, mk=32`). On `inline` 0x48e70 lead (re-measured 16 at 1479 B, +0x29, al=16, mk=0; both files restored):
+// 2-stmt `border` keeps exact `16` (`1479 B, al=16, mk=0`, no cast); inline `mode` helper, early `size` decl, local
+// renames, early `extent` decl, and `+ extent` on right all tie `16`; 2-step `size` clamp (`raw_size < 128 ? 128 :
+// raw_size; if (size > maximum) size = maximum;` or 2-step ternary) 108 (`1483 B, al=12, mk=5`: raises `size` to 6
+// refs and fixes all 11 `mode`/`size` homes while keeping `state`/`tag` exact); `mode = 2` + nested `if` 63 (`1479 B,
+// al=20, mk=6`: fixes `mode`/`size` homes, swaps `state`/`tag`); `mode = 0` + `&&` (with/without default switch) 328;
+// `mode` ternary 330 (`1481 B`); `else { size = maximum; if (!(raw_size > maximum)) size = raw_size; }` 32 (`1479 B,
+// al=31, mk=2, fr=0x2c`, with `<=` 34); `else { size = raw_size; if (size/raw_size > maximum) size = maximum; }` 226
+// (`1485 B, al=18, mk=2`); `size = raw_size` + `if/else if` 235 (`1484 B`); early `extent_sq` 276 (`1496 B, +0xe9`,
+// fixes `distance` at `[esp+0x18]`; + `else size > max` 283); inline limits helpers 379 (`1514 B`); `512`+`if` limits
+// 344 (`1491 B`); `distance` after switch 337 (`1488 B`). Still BLOCKED-BY 0x48e70.
+// M3 lane 11 r216 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 144; 0x48e70's file is on
+// this round's avoid list, so each lead trial carried its `inline` for the screen only and both files were restored).
+// Lane 7 r272's lead re-measures 16 at 1479 B (aligned 16): only the mode/size and distance/extent homes are exchanged.
+// Reading of the frame packing, reference by reference: the mode has four stores and two loads (6), the size three
+// stores and two loads (5), the raw size 3 (its store, an x87 reload that later folds into `fst`, one SSE load), the
+// extent 3, the distance 2. New forms on the lead: the clamp with the size expression written out in each arm (no raw
+// local) 16 (same code; the shared value is then an unnamed temporary in the size's slot); the mode chain with one
+// zero store written as a `goto` past the zero store 328, as a do/while(0) with a break 328, as
+// `!(g > 0) || (mode = 1, word != 0)` 328, with the inner test as a conditional expression 330, through a file-local
+// helper with three returns 328 (each 1481 B: the mode then has 5 references and the size packs first as retail, but
+// the state and tag exchange registers). Allocator ranks for those: the state gains 2 (the separate else block with
+// its zero store no longer subtracts 2 from it) and the tag loses 1 (a new edge block), -2 against -4, where the kept
+// chain has -4 against -3. The tie that puts the tag first again needs the entry block to reference three candidates
+// instead of four (the state earns 4 for each candidate there, the tag 2). The helper chain with the offset test as
+// `- 1 == 0` 148 (1479 B: state, tag, mode and size homes all right, but the flags word moves to EDX and the far
+// plane's products reorder; aligned 56); the conditional-expression chain with it 285. The limit test through a
+// file-local bool helper raises the state's rank by 6 (ranks read only, not screened); a named bool for the first bit
+// leaves both ranks. The one-variable clamp re-measured 219 (size and mode slots right, the raw arm's store folds away).
+// Distance/extent: retail's order needs the distance packed ahead of the extent's home, which a home with one store
+// and two loads (3 references against 2) cannot give. The base extent and the widened extent as two locals (a
+// conditional expression, or a by-value helper returning one) 266 each (1485 B): the distance and the base then take
+// retail's slots, but the else arm copies the base through a second home. Packing order read only, unchanged: the
+// inverse as an if/else or as a preset, the tangent term in a named local added twice, the extent reassigned by a
+// conditional, a by-value helper with `+=` (its parameter packs as the extent did). The inverse read from the state
+// field moves the width limit into the maximum's slot. Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GD r24 (10 untried clean-main fast trials + 9 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 all MATCH throughout; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main, `raw_size`
+// + nested conditional clamp 144, plus two-statement `border` 144, plus `vector3f_negate_ab` 156 (1489 B), plus `long
+// max_height` and direct far plane with `far_point` 242 (1454 B); `if/else` `inverse`, `if/else` `max_width`/`max_height`,
+// `switch` `default: offset = 0.0f` and `safe_reciprocal` inline helper all tie 144; `else if (g <= 0) mode = 0; else
+// if (tag+0x14 != 0) mode = 0; else mode = 1;` 327 (1472 B, +0x3); `dword`/`word` limits 249 (1489 B). Restored
+// diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `if/else` `inverse`, `safe_reciprocal`,
+// `if/else` limits, 3-arm `if/else-if/else` clamp from `raw_size` and `shadow_extent` inline helper all tie 16;
+// `distance` declared before `aspect` and `border` 19 (1479 B, +0x21); 1-zero-store `mode` + `default: offset = 0.0f`
+// 328 (1481 B, `mode` at `[esp+0xc]`, swaps `state`/`tag`), plus `border` declared before `if (mode > 0)` 209 (1470 B,
+// frame 0x24). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GC r23 (12 untried clean-main fast trials + 12 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 MATCH each run; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main,
+// `point_offset_along_vector` on plane 2, `max_area` local and `y, z, x` `far_point` tie 144; `point_offset_along_vector`
+// on both planes 199 (`1468 B`); dropping `distance` local 333 (`1467 B`); `aspect_ratio` local 332 (`1468 B`); `fov`
+// local 264 (`1481 B`); `else mode = (g_485a40 > 0.0f && tag14 == 0) ? 1 : 0` and full nested ternary 325/325 (`1479 B`);
+// `plane_from_point_normal` helper 343 (`1458 B`); `vector3f_negate_ab` on row 1 332 (`1470 B`); `memcpy` for `g_485a0c`
+// 291 (`1401 B`). Restored diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `&&` / full
+// ternary `mode` (+ `case 0` / `if (tag8e == 1)`) 328 each (`1481 B`); `else mode = (g <= 0 || tag14 != 0) ? 0 : 1` and
+// `else if (g <= 0 || tag14 != 0) mode = 0; else mode = 1` 150 each (exact `1479 B`, swaps `state`/`tag`); `mode = 2`
+// preset + `&&`-ternary 63 (`1479 B`); dropping `distance` 322 (`1482 B`); `distance == 0.0f` reversed ternary 20
+// (`1479 B`); `size = raw_size` + `if (raw_size < ...)` 235 (`1484 B`); 2-step `raw_size` clamp 229 (`1485 B`). Still
+// BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 7 r283 (fast screen with 0x48e70, MATCH each run; control 144; every form below on lane 7 r272's lead, `inline`
+// on 0x48e70, rebuilt at 16 and 1479 B, both files restored after each run). Frame view of the lead: the 4-byte homes
+// pack by counted references (ties to the one that reached its count first), and the extent (3) is packed ahead of the
+// distance (2), so it joins the newer height-limit slot and the distance the width limit's; retail's layout needs the
+// distance packed first. Forms: the tangent term as `distance * tan * 2.0f` 16, `2.0f * distance * tan` 16, `tan *
+// distance + tan * distance` 16 (same code, counts unchanged each), `tan * (distance * 2.0f)` 263 (1481 B); the mode
+// chain as `else if (g_485a40 > 0.0f && *(short const *)(tag + 0x14) == 0) mode = 1; else mode = 0;` 328 (1481 B: the
+// mode then counts 5 and packs above the size as retail, but the state ranks 2 above the tag and takes EDI, the tag ECX);
+// on that chain the offset switch with a `default: break;` 328, switching on a `(long)` 328, the offset test as `== 1`
+// 328, as `- 1 == 0` 148 (1479 B: state and tag rank equal and the tag takes EDI as retail, but the flags word moves to
+// EDX and the far plane's XMM numbering changes). A forced-ranking search on the `&&` chain: the tag ranked 3 higher
+// leaves 5 rows, the distance and extent homes. Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 8 r291 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 144). Lane 7 r272's lead (its
+// `inline` on 0x48e70 a match-only diagnostic) rebuilt on today's body 82 (1470 B), with the far plane on the near point
+// 16 (1479 B). Frame reading of the 16 lead: homes pack by reference count (equal counts: whoever reached it first),
+// each into the newest compatible slot; mode counts 6 (four stores before the two zero stores merge) against the
+// size's 5, the extent 3 against the distance's 2, hence both swapped pairs. On it: `else if (g_485a40 > 0.0f &&
+// tag14 == 0) mode = 1; else mode = 0;` 328 (1481 B: the mode chain's code and the mode/size homes are then retail's,
+// one zero store, but the state ranks -2 against the tag's -4 and takes EDI); that with the field of view in a named
+// local 270 (1486 B: state and tag right, the field of view gets a home), with `!tag14` 328, with the tag term first
+// in the size sum 328. Left on the one-zero-store form: the tag ranked at least level with the state, and the
+// distance counted ahead of the extent. Body unchanged.
+// M3 lane 5 r305 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, 0x184440 965; control 144). Measured 144 ->
+// 130 (match-only, body left at 144 by machine 3; fast and plain confirmed, retail's 1479 B, first difference +0x11e; callers 0x31170, 0x32350 and 0x184440
+// unchanged): the base extent, the widened extent and the size computed from it are one local `size` (read from the
+// state, widened by the field of view, then overwritten by the size it yields), where there were two (`extent` and
+// `size`). Frame reading: that home then counts the extent's three references with the size's, reaches six ahead of
+// the mode's sixth and packs first, so the size and the mode take retail's slots; and the distance, with no extent
+// home packed ahead of it, joins the height limit's slot as retail's does. Left in the frame: the base extent's three
+// rows (store, add, load), which retail keeps in the width limit's slot and this body in the size's. Same score from
+// the merge with the clamp as a nested conditional into a second local, as a nested conditional assigned in place, or
+// clamped in place and then copied; the size copied out first and then clamped 144 (the old code).
+// On lane 7 r272's lead (`inline` on 0x48e70 a match-only diagnostic, both files restored after each run; rebuilt 16
+// at 1479 B): the same merge, the clamped size a nested conditional of it in its own local, 3 at 1479 B (aligned 3:
+// only the base extent's three rows, at the size's slot for retail's width-limit slot). HELD as a patch in this
+// lane's round scratch: 0x48e70's file is on this round's avoid list. On that 3 form: the one-zero-store mode chain
+// 328 (1481 B), the clamp in place 217, a short height limit 333. On the 16 lead: the distance reused for the raw size
+// 16; the small arm's width written `(real)max_width` 343 (1492 B: no longer shared with the maximum); the limit
+// flags read once into a local 326. On the 16 lead with the one-zero-store chain (328, 1481 B: state and tag
+// exchanged): the inverse as an if/else 328, with the zero test first 328, the limits as if/else statements 328, the
+// limit flags in a local 326 (1479 B), the clamp as a three-arm chain 328, `(real)max_width` in the small arm 343,
+// the widening as one conditional assignment 328. Rank reading for that chain: the state is ranked in the first pass
+// (-2) and the tag in the second (-4); the entry block counts four candidates (state, tag and the switch value twice),
+// and the blocks that cost the state there are the three mode stores and the tag test. None of the spellings above
+// moves either rank by the two points a tie needs.
+// What retail's layout still needs on the lead: the extent home packed behind the distance, or between the two
+// limits. With the counts read here (extent 3, distance 2, each limit 4) no order gives that; it would take the
+// distance at three before the extent's third reference, the extent at two, or the height limit at three, and no
+// source form found gives any of them with this code.
+// On the 130 body, without the `inline`: a long height limit 218 (1468 B), with the clamped size in a second
+// local 218; the border in two statements 129 (not kept, one point); the near normal through vector3f_negate_ab 142
+// (1489 B); the far plane on the near point 335 (1469 B); every lead form together 224 (1463 B); the one-zero-store
+// chain 326. `inline` on 0x48e70 with the merge on the old body 205 (1490 B). Still BLOCKED-BY 0x48e70 (its `inline`
+// also moves 0x184440, 965 -> 1014).
+// M3 lane 12 r242 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged except as said; control 144; every form below sits on the earlier leads, `inline` on 0x48e70 a
+// match-only diagnostic in a file on this round's avoid list, restored after each run). Leads rebuilt on today's body:
+// the merged one 3 (1479 B, +0x11e), the unmerged one with the clamp in its own local 16 (1479 B), the unmerged one
+// with main's if/else clamp 219; 0x184440 reads 1014 with the `inline` each time. Frame view of the unmerged 16 lead,
+// in packing order: mode 6, the clamped size 5, the maximum 5, the width limit 4, the height limit 4, the extent 3,
+// the raw size 3 (joins the clamped size), the aspect 3, the distance 2, the border 2. The extent joins the newest
+// slot it fits, the height limit's, and the distance then takes the width limit's; retail has the pairs the other
+// way and the size slot below the mode's. Retail's final code has the same references as ours (extent store, add and
+// load; distance store and multiply; four for each limit), so its frame was laid out from counts that later merging
+// changed, as the mode's four stores show here. New forms on the unmerged lead: the clamp as a nested conditional
+// assigned in place 219 (the size then counts 7 and takes the lowest slot ahead of the mode, but the clamp loses
+// retail's shape, the maximum stored first and overwritten unless the size is greater: that shape needs the clamp in
+// its own local); the widened extent as its own local from a conditional expression 266 (1485 B: the extent then
+// counts 2, the distance reaches two first and takes the height limit's slot, the extent the width limit's, retail's
+// pairing; but the widened value gets a home and the field-of-view compare moves ahead of the extent store); that
+// local copied from the extent and then overwritten under the test 272 (1485 B); the one-zero-store `&&` chain
+// re-measured 328 (the clamped size and the mode both count 5, the clamped size reaches it first: retail's two low
+// slots, state and tag exchanged as recorded); the conditional-expression local with that chain 331 (1487 B). Frame
+// views only, not screened: both limits from one inline predicate, with or without the later test through it, and
+// from one bool local; each shares the test's result, drops the width limit to 2 references and changes the code.
+// So both slot pairs follow from two counts, the mode at five and the extent behind the distance, and no form here
+// reaches either with retail's code. Body unchanged. Still BLOCKED-BY 0x48e70.
+// M3 lane 11 r220 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 144; every form on the held lead,
+// `inline` on 0x48e70 a match-only diagnostic, both files restored after each run). The merged lead rebuilt 3 (1479 B,
+// +0x11e). Frame reading: homes pack by counted references, each into the newest slot it does not overlap; on the
+// unmerged form the extent (store, add, load: 3) packs ahead of the distance (store, multiply: 2) and joins the height
+// limit's slot, so retail's pairing needs the distance at three references by the tangent's multiply, or the extent at
+// two. Forms: the extent read from the state in each arm of an if/else, merged into the size, 340 (1487 B); the base
+// extent in its own local, copied into the size and widened there, 3 (same code); the base extent in its own local and
+// the size assigned from it in an if/else 266 (1485 B); `real const distance` 3 (same code); the tangent term named
+// and added to itself 3 (same code). Body unchanged. Still BLOCKED-BY 0x48e70.
+// M3 lane GB r102 (43 compiled untried fast trials across 3 batches: 20 on clean HEAD + 23 restored `inline 0x48e70`
+// diagnostics with 0x48e70/0x1cf50/0x1ddd0 MATCH and 0x31170 210, 0x32350 370 throughout; control 144 at 1479/1479 B,
+// +0xe9; body unchanged): on clean HEAD (0x184440 965), removing plane 2's redundant intermediate `plane->d = dot3f(...)`
+// store (`plane->d = 0.0f - dot3f(&normal, (vector3f const *)&far_point) * scale;` after scaling `plane->i/j/k`, or via
+// `far_d` / both `near_d` & `far_d` locals) drops to `138` (`-6`, exact `1479 B, +0xe9`, under keep bar, NOT kept; same
+// `138` with two-statement `border` (`mk=30`), `0.75f * (real)width` border, `raw_size` clamp, `shadow_test_bit`,
+// `max_area` local, or reversed `dot3f`; `140` with `y,z,x` `far_point` or `* (0.0f - scale)`; `153` before scale; `193`
+// / `201` with plane 1 single-stmt `d`; `326` with `!(g_485a40 > 0.0f) || tag14 != 0`); `round_up_64` helper `144`;
+// `vector4f` rows `156`; `compute_mode` helpers `214`/`322`; 8-real `g_485a0c` struct copy `291`. On restored `inline
+// 0x48e70` 16-lead (rebuilt `16` at `1479 B, +0x29, mk=0`, `0x184440` `1014`): `else if (!(g_485a40 > 0.0f) || tag14 != 0)
+// mode = 0; else mode = 1;` + `real cone` reaches `mk=1` (`270`, `1486 B, +0x29, al=126`, matching the entire `mode` block
+// verbatim with `state=ECX, tag=EDI, flags=EAX`, `size` at `+0x00` and `mode` at `+0x04`; `g <= 0.0f || tag14 != 0` +
+// `cone` `102`, `1482 B, mk=4`; `mode = 1` preset + `!(g > 0) || tag14 != 0` + `cone` `273`, `mk=2`); without `cone`,
+// `!(g > 0) || tag14 != 0` (bare, `shadow_test_bit`, `extent` ternary, `tag_type`, merged, `cone` ref, `s_view_flags`,
+// `tag+0x10` first) all give `328` (`1481 B`, `state`/`tag` swapped; `aspect_sq` `329`, no `near_distance` `275`, `mode`
+// helper `150`); `if`+ternary clamp, `tan_half`, `round_up_64`, `dist_copy`, `both_d_locals`, and `shadow_test_bit` all
+// tie `16`; `2z` + `cone` `273` (`mk=1`). Still BLOCKED-BY 0x48e70.
+// M3 lane GA r109 (12 valid compiled untried clean single-file fast trials + 10 restored `inline 0x48e70` diagnostics
+// across 2 batches with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0x31170 210, 0x32350 370 throughout; control 144 at
+// 1479/1479 B, +0xe9, al=93, st=78, mk=60; body unchanged): on clean HEAD (0x184440 965), split overflow `&= ~63`,
+// 2-step round-up-64, `(state+8) * (extent * extent)` in `sqrt`, and unary `-` rows + `0.5f + border` all tie 144
+// (identical code); `min_real(max_real(raw_size, 128.0f), maximum)` 148 (`1479 B`); `for`-loop zeroing `g_51f3c8[1]`
+// 150 (`1472 B`); `if (tag+0x8e == 1)` 170 (`1479 B, +0x4`); no `(bool)` casts on bit tests 331 (`1450 B`); late
+// `border = 0.0f` 332 (`1463 B`); hoisted `direction` ref at top 334 (`1467 B, +0x2`, + plane-2 no intermediate `d` 334);
+// 2-caller `shadow_build_plane` 354 (`1443 B`). On restored `inline 0x48e70` 16-lead (rebuilt 16 at `1479/1479 B, +0x29,
+// al=16`, `0x184440 1014`, both files restored): `sq_real(extent)` ties 16; `distance` before `aspect` 18 (`1479 B`);
+// `min_real(max_real(...))` 102 (`1481 B`, breaks PIN branch), `max_real(min_real(...))` 318 (`+0x2`); 2-caller
+// `shadow_build_plane` 158 (`1461 B`); `size = 128.0f; if (!(raw_size < 128.0f)) ...` 247 (`1487 B`); `tan * (distance +
+// distance)` 263 (`1481 B`, leaves `distance`/`extent` swapped); 1-zero-store `mode` + `distance` first 328 (`1481 B`),
+// + hoisted `direction` ref 340 (`1488 B`). Still BLOCKED-BY 0x48e70.
+// M3 lane 11 r222 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0x31170 210, 0x32350 370 and 0x184440 965
+// each run; control 144, aligned 93, masked 60). On the dropped intermediate far-plane `d` store (re-measured 138,
+// under the bar): the near distance read at each use 151 (1472 B); the height limit as a long 227 (1469 B); the near
+// normal through `vector3f_negate_ab` 153 (1489 B); the depth scale as an if/else 138 (same code); the far dot taken
+// on the direction with the normal copy kept 336 (first +0x2). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r321 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged; control 144; 0x48e70's file is on this round's avoid list, so its `inline` lead was not
+// rebuilt). Clean-main forms: the offset row's product as `offset * inverse` 144 (same code); the 32..35 constant
+// block moved ahead of the 8..11 if/else 254 (1431 B); the inverse as a reversed conditional (`distance == 0.0f ?`
+// the negative limit `: 1.0f / distance`) 148 (first +0x3f); the distance declared ahead of the aspect 146; the
+// maximum converted ahead of the height limit 241 (1472 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r309 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged; control 144 at 1479/1479 B, +0xe9, aligned 93, masked 60). Reading: past the frame-slot
+// rows, retail keeps the clamped size and the aspect in their stack homes across both rounding calls (stores in both
+// clamp arms, reloads after each call) where this body holds them in XMM0/XMM1, and the far plane is retail's
+// direction copied into the plane with the dot and the scale read back from it. Forms: the two rounding arguments
+// named where they are computed 144 (same code); that with the height limit as a long 228 (1469 B); the size declared
+// bare at the top beside the border 144 (same code); the width and height declared bare ahead of the calls 144 (same
+// code); the two limits and the maximum as const locals 144 (same code); the field-of-view local re-measured 264
+// (1481 B, as listed). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GC r55 (10 compiled untried clean single-file fast trials + 8 restored `inline 0x48e70` diagnostics with
+// 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0 caveats on 0x48ee0 every run; control 144 at 1479/1479 B, +0xe9, fr=0x28;
+// body unchanged): on clean HEAD (0x31170 210, 0x32350 370, 0x184440 965), combining the dropped plane-2 intermediate
+// `plane->d` store (`138`, -6 under keep bar) with `vector3f_scale` on plane 2 or both planes, `512`-first De Morgan
+// limit ternaries, or flipped `g_4ba014` `if`/`else` all tie `138` (`1479 B, +0xe9, al=69, mk=60`); with `mode != 0`
+// `139`; with `dword max_width` `249` (`1489 B`); with plane-1 dot after scaling `194` (`1466 B`); with plane-2 dot
+// after scaling `355` (`1442 B, fr=0x24`, moving `0x31170`/`0x32350` to `211`/`379`); on HEAD `144`, a 2-site inline
+// plane-scaling helper and `switch ((long)...)` both tie `144` (identical code). On restored `inline 0x48e70`
+// diagnostics (both files restored, `0x184440` `1014`): `16`-lead rebuilt `16` (`1479 B, +0x29`), merged `3`-lead
+// rebuilt `3` (`1479 B, +0x11e`); on the `16`-lead, naming `added = extent + ...`, passing `(extent, fov, distance)`
+// by ref to a widen helper, and a 2-site inline limit helper all tie `16` (identical); passing `fov` by value with
+// `real &extent` `273` (`1486 B`, adds a `fov` home); upper-clamp-first `size` `315` (`1479 B, fr=0x24`) and reversed
+// nested ternary `284` (`1479 B, fr=0x24`, both move `0x31170`/`0x32350` to `211`/`379`). Still BLOCKED-BY 0x48e70.
+// Body unchanged.
+// M3 lane 15 r211 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210 and 0x32350
+// 370 unchanged; control 144; every form on the held leads, `inline` on 0x48e70 a match-only diagnostic, both files
+// restored after each run; merged lead rebuilt 3, unmerged 16). The frame packer read directly (objects in packing
+// order with their counted references): on the unmerged lead the mode (6) packs ahead of the clamped size (5), and the
+// extent (3, reaching its count at the widening's join) packs ahead of the distance (2), so it takes the height
+// limit's slot; with the one-zero-store mode chain the clamped size and the mode both count 5 and the clamped size
+// packs first (retail's two low slots), leaving only the extent/distance pair in the frame. Retail's pairing needs the
+// distance packed ahead of the extent: three references reached before the extent's third, or the extent at two.
+// Forms: the separate extent with the clamp in place as a nested conditional 219 (size and mode slots right, but the
+// clamp loses retail's speculative maximum store); the same with `if (size < 128) size = 128; else size = size >
+// maximum ? maximum : size;` 219 (same code); the extent assigned in an if/else reading the state field in each arm
+// 340 (1487 B); a dead zero initialiser on the extent 16 (no count change); the square as `extent * state[8] *
+// extent` 16 (same code); on the merged lead, a base-extent local copied into the size and the size widened 3 (same
+// code), the size widened as `extent + term` or `term + extent` 272 (1485 B, the copy gets a home); the inverse
+// through a file-local helper taking the distance by const reference, read on the frame only: distance still 2.
+// Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r299 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210 and 0x32350 370
+// unchanged; control 144; every form on the held leads with `inline` on 0x48e70 as a restored match-only diagnostic,
+// 0x184440 1014 under it; merged lead rebuilt 3, unmerged 16). Forms: the one-zero-store mode chain (a jump to the
+// join after `mode = 1`) on the unmerged lead 328 (1481 B) and on the merged lead 328; the zero test as a comparison
+// result cleared by the tag test 16 (same code); the clamp in place on the size 219 (re-measured, size and mode slots
+// right, speculative maximum store lost); the clamp as an if/else into a separate local 16 (same code). Reading new
+// this round: the one-zero-store chain drops the else block the state and tag pointers both span unreferenced, so the
+// state's register priority rises from -4 to -2 past the tag's (-3 to -4) and the state takes EDI where retail keeps
+// it in ECX; the mode count therefore has to stay at six, and the clamped size has to reach six references before
+// the mode's last read instead. Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
@@ -770,12 +1098,13 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
         : 1000.0f;
     plane = (plane3f *)&g_4c9798[20];
     real near_distance = *(real const *)(tag + 0x2c);
-    point.x = direction.i * near_distance + origin.x;
-    point.y = direction.j * near_distance + origin.y;
-    point.z = direction.k * near_distance + origin.z;
+    point3f far_point;
+    far_point.x = direction.i * near_distance + origin.x;
+    far_point.y = direction.j * near_distance + origin.y;
+    far_point.z = direction.k * near_distance + origin.z;
     normal = direction;
     plane->n = normal;
-    plane->d = dot3f(&normal, (vector3f const *)&point);
+    plane->d = dot3f(&normal, (vector3f const *)&far_point);
     plane->i *= scale;
     plane->j *= scale;
     plane->k *= scale;

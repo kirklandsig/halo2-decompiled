@@ -2,7 +2,9 @@
 #define CHILD_LIST_2EDD00_H
 // Havok (third-party physics library): a list of child objects for a shape
 // holding children (constructor 0x2edd00) and the types it reads.
+#include "pair_agent_allocation.h"
 #include "growable_array_2d91d0.h"
+#include "sized_reference_a9ef0.h"
 
 struct key_entry_2edd00
 {
@@ -105,18 +107,21 @@ struct children_2edd00
 };
 
 // sized by its allocator, but with no reference count of its own
-class sized_2edd00
+class sized_2edd00 : public c_sized_reference_a9ef0
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	PAIR_AGENT_ALLOCATION()
 
-	unsigned short memory_size;
-	unsigned short reference_count;
 	long field_8;
 
-	sized_2edd00(long field_8_) : field_8(field_8_) {}
-	virtual ~sized_2edd00() {}
+	sized_2edd00(long field_8_) : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()), field_8(field_8_) {}
 };
+
+struct description_2eda30;
+struct hits_2edf90;
+struct query_2ee0a0;
+struct typed_2edbd0;
+struct context_2edbd0;
 
 class list_2eda30 : public sized_2edd00
 {
@@ -124,6 +129,13 @@ public:
 	children_2edd00 children;
 
 	list_2eda30(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3);
+
+	// The existing query methods for a collection supplied as the second body.
+	void function_2eded0(long other, description_2eda30 const *description, long input, long collector);
+	void function_2edf30(long other, description_2eda30 const *description, long input, long collector);
+	void function_2ee0a0(long other, description_2eda30 const *description, query_2ee0a0 const *query, long collector, long start);
+	void function_2edf90(long other, description_2eda30 const *description, long input, hits_2edf90 **hits);
+	void function_2edff0(typed_2edbd0 **other, description_2eda30 const *description, context_2edbd0 const *context);
 };
 
 #endif

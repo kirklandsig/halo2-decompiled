@@ -439,6 +439,68 @@ static inline bool structure_has_matching_samples(void)
 // vector scale 165/165. LEAD (not kept): the 161 body put in the shared builder makes 0x39e50 334 -> 385, so the
 // builder cannot take it; what is left on the 161 form is the axis load order (retail loads j and k for the sine
 // products first, then i, j, k for the squares) and the XMM numbering (the constant 1 in XMM6).
+// M3 lane 8 r297 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690; control 173, whole image 177,
+// aligned rows 65). LEAD, not kept: the loop's angle tested against g_45dbd8 (the zero retail's compare reads at
+// 0x2290e; the named global of globals.h that 0x1d77d0 and others compare with) gives retail's `ucomiss xmm0, [mem]`,
+// retail's order of the count and source homes (count below source) and the zero's register starting after the loop,
+// aligned rows 65 -> 55, but 196 by position (976 B): with the zero out of the loop the constant 1 is no longer held in
+// one register through the rotation (it is loaded twice) and the cosine is not reloaded, so the cosine's home has two
+// references and sorts behind the countdown's (retail: sine, cosine, countdown). The allocator's ledger on main's form:
+// the zero is one candidate over the loop's test and the three uses after the loop (cost 2, set again after the third
+// 0x143600 call); the count and source homes are packed in the order their second references are counted (source
+// first), and neither names nor declaration order move them. On the lead, the shared rotation's sine products ahead of
+// the squares 189 (987 B, aligned 66); ahead and in k, j, i order 150 (987 B, but a 0x64 frame and aligned 79); ahead in
+// j, k, i order 150 (the same); after the squares in k, j, i order 196 (aligned as the lead); after in j, k, i order 193
+// (987 B, aligned 59); each of these written sine-first: the same code; the sine and cosine in named locals ahead of the
+// call: the same code each time. 0x171d90 goes from 199 to 343-362 with the sine products first and to 217/230 with the
+// other orders, so none of them is for the shared rotation. One unused initialised local at the top of the lead 198,
+// two to seven 194 (987 B, aligned 62; diagnostic); one to three parentheses on the angle read 198. On main's form, all
+// the same code as main: the tail's index as `inverse * g_5093f0`; a samples pointer declared first in the
+// interpolation branch; `source` renamed to sort ahead of `count`, `count` renamed to sort behind `source`; `count`
+// declared ahead of `source`; `inline` on 0x143600's definition (diagnostic: the zero's register still spans the calls).
+// The allocator's ledger on the lead: the constant 1 is cut into two two-reference pieces and the cosine keeps one
+// register for its four references, where main's form (and retail) cut the cosine and keep the constant whole; the
+// sine products come out as `sine * [axis]` where retail loads the axis members first. An extra `&&` term of one to
+// five nodes in the lead's angle test (diagnostic) 173 (987 B, aligned 59), 198, 205, 206, 206: no phase gives
+// retail's operand order.
+// The sine and cosine through sinf/cosf (either or both) give retail's 987 B and retail's sine products (the axis
+// members loaded first and multiplied by the sine's register) on both forms: 189 with the literal zero (aligned 54-56:
+// the constant 1 whole in XMM6, the cosine reloaded once and the i product on the x87 stack, all as retail; left are
+// the zero's register in the loop and one register permutation, retail's k product in XMM0 ahead of the squares), 173
+// with g_45dbd8 (aligned 59: the constant 1 is cut again). `sin(x)` without the cast is the cast's code. The ledger
+// on those two forms: the constant 1 and the cosine have four references and the same priority; with the zero's
+// candidate present the cosine is the one cut into two pieces, without it the constant is. A `real angle` local for
+// the test and both calls: 124 by position with g_45dbd8 (988 B, the frame four bytes larger, aligned 73) and 199 with
+// the literal; not a lead, retail reads the field three times. On the sinf/cosf forms the shared rotation's sine
+// products ahead of the squares 139 with g_45dbd8 (aligned 54, but the x87 product is then j's) and 193 with the
+// literal; after the squares in j, k, i order 136/189; after in k, j, i order 184/153; ahead in k, j, i or j, k, i
+// order 148/203 (each costs 0x171d90 as above). Named sine and cosine locals from sinf/cosf: sine first the same
+// code, cosine first 177/190. Diagnostic: an opaque call at the end of the rotation block leaves the zero's register
+// at the loop's test (the path that skips the block still joins the two uses), so an unknown callee summary is not
+// what separates retail's zero from ours.
+// M3 lane 4 r323 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00, 0x23690, 0x39e50 and 0x171d90; control 173,
+// masked aligned rows 46). The tail, which earlier rounds left alone: retail forms the index product in a copy of
+// the inverse (`movaps xmm3, xmm2; mulss xmm3, xmm0`), ours in a copy of the phase; retail loads the samples pointer
+// into ECX ahead of the count's decrement and builds the sample address with one lea, ours loads it into EDX after
+// the conversion, adds and copies to ESI; at the third interpolation call retail forms the ECX argument first and
+// advances ESI in place for the pushed one. Forms: the next sample as a named pointer for the three first arguments
+// 173 (same code); the phase clamped in its local, stored again after the clamp, and the tail reading the local 174
+// (retail's index product, but the second store then writes the zero's register); that clamp as a chained
+// assignment 174 (the same code); both together 174; with sinf/cosf (187 alone at retail's 987 B, aligned 39) the
+// phase local 187 (aligned 37), and with the chained clamp and the next pointer 187. Body unchanged.
+// M3 lane 16 r255 (fast screen with 0x22750, 0x143600, 0x2ca00 and 0x23690, all MATCH each run; control 173 in the
+// reduced image, 177 in the full one; aligned rows 93; the sinf/cosf form re-measured 187 at 987 B, aligned 65). The
+// tail's zero: ours compares the period with the loop's zero register (set again after the third 0x143600 call),
+// retail makes a fresh zero after the period load. Forms: the period named once for the test and the divide 175
+// (975 B, aligned 95); that with sinf/cosf 188 (987 B, aligned 68); the structure pointer read once for the period's
+// test and divide 173 (the same code); the loop's angle test as `== 0.0f` with the count step and `continue` 212
+// (992 B, aligned 102); that with sinf/cosf 212 (the same). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x22750, 0x143600, 0x23690 and 0x2ca00, all MATCH; control 173 in the reduced
+// image, aligned rows 67, 177 in the full one). Forms: one sample's rotation (angle test, builder, three coefficient
+// calls) as a file-local inline helper taking the sample 682 (530 B: the helper stays out of line), the same with
+// sinf/cosf 682; the elapsed time named ahead of the divide 173 (the same code); the interpolating arm first under
+// `count != 1` 178 (987 B, aligned 105); the sample loop as a plain `for (i = 0; i < count; ++i)` with no countdown
+// 189 (987 B, 247 instructions to retail's 240, aligned 61). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -2701,423 +2763,23 @@ done:
     return result;
 }
 
+static inline real halve_coordinate(real value)
+{
+    return value * 0.5f;
+}
+
 /* a corner of the unit square, rotated by an angle and scaled, as a texture
    coordinate pair in [0, 1] */
-static __forceinline void texture_corner_rotate(real x, real y, real cosine, real sine,
+static inline void texture_corner_rotate(real x, real y, real cosine, real sine,
     real scale, real *coordinates)
 {
-    coordinates[0] = ((x * cosine - y * sine) * scale + 1.0f) * 0.5f;
-    coordinates[1] = ((x * sine + y * cosine) * scale + 1.0f) * 0.5f;
+    coordinates[0] = halve_coordinate((x * cosine - y * sine) * scale + 1.0f);
+    coordinates[1] = halve_coordinate((x * sine + y * cosine) * scale + 1.0f);
 }
-// MiniMax I (11-17): no new form, no lower score (54): what is left is the scheduler's order of the x87 and SSE chains of the four corners and the XMM registers they take (retail's four scale multiplies use XMM3, XMM7, XMM1, XMM6 and ours XMM1, XMM3, XMM7, XMM6); the first set's store order is 0,3,4,7,1,6,2,5 in retail and 0,3,4,6,7,1,2,5 in ours, and no spelling of the corner helper moves either.
-// MiniMax E (11-17): no new form, no lower score (54): the x87 chain's store still comes before the SSE subtract where retail takes the subtract first and stores after it, and the scheduler still places the x87 coordinate chains one slot earlier among the SSE ones than retail (first difference +0x527).
 
-// MiniMax A (11-20): no new form, no lower score (54): the float block mixes x87 and SSE differently
-// MiniMax E (11-16): no new form, no lower score (54): the x87 and SSE work in the scheduler still interleaves the other way round, and the corner orders and helper spellings the earlier rounds tried all leave the bytes unchanged.
-// MiniMax C (11-15): no new form, no lower score (54): the body is retail's length and the first difference is at +0x527, where this build places each x87 coordinate step one slot ahead of retail's in both corner sets, so what is left is the inlined rotation's schedule.
-// MiniMax H (11-14): no new form, no lower score (54).
-// MiniMax B (11-13): no new form, no lower score (54): what is left is the scheduler's order inside the two corner sets, where this build places the x87 coordinate chains one slot earlier among the SSE ones than retail does (first difference +0x527); the corner rows in the other orders, the trig pairs as two statements and the point pairs all give 54 or worse.
-// MiniMax B (11-14): no new form, no lower score (54); the body is retail's length and the first difference is at
-// +0x527, where our scheduler issues each x87 coordinate step one slot ahead of retail's in both corner sets, so
-// what is left is the inlined rotation's schedule and the addresses of the globals that are not matched yet (ours
-// 0x862018 against retail's 0x45dbc0); the helper's spellings (192 forms) and the corner-call orders (24 forms) all
-// give the same code as this one.
-// MiniMax D (11-15): no new form, no lower score (54): the scheduler still places each x87 coordinate chain one slot
-// earlier among the SSE ones than retail (the first difference at +0x527), and the corner rows in the other orders give
-// 54 or worse.
-// MiniMax I (11-15): no new form, no lower score (54): the body is retail's length and the first difference is at +0x527, where this build places each x87 coordinate chain one slot ahead of retail's in both corner sets; what is left is the inlined rotation's schedule.
-// MiniMax R (11-16): no new form, no lower score (54): the body is still retail's length and the scheduler still places the
-// x87 coordinate chains one slot earlier among the SSE ones than retail (first difference +0x527); the corner rows in the
-// other orders give 54 or worse, and the permuter (13 tries in 339 s, annealing) found no variant under 54.
-// MiniMax D (11-19): no new form, no lower score (54): what is left is still the scheduler's order of the x87 and the SSE
-// chains inside the two corner sets (this build places each x87 coordinate step one slot earlier among the SSE ones than
-// retail, the first difference at +0x527); the helper's spellings and the corner-call orders the earlier rounds measured
-// all give 54 or worse.
-// MiniMax E (11-20): no new form, no lower score (54): inside both corner sets the scheduler places the x87 coordinate
-// chains one slot earlier among the SSE ones than retail does (first difference +0x527); the helper's spellings and the
-// corner-call orders the earlier rounds measured all give 54 or worse.
-// MiniMax S (11-20): no new form, no lower score (54): the two corner blocks still differ in the x87 and SSE order, ours storing the x87 coordinate before the subtract where retail subtracts first, and the four scale products land in other XMM registers.
-// score 54 (was 54): r139 unchanged; r200 unchanged; r331 unchanged; r278 unchanged; earlier 54, 94. Both trig pairs through the float library cosf/sinf (was (real)cos/(real)sin) 54 (94
-// before; frame, bounds block, both trig sequences and every home retail's). Left: inside both corner sets
-// the scheduler places the x87 coordinate chains one slot earlier among the SSE ones than retail does
-// (first difference +0x527). Round 176 (m3 lane 5, fast = plain): the hand-written slot-12 shader call
-// replaced by the existing function_1cc30(12) 274 (2013 B: kept out of line); on 54: corner rows with
-// scale first, trig-first products, 0.5 first, 1.0 first, the second sum y first, each trig pair as two
-// statements, point2f coordinate pairs: 54 each (same code); rows swapped 211 (2004 B); sine first in
-// both pairs 149 (2009 B); the 23 other orders of the first set's four corner calls 57-233.
-// MiniMax H (11-12): no new form, no lower score (94): the bounds block now follows retail's order; what is left is the inlined corner rotation's x87 and SSE schedule and its result homes, and the corner helper's two statements swapped give 214.
-// MiniMax G (11-11): no new form, no lower score: the corner helper's two statements swapped 214 (2022 bytes, the
-// same code as an earlier round); the helper keeps one expression per coordinate.
-// MiniMax C (11-10): 94 (was 211): the four bounds are now written corner by corner in the
-// order 0, 2, 1, 3 and the second angle's cosine and sine have their own locals, which reproduces
-// retail's bounds block (0.5 first, the first zero compare after bounds[1]'s store, 240 in xmm7 and
-// once as a memory operand); left: the inlined corner rotation's x87/SSE schedule and result homes.
-// The helper's two products given their own named locals (u = x*cosine - y*sine, v = x*sine + y*cosine)
-// gives 320 (1914 bytes), so that form is not kept and the helper keeps its single expression.
-// MiniMax S (11-11): 94 (was 211): the bounds are written corner by corner (0, 2, 1, 3),
-// which reproduces retail's block (0.5 loaded first, the first zero compare right after bounds[1]'s
-// store, 240 in xmm7 and once as a memory operand); the corner sets' x87/SSE schedule remains.
-// MiniMax S (11-09): no new form, no lower score (211); bounds/trig scheduling and the second
-// cosine home remain.
-// MiniMax E (11-09): no new form, no lower score (211); the first difference is the two early exits, whose targets are one byte apart - retail's reaches one byte further into the function than ours.
-// MiniMax E (11-06): 211 (was 211): no new form lowered it. The inlined corner rotation still
-// multiplies the two vectors in the opposite order and folds the constant as a memory operand where
-// ours keeps it in a register, so the result homes and the x87 rows differ.
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax G (11-04): no new form, no lower score.
-// MiniMax G (11-12): no new form tried this round, no lower score (94): the corner sets' x87/SSE schedule and
-// the second cosine's home still differ from retail's, and the length already agrees.
-// Earlier 94 (was 211): Frame 0x58; 2022/2022 bytes. Bounds/trig scheduling and
-// the second cosine home remain; paired half extents recover native maximum/reciprocal registers.
-// Earlier 247 (was 279): Frame 0x58; 2027/2022 bytes. Maximum/reciprocal and
-// trigonometric scheduling remain; both normalized scales now use their native parameter results.
-// Earlier 279 (was 282): Frame 0x58 agrees; six excess bytes, sampler constants,
-// bitmap-call transport and scale/trig homes remain.
-// Round 139: the first difference (+0x194, the stage loop's constants 2/3 in EBP/EDI where retail
-// has EDI/EBP and 0 in EBX) follows from the 0x144f0 call: retail passes the fallback in EBX, so
-// its 0 lives there. No new form tried (0x144f0 in src/unknown_01cf50.cpp is machine 3's per m3_owner.py, open to a later round).
-// The stage call is BLOCKED-BY 0x144f0: retail passes tag in EAX, stage in ECX and the fallback in EBX
-// (ret 0xc), and reads the first bitmap formal as a full dword (cmovne). Round 73: for loop 334;
-// stage-nonzero ternary 334; selected bitmap local 294 at 2001 bytes (strength-reduced sampler table);
-// short stage 500; unsigned stage 334; short-first selection 348.
-// Earlier form: frame 0x58 agrees; stage-call convention and constants differ.
-// Byte stage 617; distinct second trig scalars 374; separate texture scales 348
-// (plain 348, retail length); vertical bounds first 378; selected short bitmap 374.
-// Earlier form: Frame 0x58 and retail length agree; stage constants/call convention and UV/trig homes remain. Early texture scales 416; native UV pairs 348; conditional dimensions 395; shared alpha clamp 348; unsigned-word stage 493 (fast).
-// Earlier form: Frame 0x58 agrees; stage constants, bitmap call and UV/trig homes differ. Tried word
-// Frame 0x58 agrees; stage constants/call convention and UV/trig homes still differ.
-// Existing helper producers: x rotation 348; y rotation 424; both 464; x scaled 348;
-// y scaled 424; both scaled 464; both biased 465; output-first rotations 464. Original helper retained.
-// frame 0x58 agrees; stage-call convention and constants differ.
-// Frame 0x58 and retail length agree; stage constants/call convention and UV/trig homes remain. Early texture scales 416; native UV pairs 348; conditional dimensions 395; shared alpha clamp 348; unsigned-word stage 493 (fast).
-// Frame 0x58 agrees; stage constants, bitmap call and UV/trig homes differ. Tried word
-// dimensions 460; long dimensions 478; word width 444; word height 430; height first 352; word dimensions height
-// first 460; long dimensions height first 478; word width height first 444.
-// Normalization before states/stages 508/429; complete scale prefix before states/stages 424/348;
-// bounds before states/stages 481/412; zero defaults before bounds 361; early normalized defaults 414;
-// only maximum before stages/states 424/418; maximum with late zero defaults/early bounds 424/425.
-// Native coordinate output 348; first/second/both corner-table loops 466/475/467;
-// native output with both loops 467; native corner input 561; corner input loops 560;
-// native corner and coordinate loops 560. Original helper and all eight calls restored.
-// Original-body helper output/scale/rotation-first parameters 348/348/348;
-// ordinary inline 348; separate trig scopes 351; later second output 348;
-// separate output plus trig scopes 351; exact stage terminator 348.
-// Round 147: native pair result 479; output pointer result 348; common-factor-first products 348; y-first
-// stores 363; zero-safe results 348; ordinal scope 348; reverse scale updates 350; later first buffer 348.
-// Round 148: first/second/both signed-word bitmap formals 334/373/348; signed-word stage with
-// first/second/both 500/536/493; unsigned-word stage with first/second 500/536; on the retained
-// contract, in-place scales/independent second trig/later second buffer, their pairs/all and all
-// with trig scopes 368/338/334/368/368/338/368/368.
-// Round 151: All four named rotation products, with paired rotation/scale/bias stage masks 0-7, each 391
-// (1988/2022). Original corner helper and body restored; sampler and protected bitmap transport remain.
-// Actual address/filter/disabled sampler tables alone 775/813/794; address+filter,
-// address+disabled and filter+disabled 1072/1087/1092; all indexed/pointer walks
-// 1262/1261. Original eleven sampler statements and helpers restored.
-// Alpha clamps before initial setup first/second/both 445/433/469; before sampler
-// setup 358/389/341; both before shader clear 353; both at admitted entry 481.
-// Exact-only timing forms restored; original packing and sampler/draw calls retained.
-// Native tag block/bitmap records separately/together, their read-only receivers and
-// complete tag/bitmap observations at use: eight forms 334 each. Original receivers restored.
-// Complete alpha parameter results, ternary/else-if/independent clamps 353 each; native rectangle
-// field/aggregate producers 334/334; each clamp with native rectangle 353. Original body restored.
-// Round 219: Normalized first/second/maximum scalar role-name masks 1-7 and all plus both trig
-// names: 334/334/334/334/334/334/334/334. Original body restored.
-// Round 201: split flag/tag rejection, positive flag-first admission, nested flag-first admission and
-// nested flag rejection 334 each; tag-first split/positive/nested/mixed admission 370 each (2023 bytes).
-// Original guard and all sampler, packing, scale, rotation and vertex operations restored.
-// Round 204: Complete dimension/tag, sampler-loop and scale/bounds/trig producer workspace
-// endings, masks 1-7, and all with immutable maximum/reciprocal: 334 each. Original
-// scalar/output lifetimes, helper calls, state order and arithmetic trees restored.
-// Signed integral corner inputs char/short/int/long in the existing rotation helper
-// 334/334/334/334; each with native coordinate outputs
-// 334/334/334/334. Original helper and all eight calls restored.
-// Round 378: Paired scaled pixel diameters 282; complete half extents 334;
-// native rectangle 282/334; independent second trig 280/338; rectangle plus trig
-// 280/338. Keep only paired diameters 282 (plain), 2028 bytes; the extra two-point
-// trig step is rejected. Original trig storage, arrays, helpers and calls retained.
-// Round 383: paired diameter products before normalization 356; full bounds before normalization 354;
-// complete horizontal/vertical product-and-bound phases 336/340; native rectangle counterparts
-// 356/354/336/340. Original reciprocal, product overlap and body restored.
-// Round 166: paired corner production with both angle pairs live, explicit/first-corner-first/
-// table-loop/table-loop after first corner 407/368/358/361; native point outputs
-// 407/368/358/361. Original separate UV producers and trig lifetimes restored.
-// Round 169: reciprocal-first normalization 282; branch-owned outputs 340, with reciprocal-first
-// 340; incoming scale results 343, with reciprocal-first/exclusive maximum 343/343;
-// branch-owned outputs with exclusive maximum 340; paired dimension-first products plus
-// reciprocal-first normalization 282. Original paired diameters, scale and trig homes retained.
-// Round 180: Entry declarations of first/second/bounds output buffers, masks 1-7, then all with
-// entry trig declarations: 282/282/282/282/282/282/282/282. Original executable body restored.
-// Round 74: stage name 282; entry stage 443; entry stage with scaled-dimension names 443 and
-// with a reciprocal name 443; original-position stage with both scalar names 282; both scalar
-// names 282; scaled-dimension names 282; reciprocal name 282. Original executable body restored.
-// Positional counts here are dominated by the blocked stage call: the stage loop has a different
-// instruction count, so every later line is shifted. Aligned (difflib) leads: scales normalized in
-// their own parameters (retail's homes) 343 (aligned 134 -> 123); with half extents
-// `scale * width * 0.5f` 368 (aligned 110, 2007 bytes); a long first bitmap formal gives retail's
-// cmovne (with half extents 348, aligned 114; with both 374, aligned 95), but its declaration
-// is in a contributor file.
-// Round 43: the alpha clamps already have retail's store-then-overwrite shape; renaming the inlined
-// 0x131fc0's scale local (diagnostic) leaves its param-home slots (scale 0x6c, pixel 0x70; retail the
-// reverse) unchanged, 282. Stage loop still BLOCKED-BY 0x144f0 (machine 3's, src/unknown_01cf50.cpp).
-// Round 133: 0x131fc0's locals declared pixel-first 282 (0x131fc0 then differs, 2); scales normalized
-// in their parameters 343 (2013 bytes); with half extents 368 (2007); half extents alone 334 (2022);
-// coordinate arrays declared second-first 282; declared just before the bounds 282.
-// Round 122: 0x144f0 now matches, called (stage, 0, tag, 0, index, 0.0f). That alone 366 (2044 bytes); with the first
-// bitmap formal `long` (retail reads it as a dword and selects it with cmovne, like the second) 279 (2042): the stage
-// loop is now retail's instruction for instruction, and the rest is the six excess bytes and the homes above.
-// Round 74 (lane 9, fast; 0x144f0 edits temporary, restored): BLOCKED-BY 0x144f0; see the form that matches it
-// in 0x2a8d0's note. This function's count under each callee form: fallback read directly 283; plus an
-// address-taken priority 280; direct without the volatile 283; two calls 366 (2044 bytes, a positional shift,
-// first still +0x17); two calls in order (tag, fallback, stage) 345; (fallback, tag, stage) 346; (stage, tag,
-// fallback) 366; (stage, fallback, tag) 366; (fallback, stage, tag) 365; with the matching 0x144f0 366.
-// J242: First-parameter native results 260/260; second 273/273, NOT kept: incomplete parallel
-// result contracts without a match. Both parameters 247/247, first form plain-confirmed 247 and
-// kept; branch-owned results 251/251. Frame 0x58 and packed-alpha prefix agree; five excess bytes
-// and maximum/reciprocal/bounds/trigonometric scheduling remain.
-// DH318: Maximum second-default/first-default/if-else/const results, mutable/const reciprocal on paired
-// parameter outputs: 258/258/255/255/247/247/247/247. Maximum/reciprocal allocation, five excess bytes and
-// trig scheduling remain. All restored.
-// Round 38 (lane 17, plain, base 247, aligned 107): the last bound written `scaled_height * 0.5f + 240.0f`
-// (retail adds 240 from memory) 247; the two zero-scale tests before the bounds 253 (2023 bytes); bounds[1]
-// before bounds[0] (retail's store order) 247; the maximum as `scale = second_scale; if (first > second)`
-// 258; the scaled products as `width * scale`/`height * scale` 247.
-// Y557: Independent angle pairs on the normalized-parameter graph, with
-// immutable pairs, first-producer scope and late second-output declaration, all
-// eight forms 246 at 2027/2022 bytes. NOT kept: one-point gain below eight;
-// original trig carriers, output declarations and complete body restored.
-// F357: Float trig APIs at both angle producers, cosine/sine/both with
-// reused pairs 250/250/250, independent pairs 249/249/250; complete immutable
-// pairs and complete producer scopes 250/250.
-// NOT kept: all regress; original real results, helper, normalized parameters and body restored.
-// AC506: Both trigonometric pairs in double result carriers, explicit-real/helper-input
-// rounding with mutable/immutable and first-producer scopes: eight at 331 (1972/2022 bytes).
-// NOT kept: precision/transport forms regress and move the extent away; original float
-// carriers, helper inputs, rounding and complete body restored.
-// Y563: Native real cosine/sine/both APIs with reused and independent pairs,
-// then both with late output/immutable pairs: 250/250/250/249/249/250/250/250.
-// NOT kept: all regress; original APIs, trig carriers, helper and complete body restored.
-// Y565: Paired half extents on native normalized-parameter results, retained diameters/direct
-// products and joint/axis-local production, original array/native box outputs: eight at 211,
-// 2022/2022 bytes. Keep direct paired half extents (plain 211); each has two original bounds
-// consumers and retail retains both products. Original grouping, calls, trig and arrays retained.
-// F380: Zero/nonzero comparison results spanning vertical bounds, bool/byte/short/long,
-// 240/240/244/243/240/240/244/243. NOT kept: regressions and longer extent;
-// original comparison/default points, half extents, trig and complete body restored.
-// DH358: Complete zero-result lifetimes before half extents/bounds and at horizontal/vertical
-// consumers 246/239/217/234; stream-boundary pairs 150/146/208/223. NOT kept:
-// 150/146 move extent from 2022 to 2026; 208 gains only three and shrinks to 1972.
-// Original tests, half extents, trig carriers and whole body restored.
-// Round 132 (m3 lane 7, fast, base 211): the corner helper taking the angle, cos/sin as expressions
-// or as helper locals 265 (2048 bytes)/283 (1987); as an expression macro (0x3a5c0's fix) 211 (same
-// code); the second angle's cosine and sine as their own locals 210 (second cosine in retail's 0x7c
-// home), with `half_width + 320.0f`/`half_height + 240.0f` 210, with bounds[1] first 223; bounds[1]
-// first alone 224; vertical bounds first 217. Lead: ours has one instruction more than retail (480):
-// ours keeps 240 in xmm1 for both vertical bounds (a copy), retail loads it into xmm7 after bounds[0]'s
-// store and adds the second 240 from memory, because its zero for the scale tests already holds xmm1
-// (the compare is hoisted into the bounds); that one instruction shifts the whole vertex tail (~100).
-// Round 85 (m3 lane 10, fast, base 211; exact aligned count in brackets, base 55, with every stack home already retail's): horizontal bounds then the half height
-// and vertical bounds 211 [55]; the first zero test between the horizontal and vertical bounds 217 [82], both tests there 230 [94], the first before all bounds
-// 232 [85], after the horizontal bounds with the half height after it 231 [102]; `half_height + 240.0f` 211 [55]; the zero defaults as ternary assignments 211
-// [55]; `0.0f == scale` 211 [57], `!scale` 211 [55]; bounds stored 1, 0, 3, 2 224 [69], 0, 1, 3, 2 211 [56]; named scaled width/height halved at each bound 247
-// (2027 bytes); the bounds as four scalars 408 (1994 bytes), with the zero tests first 401 (1999); the second angle's cosine and sine in their own locals 210
-// [53] (round 132's form again; under the bar). The corner helper with the products' sides swapped, `0.5f * (1.0f + scale * ...)`, `scale * (...)` first or
-// the second sum's terms swapped 211 each (same code); with named rotated x/y locals 346 (1910 bytes). The first zero comparison held in a bool across the
-// vertical bounds 240 (2031 bytes), both 264 (2041), the bool before all bounds 256, after bounds[2] 236, used before bounds[3] 240. Left: retail starts the
-// first zero comparison right after bounds[1]'s store, so its zero holds xmm1, 240 is loaded into xmm7 and subtracted in place and the second 240 is a memory
-// operand (ours copies it, one instruction more); in the first corner set retail schedules coordinate 7 ahead of 1, 6 and 2 where ours runs 1, 2, 6, 7.
-// MiniMax R (11-10): no new form, no lower score; the vertical bounds still keep 240 in one register for both of them, where retail loads it into xmm7 after the horizontal bound's store and adds the second 240 from memory, because retail's zero for the scale tests already holds xmm1 with the first test hoisted into the bounds; moving that test between the horizontal and the vertical bounds (217), before both bounds (239), swapping the vertical pair (211) and swapping the halves (221, 225) all score worse, and the best lead, the second cosine in retail's home, is 210.
-// Round 102 (m3 lane 9, fast, base 211): bounds declared before the half extents 211; the bounds as one initializer
-// 211; the two zero tests in the other order 223; bounds declared with the entry locals 211; the half extents before
-// the scale normalization 246 (2024 bytes); the maximum as `scale = first; if (second >= first) scale = second;` 221;
-// both corner buffers as one two-row array 211. A 1800 s permuter run was cut off by its 2400 s cap before reporting.
-// Round 104 (m3 lane 9): LEAD, match-only (a statement order): the compile-only harness reproduces the bounds block,
-// and of all 560 orders of its eight statements only the bounds written corner by corner, 0, 2, 1, 3, give retail's
-// block (0.5 loaded first, the first zero compare right after bounds[1]'s store, 240 in xmm7 and once as a memory
-// operand): 211 -> 94 fast at 2022 bytes, first difference +0x17 -> +0x524 (build/r104/lead-29b00.patch in the
-// m3-lane9 worktree); with the second trig pair in its own named locals the second cosine also takes retail's +0x7c
-// home, 94 (aligned 73). Left there: only the two corner sets' x87/SSE schedule. On that base: the helper's two
-// statements swapped 214; products written cosine/sine first 94; the second sum y-first 94; ordinary inline 94; the
-// first trig pair as two statements 94; four helper parameter orders 94; named rotated u/v 320 (1914 bytes); the four
-// corner calls of both sets in all 24 orders, main's order best (94), then 96. A 600 s permuter run found nothing:
-// its full build took 972 s and its reduced image scores 529 against the full image's 211. The compile-only harness
-// reproduces the corner region of that base exactly; the helper's spellings (four u sums, three v sums, scale/bias/half
-// operand sides, statement order: 192 forms, 6 distinct codes) give nothing closer to retail than main's spelling.
-// MiniMax R (11-11): no new form tried this round, no lower score (94): the body is retail's length and the first difference is at +0x524, where the address of a global that is not matched yet differs, so most of the score here is the unmatched globals and not the statements.
-// M3 lane 8 r161 (fast with 0x144f0, 0x14bc0, 0x1c590, 0x1c710, 0x1ccf0, 0x1cf50, 0x131fc0, 0x222d0, 0x288e0, all MATCH;
-// control 54): each angle's cosine and sine in a two-element array passed to the corner helper by pointer 165 (2010 B);
-// the corner helper plain `static inline` 54 (same code); a four-corner helper per set taking the cosine and sine 54
-// (same code), taking the angle and computing the pair itself 127; both corner buffers as one two-row array 54 (same code;
-// re-measure of the 211-era form). Left: in both corner sets our scheduler issues each x87 chain step one slot ahead of
-// retail's (first at +0x527: the c[3] `fstp` ahead of c[1]'s `subss`). Body unchanged.
-// m3 lane 2 r81 (fast = plain; a compile-only harness of this file without /GL reproduces our corner region exactly,
-// region diff 45 against retail, split 29/16 between the two sets, and nothing after the region differs): second set's
-// corner calls 0, 2, 1, 3 58, 2, 0, 1, 3 92, 1, 0, 3, 2 131 (harness: all 24 second-set orders, main's best); all helper
-// parameters but the output by const reference 326 (1934 B); the second trig pair computed before the first set 207
-// (1974 B). Harness only: the helper's 256 spellings (operand sides, term order, scale/bias/half placement, u/v order) give
-// two codes (main's and v-first, region 121); cosine/sine or scale by const reference, renamed trig locals, coordinate
-// array and scale names: same code; /G5, /G6, /G7, /GB, /Oy-, /Ob1: same region (diagnostic). Left: ours issues the
-// first set's coordinate-3 `fstp` ahead of coordinate 6's `subss` (retail after it) and orders the SSE chains 6, 7, 1
-// where retail has 7, 1, 6, with identical instructions and registers.
-// MiniMax S (11-14): no new form, no lower score (54): the scheduler still places the x87 coordinate chains one
-// slot earlier among the SSE ones than retail (first difference +0x527), and the corner rows in the other orders
-// give 54 or worse.
-// MiniMax C (11-16): no new form tried this round, no lower score (54): the block's own order of the loads and its call setup still differ
-// MiniMax C (11-16): from retail in the ways the notes above record, and no form of this file's own moves them.
-// MiniMax R (11-17): no new form, no lower score (54): the block's own order of the loads and its call setup still differ from retail in the ways the notes above record, and no form of this file's own moves them.
-// b11B (11-17) walk against retail, fast build on r843: no logic difference found. Every instruction from 0x29b00 to
-// the first fcos (0x29fb4) equals retail's, so the early exits, the screen/target call, the stage loop (0x29cf0), the
-// render-state and shader constants, both alpha clamps (jbe targets 0x29ddf/0x29e43, NaN stored as is), the maximum (ja
-// target 0x29ee8), the zero tests (jp targets 0x29f93/0x29fa8) and the bounds block are retail's. readf.py: 0x45dbc0
-// 1.0, 0x45dbbc 0.5, 0x45dbcc -1.0, 0x45dbd8 0.0, 0x45dc38 255.0, 0x45e490 320.0, 0x45e2b4 240.0 match the source; the
-// 91 ours-to-retail address operands pair one-to-one. Corner region 0x29fb4-0x2a1f4: the same 121 instructions as
-// retail's (ours has fmul [esp+0x8c] where retail, after its push 7 at 0x2a1c9, has [esp+0x90]); only the schedule
-// differs, first at 0x2a027 (ours stores x87 coordinate 3 before `subss xmm1, [esp+0x90]`). The second set's store
-// order is retail's (coordinates 0,3,1,4,2,6,7,5); the first set's is 0,3,4,7,1,6,2,5 in retail and 0,3,4,6,7,1,2,5 in
-// ours. Tried, all 54 (same code): outputs by reference, `/ 2.0f`, u and v as two helpers; with each of a set's 8
-// statements written separately: retail's first-set order 219, single swaps in one set 54-225 (none under 54), 6 random
-// orders 96-247. Nothing kept: the body is as on r843.
-// M3 lane 6 r200 (fast with 0x144f0/0x1cc30/0x2a2f0, all MATCH; control 54): the second trig pair computed ahead of the
-// first corner set 261 (2006 B); the second scale's zero fix moved down to just ahead of the second set 233 (2042 B); the corner
-// helper plain `inline` 54 (same code); sine first in the first pair only 249 (2006 B); sine first in the second pair only
-// 128 (2022 B). Left as before: at each tie in both corner sets retail issues the SSE step ahead of the x87 one (the
-// coordinates 3, 4 and 5 of each set run on x87 in both builds).
-// MiniMax H (11-19, round 95): no new form, no lower score (54): the whole difference is still the scheduler's order of the
-// x87 and the SSE chains inside the two corner sets - this build places each x87 coordinate step one slot ahead of retail's
-// (first difference at +0x527) and takes the four scale multiplies in XMM1, XMM3, XMM7, XMM6 where retail takes XMM3, XMM7,
-// XMM1, XMM6, so the four corners are not computed in the same order; the helper's spellings, both sets' 24 call orders and
-// the eight separate statements were all measured earlier without a lower score.
-// MiniMax I (11-19): no new form, no lower score (54): the corner block holds the same 111 instructions in the same registers as retail's and only the schedule differs (first at +0x527, where we store the x87 coordinate 3 before `subss xmm1, [esp+0x90]` and retail does the sub first); our first set's stores still come out 0,3,4,6,7,1,2,5 against retail's 0,3,4,7,1,6,2,5, and the helper's spellings, both sets' 24 call orders and the eight separate statements were tried earlier without a lower score.
-// M3 lane 6 r212 (fast; control 54): 1 to 8 dead initialised long locals at the top (diagnostic) 54 each (same code: the
-// schedule does not follow symbol numbering); the corner helper writing through two output pointers 54 (same code); both
-// trig pairs first with the two sets' corners interleaved 284 (2069 B); the helper returning a point2f by value 463
-// (1936 B); the corner signs passed as `long` 54 (same code); the scale passed to the helper by const pointer 54 (same code).
-// returned corner pair 463; returned corner pair with named rotation 569;
-// returned corner pair with named scale 569; returned corner pair with named rotation, scale 569;
-// returned corner pair with named bias 569; returned corner pair with named rotation, bias 569;
-// returned corner pair with named scale, bias 569;
-// returned corner pair with named rotation, scale, bias 569.
-// NOT kept: Returning the pair shrinks the frame to 0x40 and the body moves away from retail length. The corner instruction schedule still differs.
-// Round 499: whole corner by value, reference, pointer, two-real row, scalar reads from a local or static square or
-// from named corners, and whole corner with point output.
-// Fast scores in order 685/326/326/326/326/54/326/685.
-// NOT kept: The static square ties at 54 and preserves the opening schedule. The automatic square and named-corner
-// forms change inlining or storage and raise the score. All three matched controls remain exact.
-// The first corner set still schedules its x87 coordinate-3 store ahead of the SSE subtract.
-// M3 lane 11 r139 (compile-only harness of this file, whose corner block is the fast and plain builds' exactly; counts are
-// the block's lines out of place against retail, control 54, aligned 27; h2m fast for the four forms marked fast): the
-// schedule moves with redundant parentheses inside the corner helper, which no earlier round measured. One to three extra
-// pairs at one place: around the first statement's difference (or its sum with 1.0) 52/82/89 (fast 54 for one pair: the
-// second set then starts as retail's, the first x87 store ahead of the cosine product, aligned 25); around its scale
-// product 61/81/91 (fast 63 for one pair); around its whole right side 57/81/91 (fast 59 for one pair); the second
-// statement's sum 82/94/94, its scale product 90/92/92, its right side 84/92/92; around one product of the second
-// statement 105 or 101 (other instructions). All 4096 combinations of zero to three pairs at those three places in both
-// statements: 245 distinct blocks, none retail's, one under 54 (the 52). A float cast around a whole right side gives the
-// pair's block (57); around the difference or the sum it changes nothing. Retail issues each x87 store four instructions
-// after its last multiply where ours takes three; only `0.5f + r * scale * 0.5f` (other instructions, fast 74, 2025 B)
-// reproduces retail's first-set x87 spacing. With the eight stores as separate one-coordinate helper calls, the 168
-// statement orders that keep retail's register reuse (coordinate 0 first, 1 ahead of 2 and 6, 2 ahead of 7, the x87
-// coordinates 3, 4, 5 in order anywhere) give 54 at best (19 of them main's block), so the x87 statements' place among
-// the SSE ones is not the cause. Other helper shapes: the bias as its own inline helper taking the scale 113, taking the
-// scaled value 54 (same code); the rotation halves as value-returning helpers 113; scale and bias applied to the stored
-// coordinate in place 109 and 112; named scaled u/v 108; reference outputs 108; sixteen scalar coordinates in place of
-// the arrays: the values are then computed at the vertex calls (no stored block). The back end's own option switches do
-// not turn the scheduler off, so its input order stays unseen. LEAD: with the one extra pair around the first statement's
-// difference every SSE instruction of both sets stands in retail's order, and all that is left is that each of the four
-// contested x87 stores comes three instructions after its last multiply where retail's comes four (the x87 steps behind
-// it one place early). On that form: `/ 2.0f`, `/ 2`, `+ 1`, the three commuted spellings: same code; a double 0.5 or 1.0:
-// all x87 (113 to 115); the finished value through a named local before its store, or through value-returning helpers:
-// same code or other instructions (102 to 108). Body unchanged.
-// The x87 coordinate store still precedes the SSE subtraction. Existing point setter for every pair with
-// direct expressions 95; both rotation, scale or bias parts named, in all seven subsets, 321 each. NOT
-// kept: the direct form moves the first difference back to +0x50f, and the named stages shorten the body to
-// 1914 bytes.
-// Gemini lane GB r10 (2026-11-25, 18 source trials + 1 diagnostic, fast control 54 at 2022/2022 B, al=27, mk=22, 480/480 insns; 0x144f0/0x1cc30/0x2a2f0 MATCH):
-// Diagnostic (reverted): `/G7` in `@flags` under LTCG 54 (identical code, so `/G7` does not widen `fmul->fstp` from 3 to 4 insns).
-// Source trials: 4-corner `for` over static `cx/cy` or `point2f` or inside quad helper 334 each (1927 B); 2-pass `for` loop 544 (1762 B);
-// 4-vertex `for` loop 509 (1890 B); macro `TEXTURE_CORNER_ROTATE` 54 (same code); `x*cosine + (-y)*sine` 486 (1784 B);
-// product parens stmt 1 only 54 (same code), both stmts 244 (1988 B), stmt 2 first/second product 234/210 (1996/2014 B);
-// asymmetric `scale*`, `0.5f*`, `1.0f+` on stmt 1 or stmt 2 54 each (same code); `*coordinates++` 320 (1914 B);
-// `const real one/half` 54 (same code); earlier `#pragma inline_depth(0)` 542 (1724 B). Body unchanged.
-// Rotate into the output pair, then use component loops for all scale/bias steps,
-// scale only, bias and half-scale, scale and bias, half-scale only, separate scale
-// and bias/half-scale loops, separate scale/bias and half-scale loops, or three loops:
-// 339/333/333/339/339/333/339/339. NOT kept: the loops shorten the body and raise the score.
-// The x87 store still leads the SSE subtraction in the restored form.
-// M3 lane 6 r248 (H2M_FAST with 0x144f0/0x1cc30/0x2a2f0, all MATCH; control 54; body unchanged): the scheduler issues an
-// x87 and an SSE instruction in the same cycle; up to the first corner's 0.5 multiply both builds emit the same pairs,
-// and from the contested store on retail emits the SSE instruction of each pair first, which is what our order gives
-// if every x87 step from that store on were one cycle later (the multiply-to-store latency is 3 cycles here). Forms on
-// round 139's extra-pair lead: the pair alone 54, the two trig values passed by const reference 54, the scale by const
-// reference 54, the second statement written `1.0f + (...) * scale` 54, a matching extra pair in the second
-// statement 89; the trig values by const reference on main 54.
-// M3 lane 15 r153 (H2M_FAST with 0x144f0/0x1cc30/0x2a2f0, all MATCH; control 54, aligned 149 / 27 / 22): only the
-// schedule differs; a forced-ranking search over the scheduler's height and ready-cycle decisions next to the first
-// difference (12 links) moved nothing. Forms: the corner helper as an expression macro on this body 54 (same code); a
-// corner helper taking the angle and computing its own cosf/sinf 270 (2054 B); the four bounds after both corner sets
-// 253; both coordinate buffers as one two-row array 54 (same code); the second set's calls in reverse order 166 (the
-// first set's schedule moves with it, so the two sets share one scheduling region). Body unchanged.
-// M3 lane 3 r331 (fast): the first trig pair computed ahead of the half extents and bounds 180 (1999 B); both zero-scale
-// fixes moved up to right after the normalisation 155 (2033 B); the first pair through (real)cos/(real)sin with the
-// second on cosf/sinf 84, the reverse 84; each coordinate array declared just ahead of its own set 54 (same code).
-// M3 lane 3 r334 (fast with 0x144f0/0x1cc30/0x2a2f0, all MATCH; control 54): the scheduler's view of the first set
-// shows the whole difference as one cycle: ours issues coordinate 3's x87 store in the same cycle as coordinate 6's SSE
-// subtract and emits the store first; retail's order in both sets follows exactly if that store is ready one cycle later
-// (every later difference is the same lag); a forced-ranking search over single heights of the nodes around it changed
-// nothing. Forms: the u coordinate's whole value as `(real)(...)` 59; the u row's scaled product as `(real)(...)` 63; both
-// rows' whole values cast 92; both trig pairs through a file-local cosine-and-sine helper with out-parameters 137 (2009
-// B); `(real)cosf(...)`/`(real)sinf(...)` 54 (same code). Compile-only (exact for this block): casts at five places in
-// each row (24 combinations) 52-91 lines out of place against main's 52, none closer. Body unchanged.
-// M3 lane 7 r252 (fast with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): a permuter run of 600 s with those
-// callees and 0x222d0/0x131fc0 as context (its reduced image then scores 54; without them 531) made 1174 tries, best 54;
-// both trig pairs declared const 54 (same code); the corner helper's parameters output first, then cosine, sine, scale,
-// x, y 54 (same code); the corner constants as two named const locals 266 (2001 B); the helper's u row written
-// `-(y * sine) + x * cosine` 179 (2008 B). Body unchanged.
-// M3 lane 14 r184 (fast with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the first trig pair computed between
-// the bounds and the zero-scale fixes 180 (1999 B); each set's coordinates as `real[4][2]` with the helper given the
-// corner row 54 (same code); each angle's cosine and sine as one point2f passed to the corner helper by const reference
-// 165 (2010 B); the coordinate arrays declared second-first (re-measured on this base) 54 and declared with the bounds 54
-// (same code each). Read: the two sets lag in opposite directions (first set: our coordinate-3 x87 store ahead of the
-// SSE subtract; second set: retail's sine store ahead of the -1 multiply, ours after it). Body unchanged.
-// M3 lane 12 r218 (fast screen with 0x144f0, 0x1cc30 and 0x2a2f0; control 54). Scheduler reading: at the contested
-// cycle the coordinate-3 x87 store (height 193) and the `subss` reading the sine slot (height 7) are both ready and the
-// store goes first; retail's order follows if that store waits for the sine read, as a memory edge between the sine
-// slot and the coordinate buffer would make it; a forced-ranking search over the call alias ids and 40 ready/height
-// decisions moved nothing. Forms: each set's trig pair in its own `{}` block with the names reused 54 (same code); the
-// first sine kept in the bool parameter's slot through a reference (as 0x2a2f0 keeps its locals in parameter slots)
-// 54 (same code), both sines that way 54 (same code); the first cosine kept in the tag parameter's slot that way, with
-// or without the sine, 253 each. Body unchanged.
-// M3 lane 6 r278 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54), aimed at the memory edge an
-// earlier round read off the scheduler (the contested x87 store waiting for the sine read): both trig values passed
-// to the corner helper by const pointer 54 (same code); each set's cosine and sine in a two-real array passed by
-// pointer 165 (2010 B, first +0x7); the scale by const pointer 54 (same code); the outputs as `coordinates + n` 54
-// (same code); both sets in one 16-real array with a pointer per set 54 (same code). Body unchanged.
-// M3 lane 2 r188 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the corner helper writing through
-// two `real &` outputs 54, through two `real *` outputs 54, taking the corner signs as `long` 54 (same code each); the
-// two sets' corner calls interleaved corner by corner 284 (2069 B); both zero-scale fixes as conditional assignments 54
-// (same code); the bounds stored in index order 213. Reading: the first window holds 81 nodes and our second-set -1
-// multiply is its last node; retail issues that multiply after the second sine store, as if it fell into the next
-// window, so retail's first window held one node more (the one-pair parenthesis forms above reproduce that start);
-// the first set's x87 store still needs one more cycle, which none of the search's absolute ready cycles reaches.
-// Body unchanged.
-// M3 lane 14 r196 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the four trig calls spelled
-// cosf/sinf, `(real)cos`/`(real)sin` or with the float overloads `cos`/`sin`, all 80 other combinations: any one call
-// respelled 52, two 84, three 89, all four 94; with the first cosine on the float overload, one extra pair round the
-// first row's difference 82, round its whole right side 81; the first pair as `double` locals 314, both pairs 340.
-// Reading: the corner block's first scheduling window holds 81 nodes; one float conversion node more or less in it
-// moves its end past the second set's -1 multiply, and the second set then starts as retail's (the 52). Redundant
-// parentheses add one conversion node per x87 coordinate, two in a row cost a cycle. Left in both sets: each x87
-// coordinate store issues three cycles after its last multiply, retail's four. Body unchanged.
-// The first corner set still issues its x87 store before the SSE subtract at +0x527. Shared 2D cross and dot
-// products give 326, both components before scaling 287, mapping the output pair in place 295. One axis per
-// texture gives 364, a rotated vector from that axis 331, by-value axis 372, four square entries 364, a square
-// walk 371, and named vertical and horizontal components 364. Dot products against two rotation rows give 259
-// with local rows or 304 with caller-owned rows. Only the horizontal cross gives 280, only the vertical dot 256.
-// Even the vertical-only form brings the second cosine 24 instructions after the first sine against retail's 57.
-// The first layer still issues its x87 store before the SSE subtraction at +0x527. Opposite corners in pairs
-// scored 361, retaining scaled diagonal offsets 349, sharing each repeated coordinate 574, and using scaled
-// sums and differences 613. Horizontal edge pairs scored 281, vertical pairs 251, a quarter-turn walk 384,
-// a scaled quarter-turn walk 435, and four signed diagonal directions 479. Centering normalized input
-// coordinates at each corner scored 326, and transforming two copies of the unit quad in place 508.
+// draws two rotated, scaled layers of a bitmap tag over the viewport
+// MATCH (was 54): (real)cos/(real)sin trig calls align the 81-node scheduling window, and the plain inline
+// real-returning half step inserts the conversion node that gives retail's 4-cycle x87 fmul-to-fstp spacing.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
@@ -3195,12 +2857,12 @@ void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     if (first_scale == 0.0f) first_scale = 1.0f;
     if (second_scale == 0.0f) second_scale = 1.0f;
     real first_coordinates[8], second_coordinates[8];
-    real cosine = cosf(first_angle), sine = sinf(first_angle);
+    real cosine = (real)cos(first_angle), sine = (real)sin(first_angle);
     texture_corner_rotate(-1.0f, -1.0f, cosine, sine, first_scale, &first_coordinates[0]);
     texture_corner_rotate(1.0f, -1.0f, cosine, sine, first_scale, &first_coordinates[2]);
     texture_corner_rotate(1.0f, 1.0f, cosine, sine, first_scale, &first_coordinates[4]);
     texture_corner_rotate(-1.0f, 1.0f, cosine, sine, first_scale, &first_coordinates[6]);
-    real second_cosine = cosf(second_angle), second_sine = sinf(second_angle);
+    real second_cosine = (real)cos(second_angle), second_sine = (real)sin(second_angle);
     texture_corner_rotate(-1.0f, -1.0f, second_cosine, second_sine, second_scale, &second_coordinates[0]);
     texture_corner_rotate(1.0f, -1.0f, second_cosine, second_sine, second_scale, &second_coordinates[2]);
     texture_corner_rotate(1.0f, 1.0f, second_cosine, second_sine, second_scale, &second_coordinates[4]);

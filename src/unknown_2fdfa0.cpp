@@ -2,6 +2,8 @@
 // Havok (third-party physics library): returns the address of a static
 // object in .data.
 
+#include "shape_contact_listener.h"
+
 struct object_4804dc
 {
     long unknown0;
@@ -9,13 +11,8 @@ struct object_4804dc
 
 object_4804dc g_4804dc;
 
-struct class_2fdfa0
-{
-    object_4804dc *function_2fdfa0();
-};
-
 // @retail 0x2fdfa0
-object_4804dc *class_2fdfa0::function_2fdfa0()
+void *c_shape_contact_listener::v3()
 {
     return &g_4804dc;
 }

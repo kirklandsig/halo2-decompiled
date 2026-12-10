@@ -3393,7 +3393,7 @@ struct s_effect_owner;
 void function_b7930(void *arg_0, long arg_1, long arg_2, s_effect_owner const *arg_3);
 long __stdcall function_b7b40(void *arg_0);
 void __stdcall function_a7870(long arg_0);
-void function_11dfb0(vector2f const *arg_0, vector3f *arg_1, vector3f *arg_2);
+void function_11dfb0(vector3f *arg_1, vector3f *arg_2, vector2f const *arg_0);
 long function_203780(long arg_0, short arg_1, short arg_2, bool arg_3);
 long function_201010(long arg_0, short arg_1, short arg_2, short *arg_3);
 void function_2011f0(long arg_0);
@@ -3475,7 +3475,7 @@ void function_201520(short arg_0, long arg_1, short arg_2, bool arg_3, bool arg_
                         byte creation[0xc4];
                         function_b7930(creation, *(long *)(*(byte **)(((byte *)g_4e0350) + 0x7c) + location * 0x28 + 4), NONE, NULL);
                         function_210850((s_type_c3b527 const *)((byte *)placement_entry + 4), (point3f *)(creation + 0x1c));
-                        function_11dfb0((vector2f const *)((byte *)placement_entry + 0x14), (vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34));
+                        function_11dfb0((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)((byte *)placement_entry + 0x14));
                         long field = *(long *)((byte *)placement_entry + 0x34);
                         if (!field)
                             field = *(long *)((byte *)row + 0x44);

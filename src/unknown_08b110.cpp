@@ -41,9 +41,6 @@ void c_vtable_450c94::v3(s_node_450d1c *node, long a2, long a3, long key,
 	}
 }
 
-s_definition_4ced60 g_4ced60[32];
-long g_4cf474;
-
 struct s_object;
 s_object *function_badc0(long object_index, dword type_mask);
 long function_a5930(long index);
@@ -492,7 +489,6 @@ bool world_next_view(c_class_6a600 *world, s_view_iterator *iterator, c_simulati
 struct s_weapon_activity_result;
 struct s_unit_state_c6ef0;
 void function_82740(const s_weapon_activity_result *input, s_unit_state_c6ef0 *state);
-extern real g_4ced44;
 
 // @retail 0x8b660
 bool __stdcall function_8b660(s_simulation_world_actor *actor, long *object_index, s_unit_state_c6ef0 *output)

@@ -20,36 +20,10 @@
 
 enum
 {
-	k_maximum_gamepads = 4,
-
 	k_maximum_update_milliseconds = 100,
 	k_thumbstick_dead_zone = 9000,
 	k_analog_button_release_margin = 0x20,
 	k_analog_button_press_margin = 0x40
-};
-
-struct s_gamepad_rumble
-{
-	word left;
-	word right;
-};
-
-struct s_input_globals
-{
-	bool initialized;
-	bool suppressed;
-	bool feedback_suppressed;
-	byte unknown03;
-	dword update_time;
-	word memory_units;
-	char memory_unit_drive_letters[8];
-	byte unknown12[2];
-	HANDLE gamepads[k_maximum_gamepads];
-	s_type_ff3a2a gamepad_states[k_maximum_gamepads];
-	long gamepad_types[k_maximum_gamepads];
-	s_type_ff3a2a suppressed_gamepad_state;
-	s_gamepad_rumble rumble[k_maximum_gamepads];
-	dword memory_unit_change_time;
 };
 
 XINPUT_FEEDBACK g_4e60a0[k_maximum_gamepads];
@@ -57,8 +31,8 @@ s_input_globals g_4e61b8;
 
 /* which byte of XINPUT_GAMEPAD::bAnalogButtons each analog button reads, and
    the XINPUT_GAMEPAD::wButtons bit of each digital button */
-byte const g_440c38[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-byte const g_440c40[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+extern byte const g_440c38[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+extern byte const g_440c40[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
 void function_2184a0(dword device_changes);
 

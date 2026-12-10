@@ -5,7 +5,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-s_network_configuration g_network_configuration;
+s_network_configuration g_4ce040;
 
 void function_66db0();
 void function_67090();
@@ -575,8 +575,8 @@ void network_configuration_set_defaults()
 	network_configuration_levels_initialize(&configuration->levels[1], 35840);
 	network_configuration_levels_initialize(&configuration->levels[0], 25600);
 
-	configuration->value178 = 10000;
 	configuration->value17c = 10000;
+	configuration->value178 = 10000;
 	configuration->value180 = 3000;
 	configuration->value184 = 100;
 	configuration->value188 = 100;
@@ -897,30 +897,3 @@ s_online_file g_477058 =
 	sizeof(g_network_configuration),
 	0
 };
-
-#pragma optimize("s", on)
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
-// @retail 0x662f0
-void network_configuration_initialize()
-{
-	if (g_477058.definition && g_477058.definition->initialize_defaults)
-	{
-		bool success = g_477058.definition->initialize_defaults(&g_477058);
-
-		if (success)
-		{
-			g_477058.flags |= (1 << 1);
-			_ReadWriteBarrier();
-			g_477058.flags |= (1 << 3);
-		}
-		else
-		{
-			g_477058.flags &= ~(1 << 1);
-			_ReadWriteBarrier();
-			g_477058.flags &= ~(1 << 3);
-		}
-	}
-}
-#pragma function(_ReadWriteBarrier)
-#pragma optimize("", on)

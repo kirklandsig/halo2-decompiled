@@ -1,12 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "unknown_075870.h"
 #include "globals.h"
 #include "unknown_08b110.h"
 
 extern short g_485ac0;
 extern s_connection_counter g_4e6398;
-real g_4cf5d0;
+#define g_4cf5d0 (g_network_configuration.real1590)
 
 bool network_observer_channel_has_host(s_network_observer *arg_0, long arg_1);
 bool function_76520(long arg_0, bool arg_1, long *arg_2);

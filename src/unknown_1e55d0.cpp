@@ -38,8 +38,8 @@ void __stdcall function_1f0450(s_shape_state *state, byte *out, s_shape_carrier_
 void __stdcall function_1fa810(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output);
 void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output);
-void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
-void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
+void function_1fc4b0(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
+void function_1e5b50(byte const *state, s_contact_dispatch_output *output, byte const *input);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
 void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
@@ -76,7 +76,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // of the registers retail uses because 0x1ec690 is still a stub in the file this lane may not edit, and the arms and
 // the rate load are unchanged.
 // MiniMax G (11-20): no new form, no lower score (319): the aligned 0x94 frame still agrees and the first argument still arrives in eax as retail has it, but the output and the input take the other two of the registers retail uses because 0x1ec690 is still a stub; the rest of the body is unchanged.
-// score 302 (was 319; r239 unchanged; 348 in r189's baseline): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
+// score 262 (was 281): case 6 ahead of cases 4/5 as retail 0x1e56b5..0x1e56f6 (GA r102); earlier parameter orders of 0x1e5b50 and 0x1fc4b0 as retail's call setup (GB r85); earlier 302 (r239 unchanged; 348 in r189's baseline): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
 // still a stub, takes its input in EDI in retail) and never gives the state a register; it lays the non-compound and
 // capsule arms after the epilogue, calls 0x1c4a80 where ours expands it, loads the rate once and tests the 0x20 flag by
 // shift. Round 191's line at the end of this note has the latest forms.
@@ -98,7 +98,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 1164) and the frame still agrees at 0x94; the output pointer's and the input pointer's registers still trade with
 // each other against retail, and that trade is settled by the 0x1ec690 stub's convention in src/stubs/bipeds.cpp:
 // BLOCKED-BY 0x1ec690.
-// MiniMax S (11-16): score 319 (was 319): no new form; the aligned 0x94 frame still agrees, but retail takes its
+// MiniMax S (11-16): at 319 (from 319): no new form; the aligned 0x94 frame still agrees, but retail takes its
 // first argument in EAX and keeps the move pointer in EBX and the input pointer in EDI, while this build takes all
 // three arguments on the stack and keeps the move pointer in EDI and the input pointer in EBX; the swap is settled
 // by the stub for the case-3 callee 0x1ec690, which lives in a file this lane may not edit.
@@ -632,6 +632,337 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 0x1e5b50 call and then the input shape; its state is read from the parameter's home at the countdown, for 0x1e5b50
 // and at both object-index reads, as an address-exposed parameter would be. 0xb7430's draft loses seven matched
 // functions when enabled (its note), so still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 8 r276 (H2M_FAST with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302 at 1188 B, aligned 341). The capsule arm written at its call site
+// (the one-caller helper dropped, a shape local) 351 at 1188 B, reading the shape from the input at each use 352: both
+// lose 0xb77d0 49, 0x1c4b00 133, 0x1ed340 45, 0x2901e0 29, 0x1eb6f0 31 and 0x118700 92, now that 0x1ec690 is live too.
+// The 0x1c4a80 flag written as 0xb7430 computes it (`&position == NULL`, as 0xe24f0's lead) keeps that call out of
+// line: 316 at 1116 B; with the object index read again from the state for the move block (retail reads it twice)
+// 300 at 1132 B. LEAD 250 at retail's 1164 B (aligned 89; held as a patch; match-only: an always-false address test,
+// a re-read into the same local and a flag set in an if/else): those two plus the shape in a local and the match set
+// in an if/else on the compound test (the compound arm `same = current == shape || child == shape;`, the other `same
+// = field == shape;`) give retail's whole shape section and its 0x1c4a80 call; the match as a ternary 256 (1172 B);
+// without the re-read 265 (1148 B); with the 0x20 flag in shift form 243 (1172 B, aligned 87). Left on the lead: the
+// state's ESI piece at the head, retail's velocity null test (`test ebx, ebx`, from the expanded 0xb77d0), the rate
+// and position load order, and the capsule destructor, expanded here where retail calls 0xdc370 in each arm (its
+// placement; the function is a contributor's). A forced-ranking search of 12 decisions on main: best 313 (one range
+// cut, instruction distance 373 -> 320). Body unchanged.
+// M3 lane 6 r291 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0xb7740 and 0x118700, all MATCH unless given; control 302; body unchanged). On r276's 250 lead (rebuilt, 1164 B,
+// aligned 89): case 6 written ahead of cases 4 and 5 (where retail lays it) 239 (aligned 82); the velocity as a pointer
+// local 250 (same code: its NULL test still folds). On 239: the 0x20 flag as a one-bit field of the flags dword read
+// through TEST_FIELD_BIT 237 (1176 B; retail's `mov ecx, [eax]; shr ecx, 5; test cl, 1`); on that, the rate read
+// before the object index is read again 232 (1172 B, aligned 57; the re-read after the position the same); then the
+// capsule radius as `if (g_47f05c > reduced) radius = g_47f05c; else radius = reduced;` 233 (aligned 47: its rows are
+// then retail's). LEAD 233, held as a patch (match-only, as r276's). On it, the same code: x as `velocity.i * rate`,
+// y and z so too, the radius as a ternary; the range test as a negated or-chain 233 (aligned 59); the capsule helper
+// as plain `inline` or as a plain static 511 (988 B: the helper becomes a call); the velocity block as a call to
+// 0xb77d0 331 (it stays a call; 0x118700 146). A forced-ranking search of 24 decisions on the 239 form: best 238.
+// Left on the lead: the state's ESI piece at the head (retail never gives it a register: its countdown load stays in
+// EAX through the dispatch and each case adds 0x10 to it), the velocity NULL test (retail expands 0xb77d0, whose
+// parameter stays on the stack), the first position product's operand side, the range test's reload order, and
+// 0xdc370 (the capsule's base destructor, a contributor's), called in retail but expanded here inside the
+// `__forceinline` capsule helper.
+// M3 lane GA r74 (16 clean compiled fast trials across 2 batches with 14 peers MATCH; control 302 at 1188/1164 B,
+// al=313, mk=303; body unchanged): `case 6` ahead of `case 4/5` (retail's `0x1e56b5`/`0x1e56ee` order) 296 (`1192 B`,
+// -6 under keep bar; + `MAX(g_47f05c, reduced)` / inline `real_to_long` / `0xb7430` negated range 296 each; + inline dot
+// dropping `&velocity &&` 301); `(bool)((**(dword const **)(input + 8) >> 5) & 1)` alone 318 (`1200 B`); flag-free
+// ternary compound-shape check with 4-use `shape` local (no `bool same` flag) 333 (`1228 B`, `al=180, mk=79`; using
+// `shape` everywhere 313, `1208 B`, `mk=87`), combined with `case 6` + `(bool)((... >> 5) & 1)` + `MAX` 317 (`1236 B`,
+// `al=163, mk=64`, matching the shape, capsule and tail blocks verbatim; dropping `state` alias / `point_offset_along_vector`
+// / negated range / inline dot all 317 same code); smaller plain `inline bool` capsule helper stays out of line 381
+// (`1112 B`). Still blocked on disabled `0xb7430` (`0x1c4a80` expands +72 B), `0xb77d0` inlining, `0xdc370` expansion
+// inside `__forceinline`, and `state` in ESI at `+0x8f`.
+// M3 lane 11 r211 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00, 0x118700, 0x1eb6f0, 0x1ed340
+// and 0x2901e0, all MATCH; control 302). Diagnostic, reverted at once: the state read again through the parameter for the
+// 0x1e5b50 call and the object index as a volatile read 373 (1200 B, first difference +0xe), so the state's register is
+// not the bulk of the count. Forms: the capsule's matrix declared ahead of the capsule 302; the radius as if/else on a
+// `reduced` local alone 302; the clamp written in the capsule's constructor argument 302; that if/else with case 6
+// ahead of cases 4/5 296 (1192 B, under the bar); the parameter itself passed to 0x1e5b50 and read for the object index
+// 302 (the same code where 302). Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 4 r312 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302 at 1188 B, aligned 341). Reading: retail loads the state from its
+// parameter slot into EAX once for the dispatch (each case adds 0x10 to that EAX) and reads the slot again for 0x1e5b50,
+// where ours holds it in ESI from the head through that call. On main, the state as a reference bound to the parameter
+// (plain or const) 302 (same code); the parameter's address taken and read back through it, as 0xb77d0 does with its
+// linear velocity, with the state a reference to it 303. On r291's 233 lead (rebuilt: 1172 B, aligned 47): the two
+// reference forms 233 (same code); the address-taken parameter 234 (aligned 43: the first position product then takes
+// retail's operand side, `movaps xmm0, xmm2; mulss xmm0, [ebx]`, but the state keeps ESI at the head); the velocity
+// passed through an address-taken pointer local, as 0xb77d0 keeps its parameter, 233 (same code: its NULL test still
+// folds; 0x118700 6), with the address-taken parameter 234. Left on the lead: the state's ESI piece, the velocity NULL
+// test, the range test's reload order and 0xdc370's calls. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302). The input's shape in a named pointer tested and read at every
+// shape use 353 (1180 B), declared inside the shape test's block 353, with case 6 ahead of cases 4 and 5 352; the
+// velocity as a `vector3f *` local instead of the reference 302 (same code); the object index read from the state
+// ahead of the dispatch (a diagnostic of the state's range) 381 (1200 B, 0x118700 21). Still BLOCKED-BY 0xb7430
+// (0x1c4a80's third retail caller, disabled, so this build expands 0x1c4a80 here). Body unchanged.
+// M3 lane GD r16 (10 source trials + 6 pragma diagnostics with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0,
+// 0x1c4b00, 0x118700, 0x1eb6f0, 0x1ed340 and 0x2901e0 all MATCH each run; control 302 at 1188/1164 B, 345/335 insns,
+// al 342, mk 313; body unchanged): source trials on main: typed `c_z_capsule_temp const *` fields (as in 0xa9f70) 302,
+// `length_sq3f(&velocity)` 302, `point_offset_along_vector` 302, shifted active flag `(bool)((... >> 8) & 1)` 302,
+// typed state struct 302 (same code each); scoped capsule block (as 0xa9f70) 307 (`1192 B`); `__forceinline bool`
+// capsule helper 307 (`1192 B`); tiny 2-stmt plain `inline bool` capsule helper (moving margin/radius/matrix out) 381
+// (`1120 B`, stays out of line); typed `s_biped_physics_move` struct 312 (`1196 B`); shared `object_index & 0xffff`
+// slot index in move block 328 (`1208 B`, `mk 235`). Pragma diagnostics (not kept: new `#pragma`): file-scope
+// `#pragma inline_depth(1)` (or `(0)`) around `capsule_update_1e55d0` stops `0xdc370` expansion and reproduces retail's
+// exact 13-insn two-branch `call 0xdc370` block (297 at `1184 B`, `al 333, mk 304`; with 2-exit return 292 at `1180 B`,
+// hoists `lea`; `#pragma auto_inline(off)` 514 at `984 B` un-inlines helper; `#pragma inline_depth(1)` around `0x1e55d0`
+// 302); combined with r291's 233 lead gives **225 at retail's exact `1164/1164 B` (`333/335` insns, `al 38, mk 19`, 0
+// bad peers; held as a diagnostic lead)**. Still BLOCKED-BY `0xb7430` / `0xb77d0` / `0xdc370` / state ESI.
+// M3 lane 16 r241 (fast screen with ten matched peers; control 302, 1188/1164 B). The output pointer and the input now
+// take EBX and EDI as retail; the state parameter stays one range from the countdown through the 0x1e5b50 argument
+// (ESI), where retail ends it at each case's call and reloads the parameter's home for the 0x1e5b50 argument and the
+// object-index reads (a range split; a forced-ranking search does not reach it). Forms: round 291's 233 lead
+// re-measured 233 (1172 B); on it the 0x1e5b50 argument read through the parameter's address 233 (same code), a second
+// pointer from the parameter for that argument and both object-index reads 233 (same code), the countdown and switch
+// written on the parameter with `state` set only afterwards 233 (same code); on main the parameter-address read 302
+// (same code); on the lead the position stored to the object as three component stores 228 (1168 B, rows worse:
+// retail copies it as three dwords). Copy propagation merges every spelling of the state into the one parameter.
+// Still BLOCKED-BY 0xb7430.
+// M3 lane GD r21 (20 compiled untried fast trials across 3 batches with 12 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH unless noted; control
+// 302 at 1188/1164 B, +0x8f, al=348, mk=313; body unchanged). Two pragma-free structural breakthroughs: (1) moving the whole
+// `if (INPUT_SHAPE(input))` block into `static __forceinline void shape_block_1e55d0` (replacing `capsule_update_1e55d0`)
+// keeps `0xdc370` as an out-of-line call in both capsule arms with zero `#pragma` and zero bad peers: on HEAD 297 (1184/1164 B,
+// al=339, mk=304, -5 under bar; + `case 6` ahead of `4/5` 286 at 1184 B, match-only order+helper); (2) storing
+// `*(vector3f *)(out + 0xc) = *g_4687a4;` before binding `velocity` stops the compiler proving `&velocity != NULL` and recovers
+// retail's `test ebx, ebx; je` null check without changing `0xb77d0` (on HEAD 318 at 1200 B, bound after store or after init).
+// Combined on r291's match-pursuit lead (held as a patch, zero `#pragma`, 0 bad peers): `shape_block_1e55d0` alone 226 (1164 B,
+// 332/335 insns, al=64, mk=25; same with `dispatch_1e55d0` 226 or inline `0xb7430` helper 226); + `*(vector3f *)(out + 0xc) =
+// *g_4687a4;` before binding `velocity` (after switch without extra helper, via `init_and_dispatch_1e55d0`, or as a tail
+// pointer) 61 at retail's exact 1164/1164 B (341/341 insns, al=53, mk=14; with inline `0xb7430` helper 151 at 1168 B); +
+// address-taken `physics` parameter 60 (1164/1164 B, 341/341 insns, al=51, mk=12, 0 bad peers: all 233 insns from `0x1e5702`
+// through `0x1e5a3e` match masked retail verbatim, leaving only `state` in `ESI` across `+0x8f..0x1e56fb`, call-arg setup
+// order and one `xmm0`/`xmm1` reload swap). Other HEAD trials: direct capsule + `__forceinline` tail 351 (6 peers lost; on
+// mp233 299, 6 lost), `0x1e5b50` duplicated in every case 396 (1252 B), typed state with inline getters 302 (same code),
+// `init_output` `__forceinline` 318, separate `case 4`/`case 5` after `case 6` 317, `__forceinline` `0xb77d0` with
+// `&linear_velocity` 312 (0x118700 6; + getters + `case 6` 301, 0x118700 6). Still BLOCKED-BY 0xb7430 and state ESI.
+// M3 lane 8 r287 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0,
+// 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 302 at 1188 B). The allocator ranks the state's piece from
+// the countdown through the 0x1e5b50 argument at 64, referenced in every block it spans, so it takes ESI. Forms: a named
+// `mode_data = state + 0x10` for the five case arguments 315 (1180 B), with case 6 ahead of cases 4 and 5 318; the mode
+// read into a `long` for the switch 302 (same code); the countdown through a `byte &` bound to `state[1]` 312 (1196 B);
+// the countdown as `if (state[1] != 0) state[1]--;` 303. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GB r85 (56 compiled fast trials across 7 batches with 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH unless noted; plain-confirmed
+// across 34 VAs including src/unknown_1e67a0.cpp, src/unknown_1fc2f0.cpp and flippers, 31/31 matched peers MATCH,
+// 0x1e5bb0 unchanged 111; baseline 302 at 1188/1164 B, +0x8f). Lane form 262 (-40; plain-confirmed at 1192/1164 B, +0xbb,
+// al=158, mk=127): (1) 0x1e5b50 reordered to `(const byte *state, s_contact_dispatch_output *output, const byte *contact)`
+// (definition in src/unknown_1e67a0.cpp, declarations and calls updated; retail 0x1e56fb..0x1e5702 sets up
+// `mov ecx, [ebp+8]; mov eax, edi; mov esi, ebx; call 0x1e5b50`; uniquely among all 6 parameter permutations forces
+// `state` out of ESI into EAX across the switch, alone 281 at 1192 B, +4 B from retail's two `[ebp+8]` reloads plus
+// 2 B jump-table pad `mov edi, edi`; `(state, contact, output)` and `(contact, state, output)` 283 with swapped ESI/EAX
+// setup; `(output, contact, state)` 300 and `(output, state, contact)` stay in ESI); (2) 0x1fc4b0 reordered to
+// `(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)` (definition in
+// src/unknown_1fc2f0.cpp; retail 0x1e56ee..0x1e56f6 sets up `push eax; mov ecx, edi; mov edx, ebx; call 0x1fc4b0`,
+// alone with 0x1e5b50 281, with case 6 drops 264 -> 262); (3) `case 6` placed ahead of `case 4`/`case 5` (matching
+// retail 0x1e56b5/0x1e56ee fall-through and matched sibling 0x1e5b50). All 104 instructions from 0x1e55d0 through
+// `call 0x1e5b50` now match retail verbatim. HELD match-pursuit lead (score 2 at retail's exact 1164/1164 B, +0x29c,
+// al=2, mk=0, 0 bad peers, zero `#pragma`, zero `volatile`, held as a patch; NOT kept: always-false `&position == NULL`
+// for disabled 0xb7430, address-taken `physics` parameter, one-caller `shape_block_1e55d0`): kept changes plus
+// `shape_block_1e55d0` (flag-free ternary `same`, keeping 0xdc370 a call), `*(vector3f *)(out + 0xc) = *g_4687a4;`
+// before binding `velocity` (recovering `test ebx, ebx`), `TEST_FIELD_BIT` on `0x20`, `void *const *physics_ref = &physics;`,
+// and `&position == NULL` match 339/341 instructions (only one swapped `movss xmm3, [esp+0x2c]; movss xmm0, [esp+0x24]`
+// after `call 0xb87b0`; without `physics_ref` 34 at +0x175, al=5, mk=3; without `&position == NULL` via 1- or 2-level
+// `__forceinline` move helper 214 at 1224 B, plain `inline` 377 at 972 B). Other trials: on kept 262: `shape_block_1e55d0`
+// with HEAD shape 262 (al=140, mk=124), with retail ternary shape 266 (1212 B, al=53, mk=37), `+ TEST_FIELD_BIT` 277
+// (1204 B), rate second 262; on the 60 lead before 0x1e5b50 reorder: `state += 0x10` in cases 106/110, `default: break`
+// 315, `__forceinline` switch 106, `mode_data` helper 304, `thiscall` 61, non-`__stdcall`/reordered 0x1e55d0 params 106
+// (loses 0x118700), 0x1e5b50 permutations 56/56/4/4/2; on the score-2 lead: `__forceinline` move / `point_offset_along_vector`
+// / `point3f *` / inverted bounds / `x,y,z` init / top `position` / input-first add / `velocity * rate` / `vector3f_add_scaled`
+// / `real pz, py, px` decl all 2, compute `z,y,x` 161, `pz,py,px`/`px,py,pz` bounds 173, `object_get` before position 73.
+// Still BLOCKED-BY 0xb7430 (disabled; expands 0x1c4a80 and sets post-0xb87b0 reload order) and 0xdc370 expansion.
+// Machine 3 review (GB r85): kept (1) and (2), the parameter orders shown by retail's call setup: 281 in the full
+// check, 0 lost. (3), the `case 6` move, is case order (match-only) and is left as main had it: 281 -> 262 with it.
+// M3 lane GD r27 (13 compiled untried fast trials on the 281 base with 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH each run;
+// control 281 at 1192/1164 B, +0xbb; body unchanged): `*(vector3f *)(out + 0xc) = *g_4687a4;` before binding
+// `velocity` (as ref or ptr, recovering `test ebx, ebx; je`) 292/292 (1200 B); uniform `shape` local at all uses
+// with ternary 286 (1208 B, mk 85), with if/else 280 (1204 B, mk 81, under bar); uniform `INPUT_SHAPE` ternary
+// 319 (1224 B, mk 92); velocity store-before-bind + uniform `shape` ternary 289 (mk 83), + `TEST_FIELD_BIT` on
+// 0x20 294 (as ptr 294, with if/else 288 mk 79, with `INPUT_SHAPE` 317 mk 81); direct `*(long *)(state + 4)` at
+// every use 300 (with store-before-bind + shape + TFB 303); replacing `capsule_update_1e55d0` with
+// `shape_block_1e55d0` (uniform `shape` local) + store-before-bind + TFB 279 (1208 B, mk 70, matching 0x1e5707..
+// 0x1e5762 and the capsule calls verbatim, leaving the single `object_index` spill at [esp+0x18] before 0xb7740
+// plus expanded 0x1c4a80 shifting the tail). Still BLOCKED-BY 0xb7430.
+// M3 lane 7 r283 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0,
+// 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 281 at 1192 B). Reading: retail reads the object index from
+// the state again (through the parameter's home) for the position move, the shape of 0xb7430 expanded with its own
+// index argument. Forms: that second read as a `moved_index` local for the move part 286 (1196 B); the shape match as one
+// conditional on the compound test with the body's shape read in each arm 313 (1220 B); the velocity bound as a pointer
+// with a plain pointer test 281 (same code: the null test still folds); the compound test read straight from the body
+// ahead of the `current` local 286 (1196 B); the input local declared ahead of the state local 281 (same code). Body
+// unchanged.
+// M3 lane 8 r291 (fast screen with 0x1e5b50, 0x1fc4b0, 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80 and 0xb7740;
+// control 281): the capsule arm written at its call site with the one-caller helper dropped re-measured 334 (1188 B; the
+// same four callees lost); the 0x20 flag test as `(bool)((flags >> 5) & 1)` 296 (1204 B); one shape local for the outer
+// test and both compares with the match flag set by an if/else on the compound type 299 (1224 B), with main's match
+// expression 288; the position through the existing point_offset_along_vector 281. Body unchanged.
+// M3 lane 12 r241 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 281 at 1192/1164 B, +0xbb; body unchanged). The
+// r291 lead (233 then) rebuilt on the current body, which already has r85's two parameter orders: 201 at 1176 B, and only
+// 12 of our 336 instructions differ once the listings are aligned (main: 174 of 346). With the velocity store written
+// ahead of the reference binding as well, 79 at 1180 B (first difference +0x173, 12 of 338 aligned; retail's
+// `test ebx, ebx` on the velocity pointer is back). Held as a patch; every part is a match-only form (case 6 ahead of 4
+// and 5, the match flag set by an if/else on the compound test, the one-bit field read of the 0x20 flag, the capsule
+// radius as an if/else, the object index read again for the move, the store ahead of the binding) or the always-false
+// `&position == NULL` argument that stands in for the disabled 0xb7430. What is left on the 79 form, in order: the x
+// product (retail copies the rate and multiplies by the velocity's i from memory, `movaps xmm0, xmm2; mulss xmm0, [ebx]`,
+// while j and k are loaded into their own registers and multiplied by the rate; ours loads all three); the three
+// position reloads after the 0xb87b0 call (retail x, y, z; ours z, y, x); the capsule's destructor at both exits of
+// the capsule arm (retail calls 0xdc370, ours expands it: most of the 16 extra bytes). Forms on the 79 lead: products written velocity first
+// 79 (same code); x rate first with y and z velocity first 79 (same code); the rate read from the global in each product
+// with no local 178 (1176 B, three memory multiplies), either operand order. A forced-ranking search of 30 single
+// decisions on the 79 form (float priorities, register picks and range cuts) found none below 79, so the x product and
+// the reload order are not one priority or one pick apart. Still BLOCKED-BY 0xb7430 (the 0x1c4a80 call) and the
+// 0xdc370 expansion.
+// M3 lane 16 r249 (reduced-image screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0x1c4b00, 0xb7740, 0xb77d0, 0x2056e0, 0x118700
+// and 0xb77d0's other callers; control 281 at 1192 B; body unchanged). Aimed at the two written-out callee bodies.
+// (1) 0xb77d0 marked `inline` on its definition and called here for the velocity block 286 (1196 B); 0x2056e0 then
+// expands it too (434 at 1390 B), and the cause is the `for` over the three axes ahead of its call: with that loop as a
+// `while` 0x2056e0 matches again with the helper still `inline`. 0x118700 (which does not call it) is 6 in every screen
+// with the `inline`. (2) On that, 0xb7430's disabled body switched on and called for the position move, the object
+// index read from the state again for it: 266 (1140 B); with one index local for both calls 282 (1124 B). The expanded
+// move then gives retail's rows from the object lookup to the last call: the 0x1c4a80 call with its two pushed zeros
+// and the x, y, z reloads after 0xb87b0. (3) With no velocity reference, the field address written at each use 277
+// (1148 B) and with the 0x20 test in shift form 275: the move parameter then leaves EAX for the stack, so the reference
+// stays. (4) On (2): the velocity store written ahead of the reference binding and the 0x20 test in shift form 258
+// (1148 B); with case 6 ahead of 4 and 5 and the match flag set by an if/else on the compound test 100 (1180 B, the
+// capsule destructor still expanded); with the whole shape block in one always-inline helper 50 at retail's 1164 B;
+// with the state read once through the physics parameter's address 18 at 1164 B (first difference +0x1cd). Left on the
+// 18 form: the expanded 0xb77d0's squares load j, k, i (retail i, j, k), the reloads after 0xb87b0 come y, z, x, and
+// two register picks inside the expanded move, whose own body differs in the reduced image. The reference declared in
+// the tail block 50, with one case-6 local as well 50 (the x product follows the pointer's symbol phase, and only the
+// address-taken parameter moved it). Held as a patch: `inline` on 0xb77d0 is match-only, and 0xb7430 switched on still
+// loses 0x1d0c20, 0x1d1b60, 0x1d3fc0, 0xe1c40, 0x115b10, 0x275380 and the layout flippers 0x24cf66 and 0x185be0 in a
+// listed plain check, the same with its 0x1c4a80 or its 0xb8600 declaration first. Still BLOCKED-BY 0xb7430.
+// M3 lane GA r102 (17 compiled untried fast trials across 2 batches + 1 plain confirmation, all 11 peers + caller
+// 0x118700 + flippers MATCH throughout; control 281 at 1192/1164 B, +0xbb, al=337, mk=307): KEPT `case 6:` ahead of
+// `case 4: case 5:` matching retail's switch order at `0x1e56b5..0x1e56f6` (first 104 insns verbatim): 281 -> 262 (-19,
+// plain-confirmed, 1192/1164 B, al=325, mk=295, 0 lost). Other trials: direct ternary compound check with `shape` local
+// `if (v5 == 0x17 ? ... : ...)` 305 (`1228 B, al=133, mk=79`), with `bool same` 299 (`1224 B, al=127, mk=75`, puts
+// non-compound/capsule arms after `ret 8` as retail; + `case 6` 280, + bit-5 shift 278, + `MAX` capsule radius 278 at
+// `al=96, mk=56`); early-return arms in `capsule_update_1e55d0` 307 (`1212 B`, expands `~c_z_capsule_temp` twice; +
+// ternary/`case 6`/bit-5/all-`shape` 345/326/317/313/301); bit-5 shift alone 296 (with `case 6` 277); `case 6` + `MAX`
+// capsule radius 262 (`al=309, mk=293`, not kept: `raw` one-use local); bit-8 shift active / velocity-first multiply tie.
+// Still BLOCKED-BY 0xb7430.
+// M3 lane GD r43 (10 compiled untried fast trials with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340,
+// 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH; control 262 at 1192/1164 B, +0xbb, ins
+// 346/341, al 308, mk 290; body unchanged): component_time_step(), havok_object_get(), vector3f_add_scaled,
+// point_offset_along_vector, and 0xb7430 negated bounds + bit-8 TEST_FIELD_BIT all tie 262 (same code); if/else same
+// without shape local (INPUT_SHAPE directly) 294 (1220 B, al 113, mk 62), + bit-5 TEST_FIELD_BIT 305 (1232 B, al 94,
+// mk 52; same 305 with component_time_step + 0xb7430 bounds + bit-8 TEST_FIELD_BIT); bool-returning capsule helper 280
+// (1204 B, +0x5b), + if/else same 311 (1232 B, al 107, mk 65). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r106 (10 compiled untried fast trials on the 262 case-6-first base with all 11 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x1f0450 and 0x1fa810 MATCH and 0
+// caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged): store before velocity binding alone 273
+// (`1200 B, test ebx, ebx`), + retail `if (v5() == 0x17)` compound branch 286 (`1228 B, al 152, mk 59`), + bit-5 shift
+// 279 (`1236 B, al 147, mk 55`), + preset capsule radius 279 (`al 139, mk 54`), + second read of `*(long *)(state + 4)`
+// for position move 237 (`1236 B, al 135, mk 49`, lines 1..180 exact minus 3 branch targets; NOT kept: length 1236 moves
+// away from retail 1164, field re-read into local after calls, store ahead of binding). Inline `body_contains_shape`
+// helper alone 275 (`1220 B, al 165, mk 67`), + store before vel + bit-5 shift 279 (`al 147, mk 55`), + early-return
+// capsule arms 314 (`1264 B`); direct ternary compound check + store before vel + bit-5 shift 287 (`1240 B, mk 58`);
+// preset capsule radius alone 262 (`1192 B`). Still BLOCKED-BY 0xb7430.
+// M3 lane GD r49 (12 compiled untried fast trials across 2 batches with all 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH and 0 caveats on
+// 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged): plain `static inline capsule_update_1e55d0` outlines
+// at 514 (`984 B`, with no-`current` `if/else` compound shape check 467 at `1032 B`); `0xa9f70`-style inner-scoped
+// `c_z_capsule_temp` before flag store 264 (`1192 B, +0x5b`); `0xa9f70`-style typed `c_z_capsule_temp const *` + inline
+// ternary radius in ctor arg, `length_sq3f(&velocity)`, `real_point3d_set` for `position`, 3-use `point3f const *origin`,
+// `0xb7430`-exact `if/else` move + `comp` local, 5-use `dword *out_flags = (dword *)out`, and `bool hit` local inside
+// `capsule_update_1e55d0` all tie 262 (`1192 B`, same code); no-`current` `if/else` compound check with `__forceinline`
+// `capsule_update_1e55d0` 297 (`1224 B`), with uniform `shape` local + preset `same = false` 261 (`1204 B`, -1 under bar
+// and longer). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r111 (12 compiled untried fast trials with all 11 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x1f0450 and 0x1fa810 MATCH each run; control 262 at 1192/1164 B,
+// +0xbb, ins 346/341; body unchanged): `if (v5() != 0x17)` reversed compound check 317 (`1240 B`, `al=315, mk=300`);
+// direct ternary compound check without `shape` local 304 (`1228 B`, `al=103, mk=62`, moves non-compound/capsule arms
+// past `ret 8` as retail while leaving expanded `0x1c4a80` and `0xdc370`); positive `function_1c5210` arm order,
+// `radius < g_47f05c`, inline `velocity` squared length, and `velocity * rate` all tie 262 (`1192 B`); separate `== 4`
+// and `== 0x15` arms 277 (`1200 B`); `switch (INPUT_SHAPE(input)->v5())` 261 (`1192 B`, -1 under bar); `position`
+// initialized from `*(point3f const *)(input + 0xe8)` then `+=` 289 (`1212 B`); `g_510c54->rate` at each axis 266
+// (`1196 B`); `vector3f &velocity` bound inside the `0x20` block after the entry store 273 (`1200 B`, `mk=196`,
+// recovers `test ebx, ebx`); skipping the `current` reload 260 (`1192 B`, -2 under bar). Still BLOCKED-BY 0xb7430.
+// M3 lane GB r113 (19 compiled untried fast trials across 2 batches with all 12 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH unless
+// noted and 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb, ins 346/341; body unchanged): on clean 262 HEAD,
+// typed `s_biped_physics_output`, natural `<= 32768.0f` bounds, and direct `real_to_long` without `ticks`/`rounded`
+// locals tie 262 (`1192 B`); typed `s_biped_physics_move` (alone or with typed output) 293 (`1196 B, +0xe`, loses
+// 0x118700); `rigid_body_contains_shape_1e55d0(body, shape)` with `shape` local 275 (`1220 B, al=114, mk=60`);
+// `shape_block_1e55d0` with early returns 256 (`1208 B, al=95, mk=51`, -6 under bar, one-caller helper), ternary +
+// inner-bound `velocity` + bit-5 `TEST_FIELD_BIT` 272 (`1228 B, al=88, mk=45`), plus second `*(long *)(state + 4)`
+// read 229 (`1228 B, al=72, mk=38`, NOT kept: one-caller helper + re-read + longer than retail 1164 B); dropping
+// `&velocity &&` 267 (`1196 B`); shared `object_header_get` 274 (`1200 B`); capsule `flags` local 272 (`1200 B`);
+// byte load `*(byte *)(object + 5) & 1` 253 (`1184 B`, NOT kept: non-retail 8-bit load instead of `shr 8; and 1`). On
+// the held `1164 B` lead (`shape_block_1e55d0` + store-before-bind + bit-5 `TEST_FIELD_BIT` + `physics_ref` +
+// `&position == NULL`, held as a patch): `rigid_body_contains_shape_1e55d0(body, shape)` + `cap_shape` local inside
+// `== 7` reproduces score 2 (`1164/1164 B, +0x29c, 341/341 insns, al=4, mk=0`, eliminating ternary/`bool same` and
+// matching 339/341 insns, leaving only the swapped `xmm3`/`xmm0` reload after `call 0xb87b0`; without `cap_shape` 49,
+// without `physics_ref` 34 at `+0x175`, with separate `px`/`py`/`pz` stored z,y,x 173); assignment-in-ternary variant
+// 86 (same with `0xb7430` `bool result` 86). Still BLOCKED-BY 0xb7430.
+// M3 lane 1 r227 (reduced-image screen with the 12 matched peers listed above, all MATCH each run; control 262 at
+// 1192 B): the bounds test as a negated `<` chain 262 (same code); the object pointer not fetched again after the
+// position store 247 (1180 B; NOT kept: retail loads the object table again there, as 0xb7430's own body does); the 0x20
+// flag tested as `(... >> 5) & 1` 267 (1196 B); the position local declared at the top of the 0x20 block 262 (same
+// code); the rate read at each axis (re-measured) 266 (1196 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GA r121 (10 untried clean compiled fast trials + 2 diagnostic probes with all 12 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH
+// every run; control 262 at 1192/1164 B, +0xbb, ins=346/341, ex=254, st=250, mk=217; body unchanged): on 262 HEAD,
+// skipping the `current` reload combined with `switch (INPUT_SHAPE(input)->v5())` 259 (`1192 B, ins=344, ex=227,
+// mk=204`, -3 under bar); `shape` local + `switch (shape->v5())` 263 (`1184 B, mk=215`); ternary compound check without
+// `shape` local + `switch (INPUT_SHAPE(input)->v5())` 278 (`1208 B, ex=198, mk=98`, moving non-compound/capsule arms
+// past `ret 8`); positive `function_1c5210` arm + ternary radius inside `capsule_update_1e55d0` 262 (`1192 B, ex=306,
+// mk=216`); `dword &` flag parameter on `capsule_update_1e55d0`, `bool valid` bounds flag, typed object-move view
+// struct in the tail, and early return when the `0x20` flag is clear all tie 262 (`1192 B`, identical code);
+// `vector3f *` velocity pointer bound after `function_1e5b50` or right before the `0x20` block both 273 (`1200 B,
+// mk=209`, recovering `test ebx, ebx`). Diagnostics on the held score-2 patch: a file-local `__forceinline` copy of
+// `0xb7430` taking `point3f const *position` (alone or with `real_point3d_set`) scores 6 (`1164/1164 B, +0x29c,
+// 341/341 insns, ex=8, mk=0`), confirming the post-`0xb87b0` reload order stays tied to the disabled real `0xb7430`.
+// Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane 7 r289 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 309; body
+// unchanged). Question: does the written-out position move come closer when it is spelled as 0xb7430's own body
+// spells it? The component index of the moved object in a named local (two uses) 262 (the same code); the refused
+// position as an empty arm with the move in the else arm 262 (the same code); the 0x1c4a80 argument written
+// `&position == NULL` 267 (1120 B, aligned 288: 0x1c4a80 is then a call with its two pushed zeros as in retail, the
+// arms and registers around it as before); the object index read through the `physics` parameter 262 (the same
+// code); the countdown test as `if (state[1])` 263 (re-measured on this base, first difference +0xad). Still
+// BLOCKED-BY 0xb7430.
+// M3 lane 16 r254 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, plus 0xa9f70 and 0xdc370 for the capsule trials, all MATCH in the controls;
+// control 262 at 1192/1164 B, +0xbb; body unchanged). Question: is the one-caller capsule routine what keeps the
+// capsule's base destructor expanded? The capsule arm written in place, the shape named once in the arm: 334 (1188 B).
+// Each arm then calls 0xdc370 as retail does, but this function's own register parameter moves (the input arrives in
+// EAX, the output and the state on the stack, first difference +0xf) and six matched peers change with it (0x118700
+// 92, 0x1c4b00 133, 0xb77d0 49, 0x1ed340 45, 0x1eb6f0 31, 0x2901e0 29), so the routine stays. The same with the shape
+// read through the input at each of its three uses 333 (same losses); with the three pointer locals at the top
+// declared input, state, output 334, and output, input, state 334 (the same code as the in-place form each: the
+// parameter pick is not a tie that declaration order settles). On main's body, the position built by a brace
+// initialiser 262 (same code). Re-measured on today's base, as round 249 found it: the velocity step as a call to
+// the existing 0xb77d0 with that helper defined `inline` in its own file 267 (1196 B), and 0x2056e0 then expands the
+// helper too (434 at 1390 B) and 0x118700 becomes 6, so nothing of it is kept. Still BLOCKED-BY 0xb7430.
+// M3 lane 12 r248 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 168 with stack
+// offsets masked). The input's shape in one named local for the null test, the two compares and the type calls 263
+// (1180 B, aligned 144: retail's shape load into ESI at the head); the body's current shape not read again after the
+// compound test 260 (1192 B, aligned 167; retail reads it again); both 244 (1176 B, aligned 178: positional only, the
+// re-read retail has is gone); case 6's tick count stored straight from the conversion with no locals 262 (same code);
+// all three 244. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 4 r325 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 178 by this
+// lane's counter). The object index read again from the state into a second local for the position move 267 (1196
+// B); that with `&position == NULL` as the 0x1c4a80 argument (0xb7430's own `position == 0`: the call then stays out
+// of line with retail's two pushed zeros) 251 (1136 B, aligned 218); that with the input's shape in a local for the
+// null test and the compares and the match as one conditional on the compound test (`field == shape || child ==
+// shape` : `field == shape`, the type calls still reading the input) 212 (1172 B, aligned 307: the shape block and
+// the arms after the epilogue are then retail's; left are the 0x20 flag's shift test, the velocity NULL test, the
+// rate and index load order, the capsule radius preset and the capsule destructor called in each arm); plus the flag
+// tested as `(... >> 5) & 1` 212 (same code); plus the velocity as a pointer local at the top 212 (same code); with
+// that pointer bound in the flag block instead 215 (1176 B). Split: the shape local and the conditional alone 280
+// (1224 B); those with `&position == NULL` and no second index read 215 (1152 B). Not kept: `&position == NULL` is
+// an always-false test that only keeps a call out of line, and the second read fetches a value a local already
+// holds; both are reverted without a match, so 212 stays a lead. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
@@ -654,8 +985,6 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	case 1: function_1f0450((s_shape_state *)(state + 0x10), out, (s_shape_carrier_contact const *)input); break;
 	case 2: function_1fa810((long *)(state + 0x10), (s_motion_adjustment_result *)out, (s_motion_adjustment const *)input); break;
 	case 3: function_1ec690(input, (s_state_c570 *)(state + 0x10), out); break;
-	case 4:
-	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_state const *)input, (s_tracking_output *)out); break;
 	case 6:
 	{
 		real ticks = (real)g_510c54->field_2_3 * 0.3f;
@@ -665,9 +994,11 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 		function_1eb6f0((s_ease_input *)input, (s_ease_state *)(state + 0x10), (s_ease_output *)out);
 		break;
 	}
+	case 4:
+	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_output *)out, (s_tracking_state const *)input); break;
 	default: __assume(0);
 	}
-	function_1e5b50(input, (s_contact_dispatch_output *)out, state);
+	function_1e5b50(state, (s_contact_dispatch_output *)out, input);
 	if (INPUT_SHAPE(input))
 	{
 		s_havok_component *component = havok_component_get(*(long *)(input + 0x18));

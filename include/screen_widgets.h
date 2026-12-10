@@ -488,7 +488,7 @@ public:
 	virtual long v12();
 	virtual void v13() {}
 	virtual void v14() {}
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
+	virtual c_class_22cc8e *function_22f52e() = 0;
 	/* whether the widget shows and its animation has ended */
 	virtual bool v16();
 
@@ -594,6 +594,8 @@ public:
 	/* for one controller's user (any user when NONE) */
 	c_text_widget_45a5e0(long controller_index);
 
+	/* pure in retail's table too */
+	virtual c_class_22cc8e *function_22f52e() = 0;
 	virtual void v4(long screen_rect_address);
 	virtual long v6();
 
@@ -683,6 +685,7 @@ class c_class_1473c9 : public c_class_1a2c81
 public:
 	c_class_1473c9(long screen_id, long a, long b, word user_flags);
 
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 	/* 0x2300ea: a press of B or back leaves the screen (screen_widget_core.cpp) */
 	virtual bool v10(s_widget_event *event);
 	virtual bool v16();
@@ -747,6 +750,8 @@ public:
 
 	/* builds the screen around its list */
 	virtual void v18(void *parameters);
+	/* pure in retail's table too */
+	virtual screen_load_proc get_load_proc() = 0;
 
 	void *list;
 };
@@ -781,6 +786,7 @@ class c_class_1474e8 : public c_class_1a2c81
 public:
 	c_class_1474e8(word user_flags);
 
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 	/* the list's slots 1 to 4, 6, 10 and 13 (unknown_19b516.cpp) */
 	virtual void v1();
 	virtual void v2();
@@ -792,9 +798,9 @@ public:
 	virtual void v13();
 	/* gives the list's items the list's user flags and adds them as children (unknown_19b516.cpp) */
 	virtual void v17();
-	virtual void *get_item_data() { return 0; }
-	virtual long get_item_count() { return 0; }
-	virtual void v20(c_class_1a2c81 *, long) {}
+	virtual void *get_item_data() = 0;
+	virtual long get_item_count() = 0;
+	virtual void v20(c_class_1a2c81 *, long) = 0;
 	/* whether the item is the focused one (unknown_24c177.cpp) */
 	virtual bool v21(c_class_1a2c81 *item);
 
@@ -828,6 +834,8 @@ class c_widget_45c4d0 : public c_class_1a2c81
 {
 public:
 	c_widget_45c4d0(long type, word user_flags);
+
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 };
 
 /* a bitmap of a pane (0x38 bytes): flag 2 sizes the widget from the
@@ -857,6 +865,7 @@ class c_class_2b01eb : public c_class_1a2c81
 {
 public:
 	c_class_2b01eb(s_bitmap_block *definition);
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 	virtual void v3();
 	virtual void v4(long frame);
 	/* the definition's word at +6 (the other two widgets' v6 fold onto it) */
@@ -890,6 +899,7 @@ class c_class_2b0b5e : public c_class_1a2c81
 {
 public:
 	c_class_2b0b5e(s_model_block *definition);
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 	virtual void v1();
 	virtual void v4(long frame);
 	/* folded with c_class_2b01eb's (unknown_2b116a.cpp) */
@@ -921,6 +931,7 @@ class c_widget_45adf0 : public c_class_1a2c81
 {
 public:
 	c_widget_45adf0(s_widget_block_24 *definition);
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 	virtual void v3();
 	virtual void v4(long frame);
 	/* folded with c_class_2b01eb's (unknown_2b116a.cpp) */
@@ -1057,7 +1068,7 @@ public:
 	{
 	}
 
-	virtual void *get_items(long *count) { return 0; }
+	virtual void *get_items(long *count) = 0;
 };
 
 class c_list_widget_26 : public c_list_widget_with_items

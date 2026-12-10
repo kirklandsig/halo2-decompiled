@@ -9,7 +9,8 @@ struct s_seat_definition_flags
 	dword bit3 : 1;
 	dword unknown4 : 7;
 	dword bit11 : 1;
-	dword unknown12 : 20;
+	dword bit12 : 1;
+	dword unknown13 : 19;
 };
 
 /* a seat of a unit's tag (0xb0 bytes) */

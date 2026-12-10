@@ -18,12 +18,14 @@ The handlers of the unit request table at 0x467564
 #include "matrix_transform.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "point2f_normalize.h"
 #include "unknown_1cec30.h"
 #include "bit_vector.h"
 #include "local_players.h"
 #include "game_engine_events.h"
 #include "impacts.h"
 #include "object_tag_definitions.h"
+#include "unknown_1e1f20.h"
 #include <math.h>
 #include <string.h>
 
@@ -204,17 +206,9 @@ PRIVATE inline long unit_action_hand_weapon_get(s_unit_action_unit *unit, long h
 	return weapon_index;
 }
 
-/* the weapon in a unit's hand (0 or 1), the unit looked up through the pool
-   the caller passes */
-PRIVATE inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_index, long hand)
-{
-	short index = (&((s_unit_action_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_index)[hand];
-	long weapon_index = NONE;
-
-	if (index != NONE)
-		weapon_index = ((s_unit_action_header *)objects->data)[unit_index & 0xffff].unit->weapon_object_indices[index];
-	return weapon_index;
-}
+/* unit_action_pool_hand_weapon_get (the weapon in a unit's hand, the unit
+   looked up through the pool the caller passes) is in unknown_1e1f20.h, which
+   unknown_10f1e0.cpp shares */
 
 /* ends an action (its finished handler), and clears it */
 // @retail 0xe6960
@@ -4831,27 +4825,6 @@ void function_edfa0(long unit_index, point2f const *facing)
 		vector3f_assign(&unit->forward, facing->x, facing->y, 0.0f);
 		unit->up = *g_4687b0;
 	}
-}
-
-/* v scaled by s into result (v and result may be the same point): the planar
-   counterpart of vector3f_scale */
-PRIVATE inline point2f *planar_scale(point2f const *v, real s, point2f *result)
-{
-	result->x = s * v->x;
-	result->y = s * v->y;
-	return result;
-}
-
-/* scales v to unit length and returns its old length, or 0 for a vector too
-   short to normalize: the planar counterpart of normalize3d */
-PRIVATE inline real planar_normalize(point2f *v)
-{
-	real m = (real)sqrt(v->x * v->x + v->y * v->y);
-	if (!(fabs(m) < 0.0001f))
-		planar_scale(v, 1.f / m, v);
-	else
-		m = 0.f;
-	return m;
 }
 
 /* faces a unit along its aiming direction */

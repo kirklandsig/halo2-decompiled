@@ -24,6 +24,19 @@ struct s_network_configuration_entry_d20
 	real real10;
 };
 
+/* The handler passes the 32 bits at +8 as an integer argument. */
+struct s_definition_4ced60
+{
+	real unknown00;
+	long unknown04;
+	long unknown08;
+	real unknown0c;
+	real unknown10;
+};
+
+typedef char assert_network_event_record_size[(sizeof(s_network_configuration_entry_d20) == 0x14 &&
+	sizeof(s_definition_4ced60) == 0x14) ? 1 : -1];
+
 struct s_network_configuration_entry_f28
 {
 	real real0;
@@ -46,6 +59,18 @@ struct s_network_configuration_entry_f28
 	real real44;
 	real real48;
 };
+
+/* Entity readers use the weight, the maximum distance and the update block at +0x10. */
+struct s_creation_weight
+{
+	real weight;
+	real maximum_distance;
+	byte unknown08[8];
+	byte update[0x3c];
+};
+
+typedef char assert_creation_weight_size[(sizeof(s_network_configuration_entry_f28) == 0x4c &&
+	sizeof(s_creation_weight) == 0x4c) ? 1 : -1];
 
 struct s_network_configuration
 {
@@ -169,8 +194,16 @@ struct s_network_configuration
 	long valued14;
 	long valued18;
 	long valued1c;
-	s_network_configuration_entry_d20 entries_d20[26];
-	s_network_configuration_entry_f28 entries_f28[17];
+	union
+	{
+		s_network_configuration_entry_d20 entries_d20[26];
+		s_definition_4ced60 event_definitions[26];
+	};
+	union
+	{
+		s_network_configuration_entry_f28 entries_f28[17];
+		s_creation_weight creation_weights[17];
+	};
 	long value1434;
 	real real1438;
 	long value143c;
@@ -335,8 +368,8 @@ struct s_network_configuration
 	long value1704;
 	bool flag1708;
 	byte unknown1709[0x3];
-	long value170c;
-	long value1710;
+	dword value170c;
+	dword value1710;
 	real real1714;
 	long value1718;
 	real real171c;
@@ -346,6 +379,7 @@ struct s_network_configuration
 	long value172c;
 };
 
+typedef char assert_network_configuration_size[(sizeof(s_network_configuration) == 0x1730) ? 1 : -1];
 
 // an online file: a buffer that can be refreshed from Xbox Live title storage
 struct s_online_file;
@@ -389,8 +423,36 @@ struct s_online_file
 	long unknown2c;
 };
 
-extern s_network_configuration g_network_configuration;
+extern s_network_configuration g_4ce040;
+#define g_network_configuration g_4ce040
 extern s_online_file g_477058;
+
+/* The event senders read the timeout at +4 in each 0x14-byte entry. */
+#define g_4ced64 (g_network_configuration.entries_d20[0].value4)
+#define g_4ced78 (g_network_configuration.entries_d20[1].value4)
+#define g_4ced8c (g_network_configuration.entries_d20[2].value4)
+#define g_4ceda0 (g_network_configuration.entries_d20[3].value4)
+#define g_4cedb4 (g_network_configuration.entries_d20[4].value4)
+#define g_4cedc8 (g_network_configuration.entries_d20[5].value4)
+#define g_4ceddc (g_network_configuration.entries_d20[6].value4)
+#define g_4cedf0 (g_network_configuration.entries_d20[7].value4)
+#define g_4cee04 (g_network_configuration.entries_d20[8].value4)
+#define g_4cee18 (g_network_configuration.entries_d20[9].value4)
+#define g_4cee2c (g_network_configuration.entries_d20[10].value4)
+#define g_4cee40 (g_network_configuration.entries_d20[11].value4)
+#define g_4cee54 (g_network_configuration.entries_d20[12].value4)
+#define g_4cee68 (g_network_configuration.entries_d20[13].value4)
+#define g_4cee7c (g_network_configuration.entries_d20[14].value4)
+#define g_4cee90 (g_network_configuration.entries_d20[15].value4)
+#define g_4ceea4 (g_network_configuration.entries_d20[16].value4)
+#define g_4ceeb8 (g_network_configuration.entries_d20[17].value4)
+#define g_4ceecc (g_network_configuration.entries_d20[18].value4)
+#define g_4ceee0 (g_network_configuration.entries_d20[19].value4)
+#define g_4ceef4 (g_network_configuration.entries_d20[20].value4)
+#define g_4cef08 (g_network_configuration.entries_d20[21].value4)
+#define g_4cef1c (g_network_configuration.entries_d20[22].value4)
+#define g_4cef44 (g_network_configuration.entries_d20[24].value4)
+#define g_4cef58 (g_network_configuration.entries_d20[25].value4)
 
 void network_configuration_initialize();
 void network_configuration_set_defaults();

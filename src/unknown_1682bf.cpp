@@ -4,6 +4,7 @@
    /Ob1 file because retail calls it out of line from the player code). */
 
 #include "unknown_11c920.h"
+#include "first_person_storage.h"
 
 #define MAXIMUM_FIRST_PERSON_WEAPONS 2
 #define FLAG(bit) (1 << (bit))
@@ -24,8 +25,6 @@ struct s_first_person_user_head
 	byte unknown00c[0x20cc - 0xc];
 };
 
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 #define first_person_users ((s_first_person_user_head *)g_4e9bc8)
 
 void first_person_weapon_set_active(long user_index, long field_x11c898, bool active);
@@ -54,4 +53,10 @@ inline void function_1682bf(long unit_index, long user_index, long character_ind
 			function_167e86(user_index, field_x11c898);
 		}
 	}
+}
+
+// @retail 0x1682af
+void function_1682af(long user_index)
+{
+	function_1682bf(NONE, user_index, NONE);
 }

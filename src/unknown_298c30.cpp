@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "normalize3d.h"
 #include "vector2f_products.h"
+#include "vector2f_normalize.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "unknown_26c380.h"
@@ -66,35 +67,62 @@ __forceinline real function_298df3(point2f *arg_0)
 	real local_0 = (real)sqrt(arg_0->x * arg_0->x + arg_0->y * arg_0->y);
 	if (!(0.0001f > fabs(local_0)))
 	{
-		real local_1 = 1.0f / local_0;
-		arg_0->x *= local_1;
-		arg_0->y *= local_1;
+		planar_scale((vector2f *)arg_0, 1.0f / local_0, (vector2f *)arg_0);
 	}
 	return local_0;
 }
 
 real function_50650(real cosine);
+__forceinline void function_2994a1(point2f const *arg_0, real arg_1, point2f const *arg_2, point2f *arg_3);
+inline void point2f_set(point2f *point, real x, real y);
+/* the planar distance of 0x298d90's loop; retail rounds the root to a real and holds it at long double width
+   before the real it returns (the two differences are popped after the root and the stored distance stays
+   loaded for the radius compare) */
+static __forceinline real dist2d_298(point2f const *a, point2f const *b)
+{
+	double dx = (double)a->x - b->x;
+	double dy = (double)a->y - b->y;
+	long double w = (real)sqrt(dy * dy + dx * dx);
+	return (real)w;
+}
 
-__forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f const *arg_3,
+/* a planar rotation by a given sine and cosine */
+static __forceinline void rot2d_sc(point2f const *in, real s, real c, point2f *out)
+{
+	point2f_set(out, c * in->x - s * in->y, in->y * c + in->x * s);
+}
+
+
+__forceinline void function_2992ba(bool arg_1, real const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, long arg_5, s_298c30 const *arg_6, real arg_7, real arg_8, point2f const *arg_9, point2f *arg_10)
 {
 	point2f &local_0 = *arg_10;
-	if (arg_2 < 0.0f)
+	g_5047f8[g_504938].field_4 = *arg_2;
+	g_5047f8[g_504938].field_0 = arg_1;
+	if (*arg_2 < 0.0f)
 	{
 		local_0.x = arg_3->x * -1.0f;
 		local_0.y = arg_3->y * -1.0f;
 	}
 	else
 		local_0 = *arg_3;
-	g_5047f8[arg_0].field_4 = arg_2;
-	g_5047f8[arg_0].field_c = *arg_3;
-	g_5047f8[arg_0].field_0 = arg_1;
-	g_5047f8[arg_0].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
-	function_298c30(arg_5, arg_6, arg_7, arg_8, &g_5047f8[arg_0], arg_9);
-	g_5047f8[arg_0].field_18 = arg_0;
+	g_5047f8[g_504938].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
+	g_5047f8[g_504938].field_c = *arg_3;
+	function_298c30(arg_5, arg_6, arg_7, arg_8, &g_5047f8[g_504938], arg_9);
+	g_5047f8[g_504938].field_18 = g_504938;
+	g_504938++;
 }
 
-// score 305 (was 305): m3 lane 1 r129 lead 310 plain / 284 fast below, not kept. The 0x64 frame and seven-argument cleanup agree. Unity uses XMM1 here and XMM2 in retail. The cosine spill and candidate ordinal still differ.
+// score 0 (was 305): matches (m3 lane 14 r200). GB r66's lead below (score 3, held as a patch: the global count
+// kept in g_504938 through the body, the distance and rotation helpers, the normalisation through planar_scale and
+// the quarter-turn arms written per side) with the distance helper rounding the root to a real held in a long double
+// local before its real return: retail's root comes before the pops of the two differences and its distance store
+// keeps the value loaded for the radius compare (the header float root left those pops ahead of the root, 3; the
+// root returned straight as a real, as a double or through a real local stores and reloads the distance, 191; the
+// root in a double local compared directly gives the pops and the kept store but a frame rounded to 0x68, 131;
+// in a long double local compared directly, 18: the distance home then has four references and sorts after the
+// two arc-cosine argument homes). Earlier notes follow.
+// Earlier first line (305): m3 lane 1 r129 lead 310 plain / 284 fast below, not kept. The 0x64 frame and seven-argument cleanup agree. Unity uses XMM1 here and XMM2 in retail. The cosine spill and candidate ordinal still differ.
 // GB r11 lead, held as a patch (not kept: the forms are kept only with a byte match): 256 against 305: frame 0x64, `ret 0x1c`, entry through +0x163 (unity in XMM2, global count in BP, outer counter in EBX) now match retail; loop-head distance compare/order, near cosine/sine spill slots (+0x14/+0x28 vs +0x28/+0x1c) and `cos*y` operand order, second normalization store order, and emitter angle load remain.
 // MiniMax G (11-20): no new form, no lower score (305, 1732 bytes, retail 1732): the near arm's y row written as one
 // expression (arg_3->x * local_12 + arg_3->y * local_11) takes the y row in SSE as retail does, but the cosine goes into
@@ -1106,6 +1134,25 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // (1732 B, aligned 343); the angle difference `local_19[1]` formed ahead of the sum's wrap test 304 (aligned 264, masked
 // 127; a gain of 1, not kept); the facing flag typed `byte` 305 (same code); the side selection with the facing flag
 // as the outer test and the side in each arm 322 (1740 B). Unity stays in XMM1 in each. Body unchanged.
+// M3 lane GB r66 (52 untried fast trials across 4 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless
+// noted; control 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged, held as a match-only lead): drove GB r51's `18`
+// lead (`mk=0`) down to **`3`** (`1732/1732 B`, `+0x192`, `431/431` insns, `fr=0x64`, `mk=2`, all 3 peers `MATCH`,
+// held as a patch): returning `sqrtf(dy * dy + dx * dx)` (or `(real)sqrt((real)(dy * dy + dx * dx))` or `real sq =
+// (real)(dy * dy + dx * dx); return (real)sqrt(sq);`, with `dx * dx + dy * dy`, plain `inline` or `__forceinline`,
+// or `< (double)arg_2->field_24`) from `dist2d_298` with `bool local_10 = local_7 == 1;` ahead of `real local_9 =
+// dist2d_298(...)` emits non-popping `fst dword ptr [esp + 0x1c]` with 5 references on `local_9`, matching every stack
+// slot (`+0x14..+0x28`) and 428/431 instructions (1729/1732 B) byte for byte -- leaving ONLY `fstp st(2); fstp st(0);
+// fsqrt` vs retail `fsqrt; fstp st(2); fstp st(0)` (3 bytes at `+0x192`). Without `dist2d_298`, inline `sqrtf` of the
+// `(double)` differences hits `46` (`1732/1732 B`, `+0x163`, `fr=0x64`, exact stack slots, `dy` before `dx` + 3-byte
+// `fsqrt`; inline `double dx, dy` + `sqrtf` `142` `fr=0x68`); `rot2d_sc` at all 6 near+far sites on the `3` lead hits
+// `11` (`+0x192`); `local_9` ahead of `local_10` reverts to `fstp; fld` (`193`); `sqdist2d`, `void` out, `double` return
+// without cast, `real r` local, `double sq`, `*out < limit`, `to_real_r(double const &)`, and `(real)(float)d` all emit
+// `fstp; fld` (`191`; `to_real_d` by value `271` `fr=0x68`, `0x29a190` diff); `(real)(dy*dy)+(real)(dx*dx)` `346`;
+// `real dx, dy` in `dist2d_298` `447`/`462` (`fr=0x74`, `0x29a190` diff); on the `18` lead: `planar_normalize` `18`,
+// `sinf(local_7==0?...)` near/rot/far `287`/`289`/`237`, `q1`/`both` shared `_s` with inner `_c` `38` (`mk=0`), `arg_6 >
+// local_9` / `local_9 > arg_6` `318`, far `if` duplicating emit1/both `700`/`450` (confirmed 5/6 pre-merge refs move
+// `local_9` to `+0x18`/`+0x14`). On main (`305`): `real dx, dy` `distance2d` `432`, inline `sqrtf` `307`, ternary
+// clamps `305`. Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1120,45 +1167,55 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 	point2f local_27;
 	point2f local_3[2];
 	real local_30 = -arg_6;
-	local_3[0].x = arg_4->x * local_30 + arg_7->x;
-	local_3[0].y = arg_4->y * local_30 + arg_7->y;
-	local_3[1].x = arg_4->x * arg_6 + arg_7->x;
-	local_3[1].y = arg_4->y * arg_6 + arg_7->y;
+	function_2994a1(arg_7, local_30, arg_4, &local_3[0]);
+	function_2994a1(arg_7, arg_6, arg_4, &local_3[1]);
 	bool local_4 = local_2.x * arg_3->x + local_2.y * arg_3->y >= 0.0;
 	point2f const *local_31 = (point2f const *)((byte *)local_0 + 0x88);
 	real local_5 = local_31->y * arg_3->y + arg_3->x * local_31->x;
-	byte local_6 = 0;
+	g_504938 = 0;
 	for (short local_7 = 0; local_7 < 2; local_7++)
 	{
 		point2f *local_8 = &local_3[local_7];
-		real local_9 = (real)sqrt(((double)local_1.x - local_8->x) * ((double)local_1.x - local_8->x) + ((double)local_1.y - local_8->y) * ((double)local_1.y - local_8->y));
 		bool local_10 = local_7 == 1;
+		real local_9 = dist2d_298(&local_1, local_8);
 		if (local_9 < arg_2->field_24)
 		{
-			real local_11 = (real)cos(1.5707963705062866);
-			g_5047f8[local_6].field_4 = 1.5707963705062866f;
-			real turned_y = arg_3->y * local_11;
-			real local_12 = (real)sin(local_7 == 0 ? -1.5707963705062866 : 1.5707963705062866);
-			turned_y += arg_3->x * local_12;
-			g_5047f8[local_6].field_c.x = local_11 * arg_3->x - local_12 * arg_3->y;
-			g_5047f8[local_6].field_c.y = turned_y;
-			g_5047f8[local_6].field_0 = local_10;
-			g_5047f8[local_6].field_1 = false;
-			g_5047f8[local_6].field_8 = 1.0f;
-			g_5047f8[local_6].field_18 = local_6;
-			local_6++;
-			local_11 = (real)cos(-1.5707963705062866);
-			g_5047f8[local_6].field_4 = -1.5707963705062866f;
-			turned_y = arg_3->y * local_11;
-			local_12 = (real)sin(local_7 == 0 ? 1.5707963705062866 : -1.5707963705062866);
-			turned_y += arg_3->x * local_12;
-			g_5047f8[local_6].field_c.x = local_11 * arg_3->x - local_12 * arg_3->y;
-			g_5047f8[local_6].field_c.y = turned_y;
-			g_5047f8[local_6].field_0 = local_10;
-			g_5047f8[local_6].field_1 = false;
-			g_5047f8[local_6].field_8 = 1.0f;
-			g_5047f8[local_6].field_18 = local_6;
-			local_6++;
+			g_5047f8[g_504938].field_4 = 1.5707963705062866f;
+			if (local_7 == 0)
+				{
+					real _c = cosf(1.5707963705062866f);
+					real _s = sinf(-1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			else
+				{
+					real _c = cosf(1.5707963705062866f);
+					real _s = sinf(1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			g_5047f8[g_504938].field_0 = local_10;
+			g_5047f8[g_504938].field_1 = false;
+			g_5047f8[g_504938].field_8 = 1.0f;
+			g_5047f8[g_504938].field_18 = g_504938;
+			g_504938++;
+			g_5047f8[g_504938].field_4 = -1.5707963705062866f;
+			if (local_7 == 0)
+				{
+					real _c = cosf(-1.5707963705062866f);
+					real _s = sinf(1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			else
+				{
+					real _c = cosf(-1.5707963705062866f);
+					real _s = sinf(-1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			g_5047f8[g_504938].field_0 = local_10;
+			g_5047f8[g_504938].field_1 = false;
+			g_5047f8[g_504938].field_8 = 1.0f;
+			g_5047f8[g_504938].field_18 = g_504938;
+			g_504938++;
 		}
 		else
 		{
@@ -1166,9 +1223,10 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 			if (local_13 > 1.0)
 				local_13 = 1.0f;
 			real local_14 = function_50650(local_13);
-			point2f local_15 = { local_1.x - local_8->x, local_1.y - local_8->y };
+			point2f local_15;
+			vector2d_from_points2d(local_8, &local_1, &local_15);
 			function_298df3(&local_15);
-			real local_16 = local_15.y * arg_4->y + local_15.x * arg_4->x;
+			real local_16 = dot_product2d((vector2f const *)&local_15, (vector2f const *)arg_4);
 			if (local_16 > 1.0)
 				local_16 = 1.0f;
 			else if (local_16 < -1.0)
@@ -1178,7 +1236,7 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 			if (local_7 != 0)
 				local_18 = local_4 ? 3.1415927410125732f - local_17 : local_17 + 3.1415927410125732f;
 			else
-				local_18 = local_4 ? local_17 : 6.2831854820251465f - local_17;
+				local_18 = !local_4 ? 6.2831854820251465f - local_17 : local_17;
 			real local_19[2];
 			local_19[0] = local_18 + local_14;
 			if (local_19[0] > 6.2831854820251465f)
@@ -1186,21 +1244,17 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 			local_19[1] = local_18 - local_14;
 			for (byte local_20 = 0; local_20 < 2; local_20++)
 			{
-				real local_21 = local_19[local_20];
-				real local_22 = local_21 < 0.0f ? local_21 + 6.2831854820251465f : local_21 - 6.2831854820251465f;
-				real local_23 = (real)sin(local_7 == 0 ? -(double)local_22 : (double)local_22);
-				real local_24 = (real)cos(local_22);
+				real local_22 = local_19[local_20] >= 0.0f ? local_19[local_20] - 6.2831854820251465f : local_19[local_20] + 6.2831854820251465f;
 				point2f local_32;
-				local_32.x = local_24 * arg_3->x - local_23 * arg_3->y;
-				local_32.y = local_24 * arg_3->y + local_23 * arg_3->x;
-				function_2992ba(local_6, local_10, local_21, &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
-				local_6++;
-				function_2992ba(local_6, local_10, local_22, &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
-				local_6++;
+				if (local_7 == 0)
+					rot2d_sc(arg_3, sinf(-local_22), cosf(local_22), &local_32);
+				else
+					rot2d_sc(arg_3, sinf(local_22), cosf(local_22), &local_32);
+				function_2992ba(local_10, &local_19[local_20], &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
+				function_2992ba(local_10, &local_22, &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
 			}
 		}
 	}
-	g_504938 = local_6;
 }
 
 struct s_299460
@@ -1250,14 +1304,16 @@ __forceinline real function_299ae9(point3f const *arg_0, point3f const *arg_1)
 	real local_0 = arg_0->x - arg_1->x;
 	real local_1 = arg_0->y - arg_1->y;
 	real local_2 = arg_0->z - arg_1->z;
-	return (real)sqrt(local_0 * local_0 + local_1 * local_1 + local_2 * local_2);
+	return (real)sqrt(local_0 * local_0 + (local_1 * local_1 + (local_2 * local_2)));
 }
 
 __forceinline void function_29991b(point2f const *arg_0, real arg_1, real arg_2,
-	point3f const *arg_3, real arg_4, point3f *arg_5)
+	point3f const *arg_3, real arg_4, point2f *rot, point3f *arg_5)
 {
-	arg_5->x = arg_0->x * arg_2 - arg_0->y * arg_1 + arg_3->x;
-	arg_5->y = arg_0->y * arg_2 + arg_0->x * arg_1 + arg_3->y;
+	rot->x = arg_0->x * arg_2 - arg_0->y * arg_1;
+	rot->y = arg_0->y * arg_2 + arg_0->x * arg_1;
+	arg_5->x = rot->x + arg_3->x;
+	arg_5->y = rot->y + arg_3->y;
 	arg_5->z = arg_4;
 }
 
@@ -1268,841 +1324,7 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 	arg_3->y = arg_1 * arg_2->y + arg_0->y;
 }
 
-// score 569 (was 569): BLOCKED-BY 0x2108a0 (the radius is held in XMM5 from the entry because this build's link-time
-// summary of 0x2108a0 says it keeps the XMM registers; retail reloads the radius in each block; the lead below needs
-// `inline` on that callee's definition). M3 lane 7 r208 (H2M_FAST with 0x29a190, MATCH throughout; control 569; all
-// restored): the first pivot offset as one call with `arg_1->field_0 ? arg_6 : -arg_6` 886 (3286 B); the negated
-// radius named in the first pivot offset's false arm 569 (same code); the radius parameter declared `real const` 569
-// (same code); the negated radius named in the second pivot offset's false arm 732 (3349 B), in both false arms 732.
-// MiniMax R (11-20), NOT kept (coordinator review: an unread output buffer and a moved statement are match-only): 561
-// (was 569): the forward trace writes to its own vector, which gives the pivot retail's
-// +0x94 home, and the sector reads moved after both trace calls, which gives the trace results retail's homes. Still
-// open: the radius is promoted into XMM5 at the entry where retail reloads it from its home in each block.
-// MiniMax G (11-19): no new form, no lower score (569): the radius is still promoted into XMM5 at the entry and kept
-// for the whole body where retail loads it from its home in each block, and that follows from this build's link-time
-// register summary of 0x2108a0 and 0x210770, whose definitions are in another lane's file, so the radius, the pivot
-// home (+0xa0 against retail's +0x94) and the sweep arms' XMM registers stay open: BLOCKED-BY. Body unchanged.
-// MiniMax G (11-19): no new form, no lower score (569): the pivot offset's negative arm, the pivot home, the sweep
-// arms' XMM registers and the three rotations in the loop are still open, and the forms tried on the scale
-// expressions, the direction's components and the named scales all score the same or worse. Body unchanged.
-// MiniMax R (11-16): no new form, no lower score (569): the body is still 39 bytes shorter than retail's, the three trace results still take the homes +0xf4 and +0xd0 against retail's +0xd0 and +0xf4, and the radius still comes from one read where retail re-reads the parameter nine times.
-// Earlier 569 (was 569): m3 lane 16 r120 (fast control 569, 0x29a190 MATCH; all restored): the three trace results declared
-// at first use (the third inside the sweep loop) and declared in the order local_13, local_12, local_14: same code (their
-// +0xf4/+0xd0 homes stay swapped against retail's +0xd0/+0xf4). Diagnostic, reverted at once: the radius read through a
-// volatile view at all 14 uses (retail reloads it from its argument slot 9 times) 786 at 3349 B, so the XMM5 radius is not
-// the only blocker.
-// MiniMax D (11-14): no new form, no lower score (569): the body is still 39 bytes shorter than retail's with the frame
-// at 0x114 as retail, and the radius and the trace and pivot homes still differ; the forms the earlier rounds measured
-// (the shared endpoint setters, the centre copy, the obstacle-radius observation and the trace-field sector forms) all
-// measure 767 or more, so the body stands.
-// Earlier 569 (was 569): earlier 621; 629, 733, 633 and 719 before that (the rise to 733 was the unrounded sine/cosine below); frame 0x114 as retail, 39 bytes short; radius and trace/pivot homes differ.
-// MiniMax R (11-15, later): no new form, no lower score (569): the permuter over the full image (316 seconds, three
-// tries) found no form better than the full image's own 539 differing instructions, so no rewrite of the body scores
-// lower from the search and the body stands.
-// MiniMax R (11-15): no new form, no lower score (569): the scale is also the multiplier of the sweep points in
-// retail's loop (its inlined rotation reads the parameter's home and scales both components, which the shared
-// rotation helper here does not), so retail's nine reads of the parameter and this build's one are not the same
-// code; the permuter cannot search this function on the reduced image (the reduced image scores 662 against the
-// full image's 539), so the body stands.
-// MiniMax R (11-15): no new form, no lower score (569): retail loads the scale parameter from its home at each
-// use, this build keeps it in xmm5 from the prologue to the last use, so every block after the first pair is
-// shifted by four bytes; the frame is 0x114 as retail's and the body is 39 bytes short. The promotion only ends
-// if the parameter's last use moves, which changes the code, so the body stands.
-// Earlier 569 (was 569): earlier 621; 629, 733, 633 and 719 before that (the rise to 733 was the unrounded sine/cosine below); frame 0x114 as retail, 39 bytes short; radius and trace/pivot homes differ.
-// MiniMax S (11-06): Our frame is 0x120 against retail's 0x114, so every esp-relative home is four bytes
-// off; retail loads the scale factor into xmm1 after the first branch where ours loads xmm5 before it,
-// and the four scale locals and the two trace results still sit at other offsets.
-// Earlier 633 (was 719): frame 0x120 versus retail 0x114; radius and trace/pivot homes differ, 15 bytes long.
-// Frame 0x11c versus 0x114, early radius retention and trace/pivot/result homes remain.
-// Earlier: frame 0x11c versus 0x114; radius caching and trace/point homes differ.
-// Shared endpoint setters 767; center CRT copy 767; step CRT copies 767;
-// obstacle-radius observation 813; requested-angle observation 796; all restored.
-// Trace-field forward sector 772, reverse 776, both 774; settings radius rereads 812; short-index obstacle cursor 814.
-// Frame 0x11c versus 0x114 and radius/trace homes remain. Early settings radius 800; const center 767; early selector 847; final-angle selection first 798; reverse component assignments 767 (fast).
-// Frame 0x11c versus 0x114 and radius/trace homes remain.
-// native endpoint return 947; native rotated-point return 961; endpoint input order 767;
-// two-coordinate pivot 767; side transform first 822 (fast).
-// Frame 0x11c versus 0x114 and radius/trace homes remain. One sector sample 809; cosine first 767; signed step branches 848; normalization result 839; maximum rejection guard 767 (fast).
-// Frame 0x11c versus 0x114 and radius/trace homes remain. Absent-obstacle exit 768; positive center clearance 820; direct edge distances 916; early annular bounds 767; reverse-vector component loop 839 (fast).
-// Frame 0x11c versus 0x114 and radius/trace homes remain. Selected obstacle pointer 802;
-// forward state on hit 771; reverse state on hit 771; both states on hit 784; active edge updates 857;
-// in-place initial endpoint 850 (fast).
-// All parallel sweep scale terms 749; both endpoint distance carriers 791; scales plus distances 755;
-// obstacle owner field rereads 767; separate annular failure guards 767; shared coordinate join 875
-// (fast). Frame 0x11c versus 0x114 and radius/trace/pivot homes remain.
-// Rotation output reference 767; endpoint output reference 767; endpoint input references 767;
-// rotation height-source input 767; endpoint pointer result 767; native settings member 767 (fast).
-// Original helper contracts and settings storage restored.
-// Native rotation/endpoint/direction results 928/910/805; rotation+endpoint 1050;
-// rotation+direction 978; endpoint+direction 966; all 1101; result memcpy 1050. All restored.
-// Round 155: actual state-field references, then obstacle-element reference: side 749; angle 840; side angle 840; clearance 793; side clearance 793; angle clearance 845; side angle clearance 845; obstacle element reference 749. All restored.
-// rotation-products 749; normalization-products 749.
-// distance-products 749; rotation-normalization-products 749.
-// rotation-distance-products 749; normalization-distance-products 749.
-// rotation-normalization-distance-products 749; obstacle-rotation-products 749.
-// Round 141: Native point input, vector input and both 749/749/749; direct actor center 815;
-// point/vector/both native inputs with direct center 815 each; readonly actor with native inputs/direct
-// center 815. Frame 0x11c versus 0x114 and eager radius remain.
-// Round 141: Shared transform/index/both/trace/transform-trace/index-trace/all inline and transform
-// noinline 749 each (3383 with transform or index; otherwise 3372). The inline forms recover
-// branch-time radius loads but frame 0x11c remains. In that context: ordinary/after-actor/after-sector
-// result 778/778/814; state names 749; ordinary state names 778; positive sector/common exit/common
-// exit with names 762 each. All headers/providers/body restored.
-// Round 180 trace-clear states reverse/forward/center/both edges/reverse-center/forward-center/all/byte
-// center 802/802/778/754/771/764/782/778 (fast); all restored. Frame 0x11c/0x114, eager radius and
-// trace/pivot homes remain.
-// Round 185 obstacle-facing result bool/byte/short/long 749/749/775/777; complementary result
-// 749/749/775/777 (fast). All restored; frame 0x11c/0x114 and radius/trace/pivot homes remain.
-// Rotation publication xzy/yxz/yzx/zxy/zyx 749/749/748/749/748;
-// endpoint yx alone/with yxz rotation 811/811; normalized kij publication 749.
-// One-point forms rejected; original helper stores and body restored.
-// Round 212: Split transformed output 749; planar pivot 755 (frame 0x114, first +0x14);
-// producer scopes 749/755; reverse transforms with full/planar pivot 819/829, scoped 819/829.
-// On the planar frame: initial/pivot/both radius joins 870/856/905; ordinary result 801;
-// later ordinary result 822; ordinary common exit 753; late radius 826; endpoint inline 755.
-// Round 174: shared three-use height 779; forward/reverse/both endpoint calculations at consumption
-// 803/798/858; center-first/reverse-first initial points 836/802; reverse-first with late forward 792;
-// center-first with late reverse 797. Original geometry production restored; frame 0x11c/0x114,
-// eager radius and trace/pivot/point homes remain.
-// Split-output planar frame with native trace/sample-point/state role-name groups,
-// their pairs/all and reversed trace declarations: 755 each (fast control 749). All restored.
-// Separate transform/planar pivot plus all sweep-rotation products, with complete
-// normalizer-square/distance-square/obstacle-rotation product phases: all eight 755
-// (3351 bytes, frame 0x114, first +0x14). Eager radius remains; all restored.
-// Unsigned-word edge pair/center/both/facing/edge-facing/center-facing/all results
-// 776/779/776/775/775/790/756; all four native-dword results 752 (fast control 749).
-// Frame/radius and trace/pivot homes remain; original result widths and body restored.
-// Round 382: maximum-selection presence/absence states as bool/byte/short/long
-// 783/783/783/783/778/753/778/770; no exact match. Original ordinal and full body restored.
-// Round 175: native state/settings/source-point reference formals, all seven subsets,
-// 749 each; all five nonnull object/vector input formals 749. Original pointer
-// definition, external declaration and both real calls restored.
-// Round 393: Native planar pivot with eight coherent existing rotation-producer role orders:
-// 755/755/755/755/755/755/755/755. Original pivot, helper contracts and both transform outputs restored.
-// Round 396: Native real root APIs in direction/distance/planar normalizers, seven
-// subsets and all with both obstacle roots: eight forms 749 each. All original APIs,
-// helper bodies and precision restored; frame, eager radius and trace/pivot homes remain.
-// Round 240: Split-output planar frame with shared difference/normalization, settings-radius
-// rereads and result-first getter, seven subsets 776/841/788/797/784/835/812;
-// full graph plus shared planar difference 808. Original helpers/body restored;
-// frame/radius and trace/pivot/result homes remain.
-// Round 249: Consistent side/whole-angle/both/bool-side+angle observations 781/767/755/813;
-// on the split-output planar frame 756/786/805/806. Original reads, frame and helpers restored.
-// Round 217: existing in-place normalized vector scale alone/with shared difference 749/749;
-// plus reverse scale 742/742 (3374 bytes, seven-point gain rejected); planar pivot with those
-// four forms 755/755/769/769. Frame and eager radius remain; all helpers and body restored.
-// Shared sine/cosine/both across sweep and obstacle phases at sweep scope 743/743/748;
-// at entry 743/743/748; consistent rotation-pair names at both scopes 748/748.
-// Six-point isolated gain rejected. Shared sine/cosine plus existing in-place normalization
-// and reverse-vector scale 734/733 fast; cosine form kept 733 plain at 3383/3372.
-// Original magnitude tree, real trig rounding, trace calls, values and short loops retained.
-// Round 313: Separate transform output, original/ordinary result 733/730; with shared difference
-// 733/730. Planar pivot 762/761, with shared difference 762/761. Three-count ordinary-result gain
-// rejected; frames 0x124/0x118 still differ from 0x114. Original helpers and body restored.
-// Round 239: one actual reused trace context, crossed with independent transform
-// output, ordinary result and shared sine: 854/854/826/826/850/850/814/814. Frames
-// 0x120/0x124/0x128 versus 0x114; original context reads and complete body restored.
-// Round 31 (lane 11): the three extra frame dwords are the sweep sine and the shared cosine (retail
-// packs them with the trace distances at +0x28/+0x38) and the obstacle offset difference (retail
-// writes it into the direction vector's dead home at +0x18/+0x1c). Sine/cosine in a block with
-// a separate obstacle cosine 742 (frame 0x11c); obstacle difference written into local_6 763
-// (3372 bytes, frame 0x118); both 772, separate cosines without the block plus that 772 (3351
-// bytes, frame 0x114, homes then ordered by reference counts); blocked flags declared before
-// the result 733; trace-origin names swapped 733 (no home moves); getter as one ternary 734;
-// result-first getter 773 (retail's getter code at all five traces); frame-0x114 form plus the
-// result-first getter 799. Entry still hoists the step into XMM5 and the NONE exit is inline.
-// Round 452: sweep planar vectors 17/18/19 reused for obstacle direction 742 each;
-// also for fallback rotation 740 each; fallback rotation alone through 17/18 738 each.
-// All remain above 733; original native workspaces, helpers and complete body restored.
-// Round 461: complete conditional admission bool/byte/short/long and exhaustive
-// branch results 726 each (seven-point nonmatch gains restored). Conditional
-// admission plus ordinary function result 719; direct test plus ordinary result
-// 719 (plain kept), direct test with original result 726. Retail length 3372
-// recovered; frame grows 0x120 to 0x124, radius and trace/pivot homes remain.
-// Round 255: independent normalized sweep-direction output at sweep/iteration scope,
-// crossed with separate transformed-forward output and separate phase cosines,
-// 763/763/763/763/769/769/769/769. Original output ownership and helpers restored;
-// frame 0x124/0x114, eager radius and trace/pivot homes remain.
-// Round 476: Native indexed endpoints, paired long/short/word/unsigned-long coordinate loops 782/749/749/782; separate endpoint loops 738/819/819/738.
-// All frames remain 0x124 versus 0x114; lengths 3356/3372/3373/3403 do not yield a gain. Original sample producers, complete body and helper contracts restored.
-// Round 144 (lane 4, fast; counts are positional, with the mnemonic-aligned count in brackets, base 719 [244]):
-// retail computes the reverse endpoint with one `0 - distance` value used for both products (ours folds each
-// `i * -d + x` into `x - i * d`), and rotates the obstacle direction in x87 from an unrounded angle (`fld; fchs`
-// or `fadd dword [pi]`, then `fld st0; fsin; fxch; fcos`, products consuming cosine and sine in place, each
-// component stored as a float and reread by SSE). A named negated reverse distance 739 [244] (3387 bytes);
-// a double angle with double sine/cosine for the obstacle rotation 850 [232] (3281 bytes, frame 0x118: the
-// offset math then stays in x87), with the sweep cosine moved into its loop 850 [232], with the rotation
-// stored field by field 850 [232], written into local_18 844 [232]; plus the existing 2-D point helper for
-// the circle point and a difference vector 826 [218] (3313 bytes, frame 0x118, offset math in SSE as retail;
-// sine/cosine still popped at the end instead of consumed), the difference subtracted in place 826 [218],
-// rotation operands swapped 826 [218] (same code). Next: retail shares slots between sweep and obstacle
-// locals (+0x14 angle/best index, +0x28 sine/best ratio, +0x44 reverse offset/rotation, +0x18 direction/
-// obstacle difference), so its sweep locals end before the obstacle block.
-// Lane 18 round 24 (fast; brackets: mnemonic-aligned differences, base [452]): the sweep phase in its own block 719
-// [452] (identical code: homes are packed by live range, not scope); single exit `if (sector != NONE) { ...; return
-// result; } return true;` 778 [445] (retail's end-placed `mov al, 1` epilogue); result-first pathfinding getter 775
-// [443]; both 782 [436]; the trace results declared first 719 (identical). Retail reloads arg_6 after 0x2108a0 and
-// 0x210770 where ours keeps it in XMM5, and stores/reloads the result byte at each exit where ours folds it.
-// Round 282: complete sweep scope, separate forward output, separate phase cosines and both
-// 719/719/716/710; corresponding per-use clearance forms 784/784/802/801. Unscoped output/cosine
-// pair 710 plain, restored as a new unused one-use output workspace; existing reverse/side direction
-// workspaces with separate cosines 767/717. Three- and two-point forms restored; original frame and body retained.
-// Round 246: Complete reused obstacle center/radius/count observations on the ordinary-result
-// graph, masks C/R/CR/N/CN/RN/CRN, 750/733/776/770/813/787/828; all with radius
-// declared first 828. All restored; frame excess, eager radius and trace/pivot homes remain.
-// Round 338: both shared trig workspaces on the ordinary-result/in-place-scale graph,
-// with live radius/delegated clamp/shared difference subsets 730/784/774/876/730/784/774/876.
-// Original trig homes, radius, clamp, direction helper and full body restored; frame/trace homes remain.
-// Round 286: one result exit with bool/byte/short/long carriers 789/818/819/819;
-// selected-index-derived obstacle results with those carriers 780/812/808/808.
-// Frame 0x120 remains above 0x114; original result topology and whole body restored.
-// Round 28 (lane 17, fast; base 719 [452], with registers and slots masked 159): result through a pointer local 719,
-// the radius through a pointer local 719, both 719 (same code); the obstacle block as a force-inlined helper, result
-// through a pointer 716 (frame 0x120), the same with the outer test kept out 716, returning a bool 820 [439] (3340
-// bytes, frame 0x11c); both side-point pairs through one inline 719 (same code), with those two helpers 716/820.
-// The entry hoist of the radius into XMM5 stays in every form, a volatile read of it included (772, 726).
-// Round 504: shared planar/edge-distance/normalized-sweep differences, seven subsets
-// 723/719/719/723/723/719/723; full graph with native sector-result records 723.
-// Original helpers, native workspaces and body restored; frame 0x124/0x114 remains.
-// M315: current ordinary-result graph with consistent index/transform/both inline contracts,
-// without/with complete sweep scope 759 each; both with separate phase cosines, without/with
-// full sweep scope 753/753. All body and declaration trials restored; frame/radius/trace homes remain.
-// Round 490: Native two-edge trace/state/sector collections, seven subsets
-// 763/735/739/780/772/780/738; complete graph with both point-pair collections 739.
-// NOT kept: grouped-storage nonmatches; all regress. Original body/helpers restored;
-// frame, radius and trace/trig/pivot homes remain.
-// M3 lane 13 r54 (fast): one function-scope sine shared by the sweep and the obstacle rotation 730; the third
-// trace result scoped to the sweep loop 719; the side endpoints assigned by component 719; the two trace flags
-// declared at the top 749; the reversed direction formed after the NONE return 719. Frame 0x124 versus 0x114 remains.
-// DH312: Existing direction producer as native coordinate-array loops, long/dword/short/byte
-// ordinals, streaming 760/760/746/746; complete difference publication 785/785/828/828.
-// Original scalar producer and whole body restored; frame/radius/trace homes remain.
-// M3 lane 2 r47 (fast, on 719): the rotated points declared in the loop body 719 and the third trace result at its
-// call 719 (same code); the pathfinding getter as a single-exit result (retail's `xor eax, eax; test; jle; mov eax`,
-// g_4e0348 held in EBX for both calls) 775 (aligned 452 -> 443); with the body under `if (sector != NONE) { ... return
-// local_0; } return true;` (retail's last block is a separate `mov al, 1` epilogue) 782 (aligned 436); that with the
-// reverse vector in its own block around its trace 782 (frame stays 0x124). Retail packs the three bools at +0x11..+0x13
-// (ours puts the result at +0x3f; renamed `result` on the nested form 782, home unchanged) and has one 12-byte home fewer
-// between the pivot (+0x94) and the first trace (+0xb8).
-// Round 554: Complete scalar direction-input/rotation-input/squared-distance boundaries,
-// seven subsets 784/719/784/719/784/719/784; all with separate phase cosines 783.
-// NOT kept: staging nonmatches; original helper inputs, scalar precision and whole body
-// restored. Frame 0x124/0x114, eager radius and trace/trig/pivot homes remain.
-// DH322: Complete direction deltas in real/double with shared setter, named squared length,
-// magnitude before publication and named absolute length: 719/777/719/777/787/806/719/777.
-// NOT kept: precision/staging nonmatches; double forms also raise the shared user 389 to 405.
-// Original helper/body restored; frame/radius/trace homes remain.
-// Round 50 (m3 lane 15, fast): the rotated obstacle offset as two scalars 853 (3285 bytes); the sweep arms
-// setting only the three scales, the three point2f built after 868 (3287); the sweep points declared in the
-// loop body 719 (same code); the reversed direction negated by component 822 (3355); the obstacle distance
-// through the existing magnitude2d 719 (same code). Frame 0x124/0x114 and the cached radius (XMM5) remain.
-// DL254: Current ordinary-result graph with byte/short/word/dword edge-center outcomes, then obstacle facing:
-// 719/744/744/761/719/787/787/751. Original complete body and helper contracts restored;
-// NOT kept: unsupported storage/return/domain nonmatches; native homes remain.
-// J248: Completed three-dimensional direction/reverse/pivot workspaces for
-// late obstacle deltas, rotated direction or both: 753/734/761/719/763/739/773/747.
-// NOT kept: these native-workspace lifetime forms do not match; original
-// independent workspaces, scalar observations, helpers and complete body restored.
-// P302: Existing sweep-rotation actual offset/pivot references, subsets 1/2/3/5/6/7 then
-// ordinary-inline input-pair/full graph: 719/719/719/719/719/719/719/719. Original contracts and whole body restored;
-// frame/radius/trace and pivot homes remain.
-// P304: Native settings/actor backing members and shared normalizer, masks 1/2/4/3/5/6/7,
-// then all with direct actor-position uses: 719/719/756/719/756/756/756/790. Original types, helper and body restored;
-// frame 0x124/0x114, radius and trace/pivot homes remain.
-// DH332: Standard real sine/cosine overloads across the sweep and obstacle phases,
-// seven subsets then native absolute/count overloads: 719/719/719/719/719/719/719/719.
-// All canonicalize; original APIs and body restored. Frame/radius/trace homes remain.
-// M374: Existing late annular endpoint producer in rotated/direction/forward-offset/
-// reverse-offset workspaces, original/shared planar differences: 719/749/719/749/719/749/719/749.
-// NOT kept: no native-frame or score gain; original workspaces, all math and body restored.
-// DH357: Actual advancing obstacle-entry cursor, short/long/int/word ordinal,
-// consumed/explicit head steps: 785/779/779/781/785/779/779/781.
-// NOT kept: all regress and lengthen; original traversal and whole body restored.
-// Round 134 (m3 lane 8, fast; al = aligned raw/masked/masked+stack, base 666/572/276). The NONE exit moved to the end (retail's far `mov al, 1`
-// block) 778 (al -/560/264); the three sweep scales through a pointer-output scale inline, each followed by its products 797 (3355, al -/534/251),
-// with the exit moved 800 (3354, al -/520/237); products with each scale written out 813 (3419), with the exit moved 791 (3418). `inline` on the
-// definitions of 0x2108a0 and 0x210770 (retail reloads arg_6 after those calls, ours keeps XMM5 across them) 759 (3387, either or both, al 661/571/
-// 272), with the exit moved 764, with the scale inline 756 at retail's 3372 bytes (al 674/532/246), with both 756 (3372, al 663/521/235). On that:
-// the cosine scoped to each use 759 (frame 0x120); a block around the sweep 759 (same frame: scopes share no homes); a point local for the obstacle
-// distance 756; inner return false 756; the sweep endpoints as scalars 778/769 (frame 0x11c, al masked+stack 214/201), without the scoped cosine
-// 761, without inline 787, without the moved exit 766. Retail's points and traces take the same space; ours has four more scalar homes, and retail
-// reuses the homes of the sweep endpoints for later temporaries.
-// DH359: Conditional owner query excluded bool/byte/short/long 719/719/752/750;
-// admitted counterparts 738/738/737/735. NOT kept: no gain or byte match;
-// original query guards, outcome, geometry, helpers and complete body restored.
-// DH361: Sweep/obstacle ordinals and selected-obstacle/maximum-ratio declarations at function
-// scope, seven subsets, then the sweep bound too: eight at 719. Original declaration scopes,
-// initializers, geometry and body restored; frame 0x124/0x114 and radius/trace/pivot homes remain.
-// DH363: Actual count/table record fields, direct/const/mutable receivers with original guard,
-// const/mutable conditional, const/mutable/direct default-result getters: 719/719/719/719/719/775/775/775.
-// NOT kept: no native-frame or score gain; original getter, helpers and complete body restored.
-// DH366: Original annular admission, inside/outside bool/byte/short/long outcomes:
-// 719/719/719/719/720/720/720/720. NOT kept: no byte match or qualifying native repair; original complete
-// body restored.
-// DH368: Standard center/forward/reverse sweep-history transfers, seven subsets then
-// the initial center copy too: 768/768/771/767/767/790/789/744. NOT kept: all regress;
-// original point transfers, helpers and complete body restored; frame/radius/trace homes remain.
-// Round 57 (m3 lane 15, fast; brackets are aligned counts with stack homes and registers masked, base 719 [276]): kept the result-first getter, the sign chosen
-// with the product in each arm (retail's two `cvtsi2ss` arms) and one return (`break` plus `if (local_0 && arg_7)`; retail's store-and-reload result byte
-// is a tail copy of that return): 633 [240] (3387 bytes, frame 0x120). Steps: getter 775 [255]; NONE exit at the end 778 [264], both 782 [244]; radius through a
-// reference to the parameter 719 (same code); sign arms 770 [266], with getter and end exit 788 [232]; `goto` to one return with getter 786 [242], with sign arms 634
-// [235] (the NONE return stays, so not kept), NONE through the goto 781 [239]; `break` form alone 723 [266], with getter 786 [242], getter and sign arms with `return` 690
-// [245], kept form with the NONE exit at the
-// end 793 [227]. On the kept form: normalize3d in the direction helper 636 [237]; dot_product2d at the facing and angle dots 633, 2-D normalizer's length form
-// 633 (same code); `inline` on the declarations of 0x2108a0 and 0x210770 in this file 633 (same code). The radius cached in XMM5 across those two calls is the first
-// difference; the lead is `inline` on their definitions (earlier 759), and src/unknown_20fe20.cpp was on this round's avoid list.
-// w14I (fast, 2026-11-06): statement-by-statement walk against retail found no field, offset, condition, callee, argument or loop/switch-shape error.
-// Only numeric precision differs. (1) Obstacle rotation, retail 0x29a041-0x29a085: the angle (fchs / fadd dword pi), the sine and the cosine stay unrounded in
-// x87 (fsin, fxch, fcos, then fmul dword [arg_5] with no spill); ours rounded sine and cosine to float. (2) The facing-dot clamp (0x299f11-0x299f50) is
-// behaviourally the same as ours (retail clamps the unrounded dot, then rounds; ours compares the unrounded dot too), so it was left alone.
-// Any `double` LOCAL in this function (angle, sine, cosine or dot) takes the matched caller 0x29a190 from MATCH to 45 (frame 0x588 versus 0x580)
-// while the same maths without a double local keeps it: double locals 664-721 (3293-3373 bytes, frame 0x114/0x11c), all rejected. Kept: sine and
-// cosine called inside the expression with (double) operands, no double local: 733 (3291 bytes, frame 0x114), 0x29a190 MATCH, 0x29cbb0 unchanged.
-// The angle itself is still rounded through `real local_52` (retail keeps it in x87): the ternary written into the cos/sin arguments recomputes it three
-// times (644, 3372 bytes, 0x29a190 MATCH; not kept: unshared ternary, `fadd qword`). Also tried: the existing function_2994a1 for the obstacle offset
-// (retail's SSE offset chain from stored local_55: 662 with double locals, 3354 bytes, but 0x29a190 broke; 778 with the cast form, 3344 bytes);
-// float constants in the dot clamp 701 (3324 bytes); `1.0 < local_48` same code.
-// M3 lane 10 r86 (fast with 0x298d90, 0x298c30, 0x29a190, 0x29cbb0; control 733 at 3291 bytes, aligned 486, masked 261): retail never
-// keeps the radius in a register (reloads it from its stack home in every block, even across the 0x2108a0/0x210770 calls); ours
-// hoists it into XMM5 at entry. `inline` on the definition of 0x2108a0, of 0x210770, or both 897 each (3275 bytes, masked 278; in
-// their /Ob1 file the keyword now inlines them here, so the old 759 lead is spent). The sweep arms in retail compute each scale right
-// before its pair of products (forward x, y; reverse x, y; centre x, y): that statement order 791 (3307, masked 218), with the
-// products written scale-first 791 (same code), scale-first alone 733 (same code); the obstacle rotation's x row followed at once
-// by its offset, then the y row and offset, 742 (3287, masked 253); the offsets written radius-first 733 (same code); on the sweep
-// order, the body under `if (sector != NONE) { ... return result; } return true;` 818 (3322, masked 205), the rotation order 801
-// (3303, masked 210). All restored.
-// M3 lane 10 r88 (fast with 0x29a190, 0x298d90, 0x298c30, 0x29cbb0; base 733, aligned 486, masked 261; 0x29a190 MATCH throughout): kept 629
-// (plain-confirmed). Retail stores the rotated obstacle point, the circle point and its difference as floats and rereads them in SSE: the circle
-// point through the existing function_2994a1, the difference through vector2d_from_points2d and the distance through magnitude2d 671 (3328 bytes,
-// masked 221). Retail clamps the facing dot on x87 with double constants as the clamped value (`fld qword [1.0]`, 0x299f11-0x299f50): the clamp as
-// a double expression passed straight to the arccos helper 669 (that block then matches instruction for instruction); with the obstacle angle in
-// double (`(double)field_4 + pi : -(double)field_4`, retail's unrounded `fadd`/`fchs` feeding `fld st(0); fsin; fxch; fcos`) 637 (3313, aligned
-// 270, masked 197). Leave-one-out: without the angle 669, without the clamp 697, without the helpers 715; the angle alone 753. Then the obstacle
-// direction through vector2d_from_points2d 629 (3317, masked 195). Also: the clamp assignments as `1.0`/`-1.0` 733 (same code); the rotation
-// rows without the `(double)` operand casts 649 (sine/cosine rounded to SSE), `(real)` on each whole row 649, the y row first and sine-first
-// 637/637 (same code); the bounds sum `local_3 + field_10 + arg_6` or `arg_6 + local_3 + field_10` 629 (same code), `field_10 + (local_3 +
-// arg_6)` 629; the bounds' two declarations swapped 558 (masked 201: listing realignment, a declaration order kept only with a match); the
-// side endpoints local_21/local_22 through function_2994a1 712 (masked 169), the reverse one alone 717 (masked 174), with the sweep scales each
-// before its products 798 (masked 148); the sweep order alone (re-measured) 771 (masked 153), forward arm 770, else arm 824; the body under
-// `if (local_11 != NONE) { ... } return local_0;` 825, with the endpoints 806, with the sweep order too 819, with `return true` after 807; the
-// sweep distance helper's squares z-y-x 629 (same code), `x + (y + z)` 626, `x + (z + y)` 626, y-z-x 629; normalize2d_fast for the obstacle
-// direction 629 (same code); the edge clearance as an if/else 629 (same code). Diagnostic: the obstacle owner's actor through a named pointer
-// gives retail's dead `add eax, edx` before 0x1df560 (which reads only CX and SI) and realigns the obstacle loop up to the normalizer (where
-// retail preloads the direction's y into XMM1), but moves function_299a36's x87 schedule: 689; a one-use pointer, not kept.
-// Then (plain-confirmed, 0x29a190 MATCH): retail lays out the facing-false value `2pi - angle` first in the second side's selection
-// (`test bl, bl; jne` to the plain angle), the reverse of the first side: that ternary written `!local_47 ? 2pi - angle : angle` 569 (3323
-// bytes, aligned 261, masked 189; a lead: an arm order picked by score is kept only on a match, reverted at review, 629). Leave-one-out on 569: without the helpers 703, without the clamp 644, without the double angle 578
-// (aligned 391), without the direction helper 629, without the arm order 629. The same arm order in 0x298d90's selection gives retail's
-// block order there too (masked 145 -> 138) but 399, not kept. The owner actor pointer with the endpoint helpers 724 (masked 168), with the
-// sweep order as well 797 (masked 147), with the sweep order alone 794; diagnostics, not kept.
-// On 569: the first side's selection written `!local_47 ? angle + pi : pi - angle` 569 (masked 196), the clearance ternary as
-// `!(arg_6 > distance) ? ... : ...` 569 (masked 194); the owner actor pointer again 743.
-// M3 lane 10 r90 (fast; base 629, aligned 267, masked 182; 0x29a190 MATCH throughout): kept 621 (aligned 243, masked 175): the rotation's sine
-// and cosine as named reals, sine first as in this function's sweep loop, each used twice, which gives retail's `fld st(0); fsin; fxch;
-// fcos` (both stay on x87, no rounding); the same pair cosine first 623 (aligned 259, masked 182); `(real)` on the pair 621 (same code).
-// Leads, not kept: the first arm's angle as the float sum `(double)(field_4 + pi)` (retail's `fadd dword [pi]`; main's `(double)field_4 + pi`
-// gives `fadd qword`) with the named pair 570 (plain-confirmed), alone 572; both arms `(double)(field_4 + pi) : (double)-field_4` 629 alone and
-// 621 with the pair (retail's hoisted `fld; je; fadd dword; ... fchs` block exactly, masked 174, but the tail then sits one instruction off).
-// The 570 form keeps an `fld` in each arm, unlike retail, and only gains by offsetting a shift elsewhere; the casts only move the sum to x87.
-// Also: the whole ternary cast 604; the angle as a local adjusted per arm (`+= pi` / negated) 770 (SSE); the rows operand-first or the casts
-// on the sine/cosine 570 (same code, on the 570 form); double sine/cosine locals 635 (0x29a190 45); one endpoint call per site with
-// `field_0 ? radius : -radius` 918; local_7 and local_25 names exchanged 629 (same code: names do not order these homes). Re-measured on 570:
-// sweep scales each before their products 775 (masked 135); the body under `if (local_11 != NONE) { ... return local_0; } return true;`
-// 805 (masked 163); both 788 (masked 122: every block after the radius region then sits four or five instructions behind, so the XMM5
-// radius is what blocks those two). Left: retail's products `fld st(0); fmul dword [esi]` where ours loads the component first
-// (`fld dword [esi]; fld st(1); fmulp`).
-// m3 lane 7 r150 (fast with 0x29a190, which stays MATCH, 0x298d90, 0x298c30, 0x29cbb0; base 621, masked 175): retail's sweep arms
-// are not tail-merged because retail keeps a zero in XMM3 live across the join (the reverse endpoint's `0 - distance`, shared by
-// both products) and the false arm materializes it with `xorps`; ours folds each `i * -d + x` into `x - i * d`, so the arms end
-// alike and cross-jump. Retail's `return true` for the missing sector is the function's last block. Re-measured on this base:
-// sweep scales each before its products 769; reverse endpoint through function_2994a1 722; both endpoints 716; sweep order and both
-// endpoints 800; the body under `if (local_11 != NONE) { ... return local_0; } return true;` 807, with the sweep order 791, with both
-// endpoints 790, with both 810. New: sweep order with the reverse endpoint 800; sweep order, both endpoints and the second side's
-// `!local_47 ? 2pi - x : x` 794; the nested body with that ternary 803; the first offset as one function_2994a1 call with
-// `field_0 ? radius : -radius` 906 (3269 bytes); the second offset that way 887 (3275 bytes).
-// Kept (plain-confirmed, 0x29a190 MATCH): the reverse endpoint's negated distance named once (`reverse_offset`) and used for both
-// products, as 0x298d90 names its negated radius: 621 -> 569 (3333 bytes, masked 177). The zero is then hoisted above the sweep
-// branch here where retail creates it in each arm. On 569: the forward distance named too 569 (same code); either or both trace
-// distances named before the sweep arms 569 (same code); the trace results renamed by role (three spellings) 569 (same code: names do
-// not move their homes, the two side traces stay swapped against retail's +0xd0/+0xf4); the sweep order 729; the offset defined before
-// the arms and used in both reverse scales 836; defined right after its trace 786; local_20's copy after the endpoints 766; the
-// endpoints' z from local_20 571; the forward endpoint through function_2994a1 716.
-// M3 lane 10 r92 (fast with 0x29a190, 0x298d90, 0x298c30; base 621, aligned 243, masked 181; 0x29a190 MATCH throughout): nothing
-// kept. The sweep's direction i and j read once into named locals (eight uses each) 825 (masked 153); with each scale declared
-// right before its two products 571 (3332 bytes, masked 142; a moved declaration, 825 without it, so not kept); one `scale` local
-// reassigned before each pair of products 774 (3372 bytes, retail's length, masked 130), with the direction locals 732 (3333 bytes,
-// masked 131); one `scale` with the body under `if (local_11 != NONE) { ... return local_0; } return true;` 703 (3372 bytes, masked
-// 121), with the direction locals too 807 (masked 116); the per-scale order with that nesting, with/without the direction locals
-// 812/791; local_7 renamed local_07 621 (same code: names do not order the local_7/local_24 homes). At retail's length with masked
-// 121 the positional count stays high: registers differ in every block from the XMM5 radius hoist at entry onward.
-// MiniMax A (11-12): no new form, no lower score (569): retail loads the radius parameter at its first use while ours hoists it
-// into xmm5 at the entry, and the two side traces stay swapped against retail's +0xd0 and +0xf4 homes.
-// P423: Offset scalar reference 732; rotation scalar-pair references 569;
-// height reference 569; direction input references 569; direction output reference 569;
-// distance input references 569; all offset/rotation scalar references 732;
-// direction/distance references together 569. NOT kept: no gain or byte match;
-// original complete body and all existing helpers restored.
-// T95: Explicit signed-radius producers at first/pivot/both offset calls 886/874/915;
-// shared signed radius 939; magnitude-preserving first/pivot parameter scales 897/882;
-// repeated negative-radius producer 875; center-scale-only join 840.
-// NOT kept: no exact native-radius repair; original complete body restored.
-// Round 175 (m3 lane 6, fast; base 569): retail 0x2108a0, 0x210770 and their callees 0x1427f0/0x210d10 use no XMM5,
-// and both calls take the same custom registers in both builds, so the radius hoist into XMM5 is an allocation choice,
-// not an unknown-callee clobber. The end block as `field_8 = ratio > 1.0 ? 0.0f : field_8 * (1.0f - ratio)` 610; the
-// obstacle angle selection as one nested ternary 569 (same code); the break's ratio as `(local_27 - 1) / (real)local_23`
-// 569 (same code); the stored angle un-negated with the loop's `if (!field_0) local_28 *= -1.0f;` then a plain store 628;
-// the annulus test as a positive `if` around the rest of the obstacle body 569 (same code). Diagnostic: the first two
-// trace results' names exchanged 569 (homes unmoved: +0xd0/+0xf4 stay swapped against retail).
-// P433: Existing named forward/reverse/center trace records, seven subsets,
-// then all with center at its loop producer: 569 each, 3333/3372 bytes.
-// NOT kept: radius retention and pivot/trace homes unchanged; original body restored.
-// T99: Actual center-trace outcome owned by the operation result, clear/blocked
-// bool/byte/short/long: 780/783/781/785/792/792/783/798.
-// NOT kept: no equality or native radius/trace-home recovery; original independent
-// center result, complete sweep, every helper and all geometry restored.
-// P455: Isolated function storage for initial endpoint, transformed side, pivot,
-// reverse direction, forward/reverse/center offsets and persistent center,
-// eight at 569. Producers and reads stayed fixed. NOT kept: no match or native
-// radius/trace/pivot-home repair; original complete body and helpers restored.
-// P459: Existing pivot, mutable/reverse direction, previous/current sample, offset and complete geometry role names on the native-size frame:
-// 569/569/569/569/569/569/569/569. NOT kept: native radius retention and pivot/trace homes unchanged; original complete body restored.
-// P462: Initial two-edge trace loop with real direction/output tables and sector pair:
-// long/dword/short/word/byte/signed-char for, long/short while,
-// 854/854/837/837/837/837/854/837. NOT kept: larger frame and shorter extent;
-// original independent traces, sector scalars, helpers and full body restored.
-// P464: Independent actor/settings/path-settings/origin/forward/side/radius/obstacle
-// parameter role names: eight 569s. NOT kept: eager radius and pivot/trace homes
-// unchanged; original parameter names, shared producers and complete body restored.
-// T102: Explicit zero subtraction at offset/negative-scale/reverse-distance phases,
-// seven subsets 569 each; shared rotation point-setter publication 569.
-// NOT kept: no byte equality or radius/trace/pivot-home repair; original whole body
-// and three-use rotation producer restored.
-// Complete valid-sector work guarded to the sole result return, bool/byte/short/long
-// result at entry 809/832/836/836, after sector acquisition 850/862/844/844.
-// NOT kept: all regress and shorten away from 3372; short/long frames grow to
-// 0x118. Original whole body restored; eager radius and pivot/trace homes remain.
-// T106: Whole-operation failure bool/byte/short/long 730/730/806/805;
-// actual sweep/obstacle failure reasons char/byte/short/long 730/730/806/805.
-// NOT kept: eager radius remains; narrow results shorten to 3300, wider forms
-// enlarge the frame. Original success result and complete body restored.
-// m3 lane 3 r241 (fast with 0x29a190, which stays MATCH, 0x298d90, 0x298c30, 0x29cbb0; all restored): ours keeps the radius
-// parameter in XMM5 from entry across the 0x2108a0 and 0x210770 calls, retail reloads it; neither callee (nor 0x1427f0 and
-// 0x210d10 below 0x210770, all matched) touches XMM5 in retail. Diagnostic, reverted at once: src/unknown_20fe20.cpp without
-// /Ob1 leaves this body at 569 (the calls stay, XMM5 is still hoisted), so the callee file's flags are not the cause here.
-// Tried: the angle step as `(field_4 < 0 ? -i : i) * pi/4` 817 (3317 B); the forward sweep scale as `distance - radius`
-// 817 (3317 B); the step chosen by if/else with the last step first 816 (3317 B); the sector index read once before
-// 0x2108a0 into the local the NONE test uses 768 (3320 B); the two result flags declared after the NONE return 569 (other
-// code). Same code: either sweep sum with its operands swapped.
-// Round 198 (m3 lane 4, fast with the file's four functions; all restored): function_2994a1's scale taken as `real
-// const &` (so the call takes the radius parameter's address) 732 (ours still loads it into XMM5 at entry); the
-// radius through a local copy `real radius = arg_6;` 569 (same code); the negated radius as `0.0f - arg_6` in both
-// first-offset arms 569 (same code); function_2994a1 as plain `inline` 569 (same code); the three sweep points
-// declared in the loop body 569 (same code). Ours still allocates the radius to XMM5 for the whole body (and tail-
-// merges the two first-offset arms on it); retail loads it from its home in each block.
-// M3 lane 15 r89 (fast with 0x29a190, matched throughout; control 569 = full; all restored): the 2-D offset helper's scale as
-// `real const &` 732 (3349 B: the second if's arms stop sharing their tail as in retail, but the radius still sits in XMM5 from
-// the entry; the reference folds away when inlined); the body after the NONE test nested in `if (local_11 != NONE)` with the one
-// `return local_0;` 809 (the je reaches the end as retail, but that exit reads local_0 and the three bool homes move); nested with
-// `return local_0;` inside and `return true;` after it 790 (3348 B; retail's epilogue order and je, positions shifted by the
-// missing radius reloads); the obstacle angle as a float sum without the double casts 601 (3353 B; SSE addss, retail x87 `fadd
-// dword`); that sum written into the sin/cos arguments 808 (3402 B). Lead: retail reloads the radius after 0x2108a0/0x210770 though
-// neither of them nor their callees 0x1427f0/0x210d10 touches XMM5 in either build, so retail's link-time compile treated one of
-// them as clobbering the XMM registers; no source form here reproduces that.
-// M3 lane 15 r92 (fast with 0x29a190 MATCH, control 569): each sweep scale declared just before its two products
-// (retail computes scale, products, scale, products) 729 (3317 B); the two trace distances named before the sweep arms
-// (retail holds them in XMM6/XMM7 from there) 569 (same code); the first offset point through one call with
-// `field_0 ? arg_6 : -arg_6` 886 (3286 B); the early exit as `return local_0;` 569 (same code; retail places that exit
-// after the main epilogue); the names local_12 and local_13 swapped 569 (same code: the +0xd0/+0xf4 homes do not follow
-// the names); diagnostic, the radius read once through its own address 569 (same code). Retail loads the radius inside
-// the first arm where ours hoists it into XMM5 at entry (+0x14).
-// M3 lane 16 r129 (fast; control 569, aligned 254, register-masked 215): the obstacle loop under `if (arg_7->field_2 >
-// 0)` 638 (3349 B); the sweep loop under `if (local_23 >= 1)` 569 (different code); `arg_7 && local_0` 657; the
-// result test `local_51 > local_36 || local_35 == NONE` 574; the final bound as `1.0f` 608 (3326 B; retail compares
-// against a double, `fld qword`). The three-term sums here (the obstacle bounds, both distance helpers, the sweep
-// rotation rows) already round as retail's.
-// Typed actor location fields 569; shared location receiver 766; explicit
-// zero-minus sweep scales, with or without the reverse endpoint, 569 each;
-// separate setup and sweep traces 571; one sweep receiver 651; typed sector
-// results 569; shared sector variable across both reads 569.
-// Radius still loads at entry, and the side trace and pivot homes differ.
-// MiniMax D (11-17): no new form, no lower score (569): this build still allocates the radius to XMM5 at the entry and
-// keeps it for the whole body, where retail loads it from its home in each block; the earlier rounds' forms (a named
-// radius copy, the negated radius, the helper as plain inline, the sweep scales named before their products, the swapped
-// trace names, the radius read through its own address) all rebuild the same code, and the reload follows from retail's
-// link-time compile treating 0x2108a0/0x210770 as clobbering the XMM registers, which no source form here reproduces.
-// The frame is still 0xa0 against retail's 0x94, so the three trace results' homes (+0xd0 and +0xf4) sit 12 bytes off.
-// Round 615: radius remains in XMM5 from entry; the pivot and side trace homes still differ.
-// Radius local at initial offsets 569, pivot offsets 569, trace scales 569, obstacle range 569;
-// wide obstacle displacement 574; upper range before root 642; explicit clearance arms 569;
-// scoped transform output with pivot height copy 562 (NOT kept: seven-point gain above 30).
-// Negative arm first at initial offset 876, pivot 569, sweep 775, initial and pivot 876, initial and
-// sweep 872, pivot and sweep 775, all three 872; distinct branch-local reverse radii 732 at 3349
-// bytes. XMM5 still retains the radius from entry and retail reloads at the branches.
-// Planar offset helper with staged products per row/pair 850/850, staged final
-// scalar coordinates 569, paired accumulation 850. Planar displacement 830,
-// planar result copy 851, accumulated planar result copy 901 or member stores 830.
-// NOT kept: eager radius remains in XMM5, with larger differences or a tie.
-// Round 620: radius remains live from entry in XMM5; pivot and side trace homes are displaced.
-// Typed pivot 569; shared facing dot 617, arc dot 569, both 718, both with planar vector 718;
-// wide arc dot 616, guarded wide clamp 616, and wide arc with shared facing dot 626.
-// Lateral distance z/y/x sum 569, y/z and z/y subtotals 569/569, named real
-// subtotals 569/569, named squares 569, wide subtotal 573, wide differences 573.
-// NOT kept: no exact x87 or radius-load recovery; pivot and trace homes still differ.
-// DH398: One point or vector for the reverse trace direction and sweep point,
-// each alone, with forward direction reuse, with local cosine, and with both 719/777/719/777, 719/777/719/777.
-// NOT kept: All forms regress. The radius still loads before actor indexing and the side trace homes still differ. The separate geometry workspaces are restored.
-// Early radius retention and pivot/trace homes remain. Center formed around the two transforms in shared scope 574/569/575/750.
-// center formed around the two transforms with the sector block-scoped 574/569/575/750.
-// M3 lane 5 r197 (fast with 0x29a190 and 0x298c30, both MATCH throughout; aligned exact / register-masked counts in
-// brackets, base [254/172]; all restored). Scope check: 0x2108a0 has one retail call site (here), and none of 0x210770's 18
-// retail call sites keeps an XMM value live across it. Diagnostic, reverted at once: the 0x2108a0 call replaced by an
-// undefined `__stdcall` extern with the same argument (so the link knows nothing about what it clobbers) 727 at 3349 B
-// [247/169]: the entry is then retail's to +0xc2 (no XMM5; `movss xmm1, [radius]` loaded inside each offset arm, both
-// blocks), so retail compiled this function without 0x2108a0's register summary: BLOCKED-BY 0x2108a0 (its definition is in
-// src/unknown_20fe20.cpp, another lane's file this round; `inline` on it now expands it here, 897 above). With that
-// diagnostic, the body under `if (local_11 != NONE) { ... return local_0; } return true;` 766 at 3348 B [230/152]; that
-// nesting alone 790 [239/157]. Left after the diagnostic: the pivot offset's negative arm (retail loads each component and
-// multiplies by the negated radius, with no shared tail; ours copies the radius and shares the tail), the sweep arms
-// (retail keeps the two arms whole, 32 instructions more), the pivot home (+0x94, ours +0xa0). Also: the offset helper's
-// products written component first 569 (same code); the reversed direction formed ahead of the pivot offset 784.
-// MiniMax E (11-19): no new form, no lower score (569): the frame is mapped instruction by instruction.  Retail's pivot (the
-// first 0x210770 output) is at F+0x84 and its first sweep point at F+0x90; here the two are the other way round (pivot
-// F+0x90, first sweep point F+0x84) while the second sweep point (F+0x9c), the third (F+0x48), the two trace results (F+0xa8
-// and F+0xcc) and the result byte (F+0x03) agree; this build puts the forward trace result at F+0xcc and the reverse at
-// F+0xa8, retail the other way round.  Tried and restored: the trace results' names swapped 569 (same code); the rotation
-// helper's products with their operands swapped 569 (same code: MSVC canonicalises the commutative product); the y row
-// before the x row 569 (same code); the pivot typed as a vector3f 569 (same code); the rotation's four products through
-// four one-use temporaries 716 (worse).  Lead: retail reloads the radius from its argument home at each of its nine uses
-// and reloads the obstacle loop's arguments as well, and that is where its 39 extra bytes are; ours keeps the radius in
-// xmm5 from the entry because this build's link-time summary of 0x2108a0 and 0x210770 says they preserve the XMM
-// registers, so no source form here reproduces it.
-// MiniMax A (11-18): no new form, no lower score (569): the radius is still promoted into xmm5 at the entry and kept for the
-// whole body, where retail loads it from its home in each block, and that follows from this build's link-time summary of
-// 0x2108a0 and 0x210770, whose definitions are in another lane's file; the frames agree at 0x114 and the two trace results
-// sit at the same homes (+0xd0 and +0xf4) but are taken in the opposite order, and the pivot's home is +0xa0 here against
-// retail's +0x94.
-// Round 436. Planar vector input in the offset helper 569. Native origin,
-// destination or direction templates 972 each; native origin/destination,
-// origin/direction, destination/direction or all three 972 each. NOT kept:
-// the templates delay radius acquisition but outline the first offsets and
-// shorten the body to 3194 bytes. Original helper and body restored.
-// M3 lane 6 r201 (fast with 0x2108a0, 0x29a190, 0x298d90, 0x298c30; the lead also plain-checked with 0x29cbb0, 0x210770,
-// 0x210d10; aligned = instructions equal after alignment out of retail's 810, base 595; all restored). LEAD, not kept:
-// three pieces together give retail's exact length and 490 (3372 B, aligned 625; plain check 490 with 0x2108a0,
-// 0x210770, 0x210d10, 0x298c30 and 0x29a190 MATCH, 0x298d90 305 and 0x29cbb0 378 as before): (1) `inline` on the
-// definition of 0x2108a0 in src/unknown_20fe20.cpp (its one call here stays out of line in the present tree and 0x2108a0
-// still matches; the caller then has no register summary for it, as lane 5 r197's diagnostic showed for retail, and the
-// radius is loaded in each block instead of sitting in XMM5); (2) each sweep scale assigned to one `scale` local right
-// before its two products, in both arms (retail's order: scale, x and y products, three times; the side trace homes
-// +0xd0/+0xf4 then agree); (3) the body after the sector read under `if (local_11 != NONE) { ... return local_0; }
-// return true;` (retail's last block is that `mov al, 1` exit). Not kept: (2) is a statement order and (3) an if with
-// its arms exchanged, both kept only with a match, and (1) alone raises the count. Steps: (1) alone 726 (3349 B, first
-// difference +0xd0, aligned 602); (1)+(2) 769 (3351 B, aligned 617); (1)+(2)+(3) 490. On (1)+(2): the offset helper's
-// products written component first 769 (same code); a direction pointer local for the pivot offset calls 769 (aligned
-// 612). On the 490 form: the scale expressions written in each product 672 (3380 B); the direction's i and j named
-// before the arms 781 (3333 B); three named scales each declared before its products 770 (3348 B); one `scale` declared
-// ahead of the arms 676 (3372 B, aligned 625). With one `return local_0;` after the nested body: 566 (3348 B) with (2),
-// 786 (3332 B) without. Left on the 490 form: the pivot offset's negative arm (retail loads each component and multiplies
-// it by the negated radius, storing x before it loads y, with no shared tail), the pivot home (+0x94, ours +0xa0, the
-// first sweep point's home), the sweep arms' XMM registers (retail: scale XMM2, i XMM0, j XMM1; the false arm copies
-// each component and keeps the first y product in XMM3 until the arm's end), the endpoint block after the arms, and the
-// three rotations in the loop. The patch is build/r201/lead-299460.patch in the lane 6 worktree.
-// M3 lane 1 r129 (fast with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, all MATCH throughout; control 569, aligned 208/215 =
-// unmatched instructions ours/retail, masked 95/102; body unchanged). `inline` on 0x2108a0's definition re-measured 726
-// (3349 B, first difference +0xd0, aligned 203/208): the head then agrees up to the second pivot offset, where our two
-// arms share the y sum and store (the negative arm copies the negated radius and multiplies it by the stack component,
-// then scales y in place) and retail's arms each load the component and store y themselves.
-// The obstacle angle as float sums (`field_4 + pi : -field_4`, no double casts; retail's `fadd dword`) 601 (3353 B,
-// aligned 367/371), with the keyword 739 (3372 B, first difference +0x2e); the obstacle rotation's rows without the
-// double casts on the direction (retail's `fld st(0); fmul dword [mem]`) 625 (3349 B, aligned 266/275), with the keyword
-// 671 (3372 B, first difference +0xd0, aligned 268/268); both 643 (3372 B, aligned 344/349), with the keyword 744
-// (3387 B). The normalizer's squares as `j*j + (k*k + i*i)` 569 (same code; retail stores k and then takes i*i, k*k,
-// j*j from memory, ours keeps k on the x87 stack and squares it first); the distance's squares as `x + (y + z)`,
-// `z + y + x`, `(z + y) + x`, `x + (z + y)` 569 each (same code; retail squares z, then y, then x).
-// M3 lane 6 r207 (fast with 0x29a190, which stays MATCH; al = aligned differing lines out of retail's 810; the 108 lead also
-// plain-checked with 0x2108a0, 0x210770, 0x210d10, 0x26c590, 0x298c30 and 0x29a190 MATCH, 0x298d90 305 and 0x29cbb0 378 as
-// before; all restored, body unchanged). LEAD, not kept: 108 at 3374 B (al 30), and 236 at retail's 3372 B (al 32) without
-// its last step. It still needs the match-only pieces below (the nested body, two one-use locals, an arm order, the new
-// rotation helper, the helper's added parameter); the natural pieces alone on this body, with the early NONE return, score
-// 715 to 729. Built on the r201 lead (`inline` on 0x2108a0's definition, the body under `if (local_11 != NONE)
-// { ... return local_0; } return true;`, 490), each step on the one before:
-// - sweep arms: the true arm with one `scale` local assigned before each `planar_scale(&local_6, scale, &local_17)` call
-//   (then local_18, local_19), the false arm with the three named scales first and then the three planar_scale calls: 761
-//   (3349 B, al 204; the false arm is then retail's: scales in XMM0/1/2, each product's destination a copy of the component);
-// - the pivot offset's false arm with the negated radius in a named local ahead of the function_2994a1 call: 435 (3380 B;
-//   both pivot arms retail's, no shared tail);
-// - both side endpoints through function_2994a1 (the forward one with local_12.distance, the reverse one with the named
-//   negated distance), each followed by its own `.z = local_5->z`: 355 (3372 B, al 130; both sweep arms and the endpoint
-//   block exact, the components now in XMM0/XMM1 ahead of the scale);
-// - one `point2f rotated` declared in the caller and passed to function_29991b at all three sweep rotations (the helper
-//   writes the rotated pair there, then adds the pivot): 298 (al 71; the rotations exact, sine and cosine in XMM2/XMM3);
-// - the first 0x210770 output in a `vector3f` of its own instead of the pivot: 280 (al 55; the pivot's home +0x94);
-// - both obstacle dots through dot_product2d: 279 (al 52; normalizer and facing-dot registers retail's, y preloaded);
-// - the obstacle owner's actor in a named pointer (retail's dead `add eax, edx`), the second side written
-//   `!local_47 ? 2pi - a : a`, the angle `field_0 ? (double)(field_4 + pi) : (double)-field_4` (retail's `fadd dword`): 246
-//   (al 38; alone 190, 219 and 279);
-// - one offset pair for both obstacle differences, through vector2d_from_points2d and magnitude2d: 236 (3372 B, al 32);
-// - the obstacle rotation through an inline helper with the rows `v->x * (double)cosine - v->y * (double)sine` and
-//   `v->y * (double)cosine + v->x * (double)sine`, called with `(real)sin(a)`, `(real)cos(a)`: 108 (3374 B, al 30).
-// Left on the 108 form: the two sine products (retail copies the sine and multiplies it by the memory component, ours
-// loads the component first; the products of the component at offset 0 take retail's form and those at offset 4 do not,
-// whichever of sine and cosine they multiply), the homes of the rotated side and the obstacle offset (+0x44 and +0x18 in
-// retail, exchanged here) and two x87 sum orders that flip with unrelated edits (the first side distance, the first
-// obstacle distance). What moved things: a product's destination is the operand read through a helper's pointer and its
-// source the scalar assigned in its own statement; an expression argument of an inline helper becomes the destination;
-// named scalars take XMM registers in declaration order unless a value's later in-place use gives it more references.
-// Other forms, on the step named (lockstep counts). On 490: the sweep scales as expression arguments of planar_scale 786;
-// the false arm's sum operands exchanged, scale-first products or the expression in each product 490 (same code);
-// `-(-r - d)` 760 (not folded); three named scales interleaved 496; the true arm as `d + -r` or with a named `-r` 785
-// (folds to `d - r`); the false arm's named scales first with direct products 501; both arms that way 765; the arms
-// exchanged (diagnostic: the first arm always gets the component as destination) 766; named i/j per arm 782, after the
-// named scales in the false arm 715; named scales first with planar_scale in both arms 761; one `scale` with planar_scale
-// in both arms 758; planar_scale in the false arm only 502. On 761: the false arm's two scale declarations exchanged 763
-// (the registers follow the declarations); the true arm's scales as expression arguments or as negated named positives
-// 782; three named scales interleaved in the true arm 761 (same code), with direct products 771; named x/y locals inside
-// function_29991b 761 (same code). On 298: the pivot typed as a pair 683; the rotation outputs or the pivot declared
-// earlier 298 (same code). On 280: the distance sum as `x*x + (y*y + z*z)` or `(z*z + y*y) + x*x` 277 (both distance sites
-// exact, the obstacle bounds sum flips), `z*z + y*y + x*x` 280; the endpoint declarations exchanged 280; the end copies
-// reordered 310. On 277: the 2-D normalizer's rows through planar_scale or as `scale * x` 277 (same code); one dot alone
-// through dot_product2d 286 (facing) or 277 (angle). On 279: the rotation rows without the double casts 329, a float
-// angle 392, both 418; the rotation through a helper with float rows and `(real)sin(a)`, `(real)cos(a)` arguments 333
-// (421 with a float angle); with double parameters 320 (331); the trig calls inside float rows 329, through a helper
-// taking the angle 338 (469 with a float angle); double trig calls inside the rows 273 (394; cosine first, the angle
-// stored); double sine/cosine locals 273 (392); the casts on the sine/cosine, on both, component-first rows or the Y row
-// sine-first 279 (same code). On 246: role names for the rotated side and the offset 246 (same code: names do not order
-// these homes); the offset written into local_6 254 (local_3 and local_18 homes move). On 236: the first difference as
-// two scalars with the pair declared ahead of them 246; the rotation helper with named sine/cosine 245. On 108: the
-// helper with a by-value vector 380; its parameters reordered 108, cosine first 111; the components copied into locals
-// 116 (254 with named sine/cosine); named sine/cosine passed to it 245; sine named and cosine an expression 191; sine
-// named with the cosine call written in direct rows, or the reverse 236; each product's operands exchanged (six
-// spellings) 108 (same code); the Y row first 110; the rotated side written into local_17/18/19 137/125/131; the
-// components exchanged in the rows (diagnostic) 110; sine and cosine as the members of one pair (caller local with
-// direct rows 240, passed to the helper 236, helper local 111 or 108, by value 529, array 245); the rotated side in the
-// shared `rotated` 108 (same code); the offset in local_6 with the rotated side separate or in local_18 117 / 125 (128 /
-// 136 with the first difference as scalars); one or two unused real parameters ahead of the sine, or the output first
-// (diagnostic) 108 (same code); a helper taking the angle as a double 418 (frame grows) or 117 from a named angle; component-first rows
-// with the float trig calls written in them 245 (direct) or 116 (through a helper taking the angle). Main's
-// body with planar_scale in both arms, the false arm or the true arm 708 / 574 / 780; the same with `inline` on 0x2108a0
-// 737 / 726 / 751 (726 control). The patches are build/r207/lead-299460-w10.patch (108) and
-// build/r207/lead-299460-w9.patch (236) in the lane 6 worktree.
-// M3 lane 4 r234 (fast with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, all MATCH; main's body 569, unchanged): lane 6
-// r207's 108 lead re-applied on current main 108 (the full image 106). The permuter (--fast, annealing) cannot search it:
-// its reduced image scores the lead 409. On the lead: the first obstacle difference in a pair of its own, the offset pair
-// declared after or before the rotation output 187 / 187 (3372 B; the 2-D normaliser after it loses retail's order); one
-// function-scope offset pair for the sweep rotations' output and both obstacle differences 108 (same code: the rotation
-// output keeps +0x18 and the offset +0x44 whichever variable holds them); the 3-D distance sum as `(z*z + y*y) + x*x`,
-// `x*x + (z*z + y*y)` and `z*z + y*y + x*x` 108 each (same code: the first side distance's square order is not the
-// source's).
-// M3 lane 14 r129 (fast; control 569; all restored, body unchanged). The w10 lead re-applied 108 (3374 B, aligned 30): left
-// are the first distance site's squares (ours y then z, retail z then y), the obstacle offset's 2-D squares, the two sine
-// products and the exchanged +0x18/+0x44 homes. On it: 0 to 7 unused `long` locals at the top 108 / 188 / 188 / 188 / 178
-// / 178 / 236 / 240 (the obstacle offset's squares are retail's from 4 to 7, but two other x87 sums after it flip; the
-// first distance site and the sine products never move); the distance helper's sum spelled `(z*z + y*y) + x*x`,
-// `x*x + (z*z + y*y)`, `z*z + y*y + x*x` or `x*x + y*y + z*z` 108 each (same code: the sum is canonicalised); both
-// distances through the existing inline distance3d (0x3ea30) 247 (3372 B: its vector local squares destructively, with
-// fmulp); the first or the second distance passed straight into its trace call (no named local) 640 / 657 (the whole
-// allocation moves), with 1 to 7 unused locals 640 to 738. The exchanged homes: the rotated side's and the offset's names
-// swapped 108, the rotated side declared ahead of the offset 108, or at the top of the function 108 (all the same code).
-// M3 lane 3 r282 (H2M_FAST; on lane 6 r207's w10 lead re-applied, 108 at 3374 B; all restored, body unchanged).
-// Sites: A first loop distance squares, O obstacle offset squares, N obstacle normaliser squares, D facing dot,
-// S obstacle rotation sine products, H rotated/offset homes. Control wrong A O S H. Reading: the x87 operand order
-// at A, O, N and D follows the count of inlined-helper symbols before the site (dead longs inside a helper move them
-// like the top-of-function scan); S never moves. Forms: local_24..26 or local_21/22 declared in reverse, or apart
-// 108 each (same code); the first loop distance written at its site 232 (3372 B, A O right, N D S H wrong); the
-// normalised-difference helper's scale written as rows 104 (A right; an existing helper written out); the distance
-// helper with one vector3f local 232 (3372 B, A O right, N D wrong, the cosine products then component-first too);
-// dead longs in the distance helper 1..7 188/174/232 x5 (174: A O right, N D wrong), in the rotation helper 108 x7,
-// in the normalised-difference helper 1..11 188/188/188/178/178/236/240/236/236/236/232; unused dot products before
-// the rotation 108 x7; rotation rows with the casts on the components, on all four operands or the sine product
-// trig-first 108 each; double helper parameters 169; parameter orders (sin, cos, v, out) / (v, cos, sin, out) /
-// (cos, sin, v, out) / (out, v, sin, cos) 108/111/111/108 (the sine products stay component-first whichever value is
-// computed first); the y row sine-first 108; sine and cosine as double locals 190 (then the x products are
-// trig-first and the y products component-first), with double parameters 297, the sine alone a double 190.
-// Also on the lead: the rotation helper returning its output pointer, passed straight to the offset call 108 (same
-// code); float rows without casts 183; the components read into locals first 116 (re-measure); the helper's
-// parameters renamed four ways 108 each (same code: operand order does not follow names).
-// M3 lane 12 r163 (H2M_FAST with 0x29a190 MATCH; control 569): the facing dot through dot_product2d 617 (3329 B, either
-// argument order); the angle dot through it 569 (same code, either order); both 718 (3332 B); the obstacle difference
-// normalised through normalize2d_fast (its result unused there) in place of the file's 0x298df3 copy 569 (same code);
-// the two side lengths through distance3d with the arguments reversed (same a - b deltas) 587, with the normaliser too
-// 587. Body unchanged.
-// M3 lane 6 r224 (H2M_FAST with 0x29a190 and 0x298c30, MATCH each run; control 569; all restored): `inline` on this file's
-// declaration of 0x2108a0 569 (a caller-side declaration leaves the summary; XMM5 kept); the radius read once through its own
-// address at its first use 569 (folded); the first 0x210770 output into its own unread vector 562 (the pivot's home; an unread
-// buffer, match-only); on that, both sector reads after both trace calls 561, both trace distances named before the arms 562,
-// the in-loop trace result declared in the loop 562; on this body both distances named 569 (same code); the body after the
-// sector read nested under `if (local_11 != NONE)` with `return true;` last 790 (3348 B). Still BLOCKED-BY 0x2108a0 (its
-// file is on this round's Avoid list).
-// M3 lane 16 r180 (H2M_FAST; main 569, unchanged; on lane 6 r207's w10 lead re-applied, 108 at 3374 B, aligned 30): the
-// first sweep distance site follows the tree of the distance helper's sum: one redundant pair around its z square
-// (`x*x + (y*y + (z*z))`) 104 (aligned 26, that site exact; the pair around x*x as well 104; around y*y, or y*y and x*x,
-// 112; around both inner squares or around x*x alone 108). One to three pairs on the sweep angle's products move only the
-// obstacle bounds' SSE sum (odd counts 124, even 104). The obstacle offset's squares follow the shared magnitude helper's
-// tree: a pair around its j square (diagnostic, shared header) 115 (3373 B, aligned 22: both magnitude sites take retail's
-// y-first order; the bounds sum flips), with one sweep pair 95 (3374 B, aligned 16). Left on 95: the two obstacle sine
-// products (retail copies the sine and multiplies it by the memory component) and the rotated/offset homes (+0x18/+0x44
-// exchanged). On 95: pairs around the sine products in one row, the other or both, with 0 to 3 sweep pairs, 95 or 108
-// (aligned 16 to 33, never the sine form); the helper reading the vector3f's i/j directly 95 (same code); trig-first
-// products 95 (same code); the sine held in a double local 154; the second difference in its own local 174 (3372 B,
-// aligned 26: homes still exchanged, two other sums flip); the rotation output declared at the loop top 95 (same code).
-// Patch: build/r180/lead-299460-95.patch (m3-lane16; needs the held `inline` on 0x2108a0 and the header pair).
-// M3 lane 5 r240 (H2M_FAST with 0x29a190 and 0x298c30, MATCH each run; control 569): the radius named once at the top
-// (`real const radius = arg_6;`, every use through it) 569 (same code); bound by `real const &` and used everywhere 569
-// (same code); the pivot field and the 0x2108a0 lookup ahead of the first offset pair 822 (3336 B); one signed side scale
-// (`arg_1->field_0 ? arg_6 : -arg_6`) named and used by both offset pairs 939 (3226 B); the offset helper's scale taken
-// by const reference 732 (3349 B). Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 4 r258 (H2M_FAST with 0x29a190 and 0x298c30 MATCH; control 569): the first pivot offset's arms exchanged under
-// `!arg_1->field_0` 876 (3299 B); both negated radii written `0.0f - arg_6` 569 (same code); the lookup result held as a
-// long 716; the definition distance read after the lookup call 578; the sweep counter as a long 786 (3357 B). Reading: the
-// radius is one register candidate from the entry block through the first arm (loaded once into XMM5), where retail loads
-// it inside each arm; the piece only ends at a call whose summary clobbers XMM, so this is still BLOCKED-BY 0x2108a0.
-// M3 lane 14 r153 (fast screen with 0x29a190 and 0x298c30, MATCH each run; control 569; all restored): 0x2108a0 moved to
-// a file of its own built without whole-program optimisation, with `__stdcall` on it and on this file's declaration
-// (retail pushes its argument and it returns with `ret 4`): 749 at retail's 3372 B (the entry is then retail's, no XMM5),
-// but 0x2108a0 itself 36 (its index in EDI and loop count in EBP, retail EBP and EBX), so retail built that callee with
-// whole-program optimisation and its missing summary is not a build-flag effect; `__stdcall` on 0x2108a0 in place 569
-// (same code); the point local declared first 569 (same code); the origin cast named once for both first-offset calls
-// 569 (same code); the result flag declared with the two trace flags 698 (3320 B). Lane 16 r180's held lead re-measured
-// on this main 95 (3374 B). Frame packing: the pivot and the first and second sweep points tie at 9 references each, so
-// their order is the sort's (retail puts the pivot first); the reverse trace result has 7 references to the forward
-// one's 6 and sits below it (retail the other way round); both counts follow the XMM5 radius.
-// M3 lane 11 r168 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569; all
-// restored, body unchanged; still BLOCKED-BY 0x2108a0: lane 6 r207's lead needs `inline` on that definition, a held
-// form). The 108 lead re-applied on this main 108 (3374 B, aligned 30); main's body with the keyword alone 726. A rule
-// found on 0x516d0 this round (the operands of a commutative float product and the terms of a float sum are ordered by
-// the age of their symbols, the younger first, age being the first assignment) tried on what the lead leaves: the
-// distance helper's three deltas assigned x,z,y / y,x,z / y,z,x / z,x,y / z,y,x with the sum parenthesised as in the
-// lead 116 / 120 / 128 / 124 / 124 and plain 116 / 116 / 120 / 120 / 116, x,y,z plain 108 (the assignment order does
-// move the x87 squares, never to retail's order at the first sweep site); the obstacle rotation helper taking the two
-// components by value ahead of the sine and cosine 122, after them 118, the same with trig-first rows 118; the
-// components read into locals inside the helper 116; the sine products alone written trig-first 108 (same code); the
-// y row's terms exchanged 108 (same code); double sine and cosine parameters 169.
-// M3 lane 1 r174 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, all MATCH; control 569): the radius is
-// still held in XMM5 across the 0x2108a0 / 0x210770 calls where retail reloads it after each; 0x1f99d0 shows the same
-// cause at its transform calls (both BLOCKED-BY the held `inline` lead on those callees). Forms: the side flag read once
-// into a `bool const` for its five uses 835 (3321 B); the cosine declared in the loop body 569 (same code); the step
-// height `arg_3->z` named once for the three rotations 775 (retail's 3372 B, but the frame moves, first +0x2); the
-// result flag declared just ahead of the sweep loop 606; the actor lookup ahead of the result flag 569 (same code).
-// Body unchanged.
-// M3 lane 15 r154 (H2M_FAST with 0x29a190 and 0x298c30, MATCH each run; control 569; all restored): retail's 0x2108a0
-// takes its argument on the stack and returns `ret 4` as ours does, and nothing in retail's image holds its address, so
-// the missing summary is not an address-taken callee. Diagnostic, reverted at once: 0x2108a0's file built without its
-// SSE flag 569 (XMM5 kept). Forms: the radius copied into a `real const` after the two transform calls and used for
-// every later use 569 (same code); the reversed direction formed after the NONE return 569 (same code); both sector
-// reads after both trace calls 568; the definition distance read after the NONE return 715 (3320 B); the sweep count
-// formed ahead of the scale arms 776 (3381 B). Body unchanged; still BLOCKED-BY 0x2108a0.
-// Normalizing the obstacle score in its producing arm leaves the entry radius in XMM5. Radial arm first:
-// divide the selected clearance 578, select two quotients 620, divide within both radial branches 620,
-// divide after explicit selection 578. Projected arm first: 594/619/619/594.
-// Computing the obstacle center only when its list is present, with two signed arms or a single
-// signed scale, scored 776/867 at entry, 834/865 after the sweep pivot and 834/866 after sector
-// admission. Capturing the input coordinates and side at entry and forming the center at the scan
-// scored 850/819 (0x120 frame). The entry forms still carry the radius across the lookup.
-// M3 lane 11 r189 (fast screen with 0x29a190, 0x298c30, 0x2108a0, 0x210770 and 0x298d90; main 569, unchanged). Lane 16 r180's
-// held 95 lead re-applied on this main 95 (3374 B; 0x2108a0, 0x210770, 0x298c30 and 0x29a190 MATCH). Its two open points,
-// measured: (H) frame packing: 8-byte objects are packed by reference count, the second obstacle difference (6 references) ahead
-// of the rotated side (4: two x87 stores, two loads), so the difference joins the reverse sweep pair's slot (+0x44) and the
-// rotated side opens the slot the direction vector joins (+0x18); retail needs the rotated side packed first (diagnostic: two
-// extra reads of the rotated side give exactly retail's two homes). (S) the four obstacle sine/cosine products: the left
-// operand is the higher-ranked one; the direction's components rank by their load class (x low, y high) whatever the
-// rotation helper's parameter order, the pointer's type, casts, paren pairs or unused locals, and the sine and cosine
-// temporaries rank by their symbol numbers (803 and 805 here); retail's trig-first products need both above y's class, about
-// 735 more symbols numbered ahead of them. Forms on the 95 lead: the second difference written into the dead direction vector
-// 104 (the rotated side takes +0x44, but a three-way density tie then puts the definition distance first); the rotated side
-// scaled in place and then added to the centre 249 (3380 B), through planar_scale 249; sine and cosine named ahead of the
-// rotation call 232; double sine/cosine locals with double helper parameters 284; double parameters with the trig calls as
-// arguments 156; one helper for rotation, scale and offset 95 (same code). Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 4 r286 (fast screen with 0x29a190 and 0x298c30, MATCH each run; control 569): in the obstacle loop, one offset pair
-// from vector2d_from_points2d for the distance (magnitude2d) and the later normalised direction 852 (3290 B); the distance through
-// vector2d_from_points2d into a pair of its own and magnitude2d 574; the actor's location read through the actor view
-// (`unknown27c.unknown10`, `&unknown27c.point.point`) in place of the raw +0x28c and +0x27c offsets 569 (same code); the two side
-// endpoints through function_2994a1 with their z copied after 716 (3334 B), with the reverse distance negated in the call 716.
-// Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 12 r214 (fast screen with 0x29a190, 0x298c30 and 0x298d90, MATCH each run; control 569): the three side offsets
-// in both arms through planar_scale 708 (3334 B); lane 4 r286's side endpoints through function_2994a1 re-measured 716; both
-// 788 (3351 B); the first offset pair as one call taking `arg_1->field_0 ? arg_6 : -arg_6` 886 (3286 B); the NONE exit
-// returning the result flag 569 (same code). This function is 0x2108a0's only caller, so the held `inline` on that
-// definition touches no other body. Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 14 r185 (reduced-image screens with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569): the definition
-// distance at +0x14 read at each of its six uses 813 (3320 B); the actor's +0x28c field read once ahead of the 0x2108a0
-// call and passed to it 768 (3320 B); the NONE test wrapping the rest of the body for one exit 809 (3332 B); the 0x2108a0
-// result held in a `long` 716; the obstacle distance as magnitude2d of vector2d_from_points2d(centre, pivot) 574. Retail
-// loads the radius from its argument cell inside each pivot arm (XMM1 in the first, a memory operand in the second);
-// ours loads it into XMM5 ahead of the prologue's pushes. Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 11 r198 (H2M_FAST with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569, 172 rows
-// differing with registers and stack offsets masked): the sweep angle's side flip written `local_28 = -local_28` 570
-// (3332 B); the sweep angle formed first and negated under the `field_4 < 0` test 811 (3318 B); the obstacle bound's terms
-// written radius first 569 (same code); the stored angle as if/else arms 569 (same code); the three rotation outputs
-// declared inside the sweep loop 569 (same code). Reading: retail lays the NONE exit's `return true` epilogue out last
-// (`je` to it from the sector test) where ours falls into it in place; retail and ours both re-read nothing XMM across a
-// call inside one block, so the radius held over the 0x2108a0 / 0x210770 calls is still the open point. Body unchanged.
-// M3 lane 8 r269 (H2M_FAST with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569 at 3333 B, 369
-// rows differing of retail's 810 after alignment, 197 with registers and offsets masked; all restored, body unchanged).
-// Lane 16 r180's held lead (`inline` on 0x2108a0's definition and its body forms) rebuilt on today's file without its
-// header pair: 124 (3373 B, aligned 33, masked 31). On it: the obstacle bounds formed ahead of the distance 104 (3374 B,
-// aligned 27; the bound sum then adds the clearance and the radius to field +0x10 in retail's order); the second
-// difference in a pair of its own 189 (aligned 39); the rotated side declared with the shared difference 124 (same code);
-// the obstacle sine and cosine named ahead of the rotation helper 251 (aligned 48); the clearance sum named once for both
-// bounds 287 (3359 B). LEAD, match-only: that lead with this body's own first distance (two named differences and the
-// `sqrt`, the bounds after it, the second difference's pair declared in the else block) 174 at retail's 3372 B with 18
-// aligned rows left (patch held by machine 3). Its frame homes for the rotated side and the
-// difference agree with retail and the obstacle distance block is retail's; three spots remain: the normalizer keeps y on
-// the x87 stack (`fst`, y squared first) where retail stores it and squares x first; the obstacle dot takes y first; the
-// second product of each rotation row loads the component first (`fld [mem]; fld st(k); fmulp`) where retail copies the
-// trig value and multiplies by memory. On that lead, 174 each (same code): the second difference's pair declared at loop
-// scope ahead of the differences; the normalized pair declared ahead of them; the squares written y first; the dot's
-// arguments swapped; the differences read from a vector2d_from_points2d pair. Main's body stays BLOCKED-BY 0x2108a0.
-// M3 lane 12 r225 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 8 r269's held
-// 174 lead (3372 B, 26 aligned rows; restored afterwards): the two differences named y first 178; the distance sum written y
-// first 174 (same code); the far arm's pair declared at the loop top 174 (same code); the facing dot written out on the
-// pair's members y first 241 (3374 B), both dots written out 241; the angle dot alone written out 172, the facing dot
-// alone written out x first 172; the rotation helper taking the cosine first 176; taking the point by value 266. Reading
-// of the compiler's operand ranks: the normalizer's squares and the angle dot take y first because the pair's x
-// member is numbered late (0x300, its square's rank wraps below y's); with the first distance through a pair of its own
-// it is numbered 0x25f and both sums come out x first. Writing the facing dot on the members y first fixes both sums but
-// the scaling then loses its early y load. In the rotation rows, the y load outranks the sine temporary, so its product
-// loads y first where retail copies the sine. Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 7 r268 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 8 r269's held
-// 174 lead (3372 B, 14 masked rows; restored afterwards): one pair for both obstacle differences (the normalized pair
-// reused for the rotated-side difference) 187 (3374 B; the normalizer and the angle dot now take x first as in retail,
-// but the rotated-side length then squares x first where retail squares y first); the rotated-side difference written
-// into the rotation output pair 171 (masked 6; one home for both); the rotated-side difference written in place into
-// the offset point 95 (3374 B, masked 6: the normalizer, angle dot and rotated-side length sums all in retail's order);
-// the offset point written in place into the rotation output with its own difference pair 95 (same code). On that 95
-// form: the rotation output as a vector3f 563 (3372 B; it shares a home with another vector and the frame shifts); the
-// angle dot written out on the members 237, the facing dot written out 237, both 237 (the normalizer's y loses its
-// register). Reading: one point2f local fewer numbers the normalized pair's x member early (0x25f, from 0x300), which
-// fixes both sums; 1 to 32 dead locals (diagnostic) never move the rotation's y load (a +4 temporary ranked 0xc024,
-// above the sine at about 0x6000), so its product still loads y first. Left on 95: the two sine products and the homes
-// of the rotation output and the difference (ours +0x18 and +0x44, retail the reverse: retail's rotation output shares
-// the side point's home and the difference shares the transformed direction's; ours packs the difference first, as it
-// has 6 references to the rotation output's 4). LEAD 95, match-only (it keeps the lead's `inline` on 0x2108a0), held as
-// a patch by machine 3. Body unchanged; still BLOCKED-BY 0x2108a0.
-// M3 lane 16 r233 (fast screen with 0x29a190, 0x298c30, 0x2108a0, 0x210770, 0x298d90 and 0x29cbb0, MATCH or unchanged each
-// run), on lane 7 r268's held 95 lead (re-applied: 95 at 3374 B; restored afterwards, main's body unchanged at 569). The
-// obstacle rotation helper taking the two direction components by value 109 (3381 B; both components are then loaded onto
-// the x87 stack once, where retail multiplies by the memory operands), taking the angle and forming the sine and cosine as
-// its own locals 95 (same code), both 109 (3379 B), the trig values first in the signature with by-value components 105
-// (3377 B); double trig parameters with the trig calls as the arguments 156 (3382 B), the sine and cosine calls written
-// in each row with the helper taking the angle, trig first or components first, 128 each (3392 B; the rows go to SSE with
-// the trig values stored), real trig parameters without the double casts in the rows 170 (3387 B). Homes: the rotation
-// output written into the sweep's reverse pair 112, into the centre pair 118, into the reverse pair with the difference in
-// the normalized pair 201, the offset point formed in place in the rotation output with the difference in the normalized
-// pair 187 (3374 B each; the frame then differs from +0x5b or +0xeb on). Reading of the operand ranks on the lead: the
-// four products sort as (cosine, x), (y, sine), (y, cosine), (sine, x); the x load ranks 0x26024, the y load 0x2c024, the
-// sine and cosine temporaries 0x2647c and 0x264bc between them. The loads' ranks come in steps of 0x2000 and follow the
-// pointer and the offset: diagnostic reads (wrong values, not forms) through the other direction parameter rank x 0x28024
-// and y 0x24024, and the first sine product then comes out as retail's `fld st(2); fmul [mem]` while the cosine product
-// turns into load, copy, multiply; through the source point 0x2a024 and 0x2c024; through the direction's second and third
-// members 0x2e024 and 0x28024. So retail's sine-first product needs the y load ranked below the trig temporaries with
-// the x load staying below them, and the by-value forms that rank all four as temporaries lose the memory operands. The
-// second row's sine product keeps its `fld [mem]; fmulp st(2)` shape for either operand order, so retail's `fxch st(1);
-// fmul [mem]` there is not an operand-rank effect. Symbol-phase scan of the lead (one to eight initialized unused
-// locals at the function top, diagnostic): one to three 174 at 3372 B (26 aligned rows), four to eight 232 at 3372 B (27
-// aligned rows, first difference +0x829), against the lead's 16 aligned rows, so the lead sits at its best phase. The
-// scan moves only the trig temporaries (sine numbered 803 on the lead, 772 with one local, 743 with four, 744 with five);
-// the x load's rank comes from its parameter's number (third in reverse parameter order) and the y load's rank stays
-// 0x2c024 throughout, so no count of locals puts the sine above the y load. Body unchanged; still BLOCKED-BY 0x2108a0.
+// sweeps a candidate turn arc against pathfinding sectors and obstacles
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
@@ -2123,182 +1345,188 @@ bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	short local_4 = function_2108a0(*(long *)((byte *)local_1 + 0x28c));
 	point3f *local_5 = (point3f *)((byte *)local_1 + 0x27c);
 	vector3f local_6;
-	point3f local_7;
-	function_210770(local_4, arg_4, (vector3f *)&local_7);
+	vector3f forward;
+	function_210770(local_4, arg_4, &forward);
 	function_210770(local_4, arg_5, &local_6);
+	point3f local_7;
 	if (arg_1->field_0)
 	{
 		function_2994a1((point2f const *)local_5, arg_6, (point2f const *)&local_6, (point2f *)&local_7);
 	}
 	else
 	{
-		function_2994a1((point2f const *)local_5, -arg_6, (point2f const *)&local_6, (point2f *)&local_7);
+		real reverse_radius = -arg_6;
+		function_2994a1((point2f const *)local_5, reverse_radius, (point2f const *)&local_6, (point2f *)&local_7);
 	}
 	vector3f local_8;
 	vector3f_scale(&local_6, -1.0f, &local_8);
 	bool local_9 = false;
 	bool local_10 = false;
 	long local_11 = *(long *)((byte *)local_1 + 0x28c);
-	if (local_11 == NONE)
-		return true;
-	s_path_trace_result local_12, local_13, local_14;
-	function_26c590(function_29962f(), local_5, local_11, NONE, &local_6, local_3, NULL, &local_12);
-	long local_15 = ((s_sector_trace_result *)&local_12)->sector_index;
-	function_26c590(function_29962f(), local_5, local_11, NONE, &local_8, local_3, NULL, &local_13);
-	long local_16 = ((s_sector_trace_result *)&local_13)->sector_index;
-	point2f local_17, local_18, local_19;
-	if (arg_1->field_0)
+	if (local_11 != NONE)
 	{
-		real forward_scale = -(arg_6 - local_12.distance);
-		real reverse_scale = -(local_13.distance + arg_6);
-		real center_scale = -arg_6;
-		local_17.x = local_6.i * forward_scale;
-		local_17.y = local_6.j * forward_scale;
-		local_18.x = local_6.i * reverse_scale;
-		local_18.y = local_6.j * reverse_scale;
-		local_19.x = local_6.i * center_scale;
-		local_19.y = local_6.j * center_scale;
-	}
-	else
-	{
-		real forward_scale = (local_12.distance + arg_6);
-		real reverse_scale = (arg_6 - local_13.distance);
-		real center_scale = arg_6;
-		local_17.x = local_6.i * forward_scale;
-		local_17.y = local_6.j * forward_scale;
-		local_18.x = local_6.i * reverse_scale;
-		local_18.y = local_6.j * reverse_scale;
-		local_19.x = local_6.i * center_scale;
-		local_19.y = local_6.j * center_scale;
-	}
-	point3f local_20 = *local_5;
-	point3f local_21 = {local_6.i * local_12.distance + local_5->x, local_6.j * local_12.distance + local_5->y, local_5->z};
-	real reverse_offset = -local_13.distance;
-	point3f local_22 = {local_6.i * reverse_offset + local_5->x, local_6.j * reverse_offset + local_5->y, local_5->z};
-	short local_23 = (short)ceil(fabs(arg_1->field_4) * 1.2732394933700562f);
-	real angle_cosine;
-	point3f local_24, local_25, local_26;
-	for (short local_27 = 1; local_27 <= local_23; local_27++)
-	{
-		real local_28 = arg_1->field_4 < 0.0f ? -local_27 * 0.7853981852531433f : local_27 * 0.7853981852531433f;
-		if (local_27 == local_23)
-			local_28 = arg_1->field_4;
-		if (!arg_1->field_0)
-			local_28 *= -1.0f;
-		real local_29 = (real)sin(local_28);
-		angle_cosine = (real)cos(local_28);
-		if (!local_10)
-			function_29991b(&local_17, local_29, angle_cosine, &local_7, arg_3->z, &local_24);
-		function_29991b(&local_19, local_29, angle_cosine, &local_7, arg_3->z, &local_25);
-		if (!local_9)
-			function_29991b(&local_18, local_29, angle_cosine, &local_7, arg_3->z, &local_26);
-		real local_31 = function_299a36(&local_20, &local_25, &local_6);
-		if (!local_10)
+		s_path_trace_result local_12, local_13, local_14;
+		function_26c590(function_29962f(), local_5, local_11, NONE, &local_6, local_3, NULL, &local_12);
+		long local_15 = ((s_sector_trace_result *)&local_12)->sector_index;
+		function_26c590(function_29962f(), local_5, local_11, NONE, &local_8, local_3, NULL, &local_13);
+		long local_16 = ((s_sector_trace_result *)&local_13)->sector_index;
+		point2f local_17, local_18, local_19;
+		if (arg_1->field_0)
 		{
-			real local_32 = function_299ae9(&local_21, &local_24);
-			local_10 = function_26c590(function_29962f(), &local_21, local_15, NONE, &local_6, local_32, NULL, &local_12);
+			real scale = -(arg_6 - local_12.distance);
+			planar_scale((vector2f const *)&local_6, scale, (vector2f *)&local_17);
+			scale = -(local_13.distance + arg_6);
+			planar_scale((vector2f const *)&local_6, scale, (vector2f *)&local_18);
+			scale = -arg_6;
+			planar_scale((vector2f const *)&local_6, scale, (vector2f *)&local_19);
+		}
+		else
+		{
+			real forward_scale = local_12.distance + arg_6;
+			real reverse_scale = arg_6 - local_13.distance;
+			real center_scale = arg_6;
+			planar_scale((vector2f const *)&local_6, forward_scale, (vector2f *)&local_17);
+			planar_scale((vector2f const *)&local_6, reverse_scale, (vector2f *)&local_18);
+			planar_scale((vector2f const *)&local_6, center_scale, (vector2f *)&local_19);
+		}
+		point3f local_20 = *local_5;
+		point3f local_21;
+		function_2994a1((point2f const *)local_5, local_12.distance, (point2f const *)&local_6, (point2f *)&local_21);
+		local_21.z = local_5->z;
+		point3f local_22;
+		real reverse_offset = -local_13.distance;
+		function_2994a1((point2f const *)local_5, reverse_offset, (point2f const *)&local_6, (point2f *)&local_22);
+		local_22.z = local_5->z;
+		short local_23 = (short)ceil(fabs(arg_1->field_4) * 1.2732394933700562f);
+		real angle_cosine;
+		point2f rotated;
+		point3f local_24, local_25, local_26;
+		for (short local_27 = 1; local_27 <= local_23; local_27++)
+		{
+			real local_28 = arg_1->field_4 < 0.0f ? -local_27 * 0.7853981852531433f : local_27 * 0.7853981852531433f;
+			if (local_27 == local_23)
+				local_28 = arg_1->field_4;
+			if (!arg_1->field_0)
+				local_28 *= -1.0f;
+			real local_29 = sinf(local_28);
+			angle_cosine = cosf(local_28);
 			if (!local_10)
-				local_15 = ((s_sector_trace_result *)&local_12)->sector_index;
-			else
-				arg_1->field_8 *= 0.8f;
-		}
-		bool local_33 = function_26c590(function_29962f(), &local_20, local_11, NONE, &local_6, local_31, NULL, &local_14);
-		if (!local_33)
-			local_11 = ((s_sector_trace_result *)&local_14)->sector_index;
-		if (!local_9)
-		{
-			real local_34 = function_299ae9(&local_22, &local_26);
-			local_9 = function_26c590(function_29962f(), &local_22, local_16, NONE, &local_6, local_34, NULL, &local_13);
+				function_29991b(&local_17, local_29, angle_cosine, &local_7, arg_3->z, &rotated, &local_24);
+			function_29991b(&local_19, local_29, angle_cosine, &local_7, arg_3->z, &rotated, &local_25);
 			if (!local_9)
-				local_16 = ((s_sector_trace_result *)&local_13)->sector_index;
-			else
-				arg_1->field_8 *= 0.8f;
-		}
-		if (local_33 || (local_10 && local_9))
-		{
-			arg_1->field_4 = arg_1->field_0 ? local_28 : -local_28;
-			arg_1->field_8 *= (real)(local_27 - 1) / local_23;
-			local_0 = false;
-			break;
-		}
-		local_20 = local_25;
-		local_21 = local_24;
-		local_22 = local_26;
-	}
-	if (local_0 && arg_7)
-	{
-		short local_35 = NONE;
-		real local_36 = 0.0f;
-		for (short local_37 = 0; local_37 < arg_7->field_2; local_37++)
-		{
-			s_299460 const *local_38 = &arg_7->field_c[local_37];
-			s_slot_object_view *local_39 = object_get(local_38->field_4);
-			if (local_39->type == 0)
+				function_29991b(&local_18, local_29, angle_cosine, &local_7, arg_3->z, &rotated, &local_26);
+			real local_31 = function_299a36(&local_20, &local_25, &local_6);
+			if (!local_10)
 			{
-				long local_40 = *(long *)((byte *)local_39 + 0x12c);
-				if (local_40 != NONE && function_1df560(local_1->unknown024, actor_get(local_40)->unknown024))
+				real local_32 = function_299ae9(&local_21, &local_24);
+				local_10 = function_26c590(function_29962f(), &local_21, local_15, NONE, &local_6, local_32, NULL, &local_12);
+				if (!local_10)
+					local_15 = ((s_sector_trace_result *)&local_12)->sector_index;
+				else
+					arg_1->field_8 *= 0.8f;
+			}
+			bool local_33 = function_26c590(function_29962f(), &local_20, local_11, NONE, &local_6, local_31, NULL, &local_14);
+			if (!local_33)
+				local_11 = ((s_sector_trace_result *)&local_14)->sector_index;
+			if (!local_9)
+			{
+				real local_34 = function_299ae9(&local_22, &local_26);
+				local_9 = function_26c590(function_29962f(), &local_22, local_16, NONE, &local_6, local_34, NULL, &local_13);
+				if (!local_9)
+					local_16 = ((s_sector_trace_result *)&local_13)->sector_index;
+				else
+					arg_1->field_8 *= 0.8f;
+			}
+			if (local_33 || (local_10 && local_9))
+			{
+				arg_1->field_4 = arg_1->field_0 ? local_28 : -local_28;
+				arg_1->field_8 *= (real)(local_27 - 1) / local_23;
+				local_0 = false;
+				break;
+			}
+			local_20 = local_25;
+			local_21 = local_24;
+			local_22 = local_26;
+		}
+		if (local_0 && arg_7)
+		{
+			short local_35 = NONE;
+			real local_36 = 0.0f;
+			for (short local_37 = 0; local_37 < arg_7->field_2; local_37++)
+			{
+				s_299460 const *local_38 = &arg_7->field_c[local_37];
+				s_slot_object_view *local_39 = object_get(local_38->field_4);
+				if (local_39->type == 0)
+				{
+					long local_40 = *(long *)((byte *)local_39 + 0x12c);
+					if (local_40 != NONE)
+					{
+						s_actor_view *owner = actor_get(local_40);
+						if (function_1df560(local_1->unknown024, owner->unknown024))
+							continue;
+					}
+				}
+				real local_41 = local_2.x - local_38->field_8.x;
+				real local_42 = local_2.y - local_38->field_8.y;
+				real local_43 = (real)sqrt(local_41 * local_41 + local_42 * local_42);
+				real local_44 = local_38->field_10 + local_3 + arg_6;
+				real local_45 = arg_6 - local_3 - local_38->field_10;
+				if (!(local_44 > local_43 && local_43 > local_45))
 					continue;
+				point2f local_46;
+				vector2d_from_points2d(&local_2, &local_38->field_8, &local_46);
+				function_298df3(&local_46);
+				bool local_47 = dot_product2d((vector2f const *)&local_46, (vector2f const *)arg_4) >= 0.0f;
+				real local_48 = dot_product2d((vector2f const *)&local_46, (vector2f const *)arg_5);
+				real local_49 = function_50650(local_48 > 1.0 ? 1.0 : local_48 < -1.0 ? -1.0 : local_48);
+				real local_50;
+				if (arg_1->field_0)
+					local_50 = local_47 ? 3.1415927410125732f - local_49 : local_49 + 3.1415927410125732f;
+				else
+					local_50 = !local_47 ? 6.2831854820251465f - local_49 : local_49;
+				real local_51;
+				if (arg_1->field_4 > 0.0 ? arg_1->field_4 > local_50 :
+					local_50 > arg_1->field_4 + 6.2831854820251465f)
+					local_51 = arg_6 > local_43 ? local_43 - local_45 : local_44 - local_43;
+				else
+				{
+					point2f local_55;
+					if (arg_1->field_0)
+					{
+						real local_52 = arg_1->field_4 + 3.1415927410125732f;
+						rot2d_sc((point2f const *)arg_5, sinf(local_52), cosf(local_52), &local_55);
+					}
+					else
+					{
+						rot2d_sc((point2f const *)arg_5, sinf(-arg_1->field_4), cosf(-arg_1->field_4), &local_55);
+					}
+					point2f local_56;
+					function_2994a1(&local_2, arg_6, &local_55, &local_56);
+					vector2d_from_points2d(&local_38->field_8, &local_56, &local_56);
+					local_51 = local_3 + local_38->field_10 - magnitude2d((vector2f const *)&local_56);
+					if (!(local_51 > 0.0f))
+						continue;
+				}
+				local_51 /= local_3;
+				if (local_35 == NONE || local_51 > local_36)
+				{
+					local_35 = local_37;
+					local_36 = local_51;
+				}
 			}
-			real local_41 = local_2.x - local_38->field_8.x;
-			real local_42 = local_2.y - local_38->field_8.y;
-			real local_43 = (real)sqrt(local_41 * local_41 + local_42 * local_42);
-			real local_44 = local_38->field_10 + local_3 + arg_6;
-			real local_45 = arg_6 - local_3 - local_38->field_10;
-			if (!(local_44 > local_43 && local_43 > local_45))
-				continue;
-			point2f local_46;
-			vector2d_from_points2d(&local_2, &local_38->field_8, &local_46);
-			function_298df3(&local_46);
-			bool local_47 = arg_4->j * local_46.y + arg_4->i * local_46.x >= 0.0f;
-			real local_48 = local_46.x * arg_5->i + local_46.y * arg_5->j;
-			// retail clamps the unrounded dot on x87 against double bounds (0x299f11-0x299f50)
-			real local_49 = function_50650(local_48 > 1.0 ? 1.0 : local_48 < -1.0 ? -1.0 : local_48);
-			real local_50;
-			if (arg_1->field_0)
-				local_50 = local_47 ? 3.1415927410125732f - local_49 : local_49 + 3.1415927410125732f;
-			else
-				local_50 = local_47 ? local_49 : 6.2831854820251465f - local_49;
-			real local_51;
-			if (arg_1->field_4 > 0.0 ? arg_1->field_4 > local_50 :
-				local_50 > arg_1->field_4 + 6.2831854820251465f)
-				local_51 = arg_6 > local_43 ? local_43 - local_45 : local_44 - local_43;
-			else
+			if (local_35 != NONE)
 			{
-				// retail forms the angle on x87 and never rounds it before fsin/fcos (0x29a041-0x29a050)
-				real local_52 = arg_1->field_0 ? (double)arg_1->field_4 + 3.1415927410125732f : -(double)arg_1->field_4;
-				// retail multiplies the unrounded sine and cosine in x87 (0x29a04c-0x29a085)
-				point2f local_55;
-				real rotation_sine = (real)sin(local_52);
-				real rotation_cosine = (real)cos(local_52);
-				local_55.x = rotation_cosine * (double)arg_5->i - rotation_sine * (double)arg_5->j;
-				local_55.y = rotation_cosine * (double)arg_5->j + rotation_sine * (double)arg_5->i;
-				point2f local_56;
-				function_2994a1(&local_2, arg_6, &local_55, &local_56);
-				point2f local_57;
-				vector2d_from_points2d(&local_38->field_8, &local_56, &local_57);
-				local_51 = local_3 + local_38->field_10 - magnitude2d((vector2f const *)&local_57);
-				if (!(local_51 > 0.0f))
-					continue;
-			}
-			local_51 /= local_3;
-			if (local_35 == NONE || local_51 > local_36)
-			{
-				local_35 = local_37;
-				local_36 = local_51;
+				local_0 = false;
+				if (local_36 > 1.0)
+					arg_1->field_8 = 0.0f;
+				else
+					arg_1->field_8 *= 1.0f - local_36;
 			}
 		}
-		if (local_35 != NONE)
-		{
-			local_0 = false;
-			if (local_36 > 1.0)
-				arg_1->field_8 = 0.0f;
-			else
-				arg_1->field_8 *= 1.0f - local_36;
-		}
+		return local_0;
 	}
-	return local_0;
+	return true;
 }
-
 union vector2f;
 real function_11cc90(vector2f const *a, vector2f const *b);
 extern point2f *g_468778;

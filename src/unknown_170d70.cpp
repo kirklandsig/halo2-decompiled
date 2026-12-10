@@ -12,6 +12,7 @@
 #include "vector_products.h"
 #include "unknown_11cc90.h"
 #include "matrix_transform.h"
+#include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
 /* limits read by the range checks below (zero in the retail image; set at run time) */
@@ -216,17 +217,6 @@ void function_170bb0(real const *second, real const *first, real *out)
 	}
 }
 
-PRIVATE inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
-{
-	real cross_i = v->j * axis->k - v->k * axis->j;
-	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
-	real cross_j = v->k * axis->i - v->i * axis->k;
-	real cross_k = v->i * axis->j - v->j * axis->i;
-	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
-	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
-}
-
 // @retail 0x170d70
 void function_170d70(vector3f const *rotation, vector3f *a, vector3f *b)
 {
@@ -260,395 +250,6 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 
 /* advances the player's motion channels by the elapsed time, then rebuilds the forward and up
    vectors at current[10] and current[13] as an orthonormal pair when they drift */
-// score 64 (was 64): The 0x5c frame agrees. The deadline cursor and signed group ordinal spill in the opposite order, and the basis correction still differs.
-// Earlier (64, was 72): the current pointer is declared before the values, and the new up's j is stored as soon as it
-// is computed (the permuter found both: 70 and 66 alone). Before (72, was 81): the loop matches but for two slots
-// (the time pointer the compiler makes and
-// the group counter are swapped) and the order of the current and value pointer setup; after it
-// the float sums and products come out in another order (the dot product as k, j, i where retail
-// has k, i, j; the cross products' first loads) and 1.0f is loaded later. Our compiler reorders the
-// operands of these sums and products whatever their order in the source (no change for any
-// order of the dot product, dot3f, or the cross product's terms). The new up kept in locals and
-// stored j, k, i 72 (stored directly 81). Tried: an explicit time pointer with the current pointer
-// declared before the value pointer (the whole loop then matches, but the code after it changes:
-// 124); declaration orders around it 120-140; a cross product helper for both products 122-140.
-// Second logic walk (c2B, every block, retail 0x170630-0x170ba2): the six groups' tables, the time compare
-// (> 0 / flags & 1 copy path), the t^5..t^1 polynomial and the 0 - velocity * step path, the < 5 add vs the
-// 0x170d70 call, the 1.0 / 0.001 / 0.001 tests and both normalizes agree with retail, no behaviour difference.
-// Also tried (all worse): explicit time pointer with the pointers declared in retail's lea order (target,
-// fifth..first, velocity, constant, time, current, value): the loop is then identical, the prologue's lea order
-// and the cross product change (141); `real one = 1.0f` for the length tests (72, same bytes); the dot
-// product in a local (180) or the tests split into bool locals (123). Permuter (25 min on r622): best 63, from the
-// two changes kept here plus spelling-only rewrites; the count as unsigned 72 alone.
-// Round 575: time and group still trade stack slots. NOT kept: time cursor in the for step 143; time-range
-// walk with derived ordinal 422; short channel stride 78; channel stride at each advance 127; exact group
-// termination 65; group while loop 64; final rotation group first 341; shared basis dot product 151.
-// The time cursor and group ordinal still spill in the opposite order. Their latch and the cross products also differ.
-// Tried time-group index name 64, ordinal before channel setup 83, time cursor before current 141, time cursor before constant 129,
-// indexed time address 88, shared copy width 329, self-dot length tests 64, accepted-orientation return 64.
-// Deadline cursor at linear coefficients 131, indexed deadline base 103, deadline cursor beside target 139,
-// scratch storage after coefficients 67, target-copy count snapshot 352, both strides before the advances 192,
-// scalar side components 108, separate orthogonality deviation after length checks 124.
-// The short group ordinal and deadline cursor still trade stack homes.
-// The time cursor and group ordinal still trade spill homes. Writable time cursor 125, read-only cursor after
-// ordinal 129, read-only channel cursors 125, cached coefficient width 475, separate coefficient-width cursor 329,
-// target advanced first 78, shared signed stride with target first 157, sized time-array reference 103,
-// interpolation arm first 64, inner interpolation scope 64, writable cursor with basis dot 125, with shared cross
-// products 131 or with inline normalization 123. NOT kept: the explicit cursor recovers the channel loop, but the
-// orientation tail grows the body to 1413 bytes.
-// Deadline range with ordinal 375 or separate end 398, deadline advanced at read 290 or before
-// the last stride 142, staged orthogonality sum 62, whole corrected up vector 234,
-// staged left products 126, aggregate left cross product 64.
-// NOT kept: the cursor forms grow the body. The staged sum gains two with the time and ordinal homes still swapped.
-// Traversal scope 64, scoped deadline pointer 125, deadline beside interpolation values 141,
-// elapsed time by subtraction assignment 134, linear cursor before the value or coefficient
-// advances 88/74, paired corrected-up stores 70, rejecting orientation disjunction 64.
-// NOT kept: the explicit cursor grows the orientation tail, and the in-place subtraction grows
-// the body. The time and group stack slots still trade places in the opening form.
-// Deadline in loop initializer 129; deadline before constant term 129; coefficient-width cell 88;
-// copy-width cell 143; retained current-channel base 446; shared elapsed-time predicate 267;
-// force-inlined motion test 64; nested orientation acceptance 64. The explicit deadline forms
-// grow to 1413 bytes. The time and group homes and linear coefficient latch still differ.
-// Separate finite-value guard in the motion predicate 64.
-// Round 639 forms: target before current or scratch, derivative before target, and scratch cursor after target 64 each.
-// Earlier or later group name 64/64, deadline array bound 65, derivative advance before scratch 78,
-// named copy decision 142, existing placement cross for left 68 or with explicit deadline cursor 125.
-// NOT kept: the explicit cursor restores the traversal at 1413 bytes, and the other forms leave the
-// deadline and group homes exchanged.
-// Complete forward/up/both snapshots for correction on the inferred walk
-// 232/234/408, on the explicit walk 204/190/399. Both snapshots used during
-// validation and correction 433/434. NOT kept: all shorten away from retail
-// and regress. The two-vector forms also change the matched caller. The
-// inferred deadline and signed group ordinal still exchange stack slots.
-// Direct j/k/i up reconstruction 137, or with independent deadline 133.
-// Six named cross products 126, or with independent deadline 125.
-// Independent deadline with captured up components 134, one orientation
-// acceptance result 125, shared copy width 120, or shared inner index 127.
-// The independent deadline recovers the slot order in the traversal,
-// but the retained correction schedule still differs and the body grows.
-// Typed current-channel basis with vector pointers 64, direct fields 141, one basis reference 434,
-// or the staged in-place up cross product 119. With an independent deadline cursor 125/123/435/124.
-// NOT kept: the cursor can recover both loop homes, but grows the correction tail. The shared
-// basis reference changes the frame and the matched caller.
-// Separate deadline with shared basis base 124, basis references 125, post-tested six-group
-// walk 125, coefficient-width cursor 348, copy-width cursor 341, staged orientation
-// deviations 121, early basis addresses 121, or early signed ordinal 135. NOT kept:
-// the shared basis base gives 1401 bytes and restores the traversal through +0x2b7.
-// The orientation tail still differs. Separate width cursors grow the frame.
-// Independent deadline with a shared side-vector setter 125, corrected up-vector setter 124, or both 124.
-// Plain while traversal 125, player-state reference 125, rotation group first 376, deadline advance
-// beside the target advance 158, or side-vector aggregate 125, all with the independent deadline.
-// NOT kept: the 125 forms recover the first 0x2b8 bytes but grow the correction at 1413 bytes.
-// M3 lane 12 r160 (fast; control 64): 0-7 initialised unused locals added at the top (a symbol-count phase scan,
-// diagnostic) change the tail's product operand sides (22 of 33 retail's at none, 27 at six) and the length, but no
-// phase gives retail's tail and the time/group slot swap never moves. Each form with its phase-0 score and its best
-// over the eight phases: left through the existing cross product helper 68/68; the new up through it 79/79; that helper
-// for left and its staged variant for up 120/116; the up pointer declared before forward 110 at 1395 bytes/88; a
-// read-only time cursor advanced at the loop end 125 at 1413 bytes (the loop is then exact)/91 at 1399 bytes; that with
-// the up pointer first 125/91.
-// Linear, low-order, whole polynomial, or delta cursor names 64 each. Read-only target,
-// derivative, or polynomial cursors 64 each. Shared unit-length checks 64. Separate target-copy
-// cursors 326, with independent deadline 316. Independent deadline with polynomial names
-// or shared unit-length checks 125 each. NOT kept: both 125 forms recover the traversal
-// through +0x2b7 but change the basis correction and grow to 1413 bytes.
-// Named deadline through a read-only cursor 94, or declared before the constant cursor 98.
-// With the named deadline: shared basis dot 70, three named alignment products 94,
-// nested alignment check or successful early return 94 each, shared side cross 94,
-// staged up cross 98. The separate deadline recovers the two traversal slots, but
-// none of these forms recovers the orientation schedule at retail length.
-// Independent cursor with a named scheduled deadline 94, or both subtraction operands named 124; signed
-// ordinal beside deadline 125; channel or shared-basis normalization range 220/309; shared basis with
-// named length predicate 124; native current/target stride 120; corrected up accumulators 124. With the
-// named deadline, staged orthogonality 92, direct j/k/i stores 117, shared basis 115, aggregate side
-// vector 94. NOT kept: the named deadline restores the traversal through +0x34a at 1396 bytes, but the
-// dot product and basis correction still raise the score.
-// Linear coefficient advanced in the loop step, after the constant, or by capturing the
-// next pointer at the latch or width read: indexed deadline 347/68/92/92, independent
-// deadline 367/144/140/140. NOT kept: the spill order still differs and all scores rise.
-// Separate corrected up vector through placement, shared, or staged cross with j/k/i stores
-// 70/70/70, or whole vector publication 234. With independent deadline 130/130/130/201.
-// NOT kept: The separate component stores leave the swapped deadline and group homes in the
-// original loop. The independent form grows to 1413 bytes and differs in the basis correction.
-// Named deadline through a read-only cursor 94, or declared before the constant cursor 98.
-// With the named deadline: shared basis dot 70, three named alignment products 94,
-// nested alignment check or successful early return 94 each, shared side cross 94,
-// staged up cross 98. The separate deadline recovers the two traversal slots, but
-// none of these forms recovers the orientation schedule at retail length.
-// M3 lane 13 r131 (fast with 0x16fe90; base 64): the time pointer and the group counter trade homes because retail sets
-// the time pointer ahead of the counter's zero; `real *time = state->times;` declared after `constant`, read as `*time`
-// and stepped last in the body gives retail's whole loop (first difference +0x2b8, in the tail) but 125 by position
-// (1413 B). The tail's product operand order is a numbering state: retail orders up.i < forward.k < computed values <
-// forward.i, forward.j < up.j, up.k; the plain body has forward.* < computed < up.*, the explicit-pointer body computed
-// < everything with forward.j/k above up.*. Diagnostic sweeps of 0..7 dead initialised function-scope locals (period
-// 8; dead locals inside the correction block change nothing): plain body 64, 88, 112, 112, 112, 112, 86, 127 (with six
-// the dot's sides and the second normalize are retail's); explicit-pointer body 125, 121, 121, 123, 125, 127, 91, 121.
-// On the explicit-pointer body: the corrected up as named values declared in each of the six orders and stored j, k, i
-// 124, 124, 124, 128, 128, 128; declared and stored at once in the six orders 131, 133, 133, 133, 132, 132; stored
-// directly in the six orders 131, 133, 133, 133, 132, 132; through the cross helper with stores j, k, i or i, j, k 130
-// / 130, as one vector assignment 201 (1363 B); the left rows in the five other orders 132, 128, 132, 132, 128 and
-// through the cross helper 124. Seven tail spellings x 0..7 dead locals (direct stores, left through the helper, up
-// through the helper, left as three reals, up as `forward + 1`, both vector pointers declared at the function top, the
-// dot through dot3f): best 84 (1399 B, six dead locals with the named or helper forms); the first normalize stays one
-// instruction long in every explicit-pointer state (the scale ranks below all three forward fields).
-// Deadline range equality, ordered range or while range 380/380/380. Named
-// deadline with for or while range 393/393, or range with alternate up normalization 393.
-// Counted named deadline with alternate forward or up normalization 93/93.
-// NOT kept: the counted forms recover traversal through +0x34a but worsen
-// the score. Pointer-bounded traversal grows by 54 to 66 bytes against retail.
-// Named indexed scheduled time 142, or from a local deadline-array base 161.
-// Shared product difference for the side, corrected up, or both 64 each, or
-// 142 each with the named scheduled time. NOT kept: the product forms tie
-// and the named read lengthens the body without recovering the spill order.
-// Named deadline with one signed copy-width load: current first with long or
-// short coefficient width 129/145, target first 145/129. Short and long copy
-// widths agree. NOT kept: all grow to 1413 bytes. The 129 forms recover the
-// traversal through +0x2b7, but the basis correction remains farther from retail.
-// The 0x5c frame agrees. The deadline cursor and signed group ordinal still exchange stack homes and
-// the basis correction differs. Tried existing unit predicate for both basis axes 64, existing unit
-// predicate with explicit deadline 125, explicit deadline and direct time-step read 255, explicit
-// deadline and subtraction on elapsed time 218, unit predicates with direct time-step read 255, unit
-// predicates with elapsed subtraction assignment 218, unit predicates with shared alignment dot 125,
-// unit predicates with shared side cross 125. NOT kept: The explicit cursor recovers the traversal
-// through +0x2b8 with the original time-step expression, but grows to 1413 bytes. The direct read or
-// subtraction assignment loses the retail time-step scheduling.
-// The deadline and signed ordinal still occupy exchanged slots. Named deadline with traversal scope 94,
-// inclusive last group 96, exclusive sentinel 95, final-group distinction 352, rotation-first equality 357,
-// scoped rotation-first equality 357, reversed time-test spelling 94, flag-first snap test 100.
-// NOT kept: the first and seventh forms recover both traversal slots through +0x34a at 1396 bytes, but
-// regress. The rotation tests grow the body to 1431 bytes and lose the opening schedule.
-// With the named deadline: signed ordinal declared before cursor 94; early cursor advance 215;
-// existing i-k-j basis dot 70, with successful early exit 70; both squared-length deviations
-// computed before tests 131; alternate normalization of both axes 92; deadline array extent 95;
-// staged side cross 94. NOT kept: the 94 and 92 forms recover the traversal through +0x34a
-// at 1396 bytes. The dot forms shorten to 1389 bytes. The correction and normalization still differ.
-// The indexed deadline and short ordinal still exchange slots. Indexed post-test 134/134, indexed deadline
-// reference 88 or with post-test 143, independent deadline reference 121 or with post-test 127,
-// independent deadline value with post-test 121, and reference with advance at read 289. NOT kept: the
-// independent forms restore the traversal homes but grow the orientation tail.
-// M3 lane 8 r225 (h2m fast, control 64): the whole check-and-repair tail as a file-local helper taking forward and up:
-// `inline` stays a call 993 (631 B); `__forceinline` 110 at retail length 1395 B (both normalizes then load as
-// retail, the cross section is one instruction long); with the explicit time cursor 125 (1413 B: the loop and both
-// length tests are retail's, the dot and cross are not). Inside the forced helper: left through cross3f 110, left and
-// up through cross3f 126, both through cross3f_staged 117, up alone staged 117 or through cross3f 126, the dot
-// through dot3f either way 110; the corrected up computed in the six orders and stored j, k, i: i-first orders 117,
-// k or j-k first orders 60 (1392 B); without the helper 70 (i first) / 119 (others). The helper taking one basis
-// pointer 117 (kji 142), taking the channel array 446; up as `forward + 1` in the body 64. Dead locals inside the
-// helper change nothing (diagnostic); caller-side phases 1..7 on the helper form 88/112/112/112/116/157/125,
-// with the explicit cursor 121/123/123/123/96/91/121. Lead (match-only: a one-caller helper and statement orders
-// picked by score): in the forced helper, the 36 compute x store orders of the corrected up give 56 (1392 B) for
-// j-i-k, j-k-i or k-j-i computed and stored k first (k-i-j or k-j-i), 60 with j stored first, 117 with i computed
-// first; on 56 the dot through dot3f or left through cross3f 60; with the explicit time cursor the six compute
-// orders 124/124/124/128/128/128 (1413 B). On 56 the loop slots, the dot's k-i-j order, the cross section's
-// schedule and the first normalize's j product still differ.
-// M3 lane 5 r237 (H2M_FAST, control 64): `group` renamed channel, ordinal, a or zone 64 each (same code: the cursor and
-// ordinal homes do not follow names); the loop's pointer advances with the six coefficient pointers ahead of value and
-// velocity 228 (1415 B), all advances ahead of current/target 215 (1397 B), value moved after first (retail's EBP add
-// position) 78, the coefficient advances reversed then velocity and value 241 (1415 B). Body unchanged.
-// M3 lane 13 r152 (h2m fast with 0x16fe90, MATCH; control 64). Frame reading: the time step's compiler pointer and the group
-// counter both have four references; equal counts go to the one referenced first, and the counter's zero comes ahead of
-// the pointer's set-up, so the counter gets the lower home (retail sets the pointer first and gives it the lower home).
-// On the explicit read-only time cursor stepped last (125 at 1413 B, aligned 35 against main's 65; loop exact): the up pointer
-// declared ahead of forward 125; the time step read without the const cast 255; left through the file's cross product helper
-// 125; left and the new up both through it 131; the counts read at each advance (no count local) 132 (1403 B); the new up
-// stored directly i, j, k 131; only up.i named, j and k stored directly 125; all three named, stored i, j, k 130; the
-// orthogonality test through dot3f(up, forward) 125, dot3f(forward, up) 125.
-// Failed-test disjunction and staged up publication 70. On the named deadline walk, staged up and
-// alternate normalizations 99; staged side and up 101; existing side cross and alternate normalizations
-// 92; reversed shared dot inputs 70; failed-test disjunction and staged up 101; both axis references
-// with staged up 101; signed copy and coefficient widths with staged up 148. NOT kept: The recovered
-// traversal still diverges in the correction, and the shared dot shortens the body.
-// Unsigned-word or byte group 66/234; next deadline derived from the ordinal 372;
-// whole deadline-array pointer 103. With a named deadline: bulk target copy 367,
-// all polynomial products named 89, named forward squared length 87, or adjacent
-// basis addresses at the group update 94. NOT kept: the 89 form reaches retail
-// length and changes the polynomial. Naming the squared length shortens the
-// basis tail, and the adjacent addresses keep its first difference at +0x34b.
-// Named deadline with exchanged multiplication reads in k, i, j, ki, kj, ij or kij scores 94 each.
-// Staging the kij dot after both length tests scores 92. All reach +0x34b at 1396 bytes.
-// M3 lane 16 r188 (H2M_FAST with 0x16fe90, MATCH; control 64). Frame reading: the group counter and the time step's
-// compiler pointer both pack with four references, and the counter's references come first at the loop's head and at
-// its latch, so it takes the lower cell. The orthogonality dot (retail: k term, then forward.i * up.i, then up.j *
-// forward.j; ours k, j, then up.i * forward.i): the i term in parentheses 151 (1384 B), the j term in parentheses 151
-// (1384 B), the k term in parentheses 64 (same code); `up->k * forward->k + up->i * forward->i + forward->j * up->j` 64,
-// the j term written ahead of the i term 64 (same code each: the terms sort by rank). Body unchanged.
-// Shared unit-length predicate on the indexed traversal 64. Named deadline with shared forward,
-// up or both unit tests 94 each. With both tests plus ordered basis dot 70, staged left cross
-// 94, both alternate normalizations 92, or ordered dot and staged cross 70.
-// NOT kept: the indexed form ties and the independently walked forms raise the score.
-// M3 lane 14 r156 (h2m fast with 0x16fe90 and 0x170d70, MATCH; control 64): the last group's call arm first on
-// `group >= 5` 216 (1395 B); the time step as `t = times[group]` then `t -= step` 134 (1403 B); the time table in a
-// `real const *` local ahead of the loop 103 (1395 B, first +0x18); the values array and its cursor declared after the
-// coefficient cursors 67; the copy loop's index declared ahead of its loop 64 (same code). Body unchanged.
-// M3 lane 16 r192 (H2M_FAST with 0x16fe90 and 0x170d70; control 64, aligned 65, masked 48): the powers as `t * t2`,
-// `t * t3`, `t * t4` 64; forward and up as `&state->current[10]` / `[13]` 64, forward only 64; the side vector declared
-// at the function top 64 (same code each); the count table read at each advance (no count local) 127 (1403 B).
-// Diagnostic grids (not source): on the explicit time cursor body (125 at 1413 B, aligned 35, loop exact), 0..7 unused
-// locals x the dot's terms parenthesised (none, k, i, j): the parentheses never change the aligned rows, best 91 (1399
-// B) at six locals; 0..7 unused locals x 0..3 no-op `(real)(x * 1.f)` on the forward length: best aligned 29 (masked 32,
-// 124 at 1401 B) at 0/2/7 locals with one no-op, retail length only at six locals with two (81, aligned 55); main's body
-// with the same two levers: best aligned 44 (masked 32, 86 at 1388 B) at six locals. With six locals the orthogonality
-// dot reuses up.k's register as retail does, but its other two terms stay exchanged, and no cell gives retail's cross
-// section schedule or first normalize. Body unchanged.
-// M3 lane 11 r172 (reduced image with 0x16fe90 and 0x170d70, control 64). Frame reading: the frame is under 0x80 bytes, so
-// the slots keep packing order (size, then references, then whichever reached its count first); the group counter and
-// the compiler's time-step pointer both have four references and the counter reaches its fourth first (its latch update
-// precedes the pointer's), so it takes the lower cell; retail packs the pointer first. The explicit read-only time cursor
-// stepped last re-measured 125 (1413 B; the loop exact, aligned 35, all left in the tail); 1..8 unused locals between the
-// loop and the tail on it 121/121/123/125/127/91/92/125 (the same period-8 states as at the function top). Retail's
-// tail loads every product operand in this source's spelling order; only the numbering that picks the loaded operand
-// differs. The corrected up computed k, j, i and stored j, k, i 119 (1388 B), with up.i stored directly 120; on the
-// explicit cursor 128 and 118 (1413 B, aligned 40 and 32).
-// M3 lane 14 r162 (fast with 0x16fe90 and 0x170d70, MATCH; control 64, aligned 65). Retail inlines the existing
-// orthonormal-pair check 0xa74c0 here: `if (!function_a74c0(forward, up))` is inlined by our link too, but 0xa0200
-// stays a call (its separate noinline declaration on main) and the dot keeps our k, j, i order: 182 (1352 B); with the
-// explicit read-only time cursor stepped last 140 (1374 B; the cursor alone re-measured 125 at 1413 B). The
-// orthogonality term through dot3f(forward, up) or dot3f(up, forward) 64 (same code); the forward and up pointers
-// declared at the function's top 112 (1396 B, aligned 48: the dot's i term gets retail's operand order, but the j
-// term still comes before it).
-// M3 lane 7 r239 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH; control 64): both unit-length tests through the
-// existing inline 0xa0190 64, that with the orthogonality dot as `dot3f(forward, up)` 64 (same code each); the explicit
-// read-only time cursor stepped last re-measured 125 (1413 B, loop exact), with the 0xa0190 tests and dot3f 125, with the
-// 0xa0190 tests alone 125. A forced-ranking search moves nothing at +0x5a (best 64): the counter and the compiler's time
-// pointer are packed by their first references in the loop's preheader (the counter's zero first), not by colouring.
-// Body unchanged.
-// M3 lane 4 r275 (reduced-image screens with 0x16fe90 and 0x170d70, MATCH each run; control 64; body unchanged). The
-// matched sibling 0x16ff10 walks an explicit `real *time = state->times;`, so the explicit read-only cursor stepped last
-// (125 at 1413 B, loop exact) is taken as this loop's form and the tail was searched on it. Operand-rank reading: with
-// the two pointer locals the tail's reads all hang off named symbols 26 and 27 and `left`'s third component falls off
-// the 32 named numbers; retail's dot order (k, i, j) cannot come from one flattened three-term sum (its j product
-// always outranks its i product), it needs the grouping `(k + i) + j`; each grouping pair around a float expression
-// moves the level of every later +4/+8 read one step (four steps = none); a vector passed to a helper as an expression
-// gets a symbol of its own per call (numbered after every named local, so unused locals move them all together), while
-// calls sharing one pointer local share its reads' levels.
-// LEAD 6 at retail's 1395 B (first +0x34b; held as a patch; match-only: a one-caller grouped dot helper, grouping pairs
-// that only set the level, the vectors written out at most uses): the explicit cursor; `forward` as a pointer local
-// used by the two crosses and the forward normalize only; the two length tests, the dot and every `up` use taking
-// `(vector3f *)(state->current + 10)` / `+ 13` directly; both crosses through cross3f_staged; the dot through a helper
-// returning `(a->k * b->k + a->i * b->i) + a->j * b->j` called (up, forward); the three tested values each in one more
-// grouping pair (or `t2`, `t3`, `t4` written `(t * t)`, `(t2 * t)`, `(t3 * t)`: the same 6). Three operand pairs are
-// left: the dot's i product (retail loads forward.i first: the dot's `up` argument has to sit on a symbol number that
-// is 0 mod 8, two more than it has), the first cross's `up.k * forward.j` (the two reads get their levels in that
-// order, 4 then 6; retail needs up.k at or above forward.j) and its `forward.k * up.i` (that cross's `up` argument on a
-// number 0 mod 8, four more than it has), while the up normalize's argument has to stay on 0 or 1 mod 8 (it has 1):
-// the symbol counts between the helper calls have to change, not the total.
-// Forms on the explicit cursor (1395 B unless given; "direct" = the vectors written out at each helper call). With
-// pointer locals at every use: written-out or 0xa0190 tests with written-out, cross3f, staged or mixed crosses 124-131.
-// All direct: written-out tests with staged crosses 57 (1400 B); 0xa0190 tests + dot3f(up, forward) + cross3f then
-// staged 55 (1400 B); dot3f(forward, up) 64; both crosses cross3f 115-126; both crosses as written-out rows 118-126;
-// a nested one-caller axes helper (0xa0190 twice + dot3f) 102-131; `if (!function_a74c0(...))` 154 (1365 B: 0xa0200
-// stays a call; with its noinline declaration dropped, a diagnostic, 0xa74c0 is lost at 57 and this function calls
-// it, 643); check form x dot argument order x cross pair x 0..7 unused locals, 288 cells, 55-126; the grouped dot
-// 103-115, with three compensating grouping pairs 53. On the 6 form: a two-argument compare for the dot test (the
-// difference named as 0xa0200 names it, or passed on to the near-zero test) 11, with 0..7 unused locals 11-34; the
-// 0xa0190 length tests 6 (same code); cross3f or a canonical unstaged first cross 11; crosses whose rows run j, k, i
-// 25-124; dot3f-style argument order (forward, up) 16; the level at 0, 1, 2 steps 105 / 113 / 109; 2 unused locals 9
-// (the dot's pair fixed, the up normalize's lost); an `up` pointer local for any subset of the `up` uses 6-122 (6 only
-// where it serves the up length test, the second cross's result or both); `forward` also used by the dot with the
-// level at 2 steps 8 (the first cross's `up.k * forward.j` then ties and comes out as retail's, but the forward
-// normalize's x87 sum order is lost); `forward` declared at the top after `constant` or after `state` with one shared
-// loop index (so `up` lands on named number 24) and `up` a local for the first cross and its normalize 10 / 8; both
-// pointers local for the dot and the repair on numbers 24 and 28 24-26; `forward` local or direct at each of the dot,
-// the first cross, the second cross and the forward normalize x 0..7 unused locals x the level at 2 or 3 steps, 256
-// cells, 6 (the lead alone) to 118. On main's loop: one shared loop index 112 (1396 B); the dot written `- 0.0f`
-// (dot3f either way or written out) 64 (same code).
-// M3 lane 7 r247 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH unless noted; control 64). The CC0 Halo CE text of this
-// routine was read for structure: an explicit time cursor declared after the coefficient pointers and stepped last, two
-// loop shorts declared once at function scope, and a tail that calls the orthonormal-pair check, two cross products and
-// two normalizes on the two member addresses with no pointer locals. Retail's own 0xa74c0 expands only the first
-// unit-length test and calls 0xa0190 and 0xa0200 for the rest, while this function has all three tests expanded:
-// BLOCKED-BY 0xa0200's inlining for the plain `if (!function_a74c0(...))` spelling (0xa0200 carries main's separate
-// noinline declaration, which 0xa74c0's own match needs). Forms on the explicit cursor (125 at 1413 B): a forceinline
-// pair check (0xa0190 twice and a two-argument near-equal compare of dot3f(forward, up) with 0.0f), cross3f twice and
-// normalize twice on the member addresses 122 (1403 B), with dot3f(up, forward) 122, the second cross staged 115 (1399 B),
-// both staged 115, the first staged 123, the dot through the one-argument near-zero helper 122, the three tests written in
-// the `if` 126 (1402 B) or 118 with dot3f(up, forward); the same pair check as a plain `inline` stays a call (639-646,
-// 0x16fe90 15). The two loop shorts at function scope: on main's body 112 (1396 B), on the cursor 127, on lane 4 r275's
-// lead (rebuilt 6 on today's tree) 15; the scratch array and its cursor declared ahead of the current-channel pointer: on
-// the lead 8 (the prologue's lea order moves), with the shared shorts 17, on main's body 66; the cursor with that order,
-// 0xa0190 twice, the near-zero helper on dot3f and cross3f twice 128, with the shared shorts 126. Diagnostic sweeps of 0..7
-// unused locals after the cursor over the pair-check forms (plain or staged crosses, either dot order, written or
-// helper-wrapped tests) 85-129, and over a squared length grouped `(i + j) + k` or `i + (j + k)` in the two tests 68-139
-// (68 at retail's 1395 B, three locals with dot3f(up, forward)). Rank reading of the lead's three residual pairs (both
-// reassociation passes): the first pass ranks an offset read by its pointer's symbol number and the offset, the last pass
-// by a level, and a product ranks (high level + 2 x low level) mod 8; the j and k reads of one vector sit 8 numbers apart
-// in a flat three-term squared length or dot, so the k and j products of a flat dot always tie and its terms can never
-// come out k, i, j: only a grouped dot reaches retail's order. Body unchanged.
-// The deadline and ordinal still exchange stack homes. Shared current/target offset 320, packed coefficient
-// and scratch offset 415, derivative indexed from the scratch span 361, scratch reused per group 411,
-// delta-span application 274, target-span copy 370, normalized up-vector publication 262, indexed scratch slice 493.
-// M3 lane 4 r283 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH; control 64, aligned 65). Lane 4 r275's lead rebuilt on
-// today's tree: 6 at 1395 B (first +0x34b). Operand-rank reading of its three pairs: the first cross's loads rank up.i
-// with up.k and up.j with forward.j (equal levels), forward.i and forward.k lowest; retail needs up.i below every forward
-// read and up.j, up.k at or above every forward read, so up.i and up.k have to separate, which no uniform renumbering
-// does. On the lead: `left` declared at the function's top 6, ahead of the check 6, the time cursor writable 6 (same
-// code each); the forward length test through dot3f(v, v) 171 (1390 B), the up length test so 144, both 172.
-// M3 lane 5 r269 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64): the row size of the current and
-// target advance named once (`long size`) 143 (1413 B); the cursor advances in declaration order, constant first (the
-// listed reversed order re-measured) 241 (1415 B); the advance count typed `short` 78; the advance count read at the
-// loop's top 304 (1400 B); the group counter declared ahead of its loop 64 (same code); the orthogonality dot grouped
-// `k + (i + j)` 67 (1396 B); the group loop as a do-while on `++group < 6` 134 (1404 B). Frame reading: the counter and
-// the time-step pointer both have four references and the counter reaches its fourth first (its latch increment ahead
-// of the pointer's), so it packs lower. Body unchanged.
-// M3 lane 14 r185 (reduced-image screens with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 65). The counter as `long`, as
-// the matched 0x1701f0 has it, 194 (1395 B, aligned 89; retail keeps a word counter in its stack cell). The matched
-// 0x16ff10's cursor (declared after the coefficient pointers, stepped in the for step ahead of the counter) 125 (1413 B,
-// loop exact, aligned 35). On it, the tail in the shape of the orthonormal-pair check (two 0xa0190 tests, the near-zero
-// test of dot3f, two cross products, two normalizes) with the vectors written as the cast member addresses at each
-// call: dot3f(forward, up) with cross3f twice 126 (1402 B), cross3f_staged twice 65 (1398 B), cross3f then staged 64;
-// dot3f(up, forward) with cross3f twice 118, staged twice 57 (1397 B), cross3f then staged 55; this file's length tests
-// with staged crosses 65 / 57 for the two dot orders; up and forward pointer locals with staged crosses 124 (1413 B).
-// A forced-ranking search of 20 decisions on lane 4 r275's lead (6) finds nothing lower: its three pairs are operand
-// rank, not colouring. Body unchanged.
-// M3 lane 12 r222 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 43, masked 28): the snap test
-// as `t <= 0.0f` 66; the group add as `current[i] += value[i]` 64 (same code); the advance count read ahead of the
-// current and target advances 208 (1389 B); the pair check as `||` of negated tests 64 (same code); the last-group test
-// as `group != 5` 337 (1413 B). Body unchanged.
-// M3 lane 4 r299 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 65; lane 4 r275's lead
-// re-measured 6, aligned 6). The older engine's observer update checks the orientation in a second loop over the
-// orientation groups (the cursor reset to the orientation row, forward and up formed from it inside the body, the
-// cursor advanced by the group's count); here that loop runs once, for group 5. On main's body 114 at retail's 1395 B
-// (aligned 50; the forward normalize's first product becomes retail's, the dot and the crosses move); with the
-// explicit time cursor 123 (1413 B); with forward and up locals, the grouped dot and both crosses staged 126 (1408 B),
-// and with the cursor 118 (1403 B); with the lead's tail forms (the vectors written from the loop cursor at each use)
-// 120 (1385 B), with the cursor 108 (1408 B), with an up local 150 (1384 B) or with it and the cursor 106 (1408 B). On the
-// 6 lead: the three tests through a forceinline pair check taking (forward, up) as expressions 120 (1402 B), with the
-// forward local passed 114 (1408 B). Body unchanged.
-// M3 lane 6 r281 (fast with 0x16fe90 and 0x170d70, MATCH each run; control 64; lane 4 r275's lead rebuilt from its patch,
-// 6 at 1395 B, first +0x34b). Rank reading of the lead (second pass): the dot's i product sorts up.i 0xc008 over forward.i
-// 0xa008; in the first cross each +4/+8 read is its own temporary, so one component's two reads can weigh differently
-// (up.i 0x0008 against forward.j, 0x8008 against forward.k). On the lead: the up length test through the existing 0xa0190
-// 109 (1407 B), the forward one so 109; the second cross through cross3f 119 (1401 B), with both length tests through
-// 0xa0190 120 (1407 B); the dot through the helper with its i product written forward first 6 (same code). Body unchanged.
-// M3 lane 1 r203 (fast with 0x16fe90 and 0x170d70, MATCH each run; control 64; body unchanged). Lane 4 r275's lead
-// rebuilt on today's tree: 6 at 1395 B (first +0x34b), the same without its unused `up` pointer local. Diagnostic grids
-// on it (not source): forceinline helpers holding 1..7 unused locals placed between the tail's calls shift the number of
-// every later helper symbol. Two ahead of the tests give the dot's i product retail's order; two more ahead of the first
-// cross give its `forward.k * up.i`; three more ahead of the second cross keep the second cross and both normalizes: 2
-// at 1395 B, only the first cross's `up.k * forward.j` left. That pair follows the read levels, not the numbering: extra
-// grouping pairs at the forward length test or the dot move every level (the length tests too, 101-106 at 1395-1406 B);
-// the dot reading `forward` through the local fixes the pair (4 at 1395 B) but creates forward's j and k reads early and
-// swaps the forward normalize's i*i and j*j, and 0..7 unused locals ahead of the `forward` local leave that swap. No
-// padding reached 0. Forms (on the lead unless given): the first cross through cross3f 11 (1396 B; 2 with padding); the
-// dot reading `forward` 13 (1396 B); the three inner loops sharing one function-scope index 13 (1396 B); the repair (left
-// = up x forward, up = forward x left, both normalizes) as a forceinline file-local helper taking (forward, up) 10 (8
-// with padding; with both member addresses 101-111); that with the three tests through a forceinline pair-check helper
-// on (forward, up) 103-127 (1395-1408 B). On main's body: both crosses through cross3f_staged 120 (1387 B), with the dot
-// as dot3f(forward, up) 120, with the explicit time cursor 124 (1413 B) either way.
-// M3 lane 14 r198 (fast screen with 0x16fe90, 0x170d70, 0x16ff10, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run; control 64
-// at 1391 B, aligned 65, masked 48; lane 4 r275's lead rebuilt from its patch 6 at 1395 B, first +0x34b; body unchanged).
-// Aimed at how the two vectors are addressed, which no earlier round varied: on the lead, every written-out vector as
-// `(vector3f *)&state->current[13]` / `[10]` 6 (same code); the state's current row declared as an overlay with real
-// `forward` and `up` vector members and every use taking `&state->axes.up` / `&state->axes.forward` 6 (same code), and
-// the same members behind main's two pointer locals 64 (same code). With those members and no pointer locals at all,
-// the natural tail (two length tests, dot3f(up, forward), two crosses, two normalizes): on the lead's loop with cross3f
-// twice 118 (1401 B, first +0x274), staged twice 57 (1397 B, first +0x34b), staged twice with the lead's grouped dot
-// 103 (1395 B); on main's loop staged twice 125 (1398 B). These are the scores earlier rounds had for the cast
-// spellings, so the address form carries no rank of its own. Rank reading of the lead's first cross, last pass (levels
-// 0 to 7, the higher loaded first, ties in text order): forward.i 2 and up.i 4 are their pointers' symbol numbers
-// (26 and 332) mod 8; forward.j 6, forward.k 0, up.j 6, up.k 4. Retail's six products need up.i at or below forward.k
-// and forward.j, and up.k at or above forward.j: the two pairs left are `up.k * forward.j` (4 against 6) and
-// `forward.k * up.i` (0 against 4). A scan of retail for this tail (three finite tests then two square roots within
-// 0x200 bytes) finds only this function, so no matched function carries the same expansion to copy a form from.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -658,16 +259,18 @@ void function_170630(long player_index)
 	real *value = values;
 	real *target = state->target;
 	real *velocity = state->first_derivative;
+	vector3f *up = (vector3f *)(state->current + 13);
 	real *fifth = state->fifth;
 	real *fourth = state->fourth;
 	real *third = state->third;
 	real *second = state->second;
 	real *first = state->first;
 	real *constant = state->constant;
+	real *time = state->times;
 	for (short group = 0; group < 6; ++group)
 	{
 		/* retail reads the time step from memory at each use; a const read keeps the compiler from hoisting it */
-		real t = state->times[group] - *(real const *)&g_4e9bd0;
+		real t = *time - *(real const *)&g_4e9bd0;
 		if (!(t > 0.0f) && (state->flags & 1))
 		{
 			for (short i = 0; i < g_468d30[group]; ++i)
@@ -687,7 +290,7 @@ void function_170630(long player_index)
 			else
 			{
 				for (short i = 0; i < g_468d3c[group]; ++i)
-					value[i] = 0.0f - velocity[i] * g_4e9bd0;
+					value[i] = -(velocity[i] * g_4e9bd0);
 			}
 			if (group < 5)
 			{
@@ -708,23 +311,16 @@ void function_170630(long player_index)
 		second += count;
 		first += count;
 		constant += count;
+		++time;
 	}
 	vector3f *forward = (vector3f *)(state->current + 10);
-	vector3f *up = (vector3f *)(state->current + 13);
-	if (!(motion_near_zero_170630(length_sq3f(forward) - 1.0f) &&
-		motion_near_zero_170630(length_sq3f(up) - 1.0f) &&
-		motion_near_zero_170630(up->k * forward->k + forward->i * up->i + up->j * forward->j)))
+	if (!(motion_near_zero_170630((forward->i * forward->i) + (forward->j * forward->j) + (forward->k * forward->k) - 1.0f) &&
+		motion_near_zero_170630((up->i * up->i) + (up->j * up->j) + (up->k * up->k) - 1.0f) &&
+		motion_near_zero_170630(dot3f(forward, up))))
 	{
 		vector3f left;
-		left.i = up->j * forward->k - up->k * forward->j;
-		left.j = up->k * forward->i - forward->k * up->i;
-		left.k = forward->j * up->i - up->j * forward->i;
-		real up_i = forward->j * left.k - left.j * forward->k;
-		real up_j = left.i * forward->k - forward->i * left.k;
-		up->j = up_j;
-		real up_k = forward->i * left.j - forward->j * left.i;
-		up->k = up_k;
-		up->i = up_i;
+		cross3f_staged(up, forward, &left);
+		cross3f_staged(forward, &left, up);
 		normalize3d(forward);
 		normalize3d(up);
 	}
@@ -1350,7 +946,7 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 	out->k = in->j * m->m21 + in->k * m->m22 + in->i * m->m20;
 }
 
-// score 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
+// score 199 (was 278): vector3f squares in shared rotation_from_axis_sine_cosine (vector_products.h; 0x22850 unchanged at 177) + point2f angles + sinf/cosf for both rotations (1468/1464 B, exact frame 0x50, +0x2a, al 135, mk 76, plain-confirmed; 170 of the first 174 insns match verbatim; remaining: second cross3f xmm0 forwarding/register choice, second rotation squares/sine_axis slot swap, and tail [eax+4]/[eax+8] + diff order). Earlier 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -1714,6 +1310,256 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // rotation_from_axis_sine_cosine (0x22850 unchanged at 173) 308 (fr 0x54), + cross3f 287 (359/359 insns, fr 0x54, mk 94),
 // + distance3d with/without dot3f 337/338 (fr 0x54). Left: frame 0x4c vs 0x50 (4 B cell for diff/2nd sine_axis), the four
 // transform sum orders, and tail [eax+4]/[eax+8] forward reads.
+// M3 lane GA r68 (18 fast trials on 278 with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH, no caveat; body
+// unchanged): original initialized after ratio/vertical_field_of_view 275/275 (1477 B, mk 168, under bar), + sinf/cosf
+// 290 (exact 1464 B, mk 164); vector3f_scale + distance3d without dot3f (in-place/swapped/separate) 337/345/338 (1469-1481 B,
+// recovers interleaved subss [eax]/fld/fmul in i,j,k order, fr 0x4c); vector3f_scale + vector3d_from_points3d + magnitude3d
+// without dot3f 346; k,j,i diff + inline sqrt 333, scalar dk/dj/di + inline sqrt 336; diff/axis declared at top 278/278
+// (same code); separate matrix3x3 m1/m2 335; vector3f_rotate_into_axes 348 (+ dot3f/distance3d 357); forward pointer 370
+// (+ k,j,i sqrt 367), forward+up pointers 378, chained cross3f(function_2477b1...) 364. All 18 keep fr 0x4c (diff still
+// packs onto original once original's components enter XMM for dot).
+// M3 lane 13 r196 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH; control 278; body unchanged):
+// the two angles as one point2f pair 333 (1481 B, fr 0x54); + original copied after the field-of-view lines 330; + the
+// difference vector in its own block 333 (same code); that block alone 278 (same code); angle_b computed just before
+// the cross product 345 (1448 B); the shared rotation helper's squares as one vector3f (0x22850 unchanged at 173) 287
+// (fr 0x54); that + the point2f pair 283 (1465 B, fr 0x50 = retail's, first diff +0x2a). Frame reading: retail's
+// 12-byte cell at +8 is founded by an 8-byte object whose second word is the second angle (+0xc) and shared with the
+// second rotation's sine-axis vector and the difference; the second rotation's squares j/k sit at +0x24/+0x28 inside
+// the copies' cell, so they are a vector's fields. Left on the 283 form: the first rotation's XMM4/XMM6 choice for the
+// sine products and the transforms' sum orders.
+// M3 lane 12 r232 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 278): the second
+// rotation (cross axis, builder and both transforms) in its own block 278, the matrix declared at the first builder
+// call 278, the difference vector under a name that sorts after the original copy 278, the deviation as the square
+// root of length_sq3f 278 (all the same code); both angles through `atan2((double)(tan(half) * scale), 1.0)` as the
+// field-of-view line 323 (1494 B). Body unchanged.
+// M3 lane GC r11 (43 fast trials across 3 batches + plain full-LTCG confirmation over 0x171d90, 0x22850, 0x1726d0,
+// 0x170fd0, 0x3ea30, 0x24590, 0x1c3770, 0x185be0, 0x1c4590, 0x24cf66; all 7 matched peers/flippers MATCH, 0x22850
+// unchanged at 177; control 278 at 1476/1464 B, fr=0x4c, +0x2): KEPT 278 -> 199 (-79 pts, 1468/1464 B, exact fr=0x50,
+// +0x2a, al=135, mk=76): vector3f squares in shared rotation_from_axis_sine_cosine (include/vector_products.h) +
+// point2f angles + sinf/cosf on both rotations (matches 170 of the first 174 insns verbatim). Ablations & other trials
+// on vector3f squares + point2f angles (283 at 1465 B, fr=0x50, +0x2a, al=188, mk=94): original at top/mid/late
+// 283/284/284, dot3f + vector3f_scale + distance3d 315/314 (exact 1464 B; without dot3f 322; scaled copy 320;
+// vector3d_from_points3d + magnitude3d 312), fwd return ptr + kji diff / distance3d 333/319, cross3f_staged 305,
+// vector3f_rotate_into_axes 324. On the kept 199 form: original mid/late 200 (al=133, mk=74), tanf+atanf 315 (1464 B),
+// atanf only 319 (1464 B), dot3f + scale + distance3d 346 (without dot3f 344; vector3d_from_points3d 335), dot3f only
+// 302/302 (1464 B), scale + magnitude3d 307, kji diff 201, standard a*b cross3f diag 199 (same code; + distance3d 346),
+// cross3f_staged 205 (al=134), fwd return ptr 289, ternary dot clamp 275, chained cross3f(function_2477b1) 309/367,
+// sinf/cosf 1st-only/2nd-only/sin-only/cos-only 294/318/339/339; rotation builder diags: (t*axis->j)*axis->i 208,
+// sine_axis first 341 (1464 B), jki squares 344 (1464 B), scalar squares 334 (fr=0x54).
+// M3 lane 7 r275 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run; control 199):
+// the ratio stored after the vertical field of view 199; a forward pointer local for the closing dot and difference
+// 288 (1475 B); the second angle's sine and cosine named ahead of the cross product 280 (1464 B); the second rotation's
+// up transform ahead of the forward one 196 (retail transforms forward first); the second axis in its own block 199.
+// Reading: the second cross product takes the up transform's just-stored k from XMM0 where retail reloads it from
+// memory, which re-colours the whole second rotation (retail's cross components XMM0/XMM1/XMM2, ours XMM2/XMM0/XMM1).
+// M3 lane GA r79 (23 untried fast trials across 3 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 and
+// 0x22850, all MATCH unless noted, 0x22850 unchanged at 177; control 199 at 1468/1464 B, fr=0x50, +0x2a; body and header
+// unchanged): on 199 base: vector3f *forward at top (all 6 sites) 371 (1481 B, recovers [eax+4]/[eax+8] in dot and diff
+// but shifts 1.0f to xmm4; + dot3f 367, + kji diff 371); + up ptr at top / late 375/379 (up ptr alone 350; all 3 break
+// 0x1726d0 and 0x170fd0); vector3f_scale + vector3d_from_points3d without dot3f (into diff / original) 332/332 (1467 B,
+// recovers retail [eax]-first cross3f operand order and [eax+4]/[eax+8] in diff, shifts 1.0f to xmm4); scaled point3f +
+// vector3d_from_points3d (no &original) 292 (1474 B, fr=0x50); cross_product_170c00 199 (same code); shared
+// rotation_from_axis_sine_cosine renames (z_squares/a_sine_axis, a_squares/z_sine_axis) and sine_axis decl before squares
+// 199 each (same code). Local axis-angle builder (sinf/cosf inside helper): static inline squares-first stays out of line
+// 760-778 (1048 B); __forceinline squares-first 336 (1443 B, fr=0x5c; no-t 333 at 1464 B; sin/cos 364); static inline
+// sc-first 284 (1464 B, fr=0x50, +0x2a; no-t 356 at fr=0x5c). Body unchanged.
+// M3 lane 1 r217 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run, 0x22850 177;
+// control 199, aligned 176, masked 141). Reading: the allocator ranks the second axis's components j 840 (12 refs),
+// k 770 (11), i 700 (10) in that block, so they colour j, k, i into XMM0 to XMM2 where retail has i, j, k; a
+// forced-ranking search of 92 single decisions gives 190 at best (i ranked above j), so no one tie explains the second
+// rotation. Forms on the 199 body: the second axis, the difference vector or the angle pair declared at the top, the
+// matrix declared at the first builder call 199 each (same code); the second angle's sine and cosine named just before
+// the second builder call 280 (1464 B). Body unchanged.
+// M3 lane GC r17 (12 untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH unless noted
+// and 0x22850 checked every run; control 199 at 1468/1464 B, +0x2a, al=176, mk=141; body and header unchanged):
+// retail-order inline cross3f 365 (breaks 0x1726d0/0x170fd0); kji/ijk diff + inline `sqrt(k*k+j*j+i*i)` 303/303
+// (`1466 B`, `mk=102/104`); `vector3f_scale` + `distance3d(&view->forward, &original)` 293 (`359/359` insns, `mk=98`;
+// swapped args 312; scaled copy 345; + `dot3f(&original, &view->forward)` 330, `mk=92`); `vector3f_rotate_into_axes`
+// on 199 base 361 (`1445 B`); separate `matrix3x3 m1, m2` 212 (`al=155, mk=78`); `rotated_up` return pointer passed
+// to `cross3f` 246 (`1464 B`, `mk=86`); shared `rotation_from_axis_sine_cosine` with early `real t = 1.0f - cosine`
+// + `t * (axis->i * axis->j)` 196 (`1474 B`, `al=145, mk=78`, -3 under keep bar; `0x22850` `177 -> 157`, NOT kept);
+// `squares` j,k,i order 337 (`0x22850` `189`). Body unchanged.
+// M3 lane 3 r362 (fast screen with 0x1726d0, 0x170fd0 MATCH and 0x22850 177 each run; control 199). Retail's tail
+// reads all three forward components through one register (`[eax]`, `[eax+4]`, `[eax+8]`) and computes the difference
+// k, j, i; ours reads j and k through the view and i through the forward address. Forms: the dot through dot3f with
+// the forward first 302 (1464 B), with the original first 302; a forward pointer for the dot and the difference 288
+// (1475 B); the original scaled in place through vector3f_scale and the difference through vector3d_from_points3d 345
+// (1475 B); the difference written k, j, i 201. Each moves the register choice of the whole body. Body unchanged.
+// M3 lane GC r19 (12 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 all MATCH and 0x22850; control 199 at 1468/1464 B, fr=0x50, +0x2a, al=139, mk=76; body and header
+// unchanged): by-value `point3f scaled` (no `&original`) + `vector3d_from_points3d`+`magnitude3d` 292 (`mk=91`), +
+// `distance3d` (fwd/rev) 306/325 (`mk=89/93`); `basis_dot_xzy(&view->forward, &original)` 302 (`1464 B`, `mk=83`);
+// `k,j,i` diff with `inv * original.i` 201 (`al=142, mk=76`); drop `limit` local 330; `dot <= limit` 303; `double
+// tan_half` 328; 2nd-rotation `fwd` return pointer + `k,j,i` `inv*original.i` 290; both 1st-rotation return pointers
+// passed to `cross3f` 289 (`1455 B`); shared `rotation_from_axis_sine_cosine` with early `tk = t * axis->k` 342
+// (`1464 B`, `0x22850` 177), + early `t` and `t * (axis->i * axis->j)` 365 (`0x22850` 157). Body and header unchanged.
+// M3 lane GA r87 (19 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 all MATCH and 0x22850=177 unless noted; control 199 at 1468/1464 B, fr=0x50, +0x2a, ins=359/359, al=135,
+// mk=76; body and header unchanged): on 199: `real angles[2]` 275 (`1465 B, mk=93`), no `half` local 326 (`1464 B`),
+// `real tan_half` 326 (`1464 B`), separated `original = view->forward` 199 (same code), `dot3f(&view->forward, &original)`
+// + `k,j,i` diff 302 (`1464 B, mk=92`), `sqrt(length_sq3f(&diff))` 199 (same code), block-scoped `matrix3x3 m` per
+// rotation 212 (`1475 B, al=149, mk=78`), `view->ratio` after `angles` 199 (same code), `vector3f_add_scaled(&view->forward,
+// &original, 0.0f - inv, &diff)` 290 (+ `dot3f` 341, `point_offset_along_vector` + `dot3f` 341), `dot3f` + by-value
+// `point3f scaled` + `vector3d_from_points3d` + `magnitude3d` 321, `sinf`/`cosf` locals both rotations 280 (`1464 B`),
+// inline `/ dot` without `inv` local 330 (+ `dot3f` + `k,j,i` diff 332). Shared `rotation_from_axis_sine_cosine`
+// (include/vector_products.h): `squares + (1-squares)*cosine` 199 (same code, `0x22850` 177), `(axis->i*axis->j)*t` 210
+// (`0x22850` 177), no shared `tk` 348 (`0x22850` 193), early `real t = 1.0f - cosine` before `forward.i` 186 (`0x22850`
+// 158, NOT kept: contradicts both retail bodies and worsens `ins=360/359`, `al=144`, `mk=93` via accidental block shift).
+// M3 lane 16 r245 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199): the dot's floor as a
+// conditional expression 303 (1466 B); the matrix declared ahead of the forward copy 199; the difference as the
+// original scaled through vector3f_scale less the forward in place 307 (1466 B, +0x1c); the half angle in a block of
+// its own around the two angles 199; the second axis in a block with only the cross and the builder (transforms
+// outside) 199 (the 199s the same code). Body unchanged.
+// M3 lane 13 r209 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199). Re-measured the up
+// transform's returned pointer passed to the cross 246 (1464 B: the forwarded register moves to the transform's last
+// add, XMM1, so the cross still reads one component from a register). Forms: the original `vector3f const` 199; the
+// closing dot written i, j, k 199 (both the same code); the two angles as named reals in place of the pair 287 (1465 B);
+// the half angle `real const` 199; a const pointer to the second axis for the builder 287 (1474 B). Body unchanged.
+// M3 lane GC r27 (16 compiled untried fast trials across 2 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770
+// MATCH unless noted, and 0x22850=177; control 199 at 1468/1464 B, +0x2a, fr=0x50, ins=359/359, al=176, mk=139; body
+// unchanged). Full-function `vector3f *forward = &view->forward` 371 (`352/359`, puts `squares` ahead of `fstp [esp+8]`
+// and `sine_axis` at `+0xc/+0x10`); both `forward` and `up` pointers 375 (+ `k,j,i` diff 375, + retail `a*b` cross 374,
+// + `cross3f_staged` 375, all moving `view` from `esi` to `eax` and breaking 0x1726d0/0x170fd0); `sinf(angles.y)` before
+// `cross3f` 219 (+ full `forward` ptr 371); scoped `forward` ptr after 1st rotation + `k,j,i` diff 324 (`359/359`);
+// 2nd-rotation `function_2477b1` return ptr with `i,j,k` diff 288 (`359/359`); 2-site `inline` rotation helpers stay out
+// of line (`1414`/`1406`) and `__forceinline` 2-site helpers (own `m`, shared `m`, `sin`/`cos` args, + `a*b` cross) score
+// `364`/`369`/`365`/`372` (`352..354/359`, breaking 0x1726d0/0x170fd0 via `view` in `eax`). Diagnostic volatile `up.k`
+// reload 337 (breaks 0x1726d0/0x170fd0, but confirms blocking `up.k` forwarding snaps `cross3f` outputs to retail's
+// `xmm0/xmm1/xmm2`). Body unchanged.
+// M3 lane GA r95 (12 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// and 0x22850=177 throughout; control 199 at 1468/1464 B, fr=0x50, +0x2a; body and header unchanged): union `n[0..2]`
+// in `cross3f` 199, union `out->n[0..2]` in `function_2477b1` 199, plain `static inline` `function_2477b1` 199,
+// `0x143070`-order `function_2477b1` 199, `__forceinline` `cross3f` 199, `__forceinline` `rotation_from_axis_sine_cosine`
+// 199 (all six same code, still forwarding `up.k`); `vector * matrix` `function_2477b1` (`out == vector`) 201 (`1468 B`);
+// by-value `cross(a, b, &axis)` 402 (`1538 B, fr=0x5c`); return-by-value `axis = cross(&fwd, &up)` 414 (`1522 B,
+// fr=0x5c`, stops `up.k` forwarding via hidden return copy while keeping `view` in `esi`); shared `rotation_from_axis_sine_cosine`
+// with `tk` moved right after `tij` 342 (`1464/1464 B`, `0x22850=177`, forwards `up.k` in `xmm1` into both products);
+// inline tail helper taking `(&view->forward, &original)` 320 (`1472 B`); `2.0 * atan2(...)` + `double half` 374 (`1498 B`).
+// Body unchanged.
+// M3 lane GA r97 (10 compiled untried fast trials checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH
+// unless noted and 0x22850=177 unless noted; control 199 at 1468/1464 B, +0x2a; body and header unchanged): `real fov`
+// 2-use local 375 (`1484 B`), `vertical_field_of_view` before `ratio` 199 (same code), direct in-body retail-order
+// cross 365 (`1478 B`, breaks 0x1726d0/0x170fd0), `__forceinline` retail-order and `a*b`-order cross helpers both
+// tie 199 (same code, still forwarding `up.k`), tail-only `fwd` ptr + `k,j,i` `inv*original.i` diff 290 (`1475 B`),
+// `vector3f scaled` + `vector3f_scale` + `vector3d_from_points3d` with `j,k,i` dot 326 (`1468 B`), `__forceinline`
+// `dot3f_jki(&view->forward, &original)` + `k,j,i` diff 302 (`1464/1464 B`, matches all 16 `dot`/`clamp`/`divss`
+// insns and `[eax]/[eax+4]/[eax+8]` verbatim while shifting 2nd rotation via `&original`); shared
+// `rotation_from_axis_sine_cosine` with `ai/aj/ak` locals 384 (`0x22850` 209), with `t` before `sine_axis` 331
+// (`0x22850` 148). Body and header unchanged.
+// M3 lane GA r100 (17 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 [and 0x16ebf0 in batch 1] all MATCH unless noted, and 0x22850=177 unless noted; control 199 at 1468/1464 B,
+// fr=0x50, +0x2a; body and header unchanged): shared `rotation_from_axis_sine_cosine` in `0x1546f0`/`0x17fd20`
+// no-locals form (`(1-c)*j*i`, `(1-c)*k*i`, `(1-c)*k*j`) 356 (`1481 B`; same 356 with `i*j`/`i*k`/`j*k`, with `k,j,i`
+// diff, or with retail-order `cross3f`; + `dot3f`/`vector3f_scale`/`distance3d` 318 at `1464/1464 B`); keeping `real t`
+// only (`t*j*i`, `t*k*i`, `t*k*j`) 331 (`1464/1464 B, fr=0x5c`, matches 2nd-rotation `squares.j/k` and `sine_axis.i/j`
+// slots and lowers `0x22850` `177 -> 159` at `987/987 B`, still forwarding `up.k`/`up.j`); `cross3f` returning
+// `vector3f *` chained into `rotation_from_axis_sine_cosine` 199 (`1468 B`, flips `cross3f` loads to retail's `[eax]`-
+// first operand order while still forwarding `up.k`); `rotation_from_axis_sine_cosine` returning `matrix3x3 *` chained
+// into `function_2477b1` 199 (same code); `i,j,k`-staged `cross3f` 205 (`1472 B`); temp-struct copy `cross3f` 401
+// (`1531 B, fr=0x5c`, breaks `0x16ebf0`; + no-locals rot 416). Body-only batch: 2-use `vfov` local 269 (`1477 B`),
+// `double half` 374 (`1498 B`), local rot with `(axis->j*t)*axis->i` + `tk = axis->k*t` 208 (`1469 B`), parenthesized
+// `((k+j)+i)`/`((i+k)+j)`/`((i+j)+k)` transform 222 (`1481 B`), `scaled = original` + `vector3f_scale` + inline `k,j,i`
+// diff 386 (`1491 B`, breaks `0x1726d0`/`0x170fd0`), ternary dot clamp + `k,j,i` diff 332 (`1468 B`). Body and header
+// unchanged.
+// M3 lane 15 r208 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199, 0x22850 177): the
+// second axis declared at the top 199; the original copied just before the angles 200 (1469 B); the first rotation's
+// transforms up then forward 372 (1484 B, +0x4, also moves 0x1726d0/0x170fd0); the second rotation's transforms up
+// then forward 196 (both orders 372; not kept: the inlined transforms then run against retail's order and the three
+// points are positional); the reciprocal and the difference declared at the top 199; the floor written as a literal
+// without the limit local 330. Body unchanged.
+// M3 lane GA r104 (14 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// and 0x22850 unchanged at 177 throughout; control 199 at 1468/1464 B, fr=0x50, +0x2a, ins=359/359; body and header
+// unchanged): local `rotation_from_axis_sine_cosine` layout/factorization screens: `sine * axis->*` 199 (same code);
+// diagonals-first (`f.i, l.j, u.k` ahead of off-diagonals) 271 (`1451 B`); row-major (`forward`, `left`, `up`) 325
+// (`1465 B`); retail Rot-2 op order (`(t*j)*i`, `f.k` before `u.i`, `l.k` before `u.j`) 269 (`1465 B`); `squares`
+// `j,k,i` + early `tk` + Rot-2 op order 346 (`1474 B`); `ti = t * axis->i` factor 371 (`fr=0x5c`); `tj = t * axis->j`
+// factor 368 (`fr=0x5c`); `real squares[3], sine_axis[3]` arrays 333 (`1472 B`); `vector3f_scale` for both `sine_axis`
+// and `t_axis` 308 (`1464 B, fr=0x5c`), for `sine_axis` alone 352 (`1454 B`). Transform `k+j+i` single-expression copy
+// 199 (same code). Existing-helper tail forms: `vector3f_scale(&original, inv, &diff)` + `diff -= view->forward` 307
+// (`1466 B, +0x1c`); `vector3f_negate_ab(&view->forward, &diff)` + `vector3f_add_scaled(&diff, &original, inv, &diff)`
+// 318 (`1485 B`, recovers `[eax]/[eax+4]/[eax+8]` in diff while `&original` shifts `1.0f` to `xmm4`), + `dot3f` 358
+// (`1483 B`). Body unchanged.
+// M3 lane GA r108 (12 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// and 0x22850 unchanged at 177 throughout; control 199 at 1468/1464 B, fr 0x50, +0x2a, ins 359/359; body unchanged):
+// unstaged `k,j,i` / `k,i,j` / `j,k,i` direct cross helpers 199/199/197 (1469 B, 359/359 insns; all three eliminate
+// `up.k` `xmm0` forwarding cleanly with 0 peer diffs, yet `axis.j/k/i` still color to `xmm0/xmm1/xmm2` by allocator
+// weight, showing `up.k` forwarding is not what decides the second rotation's register order); reference-taking cross
+// 199, `half_fov` local 199, `memcpy` `original` 199, and anonymous `forward`/`up` sub-struct in `s_view_setup` 199
+// (all four same code); `tanf` only (keeping `atan`/`atan2`) 319 (1464 B, 358/359 insns); inline `real_max` dot clamp
+// 275 (1465 B); 2nd-rotation `fwd` return ptr + `k,j,i` `original.c * inv` diff 290 (1475 B, same 290 with
+// `particle_cross_product3d`-order cross); staged-local `function_2477b1` copy 369 (1534 B). Body unchanged.
+// M3 lane 15 r209 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and
+// 0x22850 at 177; control 199 at 1468 B, aligned 176). Symbol count on today's body (diagnostic, 1 to 32 unused
+// initialised locals at the top): 206, 282, 274 (1464 B), 319, 313, 310 (1464 B), 221, 200, 228, 281, 280, 323, 317,
+// 313, 210, 213, 234, 280, 277, 332, 330, 275, 275, 199, 206, 280, 274 (1464 B), 319, 330, 275, 275, 199: the body
+// already sits on its best count (24 and 32 give the same code back), so the transforms' sum orders are not reachable
+// by the count alone on this form. Forms: the second angle's sine and cosine named ahead of the second builder call
+// 280 (1464 B, retail's length; re-measured); the first angle's named 205 (1468 B); both pairs named 280 (1464 B);
+// only the second sine named 219; only the second cosine named 222. Body unchanged.
+// M3 lane GA r114 (14 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all
+// MATCH unless noted and 0x22850 unchanged at 177 throughout, 0 caveats; control 199 at 1468/1464 B, +0x2a,
+// fr=0x50, ins=359/359; body unchanged): commuted `view->scale_* * tan(half)`, `2.0 * atan2(...)`, `0.5f * ...`,
+// `k,j,i` dot, `original`-first dot, and `inv * original.*` on `i,j,k` diff all tie 199 (same code); tail-only
+// `vector3f const &fwd = view->forward` and `vector3f const &fwd = *function_2477b1(...)` (keeping `i,j,k` diff)
+// 288 each (1475 B); `dot < limit` 303 (1466 B); `vector3f const *z_axis = g_4687b0` 332 (1464 B); tail `fi/fj/fk`
+// locals 348 (1474 B); explicit `(double)` `atan` args 369 (1493 B); field-wise `original` copy 376 and local
+// `fwd`/`up` rotation copies 488 (`fr=0x68`, both break `0x1726d0`/`0x170fd0`). Body unchanged at 199.
+// M3 lane GC r49 (26 compiled untried fast trials across 2 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and
+// 0x1c3770 all MATCH throughout and 0x22850 checked every run; control 199 at 1468/1464 B, +0x2a, fr=0x50,
+// ins=359/359; body and header unchanged): shared `rotation_from_axis_sine_cosine` forms: `0x3c650`-style inline
+// `1.0f - cosine` with `xy/xz/zy` locals (no `t`/`tk`) `i*j, i*k, k*j` 356 (`fr=0x5c, 0x22850=157` at `987/987 B`),
+// `j*i, k*i, k*j` 256 (`1464/1464 B, fr=0x50, 359/359, 0x22850=177`) and local `i*j, k*i, k*j` 253 (`1464/1464 B,
+// fr=0x50, 359/359`) both snap `axis.i/j/k` to retail's `xmm0/xmm1/xmm2`, `sine_axis.k` to `xmm6`, and Rot-1 `up`
+// row `i` verbatim while spilling `forward.i` instead of `t`/`left.i` (+ `dot3f`/`kji` diff 343, + `dot3f`/scale/
+// `distance3d` 328, + `vector3f_assign` 266, + `j,k,i` cross 273); no `t` with `tk = (1-c)*k` (`i*j`/`j*i`) 355/357
+// (`1427 B, 0x22850=177`); `t` only (`i*j, k*i, k*j`) 331 (`1464 B, fr=0x5c, 0x22850=159` at `987 B`); `t` + `tk`
+// without `tij/tki/tkj` (`i*j`/`j*i`/early `t`) 322/328/348 (`0x22850=177/177/158`); local `t` + `xy/xz/zy` no `tk`
+// (`j*i`, normal/early `t`) 324/333 (+ `dot3f`/`kji` diff 343); param orders `(m,axis,cos,sin)` 216 (puts `fcos`
+// before `fsin`), `(axis,sin,cos,m)` 282, `(axis,cos,sin,m)` 296 (all `0x22850=177`); aggregate-init `squares`/
+// `sine_axis` 199 (same code). Body-only forms on 199: aggregate-init `angles` 199 and `!(limit < dot)` 199 (same
+// code); existing `vector3f_assign(&diff, ...)` 274 (`1464/1464 B, 359/359`); `limit >= dot` 303; accumulated
+// `dot +=` 303; by-value `original` `dot` helper + `kji` diff 379. Body and header unchanged at 199.
+// M3 lane GB r115 (17 compiled untried fast trials across 2 batches checking 5 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590 and 0x1c3770 all MATCH plus 0x22850, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a,
+// fr=0x50, 359/359 insns; body and header unchanged): body-only forms: `tanf` on vertical_field_of_view only 306 (1475 B),
+// `tanf` on angle ratios only 305 (1475 B), negated `a*b +` cross helper 246 (1489 B), existing `dot3f` +
+// `vector3f_assign` diff 332 (1464 B), `j,k,i` cross helper + `vector3f_assign` diff 275 (1465 B), existing
+// `vector3f_scale` with the difference written in place 332 (1467 B), `j,k,i` cross helper + `(u,l,f)` transform order
+// 197 (1469 B, al=182, mk=153, -2 under keep bar), `(u,l,f)` transform order alone 199 (1468 B), `j,k,i` cross
+// helper + `k,j,i` diff 199 (1469 B). Shared `rotation_from_axis_sine_cosine` (vector_products.h) forms: `forward.k`/
+// `left.k` written first 260 (1464 B, 0x22850=177), `forward.j`/`forward.k`/`left.k` first 266 (1469 B, 0x22850=178),
+// dropping `tij` local 317 (1481 B, 0x22850=177), dropping `tki`/`tkj` locals 239 (1472 B, 0x22850=177), `t * (i * j)`
+// or `t * (j * i)` 210 each (1470 B, 0x22850=177), early `t = 1 - cosine` + `t * (i * j)` + `forward.k`/`left.k` first
+// 266 (1470 B, 0x22850=158), early `t = 1 - cosine` + `t * (i * j)` + `j,k,i` cross helper 194 (1475 B, -5 under keep
+// bar and +11 B over retail, 0x22850=157). Body and header unchanged at 199.
+// M3 lane GC r54 (16 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 and 0x16ebf0 all MATCH plus 0x22850, 0 caveats; control 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359
+// insns; body and header unchanged): body-only forms: `point3f scaled` + existing `distance3d` without taking
+// `&original` 306 (`1469 B, +0x1c, 358/359`, same 306 with `inv * original.*`, 310 with `k,j,i` fill, 309 with
+// `original` after `ratio`, 307 with `j,k,i` cross, 334 with `vector3f_scale(&original, inv, &scaled)`) and
+// `vector3d_from_points3d` + `magnitude3d` without `&original` 292 (`1474 B, +0x1c`, same 292 with `k,j,i` fill),
+// showing any `&view->forward` pointer pass in the tail shifts `1.0f` off `xmm5`; `original` declared or assigned
+// right after `view->ratio` 200 each (`1469 B, +0x2a`); `diff` in `k,j,i` order alone 201 (`1468 B, 359/359`);
+// Rot-1 `(real)sin`/`(real)cos` 318 (`1464/1464 B`). Shared `rotation_from_axis_sine_cosine` (`vector_products.h`):
+// `(t * axis->j) * axis->i` alone 208 (`1469 B, 0x22850=177`; + `distance3d` 311, `0x22850=177`; + `forward.k`/
+// `left.k` first 269 at `1465 B, 0x22850=177`); `squares` in `j,k,i` order 337 (`1466 B, 0x22850=189`). Body and
+// header unchanged at 199.
+// M3 lane 7 r290 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH, and 0x22850 177 each run;
+// control 199). Retail's tail reads forward.j and .k through the forward address formed at entry (`[eax + 4]`); ours
+// through the view. Forms: the tail's dot and differences read through `(&view->forward)->` 199, the differences
+// only 199, the dot only 199 (all three the same code: the front end folds the address back into a field access);
+// the matrix declared after the angles 199, the difference vector declared at the top 199, the second axis declared
+// at the top 199 (all the same code). Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH unless named, and 0x22850 177
+// each run; control 199 at 1468 B). The second rotation applied to up before forward 196 (1468 B; a statement order, under
+// the bar); the first rotation so 372 (1484 B, first +0x4; 0x1726d0 1 and 0x170fd0 442), both rotations so 372; the cross
+// product taking the two transforms' returned pointers as its operands 367 (1482 B; 0x1726d0 1, 0x170fd0 442); the
+// ratio stored ahead of the original forward's copy 200 (1469 B). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH unless named, and 0x22850 177
+// each run; control 199 at 1468 B). The floor limit `real const` 199; the original copied through vector3f_assign of
+// the three forward components 393 (1503 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the second axis through
+// cross3f_staged 205 (1472 B); the half angle as `/ 2.0f` 199; the deviation as the root of dot3f of the difference
+// with itself 199 (the 199s the same code). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
@@ -1724,16 +1570,17 @@ void function_171d90(s_view_setup *view)
 	view->vertical_field_of_view = (real)(atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0) * 2.0);
 
 	real half = view->vertical_field_of_view * 0.5f;
-	real angle_a = (real)atan(tan(half) * view->scale_x);
-	real angle_b = (real)atan(tan(half) * view->scale_y);
+	point2f angles;
+	angles.x = (real)atan(tan(half) * view->scale_x);
+	angles.y = (real)atan(tan(half) * view->scale_y);
 
-	rotation_from_axis_sine_cosine(&m, g_4687b0, (real)sin(angle_a), (real)cos(angle_a));
+	rotation_from_axis_sine_cosine(&m, g_4687b0, sinf(angles.x), cosf(angles.x));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
 	cross3f(&view->forward, &view->up, &axis);
-	rotation_from_axis_sine_cosine(&m, &axis, (real)sin(angle_b), (real)cos(angle_b));
+	rotation_from_axis_sine_cosine(&m, &axis, sinf(angles.y), cosf(angles.y));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 

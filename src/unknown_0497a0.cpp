@@ -939,6 +939,294 @@
 // the second cross 536 each (same code: the repeated test is folded); both displacements through the existing
 // point_offset_along_vector (v1 is a point) 536, the first only 536, the second only 536, that with the plain sine
 // ahead of the first cross 536, with the first cross through cross3f_staged 536 (the same code each).
+// M3 lane 5 r293 (reduced-image screens with 0x4a1e0 at 303 and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536 at 2622 B):
+// the special test as `(flags->flags & 0x20) && (flags->flags & 0x40000)` 536 (same code); the type block as a switch on
+// `source->type` with an empty case 1 541 (2627 B); the perspective `k = inv * 0.5f` named ahead of the two crosses 626
+// (2640 B); case 1's half-height as `(f2c - f28) * 0.025f * 0.5f` 594 (2608 B); the camera shifts read at their use 537.
+// Retail's 0x60 frame holds nine 4-byte cells (inv, the shape pointer, the two wave values, the first cross's j and k
+// and its three shared products) with the cross's i in w's slot, and the colour tail keeps two scaled inputs in those
+// cells (+0x28/+0x2c) where ours uses the dead v3 slot. Body unchanged.
+// M3 lane 14 r202 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the -1 default declared after the shape selection 549; declared just ahead of the mode switch 676 (2626 B); the two
+// shape pointers as conditional initialisers 710 (2657 B); v1's selection as an if/else 704 (2652 B); the
+// special test ahead of the default and the shape selection 704 (2643 B). Body unchanged.
+// M3 lane 8 r281 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the special test as one mask compare `(flags & 0x40020) == 0x40020` 624; v3 copied from v2 when special or without
+// shape1 659 (2608 B); v4 declared ahead of v1 658 (2633 B); v1 declared after v2 to v4 711
+// (2654 B); w initialised from the source at its declaration with the else arm dropped 678 (first +0x6). Body unchanged.
+// M3 lane 14 r204 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the second displacement as the cross scaled in place by the existing vector3f_scale and then added by vector3f_add
+// 561; the colour inputs read through their pointers at each use (no copies) 639 (2571 B); the overall maximum tested in
+// place of its named local 593 (2625 B); both maxima grouped left to right 599; the second point stored from the first
+// point's result field 536. Body unchanged.
+// M3 lane 13 r205 (H2M_FAST with the file; control 536 at 2622 B). Frame view: our two x87 transfer cells for the
+// wave values do not overlap in lifetime and share one cell, the first cross is one 12-byte object joined into w's
+// slot, and v4 (7 references, reached first) packs ahead of v3. Forms: both wave expressions reading the local copy
+// v1 621 (2646 B: the plain sine is then evaluated first and stored at retail's +0x1c, since the first add's stores
+// to v1 alias its reads); the five basis vectors as members of one local record in retail's home order 606 (2662 B,
+// frame 0x6c: retail's input copies reuse v4's and v1's homes, so the five are separate locals); the two scaled adds
+// per component with the wave scale written in each row 663 (2658 B, frame 0x50: both wave values exactly retail's,
+// the plain sine first at +0x1c and the mixed wave at +0x18 scaled in SSE, but v4 and v2 rise to 13 references and
+// pack ahead of w and v3); that with the sines reading v1 653 (2646 B), and with the first cross staged into w as well
+// 639 (2641 B); the v1-reading sines with the first cross staged into w 621; the per-component adds with the first
+// cross staged into w 650 (2654 B, frame 0x50). Body unchanged.
+// M3 lane GD r18 (12 compiled fast trials with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 unchanged at 303;
+// control 536 at 2622/2622 B, fr 0x54, al 758, mk 198; body unchanged): `double` wave factors (`phase`/`sx`/`cy1`/`cy2`)
+// 600 (2625 B, mk 204), through `double const &` bindings 575 (2625 B, mk 202: single-use factors still pop); all four
+// crosses via `cross3f_staged` on HEAD 538 (2622 B); both `w8e` switches as `if`/`else` 608 (2622 B); `old20`/`old30`
+// via `memcpy` 536 (same code); scaling `d` ahead of `c` (scalars or `vector3f_scale`) 534/534 (2622 B, al 756/744,
+// mk 193); case-1 `range = (f2c - f28) * 0.025f` then `range * 0.5f` 538 (2622 B); perspective `cross3f_staged` + retail
+// k,i,j / i,k,j store order 536 (2622 B, al 730, mk 165). On the `vector3f wave` helper + perspective `add_scaled`/
+// `scale` + in-place color scale stack (exact 2622/2622 B, fr 0x60, first +0x6, exact `shape0` +0x14/`inv` +0x10/`v3`
+// +0x58): all-4 `cross3f_staged` 586 (al 653, mk 180), + `d` scaled first 587 (mk 175), plain perspective crosses + `d`
+// first 587 (mk 175).
+// M3 lane GD r20 (14 compiled fast trials with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 except
+// out-of-line helper 322; control 536 at 2622/2622 B, fr 0x54, al 615, mk 183; body unchanged): const shape pointers +
+// default before case 1 in first switch 536 (same code); second w8e switch alone as `if (flags->w8e != 1)` 557 (2622 B);
+// source->type==0/else nested inside `if (source->type != 1)` 655 (fr 0x58); clean combo (const shapes, default-first,
+// cross3f_staged into w, point_offset_along_vector, camera shifts inline, d scaled before c in place) 531 (2622 B, fr
+// 0x54, mk 179; -5, below keep bar); that + separate row0/row1 via vector3f_add_scaled/vector3f_scale 651 (2595 B,
+// mk 145); direct k,j,i-storing cross helper into w 668 (2660 B, fr 0x58); clean inline wave-apply helper 889 (2396 B,
+// stays out of line); single-factor color tail 925 (2289 B); `bool special = false; if (...) special = true;` 544;
+// clean point2f return-by-value wave helper 734 (2714 B, fr 0x68). Match-pursuit: wave helper returning unused 3rd real
+// 656 (2590 B, fr 0x58: unused scalar return drops before x87 regalloc); split-if 476 lead + default-first + d before c
+// + camera shifts inline + retail persp store order 605 (2633 B, fr 0x60, first +0x6, mk 165); point2f wave + dead store
+// into w->k + d before c + add_scaled/scale perspective 652 (w reused, fr 0x68) and with separate c 637 (2597 B, fr 0x60,
+// first +0x18, al 543, mk 116: exact entry and x87 `fxch st(3)` sequence, but wave pair sits at +0x28/+0x2c).
+// M3 lane 16 r244 (fast screens with 0x4a1e0, unchanged at 303 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740
+// MATCH; control 536 at 2622 B, aligned 593, masked 183): the two point stores chained (`result->p10 = result->p0 = v1;`)
+// 538; the 1.0 store after the second point 538; the default reciprocal as an if/else on the first shape with a divide in
+// each arm 602 (2623 B); the overall maximum with the second colour's maximum first 536 (same code). Re-measured: the first
+// cross staged into `w` with the second add reading `w` 533 (frame still 0x54), with both crosses staged 533. Body unchanged.
+// M3 lane GB r87 (27 compiled untried fast trials across 3 batches with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH
+// and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). Clean HEAD forms:
+// in-place `vector3f_scale(&d, scale, &d)` before `c` (or `color3f` copies) 534 (`2622 B`); combined with
+// `cross3f_staged` into `w`, `point_offset_along_vector`, retail perspective store order, inline camera shifts,
+// `default:` first and `const` shapes 530 (`-6`, exact `2622 B`, `680/679` insns, `fr 0x54`; `d`-first scalars `531`;
+// separate `c` `536`; `p0`/`p10` before `f0c` `532` or `538` on HEAD; `switch (source->type)` `537` at `679/679` insns;
+// `(real)` casts on each trig call `536`). Wave x87 probes (reverted): binding named `p = x * 8.2f`, `f1 = sin(x)`,
+// `f2 = cos(7.8y)`, `f3 = cos(7.75y)`, `s0`, and `s1` to `real const &` reproduces 21 consecutive retail wave
+// instructions verbatim (`fstp [esp+0x1c]`, `8.2x`/`sin x`/`cos 7.8y`/`cos 7.75y`, `fxch st(3); fsin; fmul st(1);
+// fmul st(2); fadd st(3); fmul 0.5f; fstp [esp+0x18]`, SSE `* 0.03f`, `fstp st(2)/st(1)/st(0)`) with zero dead store
+// (`580` with `w`, `577` with separate `c` at `2622 B`, `fr 0x58`, `mk 244`; `+ add_scaled` persp `671`/`670`; without
+// `rs0`/`rs1` `536` at `fr 0x54`; `rp` omitted `587`; passing args into `__forceinline`/`static inline` `real const &`
+// helpers folds back to `530`/`531`/`534`, with `real *` outputs `661`); two separate `real *` outputs + dead `w->k`
+// store `642..681` (`fr 0x58..0x5c`, `2578..2641 B`).
+// M3 lane 13 r209 (reduced-image screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536).
+// Frame reading: the special arm's first cross stays a 12-byte object in w's slot while the perspective arm's two
+// crosses are promoted to scalars; retail keeps that first cross's components apart (k +0x14, j +0x10, i in w's slot)
+// with the three products it shares with w at +0x18/+0x1c/+0x20. Forms: both scaled adds on v1 through
+// point_offset_along_vector (no casts) 536 (same code, the cross still an aggregate); diagnostic, restored at once: the
+// first cross and its add written by components 658 (2672 B, frame 0x50); both wave values ahead of the first cross 654
+// (2590 B); the input copies `vector3f const` 536; the perspective half `real const` 536. Body unchanged.
+// M3 lane GC r27 (20 untried fast trials across 2 batches with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0
+// unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54, al 591, mk 475; body unchanged). Finding: storing the two
+// wave values in an 8-byte `point2f wave` (or `real wave[2]`) without volatile, helpers, or dead writes forces MSVC to
+// spill both `wave.y` (`fstp [esp+0x2c]`) and `wave.x` (`fstp [esp+0x28]`) as rounded floats and scale both in SSE
+// (`* 0.03f`, `* 0.025f`), snapping exact frame 0x60, `-1.0f` in xmm1, `inv` +0x10, `shape0` +0x14, `v1`/`v2`/`v3`
+// +0x34/+0x40/+0x58, and first diff +0x18 (`634`, 2670/2672 B, mk 357/351). Writing one scaled wave add per component
+// with `point2f wave` + separate `c` collapses masked diffs from 475 to 203..206 at fr 0x60 (`612` at 2631/2622 B,
+// + clean extras `605` at 2625 B, 677/679 insns; without `point2f`: c-comp 644/645 at fr 0x58, both-comp 647 at fr 0x54,
+// + persp `add_scaled`/`scale` 649, diagnostic `real const &` 621 at mk 239). Reusing `w` with `point2f wave` shrinks the
+// frame to 0x5c (`649`, + clean extras 577 at 679/679 insns, + k1/k0 comp 624/631 at 2622 B, + persp `add_scaled`/`scale`
+// 667, diagnostic `real const &` 644). Inline `trig_sin`/`trig_cos` helpers 583 (2622 B); 4-arg `double` `wave_mix` 586
+// (2622 B). Left: `v4`/`w` slot swap (+0x4c/+0x64) and retail's x87 `fxch st(3)` late pops on `sin(x)`/`cos(7.8y)`/`cos(7.75y)`.
+// M3 lane GB r92 (18 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged): on HEAD,
+// perspective arm via `cross3f_staged` + `vector3f_add_scaled`/`point_offset_along_vector` + `vector3f_scale` 638/638
+// (2603 B, 673/679 insns; + `d`-first in-place + inline shifts + `default:` first 640/641), `d`-first in-place +
+// inline shifts + `default:` first + `cross3f_staged` persp order 534 (2622 B; same with retail `h` factor order or
+// `left_axis` declared before `up_axis`, and 536 with `point_offset_along_vector` waves + separate `c`, or with `s1`
+// before `c`). On `point2f wave` + separate `c` (`fr 0x60`, repro 612 at 2631 B, `sh0` +0x18): renaming/declaring
+// `left_axis` before `up_axis` stays 612 (`v4` still at +0x4c, `w` at +0x64), + retail persp/shifts/`d`-first 605
+// (2625 B, same with `s1` before `c` or `s0` before `s1`; `real wave[2]` 606 at 2624 B; + `vector3f_add_scaled` persp
+// 630 at 2602 B, `fr 0x64`), component-wise `v4` wave add + `vector3f_add_scaled` `c` + retail body 618 (exact 2622 B,
+// `fr 0x60`, `sh0` +0x14, `v4`/`w` still swapped).
+// M3 lane GB r95 (16 compiled untried fast trials with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 all MATCH and
+// 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged): calling `sin((double)...)`/
+// `cos((double)...)` in `s0` removes `sinf`/`cosf` `fst` rounding stores but widens `* 0.5f` to `fmul qword ptr`
+// (proving retail's `s0` sum/product is `float`-typed): HEAD `s0` order / retail `8.2x, sin x, 7.8y, 7.75y` order /
+// `* 0.5` double all 665 (2576 B, fr 0x58), named `real` locals 657 (2587 B), named `double` locals 645 (2596 B),
+// `point2f wave` 640 (2608 B, fr 0x5c, mk 222; + component-wise `v4` add + clean body 672 at 2572 B, fr 0x50; + `w`
+// reuse 681 at 2672 B), + clean body with separate `c` / `w` reuse 664 / 663 (2658/2657 B), + `vector3f_add_scaled`
+// split persp 675 (2570 B). Splitting `sx`/`r` ahead of `sy`/`s` in perspective arm on HEAD: `vector3f_scale` 612
+// (2622 B, fr 0x54), `cross3f_staged` + retail `k,i,j`/`i,k,j` order 660 (2686 B), + `double` `s0` + clean body 664
+// (2658 B), + `point2f wave` (with/without `p0`/`p10` before `f0c`) 668 / 667 (2674 B, fr 0x60, +0x6). Body unchanged.
+// M3 lane GC r33 (32 compiled untried fast trials across 3 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). Structural x87 wave
+// breakthrough (zero dead stores, zero `real const &`, zero pragmas, zero one-caller helpers): holding the four mixed-
+// wave factors `{ x * 8.2f, (real)sin(x), (real)cos(7.8y), (real)cos(7.75y) }` in a 4-element aggregate (`real wf[4]` or
+// `struct s_wf`) reproduces all 21 consecutive retail wave instructions (`8.2x`, `sin x`, `cos 7.8y`, `cos 7.75y`,
+// `fxch st(3)`, `fsin`, `fmul st(1)`, `fmul st(2)`, `fadd st(3)`, `fmul 0.5f`, `fstp`, SSE `* 0.03f`, `fstp st(2)/st(1)/
+// st(0)`): on HEAD `542` (`2622 B, fr 0x54`; on `530` base `536`; with `wave_pt` `538`, `mk 154`); combined with
+// `point2f wave` + `point_offset_along_vector` + `cross3f_staged` + separate `c` + clean retail body (`const` shapes,
+// `default:` first, retail persp store order, inline camera shifts, `d`-first `vector3f_scale`) reaches `554` (`2624 B,
+// +0x6, fr 0x60, 679/679 insns, mk 121`, first 58 insns byte-exact with `inv` +0x10, `shape0` +0x14, `v1` +0x34, `v2`
+// +0x40, `v3` +0x58; `real wave[2]` `555` at `mk 119`; + `vector3f_add_scaled`/`vector3f_scale` persp `582` at `al 493,
+// mk 102`; reusing `w` `574` at `2622 B, fr 0x5c`; plain `cross3f` `629`; component-wise `v4`/`c`/both `640..671` at `mk
+// 121..153`; `real wf[6]` `621` at `fr 0x6c`). Left on the `554` form: 8-byte `wave` overlays `w` at `+0x28`, leaving
+// `v4` at `+0x4c` and `c` at `+0x64` (retail: `s0` `+0x18`, `s1` `+0x1c`, `w` `+0x4c`, `v4` `+0x64`). Match-only split-
+// `if (special)` diagnostics + `real wf[4]`: on HEAD `474` (`2626 B, fr 0x60, 679/679 insns`, snapping `s0` +0x18, `s1`
+// +0x1c, `c.i` +0x4c and `v1` +0x34 verbatim; + clean body `603`; + `add_scaled` persp `638` at `mk 119`; ternary `s1` +
+// `wf[4]` `514` at `2622 B, fr 0x58, mk 134`). Also tried (`fx3=0`): `__forceinline` and plain `inline` `real const *`
+// wave helpers `537`/`537` (+ `point2f` comp `618` at `2622 B, fr 0x60`), wave ctor struct `633`, `s`-first persp + `w`
+// ahead `634`; on GB r87's `530` base: `sinf(s1)` `531`, `sinf`/`cosf` both `531`, named doubles `574`, `p0/p10` + early
+// `f2c/f3c` `643` (separate `c` `644`), double `* 0.5` + named denoms `530`. Body unchanged at 536.
+// M3 lane GC r35 (26 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). On `real wf[4]`
+// with single `if (special)` (no split-if): component-wise wave adds with inline `(s0 * 0.03f)` and `(s1 * 0.025f)`
+// prevent `s1` sinking and x87 folding, snapping `s1` to `[esp+0x1c]`, `s0` to `[esp+0x18]` and all 21 wave insns
+// verbatim (`653` at `2653 B, fr 0x50`; `c` rows only `608` at `fr 0x58` / named `k1` `652`; `s1` before `c` `539`;
+// `v1`-reading `s1` / both `612` / `620`; outer `s1`/`s0` `539`; `real wf[5]` `609`; `vector3f_add_scaled` + rename `539`;
+// `w`-first split `670`). Combining `wf[4]` with a `k,j,i`-storing cross helper matches retail's `k,j,i` cross and
+// shared-product `subss` order: single-`if` scale-first wave rows + `add_scaled` persp `628` (`2622 B, fr 0x58, al 472,
+// mk 119`, `c` shares all 12 B of `w`; `retail_staged` persp `620` at `fr 0x50`; `w` reuse `627`; `v4` rows only `644`;
+// scalar `ck/cj/ci` `697` / HEAD `664` at `fr 0x4c`), `point2f wave` + `add_scaled`/`retail_staged` `625`/`632` (`2622 B,
+// fr 0x5c`). On match-only split-`if` + `wf[4]` (`fr 0x60`): renaming `v3`/`v4` either way keeps `v4` at `+0x58` and `v3`
+// at `+0x64` (`474` HEAD, `603` retail / `w`-reuse, `638` at `+0x18, mk 119` with `add_scaled` persp; `point2f` `w`/`v4`
+// rename `554`); + `k,j,i` cross `624` (`fr 0x58`), + scalar `ck/cj/ci` `618` (`2622 B, fr 0x64`, proving retail's `0x60`
+// has `c.j`/`c.k` in two 4-byte cells while `c.i` alone shares `w.i`). Body unchanged at 536.
+// M3 lane GC r37 (23 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303 except out-of-line by-value persp 322; control 536 at 2622/2622 B, +0x2,
+// fr 0x54; body unchanged). Keeping `cross3f_staged(&v2, &v4, &w)` for `w` stops `w.i` register promotion, keeps all
+// three components of `v4` in registers across entry, matches retail's 10-insn `v2`/`v4` preload schedule verbatim, and
+// packs `w` ahead of `v4`: on `real wf[4]` + scale-first wave rows + `add_scaled` persp + `d`-first `vector3f_scale`,
+// direct `c.k, c.j, c.i` (`650`, `2593 B, fr 0x58, mk 86`, lowest masked diff yet without split-if; `k,j,i` helper on
+// `c` only `622` at `2592 B, mk 87`; non-union `color3f c` identical `650`/`604`, ruling out union-vs-struct as the
+// cause of `c` coalescing wholesale with `w`), + `k,j,i` helper on `r`/`s` `604` (`2622/2622 B, fr 0x58, 680/679 insns,
+// al 461, mk 117`; same `604` with `s1` before `c` or `const v2/v3/v4`; `point_offset_along_vector` `v4` + comp `c`
+// `602` at `mk 108`; retail persp store order `669` at `fr 0x50`). Return-by-value `cross3f_val_kji(&v4, &v2)` for `c`
+// + `cross3f_staged` for `w`/`r`/`s` `620` (`2622 B, fr 0x64, mk 105`, copies return temp into `c`; + `poav` `v4` `632`);
+// `cross3f_staged` all 4 + scale-first rows `647` (`2586 B, fr 0x58, mk 108`); by-value persp cross `897` (`2810 B`,
+// outlines); 3-iter wave loops `650` (`fr 0x5c`); `vector3f_scale`+`vector3f_add` both waves `657` (`fr 0x60, +0x6,
+// s1=s0=+0x14`); 4 plain `real`/`double` locals or 4-arg inline helper with deferred `sin(wa)` lose `fxch st(3)` (`639`/
+// `626`/`639`, `fr 0x58`). On GB r87's `530` clean base: `const v2/v3/v4` `531`, `color3f` `d`-first `531`, `denom`
+// `if`/`else` `532`, field-wise `old20`/`old30` `587`, `switch (source->type)` + all-4 `cross3f_staged` + sep `c` `537`.
+// M3 lane GA r103 (30 compiled untried fast trials across 3 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54; body unchanged). New
+// match-only structural lead (`679/679` insns, `fr=0x58`, exact relative home order `inv`/`shape0`/`s0`/`s1`/`v1`/
+// `v2`/`w`/`v3`/`v4`): pairing direct `c.k, c.j, c.i` + scale-first component wave adds + `cross3f`/`cross3f_staged`
+// for `w` with `vector3f_add_scaled(&v2, &r, sx, &r)` / `vector3f_scale(&r, k, &result->v20)` (and `s`) in the
+// perspective arm reaches `472` (`2636 B, al=458, mk=203` on HEAD body with `wf[4]`, `481`/`482` with clean body +
+// plain/`staged` `r`/`s`, `s1`-before-`c` `482`) and `498` WITHOUT `wf[4]` (`2640 B, al=480, mk=231`; clean body
+// `506` at `2637 B, mk=229` -- NOT kept: writes `cross3f`/`vector3f_add_scaled` by hand and grows `2622 -> 2636..2640 B`).
+// Ablations on that `472`/`498` base: replacing `vector3f c` with three scalars `real ck, cj, ci` (either decl order,
+// `s1`-first, `retail`/`HEAD` persp, without `wf[4]`, or 3-out inline helper) sinks `c` past the waves (`659..694`,
+// `2552..2575 B, fr=0x4c`); `cross3f`/`cross3f_staged` for `c` `618..625` (`fr=0x58`); direct `w` `k,j,i` `599`
+// (`2622 B`); `vector3f_add_scaled`/`point_offset_along_vector` on both waves `637`/`667`/`671` (`fr=0x54`) or `v4`
+// wave only `676`; `HEAD`/`retail` persp `656`/`666` (`fr=0x50`). Pure `HEAD` + perspective `add_scaled`/`scale` alone
+// `674` (`2628 B`, + `wf[4]` `668`); clean `HEAD` + `cross3f_staged` `c`/`w` + `point_offset_along_vector` waves `536`.
+// M3 lane GC r41 (42 compiled fast trials across 3 batches, 35+ untried, with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54; body unchanged). On HEAD:
+// perspective `r`/`s` inline `add` + `vector3f_scale` `675` (`2629 B`), `vector3f_scale(&c, scale, &c)` before `d` `536`
+// (`d` before `c` `534`, re-measured), dropping `mc`/`md` `673` (`2690 B`), inline `special ? &g_4b9dac : &camera->v28`
+// arg `678` (`fr=0x58`), `cross3f_staged` persp + inline `-1.0f/f14`, `-1.0f/f18` + `k` local `638` (`2603 B`; + inline
+// `inv*0.5f` + `default:` first + inline camera shifts + `d`-first `vector3f_scale` `651` at `2595 B`), inline
+// `inv*0.5f` retail-order persp + clean extras `561` (`2622 B`), clean extras + `(f2c-f28)*0.025f*0.5f` `596` (`2607 B`).
+// `cross3f_staged(&v2, &v4, &w)` before the `c` wave add + `cross3f_staged(&v4, &v2, &c)` + clean extras keeps retail
+// `fr=0x60`, `+0x6` and `2622 B` (`580`, `mk=330`; + inline persp `651` at `2589 B`). On the `GA r103` `472` base
+// (repro `473` at `2637 B, fr=0x58, 679/679` insns; + clean extras `481` at `2632 B`): named `k0`/`k1` wave scales sink
+// `s1` (`634` at `2603 B, fr=0x54`, same with `d`-first `vector3f_scale`; `w` before `c` wave `647`; `w` after `c`/`s0`
+// `655` at `fr=0x4c`; scalar `ck/cj/ci` + `w` before `c` wave `730` at `fr=0x50`); with inline `(s0*0.03f)`/`(s1*0.025f)`
+// waves, reusing `w` via `cross3f_staged(&v4, &v2, &w)` hits `627` (`2622 B, fr=0x58`; + clean extras `638`; no `wf[4]`
+// `624`; `HEAD`/retail persp `646`/`651` at `fr=0x50`; `point_offset_along_vector`/`vector3f_add_scaled` `668`/`667` at
+// `fr=0x54`; `s1` first or vector-first rows `627`; direct `w.k,j,i` `597` at `2622 B, fr=0x58, 679/679, mk=229` -- moves
+// `w` ahead of `v2`, proving retail's first cross is not written directly to `w`); placing `w` before `c` wave grows to
+// `fr=0x64` (`622` direct `c`, `626` staged `c`); inlining `-1.0f/f14`, `-1.0f/f18` eliminates the `sy` spill and matches
+// retail's two-divide persp schedule (`637`/`643`/`650` at `2593..2603 B, fr=0x58, mk=231..252`; split `r`/`s` `647`;
+// `point_offset_along_vector` `v4` + inline `c` `648`/`667`; no `wf[4]` `647`). Left: `c` still coalesces 12-for-12 with
+// `w` (`fr=0x58`) instead of retail's `fr=0x60` (`c.i` at `+0x4c`, `c.j` at `+0x20`, `c.k` at `+0x24`). Body unchanged.
+// M3 lane 8 r295 (reduced-image screens with 0x4a1e0 (303 each run), 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// (MATCH each run); control 536 at 2622 B, frame 0x54). Frame reading: ours packs inv, one shared 4-byte cell, three
+// 4-byte temporaries, shape0 and five vectors (v1, v2, w with the first cross, v4 with d, v3 with c); retail's 0x60 has
+// nine 4-byte cells below v1 (inv, shape0, the two wave values, c.j, c.k and the first cross's three first products,
+// subtracted again by the second cross, which keeps the three second products in XMM1-XMM3 across the waves). Forms:
+// both crosses through the staged helper 537; only the second through it 536 (same code); the staged first cross moved
+// after the two waves 654 (2590 B), with the staged second cross as well 655 (2589 B); the mixed wave ahead of the plain
+// sine 536 (same code). Body unchanged.
+// M3 lane GC r49 (20 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303 throughout, 0 caveats; control 536 at 2622/2622 B, +0x2, fr 0x54; body
+// unchanged): on HEAD, `vector3f_negate_ab(&c, &w)` 715 (`2558 B, fr 0x48`), split `r`-then-`s` `cross3f_staged` +
+// inline-div `vector3f_add_scaled`/`vector3f_scale` 683 (`2605 B`), `s_cross_c` ctor struct 672 (`2660 B, fr 0x58`),
+// function-scope `wave_c` 536 (same code), by-value `add_scaled_val(&v1, c, ...)` 638 (`2641 B, fr 0x60, +0x18`). On
+// the `GA r103` `wf[4]` + perspective `add_scaled`/`scale` match-pursuit base: `real c[3]` 630 (`2622 B, fr 0x58`),
+// `color3f const` agg init 630 (`2622 B, fr 0x58`), `s_cross_c` ctor 636 (`2622 B, fr 0x58, al 327`), return-by-value
+// `vector3f const c` 570 (`2628 B, fr 0x64, 679/679`), function-scope `wave_c` before/after `w` 629/629 (`2622 B, fr
+// 0x58`), inline-div persp 638 and split `r`-then-`s` 639 (`fr 0x58, mk 182`), `cross3f_kji_store` for `c` 642 (`2606 B,
+// fr 0x58, al 320, mk 188`; + plain `cross3f(&v2, &v4, &w)` + clean extras 638 at `al 307, mk 183`; + `poav` waves 642;
+// all-4 `kji_store` 642), and by-value `add_scaled_val` for `c` 537 (`exact 2622/2622 B, fr 0x60, +0x6, fx3=1`; +
+// `kji_store` + clean extras 553 at `2622 B, fr 0x60, +0x6`; on both waves 695 at `fr 0x60`). All 12-byte local forms of
+// `c` still coalesce 12-for-12 with `w` (`fr 0x58`), while by-value copy adds a full 12-byte slot (`fr 0x60`) rather
+// than spilling `c.j`/`c.k` to `+0x20`/`+0x24` with `c.i` alone in `w`. Body unchanged at 536.
+// M3 lane GC r51 (18 compiled untried fast trials + 1 repro across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720
+// and 0x43740 all MATCH and 0x4a1e0 unchanged at 303 throughout; control 536 at 2622/2622 B, +0x2, fr 0x54; body
+// unchanged): on the `wf[4]` + `vector3f_add_scaled`/`vector3f_scale` persp + `d`-first `vector3f_scale` base (repro
+// 626 at `2622 B, fr 0x58, fx3=1`): `double wf[4]` 634 (`2630 B, fr 0x58, fx3=1`), `cross3f_staged(&v4,&v2,&c)` +
+// plain `cross3f(&v2,&v4,&w)` 627 (`fr 0x58`; + `vector3f_add_scaled` waves 666 at `fr 0x54`; + `w` before `c` wave
+// 624 at `fr 0x64`), `s1` before `cross3f_staged` 628 (`fr 0x58`), outer `c` before `v1` or between `v2`/`v3` 626/626
+// (`fr 0x58`), `point2f wave` 624 (`2622 B, fr 0x5c, mk 200`), staged `ck/cj/ci` locals into `c` + `vector3f_add_scaled`
+// 643 (`fr 0x54`), `v4` retail-mul-order + `point_offset_along_vector` `c` 638 (`fr 0x54`), `vector3f_negate_ab(&c,&w)`
+// 655 (`fr 0x4c`), interleaving `cross3f_staged(&v2,&v4,&w)` after `v1.y` before `v1.z` 620 (`2622 B, fr 0x64, mk 194`,
+// matches `subss` placement between `v1.y` and `v1.z` while preventing `c`/`w` reuse), and scalar `ck/cj/ci` with `w`
+// before `c` wave / after `v1.x` / after `v1.y` 669/692/692 (`fr 0x54`/`0x4c`/`0x4c`, still sinks `c` past the waves).
+// On HEAD 536: `if/else` for `flags->w8e` 574 (`fr 0x54`), `if (w8e != 1)` + `add_scaled` persp 672, `color3f c`/`d` +
+// `d`-first `vector3f_scale` 534 (`2622 B, fr 0x54`, -2 under keep bar). Body unchanged at 536.
+// M3 lane GC r53 (17 compiled untried fast trials + 1 repro across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720
+// and 0x43740 all MATCH and 0x4a1e0 unchanged at 303 except outlined helper 322; control 536 at 2622/2622 B, +0x2,
+// fr 0x54; body unchanged): on the `wf[4]` + `cross3f_staged` + perspective `vector3f_add_scaled`/`vector3f_scale` +
+// `d`-first `vector3f_scale` base (repro 635 at `2607 B, fr 0x58, al 592, mk 138, fx3=1`): a file-local staged cross
+// storing `i, k, j` for `c` drops `635 -> 422` (`exact 2622/2622 B, fr 0x58, ins 689/679, al 354, mk 141, fx3=1`,
+// aligning the entire 200-insn color tail; NOT kept: match-only `wf[4]`, one-caller helper, `fr 0x58`, +10 insns); on
+// that `422` form, inline `-1.0f/f14`, `-1.0f/f18` + `default:` first + inline camera shifts `566` (`2604 B, fr 0x58,
+// al 338, mk 113`; + inline `inv*0.5f` `624` at `2590 B, mk 110`; + `vector3f_add_scaled` waves `640` at `fr 0x54`);
+// two-staged (`k, j` locals, direct `result->i`) cross on `c` alone `636` (`2606 B`), on all four crosses `636`,
+// reusing `w` `648` (`mk 136`), `s1` ahead of it `636`; file-local whole-special helper outlines (`1080`, `2213 B`)
+// while `__forceinline` gives `667` (`2571 B, fr 0x58, mk 128`); `real waves[2]` (`waves[1]=s1; waves[0]=s0;`) `629`
+// (`2622 B, fr 0x5c`); by-value scale+add helpers for both waves `676` (`2657 B, fr 0x64`); diagnostic `c.i` in
+// `vector3f` + scalar `ck`/`cj` `705` (`2537 B, fr 0x4c`, `ck`/`cj` still sink past `s0`). On HEAD 536: `real
+// waves[2]` `634` (`2670 B, fr 0x60`), two-staged cross on `c` + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`),
+// clean `default:` first + inline camera shifts + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`, + inline-div
+// `cross3f_staged` persp `651` at `2595 B`). Body unchanged at 536.
+// M3 lane 6 r305 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH each run and 0x4a1e0 at 303
+// unless noted; control 536 at 2622 B, frame 0x54; body unchanged). Question: does the return of a value-returning
+// inline give the block boundary that keeps retail's two wave values and the first cross's j and k out of the scaled
+// adds (the split lead's effect with one test in the body)? A file-local inline holding the first cross and both wave
+// values (two `real *` outputs) that returns true, the two adds under its test: plain `inline` 836 (2455 B, the helper
+// stays out of line, 0x4a1e0 287), forced inline 654 (2590 B: the constant result folds first, the same code as r273's
+// two-output helper); the same with the staged cross written into w 872 out of line / 654 forced. The inline taking
+// `special`, returning false at once when it is clear, and the body's one if/else testing its result: 630 forced
+// (2622 B, first difference still the frame); with the staged cross into w 825 out of line / 627 forced; with the
+// cross's k and j as two more `real *` outputs, its i written into w and the second add written out on them 819 out
+// of line / 647 forced (2661 B, frame 0x60 as retail, first difference at +0x6, but the wave values are still
+// evaluated at their adds). An inline's return is no boundary for this build: its result test is folded or threaded
+// before the values are placed, so the split lead's two visible tests remain the only form with retail's cells.
+// M3 lane 7 r289 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54; body unchanged). Question: on the split lead (frame 0x60 as retail, v3 and v4 in
+// each other's homes) does the declaration order of v3 and v4 put them back? Split lead re-measured 476 (2630 B); with
+// v4 declared ahead of v3 492 (2630 B: the two copies trade places, v4 stays at +0x58 and v3 at +0x64, so the homes
+// follow the reference counts, not the declarations); the split lead with the four mixed-wave factors in a
+// four-element array 476 (2625 B, aligned 549), with v4 declared first 492 (aligned 556); the split lead with the
+// first cross through cross3f_staged and v4 declared first 492 (2630 B). Left on the 2625 B form: the -1.0 constant
+// in XMM4 and the reciprocal in XMM3 at the entry (retail XMM1 and XMM5), which rotates every product register of
+// the special arm, v2.j multiplied from memory twice where retail loads it into the freed XMM5, and the v3/v4 homes.
+// M3 lane 14 r215 (fast screen with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54, 593 rows apart by a line alignment): v3 chosen by an if / else if / else
+// statement 718 (2680 B); the two shape pointers as two ternaries on the shape type 710 (2657 B); the four vectors
+// chosen in one if/else on special 759 (2706 B); the mode stored ahead of the six pins in the first arm only 521
+// (2622 B, but 624 rows apart: retail stores the mode after the pins, so this is a register coincidence, not kept);
+// in all three arms 577. Body unchanged.
+// M3 lane 7 r291 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH each run; control 536 at
+// 2622 B, frame 0x54). Reading: retail forms the first cross in k, j, i order with the operand order of
+// cross3f_staged(&v4, &v2, ...) and keeps one product of each row (v4.i * v2.j, v4.k * v2.i, v4.j * v2.k) in a cell
+// that the second cross reuses (w = row - product). Forms: the two scaled adds in the other order 652 (2594 B); the
+// same with the first cross through cross3f_staged 652; the cross's add placed between s0 and the v4 add 652; the
+// perspective arm's half inverse named ahead of its two crosses 626 (2640 B); the second cross formed ahead of the
+// first 685 (2596 B). Body unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B, frame 0x54). Forms: the special test with the flags on the left of each mask 536 (same code); the
+// perspective arm's half inverse named ahead of the two reciprocals 542 (2630 B); the second reciprocal named ahead of
+// the first 537 (2625 B); the first row of the perspective product as `(r.i * sx + v2.i) * k`, as its other rows, 536
+// (same code); the perspective arm's two crosses in the other order 641 (2602 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1120,8 +1408,11 @@ void function_0497a0(
 
 real function_17ca10(real value, short curve);
 
+// Fade factor of a ribbon point from the angle between its normal and the direction to the camera. The parameters
+// are in the order retail's one call (in 0x42cf0) sets them up, last to first: the mode word is read, the flags
+// pointer is pushed, then the normal's address is formed.
 // @retail 0x42c50
-real function_42c50(point3f const *position, vector3f const *normal, short mode, byte const *flags)
+real function_42c50(point3f const *position, vector3f const *normal, byte const *flags, short mode)
 {
 	(void)&flags;
 	real result = 1.0f;
@@ -1238,817 +1529,11 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
     return pixel;
 }
 
-// score 217 (was 285): earlier 351, 233 and 250; frame 0xa8 versus retail 0xac (retail's u_step and V end sit in 8-byte spill slots at +0xa4/+0xac); half-width/first-edge XMM colouring and packer channel homes differ.
-// MiniMax G (11-12): no new form, no lower score (233): the frame is four bytes short (0xa8 against retail's 0xac), which puts the
-// definition, source, scale and vertex homes four bytes below retail's, and retail's u step, v and width are in the eight-byte spill
-// slots at the top of its frame in another order than ours; no new spelling of the three scalars moves them.
-// MiniMax D (11-14, run 90): no new form, no lower score (233): the frame is 0xa8 bytes against retail's 0xac and
-// the first-edge Y, the half-width, the cursor and the colour homes differ; the helper this body calls at 0x131e50
-// has its declaration fixed in another file, which this lane may not change; re-measured at 233 (2592 bytes, against
-// retail's 2596). BLOCKED-BY 0x131e50's declaration.
-// MiniMax R (11-15): no new form, no lower score (233): the frame is still four bytes shorter than retail's, so every stack home below the top is off by four; retail keeps the u step and the V end in eight-byte spill slots at the top of the frame where this build keeps them in four-byte homes among the channel homes, and the first-edge Y, the half-width, the cursor and the colour homes differ with them.
-// MiniMax S (11-15): no new form, no lower score (233): the frame is still 0xa8 bytes against retail's 0xac, and the
-// u step and the V end still take four-byte homes among the channel slots where retail spills them to eight-byte
-// homes at the top of the frame, so the first-edge Y, the half-width, the cursor and the colour homes all differ;
-// this round the two vertex positions stored as aggregate copies give 631 (2716 bytes) and case 4's side length
-// through the existing length_sq3f gives 357 (2576 bytes), both regressions, so the body stands. The helper this body
-// calls at 0x131e50 has its declaration fixed in another file: BLOCKED-BY 0x131e50.
-// MiniMax C (11-16): score 233 (was 233): no new form, no lower score; BLOCKED-BY 0x131e50 (src/unknown_131e50.cpp):
-// retail's build inlines pack_color4f from that file while this file's front end expands its own copy, so the
-// frame is still 0xa8 against retail's 0xac and the first-edge Y, half-width, cursor and colour homes still
-// differ; the u step and the V end still take 4-byte homes where retail spills them to the 8-byte ones.
-// MiniMax A (11-18): no new form tried this round, no lower score (351): the frame is still 0xa8 against retail's
-// 0xac, so the u step and the V end still take four-byte homes among the channel slots where retail spills them to
-// the eight-byte homes at the top of the frame, and the first-edge Y, the half-width, the cursor and the colour
-// homes differ with them. The helper this body calls at 0x131e50 has its declaration fixed in another file, which
-// this lane may not change: BLOCKED-BY 0x131e50.
-// MiniMax D (11-19): no new form, no lower score (351): the colour packer retail uses here is the link-time inlined
-// 0x131e50 and its own asm homes come with it (the alpha at +0x84, the red at +0x94, the green at +0x9c, the blue at
-// +0xa0, the scale at +0x98 and the colour pointer at +0x88, stored and reloaded), which this file's front-end inlined
-// ribbon_pixel copy does not reproduce, so the frame stays four bytes short at 0xa8 against retail's 0xac.
-// MiniMax H (11-19, round 95): no new form, no lower score (351): the residual is still the link-time inlined colour
-// packer 0x131e50, whose own asm homes (the colour pointer at +0x88, the alpha at +0x84, the red at +0x94, the scale at
-// +0x98, the green at +0x9c and the blue at +0xa0) this file's front-end inlined copy does not reproduce, so the frame
-// stays four bytes short at 0xa8 against retail's 0xac; that helper's declaration is fixed in another file, which this
-// lane may not change: BLOCKED-BY 0x131e50.
-// MiniMax S (11-20): no new form, no lower score (351): the frame is 0xa8 against retail's 0xac and the first-edge Y, half-width, cursor and colour homes differ, because retail's link-time inlined colour packer carries the original's own assembly homes and 0x131e50 is declared noinline in its own file.
-// MiniMax D (11-20): no new form, no lower score (351): the frame stays 0xa8 against retail's 0xac and the first-edge Y, half-width,
-// cursor and colour homes differ, because retail's link-time inlined colour packer carries the original's own assembly homes and
-// 0x131e50 is declared noinline in its own file: BLOCKED-BY 0x131e50.
-// (second copy of the score line, merged into the first above: score 351 (was 351), frame 0xa8.)
-// Round 127 (m3 lane 10; fast, the lead confirmed plain; 0x42c50, 0x42b20, 0x43740, 0x131e50 matched): case 4's neighbour
-// declared at the top of its else block (before the view, as cases 0 and 1/2 already do) 240 (2592 bytes, aligned 45 -> 36:
-// retail's case-4 head, with the position pointer formed inside each arm); with the colour stored `outer->color =
-// vertex[0].color = ...` as well 238 (plain 238, aligned 34). Not kept: a declaration move, match-only. Left on it: frame
-// 0xa8/0xac (retail's u step and V sum sit in 8-byte spill slots), the half width XMM3 (retail XMM4) with the first point
-// XMM5/6/4 (retail XMM6/5/3), case 1/2's second x load (4 bytes), case 4's edge point colouring and the tail's definition
-// reload. Also on 351: case 4's direction through vector3d_from_points3d 487 (2580 bytes); the view through it 351
-// (aligned 55); the u step and V sum as one vector2f local 355 (frame stays 0xa8); the colour order alone 352 (aligned 43);
-// on 238 the V sum formed at the outer store 240 (frame stays 0xa8); dead initialised locals at the top of 238's body
-// (diagnostic) K = 1, 2 238; K = 3..10 437-481 (2580-2588 bytes); K = 12..30 (even) 238 each: the XMM ranks never reach retail's.
-// MiniMax C (11-11): no new form, no lower score (233); the frame is still 0xa8 against retail's 0xac, and the u
-// step and the V end still take 4-byte homes among the channel slots where retail spills them to the 8-byte homes
-// at +0xa4 and +0xac, so the body stays four bytes short after case 4; a permuter run over this function (300 s,
-// 31 tries, reduced image) found nothing below its 230 baseline, and the case-1/2 second x load and case 4's
-// per-arm position pointer remain the open leads.
-// Round 16: the argument registers agree (ECX is the source, EDX the result, the camera and the
-// flags on the stack); retail keeps the vertex cursor in EDI and ours leaves it in its argument
-// slot, and retail reaches the endpoint handling by a forward branch from the loop.
-// MiniMax D (11-09): the colour written component by component gives 447/604/623 against 250, and the
-// interpolation unrolled on its own gives 250; the scope moves give 620/250/620 and the case-0 and
-// colour store orders 246/248/244/250/255. The best is 244, under the bar, so the body is unchanged.
-// frame 0xa8 versus retail 0xac; first-edge Y, half-width, cursor and color homes differ.
-// MiniMax D (11-05): four declaration orders for the u and v scalars and their step and width partners
-// give 274/287/285 against 265; the frame stays 0xa8 against retail's 0xac, so no lower score.
-// MiniMax E (11-06): no new form, no lower score; retail's frame is 0xac against our 0xa8. Retail
-// keeps u at frame +0x50, v at +0x80, the u step at +0x94 and the v width at +0x9c, ours keeps u at
-// +0x48, the u step at +0x80, the v width at +0x88 and v at +0x90, and retail keeps the state width
-// in a slot of its own at +0x3c where ours keeps the vertex pointer. Declaring v before the u step,
-// with retail's statement order kept, and moving the state width out of the inner scope both give
-// the same code and the same 250.
-// Earlier (265): frame 0xa8 versus retail 0xac; first-edge Y, half-width, cursor and color homes differ.
-// Earlier: Lane 4 r155 reached 230 (not kept by the coordinator, see below): frame 0xac agrees (the u/v texture scale as a vector2f: retail's
-// dead home just below v + width is its unused i), case 1/2's side direction is a vector2f normalized by the existing
-// normalize2d_fast, and case 0's second point takes XMM0-2 as retail; the first point's z/x/y and the half width take
-// XMM4/XMM5/XMM6 and XMM3 where retail has XMM3/XMM6/XMM5 and XMM4; the side's home is one slot above retail's (u and the side
-// swapped), the vertex cursor and state width homes are swapped, and case 4's side length order (retail k first) remains.
-// Earlier (265): frame 0xa8 against retail's 0xac (ours now spills
-// case 0's first.y as retail, one slot lower); the first point and the half width take XMM5/XMM6/XMM4 and XMM3
-// where retail has XMM6/XMM5/XMM3 and XMM4; local slots are permuted (vertex cursor and state width swapped,
-// pixel and u/v homes). Earlier (276): length 2596 agrees; frame 0xa0 against retail's 0xac (retail spills the first
-// length 2596 agrees; frame 0xa0 against retail's 0xac (retail spills the first
-// length 2596 agrees; frame 0xa0 against retail's 0xac (retail spills the first
-// Earlier (276): length 2596 agrees; frame 0xa0 against retail's 0xac (retail spills the first
-// Earlier 276 (was 276): length 2596 agrees; frame 0xa0 against retail's 0xac (retail spills the first
-// length 2596 agrees; frame 0xa0 against retail's 0xac (retail spills the first
-// edge point's y at +0xb4); retail gives the second edge point XMM0-2 and the half width XMM4 where
-// ours gives the first point XMM0/1/4 and the half width XMM6, which moves every geometry case; slots
-// differ (state width +0x54 against +0x4c, tint +0x7c against +0x78). The state clamp is now retail's
-// (index in the state's register, jle) with the if/else clamp, and cases 1/2 compute dy first.
-// Earlier (512): frame 0x9c against retail's 0xac (retail has a second home for the blended
-// width, a spill of the first edge point's y and the width at +0x4c where ours rotates it to +0x2c),
-// the pool global reloaded per use, the zero colour stored as integers and the 0x80 flag test.
-// earlier: the frame 0xac and the body length 2596 agree; retail stages
-// the definition in EBX and the output vertices in EDI, ours stages the definition
-// in EDI, and retail places the endpoint handling after the loop where ours places
-// it before.
-// frame 0xac agrees; definition/vertex registers, endpoint-first loop layout and
-// color/vector homes differ. Tried definition first 620; paired vertex store order 636; zero color record
-// Frame 0xac agrees; definition/output carriers, endpoint placement and color/vector homes remain.
-// Tried definition first 620; paired vertex store order 636; zero color record
-// 626; shared position setters 621; second output element 640; single result exit 631; plain point chain for
-// 620; color factor result 626; shared cross products 615; shared direction difference 620; native vector
-// role homes 620; native point initialization 623; loop vertex store order 620; shared geometry helpers 615;
-// shared cross position setters 617; shared cross zero color 622.
-// round 106: Frame 0xac agrees; definition/vertex carriers, endpoint placement and color/vector homes remain. Indexed vertex output 697; clamp branches 622; color pointer walks 615; geometry case four first 626; scales before coordinates 615.
-// Iteration geometry scratch 615; iteration tint output 615; shared transition value 630;
-// width after initial color 616; live input definition reads 626.
-// Indexed vertex output 697; clamp branches 622; color pointer walks 615; geometry case four first 626; scales before coordinates 615.
-// Advancing output cursor 664; segment/camera-delta/plus-minus point names 615/615/615; second
-// position copied from first 629; byte state flags 615; true result and one exit 647.
-// Paired displacement loop 615; side scaling loop 615; normal scaling loops 615; RGB tint loop 615; planar geometry cases first 615.
-// Width-path result 626; scale override 622; unsigned point handle 615; final endpoint base 634; two-use packed pixel 615.
-// Earlier form: round 106: Frame 0xac agrees; definition/vertex carriers, endpoint placement and color/vector homes remain. Indexed vertex output 697; clamp branches 622; color pointer walks 615; geometry case four first 626; scales before coordinates 615.
-// Earlier form: round 108: definition/output carriers, endpoint placement and color/vector homes remain.
-// Persistent workspaces 620; fused color-component loop 643; shared geometry neighbor 620;
-// half-width before tint 620; valid-state-first arms 616.
-// Current position field pointer with read-only point/state/source contracts,
-// all eight combinations 647; frame 0xac and 2632 bytes. Original body restored.
-// round 106: Frame 0xac agrees; definition/vertex carriers, endpoint placement and color/vector homes remain. Indexed vertex output 697; clamp branches 622; color pointer walks 615; geometry case four first 626; scales before coordinates 615.
-// round 108: definition/output carriers, endpoint placement and color/vector homes remain.
-// Round 349: Conversion-local names 615; source pointer rereads 624; normal-output flag 642; position memcpy 615; shared in-place scales 615 (fast).
-// Round 211: Lower native/library color seed 684/684; upper native/library seed 661/661;
-// complete difference/scaled-difference stages 658/658; upper seed with difference/scaled
-// stages 707/700. Original separate color phases, helpers and output ownership restored.
-// Native upper bound/point scale/both 615/626/626; state-array receiver/with upper bound 615/615; scale
-// plus array/all inputs/all role homes 626/626/626. All restored.
-// U/V entry ordering, seven combinations 615; definition then source 615.
-// Round 201: state/geometry/both consumer-end scopes 615/615/615; per-point scratch end,
-// with state/geometry/both endings, and combined scopes with library tint copy 624 each (2604 bytes).
-// Original scratch scopes, tint initialization, helper calls and endpoint masks restored.
-// Round 206: Whole camera-facing normal/side normalization through the existing two inline helpers,
-// all eight nonoriginal combinations [615, 615, 620, 620, 620, 620, 620, 620]. Grouping changes require an exact match; all restored.
-// Round 385: Final vertex extent/endpoint flags/both 618/622/626; native opacity alone/with
-// extent/flags/both 624/625/630/628; consistent next handle 634. All restored; frame/carrier, endpoint
-// placement and color/vector homes remain.
-// Round 227: Geometry point producers: camera plus scaled-add/minus setter/both
-// 615/615/615; planar setters alone/with plus/with minus/with both
-// 615/615/615/615; all with paired displacement values 630.
-// Original point producers restored; definition/output carriers and color/vector homes remain.
-// Round 177: Existing x87 conversion with C++ integer expression/accumulator/parallel terms/
-// unsigned channels/channel declaration order/late packed result/combined forms 624 each;
-// existing complete packer call 728. All restored; definition/output carriers and endpoint layout remain.
-// Round 180: First/transition/both short channel indices, first/transition/both word indices,
-// both byte and both dword indices: 638/657/739/638/657/739/739/615. Original executable body
-// restored.
-// Round 396: Direct state-range admission, invalid/valid arm first: native char
-// 637/637, short 633/633, long 647/647, consistent field observations 624/624.
-// All restored; definition/output carriers, endpoint placement and frame homes remain.
-// Round 213: existing staged side/normal/both products 615 each; each with complete
-// paired side offset 630, plus shared normal scales 630/630. Paired offset shrinks the
-// frame to 0xa8 and length to 2584. Original 0xac-frame body restored; carriers/layout remain.
-// Round 433: Independent transition endpoints/shared camera displacement/both 615 each;
-// definition observed at every use alone/with either/with both 626 each, all plus source
-// observations 634. All restored; native phase receivers do not recover the early carriers.
-// Round 93 (kept, 579): the callback's buffer cast to a local vertex cursor, a pointer to the
-// second vertex, per-component position stores, the next state's colour staged in its own
-// array with the transition read once, the edge points built in each case from the point and
-// case 0's normal set in its arms give retail's layout (endpoint block after the loop, second
-// cursor at +0x28, definition in EBX). Left: frame 0x9c against 0xac (retail keeps a home for
-// the first edge point and a width temporary), EDI holds the point pool where retail keeps the
-// second cursor there and reloads the pool, the state-index clamp registers and the zero colour.
-// Tried: buffer cursor alone 664; second-vertex pointer alone 666, with component stores 617;
-// buffer + pointer + component stores 606, with u/v in vertex order 606, with flipped colour
-// chains 610, with per-case points 634, with case-0 normal fields 606/632, definition first
-// 606, cursor declared late 609, scale `1.0f` then if 605, transition local 629, staged colour
-// 640; then per-case points 595 (frame 0xa4); with the case-0 normal arms 579 (kept); on that,
-// scale if 593, object index local 596, flag bitfields 594, both 582, clamp if/else 579 (same
-// code) and zero-default 592, zero stores in order 579, renamed locals 579 (no slot change).
-// The buffer is untyped at the interface: 0x43740 queues this callback through 0x1e5e0 as
-// the fill function 0x35b00 passes to 0x4b220, typed `void (__stdcall *)(void *, long, void *)`
-// in unknown_01cf50.cpp.
-// Round 443: Existing alpha/tint/pixel ordinary-inline producer boundaries, seven subsets and
-// all with definition before source, 615 each. All original declarations, pixel qualifier and
-// body restored; output/definition carriers, endpoint layout and color/vector homes remain.
-// Lane 7 round 93's 579 form was not kept (coordinator review, round 94): it typed the first
-// parameter `void *buffer` with a typed cursor local, a signature form with no call evidence
-// (0x42cf0 is only passed as a (long) callback). With `s_ribbon_vertex *vertices` restored, the
-// rest of that round's body (transition read once, next colour in its own array then blended,
-// edge points set per case, field-wise stores through the second-vertex pointer) scored 622
-// against 615 for this body (both --fast), so the body is back to its earlier form.
-// Round 49: the round-93 body with the typed parameter and a local output cursor 579 (retail keeps
-// the advancing pointer in its own frame slot and never touches the parameter's home); on it, each
-// case reads `previous` directly and looks up the next point only in its no-previous arm 512 (kept).
-// On 579: memset zero colour 612, with scale if 608; pool read through an address cast (diagnostic)
-// 591; clamp `state <= max ? state : max` 579 (same code). On 512: case 0 dx/dy locals 522; memset
-// 584, with scale if 584; object index local 566; memset + scale if + object index 577; length sums
-// written i,j,k / i,j / dy,dx (VC reverses them into retail's fst-k-first x87 order) 573, with case 0
-// dx/dy 593; memset + scale if + object index + those sums 582 (best aligned: retail's loop head and
-// pool reloads; the score is positional); with the clamp as if/else on a state-initialised index 596;
-// width declared first or renamed 582 (same code). Every `flags00 & 0x80` spelling gives cmp/js.
-// Round 26 (kept, 284): endpoint fades through a `faded` local stored own-first 480 (chained own-first
-// 578: the own store narrows to a byte store); on that, memset zero colour 592, plus scale `1.0f` then
-// if 588, plus `state_width` with `width = state_width` 480 (after the colour 531), plus the state
-// record indexed by `point->state` 461, plus an `object_index` local 458 (gives the `test byte, 0x80`),
-// plus u/v stores in vertex order 458, plus the tint as a three-component loop 282 (retail length).
-// Each part removed alone (on 282, with the pixel stored to vertex 0 first): 320/588/518/562/301/308/
-// 290/458; the pixel order itself 284 (-2, not kept); u/v chained again on the kept 284 form 292.
-// Other forms: interpolation inline for the colour/width blends 679 (on 512); clamp as an if/else chain
-// 604 and with `<` 588 (on the 588 form), `<=`/PIN identical (on 461). On 282: case 0 points as struct
-// copies 535, second point first 466, chained copy 535; dy assigned first in cases 1/2 279, plus the
-// points declared `second, first` or after the normal 279; `real dy, dx` 282; length sums i,j / i,j,k
-// side / i,j,k normal / dy,dx 282/400/282/282. On 284: second point assigned first in every case 479,
-// with the stores second-first 479; u/v setup with v first 304.
-// Lead: second point assigned first in cases 1/2 and 4 only 386 (frame 0xa8, retail's y spill and blend
-// registers appear; edge point/half-width XMM permutation and the u/v slot order left); in all cases 479,
-// with second-first stores 479; cases 0+1/2 567, 0+4 474, 4 365, 1/2 398. Renamed pixel locals or
-// `v_width` do not move slots (284/386).
-// Clamp as `if (state < 0) index = 0; else { index = state; if (index > max) index = max; }` 279 (the
-// clamp is then retail's exactly; -5), with dy first in cases 1/2 276; zero-default clamp 579, ternary
-// then if 584; the exact clamp with second point first in 1/2 and 4 381 (with dy first 381).
-// Round 40 (case 0 edge points): first as `first = point->position; first.z += half_width;` and second likewise
-// 535 (2668 bytes), second first 561; first as a struct copy only 468, second only 505; `half_width +
-// point->position.z` 284 (same code). The one-file LTCG harness gives 290 here, so it was not used.
-// Round 101 (lane 8; kept 276, fast and plain): round 26's listed form (the clamp as `if (state < 0)
-// 0; else { state; if (> max) max; }`, retail's own clamp, with dy assigned before dx in both arms of
-// cases 1/2), re-measured from the kept 284 and kept for its gain of 8. Exact LTCG harness (stand-in TU,
-// through 0x42b20; 265 there for the full 284): the clamp alone 260, dy first alone 262, both 257. On
-// 276: case 0's edge points y before x 274 (fast). Harness on that: case 0's normal.i before normal.j
-// in the previous arm 250, in the neighbour arm 251, in both arms 407 (6 bytes shorter; aligned 171
-// against 185: case 0 is then retail's but for retail's spill of a y copy at +0xb4); case 1/2 edge
-// points y before x 347; `real dy, dx` 257, `dy * dy + dx * dx` 257, `dy *= inverse` first 258 (on
-// 276's graph); on the both-arms graph case 0 edge points as struct copies then `z +=`/`-=` 455 (2668
-// bytes), second.z first 549, both z last 407, `half_width + z` 407; second point first in case 0
-// alone 450.
-// Round 261: Complete geometry position via mutable/readonly native copy, mutable/readonly aggregate,
-// native assignment, existing setter, memcpy, y-x-z stores: 615/615/602/602/615/591/615/602. Match-
-// only forms all restored; frame and geometry/color homes remain.
-// Round 66 (m3 lane 16, fast, kept form confirmed plain; 0x42c50/0x42b20 matched each time): the edge points named
-// positive/negative, declared second-first, both 276 (same code); per-component pairs in cases 0, 1/2 and 4
-// first-first 385, second-first 464 (2584 bytes); pairs in cases 1/2 and 4 only first-first 385, second-first 274
-// (frame 0xa8, second in XMM0-2 as retail); on that case 0 second-first 464, per-component 274, y before x 274,
-// `half_width + z` 274; case 1/2 y pair before x second-first 270 (first-first 272 at 2596, frame 0xa0), with dy
-// scaled first 270, x before y with dy scaled first 274; case 0's first point z before x or y 265 (kept: case 0
-// then loads z twice and adds the half width as retail), first.z last 270, second block first 465; on 265 case 4
-// pairs y,x,z 269, z,y,x 271, x,z,y 356, z,x,y 264; case 1/2 dx/dy scaled by the half width in place 376 (2604);
-// case 1/2 z pair first or between 564 (2588), first-first z pair last 266. Case 0's first set z, y, x and z, x, y
-// give identical code (z, x, y kept). The difflib-aligned count rose 178 -> 200 with the kept form (case 4 and the
-// vertex stores worse; cases 0-2 and the second point's XMM0-2 better), so the next round should start there.
-// Round 280: complete per-channel interpolation results in initial/next/transition
-// loops, all seven subsets, then all with the complete width interpolation result,
-// 276 each. Original entire body and helpers restored; frame 0xa0, native homes
-// and first-edge Y spill remain.
-// Round 16: the argument registers agree (ECX is the source, EDX the result, the camera and the
-// flags on the stack); retail keeps the vertex cursor in EDI and ours leaves it in its argument
-// slot, and retail reaches the endpoint handling by a forward branch from the loop.
-// Round 64 (lane 9, fast): case 0's edge points written component-interleaved 276 (same code); case 0's x
-// and y as chained assignments (`first.x = second.x = ...`) 375 (2600 bytes); `0.5f * width` 276 (same
-// code); the half width computed after the u/v stores 283; after the second-vertex pointer 276 (same code).
-// Round 68 (m3 lane 16, fast; 0x42c50/0x42b20 MATCH each time): case 0 still gives the first point XMM5/XMM6/
-// XMM4 and the half width XMM3 (retail XMM6/XMM5/XMM3 and XMM4; retail's first x/y are movaps copies of the
-// second's). The edge points and normal declared before the half width 265; the second-vertex pointer before
-// the half width 265; normal declared before the edge points 265; the edge points and the half width declared
-// at the loop top 265 (identical code each); the second vertex's u/v stored through vertex[1] 278 (aligned
-// 200 -> 212).
-// Round 36 (lane 15, fast; 0x43740 62 and 0x42b20 matched in each): case 4's view/direction/side, the
-// tint, or the next state's colour declared at the loop top 276 each (same code: slots follow lifetimes,
-// not scopes); case 0's normal.i before normal.j in the previous arm 271, in both arms 426 (2592 bytes);
-// that previous-arm order with case 0's edge points y before x 269 (-7, not kept; retail's case-0 x/y
-// loads, but half_width stays in XMM6 where retail has XMM4, so the edge points keep our XMM homes);
-// on that, half_width computed just before the switch 276, `second, first` declared 269 (same code), case
-// 4's edge points y first 275, case 1/2's 373 (2604 bytes). Retail's tail colours second x/y/z XMM0-2,
-// first.z XMM3, half_width XMM4, first.y XMM5 (spilled at +0xb4 in case 0), first.x XMM6.
-// Round 280: complete per-channel interpolation results in initial/next/transition
-// loops, all seven subsets, then all with the complete width interpolation result,
-// 276 each. Original entire body and helpers restored; frame 0xa0, native homes
-// and first-edge Y spill remain.
-// Round 16: the argument registers agree (ECX is the source, EDX the result, the camera and the
-// flags on the stack); retail keeps the vertex cursor in EDI and ours leaves it in its argument
-// slot, and retail reaches the endpoint handling by a forward branch from the loop.
-// Round 64 (lane 9, fast): case 0's edge points written component-interleaved 276 (same code); case 0's x
-// and y as chained assignments (`first.x = second.x = ...`) 375 (2600 bytes); `0.5f * width` 276 (same
-// code); the half width computed after the u/v stores 283; after the second-vertex pointer 276 (same code).
-// Round 135 (m3 lane 5): local renames for the same-size slot order (vertex cursor, source, u/v, previous, half
-// width) 265 each: the differing homes belong to spilled register variables, which names do not order.
-// Round 512: Common geometry length/native transition color/both 265/265/265;
-// common reciprocal alone/with length/with color/with both 399 each, and all with
-// function-scope scalars 399. Original complete body restored; frame 0xa8/0xac
-// and geometry/conversion homes remain.
-// M298: Actual first/second output-position workspaces, direct/local, local/direct,
-// direct/direct, pointer/local, local/pointer, pointer/pointer, direct/pointer, pointer/direct
-// [623, 621, 641, 623, 621, 641, 641, 641]. All output-timing forms restored; temporary points retained.
-// DH278: Complete vertical/planar/camera component-square subsets and separate camera roots 265/265/265/374/374/374/492/497.
-// Complete opening body restored; no qualifying keeper.
-// Round 466: Complete independent current-position scalars in vertical/planar/camera
-// geometry subsets 1..7, then shared before dispatch: 570/576/570/568/559/626/538/582.
-// Frame/spill homes remain; original coordinate observations and full body restored.
-// Round 316: Paired planar/camera/both offsets 376/388/493; native position
-// alone/with planar/camera/both and assigned native position 669/657/633/628/628.
-// Geometry case orders 0-4-12/12-0-4/12-4-0/4-0-12/4-12-0
-// 400/308/407/428/408. Original geometry, products, observations and case order restored.
-// Round 518: half-width across tint on the entry-correct paired-point graph,
-// original/staged side/staged normal/both 325/325/325/325; with vertical normal
-// previous/neighbor/both order 321/334/406; both staged and both orders 406.
-// Original body restored; frame 0xa8/0xac and point/color/conversion homes remain.
-// Round 471: Emitted-pair capture, cursor step at lookup/color/tint/half-width/geometry/position/alpha/pixel,
-// 635/619/635/581/558/606/556/444. Original cursor and body restored.
-// M3 lane 4 r155 (fast, kept form plain 250): u_step/v_width as one vector2f (definition field typed vector2f) 254 (frame
-// 0xac, v + width at +0xac as retail); as a struct copy of the field 642 (2620 bytes); the sum written at the outer v store
-// (either operand order) 267; pixel-helper locals renamed twice 265 (same code). Case 0 second x, z, y then first (any of the
-// six first orders) 250 (kept: retail's loads and schedule); second z, x, y 252, y, z, x 252, x, y, z 458, first block first
-// 254-259. On 250: case 1/2 `dy *= inverse` first, `real dy, dx`, both, arms dx-first, `dy * dy + dx * dx` 250 each; x pair
-// before the y pair 254; `second, first` declared, normal declared first, half width after the outer pointer 250 each.
-// Then: case 1/2's dx/dy as one vector2f side (i the y difference, j the x difference) normalized by hand 230, through the
-// existing normalize2d_fast 230 (kept; side named aa_/zz_ or declared with the points 230, same code); case 0's normal through
-// the existing normalize3d 230 (kept: same code as the hand-written body); case 4's side and normal through normalize3d 473
-// (2580 bytes). On 230: side arms j first 228, x pair first 234, both 232, first.z before second.z 231.
-// Coordinator: not kept. The vector2f local exists to shape the frame (its i is dead, its j becomes v + width; a locals-
-// grouping form), and case 0's order was picked from 36 by score. The two existing normalize helpers alone (normalize2d_fast
-// on a side vector, normalize3d on case 0's normal) give 260 fast: a gain of 5, under the bar. Body restored.
-// F336: Complete opacity clamp lower-else/upper-else/lower-upper/upper-lower,
-// field then actual opacity value storage: 265/269/265/269/276/278/276/278.
-// Original product, its intermediate, signed zero, record publication and complete body restored.
-// Round 540: Twice-used per-channel lower/current input values, initial/next/transition
-// phase subsets 1/2/4/3/5/6/7, 553/550/265/588/553/550/588; all with width owning
-// its transition input 582. Next-phase forms recover frame 0xac but grow the body;
-// NOT kept: no gain or match, and changed load ownership. Original complete body restored.
-// F336: Complete opacity clamp lower-else/upper-else/lower-upper/upper-lower,
-// field then actual opacity value storage: 265/269/265/269/276/278/276/278.
-// Original product, its intermediate, signed zero, record publication and complete body restored.
-// Round 545: Native color/width default producers, aggregate/library color seeds,
-// separate/both defaults and positive state arms 336/577/561/615/336/578/558/616. All original
-// output producers and body restored; frame 0xa8/0xac and spill homes remain.
-// Round 139 (m3 lane 5, fast): with the 4-byte frame shift u_step and the first.y spill already sit in retail's slots;
-// retail's v + width lies at +0xac over a dead dword. v_width read before v 266; `v_width = v + v_width` 265; u_step
-// before u 265; width scale in its own local 265; `width` declared before `color` 265; `previous` before `index` 265.
-// Round 548: Complete double length residence in vertical/planar/camera-pair subsets
-// 1/2/4/3/5/6/7, then all with double reciprocals: 433/544/605/556/635/515/632/633.
-// NOT kept: precision/normalization shape misses; original float roots, reciprocals and full body restored.
-// Round 38 (m3 lane 18, fast): v_width renamed to sort first/last 265/265 (identical code); the colour stored
-// `outer->color = vertex[0].color = ...` 263 (retail's store order; a gain of 2, not kept); on it: source and u
-// renamed 263, transition declared at the top 263, a named pixel stored to vertex 0 then outer 263, a named strip
-// start for the tail 615 (2600 bytes), the next state's colour as a color4f 263. Retail leaves 0xa8/0xb0/0xb8
-// (after the pushes) unused and spills point y at 0xb4: its top homes sit eight bytes apart.
-// Round 552: branch-produced V endpoint; separate signed U producer with original/separate/branch
-// V; branch-produced U with original/separate/branch V; conditional signed U with branch V:
-// 615/265/265/615/286/286/632/632. Original texture values, geometry, helper and full body restored.
-// NOT kept: no score gain or byte match.
-// m3 lane 16 r83 (fast): case 4's side and normal lengths spelled i, j, k give retail's x87 order there (fst k,
-// fmul k, then j, i) but 374 (2588 bytes; as DH278's camera squares): ours is already one instruction short in
-// case 1/2, where retail keeps the x product live and loads point x into its own register (movss xmm6, [ecx];
-// addss xmm6, xmm5), so everything after case 4 shifts. Side only 374, both 374; with case 1/2's first.x before
-// second.x 374 (VC copies the product instead); with normalize2d_fast on a case 1/2 side vector and normalize3d
-// on case 0's normal 368; that with the x pair before the y pair 372. All restored.
-// Y574: Current paired-point callback completion false/true at entry/chain boundary and default-
-// case first/last: 609/609/609/609/609/609/634/634. NOT kept: all regress; false entry completion
-// recovers frame 0xac but grows to 2608 bytes and changes homes; original 265 body restored.
-// Original complete body and helpers restored.
-// DH346: On retained paired geometry, staged side/normal/both crosses, shared chain difference,
-// immutable source/definition/outer/all pointer bindings: 265/265/265/266/265/265/265/265.
-// NOT kept: no native frame/spill recovery; original complete body and helpers restored.
-// Y576: One shared current/next/transition channel ordinal, long/short/word/byte
-// 265/754/754/754; also owning RGB tint 265/756/756/756. NOT kept: long forms
-// canonicalize; narrow forms disrupt unrolling. Original frame 0xa8 and scalar/spill homes remain.
-// Y578: Actual V interval in existing bounds, field/aggregate/native/library publication
-// at producer/entry storage: 267/267/573/573/267/651/573/573. NOT kept: interval
-// residence misses equality; native-frame copy forms grow. Original separate scalars and body restored.
-// Y582: On current paired-point geometry, original/shared normalizer pairs for camera side
-// and surface normal, all eight nonoriginal pairs: 270/270/377/377/377/377/377/377.
-// NOT kept: no byte match; original roots/scales, shared crosses and full body restored.
-// AC547: Next-color difference/scaled-difference stages 304/526; upper/lower library
-// seeds 563/626; seeded complete stages 579/627; transition difference/scaled-difference
-// receiver stages 535/571. NOT kept: all regress; original complete body restored.
-// Y585: Current paired geometry, initial/next/blend output-stream cursor subsets
-// 1/2/4/3/5/6/7: 265/265/265/268/268/352/350; all with tint cursor 265.
-// NOT kept: no native frame recovery or eligible gain; original counters and complete body restored.
-// Y587: Float root API at vertical/planar/camera-side/camera-normal/vertical-planar/
-// camera-pair/all/all with float epsilon consumers: eight 265s. NOT kept:
-// API boundaries canonicalize; native frame/spill homes remain; original body restored.
-// M3 lane 4 r167 (kept 250 fast, one-file link with the ballast object 251, ranked by aligned count and shape): both arms of case 0's
-// normal setting i before j 255, plus case 1/2's dx/dy as a vector2f through the existing normalize2d_fast 250 (both kept). Not kept:
-// side length i, j, k alone 374 (2588 B: retail's k, j, i x87 order and fst, shape better); that on round 155's scale vector and case 0
-// order 349 (2588 B, everything up to the switch exact; aligned 108, shape 30); those without the side length 218 (2592 B); named
-// offsets i and j in case 1/2 476-495 (2584 B), named offsets in case 4 428, offset vector in case 4 459 (2580 B); first.z, first.y,
-// first.x weight probes (extra reads after the switch, up to 3/2/1): aligned 104-118, no colouring flip. Left: retail colours first.z
-// XMM3 and the half width XMM4, first.y XMM5 and first.x XMM6 (ours half width XMM3, first.z XMM4, first.x XMM5, first.y XMM6).
-// M3 lane 4 r170 (fast in the tree; one-file harness with the ballast object for the searches, 251 for the real 250): the colour
-// stored to the outer vertex first 248; case 0's points set second x, z, y then first x, y, z 246; both 244 (order picked by score,
-// under the bar); case 4's side scaled in place by the existing vector3f_scale then added and subtracted 423 (frame 0xa4), with case
-// 1/2's side scaled in place too 435 (2608 B). Harness lead: retail's colouring of case 0's tail (half width XMM4, first.z XMM3,
-// first.y XMM5, first.x XMM6) appears as soon as case 4 stops writing `side.i * half_width` twice per axis (named offsets, in-place
-// scaling, an offset vector); then case 0 differs only by retail's first.y spill and two movaps, but the frame drops to 0xa4 and the
-// positional score rises to 410-435 (masked aligned 30 -> 47). About 1,500 harness forms over case 0/1-2/4 statement orders, offset
-// forms, length orders and case 0's normal block: best positional 245, best aligned 90; no frame 0xac without the rejected u/v vector.
-// T64: Texture-word/current-state-dword/state-array input owners, singles/pairs/all and
-// all with readonly state/endpoints: eight 250s. NOT kept: native flag/receiver observations
-// canonicalize without the extra frame slot or first-edge Y/half-width homes; full body restored.
-// T70: Real backing flag views on current paired geometry, texture/state/point/pairs/all/endpoint
-// 629/591/250/676/626/591/665/676. NOT kept: no exact native ingress or missing frame-word repair;
-// original flag words, observations, geometry, helpers and complete body restored.
-// P365: Existing norm-dimension/squared-length producers at vertical/side/normal sites,
-// masks 1/2/4/3/5/6/7: 250/368/250/368/250/368/368; planar normalizer retaining
-// third-component scaling 485 (frame 0xac, 2628 bytes). NOT kept: no equality; the camera
-// side sum changes association. Unscaled-third-component diagnostic 426 excluded.
-// Original roots, scaling, geometry, helpers and complete body restored.
-// P367: Next-iteration U after UV/geometry/position/opacity consumers
-// 606/306/304/274; each with transition width after its color loop
-// 564/418/415/386. NOT kept: no native frame/scalar equality; statement-
-// lifetime forms regress. Original texture/width sequence and body restored.
-// P371: Complete complementary normal request in bool/char/signed-char/byte/short/word/long/dword:
-// 567/567/567/567/592/592/596/596, 2576/2596 bytes. NOT kept: regressions and
-// nonnative frame/spill allocation; original per-case observations and complete body restored.
-// P373: Ordinary pretested channel counters for initial/next/blend color walks, seven subsets,
-// all with the tint walk: eight 250s, 2592/2596 bytes. NOT kept: frame 0xa8/0xac
-// and scalar homes unchanged; original color traversals and complete body restored.
-// T72: Complete computed first/second/both edge scalars, then existing output setters
-// for first/second/both scalar graphs: 252/250/252/252/250/252/252/252. NOT kept:
-// no native frame or edge-spill recovery; original complete body and helpers restored.
-// P389: Complete first/second edge publications through native/standard copy/backward
-// range transfers, eight nonoriginal pairs:
-// 598/598/733/750/745/769/735/729. NOT kept: no exact native frame/home recovery;
-// original complete body, observations, helper and call graph restored.
-// M3 lane 8 r144 (fast; control 250, frame 0xa8): retail's unused 4-byte home is at +0xa8, just below v + width (+0xac).
-// The V sum formed at the outer vertex's store 252; the U step negated at the advance (`u += -u_step`) 611 (2596 bytes, frame
-// 0xa8); both 610; both with the sum's operands swapped 610; a named V end declared after the width scaling 250 (same code); u
-// and v read after the two scales 271; one read of the source scale for both tests 608; the colour stored to the first vertex
-// first 248. Re-measures of the rejected grouping (a two-member texture scale vector; not kept, the same locals-grouping form
-// the coordinator threw out for r155): i negated in place with a named V end 239 (frame 0xac); a named U step from i and the V
-// end kept in j 224 (frame 0xac, confirmed in the plain check; the diff is build/r144/lead-42cf0.patch); both in place 250
-// (frame 0xa8). On the 224 form: the colour store order 222; case 4's offsets named in all three rows 459 (2580 bytes, frame
-// 0xa4); case 1/2's offsets named in both rows 490 (2588); both 443 (2596 bytes, frame 0xa4). Body restored.
-// P399: Actual current/next color-bound identities and complete next-color record, subsets 1-7, then output-color identity:
-// 250/250/482/250/250/250/490/447. NOT kept: no byte equality or native home repair; original complete body restored.
-// Round 85 (m3 lane 10, fast; kept form plain 250; 0x42c50, 0x42b20 and 0x43740 stay matched): the `(void)&unknown;` statement removed 250 (same code, kept: it did
-// nothing). On that: the pixel helper's scale declared between its green and red channels 250 (same code: declaration order does not move the asm locals' homes);
-// `index = point->next` before `previous = point` 561 (2596 bytes as retail, but register-masked aligned 30 -> 39); `u += u_step` before `vertex += 2` 251; v_width
-// read before v 251; the vertex cursor declared after source and definition 252. Frame map (after the pushes): retail has three 8-byte homes at the top, each with
-// its upper dword unused: the first.y spill +0xb4, v + width +0xac and the u step +0xa4, then the helper's channels; ours has two (the first.y spill +0xb0 and the
-// helper's blue channel +0xa8) and keeps v + width and the u step in 4-byte homes among the channels. Register-masked aligned differences left: 30, all small
-// schedules (case 0's half-width add and y spill, case 1/2's x load, case 4's position pointer formed after the neighbour lookup, the side length's `fst`,
-// the colour store order and one tail reload).
-// Round 66 (m3 lane 2, fast; 0x42c50, 0x42b20 and 0x43740 stay matched): retail's top homes are 8-byte spill slots (as our
-// first.y spill), so its u step and v + width are register temporaries there, not named locals with 4-byte homes as ours.
-// Retail inlines the matched pack_color4f (0x131e50) at link time where ours inlines the same-file ribbon_pixel copy; the
-// copy as plain `inline` 250 and with no inline keyword 250 (both same code: the compiler still inlines it). `u -= u_step`
-// with no negation 611 (2596 bytes); the tint as three statements 447 (2580 bytes); the object index read from the source
-// at each use 276. Re-measure (diagnostic): `u += -u_step` with the V sum at the outer store 610 (u_step stays a 4-byte home).
-// Round 68 (m3 lane 2; fast, kept form confirmed plain and in a full check; 0x42c50, 0x42b20, 0x43740 matched): case 4's normal
-// through the existing normalize3d 250 -> 233 (kept: its length is then summed i, j, k, retail's x87 order), case 0's normal through
-// it too 233 (identical code, kept: it removes the hand-written copy). Not kept: case 4's side through normalize3d as well (r155's 473
-// re-measured on this base) 351 at 2588 bytes, aligned 145, masked 45: the side's x87 is then retail's, but the body is 4 bytes short
-// because case 1/2 lacks retail's second x load (a colouring symptom), so everything after case 4 shifts; start the next round there.
-// The side alone through it 351; both lengths written i, j, k 362 (diagnostic); case 4's edge points through vector3f_add_scaled 363;
-// view and direction through vector3d_from_points3d 443 (2584 bytes). On 233: side scaled in place by vector3f_scale then +/- 416;
-// case 1/2's points through real_point3d_set 443 (2580); the cursor as `vertex = outer + 1` 656 (2556); the vertex positions through
-// real_point3d_set 233 (same code); case 1/2's normal copy before its points 241; case 1/2's z as `first.z = second.z = ...` 331
-// (2600); case 0's normal set through vector3f_assign in each arm 499 (2620); the side's scale through vector3f_scale 233 (same code).
-// Round 168 (m3 lane 6, fast; 0x42c50, 0x42b20 and 0x43740 matched each time; control 233, aligned 149, register-
-// masked 73): re-measured on this base `u += -u_step` 611 (2596 bytes: the negation moves into the loop, it is not
-// hoisted), with the V sum at the outer store 610, the V sum alone 235. New: the negated step as a single-assignment
-// local 233 (same code); with a single-assignment V end as well 233 (same code); case 4's direction through the
-// existing vector3d_from_points3d in both arms 483 (2584 bytes); case 4's view through it 233 (aligned 164, masked 88:
-// the else arm's view moves after the neighbour lookup and the cross operands swap; not kept); a named pointer for
-// every use of the point's position 612 (2620 bytes). Body restored.
-// R151 (m3 lane 7, fast; 0x42c50, 0x42b20, 0x43740 matched): the pixel through the existing pack_color4f 598 (2448 bytes:
-// its declaration is noinline, so it stays a call where retail expands it at link time). The frame word needs the u step and
-// the V end as compiler temporaries (retail's 8-byte homes), which only the ruled-out two-member grouping gave; case 1/2's
-// early point x load and case 4's per-arm position pointer are schedules of forms listed above. Case 4's direction alone
-// through the existing vector3d_from_points3d in both arms 483 (2584 bytes), the view alone through it 233 (same code);
-// case 1/2's first.x before second.x 233 (same code); both case 1/2 pairs and z first-row first 394 (2600 bytes).
-// T86: Descending initial/next/blend/tint channel indices 509/334/568/244;
-// descending channel pointers 697/604/623/622. NOT kept: no byte match or
-// frame/home recovery; original traversal, arithmetic and complete body restored.
-// MiniMax R (11-11): no new form, no lower score (233): the frame is four bytes shorter (0xa8 against retail's
-// 0xac), so every stack home below the top is off by four; retail keeps the u step and v + width in eight-byte
-// spill slots at the top of the frame, ours keeps them in four-byte homes among the channel homes, and the
-// first-edge Y, half-width, cursor and colour homes differ with them.
-// T95: Complete initial lower/upper and next lower/upper color-bound records,
-// each alone, initial pair, next pair, all and all by library copy: 618/599/596/544/695/666/867/867.
-// NOT kept: input-record copies miss equality and regress; original input reads,
-// frame 0xa8/0xac, geometry, conversion helper and complete body restored.
-// m3 lane 14 r88 (fast with 0x42c50, 0x42b20, 0x43740, all MATCH; masked = aligned count with registers and stack offsets
-// masked, base aligned 149, masked 46): re-measured on the 233 base, the colour stored to the first vertex first (`outer->color
-// = vertex[0].color = ...`) 231 (a store order by score, not kept); the zero colour before the zero width 233 (same code); u and
-// v as one point2f texture coordinate (the source fields typed point2f) 582 (2596 B); case 4's else arm with the view computed
-// after the neighbour lookup 328 at retail's 2596 bytes (aligned 149 -> 134, masked 46 -> 35: case 4's per-arm position
-// pointer is then retail's; a statement order, match-only), that with the colour order 329 (masked 33); case 4's direction
-// ahead of the view in both arms 356 (2608 B); case 1/2's z row first 566 (2588 B). Left on the 328 form (masked 35): the
-// frame (retail's u step and V end in 8-byte temporary homes), case 0's load order, case 1/2's early x load, the side
-// length's fst, the colour store order and one tail reload. Body unchanged.
-// P436: Fixed existing point/current-state/next-state receivers, transition weight,
-// V origin, half-width, tint-object handle and side reciprocal: eight fast 233s,
-// control 233. NOT kept: frame 0xa8 versus 0xac and native scalar/spill homes
-// remain with no byte change; original complete tuning body restored.
-// P436: Existing object-tag attachments.address replaces the raw +0x98 read;
-// fast and ordinary checks both preserve 233 and 2592/2596 bytes.
-// M3 lane 11 r96 (fast with 0x42c50, 0x42b20, 0x43740, all MATCH; control 233, aligned 149). Frame map: retail has 37 dword
-// homes and three 8-byte homes at the top (u step +0xa4, V end +0xac, first.y spill +0xb4); ours has 40 dword homes (the u step,
-// the V end and one more) and one 8-byte home (the first.y spill, a promoted aggregate field). The loop and tail in a forceinline
-// helper taking the negated step and the V end as argument expressions 527 (2588 bytes, frame still 0xa8: argument temporaries
-// take dword homes too); the three scalars renamed (V end, U advance, V start, and two names at the ends of the alphabet) 233
-// each (same code: names do not move these spill homes); `point3f second, first;` 233 (same code); case 0 with the second edge
-// assigned first 458 (2584 bytes), that with the declarations swapped 458; case 0's first edge copied from the second's x and y
-// 439 (2584 bytes); case 0 as two aggregate copies of the position with the z offsets applied after, second first or first
-// first 698 / 698 (2680 bytes). Retail loads x and y once into XMM0/XMM1 for the second edge and copies them to XMM6/XMM5 for
-// the first; ours loads them for the first and copies down.
-// P441: Current/next/both/complete width-product branches, original then output-owned initial width: 510/511/545/558/576/572/584/590.
-// NOT kept: Native 0xac frame, first-edge Y and texture/color spill homes remain. Original complete body restored.
-// P463: Paired U/V scale-admission positive bool/byte/short/long 627/627/238/238;
-// complementary outcomes 634/634/634/634 reduced (control/full 233).
-// NOT kept: one-use results lack equality and native frame/spill homes;
-// original texture producers, observations and complete body restored.
-// T103: Actual output UV point record direct/first/outer/both setters, then original
-// fields with first/outer/both setters and native UV value publication:
-// 233/241/241/240/241/241/240/410. NOT kept: no native frame/spill equality;
-// original vertex fields, UV stores, helper declarations and complete body restored.
-// m3 lane 5 r181 (fast with 0x42c50, 0x42b20, 0x43740, all MATCH; control 233, aligned 135, masked 30): case 4's side
-// length through the existing magnitude3d (0x24590) 715 fast (a call in the reduced image), 357 plain (2576 bytes, inlined);
-// the state scale as `(flags & 0x20) ? point->scale : 1.0f` with the state width as a ternary too 333 (2600 bytes); the scale
-// ternary alone 504 (2600 bytes); the state width ternary alone 510; `width = state_width` moved to an else arm of the
-// transition test 469; case 1/2's add rows written product-first 233 (same code). Diagnostic (listed form, frame map only):
-// the V sum formed at the outer store 235, the hoisted sum takes a 4-byte home (+0x98), not one of retail's 8-byte homes.
-// Retail's homes after the pushes: asm channel a +0x84, colour pointer +0x88, v +0x90, r +0x94, scale +0x98, g +0x9c, b
-// +0xa0, then 8-byte homes for the negated u step (+0xa4), the V end (+0xac) and first.y (+0xb4); ours interleaves the u
-// step (+0x90), the V end (+0x98) and v (+0xa0) with the channels. Body unchanged.
-// P469: Independent double U/U-step/V/V-endpoint/color-scale/current-width/next-width/transition
-// storage 422/631/575/601/670/583/363/604. NOT kept: extended scalar precision misses
-// native code and extent; original real producers, geometry and complete body restored.
-// T105: Read-only paired color bounds/persistent records/point chain,
-// seven subsets then complete current/next state inputs: eight at 233.
-// NOT kept: frame/spill homes unchanged; original complete body restored.
-// m3 lane 15 r84 (fast with 0x42c50, 0x42b20, 0x43740, all MATCH; control 233): the two vertex positions stored as aggregate
-// copies of first/second 631 (2716 B); case 4's side length through the existing length_sq3f 357 (2576 B, the listed
-// magnitude3d shape). Same code (not counted): `__assume` on vertices, input, the point pointer or index != NONE. Frame
-// cause recorded: retail's inlined pack_color4f (0x131e50, another lane's file) puts its asm homes at a +0x84, colour pointer
-// +0x88, r +0x94, scale +0x98, g +0x9c, b +0xa0, interleaved with the caller's v (+0x90); ours (the same-file copy, front-end
-// inlined) gives colour pointer +0x84, scale +0x88, a +0x94, r +0x9c, g +0xa4, b +0xa8, interleaved with the u step, V end and v.
-// The declaration that keeps 0x131e50 out of line blocks calling it here: BLOCKED-BY 0x131e50. Body unchanged.
-// MiniMax D (11-15): no new form, no lower score (233): the frame is 0xa8 against retail's 0xac because retail's inlined colour packer gives its homes an order of its own, and that helper belongs to another file.
-// MiniMax D (11-16): no new form, no lower score (233).
-// MiniMax S (11-16): no new form, no lower score (233): the frame is 0xa8 against retail's 0xac because
-// retail's inlined colour packer gives its homes an order of its own, and that helper belongs to another file.
-// b7K (11-17) walk against retail, fast build on r830: checked head scale tests and clamp (0x42d0c-0x42d83), state
-// clamp and zero-colour arm (0x42db4-0x42e10), colour/width blend and its constants (0x42e15-0x42fc7; 1.0 at 0x45dbc0,
-// 0.5 at 0x45dbbc, 255.0 at 0x45dc38, epsilon 0.0001 at 0x45dbdc), tint and the 0xbad50 call (0x42fd4-0x43052), the
-// jump table (0x43700: 0 -> 0x430de, 1/2 -> 0x431d8, 4 -> 0x432cd, 3 and above 4 -> 0x436ef false), each case's operand
-// order, the alpha call at 0x43583, the clamp, the pixel, and the endpoint fades (0x43691-0x436e3). No behaviour
-// difference found: fields, offsets, branch senses, callees, register arguments and constants agree. Changed: case 4's
-// side through the existing normalize3d (the file's other two lengths already use it) instead of its hand-written copy,
-// which is retail's evaluation order: retail keeps the cross z on the x87 stack (`fst [esp+0x28]` at 0x433f1, then
-// `fmul` at 0x433f5) where the copy squared the stored float. 233 -> 351 (2588 bytes; round 68 measured the same and
-// did not keep it for the score). Not kept: case 4's view through the existing vector3d_from_points3d 351 (same code),
-// with the direction through it too 443 (2580 bytes; retail 2596): no behaviour change, and the helper is new to this
-// file. 0x42c50, 0x42b20, 0x43720, 0x43740 and 0xbad50 still match (fast).
-// M3 lane 11 r115 (fast with 0x42c50, 0x42b20, 0x43740, 0x43720, all MATCH; control 351, aligned unmatched
-// exact/stack-masked/register-masked [133/109/30]): retail forms the point's position pointer inside each arm of case 4
-// (after the first direction read when there is a previous point, ahead of it otherwise) where ours hoists it above the
-// test. Case 4's direction through the existing vector3d_from_points3d in both arms 487 (2580 bytes) [197/197/50]; case
-// 4's neighbour lookup declared at the top of its else arm, as cases 0 and 1/2 declare theirs, 240 (2592 bytes)
-// [122/98/23] (round 88's statement order on the present body; a moved declaration that reads memory, match-only, so
-// not kept: build/r115/lead-42cf0.patch in the m3-lane11 worktree); the pixel in a named local stored to the first
-// vertex and then the outer one (retail's store order) 352 [132/108/29]; both 238 (2592 bytes) [121/97/22]; case 4's
-// no-previous arm written first 358 [150/166/46]. Body unchanged.
-// M3 lane 4 r218 (fast with 0x42c50/0x42b20/0x43740, all matched; control 351, aligned 132, masked 30): lane 8 r144's
-// two-member texture-scale lead on this base 475 (2580 B, frame 0xac, first difference +0x9e: the colour blend reschedules),
-// with the outer pixel store last 475; the outer pixel store last alone 352; the pixel named, stored to vertex[0] then
-// outer 352; case 4's z row with the first edge written before the second 341 (aligned 114, masked 29; a statement order
-// picked by score, not kept: lead only); case 4's first.z written product first 351 (same code); case 4's three rows
-// first edge first 423 (frame 0xa0), its x and y rows only 424; case 1/2's y row first-first with case 4's z row 341.
-// Body unchanged.
-// M3 lane 1 r132 (fast with 0x42c50/0x42b20/0x43740, all matched; control 351): retail's top of frame is the V end at
-// +0xac, a dead slot at +0xa8 and the u step at +0xa4, then the packer's blue/green/scale/red homes, the V at +0x90 and the
-// colour pointer and alpha at +0x88/+0x84; ours has blue/green/V/red/V end/alpha/u step/scale/colour pointer from the top.
-// The u step as one negated ternary 608; the V end as one ternary plus V 599; the V end in its own local (`v_end`, the
-// width left as v_width) 351; the negated step in its own local 351 (same code each). Diagnostics on ribbon_pixel's locals
-// (no change to slots or code, 351 each): renamed blue/green/red/alpha, renamed out of alphabetical order, the four
-// channel longs declared after scale and pixel. The slot order follows neither names nor declaration order here.
-// M3 lane 1 r139 (fast with 0x42c50/0x42b20/0x43720/0x43740, all matched; control 351): the real pack_color4f (0x131e50)
-// called in place of this file's copy, with 0x131e50's own noinline declaration removed so link-time code generation expands
-// it: 351 (the expansion gives exactly the copy's homes and frame 0xa8, so front-end versus link-time expansion is not the
-// frame cause), and matched 0x19ca0 is lost in the plain check (625: the packer expands there too); both files restored. The
-// width halved in place instead of the half-width local 351; the edge points as a two-element array 351; width declared at
-// function scope 351; the point formed by array indexing 351; the first vertex's position written through a named pointer
-// 351 (same code each). Body unchanged.
-// The frame stays 0xa8 against 0xac. Packer input reference 351; result pointer/reference
-// 351/351, or both with a color reference 351/351. First color as the output then copied
-// to the outer vertex 301; both vertex fields as outputs 352; returned result address 351.
-// First field as output with the pixel returned by value, pointer/reference 352/352;
-// field readback on the original packer 352. NOT kept: the 301 form saves the color
-// pointer but adds a register copy between stores where retail uses the same packed register.
-// M3 lane 5 r219 (H2M_FAST with 0x42c50/0x42b20/0x43720/0x43740, all MATCH each run; control 351): case 0's six edge
-// stores as first x, y, z then second x, y, z 355; with the x and y pairs chained (`first.x = second.x = ...`) and the z
-// rows after 352; chained the other way round (`second.x = first.x = ...`) 424; the z rows first (first, then second),
-// then the chained x and y pairs 348 (a statement order, 3 below the control: case 0 then loads y, x and the second z into
-// retail's XMM1/XMM0/XMM2, but the half-width and the first edge's copies still rotate, XMM3/XMM6/XMM5 for retail's
-// XMM4/XMM5/XMM6); case 0's points through the existing real_point3d_set 445 (2576 B). Body unchanged.
-// M3 lane 12 r163 (H2M_FAST with 0x42c50/0x42b20/0x43740 MATCH; control 351): case 0's edges written x, y, z (first then
-// second) 355; case 0's second edge before the first 459 (2580 bytes); the u step kept positive with `u -= u_step` in
-// the loop 611 (2592 bytes); the state clamp through PIN 356; the outer vertex as `vertex[1]` at each use (no `outer`
-// pointer) 662 (2552 bytes). Body unchanged.
-// M3 lane 1 r146 (H2M_FAST with 0x42c50/0x42b20, MATCH; control 351; register- and stack-masked aligned difference 44): the
-// V end in its own `v_end` local (no reuse of the width) 351; the V end formed at the outer vertex's store 353 (the sum is then
-// hoisted after the loop guard, where retail forms it ahead of the guard, so retail's V end is computed before the loop); the
-// U step negated as `0.0f - u_step` 351; case 4's neighbour pointer declared at the top of its block with the lookup left in
-// place 351; case 1/2's first.x before second.x 351 (masked 74: VC copies the product, as round 151 found).
-// M3 lane 12 r171 (H2M fast, then plain with 0x42c50/0x42b20/0x43720/0x43740, all MATCH; control 351, aligned 145, masked
-// 113): kept: case 1/2's two side offsets named and each used by both edges (`offset_y`, `offset_x`) 285 at retail's 2596
-// bytes (frame 0xa0; aligned 160, masked 119: the gain is the length, which realigns the tail; the same form measured
-// 476-495 and 490 on the 250 and 224 trees). Not kept: the u step and the V end as the two members of one vector2f local 355
-// (frame 0xa8, the members keep 4-byte homes); both through one new inline scaling helper (single definitions) 351 (same
-// homes); on the kept form, case 4's three offsets named the same way 437 (2592 B), the offsets declared x then y 285 (same
-// score), the half width computed after the u/v stores 292, case 1/2's z pair as `first.z = second.z = ...` 415 (2592 B),
-// case 1/2's x row ahead of the y row 284 (statement order, not kept).
-// M3 lane 15 r137 (H2M_FAST with 0x42c50/0x42b20/0x43740, all MATCH; control 285 at 2596 B): the pixel named and stored
-// to the first vertex then the outer one (retail's store order) 283; case 0's z rows first and then the chained x and y
-// pairs (`first.x = second.x = ...`) 285, the same with second's z first and y before x 285 (same code each); case 0's
-// chained y and x pairs ahead of the z rows 425 (2588 B), with the named pixel 425; case 0 with the whole second edge
-// first (y, x, z) 455 (2588 B); the endpoint fades through a `strip` pointer formed as `vertex - input->vertex_count`
-// 617. Half width still XMM3 (retail XMM4), frame 0xa0 (retail 0xac). Body unchanged.
-// M3 lane 12 r182 (H2M_FAST with 0x42c50, 0x42b20 and 0x43740, all MATCH each run; control 285 at 2596 B; counts are
-// score (bytes) and aligned / register-masked rows, control 164 / 56; body unchanged). Retail's registers: half width
-// XMM4, first edge x/y/z in XMM6/XMM5/XMM3 (first.z spilled to a frame slot of its own in case 0), second edge in
-// XMM0/XMM1/XMM2; ours half width XMM3, first XMM4/XMM5/XMM6. Case 0's four statements (x pair, y pair, each z) in
-// all 24 orders with either chain direction (48 forms): best 277 / 162 / 51 (y pair, x pair, first z, second z), the
-// chained second-then-first direction never better; all keep ours' registers and frame. Case 1/2's z pair chained
-// 415 (2592 B), chained the other way 286, `first.z = second.z;` copy 415. A random search over 197 combinations of
-// case 0 orders, case 1/2 spellings (offsets named or inline, z pair forms, side scaled in place), case 4 spellings
-// (offsets named, side scaled in place, first edge first, half width first), the position stores as two aggregate
-// copies or second first, the pixel named or chained the other way, and `second` declared first: best aligned 142
-// (349, 2588 B); case 1/2's products inline (no offset locals) moves the edges to XMM5/XMM6/XMM4 at frame 0xa8. Case
-// 4's side scaled in place (`side.i *= half_width; ...` and then the rows) with case 1/2 inline gives retail's half
-// width XMM4 and first edge XMM6/XMM5/XMM3 with second XMM0/XMM1/XMM2 (all roles retail's) at 2588 or 2592 B; a grid
-// of 108 (case 0 order x case 1/2 form x case 4 row order) around it: best 421 / 143 / 56 (case 0 y pair, second z,
-// x pair, first z; case 4 rows first-y, first-x, then the second edge), 411 / 147 / 60 at 2592 B. The frame stays
-// 0xa0 against 0xac in every form (retail keeps first.z's spill slot and two more cells), and every role-correct form
-// is shorter, so none lowers the positional score.
-// M3 lane 8 r234 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 285 at 2596 B, aligned 160,
-// masked 48; body unchanged). Cell map: every home from +0x10 to +0x6c carries the same reference count on both sides; above that
-// retail has three 8-byte homes on top (the u step, the V end and case 0's first.z spill, each with its upper dword unreferenced),
-// which shifts the 2-reference cells below them. Forms: the half width written `width * 0.5f` at each use (no local) 573 (2588 B);
-// the clamp of the alpha as an if / else-if 285 (same code); the outer vertex pointer declared after the first vertex's u and v
-// stores 285 (same code); the two edge points as six reals 285 (same code); the four u / v stores moved down to the position
-// stores 373; the next index read ahead of the previous-point update 498 (2600 B). Re-measured: the object index read from the
-// source at its three uses 374 (2588 B); the tint as three statements 447 (2584 B).
-// M3 lane 3 r307 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 285 at 2596 B, frame
-// 0xa0). Retail's cell map again: its three top homes are 8 bytes each with only the low dword used, written once and
-// read once with single-precision moves: the negated u step (-0x18 from the entry ESP), the V end (-0x10) and, in case
-// 0, the copy of the point's y kept across the normalize call (-0x08). This build's frame view has all three as 4-byte
-// objects (the two named locals and a scalar piece of `first`), 2 references each. The loop end adds in retail's order
-// already (the step loaded, the u added from its home). Looking for what makes an 8-byte home with 4-byte accesses:
-// the u step declared double 629 (frame 0xac, but the scale and negation go through the x87 stack); the half width as
-// `width * 0.5` with a double literal 576 (frame 0xa8, an x87 multiply); the negation as `0.0 - u_step` 626 (frame
-// 0xa8); the V end as `(real)((double)v_width + v)` 628 (frame 0xa0); case 0's first.z as `(real)((double)z +
-// half_width)` 408 (frame 0xac, 2600 B, an x87 add); the V end as a double local set from the float sum and read back
-// as real 521 (frame 0xa8: the sum goes through x87 and is stored as a dword into the 8-byte home, so a double local
-// read only as real does keep an 8-byte home with a 4-byte store); the V end and the negated step copied into double
-// locals after the float arithmetic 587 / 511 / both 565 (frames 0xa8 / 0xac / 0xa4, x87 transfers). Re-measured on
-// this base: the V end formed at the outer vertex's store, either operand order, 287 / 287 (frame 0xa0); the negation
-// at the advance as `u += -u_step`, `u -= u_step` or `u = -u_step + u` 603 each (frame 0xa8, 2596 B: the negation
-// stays in the loop); those with the V sum at the store 602 each.
-// Lane GA r4 (fast with 0x42c50/0x42b20/0x43720/0x43740, all MATCH each run; control 285 at 2596 B, frame 0xa0, aligned 226,
-// masked 45; 36 trials): kept 214 at retail's 2596 B (frame 0xa8, aligned 201, masked 32, plain-check confirmed): replacing the
-// three raw `(real *)&` color-interpolation loops with a 3-caller typed `color4f_interpolate` helper and typed `color4f
-// next_color` drops 285 -> 223 (recovers frame 0xa8, exact +0x70/+0x74/+0x78..0x80/+0x8c slots and case-0's 8-byte XMM spill,
-// dropping the bogus +0x70 inverse spill; direct 4-field writes give the same 223, loop inside helper 447, typed next_color
-// with raw loops 486); removing case 1/2's `offset_y`/`offset_x` locals (matching case 4) reaches 221; storing the packed pixel
-// via a two-use `dword pixel` in retail's `vertex[0]` then `outer` order reaches 219; writing case 0's edges in natural x, y, z
-// order reaches 214 at 2596 B (all four natural x, y, z spellings — first-then-second, second-then-first, paired, chained x/y —
-// tie 214 at 2596 B). Kept at review without the offset change: case 1/2's two offset locals stay (a computed value written
-// at each of its two uses in place of a local is kept only with a byte match): 215 at 2596 B, plain check. HELD at the
-// batch 346 gate (coordinator 2026-11-25): the 215 form alone flips matched 0xc2d00 (src/unknown_0bffa0.cpp, score 2 at
-// +0x12e, the /GL layout coin flip) in a split build, so the code stays as before (285) and the form is a lead until it can
-// land without that loss. Not kept: case 4 neighbor declared at top of else 341 (342 with pixel, 338/339 on 223, 337 on 219, 238
-// with inline case 1/2 on 285), case 4 vector3d_from_points3d + vector3f_add_scaled 563, case 4 vector3f_scale offset vector
-// 451 (449 with nbr+pixel, 223 on 219), case 4 normal before scale 328, source.uv point2f + definition.uv_scale vector2f 643 /
-// def only 634, state valid arm first 552, both case 1/2 and 4 scaled 444, case 0 pos ptr 482, typed tint fields 442, case 1/2
-// x-before-y on 219 335 / all-xyz-21 329 / all-xyz-12 296, case 0 struct copy 693.
-// M3 lane 4 r265 (fast screen, plain-check confirmed): lane GA r4's held form landed, since losing 0xc2d00 to the
-// whole-image link is now accepted: the three colour blends through a new three-caller interpolation helper with a
-// typed next colour 223 (2592 B), the packed pixel through a two-use `pixel` stored to vertex 0 then the outer vertex
-// 221, case 0's edges in x, y, z order 215 at 2596 B (frame 0xa8); without the pixel local 217 (it gains only 2). In
-// the whole image the helper (forceinline, inline, static, static inline alike) loses matched 0x1c4590 (5, +0x149)
-// and 0x24cf66 (2, +0x3bd); the same blends as typed field rows on the colours give the same 217 and lose nothing,
-// so that is the kept form (field rows, typed next colour, case 0 in x, y, z order). What is left
-// is mostly frame placement: retail keeps u_step and
-// the V end in two 8-byte XMM spill slots beside case 0's spill at the frame top (0xa4/0xac/0xb4, total 0xac), so
-// it allocated them to registers, where ours gives them 4-byte homes in the density-sorted locals. Tried on 215: both
-// as single-assignment ternaries 620 (2580 B); the negation as `0.0f - u_step` 215 (same code); the negation and
-// the V sum after both scalings 231; v read ahead of u_step 234; the outer vertex's u and v written first 219; the
-// source scale read once into a function-scope local 600. 1..9 unused initialised locals at the top 433..492,
-// 10..32 285 (measured on the 285 body).
-// M3 lane 3 r315 (H2M_FAST with 0x42c50/0x42b20/0x43720/0x43740, all MATCH each run; control 217). Frame view: retail's three
-// top objects are 8-byte spill temporaries (the u step, the V end, case 0's copy of the point's y), ours are the two named
-// 4-byte homes (2 references each, among the density-500 cells) and the 12-byte `first` aggregate, whose home takes case 0's
-// spilled piece (our x copy, retail's y copy). The allocator leaves the u step, v and the V end uncoloured (negative weight:
-// live over the loop, one use per pass). Case 0 forms: the point's position bound to a `point3f const &` for the six reads 212
-// (a reference that only renames a field: match-only; first.z moves to XMM5); x, y, z named in one declaration 385; named in
-// z, y, x order 417; in y, x, z order 353; first and second as aggregate copies with the z offsets applied after 693 (2676 B).
-// The half width computed ahead of the tint block 525 (2588 B); the outer vertex pointer declared at the top of the loop body
-// 217 (same code); both 525.
-// M3 lane 14 r163 (H2M_FAST with 0x42c50/0x42b20/0x43720/0x43740, all MATCH; control 217). Frame reading: the packer
-// here places named locals by density, so the u step, the V width and v are 4-byte cells of the density-500 group and
-// `first` is a 12-byte home (case 0's spilled x copy); retail's three top cells are allocator spill temporaries (values
-// it coloured, then spilled), 8 bytes each, which is the whole 4-byte frame gap (24 against 20). Forms: the two points
-// and the normal declared at the top of the loop body 217; the normal declared ahead of the points 217; the points
-// declared separately, second first 217 (all the same code); `vertex[0].u = outer->u = u;` 226; the half width as
-// `0.5f * width` 217. A forced-ranking search of 16 decisions found none that moves the frame.
-// M3 lane 12 r197 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217; body unchanged).
-// Allocator reading of the float class: the negated u step and the V end are two candidates of one in-loop use each
-// (-191 and -193 in the first pass, -8 and -16 in the third) and are never coloured, so they keep 4-byte homes;
-// retail colours both and spills them around the loop's calls into its 8-byte slots. Code up to the loop head is
-// retail's apart from those homes. Forms: the state index clamped through PIN 222; the state's blend scale, the
-// state width and the next width each as a ternary select 503 (2600 B) / 518 / 509 (2588 B); the u advance moved up
-// to just after the vertex u stores 605 (2604 B). A forced-ranking search over those float candidates' costs and ranks
-// found no single decision that moves the count.
-// P674: One perpendicular for modes 0/1/2, vertical or horizontal edges first: separate
-// neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
-// edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
-// retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
-// M3 lane 11 r190 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217): both vertex
-// positions stored as aggregate copies of the edge points 656 (2724 B), only vertex 0's 593 (2628 B); the alpha clamp
-// as an if/else-if pair 217 (same code); the state index clamp as one if/else-if/else chain on the point's state 222;
-// the colour scale as a ternary 503 (2600 B). Body unchanged.
-// M3 lane 7 r252 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the two edge
-// points as six scalar locals 219 (frame 0xa0: the case 0 spill then takes a 4-byte home, so retail's 8-byte top cells are
-// not the points' home); the V end summed at the outer vertex's store 219 (hoisted after the loop guard into a 4-byte
-// home); case 0's second edge first in y, x, z order with first's x and y copied from it 327; case 4's direction through
-// the existing vector3d_from_points3d in both arms 229. LEAD (a statement order, match-only): case 4's neighbour lookup
-// ahead of the else arm's view rows makes both case 4 arms retail's (`lea ecx, [ebp+0x1c]` is then formed in each arm
-// after its first read, where ours hoists it above the branch) but scores 350 at 2600 B, because the case 4 join is four
-// bytes longer: first.y loads the point's y afresh where retail adds it from memory into the offset's register. On that
-// lead: the rows first-then-second 305, all second rows then all first rows 350 (the closest shape), the first rows
-// written product first 350, named x, y and z offsets 351, the side scaled in place 351. Every case writing the vertex
-// positions directly (no first and second points) 635 (2616 B, frame 0x9c). Body unchanged.
-// M3 lane 1 r193 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217). Allocator reading
-// (own words): the half width ties at 292 with two edge-point values created after it, which colour first, so it takes
-// XMM5 where retail has XMM4. Forms (all 217, the same code): case 0's points through the existing real_point3d_set; the
-// half width as `width / 2.0f`; case 4's side scaled in place through vector3f_scale before the rows, or by three `*=`
-// rows; case 1/2's side scaled in place instead of the two offset locals. Body unchanged.
-// M3 lane 16 r219 (fast screen with 0x42c50/0x42b20/0x43720/0x43740, all MATCH; control 217, aligned 143, masked 48): the
-// loop as `for (; index != NONE; index = point->next)` with the point declared ahead of it 217 (same code); the packed
-// pixel through a two-use `pixel` stored to vertex 0 then the outer vertex 215 (re-measured, the colour store order only);
-// the visibility factor named before the alpha product 217; the outer vertex as `vertex + 1` 217 (same code); the tail
-// through a strip pointer formed from the cursor and the vertex count 624 (2604 B). Body unchanged.
-// M3 lane 14 r188 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217, aligned 138,
-// masked 43): the colour chain written `outer->color = vertex[0].color = ...` (retail's store order) 215 (a store
-// order, a gain of 2, not kept); the state pointer indexed by the clamped state index 301; the next state as `state + 1`
-// 569 (2572 B); both indexed by the clamped index 546 (2572 B); the state test with its operands swapped 218. Body
-// unchanged.
-// M3 lane 13 r190 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the loop's
-// colour declared at function scope 621 (2588 B); the two edge points and the normal declared at function scope 217
-// (same code); the previous-point pointer declared at the top beside the vertex cursor 603 (2592 B); the source's v
-// read after the V width's scaling 226; the u step negated as `0.0f - u_step` 217 (same code). Body unchanged.
-// M3 lane 5 r286 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217). Allocator reading: in the
-// shared tail the half width (292) ties with first.z and second.z (292 each, created later, so they colour first) and
-// takes XMM5; a forced decision lowering either z by one point gives 199/200 with the half width in retail's XMM4. The
-// u step and the V end are never coloured in any pass (a forced decision ranking them first changes nothing), so they keep
-// 4-byte homes where retail spills coloured temporaries into 8-byte cells. Forms: the main loop as a guarded do-while
-// 217 (same code); case 1/2's first.y row written offset first 217, with case 4's product first too 217; case 0's second
-// set first with first.x/first.y copied from it 217 (same code each); case 1/2's second.z set at the top of the case
-// (statement order, lead only: the half width then takes XMM4 but second.z sinks below the case 1/2 temporaries) 229;
-// case 1/2's z read into a two-use local 306 (2600 B); case 0's z read into a two-use local 417 (2600 B). Body unchanged.
-// M3 lane 11 r208 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run unless said; control
-// 217 at 2596 B, aligned 138, register-and-stack-masked 43). Body unchanged. LEAD at 6 (2596 B, frame 0xac, first
-// difference at +0x8c8, aligned 7, masked 2); every piece of it is a match-only form and it does not match, so
-// nothing is kept. Findings behind it:
-// (1) Operand ranks. The loads of the point's x, y and z are numbered temporaries; each gets its number where it is
-// first read (case 0) and keeps it in cases 1/2 and 4. A first read steps the number one way, a sum or difference
-// assigned to an edge member steps it back, a repeated read does nothing. A sum of such a load and an offset or
-// product is added in place into the offset's register when the load ranks below it; otherwise the load is read
-// into the destination. Retail adds y in place in cases 1/2 and 4, x in place in case 4 only and z never. That
-// needs y lowest, x between the named offsets and case 4's products, z above both: case 0 reads x, then y, then z,
-// with the numbering one step later than this body has at the switch.
-// (2) That one step: `real half_width = width; half_width *= 0.5f;` supplies it (179 at 2592 B on the frame form
-// of (4); the half width then also takes retail's XMM4). `width *= 0.5f` used as the half width does not (189, the
-// frame form's own code), nor does `real half_width;` declared with the width and assigned `width * 0.5f` later
-// (265 / 276 with the orders of (3)). What retail wrote for it is open; a diagnostic with three extra field reads
-// stored to a scratch local ahead of the switch gives the same in-place rows.
-// (3) Edge rows. Retail assigns the outer vertex's point (`second`) before the first vertex's in all three cases:
-// its loads belong to `second` and `first` takes the copies. Case 0 as second x, y, z then first x, y, z; case 1/2
-// with `offset_x` declared before `offset_y` and the rows second x, y, z then first x, y, z; case 4 with the
-// neighbour lookup ahead of the else arm's view rows (lane 7 r252's lead) and the rows second x, y, z then first
-// x, y, z.
-// (4) Frame. Retail's top object is first's 12-byte home (the case 0 spill at +0xb4 is its y); below it sit an
-// 8-byte home whose upper half is the V end (+0xac, lower half unused) and a 4-byte home for the negated u step
-// (+0xa4). Lane 8 r144's two-member texture scale (i scaled, `real u_step = -texture_scale.i`, j scaled and summed
-// with v, `outer->v = texture_scale.j`) reproduces exactly that: 191 alone on this body (frame 0xac, first
-// difference +0x9e), 189 with the colour chain written `outer->color = vertex[0].color = ...`.
-// The lead is (2) + (3) + (4) + that colour chain order on this body: 6. Ablations of it: without the texture scale
-// 34 (36 without the chain order too: the edge orders, the neighbour order and the two-step half width alone);
-// without the two-step half width 265 (2604 B); without the neighbour order 272 (2592 B); with case 0 left
-// first-then-second 17; the orders alone 276 (2604 B); with main's chain order 8.
-// Left on the lead: two scratch-register picks, each one step of the eax/ecx/edx rotation. The colour pointer
-// stored to the packer's parameter home is `lea eax` for retail's `lea ecx`, and the tail's vertex count is read
-// into ECX for retail's EAX (retail then reloads the definition ahead of the multiply, ours after it). Allocator
-// reading (own words): the last rotating picks ahead of the pointer are the vertex reload, the pushed definition
-// and the shader pointer read through the input (EDX); retail's rotation is one step further at the colour pointer,
-// so either the shader read reused the input's register without stepping, or the normal's address for the call was
-// a rotating pick that landed in EAX. Forms on the lead that do not move it (6 each, the same code): the normal's
-// address in a named pointer; the pixel in a two-use local; the colour's address in a named pointer; the
-// visibility in a named local; the shader word read as an indexed short; the normal passed as a cast of its first
-// member or through a void pointer; the definition passed as a const byte pointer or as the address of its first
-// word; the position passed as a cast of its x; the pixel helper as __fastcall, __cdecl, static, static __cdecl or
-// static inline __cdecl; the matched 0x131e50 called instead with its noinline declaration removed (expanded at
-// link time, same code, as lane 1 r139 found); 0x42c50 declared __stdcall with or without its address statement
-// (0x42c50 stays matched either way, also with no convention and no address statement); the tail count in a named
-// local; the call through an inline four-argument wrapper. Forms that change it: the shader pointer in a named
-// local 57 (it takes EAX and the vertex cursor moves to ESI); the shader word in a named local, or through an
-// inline accessor, 142; 0x42c50 declared __cdecl 111 (2600 B) with 0x42c50 itself at 3; the call through a wrapper
-// that takes the point and reads the definition from the input 627 (2584 B).
-// Other forms measured on the way (on the frame form unless said): case 0's pairs in y, z, x order 333 (2588 B),
-// second-first 331; z, y, x 347; y, x, z 319; second y, z, x followed by first in five orders 318..320; the
-// point's position through a const reference, a const pointer or a by-value copy declared ahead of the switch
-// 489 (2576 B) / 489 / 628 (2624 B), the copy second-first 616; both points as aggregate copies with the z offsets
-// after 693 (2676 B, as lane 3 r315); second as an aggregate copy with first's x and y copied from it 453
-// (2640 B); the V end summed at the outer vertex's store 217 (on main's body 219); `u = u + u_step` 189 (same
-// code). With the two-step half width and case 0 second-first (171): first's x and y copied from second 171 (same
-// code); pairs second-first 172; case 1/2 with only the offset declarations swapped 171; x pair before the y pair
-// 164; second rows then first rows in y, x, z order 151; products written at each use 325 (2588 B); first rows
-// before second rows 268; case 4 neighbour order alone 241 (2600 B: aligned 77, masked 17); case 4 rows grouped
-// second-then-first without the neighbour order 283 (2592 B); with it 17, and 6 once case 1/2's offsets and rows
-// are x first; case 4 rows first-then-second 561.
-// A search over sixteen single register decisions on the lead found no one decision that gives retail's bytes:
-// the two picks left move together, as one step of the rotation.
+// Fills the two vertices of each ribbon point (edge positions, u/v and the packed colour) for the vertex
+// callback that 0x43740 queues. Shapes the byte match needs: the scaled u step and the V end are the two members
+// of one vector (retail keeps one 8-byte home for the pair at the top of its frame, the V end in its upper half),
+// the half width is formed in two steps, the outer vertex's edge point is assigned ahead of the first vertex's in
+// every case, and case 4 looks its neighbour up ahead of the view rows.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
@@ -2056,15 +1541,16 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
     s_ribbon_source *source = input->source;
     s_ribbon_definition *definition = input->definition;
     real u = source->u;
-    real u_step = definition->u_step;
+    vector2f texture_scale;
+    texture_scale.i = definition->u_step;
     if (definition->flags02 & 0x40)
-        u_step *= source->scale;
-    u_step = -u_step;
+        texture_scale.i *= source->scale;
+    real u_step = -texture_scale.i;
     real v = source->v;
-    real v_width = definition->v_width;
+    texture_scale.j = definition->v_width;
     if (definition->flags02 & 0x80)
-        v_width *= source->scale;
-    v_width += v;
+        texture_scale.j *= source->scale;
+    texture_scale.j += v;
     long index = source->point_index[input->slot];
     s_ribbon_point *previous = NULL;
     while (index != NONE)
@@ -2130,19 +1616,24 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
             for (long c = 0; c < 3; ++c)
                 (&color.red)[c] *= (&tint.x)[c];
         }
-        real half_width = width * 0.5f;
+        real half_width = width;
+        half_width *= 0.5f;
         s_ribbon_vertex *outer = &vertex[1];
         vertex[0].u = u;
         vertex[0].v = v;
         outer->u = u;
-        outer->v = v_width;
+        outer->v = texture_scale.j;
         point3f first, second;
         vector3f normal;
         switch (definition->mode)
         {
         case 0:
-            first.x = point->position.x; first.y = point->position.y; first.z = point->position.z + half_width;
-            second.x = point->position.x; second.y = point->position.y; second.z = point->position.z - half_width;
+            second.x = point->position.x;
+            second.y = point->position.y;
+            second.z = point->position.z - half_width;
+            first.x = point->position.x;
+            first.y = point->position.y;
+            first.z = point->position.z + half_width;
             if (input->normal)
             {
                 if (previous)
@@ -2176,11 +1667,10 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
                     side.j = neighbor->position.x - point->position.x;
                 }
                 normalize2d_fast(&side);
-                real offset_y = side.j * half_width;
                 real offset_x = side.i * half_width;
-                second.y = point->position.y - offset_y; first.y = point->position.y + offset_y;
-                second.x = point->position.x - offset_x; first.x = point->position.x + offset_x;
-                second.z = point->position.z; first.z = point->position.z;
+                real offset_y = side.j * half_width;
+                second.x = point->position.x - offset_x; second.y = point->position.y - offset_y; second.z = point->position.z;
+                first.x = point->position.x + offset_x; first.y = point->position.y + offset_y; first.z = point->position.z;
                 if (input->normal) normal = *g_4687b0;
             }
             break;
@@ -2196,17 +1686,16 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
                 }
                 else
                 {
-                    view.i = g_4b9da0.x - point->position.x; view.j = g_4b9da0.y - point->position.y; view.k = g_4b9da0.z - point->position.z;
                     s_ribbon_point *neighbor = (s_ribbon_point *)(g_4ea940->data + (point->next & 0xffff) * 0x38);
+                    view.i = g_4b9da0.x - point->position.x; view.j = g_4b9da0.y - point->position.y; view.k = g_4b9da0.z - point->position.z;
                     direction.i = neighbor->position.x - point->position.x;
                     direction.j = neighbor->position.y - point->position.y;
                     direction.k = neighbor->position.z - point->position.z;
                 }
                 cross3f(&view, &direction, &side);
                 normalize3d(&side);
-                second.x = point->position.x - side.i * half_width; first.x = point->position.x + side.i * half_width;
-                second.y = point->position.y - side.j * half_width; first.y = point->position.y + side.j * half_width;
-                second.z = point->position.z - side.k * half_width; first.z = point->position.z + side.k * half_width;
+                second.x = point->position.x - side.i * half_width; second.y = point->position.y - side.j * half_width; second.z = point->position.z - side.k * half_width;
+                first.x = point->position.x + side.i * half_width; first.y = point->position.y + side.j * half_width; first.z = point->position.z + side.k * half_width;
                 if (input->normal)
                 {
                     cross3f(&direction, &side, &normal);
@@ -2223,9 +1712,9 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
         outer->position.x = second.x;
         outer->position.y = second.y;
         outer->position.z = second.z;
-        color.alpha *= function_42c50(&point->position, &normal, *(short *)(input->shader + 0x2c), (byte *)definition);
+        color.alpha *= function_42c50(&point->position, &normal, (byte *)definition, *(short *)(input->shader + 0x2c));
         color.alpha = PIN(color.alpha, 0.0f, 1.0f);
-        vertex[0].color = outer->color = ribbon_pixel(&color);
+        outer->color = vertex[0].color = ribbon_pixel(&color);
         vertex += 2;
         u += u_step;
         previous = point;

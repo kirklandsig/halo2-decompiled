@@ -26,6 +26,10 @@ class c_reference_a9f20 : public c_sized_reference
 {
 public:
     virtual ~c_reference_a9f20();
+    virtual unsigned int v1(char *buffer, unsigned int size);
+    virtual void v2(char const *name);
+    virtual void *v3();
+    virtual void v4(dword unused);
 };
 
 /* the reference object with a value of its own, zero when built */

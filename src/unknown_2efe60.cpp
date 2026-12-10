@@ -4,6 +4,7 @@
 // than the sum of their radii and a tolerance, a contact point halfway
 // between their surfaces along the line of centres, its normal and distance,
 // kept under an id the owner hands out once; otherwise the id is handed back.
+#include "sphere_pair_2ef970.h"
 #include "timer_mark_2ebc80.h"
 #include "growable_array_2d91d0.h"
 #include <xmmintrin.h>
@@ -57,28 +58,12 @@ struct results_2efe60
 	contacts_2efe60 *contacts;
 };
 
-class owner_2efe60
-{
-public:
-	virtual void slot_0() {}
-	virtual unsigned short add_contact(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, contact_2efe60 *contact) { return 0; }
-	virtual void release_id(unsigned short id) {}
-};
 
-class sphere_contact_2efe60
-{
-public:
-	virtual void slot_0() {}
 
-	long field_4;
-	owner_2efe60 *owner;
-	unsigned short id;
 
-	void function_2efe60(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, results_2efe60 *results);
-};
 
 // @retail 0x2efe60
-void sphere_contact_2efe60::function_2efe60(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, results_2efe60 *results)
+void indexed_2ef970::process_contacts(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, results_2efe60 *results)
 {
 	timer_add_2ebc80("TtSphereSphere");
 	sphere_2efe60 const *a_shape = a->shape;

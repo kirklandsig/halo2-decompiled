@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a creation function choosing between
 // two kinds of bounded object by comparing a value reached through each of
 // its first two arguments.
-#include "bounded_2e9530.h"
+#include "bounded_pair_queries.h"
 #include "agent_table_2e5d50.h"
 
 struct info_2ebaf0
@@ -18,17 +18,10 @@ struct holder_2ebaf0
 };
 
 // the kind made when the first argument's value is the smaller
-class class_412b08 : public bounded_2e9530
+class class_412b08 : public c_bounded_pair_queries
 {
 public:
-	class_412b08(long value_) : bounded_2e9530(value_) {}
-};
-
-// the kind made otherwise
-class class_412b28 : public bounded_2e9530
-{
-public:
-	class_412b28(long value_) : bounded_2e9530(value_) {}
+	class_412b08(long value_) : c_bounded_pair_queries(value_) {}
 };
 
 // @retail 0x2ebaf0

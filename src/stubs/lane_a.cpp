@@ -5,7 +5,9 @@
 
 /* kept outside /GL objects: moving this 0 constant into a /GL source lets LTCG fold it into `push 0` and regress 0x2760a0, 0x292080, 0x2a9e00, and 0x2a9ed0
    2026-12-03 (lane 15 r186): defined in src/unknown_291ea0.cpp it still costs 5 (those four, where retail has `mov ecx, dword ptr [0x444ae0]` + `push ecx` twice and ours `push 0` twice; and 0x292130, whose g_44af3c - 4 field then lands on it) */
+#if !GAME_BUILD
 long const g_444ae0 = 0;
+#endif
 
 
 

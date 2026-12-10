@@ -3,137 +3,75 @@
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"
-#include "shape_child_list.h"
+#include "physics_shape_list.h"
+#include "triangle_shape.h"
+#include "shape_contact_listener.h"
+#include "paired_shape.h"
+#include "tag_shape_tree.h"
+#include "sphere_set_shape.h"
+#include "convex_hull_shape.h"
+#include "box_shape.h"
 #include <new>
 
 // @flags /O2 /Gr
 
-/* a physics model's shape: c_a's header, 0x80 at +6 and the tag element
-   it belongs to (or 0) at +8 */
-struct c_model_shape : c_a
-{
-	long element;
-
-	c_model_shape() : element(0) {}
-	c_model_shape(word references) { unknown06 = references; element = 0; }
-	c_model_shape(void *owner) : element((long)owner) {}
-};
-
-struct c_1ea960 : c_model_shape
-{
-	c_1ea960() { unknown06 = 0x80; }
-	c_1ea960(void *owner) : c_model_shape(owner) { unknown06 = 0x80; }
-	virtual ~c_1ea960();
-	virtual void *v3() { return 0; }
-};
-
-// @retail 0x1ea960
+// @retail 0x1ea960 deleting
 c_1ea960::~c_1ea960()
 {
 	__asm int 3
 	__assume(0);
 }
 
-struct c_1ea970 : c_model_shape
+struct c_1ea970 : c_box_shape
 {
-	c_1ea970() : c_model_shape(1) {}
-	c_1ea970(void *owner) : c_model_shape(owner) { unknown06 = 0x80; }
+	c_1ea970() : c_box_shape(1) {}
+	c_1ea970(void *owner) : c_box_shape(owner) { unknown06 = 0x80; }
 	virtual ~c_1ea970();
-	virtual void *v3() { return 0; }
 };
 
-// @retail 0x1ea970
+// @retail 0x1ea970 deleting
 c_1ea970::~c_1ea970()
 {
 	__asm int 3
 	__assume(0);
 }
 
-struct c_1ea980 : c_model_shape
+struct c_1ea980 : c_triangle_shape
 {
 	c_1ea980() { unknown06 = 0x80; }
-	c_1ea980(void *owner) : c_model_shape(owner) { unknown06 = 0x80; }
+	c_1ea980(void *owner) : c_triangle_shape(owner) { unknown06 = 0x80; }
 	virtual ~c_1ea980();
-	virtual void *v3() { return 0; }
 };
 
-// @retail 0x1ea980
+// @retail 0x1ea980 deleting
 c_1ea980::~c_1ea980()
 {
 	__asm int 3
 	__assume(0);
 }
 
-/* Placement reconstruction preserves the saved counts and capacities. */
-struct s_shape_vertex_storage
-{
-	void *data;
-	long count;
-	dword capacity;
-	s_shape_vertex_storage() {}
-	s_shape_vertex_storage(void *storage) : data(storage) {}
-};
-
-struct s_shape_plane_storage
-{
-	void *data;
-	long count;
-	s_shape_plane_storage() {}
-	s_shape_plane_storage(void *storage) : data(storage) {}
-};
-
-struct c_shape_array_members : c_model_shape
-{
-	byte unknown0c[0x24];
-	s_shape_vertex_storage vertices;
-	byte unknown3c[4];
-	byte inline_vertices[0x90];
-	byte unknownd0[4];
-	s_shape_plane_storage planes;
-
-	c_shape_array_members() {}
-	c_shape_array_members(void *owner, void *first, void *second)
-		: c_model_shape(owner), vertices(first), planes(second) {}
-};
-
 struct c_1ea990 : c_shape_array_members
 {
 	c_1ea990() { unknown06 = 0x80; }
 	c_1ea990(void *owner, void *first, void *second) : c_shape_array_members(owner, first, second) { unknown06 = 0x80; }
 	virtual ~c_1ea990();
-	virtual void *v3() { return 0; }
 };
 
-// @retail 0x1ea990
+// @retail 0x1ea990 deleting
 c_1ea990::~c_1ea990()
 {
 	__asm int 3
 	__assume(0);
 }
 
-// @retail 0x1ea9a0
+// @retail 0x1ea9a0 deleting
 c_1ea9a0::~c_1ea9a0()
 {
 	__asm int 3
 	__assume(0);
 }
 
-struct c_1ea9b0 : c_model_shape
-{
-	union
-	{
-		s_physics_model_shape_key child_key;
-		void *child;
-	};
-	byte *code;
-
-	c_1ea9b0() { unknown06 = 0x80; }
-	c_1ea9b0(void *list, byte *data) : child(list), code(data) { unknown06 = 0x80; }
-	virtual ~c_1ea9b0();
-	virtual void *v3() { return 0; }
-};
-
-// @retail 0x1ea9b0
+// @retail 0x1ea9b0 deleting
 c_1ea9b0::~c_1ea9b0()
 {
 	__asm int 3
@@ -141,21 +79,9 @@ c_1ea9b0::~c_1ea9b0()
 }
 
 struct c_shape_adapter_a : c_shape_library_base_a {};
-struct c_shape_adapter_b : c_shape_library_base_b {};
 
-// @retail 0x1eb3b0 deleting c_shape_adapter_a
-// @retail 0x1eb3e0 deleting c_shape_adapter_b
-
-struct c_shape_reference : c_a
-{
-	long field_8;
-	c_havok_reference_counted *object;
-	virtual ~c_shape_reference();
-	void operator delete(void *block)
-	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
-	}
-};
+// @retail 0x1eb3b0 deleting c_shape_library_base_a
+// @retail 0x1eb3e0 deleting c_physics_shape_list
 
 // @retail 0x1eb320 deleting c_shape_reference
 
@@ -165,31 +91,51 @@ c_shape_reference::~c_shape_reference()
 	havok_reference_remove(object);
 }
 
-struct c_shape_pair_members : c_a
+#include "shape_bounds_projection.h"
+
+float c_shape_reference::reach(__m128 const &direction) const
 {
-	long field_8;
-	c_havok_reference_counted *first;
-	c_havok_reference_counted *second;
-	c_shape_pair_members() : field_8(0) {}
-	c_shape_pair_members(c_havok_reference_counted *a, c_havok_reference_counted *b)
-		: field_8(0), first(a), second(b) {}
+	return ((shape_2df220 const *)this)->function_2df220(direction);
+}
+
+float c_shape_library_base_a::reach(__m128 const &direction) const
+{
+	return ((shape_2df220 const *)this)->function_2df220(direction);
+}
+
+struct c_surface_query_library
+{
+	void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
+	void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
+	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
-struct c_shape_pair : c_shape_pair_members
+void c_shape_library_base_a::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
-	c_shape_pair() : c_shape_pair_members() { unknown06 = 0x80; }
-	c_shape_pair(c_havok_reference_counted *a, c_havok_reference_counted *b) : c_shape_pair_members(a, b) { unknown06 = 0x80; }
-	virtual ~c_shape_pair();
-	void operator delete(void *block)
-	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
-	}
+	((c_surface_query_library *)this)->query_sphere(sphere, keys);
+}
+
+void c_shape_library_base_a::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+}
+
+void c_shape_library_base_a::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+}
+
+struct c_shape_pair : c_pair_shape
+{
+	c_shape_pair() { unknown06 = 0x80; }
+	c_shape_pair(c_havok_reference_counted *a, c_havok_reference_counted *b)
+		: c_pair_shape(a, b) { unknown06 = 0x80; }
 };
 
-// @retail 0x1ea930 deleting c_shape_pair
+// @retail 0x1ea930 deleting c_pair_shape
 
 // @retail 0x1eb4c0
-c_shape_pair::~c_shape_pair()
+c_pair_shape::~c_pair_shape()
 {
 	havok_reference_remove(second);
 	havok_reference_remove(first);
@@ -208,16 +154,6 @@ struct s_contact_body
  long kind;
  long field_1c;
  hkEntity *entity;
-};
-
-struct c_shape_contact_listener
-{
- word field_4;
- word field_6;
- long kind;
- c_shape_contact_listener(long value) : kind(value) { field_6 = 0x80; }
- virtual void added(s_contact_body const *a, s_contact_body const *b, void *contact);
- virtual void removed(s_contact_body const *a, s_contact_body const *b);
 };
 
 // @retail 0x1eb2a0

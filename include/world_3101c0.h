@@ -5,9 +5,13 @@
 #include "unknown_1cec30.h"
 #include "unknown_1efac0.h"
 
+struct s_311120;
+void __cdecl function_311120(s_311120 *block);
+
 class c_311ba0;
-class object_3171a0;
-class class_2e4ff0;
+class owner_317280;
+class class_2e1090;
+typedef class_2e1090 class_2e4ff0;
 struct s_1c3a40;
 class slot_table_372a40;
 class dispatcher_315e70;
@@ -15,7 +19,8 @@ class listener_b_30d1b0;
 class listeners_30d1b0;
 typedef listener_b_30d1b0 settings_part_b_3101c0;
 typedef listeners_30d1b0 settings_owner_3101c0;
-class last_object_3101c0;
+class class_30cea0;
+typedef class_30cea0 last_object_3101c0;
 class c_2dfbf0;
 struct s_30cb70;
 struct s_3111d0;
@@ -106,7 +111,7 @@ public:
 	groups_310a70 active_groups;
 	groups_310a70 inactive_groups;
 	pairs_310a70 pending;
-	union { object_3171a0 *field_2c; c_havok_body_group *fixed_group; };
+	union { owner_317280 *field_2c; c_havok_body_group *fixed_group; };
 	long field_30;
 	long field_34;
 	hkEntity *fixed_body;
@@ -166,7 +171,7 @@ public:
 	union { last_object_3101c0 *field_250; referenced_2d88a0 *counted_250; };
 	union { long field_254; deletable_310a70 *owned_254; };
 
-	REFERENCED_NEW_2D88A0(0x2a)
+	REFERENCED_NEW_WITH_RELEASE(0x2a, s_311120, function_311120)
 	c_3101c0(s_3111d0 const &description, long version);
 	virtual ~c_3101c0();
 	virtual void *v3();

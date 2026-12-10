@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 #include "orientations_storage.h"
+#include "first_person_storage.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
 /* UNKNOWN_165CE5.CPP: the first person weapons of the four local
@@ -291,10 +292,7 @@ struct s_first_person_player
 
 /* the users (defined in unknown_16658d.cpp) and the orientation buffers, 0x1000
    bytes per weapon (unknown_165cc3.cpp allocates both) */
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 #define first_person_users ((s_first_person_user *)g_4e9bc8)
-extern void *g_165cc3_aligned_data;
 #define first_person_orientations ((byte *)g_165cc3_aligned_data)
 
 extern transform4x3f *g_4687d0;
@@ -819,11 +817,7 @@ void __stdcall function_167e86(long user_index, long field_x11c898);
 /* in its own file (unknown_1682bf.cpp): retail calls it out of line */
 void function_1682bf(long unit_index, long user_index, long character_index);
 
-// @retail 0x1682af
-void function_1682af(long user_index)
-{
-	function_1682bf(NONE, user_index, NONE);
-}
+void function_1682af(long user_index);
 
 // @retail 0x165db0
 void function_165db0(void)
@@ -2596,12 +2590,12 @@ static __forceinline void first_person_orientations_from_model_16760c(s_16760c_r
 	if ((value) > 0.0f) \
 	{ \
 		(channel).set_frame_position(positive_frame); \
-		(channel).sample((value) * (weight), NULL, (node_count), (real_quaternion_transform *)(orientations)); \
+		(channel).sample(NULL, (value) * (weight), NULL, (node_count), (real_quaternion_transform *)(orientations), 0, 0); \
 	} \
 	else if (0.0f > (value)) \
 	{ \
 		(channel).set_frame_position(negative_frame); \
-		(channel).sample(0.0f - (value) * (weight), NULL, (node_count), (real_quaternion_transform *)(orientations)); \
+		(channel).sample(NULL, 0.0f - (value) * (weight), NULL, (node_count), (real_quaternion_transform *)(orientations), 0, 0); \
 	}
 
 /* samples a weapon's animation, its overlays and its sway into the user's
@@ -2665,12 +2659,12 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 
 					if (function_0b6760((s_index_pair *)&weapon->channel98))
 					{
-						weapon->channel98.sample(weight, NULL, weapon->orientation_count, (real_quaternion_transform *)orientations);
+						weapon->channel98.sample(NULL, weight, NULL, weapon->orientation_count, (real_quaternion_transform *)orientations, 0, 0);
 					}
 					if (function_0b6760((s_index_pair *)&weapon->channelb8))
 					{
-						weapon->channelb8.sample(weight * (weapon_object->unknown188 + 0.5f), NULL, weapon->orientation_count,
-							(real_quaternion_transform *)orientations);
+						weapon->channelb8.sample(NULL, weight * (weapon_object->unknown188 + 0.5f), NULL, weapon->orientation_count,
+							(real_quaternion_transform *)orientations, 0, 0);
 					}
 					aimed = false;
 					if (weapon->indices.unknown2 != NONE &&
@@ -2695,8 +2689,8 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 							if (weapon->indices.unknownc > 0.0f)
 							{
 								channel.set_frame_position(8.0f);
-								channel.sample(weapon->indices.unknownc * weight, NULL, weapon->orientation_count,
-									(real_quaternion_transform *)orientations);
+								channel.sample(NULL, weapon->indices.unknownc * weight, NULL, weapon->orientation_count,
+									(real_quaternion_transform *)orientations, 0, 0);
 							}
 						}
 						else
@@ -2757,7 +2751,7 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 					}
 				}
 				channel.set_frame_position((real)frame);
-				channel.sample(1.0f, NULL, weapon->orientation_count, (real_quaternion_transform *)orientations);
+				channel.sample(NULL, 1.0f, NULL, weapon->orientation_count, (real_quaternion_transform *)orientations, 0, 0);
 			}
 			if (TEST_FLAG(user->flags, _first_person_user_animated_bit) && state->unknown64.count)
 			{

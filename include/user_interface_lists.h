@@ -432,6 +432,7 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
 	virtual long get_item_count() { return 2; }
+	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -831,8 +832,6 @@ public:
 class c_level_select_screen : public c_screen_with_menu
 {
 public:
-	virtual void v2();
-	virtual void v18(void *parameters);
 	c_level_select_screen(long a, long b, word user_flags, bool alternate);
  __forceinline c_level_select_screen(long a, long b, word user_flags);
 
@@ -841,6 +840,20 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_campaign_level_handles_list list;
+};
+
+class c_campaign_options_screen : public c_class_1473c9
+{
+public:
+	c_campaign_options_screen(long a, long b, word user_flags);
+
+	virtual void v2();
+	virtual void v3();
+	virtual void v18(void *parameters);
+	virtual screen_load_proc get_load_proc();
+
+	long value610;
+	bool value614;
 };
 
 #endif

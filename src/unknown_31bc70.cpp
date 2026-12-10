@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 #include "lane_b_constraint_leaves.h"
+#include "pair_symmetry.h"
 // Havok (third-party physics library): a function that gives back the object
 // it is passed (the constructor at 0x31bc60 calls it, and game code).
 
@@ -9,14 +10,8 @@ void *__fastcall function_31bc70(void *arg_0)
 	return arg_0;
 }
 
-class query_31bc80
-{
-public:
-	void function_31bc80(bool *result) const;
-};
-
 // @retail 0x31bc80
-void query_31bc80::function_31bc80(bool *result) const
+void __stdcall query_31bc80::function_31bc80(bool *result)
 {
 	*result = true;
 }

@@ -22,6 +22,7 @@ public:
 	c_screen_45d2b8(long screen_id, long a, long b, word user_flags, void *list);
 
 	virtual bool v10(s_widget_event *event);
+	virtual screen_load_proc get_load_proc() = 0;
 
 	bool changed;
 	byte unknown615[3];

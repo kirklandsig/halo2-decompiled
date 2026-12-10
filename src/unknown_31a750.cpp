@@ -34,6 +34,15 @@ void *class_31a6b0::write_state(lane_a_motion_step const *, __m128 const *, lane
 	return (char *)out + 0x80;
 }
 
+// The fixed motion writes one 0x80-byte result and advances past that
+// same record when reading it. The reader has no velocity to apply.
+typedef char assert_fixed_motion_result_size[(sizeof(lane_a_motion_output) == 0x80) ? 1 : -1];
+
+void const *class_31a6b0::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+{
+	return next_result(step, scale, (char const *)result);
+}
+
 // @retail 0x31a7b0
 void class_3193c0::set_source(class_3193c0 *new_source)
 {

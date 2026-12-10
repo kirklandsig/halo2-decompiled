@@ -289,13 +289,6 @@ bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_gam
 	return false;
 }
 
-/* registers the game results message type */
-// @retail 0xb2cc0
-void network_message_types_register_game_results(c_type_659ceb *collection)
-{
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results", 0x4fb8, message_game_results_encode, message_game_results_decode);
-}
-
 /* writes test */
 // @retail 0xb2d10
 void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_message *message)

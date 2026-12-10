@@ -34,9 +34,9 @@ void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement 
 	scenery->sound_emitter_datum_of[6] = placement->sound_emitter_datum_of[6];
 }
 
-/* the type definition's prefix through the creation and placement
-   callbacks (retail 0x4680b8); retail's creation callback takes three
-   stack arguments */
+/* the type definition (retail 0x4680b8): callbacks through creation and
+   placement, the empty callback at +0x80, and the type list (object, then
+   sound scenery); retail's creation callback takes three stack arguments */
 struct s_sound_emitter_type_definition
 {
 	char const *name;
@@ -48,12 +48,25 @@ struct s_sound_emitter_type_definition
 	void *unknown10[7];
 	bool (__stdcall *create)(long, long, long);
 	void (__stdcall *place)(long, s_sound_emitter_placement *);
+	void *unknown34[19];
+	void (__stdcall *handler80)(dword);
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
 };
 
-s_sound_emitter_type_definition g_sound_emitter_type_definition =
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+extern s_sound_emitter_type_definition g_4680b8;
+#define g_sound_emitter_type_definition g_4680b8
+
+s_sound_emitter_type_definition g_4680b8 =
 {
 	"sound_scenery", 'ssce', 0x148, 0xd8, 0xe0, 0x50,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	sound_emitter_create,
-	sound_emitter_place
+	sound_emitter_place,
+	{ NULL },
+	function_72c70,
+	{ &g_4678e8, &g_sound_emitter_type_definition }
 };

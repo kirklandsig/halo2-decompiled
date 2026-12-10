@@ -142,12 +142,6 @@ public:
 	c_mp_change_teams_list list;
 };
 
-class c_screen_4596e0 : public c_class_1473c9
-{
-public:
-	virtual screen_load_proc get_load_proc();
-};
-
 /* the variant editing screen (vtable 0x459ae8) */
 class c_variant_editing_screen : public c_screen_with_menu
 {
@@ -170,12 +164,6 @@ public:
 
 	c_player_profile_edit_list list;
 	bool value9b4;
-};
-
-class c_screen_458c98 : public c_class_1473c9
-{
-public:
-	virtual screen_load_proc get_load_proc();
 };
 
 // @retail 0x230616
@@ -726,12 +714,6 @@ screen_load_proc c_mp_change_teams_screen::get_load_proc()
 	return function_23246a;
 }
 
-// @retail 0x232d4e
-screen_load_proc c_screen_4596e0::get_load_proc()
-{
-	return function_23334f;
-}
-
 // @retail 0x23764f
 c_class_1473c9 *__stdcall function_23764f(s_screen_parameters *parameters)
 {
@@ -827,12 +809,6 @@ bool c_profile_edit_menu_screen::v10(s_widget_event *event)
 screen_load_proc c_profile_edit_menu_screen::get_load_proc()
 {
 	return function_237713;
-}
-
-// @retail 0x232d48
-screen_load_proc c_screen_458c98::get_load_proc()
-{
-	return function_2312af;
 }
 
 /* the create function of the screens that cannot be created */

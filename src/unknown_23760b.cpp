@@ -17,6 +17,7 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "screen_widgets.h"
+#include "unknown_234c64.h"
 #include "unknown_19b516.h"
 #include "unknown_19b510.h"
 #include "unknown_19d220.h"
@@ -229,7 +230,7 @@ const char g_44a9bc[5][11] =
 
 /* the characters a gamertag may hold */
 const wchar_t g_459c80[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-const wchar_t g_459ad0[] = L"0123456789";
+wchar_t const *const g_459ad0 = L"0123456789";
 
 /* hands the keyboard the string to edit */
 // @retail 0x2381de
@@ -282,7 +283,7 @@ void function_238c21(long controller, long type, word *name, long maximum_count)
 
 /* the same, with a second value */
 // @retail 0x238c69
-void function_238c69(long mode, long type, word *name, long maximum_count, long controller)
+void function_238c69(long controller, long mode, long type, word *name, long maximum_count)
 {
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;

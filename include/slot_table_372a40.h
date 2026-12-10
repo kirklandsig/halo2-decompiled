@@ -5,6 +5,8 @@
 // blocks come from the allocator with tag 0x22.
 #include "holder_30dc80.h"
 
+void __cdecl function_30c130(void *block);
+
 // the empty object kept after the slots
 struct empty_slot_372a40 : pair_handler_30dc80
 {
@@ -18,13 +20,18 @@ public:
 	void *slots[8][8];
 	empty_slot_372a40 empty;
 
-	static void *operator new(unsigned int size)
+	enum allocation_category { block_category = 0x22 };
+	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
-		return g_memory_2d88a0->allocate_block(size, 0x22);
+		return g_memory_2d88a0->allocate_block(size, category);
 	}
 	static void operator delete(void *block, unsigned int size)
 	{
 		g_memory_2d88a0->release_block(block, size, 0x22);
+	}
+	static void __cdecl operator delete(void *block, allocation_category)
+	{
+		function_30c130(block);
 	}
 
 	slot_table_372a40();
@@ -35,5 +42,6 @@ public:
 	}
 };
 
+typedef char assert_slot_table_allocation[sizeof(slot_table_372a40) == 0x104 ? 1 : -1];
 typedef slot_table_372a40 helper_3728b0;
 #endif

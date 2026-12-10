@@ -1351,751 +1351,7 @@ long function_2197f0(real gain);
 
 /* a sound class's gain in decibels: its fade, ducked by the current and the
    previous ambience */
-// score 87 (was 87): The first composite elapsed and reciprocal registers, separate gain load and final release-to-attack join still differ.
-// MiniMax C (11-20): no new form, no lower score (87): retail forms the reciprocal first (xmm2), keeps the fade-out time in xmm1 from the earlier test, divides eagerly before the compare and adds the gain into a register at the end, while this build forms the reciprocal late, sinks the division into the branch and adds the gain from memory; every form written here leaves the reciprocal's register and the division's schedule where they are.
-// MiniMax H (11-19, round 95): no new form, no lower score (87): the permuter over this function's forms made no gain either
-// (best was the baseline), and the fade block still keeps 1.0f/fade_in_time in xmm2 where retail keeps it in xmm3, so the join
-// with the (elapsed - hold) * inverse * fade_out term stays in other registers than retail's.
-// MiniMax I (11-19): no new form, no lower score (87): the fade block still keeps 1.0f/fade_in_time in xmm2 and joins (ambience_fade - elapsed) with the (elapsed - hold) * inverse * fade_out term in other registers than retail, and the body stays 684 bytes against retail's 678.
-// Elapsed and reciprocal registers, the separate first gain load and the release-to-attack join still differ.
-// MiniMax B (11-18, round 2): no new form, no lower score (87): the prologue is instruction for instruction retail's
-// and the first difference is the elapsed time's register (retail XMM3, this build XMM2) with the reciprocal one
-// lower to match (retail XMM2, this build XMM1); the copy of the fade-in time dropped so that the inverse is
-// divided from the field measures 94 at 683 bytes, and with the copy in place the reciprocal's division is still
-// scheduled after the elapsed's subtraction where retail divides first, so the body stands.
-// MiniMax B (11-18): no new form, no lower score (87): retail keeps the elapsed time in XMM3 and its reciprocal in XMM2
-// while this build keeps them in XMM2 and XMM1, and that also fixes the fade-out home (retail multiplies by the
-// register, this build reloads the field from memory); the clamp with the division made eager (`real t = time /
-// ducking->fade_in_time; if (!(1.0f > time * inverse)) t = 1.0f;`) measures 143, a fade-out local 92 and the inverse
-// taken from the field 94, so the body stands.
-// MiniMax G (11-18): no new form, no lower score (87): the elapsed time and its reciprocal still take different registers
-// (XMM2 against retail's XMM3), the first gain load is still separate, and the release-to-attack join still differs.
-// Earlier at 87 (was 94): elapsed and reciprocal registers, separate first gain load and release-to-attack join.
-// Earlier: MiniMax I (11-16, round 2): no new form, no lower score: arm 1's clamp value still multiplies
-// by the reciprocal where retail divides, because the divisor's spelling lets this build reuse the inverse - a fade-in
-// local used for the inverse and for the 0.001f test measures 101, and the one-use local form in the notes below (87)
-// is a seven-point gain under the bar; the rest is the XMM colours and the fade-out load order. Body unchanged.
-// MiniMax E (11-15): no new form, no lower score (94): the call boundaries agree with retail's (0x221810), and what is left is the XMM allocation and the division - this build substitutes the reciprocal where retail keeps a real division.
-// MiniMax S (11-15): no new form, no lower score (94).
-// Earlier at 94 (was 94; a second score line, merged in round 252): left: the arm-3/arm-4 join (ours carries the gain in XMM0 across it, retail re-reads its home in arm 4)
-// and arm 1's product order and XMM colours (fade_out multiplied from memory before the reciprocal, elapsed in XMM2).
-// MiniMax E (11-16): no new form, no lower score (94); the elapsed difference stays in XMM2 where retail keeps it in
-// XMM3, the first arm still multiplies the fade-out time before the reciprocal, and the arm-3/arm-4 join still carries
-// the gain in XMM0 where retail re-reads its home.
-// MiniMax B (11-12): no new form, no lower score (94); a fade-in local with the scaled local reaches 87, but each holds a
-// value used once, so the body stays as it is; the division written out of the branch scores 160 and the product inlined 94.
-// MiniMax G (11-11): no new form, no lower score (94): the arm-1 clamp's divisor re-spelled through the class 99 and a
-// fade-in local for the test and the inverse 101; retail's division-first clamp and its fade-out-last product stay out of
-// reach. This round: the reciprocal from a fade-in local copy of the field 87 (684 bytes: a gain of seven and a one-use
-// copy, so the body stays), the product with the division written inline 145, a fade-out local for the product 94 and
-// the sum's addends swapped 87 (both the same code). The permuter (907 s, 201 tries) found no better form at all.
-// MiniMax B (11-11): no new form, no lower score (94); the only lower form listed needs a one-use copy of a field, which
-// this lane may not keep, so the body is unchanged.
-// Earlier at 94 (was 94): unchanged this round: retail keeps the elapsed time in xmm3 and the reciprocal in xmm2 where
-// ours keeps them in xmm2 and xmm1, and retail divides the clamped time by the fade-in time where our build
-// multiplies by the reciprocal; splitting the product into a named factor and naming the fade-out time (94 and
-// 98) both leave the arm's registers as they are.
-// Earlier at 94 (was 94): 177 before lane 10 round 69. Frame 0xc and the entry agree. Left: the first arm's sum (retail loads the gain into a
-// register, adds the interpolation into it and keeps the tails apart), its register rotation (inverse, elapsed,
-// 1.0, fade-out), and the gain value carried into the last arm.
-// MiniMax E (11-10): no new form, no lower score (94).
-// MiniMax C (11-09): no new form, no lower score (94).
-// MiniMax H (11-07): no new form, no lower score (94); the fade block still holds the running
-// difference in another register (ours xmm2, retail xmm3) and still divides by the fade-in time in
-// the other form (ours multiplies by its reciprocal).
-// MiniMax R (11-06): no new form, no lower score (94).
-// MiniMax D (11-06, run 49): no new form, no lower score (94); the first arm's sum still differs (retail loads the gain into a register and adds the interpolation into it), the register rotation (inverse, elapsed, 1.0, fade-out) still differs and the gain is still carried differently into the last arm.
-// Earlier at 94 (was 177): Frame 0xc and the entry agree. Left: the first arm's sum (retail loads the gain into a
-// register, adds the interpolation into it and keeps the tails apart), its register rotation (inverse, elapsed,
-// 1.0, fade-out), and the gain value carried into the last arm.
-// Earlier 94 (was 177): the same three differences (two stacked score lines merged in r229).
-// Round 160: the gain and ducking gains as s_decibels, the interpolation by value and the hold sum through the
-// by-value operator 127 (682 bytes); on it the raw index, `gain +=` in the first arm and divisions with a fade_out
-// local 208 (640 bytes), `t = 1.0f; if (1.0f > time) t = time;` in arms 2 and 4 177 (672 bytes), the fade table read
-// at each field without the fade_out local 125 (kept). On 125: inverse local with the compare `time * inverse` 163
-// (648), plus an if for t 160 (648), `time * inverse` as the value 153 (669), with a fade_out local 171/169 (644);
-// a one-caller by-value add for the first arm 98 (686 bytes, not kept: it copies EDI to a new slot), with the inverse
-// 153/150 (688); `interp + gain` in the first arm 158 (680), in arm 3 157 (678), in arm 4 178; `gain +=` in arms 3
-// and 4 125; arm returns 187 (658); a returned s_decibels 153 (668, EDI lost); the interpolation built on the operator
-// 106 (678, aligned 64: a's load splits, frame 0x10); named sum operands 125 each.
-// Review (m3): the clamps back as `1.0f > time ? time : 1.0f` and the first arm as `gain = gain + ...` 125 (678,
-// same code; the if-form clamps and `+=` were score-picked spellings, not needed).
-// Earlier at 137: Frame 0xc agrees; table/index entry, elapsed/interpolation homes and the copied hold gain remain.
-// Earlier at 137 (was 137): unchanged this round: the entry still loads the class table into EDI where
-// retail uses EDX, the first branch still multiplies the fade-out time before the inverse (so the
-// elapsed difference stays in XMM2 where retail keeps it in XMM3 and every use of it differs), and
-// the hold branch still copies the ducking gain through a stack temporary our code folds away.
-// Frame 0xc and gain home agree; table/index entry order, elapsed/interpolation scheduling and hold-gain copy remain.
-// Earlier at 137 (was 137): Frame 0xc and gain home agree; table/index entry order, elapsed/interpolation scheduling and hold-gain copy remain.
-// Earlier at 137 (was 137): frame 0xc agrees; early table load, interpolation homes/scheduling and copied hold gain still differ.
-// Earlier at 137 (was 137): the gain is a decibel struct (retail copies decibels as a whole, as 0x218d70 does): it
-// this round: the entry still loads the class table into EDI where retail loads it into
-// EDX, and the fade product is still multiplied by the fade-out time before the inverse, so the elapsed
-// difference keeps XMM2 where retail keeps XMM3 and every use of it differs; a named local for the scaled
-// product, a second local for the scaled-out product, a local for the elapsed-minus-hold difference and a
-// local for the whole product all compile to the same code.
-// Earlier at 137: the gain is a decibel struct (retail copies decibels as a whole, as 0x218d70 does): it
-// Earlier at 137 (was 137): the gain is a decibel struct (retail copies decibels as a whole, as 0x218d70 does): it
-// lives in its own stack home from entry, each sum is stored there and the result is returned from it, at
-// retail's 678 bytes. Left: the entry (retail loads g_502118 first and pushes the unextended class index),
-// the first branch's product/sum order (retail `(elapsed - hold) * inverse * fade_out`, then
-// `ambience_fade - elapsed` plus it), the clamps' register (retail starts from 1.0 and replaces it), and the
-// hold branch's copy of the ducking gain through a stack temporary.
-// Earlier at 149: retail keeps the entry gain in a stack home that the gain helpers read in place; the
-// helper's signature is in include/unknown_218ac0.h, so this file can only hand the gain over by copy.
-// Earlier at 149: Frame 0xc agrees; early table load, gain home, delayed ESI save and fade scheduling differ.
-// Retail keeps gain in a stack home from entry (stored before the flag test, EDI keeps a copy for the
-// plain returns), the helpers read it there with no copy, and each sum is stored in that home.
-// Round 72: decibels_add's second parameter a const reference 168 (retail's home store and EDI copy
-// appear; the first-argument gain is still copied to a temporary, sums go to another slot); both
-// parameters const references 173 (655 bytes: the tag gain is read in place); first parameter a const
-// reference 152; the add done in place on its first parameter 147; `*(real *)&gain +=` with a real
-// interpolation 183; `(void)&gain` 149; the class index used directly 162.
-// Frame 0xc agrees; early fade-table load, entry gain home, delayed ESI save and fade scheduling remain.
-// Common gain result 172; early system receiver 217; outer elapsed 162; hold-first branches 206; assigned clamps 165.
-// Unsigned gain 162; entry gain declaration 162; disabled-ducking early return 172;
-// shared fade-in duration 162; distinct-ambience case first 163.
-// Forced interpolation inline 162; direct fade-table fields 169; readonly class views 162; system rereads 162;
-// short-duration exit 162.
-// Release fraction term 163; ducking-field rereads 313; shared fade fraction 162;
-// shared fade time 162; both fade workspaces 162.
-// Hold duration snapshot 165; ambience time snapshot 173; ducking gain snapshot 165;
-// upper-first release clamp 162; all three snapshots 178 (fast); all restored.
-// Both ambience indices 170; readonly fade 162; equality-first admission 198; shared ducking pointer 162; native class ordinal 149 kept plain; int ordinal 149; ordinal with unsigned gain 149; ordinal with common gain result 157.
-// Shared sum operand order 174; interpolation start snapshot/accumulator 149/149;
-// addition accumulator 147; start snapshot plus sum order 174; native endpoints 149;
-// both accumulators 147; integer result home 149.
-// Existing shared sum 173; shared sum with live gain/common result/readonly fade 188/142/173;
-// live gain with value sum 211; shared common result with readonly fade/shared workspaces 142/142;
-// shared live gain with direct table 188. Seven-point result forms and unmatched reference forms restored.
-// Round 160: Interpolation input orders a/t/b 149, b/a/t 148, b/t/a 148, t/a/b 149, t/b/a 148; immutable
-// base plus release gain 149; interpolation/addition home names 149/149. All executable lines and helper
-// contracts restored. One-point previews excluded by the minimum-gain rule.
-// Round 196: native table-array base 200; readonly table 200; short ordinal 170;
-// gain inside gate 234; readonly class/base-release/common result/unsigned gain 200/200/212/200.
-// All restored; table base changes incoming register transport without recovering the entry gain home.
-// Round 161: real-returning interpolation with in-place sums on the gain's bits 158 (retail's entry home
-// store and EDI reload appear); plus the raw class index for the lookup 165 (678 bytes); plus a guard
-// return/`else return gain` for the flag test 171/174 (retail's late ESI save); returned sums as real
-// results 174. Shifts dominate: aligned counts 91 -> 77/75/70/69/73. All restored.
-// Round 193: branch-local/shared active/entry interpolation outputs 149/174/174;
-// each with distinct final result 157/165/165; distinct result alone 157;
-// shared entry outputs/result with role home names 165. All restored.
-// Round 164: real gain local with in-place sums 233; first branch as divisions
-// (`(elapsed - hold) / fade_in * fade_out`, `1.0f > time / fade_in ? time / fade_in : 1.0f`) with a
-// fade_out local 160 (retail's reciprocal-first order, multiply compare and divss result); plus
-// `t = 1.0f; if (time < 1.0f) t = time;` clamps 160/180 (the two tails cross-jump); if/else-if pin 160.
-// Round 94: gain as `s_decibels_view` (one real; fade->current declared with that type here) copied from
-// fade->current, sums stored into gain.value,
-// decibels_interpolate returning real from its long-bit operands, `return *(long *)&gain` 137 (kept; 678
-// bytes); on it, the lookup passed the raw class index 179 (670 bytes), and without the index local 179;
-// the first branch written with divisions 207 (636 bytes); clamps as `t = time; if (t > 1.0f) t = 1.0f;`
-// 136, as `t = 1.0f; if (time < 1.0f) t = time;` 190 (642 bytes). Compile-only: clamp ternary spellings
-// and dot/product term orders are canonicalised (no change).
-// Round 133 (one-file LTCG harness, exact here: 137): no index local, class index passed raw 179 (670 bytes:
-// retail's `movsx eax, cx` and raw `push ecx`, but the table load folds into the add); the raw index for the
-// call only 179; the hold sum through `decibels_interpolate(0, gain, 1.0f)` 184 (704 bytes), through the
-// existing decibels_add on the gain's bits 163 (686 bytes; retail's long copy of the ducking gain appears);
-// the first branch with divisions 207 (636 bytes), plus a fade_out local 207; a fade_out local with the
-// inverse 141 (670 bytes); the time sum product-first 137 (identical). Left: the else branch and the first
-// branch are retail's code with XMM2/XMM3 (and the 1.0 constant's register) swapped.
-// Round 40 (one-file LTCG harness, exact: 137): the ambience test inverted with the branches swapped 137 (elapsed
-// stays XMM2, retail XMM3); a fade_out local for the tests and the product 141 (670 bytes); the time sum product-first
-// 137, `inverse * (elapsed - hold) * fade_out` 137 (same code); `(elapsed - hold) * (inverse * fade_out)` 172; the
-// reciprocal computed before the fade-out tests 187 (656 bytes).
-// N round 257: Native real/aggregate ducking gains and endpoints, real/aggregate returns, expression/accumulator 322/322/322/322/198/198/198/198.
-// Original value types, helper and complete body restored.
-// Round 117 (m3 lane 8, fast): /Op around the function (diagnostic) 191 (643 bytes: the value's `time / fade_in`
-// stays a divss as retail, but the product still takes fade_out before the inverse); the test and the value both as
-// divisions 207 (636); `t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;` 138 (the value is still
-// `inverse * time`); no index local 179 (670); the hold sum through decibels_add 163 (686); the hold branch's
-// ducking gain through a long local read as a real 127 (682 bytes: that branch is then retail's exactly, retail
-// reinterprets a by-value copy of the long gain, but a one-use local is kept only on a match).
-// J221: Elapsed/reciprocal/both/fraction role names 137 each; fade-in/full timing/ambience snapshots 144/179/182; parallel interpolation outputs 137; native table base plus original short lookup input 146 at 672 bytes (entry instructions agree). All original executable code restored.
-// J225: shared ducking-array receiver 164; external ducking-record references 137; array and references
-// 164; native fade-record value 174; fade value and array 181; fade value and references 174; fade value,
-// array and references 181; native ducking-record values 284. Original body restored.
-// F320: on the aggregate gain graph, shared time/fraction/both producer workspaces 137/137/137;
-// each with native table/raw class entry 146/146/146 (672 bytes, entry agrees). Both workspaces with
-// negated hold-first arm 157; table entry too 160. Frame 0xc and elapsed/endpoint homes persist;
-// original executable body restored.
-// N313: Integer-contract interpolation with both real inputs captured, native table/raw-class entry,
-// expression/staged result 146/146; shared hold addition 116/116; complete reused attack durations
-// 155/155, with shared hold addition 116/116. The 116 forms write the aggregate through its own
-// address and are restored without a match. Original helper, table receiver and full body restored;
-// frame 0xc agrees; elapsed/interpolation and copied hold-gain homes remain.
-// N314: Sequential composite time as base accumulator/release accumulator/complete time accumulator/
-// staged release-time producer, each with original/table-first entry: 137/146, 137/146, 137/145, 137/145.
-// All helpers, arithmetic associations, gain representation and complete original body restored.
-// F338: Aggregate gain with completed same-ambience, hold-rejection and attack-duration
-// terminal boundaries, seven subsets then all with disabled rejection: 183/195/187/195/187/189/189/188.
-// All restored; table/index entry and interpolation/hold-copy homes remain.
-// F340: Encoded/real scalar views for result/ducking field/both interpolation
-// endpoints, seven subsets then the complete aggregate view: 137 each.
-// NOT kept: unmatched scalar wrappers. Original types, helper and full body restored.
-// M337: Release-end predicate sum, twice-used remaining attack time and distinct-release
-// hold quotient at their producers, seven subsets [137, 193, 137, 193, 137, 193, 193], all with table-first
-// entry 183. All restored; table/index entry, interpolation and hold-copy homes remain.
-// Round 69 (m3 lane 10; baseline 177 at 642 bytes, the ternary clamps' tails cross-jump): `t = 1.0f; if (1.0f > time) t = time;` in arms 2 and 4
-// 125 (678, aligned 55, masked 20; kept). First arm on that: an inverse local with `(elapsed - hold) * inverse * fade_out` and `t = 1.0f; if (1.0f >
-// time * inverse) t = time / fade_in;` 94 (683, aligned 52, masked 17; kept); as a ternary 163 (648); `t = time * inverse` 127 (672); a fraction local 179
-// (640); plus a fade_out local 98 (masked 15). No inverse: a fade_out local 128 (678, aligned 76, masked 14: retail's order, reciprocal first, with XMM
-// colours cycled: elapsed 2 for 3, inverse 1 for 2, fade_out 4 for 1, 1.0 3 for 4); on it `gain = X + gain` 153 (682, masked 10, frame 0x10 from the by-value
-// copy), `gain.value` sum spellings and a sum local 128, staged time, a named product or a named first term 128; an if-form clamp in arm 1 145 (681).
-// AC529: Composite-fade clamp partial/completed predicates in bool/byte/short/long: 168/168/170/169/168/168/170/169.
-// NOT kept: predicate residence grows the body without equality; native reciprocal/elapsed and gain-load schedules remain.
-// B429: Complete native compound/scalar compound/scalar assignment/constructor
-// addition boundaries 105/105/105/105 at 678 bytes; each with disabled early
-// return 188 at 652. NOT kept: sums/tails regress; original body restored.
-// DL264: Existing aggregate gain addition with receiver-first expression,
-// result/copy storage, value/reference right input and immutable returns: 185/185/105/105/158/154/185/105.
-// NOT kept: no eligible native repair with preserved shared users; original executable source restored.
-// M385: Existing aggregate interpolation endpoint/result compound accumulation, native-copy,
-// constructed difference/product, scalar product, twice-used start and uninitialized result:
-// 94/94/102/94/94/94/94/94. NOT kept: no native reciprocal, gain-load or tail repair; full producer restored.
-// M387: Composite fraction eager division/select/positive and complementary complete results,
-// original then eager simple upper caps: 160/160/163/159/140/140/143/101. NOT kept: no gain;
-// original body restored, native reciprocal/elapsed roles and first gain-load schedule remain.
-// B449: Entry gain real construction/default-member/default-assignment/explicit-copy acquisition,
-// each with encoded/real zero endpoints: 232/232/94/94/228/228/187/187.
-// NOT kept: no exact construction repair; original entry gain, endpoint domain and complete body restored.
-// AC554: Current native-entry reciprocal graph; reciprocal identities attack_scale/duration_inverse/
-// fade_inverse/phase_inverse and elapsed identities ambience_elapsed/elapsed_time/hold_elapsed/
-// transition_elapsed 94/94/94/94/94/94/94/94. NOT kept: no exact native allocation repair; original body restored.
-// DL267: Explicit copy constructor member/body/object-byte/member-byte publication, then reference/value-return assignment with scalar/overlap-safe byte publication: 280/280/179/179/94/190/94/190.
-// NOT kept: no byte match or eligible native repair; original executable source restored.
-// DL272: Standard minimum at simple/current attack caps and standard release interval, seven subsets then the alternate complete interval nesting; reciprocal/elapsed and first gain-load gaps remain. Scores 144/103/160/235/211/213/189/189.
-// DH382: Independent terminal completion for composite/simple/current attack, held gain,
-// same-ambience group, absent-current gain, rejected attack duration and disabled admission:
-// 183/184/176/184/184/184/165/175. NOT kept: every form regresses and shortens away from retail;
-// original complete body restored; reciprocal/elapsed, first gain load and late attack join remain.
-// Lane 15 round 62 (fast): retail's first arm keeps a true `divss` for the clamp value while its test multiplies by
-// the reciprocal; ours turns `time / fade_in` into `inverse * time`. Divisions in place of the inverse local (the
-// compiler then makes the reciprocal itself, tests by multiplying and keeps the value's divss as retail): with the
-// if-form clamp 145 (681), as a ternary 125 (678 bytes, aligned 58), `t = time / fade_in; if (!(1.0f > t)) t = 1.0f;`
-// 153 (669); the product still takes fade_out before the reciprocal in all three. The inverse local declared before
-// the fade-out test 154 (665: the reciprocal is then hoisted above that test), with a ternary clamp 177, with the
-// clamp's test as a division 184.
-// T69: Twice-used attack reciprocal before elapsed/hold, inside hold/attack,
-// mutable then immutable per phase: 183/183/183/183/186/186/154/154.
-// NOT kept: all regress and shorten away from retail; original reciprocal phase and full body restored.
-// MiniMax H (11-07): no new form, no lower score (94); the fade block still holds the running
-// difference in another register (ours xmm2, retail xmm3) and still divides by the fade-in time in
-// the other form (ours multiplies by its reciprocal).
-// MiniMax R (11-06): no new form, no lower score (94).
-// MiniMax D (11-06, run 49): no new form, no lower score (94); the first arm's sum still differs (retail loads the gain into a register and adds the interpolation into it), the register rotation (inverse, elapsed, 1.0, fade-out) still differs and the gain is still carried differently into the last arm.
-// Round 158 (m3 lane 5, fast): the first arm without the inverse local, divisions only, `(elapsed - hold) / fade_in
-// * fade_out` with the clamp `1.0f > time / fade_in ? time / fade_in : 1.0f` 125 (678, aligned 64: the reciprocal is
-// made by the compiler and the clamp value keeps its divss as retail, but fade_out is multiplied from memory before
-// the reciprocal); `fade_out * ((elapsed - hold) / fade_in)` 124, `(elapsed - hold) * fade_out / fade_in` 125,
-// `fade_out * (elapsed - hold) / fade_in` 125, each with the clamp as `time / fade_in < 1.0f ? ... : 1.0f`
-// 125/124/125/125; the if-form clamp 145 (681); the time sum product first 125. On the kept body the inverse product
-// as `fade_out * (elapsed - hold) * inverse`, `fade_out * inverse * (elapsed - hold)`, `(elapsed - hold) * fade_out
-// * inverse`, `inverse * fade_out * (elapsed - hold)` 94 each (identical); `gain +=` in the first arm 94 (identical);
-// a `real fade_out` local for the test, sum and product 98, with `gain +=` 98; on the division form `gain +=` 125, the
-// fade_out local 128/128 (678, aligned 68).
-// P392: Complete composite/simple overlap admission, positive/complementary bool/byte/short/long:
-// 94/94/94/94/94/94/94/94. NOT kept: no native elapsed/reciprocal/gain-load equality; one-use outcomes
-// require a match. Original comparisons, floating groups and whole body restored.
-// Round 139 (m3 lane 7, fast with 0x1251e0): the first arm's sum written interpolation first (`decibels_interpolate(...) + gain`, for
-// retail's gain load into a register) 156 (687 bytes, frame 0x10 from the by-value copy); that on the division form 150 (682), with a
-// fade_out local 153 (682). On the division form (no inverse local, ternary clamp, 678 bytes): a fade_out local declared inside the arm
-// for the product only 125; a fade_out local with the test `hold + fade_out` 128 (same code as `fade_out + hold`); with the time sum
-// product first 128 (same code). An inverse local with a fade_out local and the clamp as `1.0f > time * inverse ? time / fade_in :
-// 1.0f` 171 (644 bytes), as `t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;` 169 (644). Without the pragma pair around
-// the call to 0x221810 221 (717 bytes: that call then inlines). Left as before: the reciprocal is made after the product's first factor, and
-// elapsed keeps XMM2 where retail has XMM3.
-// Round 103 (m3 lane 9, fast): `elapsed` written out at each use 199 (715 bytes); `gain +=` in arms 3 and 4 94 (same code); the
-// ducking pointer declared before `elapsed` 94 (same code); the division form with a `fade_out` local read right after the ducking
-// pointer 144 (678: the load moves above the hold test and still takes the last XMM register); the hold arm as `gain +=
-// ducking->gain` 105 (678: drops retail's by-value copy through a stack temporary). Our five extra bytes are all at the
-// arm-3/arm-4 join: ours keeps the arm-3 sum in XMM0 and loads the gain on the bypass edge (jmp, movss, register add), retail
-// re-reads the gain from its home in arm 4's add.
-// Lane 10 r91 (fast; masked = aligned lines with registers and stack offsets masked, control 94 [17]): the listed `fade_out`
-// local for the test, sum and product re-measured 98 [15]: the product then takes the reciprocal first as retail, but
-// `fade_out + hold` loads hold first (retail copies fade_out and adds hold from memory). On it, retail's clamp shape (the value
-// before the branch, `ja` over `t = 1.0f`): `t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;` 169 (644 B: the branch
-// is retail's but the value is still `inverse * time`, and arms 1 and 2 then end alike and cross-jump), `if (time * inverse >=
-// 1.0f)` 171, a ternary with the test multiplied and the value divided 171; with `gain +=` in arm 1 169 (same merge); with the
-// arm-1 sum written interpolation first (retail's gain load into a register) 99 (684 B, frame changes at +0x2).
-// R229 (m3 lane 3, fast with 0x1251e0): one to eight unused-local probes at the top (diagnostic, removed) 94 each (same
-// code: the XMM colours do not follow symbol numbering here); `gain +=` in arm 4 alone, in arm 3 alone 94 each, and in
-// both (a re-measure of round 160's form, 125 then, on the current body) 94 (same code: the last arm still takes the gain
-// from XMM0 across the join where retail re-reads [esp+8]); one shared interpolation after the fade-out test's two arms
-// (t chosen in each) 218 (606 bytes; retail keeps two copies); one ducking pointer for arms 3 and 4 94 (same code); the
-// hold sum as `gain += ducking->gain` 105 (678 bytes: the ducking gain's stack copy goes); arm 3's clamp as
-// `t = time; if (0.0f > time) t = 0.0f; else if (time > 1.0f) t = 1.0f;` 119 (688).
-// M3 lane 12 r114 (fast with the file's 76 functions and 0x221810, control 94 [masked aligned 46, register-masked 12]): our five
-// extra bytes are the arm-3/arm-4 join exactly: arm 3's sum stays in XMM0 for arm 4 (a `jmp` over a bypass-edge `movss xmm0,
-// [esp+8]`, then `addss xmm3, xmm0`), where retail re-reads the gain from its home in arm 4's add (+8 - 3 bytes). Each of these
-// compiles to the base's code (94): the interpolation helper's sum written start-first; arm 3's sum as `s_decibels(gain.value +
-// ....value)`, as `gain.value = gain.value + ....value`; arm 4's sum as the constructor form; arm 1's as `gain.value += ....value`;
-// arm 3's clamp through the existing PIN_126660; arm 4's index in a named local.
-// Then forms that change arm 1's code (fast; [masked, register-masked]): re-measured lane 1 r92's retail-length division form
-// (reciprocal inline in the product, `real fade_out` for the test/sum/product, division ternary) 128 (678 B) [56, 11], its product as
-// `(elapsed - hold) * fade_out / fade_in` 128 (same code); on it the clamp as `t = time / fade_in; if (!(1.0f > t)) t = 1.0f;` 156
-// (669 B: one division for test and value) [52, 7], the product's reciprocal from a fade_in local 150 (682 B) [53, 10]. On the kept
-// body a fade_in local read by the outer test and the inverse (the value still divides by the field) 101 [53, 11], with arm 2's
-// division through it as well 96 (682 B) [49, 12], with a fade_out local for the test, sum and product instead 100 [53, 10].
-// m3 lane 1 r92 (fast with 0x1295e0/0x129100, control 94, register-masked aligned 17): retail keeps fade_out in XMM1 from
-// its test to the product and makes the reciprocal before `elapsed - hold`. New: the reciprocal written inline in the
-// product, `(elapsed - hold) * (1.0f / fade_in) * fade_out`, with the clamps as divisions 145 (681 bytes: fade_out is then
-// multiplied from memory before the reciprocal); that with a `real fade_out` local for the test, sum and product 149 (681,
-// masked 16: the product is then retail's order, reciprocal then fade_out from the register); that with the clamp as the
-// division ternary `1.0f > time / fade_in ? time / fade_in : 1.0f` 128 (678, masked 14: the reciprocal is made first as
-// retail; left are the XMM colours (elapsed 2 for 3, 1.0 3 for 4, reciprocal 1 for 2), the time sum taking the product as
-// its destination, the value's divss after the test product and `fade_out + hold` loading hold first); on that a `real
-// hold` local for its three uses 156, a `real fade_in` local for all its uses 191 (635). Body restored.
-// Round 185 (m3 lane 4, fast with 0x1251e0/0x221810): retail's arm-1 clamp value keeps a true divss because its
-// divisor is not the inverse's (a compile-only screen shows the reciprocal reuse keys on the divisor's spelling): the
-// inverse from a fade-in local (`real fade_in = ducking->fade_in_time; real inverse = 1.0f / fade_in;`) with the value
-// still `time / ducking->fade_in_time` 87 (684 bytes, aligned 46, masked 12: retail's divss; a one-use field copy beside
-// field reads, match-only); on it the clamp as `t = time / ducking->fade_in_time; if (!(1.0f > time * inverse)) t = 1.0f;`
-// 144 (681, masked 9: retail's division-then-test order), as a ternary 144; plus a fade_out local for the tests and the
-// product 92 (684), with the division-first clamp 148 (681, masked 8: retail's inverse-then-fade-out product), with the
-// ternary 148, with `gain +=` 148 (same code), with `interp + gain` 161; a fade_out local declared inside the arm 144 (same
-// code as without it); the fade-in local also for the value 155 (687: the value is a reciprocal product again); one
-// fade-in local for the test, the inverse, the value and arm 2 95. `return *(long *)&gain.value` 94 and
-// `gain.value += ....value` in arms 3 and 4 94 (same code each). Left on the 87 form: fade_out multiplied from memory
-// before the inverse (retail keeps the test's fade_out load in XMM1), the arm-1 sum adding the gain from memory where
-// retail loads it into a register, the arm-3/arm-4 join and the XMM colours.
-// Round 235 (m3 lane 3, fast): returning `s_decibels` by value (`return gain;`, the matched caller 0x1251e0 taking it as
-// `s_decibels`) 153 (678 bytes: retail's EDI copy of the gain's bits goes, so retail returns a dword; 0x1251e0 then 6); arms 3
-// and 4 written interpolation-first 124 (687); arm 1's time sum product-first 94 (same code); re-measured the fade-in-local form
-// 87 (match-only), on it the product-first sum 87 (same code) and the clamp as if/else assignments 144 (681).
-// m3 lane 8 r158 (fast with 0x1295e0): arm 1's product as `fade_out * ((elapsed - hold) * inverse)` 94 (other code: the
-// inverse product is then formed first as retail, but fade_out is still multiplied from memory and the reciprocal is made
-// after `elapsed - hold`), with a `real fade_out` local for the test and the product 98 (masked 11), with the fade-in local of
-// the 87 form 87 (match-only; the 87 form re-measured 87); SOUND_SYSTEM read at each use (no sound_system local) 94 (same
-// code). Diagnostic (a volatile local, reverted at once): one or two dead volatile loads ahead of `elapsed` 171/180 (696/700 B):
-// elapsed stays in XMM2, so one more scratch step there does not give retail's XMM colouring.
-// Round 178 (m3 lane 5, fast with 0x1251e0/0x1295e0/0x221810, control 94, 683 bytes; al = aligned differing lines, 52).
-// Reading of retail: arms 2, 3 and 4 add the gain from its home into the interpolation (`addss xmm0, [gain]`, the
-// by-value operand of operator+ plus `*this` read through its reference), arm 1 loads the gain into a register and adds
-// the interpolation into it, and after arm 3 the long view is reloaded (`mov edi, [gain]`) while arm 4 reads the float from
-// memory again. The local-count scan that matched 0x1e6360 (n unused locals, diagnostic) does nothing here: the division
-// form with a fade_out local 128 for n = 0..7 (same code), the division form 125 for n = 0, 1, 2 (same code). New forms:
-// every interpolation arm as `gain +=` 94 (same code); arm 1 interpolation first with the gain operand built from its
-// float value (`... + s_decibels(gain.value)`) 176 (703 bytes), on the division form 165 (698), with the fade_out local
-// 168; arm 1 as `s_decibels(gain.value + ....value)` 94 (same code); arm 1's interpolation in a named local added as
-// `fade + gain` 156 (687, the code of the listed interpolation-first form), on the division form with the fade_out local
-// 153 (682). Re-measured: interpolation first in arm 1 156 (687; the gain's by-value copy is stored from EDI to a new
-// slot and added from memory), the division form 125 (678, al 55), both 150 (682), the division form with a fade_out
-// local 128 (678).
-// Earlier at 94 (was 94): unchanged this round: our link-time inlining expands 0x221810 (src/unknown_221490.cpp) where
-// retail calls it out of line; that callee's inline eligibility is fixed in another file.
-// Round 197 (m3 lane 4, fast with 0x1251e0/0x1295e0/0x221810): arms 3 and 4 each naming their interpolation
-// (`s_decibels fade = ...; gain = gain + fade;`) 94 (same code); a pointer to the class's fade record for the gain copy
-// and the flag test 172 (681 bytes); arm 1's time sum with explicit grouping `(fade - elapsed) + (((elapsed - hold) *
-// inverse) * fade_out)` 94 (same code); no inverse local, the reciprocal written inline in the product and the clamp test
-// (`1.0f > time * (1.0f / fade_in) ? time / fade_in : 1.0f`) 125 (678 bytes: retail's clamp branch, but fade_out still
-// multiplied from memory first and the join unchanged); the clamps of arms 2 and 4 as `1.0f > time ? time : 1.0f` 101.
-// Re-measured: arm 4 alone written interpolation first 120 (round 160 had 178 on an older body).
-// MiniMax G (11-14): no new form, no lower score (94): retail's fade-out tree is ((elapsed - hold) * inverse) * fade_out
-// with fade_out still in xmm1 and the constant 1.0f in xmm4, ours re-associates to (elapsed - hold) * fade_out * inverse
-// and reloads [eax+0xc] with the registers numbered one lower; forcing the tree through a temp local leaves the same
-// code, a fade_out local for the product measures 98, and the eight forms tried this round (the parenthesised product,
-// the sum's addends swapped, the local fade-out with the scaled local) measure 94, 98, 144, 94, 98 and 98.
-// T108: Single common return with one completed/rejected-phase exit at disabled/same-ambience/composite/simple/hold/absent-current/rejected-same-attack/rejected-current-attack boundaries:
-// 94/94/94/94/94/94/94/94. NOT kept: no qualifying native-shape gain or equality; original complete source
-// and every provider declaration restored. Native frame and first storage/scheduling gap remain.
-// M3 lane 5 r183 (fast with 0x1251e0, MATCH in each): the fade-in-local lead re-measured 87 (684 B, match-only); on it
-// `real remaining = ambience_fade - elapsed;`, `real held = elapsed - hold;` and the product named before the sum 87
-// each (same code: one-use names are forward-substituted); on the kept body arm 3 written interpolation first 107
-// (687 B); the four `s_decibels(0ul)` zeros as `s_decibels(0.0f)` 187 (707 B).
-// M3 lane 13 r95 (fast with 0x1251e0/0x221810, both matched; control 94): arm 4 ending in its own `return *(long
-// *)&gain;` 176 (667 bytes, first difference +0x11); arm 1 likewise 183 (659); one `duckings` array-base pointer for
-// the else branch's two element pointers 111 (688); SOUND_SYSTEM read ahead of the function_221810 call 106; the first branch
-// without its ducking pointer (the element indexed at each field use) 248 (742). Body unchanged.
-// M3 lane 16 r122 (fast with 0x1251e0/0x221810, both matched; control 94): arm 1's clamp value dividing by the fade-in time
-// read through `sound_class->duckings[sound_system->ambience_index]` 99 (684 bytes: the value then stays a divss, in the branch);
-// that division made eager (`real t = time / ...; if (!(1.0f > time * inverse)) t = 1.0f;`) 150 (681 bytes: retail's
-// division-before-compare shape, but every field is then addressed from sound_class plus the scaled index); the reciprocal through a one-caller
-// inline `return 1.0f / value;` helper 94 (same code: the division is still turned into `inverse * time`); the second fade-out
-// test as `elapsed < hold + fade_out` 94; the clamp test as `time * inverse < 1.0f` 94 (same code each). Body unchanged.
-// P575: Previous-release lower-bound decision in positive/complementary bool/byte/short/long
-// storage 94/94/94/94/94/94/94/94. NOT kept: no exact gain-join or elapsed/reciprocal repair;
-// original complete body, arithmetic and unordered clamp selections restored.
-// Round 252 (m3 lane 3, fast with 0x1251e0/0x221810, both matched; control 94): the cause of the colour difference is the
-// reciprocal's place: retail forms it before `elapsed - hold`, so elapsed (live across it) cannot take XMM2; ours multiplies
-// fade_out from memory first and forms the reciprocal after elapsed's last use. A `real fade_out` local in the fade-in block
-// for the tests and the product with the test as `elapsed < fade_out + hold` 98 (683 bytes: retail's product and time-sum
-// order, but colours rotated: fade_out XMM4 for 1, reciprocal 1 for 2, elapsed 2 for 3, 1.0 3 for 4, and the value still
-// `inverse * time`); `real fade_out` and `real hold` locals in that block 161 (685); the fade_out local declared ahead of
-// the fade-in test 112; the fade-out test inverted with arms 1 and 2 swapped 149 (681); the hold test as `hold < elapsed`
-// 94 (same code). No out-of-line interpolation helper exists for LTCG to inline (all are file-local). Body unchanged.
-// b9H (11-17) walk against retail, fast build on r839: statement by statement, no behaviour difference: entry and
-// `(byte)~flags & 1` (0x127013-0x12702a), field offsets (ducking +0 gain, +4 fade-in, +8 hold, +0xc fade-out; system
-// 0x1f8..0x204), constants (0x45dc70 = 0.001f, 0x45dbc0 = 1.0f), every jcc's sense with NaN (0x12707c, 0x127092,
-// 0x1270b1, 0x1270f6, 0x127157, 0x1271fe, 0x127206, 0x12726a), the call at 0x127038 and the three interpolations
-// (start, end, t as decibels_interpolate) agree. Arm 1 adds the interpolation into a register holding the gain
-// (0x12711d, 0x127127) where arms 2-4 add the gain from memory (0x127182, 0x12722d, 0x127291): the same sum, float
-// addition commutes. Two rounding points of arm 1 differed from retail's evaluation order, not from the C text (both
-// are re-measures: 94 is lane 8 r158, 87 is Round 185's match-only form): retail forms (elapsed - hold) * inverse
-// (0x1270cf) and then multiplies by fade-out (0x1270d3), where our build multiplied by fade-out first, so the product
-// is written `fade-out * ((elapsed - hold) * inverse)` (94, kept); and retail's clamp value is a true divss (0x1270ea)
-// where our build used inverse * time: the `fade_in` local feeding the inverse brings that back, 87 (684 bytes; a
-// one-use copy of a field, so this is the part to drop if only the 94 form is wanted).
-// Round 622: staged normalized elapsed 87; staged fade-out time 87; staged remaining time 87; staged normalized
-// elapsed and fade-out time 87; staged normalized elapsed and remaining time 87; staged fade-out and remaining
-// time 87; all three elapsed stages 87; all stages from normalized elapsed 87.
-// All eight staged forms emit the same measured extent and first difference. The 0xc frame and entry gain store
-// agree with retail. The mixed transition still needs the native elapsed and reciprocal registers, division
-// schedule and first gain addition.
-// Completed fraction assignments in the composite/initial/current attacks: 94/89/93;
-// composite+initial/composite+current/initial+current/all 159/99/95/159;
-// all with the previous release as complete if/else 159. Elapsed/reciprocal XMM
-// roles, the first separate gain load and the late release join still differ.
-// M3 lane 15 r98 (fast with 0x221810 and 0x1251e0, both MATCH; control 87, LCS-aligned 46): for the arm-3/arm-4 join (ours
-// carries the gain in XMM0 into arm 4, retail re-reads its home there): arm 4's sum as `gain +=` 87, arms 3 and 4 as `+=` 87,
-// the three interpolated arms as `+=` 87 (all the same code: the join still carries XMM0); every sum as `+=` 100 (678 B: the
-// hold arm then reads the ducking gain directly where retail copies it through the stack for the by-value operand); arm 4's
-// sum written interpolation first 115.
-// Hold then transition 121, plain then composite 87, hold return 182, common interpolation 204,
-// shared release duration 92, shared attack duration 95, previous index snapshot 160,
-// named release window 87. The reciprocal, separate gain read and release-to-attack join still differ.
-// Round 431: composite remainder before reciprocal 87; common remainder after attack or hold
-// admission 160/160; same-ambience fade/hold/both snapshots 160/162/116; existing scalar sum for
-// the composite gain (bit copy or native construction) 87/87. The original body is restored.
-// composite duration named attack duration 87; composite duration named transition duration 87;
-// composite time named overlap time 87; composite time named adjusted attack time 87; composite
-// fraction named transition fraction 87; composite fraction named attack fraction 87; attack duration
-// and fraction with adjusted attack time 87; transition duration and fraction with overlap time 87.
-// M3 lane 2 r104 (fast with 0x1251e0/0x221810, both matched; aligned exact/stack-masked/register-masked 54/56/20 at
-// 87): retail keeps arm 1's fade-out test load in XMM1 for the product (`mulss xmm0, xmm1`), which pushes the
-// reciprocal to XMM2 and elapsed to XMM3; ours reloads it from memory. A fade-out local for the test, the sum and the
-// product with the product written `(elapsed - hold) * inverse * fade_out` 92 (74/76/15: retail's product order, the
-// ambience difference after the product, but fade_out in XMM4 and the sum's destination the product); the same with
-// the time sum product-first 92 (same code); on main the product as `(elapsed - hold) * inverse * fade_out_time` 87
-// (52/54/17, the fade-out still from memory); elapsed declared const 87 (same code); the fade-out local with arm 1
-// written interpolation first (retail's `other` there is the gain copied into XMM1) 161 (688 B, the copy goes to a
-// new stack slot). No change kept.
-// Overlap-duration accumulation, named release fraction plus duration, or adjusted attack-time
-// accumulator 87/87/87. Eager quotient with conditional or branch cap 143/143, with named
-// release fraction 143, with tested release duration 148, or with a common attack bound 143.
-// NOT kept: the eager forms shorten the body but shift the quotient and gain-add registers.
-// The separate gain read at the release-to-attack join remains.
-// independent transitions use their own gain accumulator 112; independent gain accumulator with attack index read
-// at the join 112; independent gain accumulator returned from its phase 126; independent gain return with attack
-// index read at the join 126; separate completed release gain and attack gain returns 119; separate release and
-// attack gains with attack index read at the join 119; post-release gain bits supply both late outcomes 161; post-
-// release gain bits with attack index read at the join 161.
-// NOT kept: separate release and attack returns recover the 678-byte extent at 119 and split off the initial gain return. Every form raises the score.
-// M3 lane 12 r153 (fast with 0x1251e0, 0x221810, 0x1295e0 and 0x128ca0; aligned exact / register-masked 56 / 20 at 87):
-// the clamp value computed before the test, `real t = time / ducking->fade_in_time; if (!(1.0f > time * inverse)) t =
-// 1.0f;` re-measured 143 (681 B, 54 / 11: retail's division ahead of the compare and its `ja` over `t = 1.0f`); retail's
-// three missing bytes are arm 1's gain add, `movss xmm1, [gain]; addss xmm1, xmm0` (the gain loaded and the
-// interpolation added into it) where every form here adds the gain from memory. On the eager clamp: arm 1 as `gain +=`
-// 143 (same code); as `s_decibels(gain.value + ....value)` 143 (same code); as a named interpolation with
-// `gain.value = gain.value + fade.value` 143 (same code); written interpolation first, `... + gain`, 103 (685 B, 54 / 11:
-// the gain's by-value copy goes from EDI through a new stack slot, frame 0x10, where retail loads the gain home into
-// XMM1). Still differs on all of them: elapsed in XMM2 (retail XMM3, the reciprocal formed first in XMM2), fade_out
-// multiplied from memory (retail keeps the test's XMM1), and `ambience_fade - elapsed` loaded ahead of the product.
-// M3 lane 8 r196 (fast with 0x221810; control 87): the fade-out time bound by const reference to the field for the test,
-// the sum and the product 87, with the product written `(elapsed - hold) * inverse * fade_out` 87 (same code: still
-// multiplied from memory); arm 1's clamp value divided by the fade-in copy 155 (687 B), the clamp test as `time /
-// copy` too 144 (680 B); `inverse * time` in the test 87 and `inverse * (elapsed - hold)` in the product 87 (same code).
-// Body unchanged.
-// M3 lane 7 r195 (fast with 0x1251e0/0x221810, both matched; control 87, aligned 54): operand-key screen: this body, the
-// division form with a ternary clamp and with an if clamp, each with 0 to 3 redundant paren pairs in other float
-// expressions: 87 x4, 125 x4 (678 B), 145 x4 (681 B) (the pairs move nothing here). The entry gain built from the
-// class's real value 230 (614 B: the gain then lives in an XMM register), on the division form 241; a
-// default-constructed gain then assigned 87 (same code). Compound `+=` in arm 1 only, arm 3, arm 4, arms 1+4, arms
-// 1+3+4: 87 each (same code); arm 4 interpolation first 115. On the division form: the product in two steps
-// (`scaled = (elapsed - hold) / fade_in; scaled *= fade_out;`) 124, the time accumulated in place 124, the time seeded
-// with the ambience difference then `+=` the product 125/125/124, `fade_out * ((elapsed - hold) / fade_in)` 124. For
-// the arm-3/arm-4 join: arm 4's gain operand built from the gain's bits 135 (704 B), a named interpolation `+=` the
-// gain then assigned 87 (same code), returned from the arm 174 (668 B); arm 3's sum stored through the long view 87
-// (same code). Reading: ours has exactly one sum with the gain in a register (arm 4, fed across the join) and retail
-// exactly one too (arm 1, loaded there); the other three add the gain from memory in both.
-// Composite threshold applied to unscaled quotient receiver or scaled estimate 143/143;
-// fraction assigned separately in both arms, quotient or cap first 143/94;
-// named scaled test with conditional quotient or in-place quotient 143/143;
-// direct quotient accumulated before cap 143; selection in interpolation argument 143.
-// NOT kept: the cap and quotient forms raise the score; separate gain load and late join remain.
-// Retained release duration with scaled overlap, staged subtraction/normalization/scaling,
-// independent release component, or attack accumulator 92/92/92/92. Retaining the attack
-// divisor for the final quotient instead gives 92/92/92/92. NOT kept: all raise the score;
-// the 0xc frame and length hold, and elapsed and gain loading still differ.
-// Composite release or normalized overlap staged, each with initialized or accumulated attack time.
-// Guarded and eager fractions: 87/87/87/87/143/143/143/143.
-// NOT kept: The guarded stages tie at 87. The eager stages shorten to 681 bytes and raise the score to 143. The elapsed/reciprocal allocation, separate gain load and final gain join still differ.
-// Composite threshold applied to unscaled quotient receiver or scaled estimate 143/143;
-// fraction assigned separately in both arms, quotient or cap first 143/94;
-// named scaled test with conditional quotient or in-place quotient 143/143;
-// direct quotient accumulated before cap 143; selection in interpolation argument 143.
-// NOT kept: the cap and quotient forms raise the score; separate gain load and late join remain.
-// M3 lane 5 r220 (fast with 0x1251e0/0x221810, both MATCH; control 87, masked aligned rows 20): three local causes are left,
-// arm 1's schedule (retail forms 1/fade_in first, multiplies by the fade-out still in the test's XMM1, subtracts elapsed
-// after the product and divides eagerly), arm 1's add (retail loads the gain and adds the interpolation into it) and
-// the arm-3/arm-4 join (ours carries the gain in XMM0 into arm 4 behind a jmp and a load, about the six extra bytes).
-// The three ducking pointers const 87 (same code); a fade-out local for the tests and the product
-// `(elapsed - hold) * inverse * fade_out`, the clamp value divided eagerly and `gain +=` 169 (644 B); without the local,
-// the clamp as `1.0f > time * inverse ? time / fade_in : 1.0f` and `gain +=` 163 (648 B); the local with that ternary
-// and `gain = gain + ...` 171 (644 B; without the fade-in copy the division becomes `inverse * time` and every one of
-// these is short); the fade-out window test written `elapsed < fade_out + hold` 87 (same code). Body unchanged.
-// M3 lane 12 r165 (fast screen with 0x1251e0/0x221810, both matched; control 87 at 684 B, aligned 46/44 unmatched
-// instructions ours/retail, 13/11 with registers and stack offsets masked; body unchanged). The division form (no inverse
-// local, ternary clamp) re-measured 125 (678 B, 49/45, masked 14/10); with a fade-out local for the test, the sum and the
-// product 128 (678 B, 56/52, masked 11/7), the same with that local declared at the top of the function ahead of the gain
-// or at the top of the same-ambience block ahead of elapsed 128 each (same code: declaration order does not colour the
-// XMM registers here); with the clamp as `t = time / fade_in; if (!(1.0f > t)) t = 1.0f;` 156 (669 B, masked 6/7). 1 to 8
-// initialised unused long locals and 1 to 4 initialised unused real locals at the top of the fade-out-local form
-// (diagnostic) 128 each (same code: no symbol-count effect, also with initialised locals). Reading of arm 1 on that
-// form, where only operand roles differ from retail: retail copies fade_out and adds the hold time from memory (ours
-// loads the hold time and adds the register), adds the product into the ambience difference (ours the difference into
-// the product), divides time in place for the value ahead of the test and multiplies a copy by the reciprocal (ours
-// multiplies the reciprocal by time first and divides afterwards), and loads the gain to add the interpolation into
-// it; in each retail keeps the written left operand as the destination where this build commutes.
-// On this body with a fade-out local for the tests and the product written `(elapsed - hold) * inverse * fade_out`
-// (re-measured 92, masked 11/9) and the division-first clamp (re-measured 148 at 681 B, masked 8/7), arm 1 written
-// interpolation first 107 (685 B, first difference +0x2, masked 16/14). On the 148 form the four float values keep one
-// cyclic order of registers in both builds (fade_out, inverse, elapsed, 1.0f: retail XMM1 to XMM4, ours XMM4, XMM1,
-// XMM2, XMM3): retail gives the fade-out time the first register, as it would a load kept from its test, and this
-// build gives a named fade-out local the last one and an unnamed one no register at all.
-// M3 lane 16 r167 (H2M fast with 0x1251e0/0x221810, both matched; control 87; body unchanged). Reading of arm 1: the
-// division form (both quotients by the fade-in time, no inverse local) is turned into one shared reciprocal by the
-// compiler, so retail's eager `divss` and `time * inverse` compare follow from it; what differs is that retail keeps the
-// fade-out time in the test's XMM1 for the product and loads the ambience fade into XMM1 only after that product (the
-// register reuse keeps the load late), where this build reads the fade-out time from memory, so the ambience load is free
-// to take XMM4 at the top of the block. On the division form with the ternary clamp (124 at 678 B): the time sum written
-// product first `fade_out * (...) + (ambience - elapsed)` 124, quotient first `(elapsed - hold) / fade_in * fade_out +
-// (ambience - elapsed)` 125 (the product then reassociates to fade_out first), `ambience - elapsed + (elapsed - hold) /
-// fade_in * fade_out` 125, the time seeded with the ambience difference then `+=` the product 124 (same code as 124:
-// the ambience load stays at the top); arm 1 as `gain = interpolation + gain` 149 (682 B), as `gain += interpolation` 124.
-// The composite attack still differs in elapsed and reciprocal registers and in the
-// first gain load. Capture hold, attack, release, hold/attack, hold/release,
-// attack/release or all durations at their comparisons 162/95/92/159/165/99/157.
-// All three with the hold arm first 154 at retail length. NOT kept: every form
-// raises the score.
-// M3 lane 12 r170 (h2m fast with 0x1251e0/0x221810, both matched; control 87; D0 = the division form, no inverse local,
-// ternary clamp, re-measured 125 at 678 B): the sum with an inline reciprocal `(elapsed - hold) * (1.0f / fade_in) *
-// fade_out` 125 (same code as D0); the clamp as `t = time / fade_in; if (!(1.0f > time / fade_in)) t = 1.0f;` 127 (672 B);
-// the product term first, then `time += ambience - elapsed` 125; on D0 the fade-out time bound once as `real const &`
-// for the window test and the product 125, the window test summed hold first 125 (same code each). Reading: every division
-// form reassociates the product to `(elapsed - hold) * fade_out * reciprocal` with fade_out read from memory, where retail
-// keeps the window test's fade-out load in XMM1 and multiplies by it last; that missing register shifts elapsed to XMM2
-// (retail XMM3) at +0x22. Body unchanged.
-// Independent release and attack sums through a by-value bits helper score
-// 141 on release, 135 on attack and 168 on both. A reference-taking bits sum
-// ties at 87 on either or both paths and also ties the corresponding by-value
-// form when used on the other path. The attack still carries gain across the
-// join and the composite reciprocal schedule still differs.
-// Default fraction reused for reciprocal numerator and cap, with guarded, conditional-select,
-// eager quotient or compound reciprocal forms 144/144/144/144. With one retained release
-// duration 149/149/149/149. NOT kept: the body shortens to 681 bytes but each score rises;
-// the elapsed/reciprocal registers and late quotient remain.
-// M3 lane 2 r133 (h2m fast with 0x1251e0/0x221810, both matched; control 87): arm 1 without the inverse local, the
-// product `fade_out * ((elapsed - hold) / fade_in)` and the clamp `if (1.0f > time / fade_in) t = time / fade_in;` 144
-// (681 B); the product as `(elapsed - hold) / fade_in * fade_out` 145; that form with a fade-out local inside the arm
-// for the product 144; the fade-in copy dropped (`inverse = 1.0f / ducking->fade_in_time`) 94 (683 B); arm 4 as
-// `gain = interpolation + gain` 115 (684 B). Compile-only (it reproduces this body exactly): 96 combinations of the
-// fade-out source (each use, a local before the fade-in test, before the window test, inside the arm), four product
-// spellings, three clamp shapes and both time-sum orders all keep elapsed in XMM2; a deletion bisect moves elapsed to
-// XMM3 only when arm 2's interpolation or both arms of the other ambience branch are removed (the XMM colours are
-// coupled across branches, not set by arm 1 alone). Body unchanged.
-// The composite elapsed and reciprocal registers and separate gain load still differ. Immutable decibel base gain
-// for both same-ambience attacks 180, hold 178, release 180, attacks and hold 180, attacks and release 180,
-// hold and release 180, all 180. A scalar base gain for all phases before accumulation scored 173.
-// NOT kept because the decibel forms add bytes and the scalar form moves the first difference into the prologue.
-// M3 lane 12 r175 (H2M_FAST with 0x1251e0/0x221810, both matched; control 87; D0 above re-measured 125 at 678 B): on this
-// body, elapsed read through a `real const &` bound to its local 97 (685 B); a fade-out local for the two window tests
-// with the product reading the field 102 (685 B); the product's fade-out through a trivial file-local accessor 87 (same
-// code); arm 1 alone as `gain += ...` 87 (same code: the add is still interpolation plus the gain from memory); arm 1 alone
-// written interpolation first 157 (688 B: the gain copy takes a new stack slot). Body unchanged.
-// M3 lane 7 r220 (compile-only screens of this file alone, scored against retail with stack and global references masked,
-// control 60; H2M_FAST with 0x1251e0/0x221810 for the confirmations, control 87). Reading: on the division form with a
-// fade-out local the first arm has retail's instruction order and only the XMM numbers differ; retail's fade-out value
-// stays in XMM1 from the window test (reciprocal 2, elapsed 3, one 4), a named local takes the last register (4) and the
-// window test then adds the hold time first, and without a name the product re-reads the field. Division form without the
-// local, product `(e - hold) / fade_in * fade_out`, `fade_out * ((e - hold) / fade_in)` or `(e - hold) * fade_out /
-// fade_in`, clamp `1.0f > q ? q : 1.0f` or `q < 1.0f ? q : 1.0f`: masked 55/55, 59/59, 55/55 (H2M_FAST 125 at 678 B).
-// The same six with the fade-out local read just before the window test, declared uninitialised ahead of `elapsed` and
-// assigned before the window test, declared at the top of the function and assigned there, or assigned inside the window
-// test's first comparison: masked 76 each (H2M_FAST 128 at 678 B for each of the four places). The kept inverse form with
-// the local at the first three places: masked 80 each (H2M_FAST 92). The declaration point does not move the register.
-// M3 lane 14 r151 (fast screen with 0x1251e0/0x221810, both matched; control 87). Reading (allocator trace): no single
-// forced allocator decision changes the count (80 tried: every rank and pick of the float values); in this build the
-// window test's fade-out load never becomes a value that lives into arm 1 (the product reads the field again), while
-// retail's product reuses that load in XMM1, which is what pushes the reciprocal, elapsed and 1.0 one register up; so
-// the cause is the reuse, not the ranking. Forms: the product written in retail's order `(elapsed - hold) * inverse *
-// fade_out` reading the field 87 (the product reassociates to fade-out second, from memory); the product in two steps
-// with a named ramp `(elapsed - hold) * inverse`, then `ramp * fade_out` 87; the whole fade-out term named and then
-// added to the ambience difference 87 (same code); the time sum written product first 87;
-// the fade-in copy and the reciprocal computed ahead of the window test 181 (633 B); re-measured: the eager clamp
-// `t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;` 143 (681 B).
-// Staged release end with default result, exhaustive result, selectable endpoint, or elapsed fallback accumulator 92/92/155/157.
-// The same four with the quotient before the cap 148/148/153/97. NOT kept: duration reuse keeps the wrong XMM allocation.
-// Roasted-Codes #1535 (released 2026-11-26; fast reduced-image scores, the seven neighbouring functions unchanged at
-// every run, control 87). The simple same-ambience arm's interpolation bound to a const reference and then added: 80
-// (684 B); that arm's interpolation, sum and tail become retail's (result XMM0, zero XMM2), elapsed stays in XMM2 and the
-// fade-out time is still reloaded. The same binding on the overlap arm 157 (688 B); on the current-ambience arm on top of
-// the 80 form 99 (686 B); both same-ambience arms with a fade-out local for its three uses 161 (688 B), elapsed still in
-// XMM2. One-use references, not kept. The release contribution held in a local with a released flag and published once
-// after the previous-ambience block, with the current arm's clamp in place (t = ambience_fade / fade_in, then 1.0f unless
-// 1.0f > t): 54 (678 B), first difference +0x53; the gain bypass and the tail cross-jump are gone, elapsed is still in
-// XMM2 and the fade-out time is reloaded. Not kept (a one-use local and a flag).
-// M3 lane 11 r172 (reduced image with 0x221810, control 87; aligned 54). Lead: the first arm's clamp as a ternary,
-// `real t = 1.0f > time * inverse ? time / ducking->fade_in_time : 1.0f;` (or the same as an if/else, both 143 at 681 B,
-// aligned 53) gives retail's shape there exactly: the division made before the compare and 1.0 moved only on the other
-// path (`ja`, `movaps xmm1, xmm4`); left in that arm are the colours (elapsed XMM2 for retail's XMM3), the fade-out time
-// reloaded from memory where retail keeps it in XMM1 from its test, the gain added from memory where retail loads it
-// into a register, and the arm-3/arm-4 join. On the ternary: without the fade-in copy 162 (648 B: the division merges
-// into the reciprocal), with a fade-out local used by both tests and the product 148, with both 171 (644 B). On main:
-// that fade-out local 92, with the inverse from the field 98 (683 B).
-// M3 lane 8 r245 (h2m fast with 0x1251e0, MATCH; control 87): a forced-ranking search over 24 single colouring and
-// priority decisions finds nothing below 87, so the first arm's registers and the join need several choices at once.
-// Forms: the release arm as `gain +=` 87 (same code); the attack arm as the interpolation plus the gain 115; the
-// reciprocal taken from the field with the clamp value divided by the fade-in copy 87 (same code); the attack arm's
-// ducking pointer const 87 (same code); the hold test negated with the hold arm first 121 (680 B). Body unchanged.
-// M3 lane 1 r179 (h2m fast with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): the 54 form above rebuilt as the
-// release interpolation held in a local and added once behind a released flag, with the current arm's clamp written
-// `t = ambience_fade / fade_in; if (!(1.0f > t)) t = 1.0f;` (54 at 678 B; the gain plus interpolation held instead 94, the
-// flag alone 89, the held interpolation with the current clamp unchanged 122 at 634 B). On the 54 form: a fade-out local
-// for the window tests and the product 59; that local without the fade-in copy 67; arm 1's clamp as the ternary of the
-// r172 lead 170 (646 B: the current arm's tail then cross-jumps into arm 1's), with the fade-out local 175; arm 1 as
-// `gain +=` 54 (same code). On the 54 form with that ternary, arm 1's sum written interpolation first 76 (679 B; every
-// block in retail's order and length, left: the frame (0x10, a stack copy of the gain for the by-value operand where retail
-// loads the gain's home into a register) and one XMM permutation: elapsed XMM2/XMM3, inverse XMM1/XMM2, one XMM3/XMM4);
-// with the fade-out local 80; without the ternary 149 (682 B); arm 1's sum as `gain.value += ...`, or through the
-// constructor either way round, 170 each (the cross-jump returns); the time sum product first 76 (same code) or in retail's
-// product order 77; the current clamp back to main's form 132 (635 B: arm 2 and the current arm then share a tail); the
-// fade-out term, the ramp or the ambience difference named ahead of the sum 76/76/76 (the term in retail's order 77).
-// Reading on the 76 form: the allocator makes arm 1's product, time and t one value in XMM0 (the sum's destination is the
-// product) and ranks the inverse 40, elapsed 32 and the 1.0 20 after it; retail's sum lands in the late-loaded ambience
-// difference (XMM1, after the fade-out time's last use), which pushes the inverse, elapsed and 1.0 one register up.
-// Not kept: the released flag and the swapped clamp are match-only forms. Body unchanged.
-// M3 lane 13 r172 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, register- and stack-masked
-// aligned 20). Reading: retail's arm 1 keeps the fade-out time in XMM1 from the window test to the product; in this
-// build that load is never a value that reaches the arm (the trace shows no float candidate for it), and a named local
-// for it is coloured last (XMM4). Retail's arm-1 sum also loads the gain into a register and adds the interpolation
-// into it, which is what the header's `operator+` gives for `interpolation + gain` (the by-value operand is the gain),
-// but in this build that operand becomes a stack copy (frame 0x10). Forms: the fade-out time bound by a `real const &`
-// for the window tests and the product 87 (same code); the product reading it through the table (`sound_class->
-// duckings[ambience_index]`) 99, the window tests reading it through the table 99 (masked 69 each: the entry address is
-// formed twice); the fade-out term through a file-local inline taking elapsed, hold, inverse and the fade-out time by
-// value 87 (same code); a fade-out local declared between the fade-in test and the window test 92 (masked 15: the local
-// in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
-// fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
-// ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
-// M3 lane 5 r263 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, aligned 46, masked 13).
-// Reading of the tail: after the release arm stores the gain, this build keeps the stored value in XMM0 for the attack
-// arm's sum and loads the home on the bypass path at the join (the `jmp` and the extra load), where retail reads the
-// home in the attack arm's last add; that forwarding alone accounts for the attack arm's colours and the join. Forms:
-// the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
-// its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
-// sum written interpolation first 100 (688 B). Body unchanged.
-// M3 lane 15 r164 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: retail's arm-1
-// colours need a value for the fade-out time that outranks the inverse (retail: product XMM0, fade-out XMM1, inverse
-// XMM2, elapsed XMM3, 1.0 XMM4); here the fade-out time has no candidate past the window test, and as a local it ranks
-// 24 against the inverse's 60, elapsed's 41 and the 1.0's 36, so it takes XMM4. Forms: the product in retail's
-// operand order `(elapsed - hold) * inverse * fade_out` 87 (reassociated to the fade-out time first, same score); a
-// fade-out local for both window tests and the product 92 (the product then multiplies inverse before the fade-out
-// time as retail does, colours still off); on it the product in retail's order 92, the time written product first
-// `... * fade_out + (ambience - elapsed)` 92, the inverse formed ahead of the window test 181 (633 B). A forced-ranking
-// search over 40 single priority and pick decisions on the fade-out local form finds nothing below 92. Body unchanged.
-// M3 lane 8 r258 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, 54 rows when the two
-// listings are aligned). Retail's first arm keeps in XMM1, in turn, the fade-out time (window test to product), the
-// ambience difference and composite time, the clamp result and the gain, with the inverse in XMM2, elapsed in XMM3 and
-// 1.0 in XMM4. Tried as one reused variable: `real time = ducking->fade_out_time;` ahead of the window test, tested,
-// then assigned the composite time, with main's clamp into `t` 149 (681 B, 73 rows); the clamp result written back
-// into `time` by an if/else 128 (678 B, 76 rows); the clamp as a ternary into `t` 128, into `time` 128; either with
-// the product spelled `(elapsed - hold) * inverse * time` 128 (same code); the fade-in test through the same variable
-// as well 128; the ternary forms with arm 1's sum written interpolation first 153 (682 B, 104 rows). Reading: the
-// 128 forms have retail's instruction order in the arm (the product multiplies by the inverse, then by the held
-// fade-out time; the division is made ahead of the compare), but each definition of the variable is its own value to
-// the allocator: the fade-out value is coloured last (XMM4, the window sum then loading the hold time first) and
-// elapsed, the inverse and 1.0 stay in XMM2, XMM1 and XMM3. Retail's XMM1 holder behaves like an expression temporary
-// that stays live from the window test into the arm, which is what moves the three named values one register up.
-// M3 lane 2 r174 (fast screens with 0x1251e0, 0x221810 and 0x1295e0 MATCH; control 87, aligned 54). Reading: our first arm
-// gives the reciprocal XMM1 (`movaps xmm1, xmm3; divss xmm1, [eax+4]`), the register that still holds the window
-// test's fade-out load, so the product reads the field again; retail's reciprocal is in XMM2 because its time chain is
-// coloured into XMM1 first. Here the product and the composite time are one allocator value (priority 102, XMM0) and
-// the reciprocal (50) takes XMM1. Forms (the same code unless given): the time sum in two statements, the ambience
-// difference first and then `time += fade_out * ((elapsed - hold) * inverse)` 87; the same with the product in
-// retail's order 87 (aligned 52); the ambience fade read into a local declared after the reciprocal 87; the ambience
-// difference named after the reciprocal 87; each of these three with the ternary clamp 143/144/143 (681 B).
-// M3 lane 7 r253 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH unless said; control 87). Forms: the
-// function returning the existing decibel record by value (`return gain;`, 0x1251e0 taking the record) 153 (678 B,
-// first +0x11: the record comes back through a hidden pointer, `mov [edi], eax; mov eax, edi`, and 0x1251e0 drops to 6;
-// retail returns a plain dword); the header's decibel `operator+` as `return s_decibels(value + other.value);` 184
-// (638 B), on lane 1 r179's 76 lead (re-measured 76 at 679 B) 133 (682 B); that operator as a named copy plus `+=` 153
-// (678 B, first +0x0; 0x1251e0 27), on the 76 lead 206 (710 B); on the 76 lead, arm 1's gain operand built from its value
-// (`... + s_decibels(gain.value)`) 163 (695 B), the same on this body 177 (704 B); on the 76 lead, arm 1 adding the
-// class's current gain read again from the table (the gain is still unmodified there) 76 (same code). Reading on the 76
-// lead: its extra frame dword is the by-value operand copied from EDI (the gain's integer copy) into a new slot, where
-// retail loads the gain's home into XMM1. Body unchanged.
-// M3 lane 7 r256 (H2M_FAST with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: the float colouring is
-// the product/time chain XMM0, the inverse XMM1, elapsed XMM2 and 1.0 XMM3, with no value for the fade-out time past the
-// window test. Forms: arm 1 in the division form (no inverse; `(elapsed - hold) / fade_in` and the clamp
-// `1.0f > time / fade_in ? time / fade_in : 1.0f`) 124 (678 B); on it every sum as `+=` 155 (666 B), arm 1's sum as
-// `+=` 124, the clamp written `time / fade_in < 1.0f ? ...` 124, the product `fade_out * (elapsed - hold) / fade_in`
-// 125, the time sum product first 124, the clamp as if/else 124; the interpolation helper taking its records by const
-// reference 179 (644 B), on the division form 182 (638 B); the helper's return written `a.value + (b.value - a.value)
-// * t` 87, with a named result 87 (same code each); the same-ambience branch ending in its own return 182 (660 B).
-// Body unchanged.
-// M3 lane 14 r187 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): arm 1 in the division form (no
-// inverse locals) 124 (678 B); that with a fade-out local for the two window tests and the product 128 (678 B: the arm's
-// instruction order is then retail's up to the time sum, the reciprocal first, the held fade-out time multiplied last and
-// the division made ahead of the compare); on it a fade-in local for the test and the three divisions 128 (same code),
-// the time sum written product first 191 (636 B), arm 1's add as `gain +=` 128 (same code), the fade read through the
-// system global again 128 (same code); on main's body arm 1's add as `gain +=` 87 (same code). A forced-ranking search
-// over 40 single decisions on the fade-out form: best 128. Reading (operand-rank view): the time sum's first operand,
-// which becomes the add's destination, is the one with the deeper add/subtract nesting, then the larger weight;
-// retail adds the product into the ambience difference, and a two-leaf difference cannot outrank the product.
-// Diagnostics, not keepable: elapsed spelled out inside the difference flips the add (164 at 690 B, elapsed is then
-// recomputed), elapsed spelled out at every use 184 (710 B, recomputed in each block). Body unchanged.
-// M3 lane GA r60 (35 fast trials across 2 batches with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87 at 684/678 B,
-// +0x22; body unchanged). On the division form (125 at 678 B with 4 B int3 pad; 128 with a fade-out local): naming the
-// fade-out product, the `(elapsed - hold) / fade_in` ramp, or the ambience remainder, splitting `time` into two statements
-// (`time = ambience_fade - elapsed; time += ...`), inlining the ternary clamp into `decibels_interpolate`, or adding
-// `gain.value` directly all fold to identical code (125 without fade-out local, 128 with it); arm 1 interpolation first
-// 150/153 (682 B, frame 0x10); sharing arm 1/2's interpolation or time calculation 205/248 (614/579 B); eager clamp
-// `t = time / fade_in; if (!(1.0f > time / fade_in)) t = 1.0f;` (or `>= 1.0f`, `const` ducking, named interpolation, or
-// `const &` add helper) collapses both divisions to `mulss` at 127/130 (672 B; `!(1.0f > t)` 156 at 669 B). On main (87):
-// arm 4's clamp eager/ternary/direct 93 (684 B), + arm 3 interpolation first 105 (688 B); arm 3 as `if/else` 87 (same code);
-// arm 2 eager clamp 89 (684 B); early returns in every arm 169 (669 B; 188 on division+fade-out); `const &` decibel add
-// helper or raw `long` gain storage 87 (same code each).
-// M3 lane 11 r202 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): the attack arm's interpolation
-// named before its sum 87, the release arm's named so 87 (same code each); the attack arm written interpolation first
-// 115 (first +0x2); arm 1's clamp eager (`t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;`) 143 (681 B),
-// with the time sum in two statements, the ambience difference first, 144 (681 B). Diagnostic: the attack arm reading
-// the gain through a cast of its address 87 (same code: the stored release sum is still carried across the join in a
-// register, so a type-punned read does not stop the forwarding). Body unchanged.
-// M3 lane 5 r284 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). The pragma pair that kept
-// the 0x221810 call out of line dropped, now that the callee sits in a file of its own that expands only inline-marked
-// functions: 87 (same code; kept). Reading (operand ranks): arm 1's final add sorts the interpolation (height 0x109)
-// above the gain's home (a leaf), exactly as in arm 2, so no plain spelling of that add gives retail's gain-first order
-// in arm 1 only. Forms: `elapsed` in two statements (`= ambience_fade; -= previous_ambience_fade`) 87 (same code); the
-// clamps of arm 2 and the attack arm passed straight to the interpolation as ternaries 95; the fade record through a
-// pointer for the gain and the flags 172 (682 B, +0x3); the return through a named `long` 87 (same code).
-// M3 lane 1 r204 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading of the join: ours
-// carries the release arm's sum across the join into the attack arm in XMM0 (one allocator value from the release
-// sum to the attack add, so the no-release path loads the gain and the release arm jumps past that load); retail adds
-// the gain from memory in the attack arm. A forced-ranking search over cut decisions finds no cut point, so the value
-// is made before allocation. Forms: the release arm as `gain +=` 87, the release and attack arms as `gain +=` 87, the
-// attack arm adding through `.value +=` 87, the release sum named before the store 87 (same code each); all five sums
-// as `+=` re-measured 100 (678 B: the hold arm's by-value copy goes, the join stays).
-// The release sum still survives into the new attack in XMM0. Resolving the previous,
-// active or both optional rows 170/181/176. Dispatching from the outgoing row 193,
-// or from its index 216. Applying a distinct release before the active phase 245.
-// Shared simple attack normalization 232, one incoming interpolation 268, one incoming
-// interpolation after a separate outgoing phase 340.
-// M3 lane GA r65 (26 untried fast trials across 2 batches with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87
-// at 684/678 B, +0x22, mk 20; body unchanged). Combining arm 3, arm 4 or both nested ifs into `&&` conditions 92 (683 B) /
-// 86 (683 B, -1 under bar, mk 24) / 91 (682 B); 4-caller decibels_add_interpolated helper (pointer, reference or value
-// return) 87 each (same code), interpolation-first pointer helper 171 (651 B, +0x2); 3-caller ducking_attack helper
-// (arms 1/2/4) plain inline 272-293 (535-557 B, arms 1-2 out of line), __forceinline with if-clamp 144 (681 B, mk 19),
-// with ternary / fraction-if / eager / fade-out local / pointer gain / inline time / __forceinline clamp_unit 176-182
-// (640-642 B, arms 2 and 4 merge); decibels_interpolate(b, a, t) 93, (t, a, b) 87 (same code); s_decibels union { value;
-// bits; } with `return gain.bits`, same plus bits-copy operator=, and free-function operator+(const &, value) 87 each
-// (same code); current_index cached ahead of the outer if 118 (684 B, +0x11).
-// Lane AO r11 (fast with 0x221810 and 0x1251e0, both MATCH; control 87): the release clamp through PIN 87; the composite
-// time as two statements (`time = fade - elapsed; time += ...`) 87; its product written `(elapsed - hold) * inverse *
-// fade_out` 87; the composite quotient divided by the fade-in copy 155 (687 B); the hold arm first (`if (!(elapsed >
-// hold)) ... else`) 121 (680 B); the reciprocal as `inverse = 1.0f; inverse /= fade_time;` 87; the class's fade entry
-// through a pointer for the gain and the flag 172 (682 B, +0x3); the fade-in copy declared ahead of the fade-out test 87
-// (the 87s the same code). Body unchanged.
+// Matched via s_decibels::operator+(s_decibels const &) and uniform 1.0f > t ternaries.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -2117,22 +1373,17 @@ long function_127010(short class_index)
 				{
 					if (ducking->fade_out_time >= 0.001f && ducking->fade_out_time + ducking->hold_time > elapsed)
 					{
-						/* retail divides the clamp value by the fade-in time (divss); a copy of it keeps the inverse separate */
-						real fade_time = ducking->fade_in_time;
-						real inverse = 1.0f / fade_time;
-						real time = sound_system->ambience_fade - elapsed + ducking->fade_out_time * ((elapsed - ducking->hold_time) * inverse);
-						real t = 1.0f;
-						if (1.0f > time * inverse)
-							t = time / ducking->fade_in_time;
+						real overlap = ducking->fade_out_time * ((elapsed - ducking->hold_time) / ducking->fade_in_time);
+						real t = 1.0f > (sound_system->ambience_fade - elapsed + overlap) / ducking->fade_in_time
+							? (sound_system->ambience_fade - elapsed + overlap) / ducking->fade_in_time
+							: 1.0f;
 
 						gain = gain + decibels_interpolate(s_decibels(0ul), ducking->gain, t);
 					}
 					else
 					{
 						real time = (sound_system->ambience_fade - elapsed) / ducking->fade_in_time;
-						real t = 1.0f;
-						if (1.0f > time)
-							t = time;
+						real t = 1.0f > time ? time : 1.0f;
 
 						gain = gain + decibels_interpolate(s_decibels(0ul), ducking->gain, t);
 					}
@@ -2164,9 +1415,7 @@ long function_127010(short class_index)
 				if (ducking->fade_in_time >= 0.001f)
 				{
 					real time = sound_system->ambience_fade / ducking->fade_in_time;
-					real t = 1.0f;
-					if (1.0f > time)
-						t = time;
+					real t = 1.0f > time ? time : 1.0f;
 
 					gain = gain + decibels_interpolate(s_decibels(0ul), ducking->gain, t);
 				}
@@ -4535,16 +3784,12 @@ struct s_127403
 
 PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *arg_1, vector3f *arg_2)
 {
-	real rotation_i = arg_0->i;
-	real rotation_j = arg_0->j;
-	real rotation_k = arg_0->k;
-	real rotation_w = arg_0->w;
-	real local_0 = 2.0f * rotation_w * rotation_w - 1.0f;
-	real local_1 = 2.0f * (rotation_j * arg_1->j + rotation_k * arg_1->k + rotation_i * arg_1->i);
-	real local_2 = 2.0f * rotation_w;
-	arg_2->i = (rotation_j * arg_1->k - rotation_k * arg_1->j) * local_2 + rotation_i * local_1 + local_0 * arg_1->i;
-	arg_2->j = (rotation_k * arg_1->i - rotation_i * arg_1->k) * local_2 + rotation_j * local_1 + local_0 * arg_1->j;
-	arg_2->k = (rotation_i * arg_1->j - rotation_j * arg_1->i) * local_2 + rotation_k * local_1 + local_0 * arg_1->k;
+	real local_0 = 2.0f * arg_0->w * arg_0->w - 1.0f;
+	real local_1 = 2.0f * (arg_0->j * arg_1->j + arg_0->k * arg_1->k + arg_0->i * arg_1->i);
+	real local_2 = 2.0f * arg_0->w;
+	arg_2->i = (arg_0->j * arg_1->k - arg_0->k * arg_1->j) * local_2 + arg_0->i * local_1 + local_0 * arg_1->i;
+	arg_2->j = (arg_0->k * arg_1->i - arg_0->i * arg_1->k) * local_2 + arg_0->j * local_1 + local_0 * arg_1->j;
+	arg_2->k = (arg_0->i * arg_1->j - arg_0->j * arg_1->i) * local_2 + arg_0->k * local_1 + local_0 * arg_1->k;
 }
 
 // MiniMax E (11-20): 0x127400 484 -> 432: the listener transform's three left components are stored in reverse order
@@ -4552,11 +3797,12 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Review (m3, 11-20): not kept: the three stores in another order is a statement-order change, kept only on a
 // byte match; code back to i, j, k (484). Lead: the k, j, i order gives 432.
 // MiniMax B (11-20): no new form, no lower score (484): our frame is 0x130 against retail's 0xe8, the fallback reverb is copied into a 48-byte stack block where retail reads the existing table, and 0x16f3a0, 0x1420f0 and 0x11c120 still expand here although retail calls them out of line; their noinline declarations live in other files.
-// score 472 (was 484; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
-// 0x155760 result is spilled (frame 0xec against retail's 0xe8, every slot 4 off) while this build keeps NONE in EBX
-// through the loop head, where retail keeps that result in EBX and compares with immediates; the expanded rotate
-// block's term order and XMM homes; the two fallback copies' shared tail; and the scale test ahead of the velocity
-// rows, which retail keeps and this build folds.
+// score 336 (was 466): one note; the older score lines below now read "Earlier (535)". Kept in GD r13: reading
+// arg_0->i/j/k/w directly in function_1275d8 without the four rotation_* copy locals (frame 0xe8, 2297/2290 B,
+// 538/538 instructions, masked 112, all 87 peers MATCH on plain check). Still different: the 0x155760 result is still
+// spilled to [esp+0x80] while NONE holds EBX across the player arm (retail keeps the result in EBX, NONE in ESI over
+// loop head + else only, and compares with immediates), forward/up swap [esp+0x10]/[esp+0x1c], the rotate [esi]
+// multiply operands and XMM homes, and the folded scale test / velocity rows.
 // MiniMax H (11-19): no new form, no lower score (535): the frame stays 0x134 against retail's 0xe8 because the fallback reverb is copied to the stack here while retail reads the existing const, and 0x16f3a0, 0x1420f0 and 0x11c120 are still expanded where retail calls them out of line.
 // MiniMax I (11-19): no new form, no lower score (535): our frame is still 0x134 against retail's 0xe8 and our null test of the global still comes before the register saves where retail's comes after, so the rest of the rows follow from that frame; 0x16f3a0, 0x1420f0 and 0x11c120 still have to stay out of line and live in other files. BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120.
 // Earlier (535): MiniMax I (11-16, round 2): no new form, no lower score: our frame is 0x134 against retail's
@@ -4824,6 +4070,289 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
 // recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
 // frame. Carrying the admitted unit through the position and velocity queries scores 514.
+// M3 lane 7 r271 (reduced-image screens with 0x220790 and 0x125b40, MATCH each run; control 472 at 2308 B, 333 rows
+// unmatched when the listings are aligned; body unchanged). Ledger (own words): the NONE constant is a late candidate
+// with eight uses over the loop head, the player arm's tests and the two inactive-arm stores (priority 26) and the
+// only one EBX is free for, so the 0x155760 result (first-pass total -6) stays in memory; retail's -1 register (ESI)
+// covers the loop head and the inactive arm only. Forms: the inactive arm first as a negated if/else 448 (2292 B, the
+// same code as the listed `continue` form: NONE still in EBX through the player arm, the result still spilled, the
+// inactive stores laid out first; an arm swap, not kept); the player index fetched ahead and tested directly in place
+// of the in-use call 543 (2310 B, the head loses retail's `setne`); the velocity scaled `inverse * component` 472
+// (same code); the three velocity rows written k, j, i as 0x1427f0 writes them 472 (same code), with the scale order
+// too 472; the three rows through the existing dot3f 492 (2324 B, aligned 283). BLOCKED-BY 0x1420f0 and 0x1427f0
+// (retail expands both here; their file is built /Ob1 and was another lane's this round, so the `inline` form could
+// not be re-measured) and BLOCKED-BY 0x16f3a0 as before.
+// M3 lane 7 r272 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472 at 2308 B, aligned 333). Kept:
+// the player index and the zone result read in place instead of through one-use locals, 466 (2314 B, aligned 286;
+// each alone 470, aligned 292). Forms on main's body: the 0x155760 result as `word` 472 and tested as a bare value 472
+// (same code); the seat index named for its test and its scale 484 (2321 B). On the kept form: the unit record pointer
+// folded into the definition lookup 473 (2302 B, aligned 386); the seat's scale read at the call instead of its local
+// 430 (2295 B, aligned 376: positional only, further from retail; not kept); both 463 (2291 B, aligned 410); the unit
+// definition pointer folded into the seat address 473 (2302 B, aligned 386). Retail keeps NONE in ESI over the loop
+// head's in-use test and the inactive arm's two stores only, and the 0x155760 result in EBX; this body still holds
+// NONE in EBX across the player arm's compares and spills the result. BLOCKED-BY 0x1420f0 and 0x1427f0 (their file was
+// another lane's again this round) and 0x16f3a0 as before.
+// M3 lane 3 r355 (fast screens with 0x220790 and 0x125b40, MATCH each run, and every matched caller of 0x1420f0 and
+// 0x1427f0; control 466, aligned 286, register-masked 121). The listener frame through the existing 0x1420f0 and
+// the velocity rows through the existing 0x1427f0, with `inline` on both definitions (their file is built /Ob1)
+// 468 at 2297 B (aligned 358), and six matched callers of 0x1420f0 lose their match (0x107ed0, 0xee090, 0xaaca0,
+// 0xba160, 0xb92d0, 0x112e20: the keyword expands it even past their noinline declarations); only 0x1420f0 so 469
+// (2285 B, the same six lost); both as plain calls 886 (1921 B). The rotate helper in the vector-rotate spelling of
+// src/unknown_141590.cpp's file-local helper (w squared named, the doubled w after the dot) 473 (2306 B), the same with
+// the four quaternion locals kept 1014 (1761 B: the helper is then called). Body unchanged.
+// M3 lane 16 r237 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 466, aligned 286, register-masked
+// 121). The listener record's four copies written forward, left, position, up 466: the copies then come in retail's
+// order, but every frame offset there is still 4 off (the spilled 0x155760 result), so only the order changes; the
+// record built from one brace initialiser 466 (same code); the velocity rows in 0x1427f0's scalar form, re-measured on
+// this body, 466 (2303 B, aligned 243, masked 91: no positional gain); that with the left axis written k, j, i in
+// cross3f's terms 498 (2319 B); the scalar form with the brace initialiser 466 (same as the scalar form). Body
+// unchanged.
+// M3 lane GD r13 (32 fast trials + plain check across all 76 file functions, 0x18c060, 9 callees and 0x185be0/0x1c4590,
+// all 87 peers MATCH; baseline 466 at 2314/2290 B, frame 0xec, al=286, mk=121). Kept 466 -> 336 (-130, plain 336 at
+// +0x12, 2297/2290 B, exact frame 0xe8, 538/538 insns, al=314, mk=112): dropped the four rotation_i/j/k/w copy locals
+// in function_1275d8 so it reads arg_0->i/j/k/w directly (snapping the frame to 0xe8 and all 90+ tail offsets to retail,
+// tail mk=0). Other forms: direct arg_0 with w*w*2/dot*2/w*2, cx/cy/cz locals, dot i/j/k, add-term swap, retail mul
+// operand order, cross3f_staged, local_21 declared before local_13, forward/up/position/location/velocity renames or
+// 8/7 swap all 336 (identical code); param order (v,q,out) 352 (0xec), (out,q,v) 463 (0xec); square local 473 (0xec);
+// dot3f in rotate 531 (0xf0), in velocity 485 (0xec); w2 before dot 526 (0xec); only w local 481 (0xec, al=249);
+// real_point3d_set on 336 428 (0xe8, al=288, mk=106); scalar velocity on 336 447 (0xec, al=233, mk=100), on 466 466
+// (al=243, mk=91); velocity copy on 336 565 (0xf4, al=228, mk=95); long local_4 with (short) test on 336 466 (0xec);
+// inline 0x16f3a0 helper 485, inline object_get 466, local inline 0x1420f0+0x1427f0 461 (al=235, mk=110); local_32
+// fields c/18/24/0 on 336 333 (statement order, not kept).
+// M3 lane 14 r204 (fast screens with 0x125b40, 0x220790 and 0x1c4590 MATCH, 0x185be0 2 in the reduced image as on main;
+// control 336 at 2297/2290 B). Reading: retail holds NONE in ESI only on the path where the local player is not in use
+// (its compare and the two NONE stores) and gives EBX to the seat-test short, where ours keeps NONE in EBX through the
+// whole loop body and spills that short. Forms: local_19 used for the three interpolation products 493 (2314 B); the seat
+// factor read at the 0x11d950 call with local_19 dropped 475; the seat index named once for its test and the seat address 488
+// (2331 B); the anchor point read through local_6 at each use 506 (2318 B); the five output declarations ahead of the
+// player lookup 336 (same score). Body unchanged.
+// M3 lane GD r16 (21 compiled fast trials with 0x220790 and 0x125b40 MATCH each run; control 336 at 2297/2290 B,
+// fr 0xe8, 538/538 insns, al 317, mk 116; body unchanged): on this 336 base, `real_point3d_set` + scalar 0x1427f0
+// velocity rows together 454 (`0xec`, `543/538`, `al 232, mk 98`; with vector renames 454 same code; with full 0x1420f0
+// left-axis 515 at `0xe8`, `al 359, mk 149`); in `function_1275d8`, two-step `arg_2->i = (cross) * local_2 + q->i *
+// local_1; arg_2->i += local_0 * arg_1->i;` (or via `ri/rj/rk` or `q*local_1` first) 486 (`0xec`, `543/538`, **`al 217,
+// mk 71`**: fixes the rotate block's add order, double `2*w` spills and the entire 55-insn second rotate verbatim, but
+// keeps `local_4` spilled at `+0x7c` so frame grows to `0xec`; lead for once `local_4` takes EBX; combined with
+// `real_point3d_set`+scalar velocity 454, `al 221, mk 97`); three-step `+=` per component (directly, via `ri/rj/rk`,
+// `__forceinline`, `w*w*2` or single `t`) 468 (`0xec`, `539/538`, `al 248, mk 78..80`, with `real_point3d_set`+scalar
+// 454); `cross3f(&arg_0->vector, arg_1, &cross)` 519 (`0xfc`); `cross3f` + `vector3f_add_scaled` 519 (`0xf8`); 3-pass
+// `vector3f_add_scaled` without `cross` 562 (`0xe4`); `arg_1` scalar copies 580 (`0xf8`); `2*w` before dot 526 (`0xec`);
+// `cam_forward` local pointer for `&local_6->field_20` 467 (`0xec`, with 3-step `+=` 465); bare `local_4` truth test 336
+// (same code). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
+// M3 lane 1 r218 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 336, aligned 314, register-masked
+// 112). Allocator reading: NONE is one constant candidate (priority 26, eight references from the loop head through the
+// else arm, the player arm's compares included) and takes EBX; the 0x155760 result ranks -6 (+36 from its two blocks,
+// -42 for the five blocks it spans unread) and is spilled. Re-measured: the velocity rows in 0x1427f0's scalar form 447
+// (0xec frame): forward, up and position then sit at retail's low homes and the rest four bytes high, since retail's
+// frame has no cell for that result (EBX). Forms: the state pointer chosen by a ternary in both arms 555 (2339 B); that
+// selection made once above the vehicle test 543 (2274 B: retail tests g_4686c4 in each arm); the else arm's two NONE
+// stores swapped 336 (masked 114); the in-use test negated with its arms swapped 448 (the stores are then laid out
+// first and NONE still holds EBX over the player arm), with the scalar velocity rows 522. Body unchanged.
+// M3 lane GD r20 (38 compiled fast trials across 3 batches with 0x125b40, 0x185be0, 0x1c4590 and 0x220790 MATCH each
+// run; control 336 at 2297/2290 B, fr 0xe8, 538/538 insns, al 334, mk 112; body unchanged). On this 336 base: local_6
+// before local_13 533 (fr 0xe8, +two-step rotate 557 fr 0xec mk 75, +scalar vel 531); ternary local_6 in if-arm only
+// 556 (+two-step 577); explicit if/else for local_6 in both arms 555 (fr 0xe4, local_4 takes EBX `test bx, bx`!), in
+// else-arm only 542 (fr 0xe4, `test bx, bx`); local_14 read inline 536 (+two-step 552); inverted inner local_3/local_14
+// checks 336/336 (same code); nested local_4 check 591; typed 12-byte object header indexing 336; function_1275d8
+// returning vector3f * 336; loop-top word local_4 336; velocity copy + two-step rotate 585 (fr 0xf4, `test bx, bx`,
+// al 217, mk 70); inline scalar velocity (retail row order) 447 (fr 0xec, +two-step 452, +real_point3d_set 454; via
+// local_1->velocity_scale or const view 446..453 fr 0xec). Match-pursuit with local inline 0x1427f0/0x1420f0/zone
+// helpers (reverted, 1-caller helpers): inline 0x1427f0 helper alone 384 (2286 B, fr 0xe8, 537/538, al 244, mk 108:
+// exact forward/up/position slots and verbatim 85-insn tail off by 1 slot; +real_point3d_set 384 mk 103); + two-step
+// rotate 380 (2300 B, fr 0xec, 538/538, al 216, mk 52; +if/else local_6 in both/if/else arms 543/541/533, else-only
+// gives fr 0xe8 `test bx, bx` al 191 mk 54; +inline 0x1420f0 helper 434 mk 49; renamed forward/up 380); zone helper
+// reading `cluster->zone` once into local + `z_idx` gives `test bx, bx` (result moves to dl, freeing EBX from NONE):
+// alone 538 (fr 0xe4), +two-step 556 (fr 0xe8, al 205, mk 67), +inline 0x1427f0+two-step 517 (2295 B, fr 0xe8, 535/538,
+// al 186, mk 52), +inline 0x1420f0(cross3f)+0x1427f0+two-step 518 (2297 B, fr 0xe8, 536/538, al 173, mk 44: prologue,
+// player/seat/interp, entire 55-insn 2nd rotate, fallbacks and 85-insn tail all match; residual is `or eax, -1` in
+// else-arm instead of `or esi, -1` at loop head, shifting positional score).
+// M3 lane GB r83 (13 compiled fast trials with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x155760 and 0x16f3a0 MATCH each
+// run; control 336 at 2297/2290 B, fr 0xe8, +0x12; body unchanged): existing `quaternion_rotate_point` 473 (2306 B, fr
+// 0xec); `function_1275d8` in `unknown_141590.cpp` or `unknown_11cb00.cpp` form 473/473 (2306 B, fr 0xec); `short` loop
+// counter 576 (2328 B, fr 0xec); `!function_14ddc0` early `continue` 448 (2292 B); direct `SOUND_SYSTEM->listeners[i]`
+// without `local_1` 457 (2286 B); named `player_index` 466 (2314 B, fr 0xec); swapped `local_3 == NONE || ...` arms 336;
+// `vector3d_from_points3d` + `vector3f_add_scaled` interpolation 492 (2296 B, fr 0xec); `0x1420f0` left-axis formula 488
+// (2311 B); `local_11.cluster_index < 0` 428 (2313 B); `local_1->active = true` after zone test 340; calling `0x16f3a0`
+// directly 537 (2290 B, fr 0xe4, stays a call). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
+// M3 lane 2 r206 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run; control 336, aligned 314, masked 112).
+// Allocator reading: the NONE constant is one candidate (26: its register pays only at the two global compares and the
+// else arm's two stores) and takes EBX; the 0x155760 result is -6 (+28 at its definition, +8 at its test, -22 for the
+// block it spans with eleven values referenced) and is spilled. A forced-ranking search over 40 float and 40 integer
+// decisions found no single one that lowers the count. Forms: lane 14 r195's velocity scaled in a named vector copy
+// 565 (2348 B, frame 0xf4: the result takes EBX and the compares go to immediates as retail, but the copy's home grows
+// the frame); the velocity rows in the inverse-transform scalar form 447 (2300 B); the seat's blend factor read through
+// `local_19` at all four uses 493, from the seat at all four 475; one player-state pointer declared above the vehicle
+// test and set in each arm 472 (2283 B). Body unchanged.
+// M3 lane GC r23 (14 untried fast trials with 0x125b40, 0x220790, 0x11c120 and 0x178c80; control 336 at 2297/2290 B,
+// fr 0xe8, +0x12; body and location_zones.h restored): `local_32` stores in retail's `field_c, field_18, field_0,
+// field_24` order 327 (`2297 B`, fr 0xe8, all peers MATCH; NOT kept: order); scoped scalar velocity (`0x1427f0` or
+// retail row order) 452/452 (`2304 B`, fr 0xec); `function_1275d8` with `(w*w)*2` and `v`-first cross terms 473 (`2306
+// B`, fr 0xec), with 2-step `+=` 535 (`2347 B`, fr 0xec); cached `SOUND_SYSTEM` pointer 490 (`2330 B`, fr 0xec);
+// `0x1420f0` left-axis block alone 488 (`2311 B`, fr 0xe8); `local_0 != NONE && g_4686c4 != NONE` guard on `local_6`
+// 336 (same code); named `in_zone` bool 465 (`2314 B`, fr 0xec). Shared `location_zones.h` trials (restored): local
+// `signed char zone` (`518`, fr 0xe4, `test bx, bx`), `+ z_idx` (`518`), `byte zone` + `z_idx` (`518`), and combined
+// with scoped velocity + 2-step rotate (`498`/`523`) all break matched `0x11c120` and `0x178c80`. Still BLOCKED-BY
+// `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0. Body unchanged.
+// M3 lane 8 r289 (fast screens with 0x125b40, 0x220790, 0x185be0 and 0x1c4590, MATCH each run; control 336). Aimed at the
+// NONE constant against the 0x155760 result: the result held in a `long` 529 (2309 B), as a `word` 336 (same code); the
+// else arm's two NONE stores chained 336, cluster first 336 (same code each); the player-state pointer as a ternary in
+// both arms 555 (2339 B). Body unchanged.
+// M3 lane GD r30 (14 untried fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0 and
+// 0x11d950 MATCH every run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged): four remaining
+// add-term permutations in `function_1275d8`, `quaternionf` `vector`/`scalar` union members, base-first interpolation,
+// loop-top `short local_4 = 0`, loop-top `long local_3 = NONE`, unsigned `1UL <<` camera mask, and matrix-first
+// `velocity.i` all 336 (identical code); existing `vector3f_scale` (`normalize3d.h`) 477 (2299 B, fr 0xe8); env loop
+// output pointer + pre-increment 487 (2331 B, fr 0xec, al 152, mk 133); direct `local_6->field_0` interpolation 506
+// (2318 B, fr 0xec); named `bool use_vehicle` 713 (2492 B). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 /
+// 0x16f3a0.
+// M3 lane GC r28 (14 untried compiled fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760,
+// 0x11d6a0 and 0x11d950 MATCH each run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged):
+// `s_sound_listener` transform union, `local_1` scoped inside `if` (else indexing `SOUND_SYSTEM->listeners[local_0]`),
+// separate `dot` local in `function_1275d8`, `local_23->scale = 1.0f` after `forward`, `local_32` before `local_29`,
+// typed player/unit structs, and typed seat struct all 336 (same code; separate `dot` al 218 mk 155); direct `local_1`
+// without `local_23` 476 (`2300 B`, fr 0xe8); explicit `if/else` for `local_6` in `if`-arm only 556 (`2350 B`, fr 0xe8),
+// ahead of `local_13` 445 (`2321 B`, fr 0xe8); `(short)function_155760(local_0)` in shift 473 (`2306 B`, fr 0xec);
+// `(local_0 != NONE && g_4686c4 != NONE)` ternary in both arms 555 (`2339 B`, fr 0xe4, `test bx, bx` but `sete/dec/and`);
+// alias guard in `function_1275d8` 1018 (`1757 B`, out of line); `(w*w)*2` + `dot*2` + `w*2` + two-step `+=` 535 (`2347 B`,
+// fr 0xec). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
+// M3 lane 12 r241 (fast screens with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0, 0x11d950,
+// 0x11c120 and 0x178c80, all MATCH each run; control 336 at 2297/2290 B, +0x12, 142 of 538 rows different once the
+// listings are aligned with stack offsets masked; body unchanged). Six forms on the 336 body, all aimed at the register
+// of the 0x155760 result. r271's diagnostic re-measured on this body: both state-global tests as unsigned 16-bit 0xffff
+// compares 534 (2302 B), only the player arm's 550, only the other arm's 550 (2316 B each); each time the NONE constant
+// loses its register at the loop head too, EBX goes to the state address (loaded once ahead of the loop and read by
+// the conditional moves) and the result is still spilled. The result's zero test first in the vehicle condition 526
+// (2300 B: the same, the state address in EBX and NONE as immediates). The shift taken on the first call's result with
+// no second call (a diagnostic, retail calls twice) 564 (2326 B: the state address in EDI, the head's zero register in
+// ECX), and with the zero test first as well 566 (2328 B). So behind the constant the state address also outranks the
+// result, and neither a nearer test nor a second use gives the result EBX. Still BLOCKED-BY the result's spill,
+// 0x1420f0, 0x1427f0 and 0x16f3a0.
+// M3 lane 16 r249 (fast screens with 0x125b40, 0x220790, 0x129aa0, 0x210770, 0x1427f0, 0x1420f0, 0x11c120, 0x16f3a0,
+// 0x178c80, 0x185be0 and 0x1c4590; control 336 at 2297/2290 B, 314 rows different once the listings are aligned, 112
+// with registers and stack offsets masked; body unchanged). The frame rows and the velocity rows here are the bodies
+// of the existing 0x1420f0 and 0x1427f0, which retail expands. `inline` on 0x1427f0's definition and a call for the
+// velocity rows: 384 at 2286 B (aligned 223, masked 108), but the matched caller 0x210770 then expands it too (48,
+// 222 against 218 B). That + `inline` 0x1420f0 called for the frame rows: 464 at 2283 B (aligned 314, masked 192;
+// its two-step cross moves the induction base, the cross3f call here is closer). On the first form, one to seven
+// unused initialised locals at the top (a diagnostic of the symbol numbers behind the `[esi]` multiply sides):
+// 446, 441, 451, 469, 469, 451, 450 (masked 83, 121, 99, 148, 148, 110, 81; lengths 2272 to 2303 B), no cell
+// fixes both rotations. New cause for the 0x155760 result's spill, read off the allocator's priority ledger: its
+// definition block gives +28 and its zero test +8, and the five blocks it crosses unreferenced take 6, 22, 4, 4
+// and 6, total -6, so it is never a register candidate and the NONE constant (26) takes EBX. Seven points are
+// missing. The state pointer as a ternary in both arms removes the assignment block (total +2, the result in EBX,
+// retail's `test bx, bx`) but compiles the select as sete/dec/and (555, r289). One state pointer declared NULL
+// ahead of the object test with the conditional assignment in each arm: 528 at 2287 B (the definition block
+// counts two more candidates, +6, but the NULL then holds EDI from that block, the counter moves to EBX and the
+// result is spilled again); the same with the declaration ahead of the object index: 528 (same code). Declared
+// there without a value and set to NULL in each arm: -6 again. Still BLOCKED-BY the result's spill (a select
+// that keeps retail's conditional move while leaving no block of its own), 0x1420f0, 0x1427f0 and 0x16f3a0.
+// M3 lane GC r39 (16 compiled untried fast trials; all 9 matched peers 0x125b40/0x220790/0x11c120/0x178c80/0x16f3a0/
+// 0x14ddc0/0x14de70/0x11d6a0/0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12, fr 0xe8, 538/538 insns,
+// al 209, mk 105; body unchanged). Aimed at lane 16 r249's `local_6` select and `local_4` spill: reversed ternary
+// `g_4686c4 == NONE ? NULL : &g_4e9bd4[local_0].state` in both arms 555 (2339 B, fr 0xe4, `test bx, bx`, still
+// `sete/dec/and`, 0 cmov), in `if`-arm only 556 (fr 0xe8, spilled), in `else`-arm only 542 (2313 B, fr 0xe4, `test bx,
+// bx`, `if`-arm keeps `cmovne`, al 190, mk 106; forward ternary in `else`-arm only same 542); pointer-first
+// `local_6 = &g_4e9bd4[local_0].state; if (g_4686c4 == NONE) local_6 = NULL;` in both/if/else arms 546/555/542
+// (fr 0xe8, spilled, cmov 0/1/1; + two-step rotate 532, fr 0xec, al 148, mk 87). Clean lead (no new helpers):
+// `else`-arm explicit `if/else` (or reversed ternary) + two-step `+=` `function_1275d8` 563 (2330 B, exact fr 0xe8,
+// `test bx, bx`, `if`-arm `cmovne`, al 209 -> 115, mk 105 -> 69; both arms explicit `if/else` + two-step 575, al 217):
+// freeing `[esp+0x80]` from `local_4` lets two-step `function_1275d8` fit in retail's 0xe8 frame, snaps `local_7`/
+// `local_8` to retail's `+0x10`/`+0x1c`, and matches 240+ consecutive insns through the player arm and both rotations;
+// positional score rises only because `else`-arm `sete/dec/and` (+4 insns), the inline scale test (+4) and inactive
+// `or eax, -1` (+1) shift the 85-insn tail. Other untried trials: inner vehicle/fallback arm swap 336, `local_10` after
+// `local_11` 336, base-first lerp 336 (same code each); `cross3f` after `up` 341; `local_6` between `local_13` and
+// `local_14` 532 (2300 B, fr 0xe8). Still BLOCKED-BY `local_4` spill / 0x16f3a0 / 0x1420f0 / 0x1427f0.
+// M3 lane 16 r251 (fast screens with 0x125b40, 0x220790, 0x129aa0, 0x210770, 0x1427f0, 0x1420f0, 0x11c120, 0x16f3a0,
+// 0x178c80, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0, 0x11d950, 0x185be0, 0x1c4590 and 0x16f3a0's callers 0x1396c7,
+// 0x153d10, 0x176210, 0x1132f0 and 0x23de50 (45 as on main); control 336 at 2297/2290 B, aligned 314, masked 112;
+// body unchanged). Aimed at the state-pointer select, which is the existing getter 0x16f3a0 written out in each arm.
+// The getter called in both arms with its out-of-line marker dropped at its definition: 485 at 2329 B (frame 0xec,
+// aligned 254, masked 95): it expands to retail's `xor edi, edi; cmp word; cmovne` with the index test folded away,
+// the 0x155760 result is still spilled and NONE still holds EBX, and of its five other callers only 0x176210
+// expands it too (371; 0x1396c7, 0x153d10 and 0x1132f0 stay calls and match). The getter in the first arm only 487
+// (2331 B), in the second arm only 427 (2314 B). With the marker kept 537 at 2290 B (two calls). Other bodies of the
+// getter (diagnostics on 0x16f3a0, restored): a ternary return and an early return each give 555 at 2339 B here
+// (r289's sete/dec/and select, `test bx, bx`) and break the getter itself (10) and its callers (0x1132f0 65,
+// 0x1396c7 1, 0x153d10 1, 0x176210 342); nested tests give the getter's own code and 485 here again. So the
+// getter's body on main is the source form, its expansion is the same select as this body's, and the result's
+// spill does not come from how the select is written. Still BLOCKED-BY the result's spill, 0x16f3a0 (expanded
+// here and called from 0x176210 in retail), 0x1420f0 and 0x1427f0.
+// M3 lane GA r111 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
+// fr 0xe8; body unchanged): commuted scale multiply `local_27 * local_10.*`, `velocity.j` (`j+k+i`) add order,
+// `local_19` declared after lerp, commuted lerp multiply, single-exit outer `if (g_4e6948 && g_4e6948->flag1120)`,
+// `local_20`/`local_21` declared at top of vehicle block, `dword` environment loop counter, and reference-parameter
+// `function_1275d8` all tie 336 (identical code); `*(word *)(local_13 + 0x1fc) != 0xffff` 338 (2299 B);
+// `memset(&local_23->position, 0, ...)` 419 (2284 B); `(word)local_11.cluster_index == 0xffff` 428 (2313 B);
+// `if/else` reverb lookup in environment loop 436 (2321 B); direct `SOUND_SYSTEM->environments[local_30]` without
+// `local_31` 477 (2300 B); `dword` outer listener loop counter 527 (2296 B, +0xb). Still BLOCKED-BY `local_4` spill,
+// 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane GA r113 (33 compiled untried fast trials across 2 batches with all 9 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at
+// 2297/2290 B, +0x12, fr 0xe8, 538/538 insns, al 368, mk 153; body unchanged): `s_sound_listener &local_1`, `while`
+// outer loop, `local_1 *= 2.0f` in `function_1275d8`, all-`i+j+k` velocity rows, and `memcpy` occlusion in env loop
+// all tie 336 (identical code); `cluster_index` before `leaf_index` in active arm 337, seat before parent in vehicle
+// guard 337, flipped env ternary 346, `local_32` tail fields before vectors 362, env `fade` before occlusion 367,
+// `1.0f != local_23->scale` 410 (2293 B), `local_1->velocity_scale` scale check 422 (2312 B), `local_23->position =
+// *g_468788` 426 (2274 B), late per-arm `local_1` 470 (fr 0xec), three `/=` scale divides 485, unrolled env loop 497
+// (fr 0xec), `local_1/local_2/local_0` order in `function_1275d8` 519 (fr 0xec), hoisted `local_1->active = true` 535
+// (fr 0xec), `point3f local_26` lerp copy 569 (fr 0xf4), `quaternionf` by value 942 (1833 B, out of line). Mechanism
+// finding: replacing exactly one of the three `local_11 = local_6->field_c` struct copies with field-wise `leaf_index`
+// + `cluster_index` stores (vehicle `cluster_index == NONE` guard 569 at 2334 B, cluster-first 569, first fallback
+// 600, or second fallback 558) puts `local_11.cluster_index` in `si`, drops `NONE` off `EBX`, puts `local_4` in `EBX`
+// (`test bx, bx`), keeps both `cmovne`s, and shrinks the frame to `0xe4` without touching `location_zones.h` (doing
+// two or all three gives 483/432 and returns `NONE` to `EBX`, + two-step `+=` 513/473); combining vehicle field-wise
+// `local_11` with two-step `+=` `function_1275d8` hits exact `fr 0xe8` with `test bx, bx` and both `cmovne`s at 575
+// (2351 B, al 304, mk 104; three-step 575 mk 120; + scalar velocity 554; + `real_point3d_set` 554 mk 104; + both
+// 547), yet loop-head `or esi, -1` still collapses to `or eax, -1` in the inactive arm. Still BLOCKED-BY `local_4` /
+// loop-head `NONE` live-range split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 4 r321 (fast with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B). The three velocity rows through the existing basis dot
+// helper (its header included) 485; the position zeroed by one chained assignment 338; the object's parent index read
+// inline at its two uses 536 (already listed above); the environment tail behind an early `if (!arg_0) return;` 336
+// (same code); the object index as `unsigned long` 336 (same code); the state-pointer select moved into each inner arm
+// (vehicle and fallback) 583 (2374 B). Body unchanged; still BLOCKED-BY the `local_4` spill / loop-head NONE split,
+// 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 5 r309 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12, aligned 314, masked 112). Reading: retail loads NONE
+// into ESI at the loop head for the expanded in-use test and the inactive arm's two stores only, takes ESI for the
+// object index and compares with immediates in the player arm; ours holds NONE in EBX over the whole loop and spills
+// the 0x155760 result. Forms: the rotate helper building its result in a local vector and copying it out 1018 (1757
+// B: the helper is then called, not expanded); the helper reading its input through a local copy 1018 (the same);
+// the seat index named once for the test and the seat pointer 488 (2331 B, first +0x7); the parent's object pointer
+// read in place with its one-use local dropped 472 (2283 B); the lerp base through a const reference to the state's
+// point 503 (2273 B). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0
+// and 0x1427f0.
+// M3 lane GC r56 (20 untried compiled fast trials across 2 batches with 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, 538/538 insns, al=209, mk=105; body unchanged): `local_4` after vector decls, `local_4 > 0`, typed player
+// array indexing, outer-scoped `local_20`/`local_21`, `__forceinline function_1275d8`, and `memcpy` at all three
+// `local_11` copies all tie 336 (identical code); `local_4 == 1` 427 (2314 B); `goto` inner fallback 523;
+// `vector3d_from_points3d` + `point_offset_along_vector` 492 (`fr=0xec`); `scaled_difference3f` + `vector3f_add` 530
+// (`fr=0xec`); `local_0`/`local_2`/`local_1` order in `function_1275d8` 526 (`fr=0xec`); struct store for `local_1`
+// location 476 (`fr=0xe8`); inactive `s_location` struct copy 515 (`fr=0xf4, al=162`). `cross3f(&local_8,
+// &local_23->forward, &local_23->left)` 522 (`2287 B, fr=0xe4`) puts `local_4` in `EBX` (`test bx, bx`) with both
+// `cmovne`s intact (both `up`/`forward` from `local_23` 561 at `fr=0xe0`; with `cross3f_staged` 531, two-step `+=`
+// rotate 530, scalar velocity 543, both 530, + `real_point3d_set` 485 at `2277 B, 538/538 insns, fr=0xe4`), but shifts
+// the `ebp` induction base to `[edx+0x9c]` and still drops `or esi, -1` at the loop head. Still BLOCKED-BY `local_4`
+// spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 15 r212 (H2M_FAST with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950, MATCH each run; control
+// 336 at 2297/2290 B, aligned 317). Frame reading: slots over 0x80 bytes are packed by references per byte, and
+// retail's order (forward, up, point, object index, state cursor, location, ..., velocity after six 4-byte slots)
+// puts the velocity vector far lower than here, where its in-place rescale gives it 16 references. Forms: the
+// listener's own fields instead of the transform view 476 (2300 B); the velocity rows through a pointer to the
+// listener's velocity 485 (2329 B, aligned 256); the rescale on a copy of the velocity 565 (2348 B, aligned 231); the
+// listener pointer declared in each arm 485 (2329 B, aligned 257); that with the listener's own fields 330 (2298 B,
+// aligned 317: under the bar and a declaration moved into the arms, not kept); with the rescaled copy too 562. Body
+// unchanged.
+// M3 lane 7 r292 (fast screens; control 336 at 2297/2290 B; 142 rows differ once aligned with stack offsets masked,
+// 68 with registers masked too): the state pointer as a ternary in both arms 555 (2339 B); local_8 declared ahead of
+// local_7 336, the result as `word` 336, the inactive arm's two NONE stores in the other order 336, the result tested
+// as a bare value 336 (the same code each). Allocator reading: the 0x155760 result (local_4) is never coloured here,
+// its weighted cost is -6 (two referenced blocks +36 against five live, unreferenced blocks between the call and its
+// test, -42, the block after the shift test alone -22); the NONE constant then takes EBX from the loop head to the
+// inactive arm with 8 references. A forced-ranking search moving only the result's priority (to 11 or 17) leaves 336,
+// and moving it to the top gives 524 (frame 4 bytes smaller), so more than that one decision differs. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -4834,8 +4363,7 @@ void function_127400(bool arg_0)
 		s_sound_listener *local_1 = &SOUND_SYSTEM->listeners[local_0];
 		if (function_14ddc0(local_0))
 		{
-			long local_2 = function_14de70(local_0);
-			long local_3 = *(long *)(g_4e8c24->data + (local_2 & 0xffff) * 0x21c + 0x2c);
+			long local_3 = *(long *)(g_4e8c24->data + (function_14de70(local_0) & 0xffff) * 0x21c + 0x2c);
 			short local_4 = (short)function_155760(local_0);
 			vector3f local_7;
 			vector3f local_8;
@@ -4894,8 +4422,7 @@ void function_127400(bool arg_0)
 				local_11 = local_6->field_c;
 			}
 			local_1->active = true;
-			bool local_22 = location_point_in_zone_inline(&local_11, &local_9, NULL);
-			local_1->unknown07 = local_22;
+			local_1->unknown07 = location_point_in_zone_inline(&local_11, &local_9, NULL);
 			transform4x3f *local_23 = (transform4x3f *)&local_1->velocity_scale;
 			local_23->scale = 1.0f;
 			local_23->forward = local_7;

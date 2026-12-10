@@ -1,13 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): returns a constant.
 
-struct class_2fe190
-{
-    long function_2fe190();
-};
+#include "paired_shape.h"
 
 // @retail 0x2fe190
-long class_2fe190::function_2fe190()
+long c_pair_shape::shape_kind() const
 {
     return 0x11;
 }

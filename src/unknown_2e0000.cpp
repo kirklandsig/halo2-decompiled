@@ -3,17 +3,6 @@
 // entries after a 0x24-byte header.
 #include "axis_sweep_2e1090.h"
 
-class class_2e0000
-{
-public:
-	char unknown0[0x44];
-	long field_44;
-	char unknown48[0x28];
-	long field_70;
-
-	long entry_total() const;
-};
-
 // @retail 0x2e0000
 long class_2e0000::entry_total() const
 {

@@ -14,6 +14,8 @@
 #include "unknown_08b110.h"
 #include "network_streams.h"
 #include "unknown_075870.h"
+#include "unknown_1a1940.h"
+#include "network_lifecycle.h"
 #include <new>
 #include <string.h>
 
@@ -32,7 +34,6 @@ struct s_flagged
 	bool field29;
 };
 
-extern s_network_observer g_5291a0;
 extern s_a0c4_object *g_4d87e8;
 extern s_flagged *g_4d87f0;
 extern s_flagged *g_4d87ec;
@@ -160,14 +161,7 @@ struct s_a0c4_storage
 	c_dispatcher_450cb8_storage second;
 };
 
-/* library bases, not decompiled (src/stubs/memory.cpp) */
-class c_library_329d20
-{
-public:
-	c_library_329d20();
-	virtual void v0() {}
-};
-
+/* library base, not decompiled (src/stubs/memory.cpp) */
 class c_library_32a850
 {
 public:
@@ -175,30 +169,6 @@ public:
 	virtual void v0() {}
 
 	byte unknown04[0x30];
-};
-
-/* the page heap over g_4d87fc (vtable 0x454970): a 0x1000 byte header, then
-   the pages */
-class c_network_page_heap : public c_library_329d20
-{
-public:
-	virtual void v0() {}
-
-	__forceinline c_network_page_heap(long size, long *counter)
-	{
-		m_begin = (byte *)this + 0x1000;
-		m_end = (byte *)this + size;
-		m_counter = counter;
-		memset(m_pages, 0, sizeof(m_pages));
-		m_page_count = size / 0x1000 - 1;
-		*m_counter = 0;
-	}
-
-	byte *m_begin;
-	byte *m_end;
-	long m_page_count;
-	dword m_pages[0x3fb];
-	long *m_counter;
 };
 
 /* the allocator over the page heap (vtable 0x454980) */
@@ -223,7 +193,7 @@ struct s_allocator_holder
 
 	__forceinline s_allocator_holder(void *memory, long size)
 	{
-		allocator = new c_network_page_allocator(new (memory) c_network_page_heap(size, &blocks));
+		allocator = new c_network_page_allocator(new (memory) c_page_heap(size, &blocks));
 		count = 0;
 		unknown08 = 0;
 	}
@@ -354,5 +324,5 @@ void __stdcall function_81780(long stage)
 	network_memory_track(g_4d87fc, g_4d87f4);
 	g_4d87f8 = (s_allocator_globals *)new s_allocator_holder(g_4d87fc, g_4d87f4);
 
-	network_observer_recreate_connections(&g_5291a0);
+	network_observer_recreate_connections(&g_528000.observer);
 }
