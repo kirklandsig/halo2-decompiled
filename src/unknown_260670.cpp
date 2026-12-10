@@ -873,6 +873,22 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // before the `reported_entry` copy 272 (3023 B); `long index = (short)sorted_indices[i];` 262 (3034 B); the two
 // sorted-input globals stored in the other order 259 (3038 B); `context->unknown680` cleared before the sort 267
 // (3038 B). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 8 r299 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x261280,
+// 0x2623a0, 0x2628f0, 0x1e280, 0x140b20, 0x260160, 0x25f7b0, 0x11e000, 0x1e1c0 and 0x13e270, all MATCH each run;
+// control 257). Lane 5 r300's held 37 form rebuilt (main and 0x54 loops as `while`, `inline` on 0x262a30 and 0x13e270,
+// `/Ob1` on the hash-table file, both early `return result;` exits): 37 at 3077/3077 B, aligned 44. On it: the path
+// step nested with its own `return result;` ahead of the final one 37 (same code); the main loop's range test turned
+// round through a const reference to the field, `dot3f(&delta, &delta) < range * range` (r301's 248 form on main), 28
+// (aligned 36: the range load moves below the three squares as in retail, all peers still MATCH). On 28: the nested
+// path return 28, the distance kept as a named local 28 (same code each), the delta written as three subtractions 402
+// (3061 B), the result declared first 32 (+0xd), the selection declared ahead of the result 30. Frame reading on 37
+// (the same rows at 28): result counts 6 references (its initialiser, the result store, the key read and three
+// returns) where the selection counts 7 and the actor 6, so the packer orders selection, actor, result where retail has
+// result, selection, actor; result needs one more counted reference with the selection at six, or two more. Left on
+// 28: those three homes, 0x11e000's expanded load and dot order (retail loads j, k, i and sums k, j, i), and the
+// `mov al, 1` ahead of the 0x680 clear. The 28 form is HELD as a patch (r299): its loops, both `inline` keywords, the
+// file flag and the reference are match-only. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0
+// site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

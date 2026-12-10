@@ -803,6 +803,11 @@ void function_19c6d0(s_record_pool *data, long key0)
 // and 0x12dba0 match with the plain header step), and 0x1fb6f0 with a plain bound read (diagnostic, its file
 // restored) takes EBX for the pool and keeps the constant 1 in EAX (41), so retail's re-read there is not a register
 // shortage either. Body unchanged at 65.
+// M3 lane 1 r229 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B). On main's body, 65
+// each and identical code: the walk's iterator set up through a reference to it (`walk.data = data;` and the two NONE
+// stores through the reference), the walk (iterator, datum and loop) in a block of its own, the iterator declared at
+// the top ahead of `keys`, loop 1's NONE test as `if (entry->key == NONE) continue;`, the entry pointer typed const.
+// None of them moves the bound merge or loop 1's key load. Body unchanged at 65.
 // M3 lane 7 r291 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65 at 400/393 B). Forms: the
 // walk through the existing datum iterator (data_iterator.h) with its scan inlined 65 (same code: the do-while scan
 // still merges the bound); with its scan called 169 (350 B, 0x19c190 6); the existing calling step
@@ -815,6 +820,14 @@ void function_19c6d0(s_record_pool *data, long key0)
 // the walk by absolute index through data_next_absolute_index_inlined with level_datum_get 193 (435 B); the walk's
 // search and flag both through `level_datum_get(data, iterator.index)` 128 (393 B, 0x19c190 6); that with the narrowed
 // handle 125 (0x19c190 6). Body unchanged at 65.
+// M3 lane 11 r227 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Forms: the flagged push as
+// `long index = flagged.count++;` ahead of the element store 65 and loop 1's key store and count increment as two
+// statements 65 (both the same code); `long count = 0;` declared ahead of the table lookup 90 (393 B); the flagged
+// count cleared ahead of it 65 (same code); diagnostics, restored: the count member after the elements 98 (419 B),
+// the iterator started on the global pool the only caller passes 141 (the bound still merged, in ESI). Every matched
+// walk that re-reads the bound (0x123680, 0x1fb510/0x1fb6f0, 0x6b4a0, 0x6b950, 0x12ddd0) does it through a `volatile`
+// read already on main, and 0x123970 merges it in retail too, so the bound needs a ruling, not a spelling. Body
+// unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

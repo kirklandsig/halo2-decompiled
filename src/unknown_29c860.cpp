@@ -508,6 +508,17 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // field at each use; not kept); the +0x60 step limit named 379; the +0x68/+0x6c pair read inside one if/else 378 (same
 // code); the 0x660 store as an if/else 381 (2828 B); local_12.i set ahead of the 0x1f9e70 call 380 (2827 B); the two
 // arg_8 copies in the other order 382; the two k clears in the local_17 == 0 arm swapped 380. Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133, register-masked 45).
+// Capture readings (diagnostics, restored): 0x299460 holding its sixth parameter through a const reference (or storing
+// it to a global) gives this body 393 at 2815 B (aligned 76, masked 41), as round 251 found; capturing its fifth
+// parameter instead (the forward vector, also passed to 0x210770) gives 478, both 486, and a global store of the
+// pointer inside 0x210770 486, so retail's capture is of the left vector alone and not through 0x210770. A pointer
+// array holding the parameter (removed before the summary) captures nothing (378); a dead intrinsic load or a
+// self-copy through the parameter (a write mark, not a capture) leaves 378. Forms: the 0x5f8 avoidance vector through
+// a named const pointer for the 0x5d1 dot and the copy 438 (2828 B); that dot through dot_product2d with the avoidance
+// vector first 380; the 0x44 setting bound by const reference ahead of the 0x5d1 test 378 (same code); the speed
+// magnitude computed after the left vector 378 (same code); the two arg_8 copies as one 2-D aggregate copy 378 (same
+// code). Still BLOCKED-BY 0x299460 (its summary for the left vector). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -2171,6 +2171,11 @@ struct s_actor_looking_structure_view
 // index read once into a `long` after the 0x26c180 call and used at the test and both trace calls 135 (first +0x2); the
 // best update storing the index ahead of the score 6; the angle `real const` 4; the selected test written
 // `dot3f(best, &forward) < 0.7f` 4; the hit fraction as `0.2f * trace.distance` 4 (the 4s the same code). Body unchanged.
+// M3 lane 6 r308 (reduced-image screen with 0x296e60, 0x146320, 0x297660, 0x2980d0 and 0x24590, MATCH each run; control
+// 4): the angle as `0.785398185f * (real)i` 4 (same code); the pathfinding pointer as one conditional expression 213
+// (first +0x38); the score's floor as `if (0.6f > score) score = 0.6f; score *= fraction;` 63 (first +0x55); the facing
+// copied into a loop-local vector, rotated there and then stored into the array 194 (first +0x2); the best index a
+// `long` 193 (first +0x37). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2758,6 +2763,11 @@ struct s_actor_looking_turn_request
 // stored once 543 (2040 B). Diagnostic (a build flag on 0x1fdd90's file, restored, not counted): inlining only marked
 // functions there keeps retail's 0x1fdd90 call, 591 (1952 B, aligned 321), 631 with the cosine set early. Still
 // BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442, aligned 355 / masked 180): the turn request's forward copied before the 0xb9dd0 call
+// 445; the marker direction built from its i and j members with k cleared 530 (2012 B); the reference-vector tail
+// through a named pointer 448 (2012 B); the allow-turn arm's unit index in a local 528 (2012 B); the combat arm as
+// `if (function_30bf0(&direction) > 0.f) valid = true;` 442 (same code). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

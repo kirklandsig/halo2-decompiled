@@ -532,6 +532,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // `byte` 27; both magnitudes `real const` 25; the second absolute offset named beside the first, after both magnitudes
 // and ahead of the first gate, 530 (2000 B); both offsets declared bare at the top of the controller block and assigned
 // in place 25; both absolutes assigned from `fabs` without the `(real)` cast 25 (the 25s the same code). Body unchanged.
+// M3 lane 6 r308 (fast screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Reading: the first
+// offset has one use, in the same block, so it is forwarded into its fabs after both magnitudes; the second's use sits in
+// a later block, so it is computed early and spilled (both builds). Forms: both absolute offsets through `fabsf` 25; the
+// two offset statements swapped 25 (both the same code); both quadrants `long` 352; both magnitudes through the shared
+// 2-D magnitude helper 26 (the sum still y first, the offset still late, one store moves); both axis pairs typed as the
+// shared 2-D vector (i, j members) 25 (same code). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

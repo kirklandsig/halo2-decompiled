@@ -986,6 +986,16 @@ extern real g_4c9798[36];
 // code), the size widened as `extent + term` or `term + extent` 272 (1485 B, the copy gets a home); the inverse
 // through a file-local helper taking the distance by const reference, read on the frame only: distance still 2.
 // Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r299 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210 and 0x32350 370
+// unchanged; control 144; every form on the held leads with `inline` on 0x48e70 as a restored match-only diagnostic,
+// 0x184440 1014 under it; merged lead rebuilt 3, unmerged 16). Forms: the one-zero-store mode chain (a jump to the
+// join after `mode = 1`) on the unmerged lead 328 (1481 B) and on the merged lead 328; the zero test as a comparison
+// result cleared by the tag test 16 (same code); the clamp in place on the size 219 (re-measured, size and mode slots
+// right, speculative maximum store lost); the clamp as an if/else into a separate local 16 (same code). Reading new
+// this round: the one-zero-store chain drops the else block the state and tag pointers both span unreferenced, so the
+// state's register priority rises from -4 to -2 past the tag's (-3 to -4) and the state takes EDI where retail keeps
+// it in ECX; the mode count therefore has to stay at six, and the clamped size has to reach six references before
+// the mode's last read instead. Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
