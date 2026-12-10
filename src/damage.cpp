@@ -4471,6 +4471,12 @@ enum
 // copy of `object` all tie `229` (same code); `if (object_count <= 0) return;` `235` (`1885 B`); non-forceinline
 // `static inline` owner setter `236` (`1881 B`); side-effect `s_damage_object_datum *` local `305` (`1889 B`);
 // `short kill` `492` (`1880/1880 B`, recovers `lea eax, [esi - 1]` while losing event `ax`). Body unchanged at 309.
+// M3 lane 13 r217 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 21 with
+// registers masked): the kill flag declared once ahead of the pass loop 309 (same code); the object formed from the
+// array element ahead of the index local 528 (1918 B); the body vitality named for the clamp in the reported block's
+// else arm 306 (1882 B, the clamp then reads it once where retail reads it twice; aligned 27); the pass index or the
+// object pointer as const locals 309 / 309 (same code); the accumulator zeroed by an initializer in place of the memset
+// 433 (1893 B); a short pass index 410; the count declared after the reported flag 309. Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

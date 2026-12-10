@@ -2123,6 +2123,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `function_e6900` in caller 72 (846 B, +0x11, al=31, mk=14) and with `0x274470` slot order 68 (846 B, +0x11, mk=12);
 // direct bitfield reads without `TEST_FIELD_BIT` 134 (829 B). Still BLOCKED-BY contributor `0xe68c0`'s held parameter
 // order.
+// M3 lane 5 r310 (H2M_FAST with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and
+// 0xc8200, MATCH each run; control 32): the load arm's unit read again through the candidate record (no
+// candidate_actor at that call) 110 (870 B); the enter slot declared inside the unload arm 199 (first +0x2); the
+// seat's two NONE tests swapped 38; the position query after the seat query 132 (847 B); the slot's two max-float
+// stores chained 34. Still BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

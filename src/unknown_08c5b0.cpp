@@ -744,6 +744,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // if/else, index first 32, selector first 30, seeded `setting = 1` 30 (94 B); that test or the nested pair written in
 // the handler 32/32. Diagnostic (not a trial): the accessor form with the other file's SSE flag 32, so the flag is not
 // what keeps 0x194260's load. Body unchanged.
+// M3 lane 3 r371 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request
+// and kind 20 each, both from the entry block alone, ties 8 against 6). Forms, all with the existing kind read: the
+// change flag declared first 33 (94 B), after the kind read or the index read 33 (94 B), after the setting or the
+// controller lookup 4 (same code); the controller index typed `dword` 4 (same code); the kind read and the selector
+// call in a block of their own ahead of the index read 23 (the selector-first code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
