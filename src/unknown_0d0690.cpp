@@ -2344,6 +2344,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // query's normal 501 (same code); direction0's k set to -0.75 in place of its pin (the pin can give nothing else under
 // that test) 558 (2151 B); a named entries pointer for the scan 534 (2197 B, first +0x0; 0xd4080 393); direction0's
 // normalize sum through dot3f 521 (+0x19). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, aligned 305).
+// Retail pins the lightmap (lower2/upper2, red kept in XMM6) before the base, with the square taken from the length's
+// home at the start of that pin, and blends base times lightmap. Forms: the lightmap pin first 525 (aligned 274); that
+// with the square ahead of both pins 478 (2194 B, aligned 249); the square ahead of the pins alone 530 (2195 B); the
+// lightmap's limited colour declared first 501 (same code); on the 478 form the normal as an aggregate copy 527 (2202 B,
+// aligned 231), the lightmap copy and the bias moved ahead of the normal 474 (2194 B, aligned 246), both 519 (2202 B).
+// Lead (statement orders, kept only with a match): the 474 form; what is left there is the normalize's j/k operand
+// order and its length home, the pins' register choices and retail's limited colour stores. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3059,6 +3067,15 @@ real function_30bf0(vector3f *vector);
 // retail's per-field compares), with plain bound colours 537 (same); the doubled product colour pinned into color2
 // through lighting_pin_color with 0..1 bound colours 412 (1884 B); both 501 (1770 B); the limit pins reading the base
 // colour's fields directly with no copy 424 (1848 B). Body unchanged.
+// M3 lane 11 r227 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run unless noted; control 215, aligned 111, masked 58). Named locals and existing calls
+// on main's body: the mobile factor named, `real k = mobile ? 1.18f : 0.75f;` just ahead of colour0's scale, 208
+// (plain fast check 208; aligned 105, masked 36; under the bar of 8); colour0's scale named 211; colour0 scaled
+// straight from the lightmap colour with no copy store 406 (0x3db00 12, 0x3dfe0 24); one parameter-block lookup on a
+// selected tag index 378; the luminance at the fallback block's top 435 (1880 B). On 208: colour0's scale named too
+// 213 (1871 B); colour2's three pins through pinned_real 210 (alone 210); both 216; `k` declared ahead of the
+// luminance 324 (1872 B); a three-use `1.0f - square` local in the blend 211; the final pins through one reused colour
+// pointer 213; both of those 374. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

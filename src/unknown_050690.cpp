@@ -286,6 +286,16 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // 649 (137); the facing dot through `payload->first` in place of the `first` pointer 653 (3562 B; the i term's load
 // order is a rank question: our first->i load is folded into the payload base, retail's goes through the pointer);
 // the `first` pointer declared first in the arc body 649 (same code). Body unchanged.
+// M3 lane 4 r325 (H2M_FAST with 0x516d0, 0x507e0, 0x50690, 0x13bb90, 0x131bb0, 0x13be80 and 0x13bc00, all MATCH;
+// control 649 at 3565/3578 B, 529 rows aligned with addresses masked). Diagnostic: the packer expanded through a
+// file-local always-inline copy of its asm body (the ribbon writer's file keeps such a copy) 560 at 3694 B, 678 rows
+// aligned, retail's 0x19a4 frame; a second copy of the helper, a lead only. On it what still differs is mostly slot
+// homes, plus the colour unpack 0x131bb0, which ours expands inside the expanded 0x13be80 (27 rows of x87 code) where
+// retail calls it, so this body is also BLOCKED-BY 0x131bb0's expansion here (every other caller calls it). Forms on
+// main: both crosses through cross3f 672; the arc length read once into a named local for the end point, the cone and
+// the kind-1 fraction 640 (3581 B, 564 aligned: the local's cell grows the frame toward retail's; on the expanded
+// packer form it gives 886 with 548 aligned, so a positional gain only, not kept); the first-direction pointer declared
+// ahead of the arc loop 649 (same code); the facing dot spelled direction-first 649 (same code). Body unchanged.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

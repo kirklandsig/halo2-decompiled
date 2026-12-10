@@ -1564,6 +1564,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // ahead of its state store 404 (same code); the sampling arm setting `sample` first and `sampled_one = update = true`
 // last 404 (same code); `update` declared after the 0x263670 call with `sample` left before it 405; the sampled-one flag
 // set first in the sampling arm 405. The actor index stays a stack argument in each. Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
+// 0x2641c0, 0x25c820 and 0x25d700, MATCH each run; control 404 at 1624 B). Retail's tail stores the maximum with a
+// 16-bit load in each of its three exits; ours loads it as a dword. Forms: both maximum stores through a `word`
+// pointer 404 (same code); the actor pointer `byte *const` 404; `update` and `sample` in separate declarations with
+// `update` first 402 (1620 B, two points: under the bar); `sampled_one` declared ahead of the maximum 404; the tail
+// as one exit (the >= 6 arm clearing the counter, the increment in both else arms, one maximum store) 404. The actor
+// index stays a stack argument in each. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

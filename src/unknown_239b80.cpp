@@ -1601,6 +1601,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // their own 111 (same code); the first point's address named once after the NONE test and used by the departure test
 // and the closure 231 (+0xe); `short next = NONE` first in the pass 111 (the NONE load moves up, aligned 28), with
 // the scan block as well 111; the copy size as `span * sizeof(short)` 111 (same code). Body unchanged at 111.
+// M3 lane 16 r256 (H2M_FAST with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0,
+// all MATCH each run; control 111 at 784/784 B, +0x28). Forms: the current index declared after the flag, heading and
+// lowest coordinates, just ahead of the scan 114; the lowest scan as a `while` loop with its own increment 111 (same
+// code); the lowest x declared ahead of the lowest y 113; the current index declared after the flag and heading,
+// ahead of the coordinates 112; the flag and heading declared after the lowest scan 118. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

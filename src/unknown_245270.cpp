@@ -1570,6 +1570,11 @@ void function_245400(s_source_245400 const *source, long index,
 // mk=45`), + `fwd` pointer 129 (`783 B`), `cross3f+dot3f` 131 (`783 B`), `n0`/`n1` vector pointers 206 (`fr=0x24`),
 // `ak`+`bi`+`bj` 215 and `ak`+`bk`+`bi` 224 (5-vs-4 ref counts break `0x245aa0` 3). Still BLOCKED-BY 0x142640 (`/Ob1`)
 // and cross/row operand-rank ties. Body unchanged at 163.
+// M3 lane 8 r299 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, all MATCH each run; control 163,
+// aligned 200). Forms: the two side flags declared inside the plane test 222 (794 B); the point through the existing
+// out-of-line point transform (0x142570) 393 (599 B, stays a call); the facing compares written constant first 163
+// (same code); the material table read ahead of the surface 165; the material compare's sides swapped 163 (same code).
+// Still BLOCKED-BY 0x142640 (its file's /Ob1). Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

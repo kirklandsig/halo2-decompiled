@@ -495,6 +495,12 @@ static inline bool structure_has_matching_samples(void)
 // (975 B, aligned 95); that with sinf/cosf 188 (987 B, aligned 68); the structure pointer read once for the period's
 // test and divide 173 (the same code); the loop's angle test as `== 0.0f` with the count step and `continue` 212
 // (992 B, aligned 102); that with sinf/cosf 212 (the same). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x22750, 0x143600, 0x23690 and 0x2ca00, all MATCH; control 173 in the reduced
+// image, aligned rows 67, 177 in the full one). Forms: one sample's rotation (angle test, builder, three coefficient
+// calls) as a file-local inline helper taking the sample 682 (530 B: the helper stays out of line), the same with
+// sinf/cosf 682; the elapsed time named ahead of the divide 173 (the same code); the interpolating arm first under
+// `count != 1` 178 (987 B, aligned 105); the sample loop as a plain `for (i = 0; i < count; ++i)` with no countdown
+// 189 (987 B, 247 instructions to retail's 240, aligned 61). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {

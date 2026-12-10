@@ -1499,6 +1499,17 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // sqrtf 1386 (6265 B); the normalizer as a single-exit result on this body (the scaling inside the inverted test) 1386
 // (6265 B); the final loop's steering dot through dot3f with the contact's direction first 1289 (6238 B, under the
 // bar). Body unchanged.
+// M3 lane 2 r215 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291 at
+// 6238 B, fast check 1291). Instruction-kind counts against retail: ours has one x87 negation more and retail nine more
+// SSE load/multiply pairs. That is the kinetic arm: retail takes the coefficient's root first, stores it, normalizes the
+// direction copy keeping the three scaled components in registers, forms the scale in SSE as zero minus the product and
+// writes the friction vector straight from registers; ours takes the root after the normalizer, so the product stays on
+// the x87 stack and the normalized copy is stored and read back (the early-root form above, held as match-only).
+// Two isolated operand-order rows remain in the first loop's two closing adds (retail adds destination + source at the
+// first add's j and source + destination at the second add's k; ours the reverse at both). New this round, redundant
+// paren pairs as an operand-order phase: one, two and three pairs around the first loop's steering product 1337, 1341,
+// 1365 (6249 B); one, two and three pairs around the contact loop's damping product 1327, 1356, 1386 (6265 B). The
+// phase does move the products, but the unshifted one is the best of each four. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
