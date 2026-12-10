@@ -600,6 +600,12 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 217. On the 208 order: the three zero sums after the zero vectors 208, the centroid sum after them 232, the speed
 // before the nearest point 208, the three zero sums ahead of the count 215, the sums interleaved with the vectors 213.
 // Body unchanged.
+// M3 lane 14 r219 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The one extra byte is the walk's alignment i term (ours loads the forward member and
+// multiplies by the weight, 9 bytes; retail copies the weight and multiplies by memory, 8). Forms: the alignment total
+// summed ahead of its scaled add 648 (3720 B); the separation total summed ahead of its scaled add 634 (3720 B); the two
+// accumulated vectors declared the other way round 217; the centroid sum through the existing vector3f_add 491 (3726 B);
+// the centroid's reciprocal passed unnamed to the scale 408 (3716 B, aligned 27). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

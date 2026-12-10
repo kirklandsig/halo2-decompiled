@@ -2078,6 +2078,10 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // conversion 158 (same code); the component index named for the component lookup and the physics call 660 (2836 B);
 // the +0xc0 flags word named for its bit 6 and bit 8 tests 534; the control flags named for their three tests 571
 // (2832 B). Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
+// M3 lane 6 r310 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH each run; control 158):
+// the definition pointer const 158 (same code); `turning` computed ahead of the boost block 615 (2832 B); the material
+// zeroed in an else arm instead of its initialiser 659 (2796 B); `airborne` const 158 (same code); the facing test
+// negated with its arms swapped 160. Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4585,6 +4589,19 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // body count declared ahead of the centre 305 (the same code each); the total
 // declared ahead of the two random draws 371 (1924 B); the definition pointer declared at the push 483. Still
 // BLOCKED-BY 0xe16b0 (retail's dead byte at +0x13 is `(flags_348 >> 9) & 1`, in AL at the call).
+// M3 lane 2 r217 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0, 0x1ed430, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH each
+// run; control 305 at 1908/1908 B, frame 0x44 against 0x4c, first difference +0x2). Rows that differ beyond their
+// stack offsets were listed: 260 of 496, all after the 0xe16b0 call but the frame and the state byte's extension.
+// Question this round: the Havok component lookup, where retail loads the pool's data first, copies the masked index
+// into EDI and builds the pointer there in place (`mov edi, eax; lea edi, [edi + edi*4]; shl edi, 5; add edi, edx`,
+// then tests `[edi + 4]`) and ours forms `lea edi, [eax + eax*4]` and tests the folded `[edi + esi + 4]`. Forms, 305
+// each (the same code): the masked index in a named local ahead of the element address; the pointer set to the
+// pool's data and stepped by the masked index with `+=`; the pool's data in a named pointer indexed by the masked
+// index; the pointer variable holding the masked index first and then assigned index * size + data. So no spelling
+// of the lookup keeps the index's copy: the pointer's value is rebuilt from its operands whatever the statements.
+// The stepped pointer with the switch on a `(char)` state 304 (the known one point of the sign-extending read, under
+// the bar). Still BLOCKED-BY 0xe16b0 (contributor code: retail's dead byte before the call needs its unread second
+// parameter, the HELD form above). Body unchanged (305).
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {

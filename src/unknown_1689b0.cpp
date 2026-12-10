@@ -2933,6 +2933,11 @@ real magnitude3d(vector3f const *v);
 // code); both tallies through vector3f_add 490 (2880 B); the edge radius declared after the edge count 341 (a
 // declaration order under the bar). Allocator reading on 343: the negative point's z range ranks 64 at cost 0 and is
 // never coloured, while x and y (112) take XMM1 and XMM2; retail keeps all three in XMM0..2.
+// M3 lane 6 r310 (H2M_FAST with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 343): the 143 lead (the
+// middle rows written positive first) re-measured 143 (2876 B); the middle brace-initialised negative first 357
+// (2908 B), positive first 143 (the lead's code); on the lead both reconstruction points as `prism->points + index` 143
+// (same code), the second point reconstructed first 585 (2861 B), `inside` set ahead of the nearest reset 143 (same
+// code). A forced-ranking search on the lead (16 single decisions) found nothing below 143. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

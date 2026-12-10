@@ -86,11 +86,28 @@ dword g_4b8330;
 
 
 real g_4c9798[36];
-byte g_4b5144;
-dword g_4b50c4;
-dword g_4b50d8;
-dword g_4b5130;
-dword g_4b5134;
+/* fields of entry 9 of the 0x98-byte entries at 0x4b4b58 (src/unknown_01dcc0.cpp), which retail's 0x494b0
+   writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
+struct s_unknown_01dcc0
+{
+    byte unknown00[4];
+    long sub_header[5];
+    long elements[4][6];
+    long element_count;
+    byte unknown7c[4];
+    long width, height;
+    void *data;
+    byte unknown8c[8];
+    bool flag94;
+    byte flag95;
+    byte unknown96[2];
+};
+extern s_unknown_01dcc0 g_4b4b58[39];
+#define g_4b5144 (*(byte *)&g_4b4b58[9].flag94)
+#define g_4b50c4 (*(dword *)&g_4b4b58[9].sub_header[4])
+#define g_4b50d8 (*(dword *)&g_4b4b58[9].elements[0][4])
+#define g_4b5130 (*(dword *)&g_4b4b58[9].width)
+#define g_4b5134 (*(dword *)&g_4b4b58[9].height)
 
 PRIVATE real normalize(real value, real lower, real upper)
 {
