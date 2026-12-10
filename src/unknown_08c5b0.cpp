@@ -749,6 +749,17 @@ static inline long bungienet_user_voice_setting(short kind)
 // change flag declared first 33 (94 B), after the kind read or the index read 33 (94 B), after the setting or the
 // controller lookup 4 (same code); the controller index typed `dword` 4 (same code); the kind read and the selector
 // call in a block of their own ahead of the index read 23 (the selector-first code). Body unchanged.
+// Round decomp/8c5f0 (fast with 0x8c5b0/0x8c660, both MATCH each run; control 4): both fields through a
+// `s_bungienet_user_request volatile *` view of the request 4 (same code); the index read volatile as well as the
+// kind 4 (same code); the index read volatile with a plain kind 32 (95 B, folded); the file at `/O2 /Ob1 /Gr` 4 (same
+// code). Evidence for r104's lead: the dispatcher 0x81050 that calls this handler gives the receive results 1, 6 (sets
+// the header's 4 flag) and 7 (re-requests the receive) cases of their own, so those are the result values a natural
+// chain would name. Diagnostic, not kept: a plain read with `else if (kind == 6 || kind == 7) setting = 1;` ahead
+// of the default in the selector, MATCH in the fast and the plain check, both neighbours still MATCH. Rejected by
+// the maintainer (2026-12-10): the extra compares leave no instructions in retail, so the arms are identical arms
+// whatever values they name. Directions left open by that ruling: change the request's or the kind's weight
+// through where and how often each is read, and keep looking for a plain kind read (the plain-read control alone
+// is 32, so the volatile read stays for now). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
