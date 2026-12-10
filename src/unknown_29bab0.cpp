@@ -1485,6 +1485,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // the signed radius as `local_23` negated by `if (!local_22)` 649 (3502 B, 165/136/49), the same with `0.0f -` 649;
 // the perpendicular as `-local_17.j` 456 (same code); the mode-2 arm's k as one conditional expression 456 (same
 // code); the 0x654 arm's turn test as `dot >= 0.99` 682 (3506 B). Body unchanged.
+// M3 lane 3 r373 (fast; control 456 at 3504/3499 B, +0x100, aligned 200, masked 60). The frame-velocity cross product
+// multiplies the forward vector's k by the up vector's j where retail has them the other way round (three of its six
+// products); reading: the forward vector's members are older symbols here (the pointer local is read for the copies at
+// the top). Forms: the cross product's forward argument written as the actor offset instead of the pointer local 469;
+// that also in the first velocity dot 662 (3499 B, first +0x60, frame homes move); 1, 2 and 3 unused initialised longs
+// at the top (diagnostic, an earlier scan) 662, 662, 662. Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
