@@ -1729,6 +1729,9 @@ void function_1e3b60(long actor_index);
 // tests written `!= false` 25; the second actor pointer declared at the top beside the first 25; the index's global
 // store ahead of the first lookup 25 (the four the same code); the non-swarm arm written first under `if (!actor[7])`
 // 40. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 12 r250 (reduced-image screen with 0x262ba0, control 404, and 0x2641c0, 0x264210 and 0x25c820, MATCH each
+// run): five forms of 0x262ba0's body (listed in its note) 25 here in every form; the index is still pushed for
+// 0x262ba0 where retail passes it in EAX. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
