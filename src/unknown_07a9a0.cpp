@@ -2473,6 +2473,11 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // value through the matched 0x63220 984 (2636 B, it stays a call); both 975 (2648 B); the group clamp as a max that
 // calls 0x1931a0 twice 965 (2680 B); the long histogram with its first pass as a plain indexed loop 875 (2768 B).
 // Still BLOCKED on the link's inline split. Body unchanged.
+// M3 lane 14 r217 (reduced-image screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH each run;
+// control 832 at 2812 B). The two team-type tests merged into one block (teams, team size and the balance together)
+// 878 (2780 B); the party flag passed straight to the balance call 868 (2780 B); the type-5 exit as `return false` 832;
+// the rating variant as a conditional expression 832 (both the same code); the variant's type in a named local used at
+// every test 860 (2836 B). Still BLOCKED on the top 0x192e60 inline. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

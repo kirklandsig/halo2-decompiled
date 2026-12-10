@@ -995,6 +995,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // 50 calls). Left on the 390 form as r214 listed: the progress pointer in EBX from its load on, the stored count
 // loaded ahead of it, and the zero register kept from the property clear to both missing-input tests. LEAD only (G
 // is a test that is always true). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 15 r213 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140,
+// 0x71480, 0x6d380 and 0x6d4c0, all MATCH each run; control 317 at 1597/1589 B, aligned 185): the balance result
+// declared `long` 383; the two flags in one declaration 317 and the three aggregates declared at function scope 317
+// (the same code each); the mode-3 test as `local_12 = arg_0->mode == 3;` 441 (1613 B); the identity arm first under
+// the negated 0x1934b0 test, team balancing in its else, 396 (1598 B). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

@@ -1790,6 +1790,12 @@ struct s_physics_initial_state
 // sampled movement copied to the state's velocity and scaled there in place 209 (1374 B), with the preset flag 211;
 // the copy scaled in place through the existing vector3f_scale 220 (1395 B); the movement scaled in place and then
 // copied 216 (1362 B), with the preset flag 218. Body unchanged.
+// M3 lane 4 r325 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, 323 rows aligned with addresses masked). On this body: the old cross through
+// cross3f_staged with the second side dot as (new, up) 75 (same code, 323 aligned), that with the moved-away flag
+// preset false and set in its test 103 (1383 B); the rotation through rotate_vector_170d70 82; the flag bit set
+// ahead of the goal copy in the reset arm 96 (retail's 1382 B, 320 aligned); the moved-away test computed ahead of
+// the two crosses 195 (1339 B). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

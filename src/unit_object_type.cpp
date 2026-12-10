@@ -9867,6 +9867,15 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // main's body: the shake's fraction named 64; the shake passed straight to 0x1c9e10 62 (same code); the range test
 // written `report->distance < range` 62 (same code); the range read ahead of the actor and flag guard 129; the report
 // flags word read once at the top for the hard flag and the 0x1147e0 test 454 (1650 B). Body unchanged.
+// M3 lane 8 r299 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0x1c9e10 and 0x1e28b0, all MATCH each run; control
+// 62, aligned 61). 0x1c9e10 is now this machine's, so its parameters were tried in the order retail's setup implies
+// (direction, unit index, shake: retail sets XMM0, then EAX, then EDI): 62 (the same code: the setup order here follows
+// the float steps, not the declaration); with the shake fields read at each use 383 (1610 B); with 0xc98a0's
+// (unit_index, type, value, direction) order as well 56 (that order's own 56), plus the fields at each use 383, plus a
+// distance local for the test and the subtraction 123 (1606 B). Allocator reading of the fields-at-each-use form: the
+// definition ranks 21 against the unit index's 12 (its pieces 11 and 7), and the computation block alone gives it +60
+// (five reads at cost 2 times six candidates referenced there); without that block it would rank -39 and stay
+// uncoloured as in retail. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10957,6 +10966,11 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // in all three ray rows (substruct before or after 0xcafc0) 513/514 (replaces [ebx+0x16c/0x170] with [edi+4/8]). Not kept:
 // +0x1b0 substruct alone is under the 8-point bar and 119/115 depend on statement/declaration order or symbol count without
 // a match; still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged.
+// M3 lane 8 r299 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH each run; control 127,
+// aligned 40). Forms: the slot argument read through a fresh unit lookup (the file's other 0xcbd50 callers' form) 127;
+// the seat group local typed byte 127; the definition's lookup written ahead of the unit pointer 127; the tail's
+// player index named for its test and its row 127 (the same code each); both fan loops bounded `< 3` 129 (`cmp 3; jl`).
+// Still BLOCKED-BY 0xcbd50 (contributor) for the entry; the loop pads follow the entry's length. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
