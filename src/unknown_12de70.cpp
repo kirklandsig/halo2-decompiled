@@ -1123,6 +1123,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the guard written `cache_block->block != NULL` 27; the root record bound as a reference for its two stores 27; the
 // loop's block and the time pointer given role names (`block`, `time`) 27 (the 27s the same code). Body unchanged; still
 // BLOCKED-BY 0x223e00.
+// M3 lane 6 r309 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the time pointer and
+// its fix in a `{}` block of their own 27; the physical block, the time pointer and the fix all in one `{}` block 27; the
+// physical-block local `const` 27; the time pointer `const` 27; the time pointer taken straight from the getter with no
+// physical-block local 27 (all the same code: the loop's block still loads straight into ESI). Body unchanged; still
+// BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

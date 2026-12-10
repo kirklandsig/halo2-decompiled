@@ -3198,6 +3198,13 @@ struct s_unit_event
 // test (no count local) 420; the seat event block reading the iterator's unit at each use (no unit local) 420; the
 // region states through a named state-array pointer 523 (1852 B); the child walk as a `while` 420 (the three 420s the
 // same code); the seat found test as `seat_index < seat_count` 453 (1876 B). Body unchanged.
+// M3 lane AO r13 (fast with 0xd9d60, 0xd9e70, 0xda860 and 0xdaa50, MATCH each run; control 420). Retail keeps the datum
+// offset in ESI after the mode block on both paths (the second unknownd4 lookup loads it into ESI, the mode-4 path sets
+// it) for the later header type reads, and with ESI taken spills the shift's constant 1 into the region index's dead
+// home. Forms: the already-set block through `object` 420 (same code); the section count read once 420 (same code); the
+// section kind read at each use 425; the damage-source call nested under the mode test 420 (same code); the vehicle
+// flags through `object` 529 (1884 B); the 0x60 block's two type tests as separate ifs 545 (1896 B); the 0x20000
+// block's tests as separate ifs 528 (1884 B); the section name read at each use 420 (same code). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6685,6 +6692,12 @@ struct s_damage_object_creation
 // 29 (pass 4): the node count 70 (node-state block +90 with nine candidates, search latch +16 with two) against the
 // mask 79 (piece body +52 with thirteen, the hoisted up/forward addresses and the constants 0, 1 and NONE among them);
 // the count would win with two more candidates in the node-state block or one more in the search latch. Body unchanged.
+// M3 lane AO r13 (fast with 0xdbb40 and 0xdb810, MATCH each run; control 167): the for/break search re-measured 223
+// (793 B, frame 0x13dc); the node-record pointer formed ahead of the state test 167; `detached_nodes |= 1 << i` first in
+// the detach block 163 (statement order, gain 4: NOT kept); the state byte cleared after the record writes 167; the
+// section masks copied ahead of the node mask in the creation record 166; the position call ahead of the creation's
+// three field stores 219 (+0xa); `forward` copied ahead of `up` 167; the model and node tests as nested ifs 167;
+// `creation.unknownb8` stored first 167; node_count declared ahead of node_states 167 (same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
