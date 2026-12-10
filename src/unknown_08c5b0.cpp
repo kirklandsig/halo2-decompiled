@@ -817,6 +817,23 @@ static inline long bungienet_user_voice_setting(short kind)
 // Inferred, for the per-arm arrangements tried: the kind leads there only if the entry block counts more candidates
 // than the two arms' first blocks together (4 against 3 + 4 here); other control flow was not tried. The kind ranked
 // first is one sufficient route to retail's registers, not shown to be the only one. Body unchanged.
+// Claude round 6 (2026-12-10; recorded the same way as round 5), on the passes after registers are chosen. Measured in
+// the passes examined and forms traced, the deletions and moves across a branch were: an instruction repeated at the
+// head of both arms when the jump target has one predecessor (also through nested tests), one repeated at the end of
+// every path into a join, a compare whose arms that left empty (how the rejected identical arms match), copies onto
+// themselves, jumps, labels, reloads of a value still in its register, and a global load in one arm moved above its
+// branch (a load through the request was not); no chosen register changed. They also split a compare against memory
+// into a load into a free register and a register compare, refolded when the two stayed adjacent; the
+// `push esi`/`pop esi` setting compare is a split kept because `xor dl,dl` lands between its halves. Every word split
+// observed was rejoined, so none gave retail's kind load, but the mechanism is potentially relevant: it chooses its
+// register after allocation, and with the request in ECX would choose retail's AX (inferred). A goto to the next
+// statement or an unused label was gone before allocation. Forms: the index read in both arms of the combined test 11
+// (request 21 over kind 16), at the end of every arm 11 (29 over 16), `long setting = 1;` ahead of the test 15 (tie at
+// 24, kind in DX), `#pragma optimize("s", on)` 28 to 61 (request EAX); diagnostic only, the index read first in all
+// four leaves 4 (same code; request 37 over 16). Inferred, strongly supported but not established: retail's
+// `mov ax,[ecx+0xe]; cmp ax,1` comes from an allocated kind, as in matched 0x8c790 and 0x194260. Besides the rejected
+// identical arms, no acceptable mechanism was identified by which a kind reference counts for allocation and then
+// leaves no instruction. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
