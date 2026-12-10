@@ -8106,6 +8106,13 @@ public:
 // local 424 (1785 B; the sums' operand order moves at once, as with the file's masked-index getter), that plus the
 // definition lookups through a getter with an index local 502 (1769 B). Nothing kept: the lead still needs the
 // local inside 0x106030. Body unchanged at 495; BLOCKED-BY 0x106030 (the argument-only local) and the symbol count.
+// M3 lane 5 r311 (H2M_FAST with the fifteen peers listed above, all MATCH each run; control 495, aligned 352,
+// register-masked 136). The 4 lead was not rebuilt: 0x106030's file was another lane's this round. Plain forms:
+// `second_hand_only` from the `weapon_flags` local (one read for both tests) 495 (aligned 354); the weapon's own
+// definition pointer reused for the flags, no second lookup, 525 (1751 B, aligned 292, masked 142); the four mode
+// clears after the actor test as one dword store like the top 511 (1802 B); the slot weapon looked up once per slot,
+// ahead of its definition compare, 545 (1831 B); the hand loop reading the unit pointer already held 553 (1841 B).
+// Body unchanged; still BLOCKED-BY 0x106030 and the symbol count.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

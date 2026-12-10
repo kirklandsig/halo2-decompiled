@@ -1241,6 +1241,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // the first block's step product (`component_time_step() * field_20`) computed ahead of the 0x1d2280 call 606 at
 // 4280 B (21 B over retail's length; a statement moved, not kept); the entry flag as a select (`fabs(arg_1) <
 // 0.0001f ? false : true`) 983 (4242 B). Body unchanged at 626.
+// M3 lane 12 r248 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0, MATCH each run; control 626 at 4250 B,
+// aligned 95 with stack offsets masked). The four limit products with the step parameter (field_20, field_28, field_30,
+// field_58) all take the operand order opposite to retail's: in the compiler's operand ranking the step weighs 0x20,
+// the field_20 load 0x4008 and the field_28/30/58 loads 0x0008, where retail needs field_20 below the step and the other
+// three above it. Forms: the field_20 product named as `linear_step_limit` ahead of the call 631 (4253 B, the same
+// instructions), the field_28 product named the same way 631 (same), both 631 (same); the rigid-body index taken from
+// the clamped index local 893 (4259 B, aligned 243); the limit record pointer const 626 (same code). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

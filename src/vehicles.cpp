@@ -3847,6 +3847,11 @@ real g_47ff30 = 2.5f;
 // taken right after the maximum, ahead of the 0xba1d0 call, 704 (3259 B); the speed fraction as `speed *
 // inverse_maximum` 672; the left vector and the up vector each declared with the velocity outputs at the top 672 each.
 // Body unchanged at 672.
+// M3 lane 13 r218 (fast with 0x2056e0, 0x2053c0, 0xef4f0, 0xba1d0, 0xd1210, 0x11d790, 0x141590, 0x141f60 and
+// 0x142a60, all MATCH each run; control 672 at 3244/3244 B, +0x2, aligned 720, 477 with registers and slots masked):
+// the up vector's k row written first 671 (masked 503, under the bar); the up length summed i, j, k 672, the
+// normalisation as `up.i *= inverse` 672, the forward friction written `state->unknown6c * vehicle_friction(...)`
+// 672 (all three the same code); the directional masses in forward, left, up order 672 (masked 476). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5562,6 +5567,11 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // (800 B) [53: the stores, the up reloads and the final cross are then retail's]; that with the flag as `bool`
 // (retail returns it with `mov al, dl`) 131 (794 B) [49], with the forward row i sine first as well 132 [49]. The
 // trig homes stay swapped in all of them. Held as a patch (lead). Body unchanged.
+// M3 lane 13 r218 (fast with 0xf4250 and 0x30bf0 MATCH and the caller 0xf4800 948 each run; control 118 at 797/806 B,
+// +0x99, aligned 114): sine declared ahead of cosine 118 (same code; the homes follow the references, not the
+// declarations), with the angle a `long double` 117; the projection's dot read against the vehicle's own velocity
+// (diagnostic for the i-term's load order, a second path to the copied value) 213 (812 B); the 0xf4250 call ahead of
+// the vehicle lookup 220 (+0x1); the default arm's axis negation after its sin/cos 128 (790 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8224,6 +8234,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // magnitudes written as the field ternaries 1180 (5207 B, 1205/1179 instructions) [442: the maximum and lift blocks
 // then differ by one row; the surplus is the unrolled reversal loop and the scheduling around it]. All held as a patch
 // (lead); every form raises the positional count until the reversal loop is rolled as retail's. Body unchanged.
+// M3 lane 6 r307 (reduced-image screens with 0xf44a0 118, 0xf1380 and 0x30bf0 MATCH; control 948 at 5094 B, frame 0xf8,
+// aligned 1024, masked 486). Every form gave the same code (948): the side brake limit as `definition field * g_4678d0`
+// (retail loads the global first, ours the field); the brake sign as `if (!(0.0f > side_speed)) brake = 0.0f - brake;`;
+// the strafe call's last scale as `flip_scale * strafe_fraction * field` (retail multiplies fraction by flip scale, then
+// the field from memory; ours loads the field first); the strafe target's i row as `facing.left.i * strafe` like j and
+// k; `along` summed in i, j, k order. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

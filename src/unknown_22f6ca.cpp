@@ -704,6 +704,14 @@ void function_22fba9(c_class_1473c9 *screen)
 // written `animating && text` 26; the model body as `if (!model) continue;` with unbraced arms 23 (the listed
 // continue form's code); the flag declared false beside the counter and assigned in the pane block 23; the text body
 // as `if (!text) continue;` then the flag test 23 (the 23s the same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// text test written `text != NULL && animating` 23; the screen parameter `*const` 23; the flag declared bare beside the
+// counter and assigned in the pane block 23; the model result declared bare ahead of its loop and assigned in it 23
+// (the four the same code); the model's index store ahead of its animation start 11 (414 B; not retail's order, which
+// stores after the call: the model then stays in EAX, the screen copy and both resets are unchanged). Body unchanged.
+// Then: the model's start split into `model && animating` ahead of a separate `if (model)` store 23; the nested start
+// with the store in its own `if (model)` 23; the store without its `(short)` cast 23; the model test written
+// `model != 0` 23; the block-24 loop's start split as the first 23 (the five the same code as main). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
