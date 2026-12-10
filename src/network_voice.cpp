@@ -3091,6 +3091,13 @@ finish:
 // pointer to const 2; the scan ended by the flag in the loop's test (`!changed && i < 16`, no break) 201 (603 B); both
 // bit tests written `(1 << i) & mask` 2; the compare as `memcmp(...) != 0` 2; `changed` declared at the function's top
 // beside the mask 2 (first screened in the whole image; the 2s the same pair). Body unchanged.
+// M3 lane 6 r309 (reduced-image screen with 0x53610/0xc2d00, then plain checks, whole image; both MATCH each run):
+// the scan's flag dropped for an index test after the loop (`if (i == 16) return;`) 116 (reduced); the zero identity
+// as `= { 0, 0, 0 }` 108 (576 B, reduced); the copy loop's arms swapped on the negated bit test 62 (reduced); the zero
+// identity's declaration and clear ahead of the reason's 4 (reduced), 6 in the whole image (the pair stays, the two
+// clears' stores turn); the zero identity declared ahead of the reason with the statements in place MATCH in the
+// reduced image but 2 in the whole image (the same pair); both buffers declared at the function's top 2 (whole).
+// So the buffers' declaration order moves the arrangement in the reduced image only. Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
