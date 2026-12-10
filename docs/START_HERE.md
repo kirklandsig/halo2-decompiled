@@ -31,8 +31,9 @@ README's [community list](../README.md#the-community).
   you obtain it; see the README's [Requirements](../README.md#requirements).
   Analysis, documentation and review don't need it.
 - [ ] **Python 3**, then `pip install -r requirements-dev.txt`.
-- [ ] **Windows**, or Linux with Wine. In Git Bash, also run
-  `export MSYS_NO_PATHCONV=1`.
+- [ ] **Windows**, Linux with Wine, or macOS on Apple Silicon with Wine.
+  See [Build and check](../README.md#build-and-check) for setup. In Git Bash,
+  also run `export MSYS_NO_PATHCONV=1`.
 - [ ] **Check it works:** run `python tools/check.py`. It builds the whole
   game and takes several minutes. It ends with a line like
   `matched N of M game functions`, and both numbers should equal those in the

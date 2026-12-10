@@ -1,3 +1,9 @@
+import subprocess
+
+import pytest
+
+import build
+import game_build
 from game_build import unresolved
 
 LINK = '''unknown_0d0690.obj : error LNK2001: unresolved external symbol "void __fastcall function_13450(void)" (?function_13450@@YIXXZ)
@@ -16,3 +22,28 @@ def test_unresolved_reads_quoted_and_plain_symbols():
 
 def test_unresolved_is_empty_for_a_clean_link():
     assert unresolved('') == {}
+
+
+def test_tool_returns_failed_status_and_output(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_once(command, cwd, env):
+        calls.append(command)
+        return 2, 'link output\n', 'link error\n'
+
+    monkeypatch.setattr(build, '_run_tool_once', fake_once)
+    assert game_build.tool('Link.Exe', [], str(tmp_path)) == (2, 'link output\nlink error\n')
+    assert len(calls) == 1
+
+
+def test_tool_propagates_timeout_without_retrying(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_once(command, cwd, env):
+        calls.append(command)
+        raise subprocess.TimeoutExpired(command, build.TOOL_TIMEOUT)
+
+    monkeypatch.setattr(build, '_run_tool_once', fake_once)
+    with pytest.raises(subprocess.TimeoutExpired):
+        game_build.tool('Link.Exe', [], str(tmp_path))
+    assert len(calls) == 1

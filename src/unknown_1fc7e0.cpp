@@ -468,6 +468,15 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // coloring across `0x1ffbd0`, `0x1f50e0`, `0x298b60`, `0x298bc0`, `0x1fe120`, `0x1fe1e0`, `0x1fed70`, `0x1fee20`,
 // confirming the remaining `ESI`/`EDI` gap is the live-range split cost on `actor_index`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 and 0x200110 on main.
+// M3 lane 15 r211 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 MATCH and 0x1fe620
+// 373 each run; control 1102 at 5112/5128 B, +0x2, aligned 566, masked 194; body unchanged): the cluster test reading
+// `state->location.cluster_index` at both uses (no `cluster` local) 1121 (5108 B, aligned 562, masked 188);
+// `not_facing = threshold > ...;` in place of the `if` 1094 (5116 B, aligned 564, masked 198; a length-only gain that
+// moves away from retail, whose `comiss; jbe; mov byte [esp + 0x14], 1` is the current `if`; not kept); `threshold`
+// as one conditional expression 1102 (same code); `actor->timer == 0 && !not_facing` in case 1/3 1101 (aligned 578,
+// masked 198); the ramp picked as `&entry->difficulty[difficulty == 2 ? 1 : difficulty == 3 ? 2 : 0]` 1098 (aligned
+// 577, masked 207); `0.33f * g_510c54->field_2_3` for the period 1102 (same code). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

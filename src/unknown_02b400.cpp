@@ -521,6 +521,16 @@ struct s_2fd90_projection
 // decisions finds nothing lower: what is left is the j/d colours, retail's copy of the reciprocal out of the divide's
 // register (`divss xmm7, xmm0; movaps xmm0, xmm7`, scale then in XMM7) and the scaling's unshared reciprocal-times-scale
 // product (computed once per row in retail). Body unchanged.
+// M3 lane 2 r213 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122, aligned 93, register-masked 46). Retail
+// does not share the scaling's reciprocal-times-scale product between the rows (j row first; the reciprocal copied to
+// a second register for it), which also gives the scale its extra references. Forms: the rows j then i 120 (an order
+// move); with either row spelled scale first 120 (same code), i first with the j row spelled scale first 122 (same
+// code: commuted spellings are still shared); the two rows as a counted loop over the normal's array 119 ascending,
+// 121 descending, ascending with `*=` 119 (1279 B each, first +0x12: the product is then computed per row, but the
+// first cross product's operand sides flip); on the held half-size order (110), the descending loop 109 and the
+// ascending loop 107 (1279 B, +0x12, register-masked 33), its counter declared at the top or first 107 (same code),
+// a `short` counter 259 (1321 B). Diagnostic: 1-7 unused initialised locals at the top of the 107 form 109, 111,
+// 111, 129, 129, 109, 107, the +0x12 flip in each. Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {

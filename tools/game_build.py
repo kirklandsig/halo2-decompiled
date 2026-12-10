@@ -42,9 +42,7 @@ UNRESOLVED = re.compile(r'unresolved external symbol (?:"([^"]+)" \(([^)]+)\)|(\
 def tool(name, args, xdk):
     """Runs cl or link once and returns (exit code, output); unlike
     build.run_tool, a failure is returned, not raised."""
-    include, lib = (B.tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
-    env = dict(os.environ, INCLUDE=include, LIB=lib)
-    command = [os.path.join(xdk, 'bin', 'vc71', name), '/nologo', *(B.tool_arg(a) for a in args)]
+    command, env = B.sdk_tool_command(name, args, xdk)
     returncode, stdout, stderr = B._run_tool_once(command, ROOT, env)
     return returncode, stdout + stderr
 

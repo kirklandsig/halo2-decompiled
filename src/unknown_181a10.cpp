@@ -1661,6 +1661,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // named ahead of the origin copy and added from it 248 (aligned 191); the distance computed ahead of the hit copy 305
 // (1245 B, aligned 179); that with the aggregate position publish 340 (1227 B); the root's entity read once into a
 // local for the test and the property call 238 (aligned 190). Body unchanged.
+// M3 lane 14 r215 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247 B): the hit bound as a const reference to the contact's position 335 (1243 B); the first node's shape
+// in a named local for its kind call and radius 330 (1264 B); the origin bound as a const reference to the transform's
+// position 381 (1208 B); the component test written component first 313 (1245 B); the clamp's upper bound in a named
+// local used twice 238 (aligned 184 against 180). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
