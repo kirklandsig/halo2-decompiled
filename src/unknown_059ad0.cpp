@@ -5203,6 +5203,16 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // the `state > 8` exit 295 (same code); the identity copied ahead of its flag at the three identity exits 303. Retail
 // reads the channel field again before each send in the acknowledgement block (the cached channel local is not
 // retail's). Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295; lane 1 r196's 32 form
+// rebuilt from its diff, 32 at 1264 B, aligned 10). Diagnostics (a global store of the address, restored): the result
+// byte escaped on main 367 (1271 B) and on the 32 form 364 (1270 B, aligned 39: every exit reads the byte, but its home
+// moves to +9, the kept arm still stores an immediate and the false edge still folds), with `same` and `better`
+// escaped too 376 (1280 B), so an escaped result is not retail's kept-arm shape. The allocator gives the result
+// priority -7 on the 32 form (ten blocks live and unreferenced), so its kept-arm piece is never coloured. On the 32
+// form: the kept arms storing the result inside their own block and again behind it 233 (1269 B, first +0x8); the
+// same with the kept arms returning it 243 (first +0x8); the result stored ahead of the pending bit and not behind
+// the arms 240 (1272 B); the accept block ending `return result;` 337 (first +0x2a); the acknowledge and proceed flags
+// declared ahead of the result 32 (same code). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
