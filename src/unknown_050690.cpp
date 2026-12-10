@@ -279,6 +279,13 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // without that where retail calls it. With the declaration removed this body is 560 at 3694 bytes (main's body:
 // 911) and those two lose their match (625 and 598), so the declaration stays; writing 0x19ca0's channel clamps
 // through its file's clamp helper does not stop the expansion there.
+// M3 lane 13 r218 (fast with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, all MATCH each run; control 649 at
+// 3565/3578 B, +0x1, aligned 137 with registers and slots masked): the material word stored ahead of the ray 649
+// (aligned 135), the effect tag read ahead of the fraction and end-point stores 649 (131), both together 649 (129:
+// retail's order at both places, no positional gain, so a lead only); the end-point distance with its points swapped
+// 649 (137); the facing dot through `payload->first` in place of the `first` pointer 653 (3562 B; the i term's load
+// order is a rank question: our first->i load is folded into the payload base, retail's goes through the pointer);
+// the `first` pointer declared first in the arc body 649 (same code). Body unchanged.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
