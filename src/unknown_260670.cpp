@@ -889,6 +889,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `mov al, 1` ahead of the 0x680 clear. The 28 form is HELD as a patch (r299): its loops, both `inline` keywords, the
 // file flag and the reference are match-only. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0
 // site.
+// M3 lane 4 r326 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x260160,
+// 0x25f7b0 and 0x11e000, all MATCH each run; control 257 at 3038/3077 B, aligned 142, masked 73). Forms: the result
+// declared and set to the null reference just ahead of the tail 579 (+0x2); the selection as a long 326 (3031 B); the
+// random arm's path flag cleared after the history reset 342 (3022 B); the 0x46 arm's target fields written through a
+// byte pointer to the source's target block 260 (3039 B); the source radius read into a local ahead of the memset 257
+// (same code). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

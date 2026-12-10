@@ -1403,6 +1403,10 @@ extern "C" void _ReadWriteBarrier(void);
 // entry retail's through +0x1e with the slot load in it); always-inline 44 (208 B); always-inline with the parameters
 // (state, actor) 44 (208 B); the busy test kept here and only the three arms in an always-inline (actor, state)
 // routine 44 (208 B). So only a call keeps the slot's copy in the entry block. Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): one flat chain with the busy test
+// repeated in each arm's condition, with/without the barrier 52 (215 B) / 57 (218 B); no state local, the slot cast at the
+// flags test and at the point copy, with the barrier 6 (same code); the barrier alone at the very top, ahead of the state
+// and the lookup, 44 (208 B); the barrier alone between the state and the lookup 44 (208 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

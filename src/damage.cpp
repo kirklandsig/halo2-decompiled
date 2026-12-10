@@ -3205,6 +3205,20 @@ struct s_unit_event
 // section kind read at each use 425; the damage-source call nested under the mode test 420 (same code); the vehicle
 // flags through `object` 529 (1884 B); the 0x60 block's two type tests as separate ifs 545 (1896 B); the 0x20000
 // block's tests as separate ifs 528 (1884 B); the section name read at each use 420 (same code). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
+// each run; control 420 at 1868 B, aligned 211, register-masked 53). Reading of the rider-ejection block: retail
+// reloads the object pointer into EAX for the type test, keeps it there over the two tests (the type goes to CL, the
+// shift's 1 to EDX) and starts the definition lookup with `mov ecx, eax; mov edx, [ecx]`, so its second reload is a
+// register copy; ours gives EAX to the shift's 1, reloads the pointer into ECX, loses it to the type byte and reloads
+// it from the frame again. Forms: the object's type read into a `byte` local right ahead of the ejection test 420
+// (aligned 203: the pointer then stays in EAX and the seat test's registers are retail's, but the lookup reads through
+// EAX with no copy, so the block is one row short); the same as a `long` 418 (aligned 198, masked 49, but `movzx ecx`
+// for retail's `mov cl`; a one-use local worth 2 points: NOT kept); the shifted type bit in a local 420 (main's code);
+// the unit test as a `bool` ahead of the `if` 490; the byte local with the lookup through a second pointer local or
+// through a file-local inline taking the object 420 each (the byte local's code: the copy is folded); a second
+// pointer local for the test and the lookup 420 (main's code); the lookup alone through a second pointer local, a
+// tag-index local or the inline (at this site or at both definition lookups) 420 each (main's code); the definition
+// fetched between the type test and the 0x20 compare 531 (1852 B). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6698,6 +6712,24 @@ struct s_damage_object_creation
 // section masks copied ahead of the node mask in the creation record 166; the position call ahead of the creation's
 // three field stores 219 (+0xa); `forward` copied ahead of `up` 167; the model and node tests as nested ifs 167;
 // `creation.unknownb8` stored first 167; node_count declared ahead of node_states 167 (same code). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
+// 167, aligned 41, masked 11). Ranking on the NONE-start for/break search (re-measured 223): the node count ranks 70
+// against 80 for two node-loop values and 79 for the detached mask, so a node-loop value takes EDI and the mask ESI;
+// on main's search the count ranks 82 and goes first. The count gains 10 per candidate referenced in the block that
+// holds the node lookup (nine there), 8 per candidate in the search's latch (two) and 4 per candidate in the node
+// loop's latch (three), so retail's search needs 11 more points from those blocks. LEAD, not kept (the aligned count
+// rises): the for/break search with the crate's tag index read once into a named local after the node lookup, for the
+// guard and the creation call, 116 at 808 B (first +0x37, aligned 49, masked 21): two more candidates in that block,
+// the count ranks first, the mask stays in its home and the search is retail's instruction for instruction, but the
+// tag is then read once and kept in a frame cell where retail reads it through the definition at both uses, and the
+// definition and node-count cells swap. That local ahead of the node lookup 154 (808 B); with the one-use first-mask
+// local 131; on main's search 202 (812 B). The crate reference through a two-use pointer local: declared after the
+// node lookup or at the block's top 223 (folded away, the for/break code), declared ahead of the guard 161 (808 B,
+// aligned 81: the search gets an entry test, the states and count swap registers), on main's search 167 (same code).
+// first_node declared with the block's locals, NONE there and again each pass, 223 (same code). The three loops
+// stepped `i += 1`, `i = i + 1` or `++i` 223 on the for/break search, the section loop `i += 1` 167 on main (same
+// code each: the step's constant is no candidate in a latch); both node-count latches as `!=` 223; a per-pass copy
+// of the mask for the search 223 (folded). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

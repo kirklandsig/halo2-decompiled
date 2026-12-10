@@ -1750,6 +1750,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // local for both z tests and the k difference 720; the lower z test written position first, with both obstacle radii
 // inflation first, 718 (same code); both radius products written scale first 718 (same code); the sphere radius
 // declared at the object scope ahead of the sphere loop 718 (same code). Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B, aligned 165, masked 73; the no-actor `else straight = true;` lead re-measured 544,
+// masked 66). Forms: the sphere gate with no combined-radius local (the sum written twice in the test) 863 (3713 B);
+// the object gate with no object-radius local 863 (3713 B); both 863 (3713 B); the third marker loop through a
+// `marker` pointer like the other two loops 720; that with the sphere gate's local dropped 718 (same code as main:
+// one local fewer and one more give back retail's length, and the radius rank does not move with the extra use).
+// Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

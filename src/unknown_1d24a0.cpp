@@ -1255,6 +1255,15 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // without its `(bool)` cast 626 and local_20's redundant parenthesis pair dropped 626, the same code each, so
 // neither casts nor parentheses inside a statement move the ranking. A forced-ranking search (12 candidates) found
 // no single decision below 619 (one register pick in the first scheduler region). Body unchanged.
+// M3 lane 13 r220 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and
+// 0x1eb550 MATCH each run; control 626 at 4250/4259 B, aligned 139; body unchanged): the marker-object pointer set in an
+// `if` after a NULL initialiser 915 (4254 B); a parameter copy `real step = arg_1;` read by the four limit products 631
+// (4253 B, the same product orders, aligned 145); the limit record's flag word signed (`long field_0`) 626 (4250 B, `sar`
+// where retail has `shr`, aligned 141); a block-local object-index copy for the second marker fetch 631 (4253 B,
+// aligned 145). In the second block's projection helper the dot written as `k + (j + i)` 626 (4250 B, aligned 139): the
+// sum order becomes retail's (j + i) + k, but each product still copies the forward component and multiplies by the
+// difference where retail copies the difference; the same with each product's operands swapped in the text gives
+// identical code, and a value copy of the forward vector inside the helper 679 (4292 B, copied through the frame).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

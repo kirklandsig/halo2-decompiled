@@ -998,6 +998,16 @@ __forceinline bool function_184448(long arg_0)
 // (4570 B); the local_52 record taken once ahead of the worklist 986; the particle location set ahead of the
 // cell-size read 985 (4605 B); the effect index in a local for its NONE test and lookup 965 (other code, aligned 943).
 // Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 4 r326 (H2M_FAST with 0x9cca0, 0x184060, 0x184250 and 0x48e70, all MATCH each run; control 965, aligned
+// 938, masked 454). `inline` on 0x48e70's definition alone 1014 (4623 B; 0x48ee0 then 136). Lane GD r59's saved lead
+// with that `inline` 676 at 4590 B (aligned 183, masked 45), without it 773 (4553 B); left on it: the plane-flip
+// block's register clique (retail: zero in XMM2 at the loop top, plane i/j/k/d in XMM4/1/0/3), the u/v plane block's
+// XMM schedule, one loop pad and one constant-load order. The plane j/k values (priority 318) rank below the fabs
+// block's (332 to 400); a forced-ranking search over 10 decisions (best 669) and over j's priority alone (677) found
+// no single decision. Forms: the edge cursors (local_25/local_26) typed long 970 (4573 B); the dominant axis
+// (local_21) typed long 995 (4557 B); the table row (local_22) typed long 974; the worklist seed stored ahead of the
+// count's declaration 965 (masked 452; statement order); the cursors and the row long 982 (4605 B). Body unchanged;
+// still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
