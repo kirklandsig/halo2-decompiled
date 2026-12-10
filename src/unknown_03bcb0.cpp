@@ -2626,7 +2626,7 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long entry_index = index;
     dword entry_flags = g_4ba138[entry_index].unknown00;
     s_44940_entry *entry = &g_4ba138[entry_index];
-    bool palette_set = false;
+    bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);
     byte *part = *(byte **)(geometry + 4) + part_index * 0x48;
@@ -2683,7 +2683,7 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
         if (texture != NONE)
         {
             function_015c90(3, texture);
-            palette_set = true;
+            texture_applied = true;
         }
         g_485a60 = bitmap;
     }
@@ -2722,6 +2722,6 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
         bool filtered = (entry->unknown00 & 0x40) && *(long *)(entry->unknown10 + 4) && *(long *)(geometry + 8);
         function_4daa0(filtered, strip, (s_4daa0_geometry *)geometry,
             (s_4daa0_part *)part, *(dword **)(entry->unknown10 + 4));
-        function_4d720(entry_index, mode, palette_set);
+        function_4d720(entry_index, mode, texture_applied);
     }
 }

@@ -4364,7 +4364,7 @@ void __stdcall function_4d640(short index, long mode, bool setup)
 }
 
 // @retail 0x4d720
-void function_4d720(short index, long mode, bool palette_set)
+void function_4d720(short index, long mode, bool texture_applied)
 {
     /* read from the stack: retail passes index there, and mode in edi */
     s_44940_entry *entry = &g_4ba138[*(short const volatile *)&index];
