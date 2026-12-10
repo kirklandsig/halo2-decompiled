@@ -194,6 +194,11 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // 0x186ab0 goes to 412), with the top's lookup through it as well 1021; the gamepad index named as a `short` at the top
 // for its four uses 2 (the same code); the look-angle pair through a named pointer 60, with the short index 59.
 // None moves the reload pair after pow(). Body unchanged.
+// M3 lane 6 r309 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2; the
+// reduced image matches main's body with a CAVEAT, so it cannot screen). Forms: the one-use table-entry pointer folded
+// into the element pointer's expression 4; the stick-time ratio passed straight to the vector scale (no local) 625
+// (3784 B); both look-angle blends written `lo + (hi - lo) * fraction` 2; the two clamped angle copies clamped as they
+// are copied 49; the blend stores through the angle pair's vector view (i, j) 2 (the same code). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
