@@ -865,6 +865,11 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // crosses then multiply up's registers by the forward fields from memory where retail loads the forward fields and
 // multiplies by up. Diagnostic (restored): the settings test inverted with the plain-copy arm first 299 (1229 B,
 // 0x1e5af0 36). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B):
+// `up` copied after the axis cross, the cross reading the ground normal 313 (1216 B, 0x1e5af0 36); the acceptance test
+// through dot3f 234 (1238 B); the state dot through the file's shape_dot(*old_up, up) 244 (1244 B); the forward cross
+// built straight into the forward result, no forward local 310 (1229 B, 0x1e5af0 20); the axis length named for its
+// zero test 234 (1238 B). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2377,6 +2382,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (3066 B); the settings bit-2 test without its `(bool)` cast 405; the general arm's gravity cleared in the copy's
 // `else` arm plus `if (flying) gravity = false;` with no step flag 555 (3050 B); the history time test as
 // `history time == game_time - 1` 199; the result bit as one ternary store 200. Body unchanged.
+// M3 lane 3 r373 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198
+// at 3047 B, aligned 153, masked 113). Forms in the history block: the stored position read through a vector pointer
+// local (difference and the store back) 360 (3050 B); the stored time named for its two reads 485 (3053 B); the
+// change's length through the existing magnitude3d 509 (3057 B); the output velocity through a vector pointer local
+// for the relative vector and the write back 494 (3056 B); the output's previous velocity through a const vector
+// pointer for the sum and the offset 476 (3047 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3002,6 +3013,12 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // 524 (2055 B): the entry zero then takes XMM6 as retail, the inner dot still reads the stack. So retail's
 // residency needs both at once: desired's components not carried in registers over the iteration loop, and
 // direction free of address uses. Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). A file-scope
+// `static real const` -1 for the first loop's negation, for the fallback's, for both, and for both with `minimum`
+// set from it: 413 each (identical code; the named value folds and stays one candidate held in XMM5); contact_normalize
+// declared `__forceinline` 413 (identical code). Allocator reading on main: the entry zero is referenced in three early
+// blocks and the final loop only (the `< 0` test takes a fresh `xorps`, the two `== 0` tests a memory operand), so it
+// spans 27 unreferenced blocks, ranks -105 and is not coloured. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

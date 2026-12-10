@@ -25,8 +25,9 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-09)
 
-`python tools/game_build.py` on `main` at `76c38552b` (after #1992),
-with the same counts as the earlier measurements:
+`python tools/game_build.py` on `main` at `8648bc009` (after #1979 and #1985),
+with the same counts as the earlier measurements (batch 575 since then
+changed notes only):
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -140,16 +141,17 @@ Most of the unverified pointers are right already. The 93 globals with an
 unverified pointer hold 232 pointers. The link map
 names what they point at, but those targets have no retail address the
 comparison knows, so it cannot place them. Checked by content on 2026-12-09
-(after #1992): 170 point at string literals whose bytes are
-retail's, and 61 point at virtual tables where every slot holds the function
-retail's table holds. That leaves 1 pointer in 1 global (2 in 2 after #1981
-and #1990, 8 in 8 after #1988, 15 in 11 on 2026-12-08, after #1983), listed on
-[#9](https://github.com/kirklandsig/halo2-decompiled/issues/9):
+(after #1979 and #1985): 170 point at string literals whose bytes are
+retail's, and 62 point at virtual tables where every slot holds the function
+retail's table holds. That leaves no pointer unexplained (1 in 1 after #1992,
+2 in 2 after #1981 and #1990, 8 in 8 after #1988, 15 in 11 on 2026-12-08,
+after #1983):
 
-- **One virtual table with slots that differ:** `g_47d8f0` (the juggernaut
-  engine; slots 7 and 34, claimed in draft #1985). The table at
-  `g_477088 + 0x4` matches retail's slot for slot since #1986, and `g_479854`
-  (the game engine event) since #1983.
+- **No virtual table with slots that differ any more.** `g_47d8f0` (the
+  juggernaut engine) matches retail's table slot for slot, all 51 slots,
+  since #1985 put slots 7 and 34 in retail's order. The table at
+  `g_477088 + 0x4` does since #1986, and `g_479854` (the game engine event)
+  since #1983.
 - **None point at objects with no retail address any more.** `g_467420`,
   `g_479860` and `g_479864` (a constant table in `src/animation_cache.cpp`),
   `g_468630` (the sound emitter type definition), `g_477058` (the network
@@ -322,17 +324,18 @@ Roughly in order of how much of the game each item brings into the image:
    `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951),
    `0x412c08` + `0x412c28` (#1953), `0x455e00` (batch 567, #1974) and
    `0x455dc8` + `0x455eb8` (#1981) are done. The keyed list `0x412b60` +
-   `0x412b80` is offered on #9 and waits on its owner's OK.
+   `0x412b80` is open on #9 again: a claim on it lapsed on 2026-12-10 with
+   nothing pushed, and the owner's OK for that rework is on record there.
 2. **Starting values.** 3 globals differ from retail (listed under
    [The globals](#the-globals)). The 7 that are zero where retail's value is
    not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
    order. The 93 that match except for a pointer need that pointer checked
-   against retail's target; a check by content leaves 1 pointer in 1
-   global (listed under [The globals](#the-globals)): `g_47d8f0`, the
-   juggernaut engine's virtual table, claimed on #9 (draft #1985). Done so
-   far: `g_480bb8`, now zero in the image and built at startup (#1992), the
+   against retail's target; a check by content finds all of them right
+   (see [The globals](#the-globals)). Done so far: `g_47d8f0`, the
+   juggernaut engine's virtual table, slot for slot (#1985), `g_480bb8`,
+   now zero in the image and built at startup (#1992), the
    six pointers to the animation table,
    the sound emitter type definition, the network configuration and a
    constant table (#1990), the behaviour handler objects (#1988), the table

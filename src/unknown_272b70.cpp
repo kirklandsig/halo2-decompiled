@@ -2128,6 +2128,14 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // candidate_actor at that call) 110 (870 B); the enter slot declared inside the unload arm 199 (first +0x2); the
 // seat's two NONE tests swapped 38; the position query after the seat query 132 (847 B); the slot's two max-float
 // stores chained 34. Still BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x274a10, 0x274da0 and 0x274470, MATCH each run; control 32): the chosen seat
+// cleared through `seats[best_seat_index]` on success 110 (869 B, first +0x11); the busy query passed the stored
+// record's actor index 32 (same code); the leave guard's last test as `seat->object_index != unit->parent_index` 33;
+// the unit index declared after the request and assigned at the top 32 (same code); the actor's position through a
+// one-use const pointer 32 (same code). The allocator ranks the scaled append index (6 references) above the actor
+// index (3) and the count's sign extension (2); a forced-ranking search's best moves only the actor index (ECX to
+// EDX) for 31 with the first difference at +0xa6. Still BLOCKED-BY contributor 0xe68c0's parameter order. Body
+// unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

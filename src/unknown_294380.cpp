@@ -587,6 +587,11 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // step's reset 208 (3717 B; the second site still loads the previous i and multiplies it); the avoidance strength
 // summed after the reset / k drop 487 (3716 B), after the 0xb75a0 call 251; the 0xb75a0 call ahead of the avoidance
 // add 634 (3690 B, first +0x65); both sums moved late 521 (3716 B). Body unchanged.
+// M3 lane 3 r373 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30, masked 23). Forms: the walk's alignment add through the existing vector3f_add_scaled 212 (same
+// code); the path direction zero-initialised ahead of its query 555 (3759 B); the avoidance strength zero-initialised
+// 605 (3726 B); the avoidance strength declared ahead of its direction 212 (same code); the scaled add helper's i row
+// written member-first like j and k 212 (same code). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
