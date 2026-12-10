@@ -796,6 +796,12 @@ bool g_47f05b;
 // storage subclass 35 (140 B); pool placed via `(byte *)g_479894 + sizeof` 44 (131 B); reference renaming `g_479894`
 // on the storage subclass 28 (139 B, not kept: shorter than retail, global-renaming reference, and `0x453760` still
 // dropped). The abstract vtable store `0x453760` drops in all 13 trials. Body unchanged at 34.
+// M3 lane 15 r212 (H2M_FAST with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x1470f0, 0x147110 and 0x22c0a0, MATCH each
+// run, 0x146e30 120; control 34 at 141/146 B, aligned 5; header and body restored). Shared header, the abstract
+// constructor's loop body: the NONE word as `-(long)(i == 3)` 34; as `i != 3 ? 0 : NONE` 34; a zero store followed by
+// `if (i == 3)` storing NONE over it 34; the loop through a `long *` local naming the words 34 (same code each, the
+// 0x453760 store still dropped, siblings unchanged). Body: the buffer and pool addresses through a C++ style pointer cast 34
+// (same code). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
