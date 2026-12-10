@@ -4353,6 +4353,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // test, -42, the block after the shift test alone -22); the NONE constant then takes EBX from the loop head to the
 // inactive arm with 8 references. A forced-ranking search moving only the result's priority (to 11 or 17) leaves 336,
 // and moving it to the top gives 524 (frame 4 bytes smaller), so more than that one decision differs. Body unchanged.
+// M3 lane 7 r293 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run, and 0x16f3a0's callers 0x176210, 0x153d10 and
+// 0x1396c7; control 336). Aimed at the player arm's bsp-index tests (the NONE constant's counted uses there; retail
+// compares them with an immediate): the state pointer through 0x16f3a0 with its `noinline` dropped, both arms 485 (2329
+// B), the success arm only 487 (2331 B), each also expanding it into 0x176210 (lost); with `inline` on its declaration
+// 485 (0x176210 and 0x1396c7 lost); a file-local `__forceinline` copy of its body in both arms 485, the success arm
+// only 487. Expanded, its 16-bit test still compares with the NONE register (`cmp word ptr [global], bx`) and the
+// result stays spilled, so retail's immediate does not come from expanding that helper. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

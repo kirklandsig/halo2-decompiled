@@ -840,6 +840,13 @@ struct s_flagged_keys
 // declared in the while condition 65; the pool released ahead of the qsort 72; the iterator's data set last 65; the
 // allocation test as `== NONE` with `continue` 65; the entry test as `== NONE` with `continue` 65 (all same code but the
 // qsort move). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B, aligned 20,
+// register-masked 12). On main's body: the second loop's handle narrowed as `(word)datum_index` 41 (393 B, aligned 19,
+// masked 13; NOT kept: a cast, and its own row becomes `movzx` where retail has `and eax, 0xffff`; the two bytes it
+// saves offset the hoisted bound's two, so the walk's alignment pad and jump go and the gain is positional); the
+// handle masked in place with `&=` ahead of the store 65 (same code); the flagged element read through the entry
+// lookup again 201 (448 B); the flagged element stored ahead of the count update 97 (393 B, first +0x11: the count
+// moves to a register across the arm); that with the narrowed handle 103. Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

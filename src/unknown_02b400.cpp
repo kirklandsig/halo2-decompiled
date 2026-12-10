@@ -556,6 +556,18 @@ struct s_2fd90_projection
 // move), the same with the last two products written plane first 137 (same code); the distance's last two products as
 // one `plane.d = plane.d + ...` statement 138; one expression with the else arm storing k first 138; the else arm
 // storing k first alone 123. Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B,
+// +0x28a). Retail's scaling rows: the reciprocal (XMM0) is the destination of the j row's `reciprocal * scale` and a
+// copy of it made earlier (XMM1) the destination of the i row's, so there are two reciprocal values and no shared
+// product. Forms: the inverse-transform pointer formed at the top 122; the plane declared at the top 122; the far
+// distance read at the top 309; the near test as `!view->near_distance` 122; the transform call given
+// `&projection->inverse` with the pointer formed after it 122 (the four 122s the same code). Diagnostics (one-use
+// copies, not kept): a second reciprocal local for the i row unshares the product (each row then multiplies a copy of
+// the scale by the reciprocal) 112 (1279 B: the near-plane block's operand order moves), declared beside the
+// reciprocal 112, with the i row first 110, after the near value 112, the copy used by the j row 112; the rows through
+// a new forceinline term helper j first 120, i first 122 (still shared); `1.0f / plane.k` written at every use (no
+// reciprocal local) 138, rows j first 138, only in the rows 137 (the reciprocal is then copied out of the divide's
+// register as in retail, but the product stays shared). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1628,6 +1640,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // ax` ahead of the divide); the gather's volume centre through a named point pointer 821; the exclusion deltas from a
 // named vertex position pointer 822; the three jitter draws in their own named locals 822; the alpha test as
 // `distance < 0.04f` 822 (the last three the same code). The 0x38390 call still expands in every form. Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x38390, 0x391f0 and 0x2fd90; control 822 at 3483 B; 0x38390 still
+// expanded in every form). Retail's only calls here are 0x12de70, the float-to-integer helper and 0x38390, and its
+// jitter draws keep the doubling as `fadd st0, st0` on float constants. Forms: the velocity clamp's scale as one
+// product (`particle_inverse_sqrt(magnitude) * maximum`) 822; `active` declared at the top beside the nearby count 848;
+// the lifetime scaling as `vx *= inverse` (three) 822; the gather reading each volume through a named element pointer
+// used four times 821; the drift read from the definition at each of its three draws 832. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
