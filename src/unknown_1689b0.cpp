@@ -1524,7 +1524,13 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 real *function_120790(real *out, real const *plane, real const *point, short axis, byte side);
 real magnitude3d(vector3f const *v);
 
-// score 358 (was 418): 2898 B against 2882 (frame 0xb95c vs 0xb964, exact 629/629 insns, al 105, mk 34); zero-based edge loop with named successor `next`, `vector3d_from_points3d(&positive, &middle, &half)` + existing `magnitude3d(&half)` (matches all 20 half-distance insns verbatim), and plain `sum / count` average divisions (matches all 44 exit insns verbatim), plain-confirmed with all 20 file peers, 0x24590 and 0x120790/0x2469b0/0x17a380 MATCH; remaining: 8-byte frame delta (0xb95c vs 0xb964) from cross/dot spill packing (`clamped`/`negative`/`sums`/`hit`/`face_hit`), vertex cursor EBX vs EBP, and perpendicular cross operand coloring. Earlier 418 (was 518): 2871 B against 2882 (frame 0xb954 vs 0xb964, al 241, mk 82); if (use_normal) arm first matches retail's raycast CFG (0x16af7c..0x16b199), cutting 100 diffs (198 aligned, 137 masked); frame 0xb964, zero-based edge loop and average divisions still differ. Earlier 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
+// score 343 (was 358): 2896 B against 2882 (frame 0xb964 as retail, 635/629 insns, first +0x2e): the three ray-miss
+// fallbacks through the existing vector3f_add and the middle point through the existing real_point3d_set (plain check,
+// 0x24cf66 and 0x1c4590 still MATCH). Remaining: the two counts stored ahead of the two radii (retail interleaves count,
+// radius, count, radius), the nearest distance and the inside flag stored late, the vertex cursor in EBX for retail's
+// EBP, the negative point's z left in memory at the middle (its range ranks 64 at cost 0 and is never coloured; retail
+// keeps x, y, z in XMM0..2 and adds the positive point into them) and the exits.
+// Earlier 358 (was 418): 2898 B against 2882 (frame 0xb95c vs 0xb964, exact 629/629 insns, al 105, mk 34); zero-based edge loop with named successor `next`, `vector3d_from_points3d(&positive, &middle, &half)` + existing `magnitude3d(&half)` (matches all 20 half-distance insns verbatim), and plain `sum / count` average divisions (matches all 44 exit insns verbatim), plain-confirmed with all 20 file peers, 0x24590 and 0x120790/0x2469b0/0x17a380 MATCH; remaining: 8-byte frame delta (0xb95c vs 0xb964) from cross/dot spill packing (`clamped`/`negative`/`sums`/`hit`/`face_hit`), vertex cursor EBX vs EBP, and perpendicular cross operand coloring. Earlier 418 (was 518): 2871 B against 2882 (frame 0xb954 vs 0xb964, al 241, mk 82); if (use_normal) arm first matches retail's raycast CFG (0x16af7c..0x16b199), cutting 100 diffs (198 aligned, 137 masked); frame 0xb964, zero-based edge loop and average divisions still differ. Earlier 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
 // The projected and first point now have retail's stack homes.
 // MiniMax C (11-19): no new form, no lower score (551): the two surface sums grouped with their counts and radii, in
 // either order, give 551 (2877 B) on the reduced image; the count and clearance homes and the radius square after the
@@ -2918,6 +2924,15 @@ real magnitude3d(vector3f const *v);
 // place 641 (2991 B); the fallbacks' third row written point first like the other two 358 (same code); the separation
 // as a conditional expression after the inside test 356 (aligned 333, under the bar); the clamp's amount and the
 // projection's distance negated with unary minus 358 each (same code). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, aligned 231, masked 162). Kept: the three ray-miss fallbacks through the existing
+// vector3f_add and the middle point through the existing real_point3d_set 343 (2896 B, frame 0xb964 as retail, aligned
+// 147, masked 75; plain check 343 with 0x24cf66, 0x1c4590 and 0xc2d00 still MATCH); the fallbacks alone 357 (2908 B).
+// On 343: the middle's arguments written positive first 222 (2864 B; a sum's operand order, lead only), the hand-written
+// middle written positive first (the earlier 143 lead) 143 (2876 B; lead only); the middle's factor first 343 (same
+// code); both tallies through vector3f_add 490 (2880 B); the edge radius declared after the edge count 341 (a
+// declaration order under the bar). Allocator reading on 343: the negative point's z range ranks 64 at cost 0 and is
+// never coloured, while x and y (112) take XMM1 and XMM2; retail keeps all three in XMM0..2.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
@@ -3015,11 +3030,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &face_hit))
 						positive = face_hit.position;
 					else
-					{
-						positive.x = point->x + ray.i;
-						positive.y = point->y + ray.j;
-						positive.z = ray.k + point->z;
-					}
+						vector3f_add((vector3f const *)point, &ray, (vector3f *)&positive);
 					negative = *point;
 				}
 				else
@@ -3029,25 +3040,16 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &hit))
 						positive = hit.position;
 					else
-					{
-						positive.x = point->x + ray.i;
-						positive.y = point->y + ray.j;
-						positive.z = ray.k + point->z;
-					}
+						vector3f_add((vector3f const *)point, &ray, (vector3f *)&positive);
 					vector3f_scale(&direction, 0.0f - radius, &ray);
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &hit))
 						negative = hit.position;
 					else
-					{
-						negative.x = point->x + ray.i;
-						negative.y = point->y + ray.j;
-						negative.z = ray.k + point->z;
-					}
+						vector3f_add((vector3f const *)point, &ray, (vector3f *)&negative);
 				}
 				point3f middle;
-				middle.x = (negative.x + positive.x) * 0.5f;
-				middle.y = (negative.y + positive.y) * 0.5f;
-				middle.z = (negative.z + positive.z) * 0.5f;
+				real_point3d_set(&middle, (negative.x + positive.x) * 0.5f, (negative.y + positive.y) * 0.5f,
+					(negative.z + positive.z) * 0.5f);
 				vector3f half;
 				vector3d_from_points3d(&positive, &middle, &half);
 				real available = magnitude3d(&half);
