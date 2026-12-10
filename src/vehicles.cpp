@@ -4418,6 +4418,21 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // only. Calling 0x1427f0 into the acceleration vector instead keeps it (1192). The expanded transform stores
 // nothing through a pointer and the candidate and block counts do not change (233 and 207 against 232 and 207), so
 // what ends the value's reuse comes before allocation; not found this round.
+// M3 lane 15 r214 (reduced-image screens with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, MATCH each run;
+// control 1000 at 4698 B, aligned 893, masked 474; "kept" below = the zero-vector pointer loaded into EBX at entry as
+// in retail and main). Round 228's retail call set rebuilt (both helpers moved to the non-/Ob1 matrix file, the head
+// through 0x1427f0 into the acceleration vector, the reference at the 0xa75d0 site, the squared slopes) 1160 (4730 B,
+// aligned 730, masked 409), lost. Isolating the zero pointer: 0x1427f0 alone moved with that head, 0x142640 still a
+// call, 1102 (4682 B), lost; that head with 0x1427f0 left a call 1192, kept; the head's transform written out in place
+// into the acceleration vector with direct members (a diagnostic: a helper's body by hand) 1086 (4698 B), kept; the
+// same through pointer locals for the matrix, the input and the output, as the expanded helper has them, 1139
+// (4714 B), lost; the direct form without the scale test (diagnostic, not equivalent) 1127, lost; on the full form,
+// 0x142640's transform written out in place 1179, lost, and 0x142640 left a call 1115 (4618 B), lost. Allocator
+// reading: on main the pointer's piece runs from the entry block to the airborne block (refs 5: +44 at entry with 11
+// candidates, +18 in the airborne block, minus 54 over 35 live blocks that do not read it, priority 8) and takes EBX;
+// with 0x1427f0 expanded the same value is a piece of the entry block only (refs 2, priority 32) and takes EAX. So the
+// split is decided by how the head is spelt (the expanded helper's pointer temporaries end it), not by a store.
+// Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -6984,6 +6999,15 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // the selection spelt as two if/else statements 72 (same code), with the flags address in a `word *` local 76, with a
 // default `&unknown3f0` and one negated test 74, with the speed as a default and an `if` 84 (2977 B). All screens
 // reverted; nothing kept here.
+// M3 lane 15 r214 (reduced-image screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 569 at
+// 2977 B, aligned 82, masked 20). Retail calls 0xf8070 from this function only (two calls, its address never formed),
+// so the zero and result numbering stays BLOCKED-BY 0xf8070. The 0xb000597 else arm's EBX/EBP swap is on main's body
+// too: the allocator ranks the velocity pointer 28 (its arms +4 and +4, the dot block +24 with four candidates, minus
+// four) above the flags address 12 (+12, +4, minus four), so the pointer takes EBX. Forms on main: the velocity
+// pointer's lifetime ended in a block with the speed selection and `moving` 569 (same code); the velocity as a
+// `vector3f const &` 569 (same code); the dot through dot3f(&forward, velocity) 570; the flags address in a
+// `word const *` local for both calls 569 (same code); the speed selection ahead of the velocity selection 617 (2974 B,
+// first difference +0x1); the moving limit named ahead of its use 569 (same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
