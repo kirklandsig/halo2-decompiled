@@ -3053,6 +3053,12 @@ real function_30bf0(vector3f *vector);
 // the record ahead of the three colour scales 304; the mobile flag started false and set under the type test 351 (first
 // difference +0x140: retail's entry store, but the rotation's product order moves; aligned 110, masked 63); the
 // normal's copy declared ahead of the length 469. Body unchanged.
+// M3 lane 12 r248 (fast screens with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215, aligned 83 with stack offsets masked). The base colour's 0.25..0.75
+// limit through the existing lighting_pin_color with const bound colours 537 (1737 B: the limit no longer matches
+// retail's per-field compares), with plain bound colours 537 (same); the doubled product colour pinned into color2
+// through lighting_pin_color with 0..1 bound colours 412 (1884 B); both 501 (1770 B); the limit pins reading the base
+// colour's fields directly with no copy 424 (1848 B). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

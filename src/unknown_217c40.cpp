@@ -528,6 +528,10 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // keep their order, so it follows the constants' symbol order, not reference order); the larger absolute chosen by an
 // `if` 30; the larger absolute named for `1.0f / larger` 25; the products as `raw * scale * axis_scale` 25 (the last
 // two the same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): both quadrants typed
+// `byte` 27; both magnitudes `real const` 25; the second absolute offset named beside the first, after both magnitudes
+// and ahead of the first gate, 530 (2000 B); both offsets declared bare at the top of the controller block and assigned
+// in place 25; both absolutes assigned from `fabs` without the `(real)` cast 25 (the 25s the same code). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

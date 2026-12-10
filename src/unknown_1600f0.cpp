@@ -2396,6 +2396,13 @@ PRIVATE inline long score_string_list_1608e0()
 // the colour initialised from its call 679 (the same code); the team read ahead of the row fade 693 (2888 B); the
 // team-gap step as `row_position[1] += display.team_count ? 0x15 : 0;` 679 (the same score); the active flag as one
 // direct expression 706 (2856 B); the seconds as one ternary 679 (the same code). Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0; 0x1603f0
+// 253 throughout, the rest MATCH; control 679 at 2879 B, aligned 597, masked 227). Retail divides by the spilled fade
+// count at each header fade (`movaps xmm0, zero; divss xmm0, xmm1`, then `divss [slot]`) where ours multiplies by one
+// reciprocal; and retail computes the scroll limit's conversion once where the volatile height is read twice. Forms:
+// the row counted from 0 with `(real)row_number / (real)total_rows` at each fade 684 (2879 B, retail's true divisions,
+// aligned 595); that with a plain height 739 (2840 B); a plain height alone 737 (2840 B); the scroll limit named in the
+// else arm 738 (2840 B), with the counted row 721 (2856 B). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

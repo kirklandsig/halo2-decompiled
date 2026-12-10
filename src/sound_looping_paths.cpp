@@ -1722,6 +1722,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // memset in place of the zero initializer, and the result local in loop_path_decibels). The real forms alone (both
 // scans through the existing data_datum_iterator_next_inlined, word_flags_set bit 9, and the immediate 0xc2800000
 // store retail makes at new-target init) score 520 on a fast check, so the body stays at 302.
+// M3 lane 8 r298 (reduced-image screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH
+// each run; control 302 at 3327/3327 B, +0x2a6, al=103). Aimed at the approach sums retail keeps as value + pinned
+// delta where ours adds the home into the pinned delta. Forms: the target's linear decibels named ahead of the
+// approach (`real goal = loop_path_linear(target->decibels);`) 302; the decibel change named ahead of the approach 302;
+// the fade scan's gain read ahead of its step 385 (al=223); the fade approach through a one-use pointer to sound->gain
+// 302; the fade change (0.0f - sound->gain) named ahead of the approach 302. All 302 forms give the control's code.
+// Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

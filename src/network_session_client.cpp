@@ -1499,6 +1499,14 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // its const reference declared ahead of the player loop with the read assigned inside it 36 (the three the 36 form's
 // code, callers 69/94); the mask test through a by-value one-member flags object with a test member, no reference, 108
 // (477 B: the mask read folds). Body unchanged.
+// M3 lane 8 r298 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; rebuilt: the
+// NULL-preset pair on the plain guarded `for` copy with the reference-bound mask 36 (callers 69/94), with the players
+// pointer as `stored_machines + 1` 4). Ledger on the 36 form: the session 97 = 160 over 14 referenced blocks (the pair
+// arm 16, the variant and summary-flag block 16, the player loop 10 + 16 + 24, the tail 12 + 4 + 12 + 12) less 63 over
+// 21 blocks it only lives through; the index 90 = 98 (latch 48) less 8; the index colours first only at 90 or less for
+// the session. Forms on the 36 form: the players address assigned ahead of the machines address in the arm 36; the
+// pair typed as pointers to const 36; the player loop's two tests as two `continue`s 36 (the three the same code,
+// callers 69/94); with main's countdown copy 46; the 4 form on main's countdown copy 49. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
