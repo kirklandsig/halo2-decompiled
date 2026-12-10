@@ -2388,6 +2388,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // change's length through the existing magnitude3d 509 (3057 B); the output velocity through a vector pointer local
 // for the relative vector and the write back 494 (3056 B); the output's previous velocity through a const vector
 // pointer for the sum and the offset 476 (3047 B). Body unchanged.
+// M3 lane 14 r218 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). The first arm's cross through the header's cross3f 198 (same code), through the file's staged
+// cross helper 505 (3057 B); the direct arm's two bounded copies member by member 597 (3015 B); its step scale with y
+// first 198 (same code); the three flag bits as bool casts of the shifted word 196 (3050 B: the head is unchanged, the
+// damping bit still in ECX; the change is a longer sequence further on, not a gain). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

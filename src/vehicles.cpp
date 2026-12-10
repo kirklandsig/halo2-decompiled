@@ -8259,6 +8259,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // run; control 948 at 5094 B, aligned 1024). The dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948; the speed target through
 // vector3f_scale of the forward 948; the strafe target through vector3f_scale of the facing's left 948 (the three the
 // same code); the strafe velocity through vector3f_scale 1054 (5075 B); all three together 1054. Body unchanged.
+// M3 lane 14 r218 (reduced-image screens with 0xf1380 MATCH and 0xf44a0 118 each run; control 948 at 5094 B; a frame
+// trace on main shows four 36-byte slots: desired alone (live from the entry, as its else arm writes it only in
+// parts), current with the rotation copy, inertia with facing, flipped alone). The spin sum as `field = field +
+// change` 948 (same code); the spin divide reading the turn-rate limit from the definition again 1025 (5107 B); the
+// side-flip bool preset false and set in an if 1021 (5107 B); the flipped copy as three row copies 1135 (5171 B); the
+// driver lookup starting from the vehicle pointer 1179 (5075 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
