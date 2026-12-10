@@ -805,6 +805,18 @@ static inline long bungienet_user_voice_setting(short kind)
 // code; the second test is gone before allocation and only keeps the load out of the compare). Open: with retail's
 // operations only, a legitimate change in candidate allocation order that ranks the kind first, or a legitimate
 // register eligibility or preference effect that keeps the request out of EAX. Body unchanged.
+// Claude round 5 (2026-12-10; recorded the same way as round 4). Measured: in the single-exit `succeeded` helper form
+// (36, 103 bytes) the request takes ECX because the materialised bool outranks it (20 against 14), is live across it
+// and holds EAX; the bool stays in the code. Reading the kind, then `kind == 1 && bungienet_block_available()` into a
+// const bool, then the index, then the setting from that bool: 41 volatile, 39 plain. There the request, live but
+// unused through the test, ranks 11 under the kind's 16, so the kind gets AX and the request ECX, but the bool is
+// materialised, the index load stays after it and `changed` takes ECX ahead of the setting. With the index read in
+// each arm, the two loads merge into the entry block only after registers are chosen. Diagnostic only (a goto sharing
+// one `setting = 1`): the request still ranks 18 over the kind's 16, as predicted from per-block candidate counts, and
+// `changed` outranks the setting. Matched 0x8c790 and 0x194260 test their kind words in allocated registers.
+// Inferred, for the per-arm arrangements tried: the kind leads there only if the entry block counts more candidates
+// than the two arms' first blocks together (4 against 3 + 4 here); other control flow was not tried. The kind ranked
+// first is one sufficient route to retail's registers, not shown to be the only one. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
