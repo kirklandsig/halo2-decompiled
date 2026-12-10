@@ -519,6 +519,13 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // vector first 380; the 0x44 setting bound by const reference ahead of the 0x5d1 test 378 (same code); the speed
 // magnitude computed after the left vector 378 (same code); the two arg_8 copies as one 2-D aggregate copy 378 (same
 // code). Still BLOCKED-BY 0x299460 (its summary for the left vector). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x29c860, 0x29cb10 and 0x29a190, MATCH each run; control 378, aligned 132, masked 44).
+// 0x299460 now matches; the difference left is the frame word (masked rows are 44). Forms: the 0.9 block's j row as
+// one statement `direction.j = local_9.i * left_i + local_25;` 403 (2800 B, first +0xab: retail's frame, aligned 75;
+// the i product is then shared from the side test and local_25 is not kept), written local_25 first 403 (same code),
+// with the i row as one statement too 403 (aligned 73); the i row alone as one statement 376; the side test ahead of
+// the 0x11cd20 call 380; local_25 alone ahead of that call 378 (2814 B, first +0xab); no `left_i` (the left vector
+// built from the negation, its i component read at both uses) 573 (2809 B). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

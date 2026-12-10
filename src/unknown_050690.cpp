@@ -296,6 +296,12 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // the kind-1 fraction 640 (3581 B, 564 aligned: the local's cell grows the frame toward retail's; on the expanded
 // packer form it gives 886 with 548 aligned, so a positional gain only, not kept); the first-direction pointer declared
 // ahead of the arc loop 649 (same code); the facing dot spelled direction-first 649 (same code). Body unchanged.
+// M3 lane 13 r220 (fast screen with 0x507e0, 0x50690 and 0x516d0, MATCH each run; control 649 at 3565/3578 B, 391
+// rows differ once aligned, nearly all of them stack offsets: retail's homes follow the slot order of a function
+// holding inline asm, which the expanded packer brings in). Forms: the copy count clamped by an if 735; the draw
+// chosen by a conditional 649 (same code); the arc skip test written as a block around the arc body 649 (same
+// code); the point time written `step * k` 649 (same code); the point fields stored through a pointer to the point
+// 649 (same code). Body unchanged; still BLOCKED-BY 0x131e50.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

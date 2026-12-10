@@ -2747,6 +2747,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // 677 (same code); the overlay weights through a `real const *` formed ahead of the loop 682; the control pointer
 // declared ahead of the graph 676 (a moved declaration, under the bar); the scratch channel declared at its first use
 // 838 (as listed). Body unchanged; still BLOCKED-BY the overlay loop's inline decision and 0xcd660's expansion.
+// M3 lane 1 r232 (fast screens; control 677 at 3405/3403 B, +0x24): retail's 0xd4 frame keeps the unit's table offset
+// in its own cell to the tail, where retail expands the dual-wield predicate 0xcd660; ours calls it (its file is /Ob1),
+// so the offset dies early and shares a cell, and the projection input goes through a stack copy where retail loads it
+// into XMM registers. Forms: `inline` on 0xcd660's one definition (diagnostic) 730 (3430 B; the predicate expands here
+// but 0xe8de0 171, 0x101690 58, 0x11b710 191 and 0x168470 37 lose their matches); the projection helper reading the
+// input's k, j, i in place 696 (3418 B, frame 0xd0); that with the `inline` 707 (3446 B, frame 0xd4); the projection
+// input read into three named reals 729 (3353 B, frame 0xd0); that with the `inline` 684 (3381 B, frame 0xd4; the input
+// is then loaded into registers as retail, with its products' operand roles swapped; lead only). Body unchanged;
+// BLOCKED-BY 0xcd660.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
