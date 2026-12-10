@@ -440,7 +440,11 @@ long function_162fd0(long index)
 
 /* the voice state (lane D's network code): whether it runs, and per player
    the masks of the players heard */
-extern bool g_476fcc;
+/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+   include/network_voice.h) */
+class c_voice_xhv;
+extern c_voice_xhv g_476fc8;
+#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 bool function_53750(long player_index);
 
 

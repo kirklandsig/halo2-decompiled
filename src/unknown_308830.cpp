@@ -207,7 +207,8 @@ void __cdecl function_308c20(__m128 const *corners, weights_308c20 const *weight
 	terms[12] = -(weights->last * weights->edges[0]);
 }
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+/* the sign mask retail keeps once (verified at 0x4124a0), shared with src/unknown_306e70.cpp */
+extern __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float
 inline __m128 splat_308d90(float value)
