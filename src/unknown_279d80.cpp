@@ -2640,6 +2640,16 @@ void function_27dd10(void)
 // local's home); orientation_vector_blend through a `vector3f *` to the destination's vector and a `vector3f const *` to
 // the source's 2 (same code); orientation_scale_blend through a `real &` to the destination's scale 2 (0x288570 120).
 // Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 here and 2 at 0x281b60, the six others MATCH). Allocator view re-read: the three saved frame fractions are
+// the float candidates left without a register, numbered ahead of the integer locals, and the integer pieces reuse
+// their numbers; the pair is the count's piece (ECX) reloaded ahead of pass 0's flags piece (EBX). Forms in
+// function_288572, scores here / 0x281b60: the saved frame state as a three-member record returned by a file-local
+// inline and restored from its members 386 / 377 (the record gets a stack home; 0x285750 414, 0x288570 329, 0x289580
+// 78); the saved fraction read through a file-local inline getter returning it by value 2 / 2; the fraction's swap
+// through a file-local inline setter taking it by value 2 / 2; the fraction's restore through that setter 2 / 2; the
+// blend fraction read into a named `real` ahead of the three saves 2 / 2 (the four 2s the same code in all eight).
+// Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3311,6 +3321,11 @@ void function_2818e0(void)
 // (0x285750 33); function_288572's saved frame index typed `long` 2 (same code); quaternion_multiply with its right operand
 // first in the parameter list, every call swapped with it, 2 (0x288570 217, 0x289580 2, 0x2898b0 4); quaternion_blend
 // with the fraction first, every call swapped, 2 (same code). Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2; the five shared-walk forms listed above 0x27dff0 this round, measured here: 377, 2, 2, 2, 2). Forms
+// in function_288573's blend-2 arm: the translation through a file-local inline returning the sum as a vector by
+// value 405 (1713 B: the sum is built in a stack temporary and copied); the scale through a file-local inline taking
+// both factors by value 2 (same code; 0x27dff0 2 and the six others MATCH in both). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1304,6 +1304,14 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // local 121 (272 B) [194]; the type and case 0's object through one file-local header getter (two uses) 94 [13];
 // the kind-7 route as `return type == 1 ? 0xc : 1;` 94; case 0's object in a named pointer 24 (same code); the
 // switch under `if (kind != 7)` with the kind-7 return after it 89. Body unchanged.
+// M3 lane 16 r256 (fast screen with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH; control
+// 96 [0]). Round 60's 24 form rebuilt 24 [0]. A two-pass forced-ranking search on it (74 single decisions): best the
+// rigid body put in ESI (distance 31 -> 27), the rigid body ranked below the object index (or the object index above
+// it) 28; no match. Reading: retail's object index shares ECX with the incoming rigid-body index, which needs the
+// index dead before the object index is loaded (the rigid body formed first). Rigid body first, then object index,
+// absolute index, header array and byte type: case 0 through havok_object_get 96 [13] (owner ECX, index EAX, component
+// on the stack); with the kind-7 route as `return type == 1 ? 0xc : 1;` 95 [13]; as `if (type == 1) return 0xc;` 95
+// [13]; with no object-index local 101 [13]; the ternary with case 0 through havok_object_get 95 [13]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

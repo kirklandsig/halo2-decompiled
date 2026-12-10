@@ -4345,6 +4345,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // listener pointer declared in each arm 485 (2329 B, aligned 257); that with the listener's own fields 330 (2298 B,
 // aligned 317: under the bar and a declaration moved into the arms, not kept); with the rescaled copy too 562. Body
 // unchanged.
+// M3 lane 7 r292 (fast screens; control 336 at 2297/2290 B; 142 rows differ once aligned with stack offsets masked,
+// 68 with registers masked too): the state pointer as a ternary in both arms 555 (2339 B); local_8 declared ahead of
+// local_7 336, the result as `word` 336, the inactive arm's two NONE stores in the other order 336, the result tested
+// as a bare value 336 (the same code each). Allocator reading: the 0x155760 result (local_4) is never coloured here,
+// its weighted cost is -6 (two referenced blocks +36 against five live, unreferenced blocks between the call and its
+// test, -42, the block after the shift test alone -22); the NONE constant then takes EBX from the loop head to the
+// inactive arm with 8 references. A forced-ranking search moving only the result's priority (to 11 or 17) leaves 336,
+// and moving it to the top gives 524 (frame 4 bytes smaller), so more than that one decision differs. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
