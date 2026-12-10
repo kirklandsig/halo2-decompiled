@@ -1460,6 +1460,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `count - 1` in a stack home and zeroes a dword beside it from ECX; ours compares the count held in BP from entry
 // against a zero in DX and stores first_output's zero from EDX at the same point. Still BLOCKED-BY 0x2c0d60 and
 // 0x2c0d00.
+// M3 lane 5 r311 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625, aligned 393,
+// register-masked 178). Entry forms: `final_complete` read first, ahead of the pathfinding pointer, 625 (first
+// difference +0xb, masked 177); the cache test as two nested ifs 625 (same code); the flags built with `|= 2`, `|= 4`,
+// `|= 8` in place of `= 3`, `= 7`, `= 15` 625 (same code); both transformed points as brace initialisers 625 (same
+// code); `long frame` for the output index 716. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
