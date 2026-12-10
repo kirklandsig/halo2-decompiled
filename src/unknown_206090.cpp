@@ -1493,6 +1493,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // locals 1596 (5996 B); the input bound by const reference 1647 (5996 B); the copy declared const 1291 (same code); the
 // vector taken by value at the four call sites 1291 (same code); the sum held in a double before the root 1361 (6249 B).
 // Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291 at
+// 6238 B). The normalizer computing its length straight from its vector (the three magnitude-only sites keep the
+// snapshot copy) 1449 (6150 B); the magnitude helper's copy inside a nested block 1291 (same code); its root through
+// sqrtf 1386 (6265 B); the normalizer as a single-exit result on this body (the scaling inside the inverted test) 1386
+// (6265 B); the final loop's steering dot through dot3f with the contact's direction first 1289 (6238 B, under the
+// bar). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

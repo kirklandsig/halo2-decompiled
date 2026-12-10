@@ -2338,6 +2338,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // with a match); with an index and `--count` 534; a walked pointer under `while (count-- > 0)` 569. On the held 138
 // lead (re-measured 138): the guarded walked scan 732 (1976 B: a normalize stops expanding), the guarded index loop
 // 555, the mask named before the loop 552. Body unchanged.
+// M3 lane 14 r216 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, +0x2b). Retail
+// sums the length (i*i + j*j) + k*k and loads the lightmap and the bias ahead of the length store; ours sums k, j, i.
+// Forms: the length taken from the normal's copy 547 (2194 B; 0xd4080 414); the length as the root of dot3f of the
+// query's normal 501 (same code); direction0's k set to -0.75 in place of its pin (the pin can give nothing else under
+// that test) 558 (2151 B); a named entries pointer for the scan 534 (2197 B, first +0x0; 0xd4080 393); direction0's
+// normalize sum through dot3f 521 (+0x19). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

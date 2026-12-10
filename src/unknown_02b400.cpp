@@ -531,6 +531,14 @@ struct s_2fd90_projection
 // ascending loop 107 (1279 B, +0x12, register-masked 33), its counter declared at the top or first 107 (same code),
 // a `short` counter 259 (1321 B). Diagnostic: 1-7 unused initialised locals at the top of the 107 form 109, 111,
 // 111, 129, 129, 109, 107, the +0x12 flip in each. Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a). Retail divides into
+// the 1.0 register and copies the reciprocal out to XMM0 (its own colour, ranked above the divide's temporary: one more
+// reference from the unshared second row product); ours keeps it in the divide's register. Forms: the scale stored
+// straight into plane.k and read from there by the rows and the d row 138 (1263 B, first +0x30), with the j row first
+// 138; the reciprocal written over plane.k (and read from it) 205 (frame 0x70); the far distance read from the view
+// at each use 198 (1264 B, +0x2); the inverse matrix read through the projection at each use (no pointer local) 126
+// (+0x30); the plane copied whole from the cutting plane and its normal rotated through a copied vector 372 (1324 B).
+// Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
