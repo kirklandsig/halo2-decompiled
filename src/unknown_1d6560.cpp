@@ -1312,6 +1312,11 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // absolute index, header array and byte type: case 0 through havok_object_get 96 [13] (owner ECX, index EAX, component
 // on the stack); with the kind-7 route as `return type == 1 ? 0xc : 1;` 95 [13]; as `if (type == 1) return 0xc;` 95
 // [13]; with no object-index local 101 [13]; the ternary with case 0 through havok_object_get 95 [13]. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH; control
+// 96 [0]). On main's two-read body: `long result;` declared first 96 [0] (same code); no object-index local (the field
+// at both type lookups) 97 [146] (264 B); the rigid body formed after the kind-7 route 100 [0] (264 B); the rigid body
+// declared ahead of the object index 100 [13]; the type read once into a byte used by both switches with the object
+// index used by both lookups (no one-use local) 117 [213] (236 B). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -720,6 +720,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // `if (text) { if (animating) ... }` with a compiled-out-statement marker (`do {} while (false);`) after the inner
 // test 23; that marker between the model's start and its index store 23; the model loop reading the pane through
 // its own pointer local declared ahead of the loop 23 (the five the same code). Body unchanged.
+// M3 lane 12 r250 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B):
+// the pane declared in the `if` condition with the counter declared bare in the pane block and each loop zeroing it 66
+// (416 B), that with `long i = 0;` declared first in the pane block 66 (the zero moves under the pane test, as listed);
+// the pane pointer to const 23; `register long i = 0;` 23; the model and text elements as `pane->models + i` and
+// `pane->texts + i` 23 (the three the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
