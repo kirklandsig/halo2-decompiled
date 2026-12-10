@@ -545,6 +545,17 @@ struct s_2fd90_projection
 // position pointer 137; the position pointer alone on this body's sums 122 (same code); a distance local with this
 // body's operand order 137; the flip through the existing plane_negate_168b40 122 (same code); the scaling rows j
 // first as `plane.j * (reciprocal * scale)` 120 (still one shared product; an order move). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a,
+// aligned 76, masked 27). Allocator reading: the near-plane block's plane.i, j and k rank 146 and colour j, i, k by
+// their stamps (the else arm read backwards: d, k, i, j), plane.d ranks 134 and comes last; retail needs k (XMM0)
+// ahead of d (XMM1) ahead of i (XMM2) ahead of j (XMM3). Retail also keeps plane.d as the destination of each
+// addition (one register through the whole sum); ours adds the last two products into the product's register, which
+// cuts d's range to the last product. Forms: plane.d in four statements (the scaled distance first) 126 (every plane
+// row rises by the same amount); that with the else arm's zeroes chained j first 130; plane.d as one expression in
+// retail's order 137 (d then stays in one register as retail, but ranks 160 and takes XMM0 first; the j row's loads
+// move), the same with the last two products written plane first 137 (same code); the distance's last two products as
+// one `plane.d = plane.d + ...` statement 138; one expression with the else arm storing k first 138; the else arm
+// storing k first alone 123. Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
