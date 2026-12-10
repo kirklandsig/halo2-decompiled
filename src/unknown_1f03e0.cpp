@@ -2377,6 +2377,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (3066 B); the settings bit-2 test without its `(bool)` cast 405; the general arm's gravity cleared in the copy's
 // `else` arm plus `if (flying) gravity = false;` with no step flag 555 (3050 B); the history time test as
 // `history time == game_time - 1` 199; the result bit as one ternary store 200. Body unchanged.
+// M3 lane 3 r373 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198
+// at 3047 B, aligned 153, masked 113). Forms in the history block: the stored position read through a vector pointer
+// local (difference and the store back) 360 (3050 B); the stored time named for its two reads 485 (3053 B); the
+// change's length through the existing magnitude3d 509 (3057 B); the output velocity through a vector pointer local
+// for the relative vector and the write back 494 (3056 B); the output's previous velocity through a const vector
+// pointer for the sum and the offset 476 (3047 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
