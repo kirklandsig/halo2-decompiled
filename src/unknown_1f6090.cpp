@@ -625,6 +625,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // sine and cosine through sinf/cosf 1596 (7116 B; the three are one phase: any added inline instance gives this code);
 // the weave's two element fields named where the test reads them and reused for the angle and period 1566 (7144 B,
 // first +0x13). Body unchanged.
+// M3 lane 3 r373 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, aligned 838, masked 369). The frame packer puts the weave's cosine in the angle's cell at the
+// bottom of the frame (it is stored after the angle's last read) where retail gives it a cell of its own. Forms: the
+// sine and cosine named in call order 1509; the turned copy declared just before the rotation 1509; the tick count
+// held as a short 1509; the cosine named and computed ahead of the sine 1503 (frame still 0x1ac; an evaluation order
+// picked by score, under the bar); the double-cast pair re-measured 1503; the weave turning the direction in place with
+// a saved copy restored when the trace is blocked, alone 1580 (7148 B: retail's 0x1b0 frame, aligned 771). Body
+// unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

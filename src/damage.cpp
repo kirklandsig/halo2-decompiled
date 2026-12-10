@@ -6668,6 +6668,23 @@ struct s_damage_object_creation
 // `info ? info->unknowne0 : 0` with the loop outside the test 182; the piece search as a `for` with `first_node = i;
 // break;` 223 (793 B), with the mask local 247; the search result as `if (i < node_count) first_node = i;` 170 (810 B),
 // with the mask local 215. Body unchanged.
+// M3 lane 3 r373 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, aligned
+// 41, masked 11). Re-measured: the one-use first-mask local 112 (811 B), with the for/break search 247, the for/break
+// search alone 223. New LEAD 29 (808 B, retail's length, aligned 24, masked 10; match-only): the first-mask local, the
+// search's result as `i == node_count ? NONE : i`, the `unknownc0` store ahead of `unknownbc`, and the piece's object
+// named once under `if (piece_index != NONE)` for its two reads of the node index. Steps: the `==` select on main 169
+// (793 B), on the local 55 (809 B); `i != node_count ? i : NONE` and a break loop with the `==` select 55 each (same
+// code); `while (i != node_count && ...)` with it 112; `i >= node_count ? NONE : i` 167 / 112 (same code); the local as
+// a `long` 112 (same code); the store order on the local 112 (masked 12), with the select 53; on 53: `first_node`
+// uninitialised, declared at the select, `creation` declared first, the piece's havok component named 53 each (same
+// code); the piece object 29. Ablation: without the store order 31, without the select 111 (810 B) with or without the
+// store order. On 29: the for/break search 248 (776 B, frame 0x13dc); without the local 170 (792 B); for/break without
+// the local 224. Left on 29: the mask's `movzx` ahead of the count guard and `test edi, edx` (the local), the search's
+// NONE start (`or eax, -1` ... `mov eax, ecx`), and three scratch-register choices in the creation block (the crate tag
+// loaded ahead of the result copy, `unknownbc` in ECX, the up copy's order). Allocator ledger of the for/break form on
+// 29 (pass 4): the node count 70 (node-state block +90 with nine candidates, search latch +16 with two) against the
+// mask 79 (piece body +52 with thirteen, the hoisted up/forward addresses and the constants 0, 1 and NONE among them);
+// the count would win with two more candidates in the node-state block or one more in the search latch. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

@@ -956,6 +956,16 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // as a nested test (the call's result first, then the 0x100 bit) 274; the large flag declared and set at the top,
 // ahead of the memory-status update 291 (aligned 179); the size typed `dword` 274 (aligned 138); the timeout's clock
 // reading named before the subtraction 274 (the 274s the same code but the `dword` size). Body unchanged.
+// M3 lane 6 r308 (fast screens with this file's other functions and 0x12bf90, all matched ones MATCH each run; control
+// 274 at 1101 B). In place: the retry loop through the existing function_80e14 with the size local, plus the sound
+// object read once into a local for its test and call, 314 (1071 B); the same with the size read back from the global
+// 315 (1070 B). In a file of its own with /arch:SSE (the allowed move), on M3 lane 1 r99's 150 lead (re-measured 150 at
+// 1098 B, frame 0x44): both counter reads through the existing function_80e13 296 (1085 B) with retail's 0x40 frame,
+// retail's start code (`[esp+0x20]`/`[esp+0x24]` zeroed, rdtsc, high half to `[esp+0x24]`, low half to EDI) and retail's
+// memory-status clear except its two extra EBX stores to status+0x18 (the top `start = 0` is then removed); that with
+// the elapsed clock also zeroed at the top 296 (same code, removed as well); the texture outputs declared after the
+// movie checks on the 150 lead 150 (same code). Left on the 1085 B form: the two entry stores (8 B), the loop pad
+// `lea ecx, [ecx]` (3 B) and 2 more bytes. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

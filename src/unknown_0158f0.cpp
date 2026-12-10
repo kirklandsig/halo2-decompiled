@@ -730,6 +730,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // the failure arm reached by a goto 103 at 26 B (77); a named flag from the NULL test and the store as a conditional
 // expression on it 93 at 36 B (96). The creation stays out of line in each: still BLOCKED by the link-wide inlining
 // threshold. Body unchanged.
+// M3 lane 3 r373 (fast screens with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70, the six peers
+// MATCH each run; control 99 at 30/95 B, 0x1d3f0 77): the palette pointer declared const 99; the palette held as the
+// device interface type 99; the size named as the SDK's palette-size type ahead of the call 99; the flag declared
+// ahead of the result 99; the index parameter declared const 99 (all 77, same code). The creation stays out of line
+// in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

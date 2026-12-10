@@ -1504,6 +1504,13 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // (1272 B); the first product through the file's staged helper and the second through cross3f_staged 221 (1272 B); the
 // forward pointer in the else arm alone 43 (1262 B, retail's ECX-based j and k stores; 2 under, not kept). Body
 // unchanged.
+// M3 lane 13 r219 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B). Forms: a camera-arm forward pointer for the copy and the
+// first product only 49; the first product the other way round into a left vector, with the second product as
+// function_1f087b(&left, &command->forward, &command->up) 224 (1270 B); the camera test's rounded tick count named in
+// a local 45 (same code); the else arm's forward bound by reference 43 (retail's ECX-based j and k stores, like the
+// listed pointer; a steering form, match-only); the else-arm pointer for the three stores only, the call still taking
+// &command->forward, 43. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

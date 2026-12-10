@@ -1486,6 +1486,17 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // array with the call taking the second element's address 43 (190 B, +0x2: the maximum stays a first-pass candidate
 // and the count stays in EDX); the fill through a start and an end pointer 63 (199 B, no `rep stosd`). Still the one
 // exchange (the player count in EDX where retail has EAX); allocator reading unchanged.
+// M3 lane 15 r213 (fast screens with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832..836 every run; control 34 at
+// 190/190 B, +0x14; body unchanged). On the main order: the fill value as `next_party < 0 ? 0 : next_party` 71 (195 B)
+// and as `next_party == NONE ? 0 : next_party` 72 (196 B); the capacity named first with open slots as `capacity -
+// total` 84 (175 B). On the extra-count-first order with the one-expression clamp (46 at 192 B, EDX) and the caller's
+// call updated to match: no named total, the sum at its three uses 73; the fill start read through a pointer to the
+// count parameter 63 (192 B); the fill start through a `long const &` 63; `__assume(player_count >= 0 && extra_count
+// >= 0)` 46 and the count call taking `player_count + extra_count` 46 (the same code each). A first-pass compile-only
+// screen of 288 spellings (six declaration orders, four copy tests, three fills, two maximum initialisations, two
+// imbalance placements) kept the count in EBX every time. Allocator reading: the count ranks 63 and finds EAX scored
+// one higher only because the fill value (`next_party`, the `rep stosd` source) wants it, so it takes EDX; it would
+// need about 43..47, below the loop's party value at 48, to land in EAX. Still the one exchange.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

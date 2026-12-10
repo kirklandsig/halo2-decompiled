@@ -1614,6 +1614,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // : 6`) 290 (same code); the cone centre projected ahead of the flag and plane stores 609 (2784 B); the cone depth
 // stored last in its arm 600 (2777 B); the cone point count stored ahead of the corners 290 (aligned 275). Body
 // unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290,
+// aligned 273 / masked 122), the left normalize through a one-caller helper: the length sum and the scale both on
+// the n[] subscripts 290; the sum on the subscripts with the header's scale 290; the subscripts in the scale only
+// 290; the sum on the subscripts as i, k, j 290 (the same code each: a subscript numbers like its member); the
+// small-length test as `m >= 0.0001f || m <= -0.0001f` 571 (2801 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
