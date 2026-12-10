@@ -870,6 +870,15 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // through dot3f 234 (1238 B); the state dot through the file's shape_dot(*old_up, up) 244 (1244 B); the forward cross
 // built straight into the forward result, no forward local 310 (1229 B, 0x1e5af0 20); the axis length named for its
 // zero test 234 (1238 B). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). Rank
+// reading of the forward crosses: retail multiplies the old-forward fields from memory by up's registers and up's
+// registers by the old-up fields, so it ranks the old-forward loads above up and the old-up loads below it; ours ranks
+// the old-up loads highest, then old forward's i, then up, then old forward's j and k. 1-8 unused initialised locals
+// at the top (diagnostic) 233/294 (1229 B)/230/228/232/232/232/232, the forward crosses unchanged in each, so it is not
+// a symbol-count phase. Forms: the forward pair as the negated pair (`contact_cross(&up, old_forward, &cross);
+// contact_cross(&cross, &up, &forward);`, the same values) 232; the fallback pair negated likewise 233; both 233; the
+// old forward as a const reference to the state's field 232 (same code); as a value copy, const or not, 314 (1237 B,
+// 0x1e5af0 43). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)

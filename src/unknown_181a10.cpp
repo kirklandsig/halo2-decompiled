@@ -1685,6 +1685,10 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // the same with the key adjustment through it 237; the next node read once into a named local with the accessor 310
 // (1245 B); the shape's data word through a trivial accessor in the exclusion test 238 (same code); the three accessors
 // together 237; the valid flag assigned from each arm's side test 331 (1253 B). Body unchanged.
+// M3 lane 6 r310 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238): origin const; the fraction test as `!(distance < fraction)`; the instance arm's plane index as a long; the
+// record arm's 0x20 flag through TEST_FIELD_BIT; friction and restitution declared ahead of the entity lookup: 238 each
+// (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
