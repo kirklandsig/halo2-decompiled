@@ -5725,6 +5725,15 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // way round (`> 0` first) 423; the turned copy ahead of the turn angle 464 (2720 B); one side vector at the walking
 // block's scope for both wall paths 566 (2713 B); facing declared ahead of special and wall 408 (the same code); the
 // clamp's up reset after the three turned stores 407. Body unchanged.
+// M3 lane 1 r231 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80): kept, the clamp's
+// wall-arm side vector through the existing `cross3f(&biped->up, &facing, &side)` in place of its three hand-written
+// rows, 408 (listing identical; it removes a hand-written copy of an existing helper's body). Forms: the first wall
+// block's side and facing through `cross3f(&up, &facing_goal, &side)` and `cross3f(&side, &up, &facing)` 588 (2712 B);
+// the turn angle written `moving_turning_speed * biped_tick_length()` 408 (same code); the turn-state key at +0x7c read
+// once into a local used by both tests 565 (2713 B); the turn sine's negation written in each arm of the wall test 570
+// (2730 B); the kept form plus the first wall block's side through `cross3f` 567 (2720 B). The orientation buffer typed
+// as the quaternion-transform record does not compile here (the type is incomplete in this file). Body unchanged at
+// 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -5837,9 +5846,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 					{
 						vector3f side;
 
-						side.i = biped->up.j * facing.k - biped->up.k * facing.j;
-						side.j = biped->up.k * facing.i - biped->up.i * facing.k;
-						side.k = biped->up.i * facing.j - biped->up.j * facing.i;
+						cross3f(&biped->up, &facing, &side);
 						if (function_30bf0(&side) > 0.0f)
 						{
 							turned.i = side.j * biped->up.k - side.k * biped->up.j;
