@@ -640,6 +640,29 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // and override reads 1510; the radius initialised to 0.2 ahead of the block test 1636; threshold declared ahead of scale
 // 1510; the zero-length fallback copying `facing` 1592 (7120 B); the path entry declared ahead of `last` 1510; the input
 // copied by components 1681 (7116 B). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590, 0x26d100 and 0x1f50e0, MATCH each
+// run; control 1509 at 7132 B, aligned 838, register-masked 626). Reading: the move veto's unit test is the matched
+// 0x1f50e0 expanded in place. Written `else if (function_1f50e0(actor_index))` that block is retail's row for row
+// (`mov eax, [table + 0x44]; add eax, [saved offset]; mov eax, [eax + 0x18]; cmp eax, -1; je; push eax; call 0x110ab0`)
+// and the late 0x1f50e0 call stays a call as in retail, but alone it scores 1595 (7116 B, aligned 911): the weave
+// rotation's operand order, the closing tick compare (the stored tick moves to ESI and the actor index is loaded ahead
+// of the pushes) and the jump record's zero fill (the 0x466 read is hoisted above it) all move, and main has retail's
+// rows in the last two. So retail holds the expanded test and main's tail at once; what else in its source keeps the
+// tail is open. On the 0x1f50e0 call, none kept: normalize3d 1582 (7112 B, aligned 824; the head then matches up to
+// the action read but for the x87 load order); rotate_vector_170d70 for the weave 1509 (7132 B, aligned 885: a
+// positional tie, the rotation's rows are further off); both 1582; `(double)` on the weave's sin and cos 1591; the
+// pending animation's facing dot through dot3f 1519 (7120 B, aligned 888); the last point's target through
+// vector3f_add 1591 (7120 B); the action read through a state pointer at each of the six tests (no `action` local)
+// 1523 (7116 B); the last request as one call with `? 0x28 : 0x27` 1509 (7132 B, aligned 889: the rotation is main's
+// again, the tick compare and zero fill are not); the casts with vector3f_add 1587. With the state pointer: the casts
+// 1517, dot3f 1520, vector3f_add 1559 (7132 B), the one-call request 1520, the casts with vector3f_add 1555 (7132 B),
+// vector3f_add with the one-call request 1524. With normalize3d: the casts, dot3f, vector3f_add, the one-call request
+// or the casts with vector3f_add 1582 each (7112 B); vector3f_add with the one-call request 1506 (7116 B, aligned 831).
+// With the state pointer and normalize3d: 1510 (7112 B, aligned 840), the casts 1510, dot3f 1557, the one-call request
+// 1557, vector3f_add 1499 (7116 B, aligned 825, masked 633 against 626; NOT kept: 16 B off retail's length, the
+// masked count rises and no part gains alone), the same with the casts 1499, with the one-call request 1510, with
+// dot3f 1510, with both 1553 (7120 B). The state pointer, normalize3d and vector3f_add without the 0x1f50e0 call 1505
+// (7116 B, aligned 866). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
