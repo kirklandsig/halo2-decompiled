@@ -2288,6 +2288,13 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // type-1 mul/add with `nr` 131 (`1173 B, +0xd7, rad=xmm5, al=106, mk=60`), shared `shift` added to `target` after
 // type arms 259 (`1154 B`), file-local in-place point-plus-scaled-vector side + 2-step type-1 263 (`1184 B, mk=56`),
 // `125` without `perpendicular` 293. Still BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
+// M3 lane 11 r225 (fast screen with 0x29a190 and 0x1f9580, plus 0x210690, 0x210770 and 0x26ccb0 for the callee
+// diagnostic, all MATCH each run; control 198). Diagnostic: the success flag set through a pointer to the callee's
+// own local in 0x210690, in 0x210770, or in both (both stay matched) 198 each (the same code: that write resolves to
+// the callee's own frame and does not widen its write summary). Forms: the cosine with direction first in each
+// product 198; the side test with the side's members first in each product 198; the side test reading the
+// direction's x for the side's j 198; the centre typed as a planar vector 198 (the same code each); the result
+// zeroed again at the top of the forward block 245 (1180 B). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

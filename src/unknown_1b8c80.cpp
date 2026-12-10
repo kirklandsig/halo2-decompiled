@@ -1377,6 +1377,12 @@ extern "C" void _ReadWriteBarrier(void);
 // actor target's point address formed after the barrier at the top and the copy through it 9; a `* const` actor, the
 // barrier, then a `const *const` state 6; the point copy through a source pointer formed in the arm 6 (the 6s the
 // same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Allocator view on main:
+// the slot is a candidate over the NONE block and the flags arm only (priority 10, ECX), so its load sits in front of
+// its first use; retail's starts in the entry block. Forms: the busy test as an empty `!= NONE` arm with the rest in its
+// else 6; the busy test written `NONE == actor->unknown26c` 6; the flags test as `(state->flags & 4) != 0` 6; the flags
+// read into a `byte const` inside the NONE block and tested 6; the two other arms nested in an `else { if ... }` 6 (all
+// the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3036,6 +3042,13 @@ void function_1f86a0(long actor_index);
 // flags as `|= 0x01 | 0x08 | 0x20` 2; the element pointer declared `const` with the slot byte in a `bool const` ahead of
 // the arms 2; the slot byte read into a bool ahead of the element lookup 2; the seat read through the head's unit
 // local assigned again in the seat block 2 (the four 2s the same code). Body unchanged.
+// M3 lane 3 r372 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading on
+// main, unchanged: the default arm's object-index load is the twentieth scratch temporary, taken at cursor EDX with nothing
+// busy, right after the waiting arm's seat short (ECX); the waiting arm's registers are retail's, so retail has one more
+// rotating step there with no instruction of its own. A fast annealing permuter run on main (613 s, 49 tries) found
+// nothing below 3. Forms: the default test written `(selection->flags & 0x20) == 0` 3; the head's unit pointer `*const`
+// 3; the waiting test written `(selection->flags & 0x20) != 0` 3; the waiting arm's seat in a named `short` stored on
+// the next line 3 (all the same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
