@@ -1802,6 +1802,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // single assignment ahead of the nested throttle (224): the wait tests on the result 224; no shared local (the
 // result straight from the getter, the tests on the result) 224; the second mode read into a local ahead of the
 // first test 225; the first mode read into a local ahead of the assignment 224. Body unchanged at 188.
+// M3 lane AO r14 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all MATCH
+// each run; control 188 at 651/658 B). Retail's fallback cases copy the fallback into ESI (`mov esi, eax` ahead of `pop
+// esi`) before each return: the result lives in ESI to the end, where ours keeps it in memory. Forms: the hit flag set
+// ahead of the fallback switch with a return per case 203 (637 B); the fallback picked into a resource local and cast
+// at the return 188 (same code); the request bits as `(bool)((flags >> n) & 1)` 188 (same code); the load result, the
+// waited flag or the priority declared at the top 188 each (same code); the scale's first sum written bias first 188
+// (same code); the mode-bit test nested under the result test 188 (same code). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
