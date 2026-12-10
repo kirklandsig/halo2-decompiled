@@ -2136,6 +2136,15 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // index (3) and the count's sign extension (2); a forced-ranking search's best moves only the actor index (ECX to
 // EDX) for 31 with the first difference at +0xa6. Still BLOCKED-BY contributor 0xe68c0's parameter order. Body
 // unchanged.
+// M3 lane 16 r257 (fast screens with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0
+// and 0xc8200, all MATCH; control 32 at 846/846 B, +0x9f). The listing still differs at the append's actor-index load
+// (retail reads it ahead of the `movsx` of the count) and the leave call (retail keeps `load` in BL and builds the type
+// in EAX before `mov ecx, eax`), then the load arm's seat reads and the slot stores. Forms: `best_seat_index` declared
+// ahead of `best_score` 32 (same code); the seat scan walking one seat pointer in the for's step, reused for the chosen
+// seat, 32 (same code); `load` copied into a bool in the chosen-seat block for the leave type and the arm test 32; the
+// candidate loop walking one candidate pointer in the for's step 36; `best_seat_index == NONE || score > best_score`
+// (the same result, every score is above zero) 112 (856 B, +0x11). Still BLOCKED-BY contributor 0xe68c0's parameter
+// order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

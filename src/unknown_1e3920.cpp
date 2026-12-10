@@ -1732,6 +1732,13 @@ void function_1e3b60(long actor_index);
 // M3 lane 12 r250 (reduced-image screen with 0x262ba0, control 404, and 0x2641c0, 0x264210 and 0x25c820, MATCH each
 // run): five forms of 0x262ba0's body (listed in its note) 25 here in every form; the index is still pushed for
 // 0x262ba0 where retail passes it in EAX. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r302 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680 and
+// 0x264b50, MATCH each run). Call census of 0x262ba0: retail 34 calls, ours 35; ours calls 0x2641c0 and 0x25c780 (the
+// release site's expanded 0x25c820) where retail calls 0x28fa60 (from the expanded 0x2641c0) and has no 0x25c780.
+// Forms in 0x262ba0: the node read as `byte *p` first with the typed node a cast of it 404; the prior state read ahead
+// of the next link 404; `sampled_one` typed `char` 404; the walk index `long const` 404; `sampled_one` declared ahead
+// of the actor lookup 404 (all five the same code); the listed `if (!0x2641c0(...)) sample = false;` re-measured 460
+// (1652 B). 25 here in every form; the index is still pushed. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

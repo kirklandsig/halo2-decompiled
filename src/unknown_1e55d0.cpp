@@ -963,6 +963,14 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // (1224 B); those with `&position == NULL` and no second index read 215 (1152 B). Not kept: `&position == NULL` is
 // an always-false test that only keeps a call out of line, and the second read fetches a value a local already
 // holds; both are reverted without a match, so 212 stays a lead. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH unless noted; control 262 at 1192/1164 B, +0xbb). The input's
+// shape in a local for the null test and the two compares only, the type calls still reading the input, 269 (the
+// shape then takes a stack cell and the body ESI; retail has the reverse); the capsule arm written in place with the
+// third parameter read once through its address 351 (diagnostic: 0xb77d0 49, 0x118700 130, 0x1c4b00 133, 0x1eb6f0 31,
+// 0x1ed340 45 and 0x2901e0 29); the shape match tested directly with no `same` bool 267 (1196 B); the position rows
+// with the input's point first 262 (same code); the match as `same = current == shape;` widened under
+// `if (compound)` 282 (1224 B). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
