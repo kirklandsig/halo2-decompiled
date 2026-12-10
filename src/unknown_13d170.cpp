@@ -1749,6 +1749,12 @@ struct s_physical_block_iterator
 // and after block read through the `blocks` local as well 66 (1213 B); `tail = head = 0;` after `offset`'s
 // initialiser with `head`, `offset`, `tail` declared in that order 52 (first +0x11), with `tail`, `head`, `offset`
 // 52, with `offset`, `tail`, `head` 52; the chained zero after all the block's declarations 353. Body unchanged.
+// M3 lane AO r14 (fast with the seven file peers, all MATCH each run; control 201). Retail's policy dispatch has no
+// range test for the third policy, so the default arm was written as an explicit `case 2:` with `default: __assume(0);`
+// 201 (same code); that with the second age clamped `MAX(x, 0)` as well 209 (1228 B); `case 2:` with no default 207
+// (1217 B); the `case 2` form with `better` uninitialised 201 (same code), with the dual clamp 209; case 0 as an
+// if / else-if / else chain 201 (same code), with `better` uninitialised 201; `better` initialised true and the take
+// test `if (better)` 201 (same code). Cases 0 and 1 stay past the loop in every form. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

@@ -11,7 +11,9 @@ struct s_18eaa0
 
 bool g_4e9bbc;
 dword g_4e9bc0;
-bool g_547f29;
+/* the main loop's request flag at 0x547f29 (main_globals + 1, include/main_globals.h) */
+#include "main_globals.h"
+#define g_547f29 (main_globals.unknown29)
 extern bool g_51ea00;
 extern bool g_4ed39d;
 extern bool g_4ed39e;

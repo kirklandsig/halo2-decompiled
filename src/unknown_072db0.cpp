@@ -2772,6 +2772,18 @@ bool function_1900a5(long index);
 // poll's failure test as `state > 1 || state < 0` 633 (the two tests trade places); the completion identity defaulted to
 // the owner and replaced by the team key for type 5 634 (2878 B). Body unchanged; still blocked by the file flags (the
 // slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890.
+// M3 lane 15 r215 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75870, 0x75890, 0x80940, 0x80bf0, 0x80aa0,
+// 0x80d70, 0x73ca0, 0x741f0, 0x647d0, 0x755d0 and the other 21 callers of 0x75870/0x75890, all MATCH unless noted;
+// control 633; body unchanged): 0x75870 and 0x75890 moved into this file (no /Ob1) with this body as it is 633 (0x776a0
+// then expands 0x75890, 102); with the three elapsed tests calling 0x75890 677 (2830 B: our link still calls it here);
+// with every clock read through 0x75870/0x75890 720 (2782 B); the three elapsed tests calling 0x75890 without the move
+// 711 (2798 B); that with a `__forceinline` declaration of 0x75890 in this file 711 (the same code: the declaration does
+// not reach the other file's definition); with 0x75870 declared the same way and every clock read through the two 825
+// (2686 B). So without /Ob1 our link expands 0x75890 in 0x776a0 and calls it here, the opposite of retail. Frame reading
+// (a diagnostic trace of the stack packer): ours puts both builders' buffer counts and the completion's index in one
+// cell of 4 references that sorts above the 12-byte identity copy (density 1000 against 1083), so the copy sits at
+// +0x20 where retail has it at +0x24 with one more 4-byte cell below it (records +0x10, properties +0x14, buffers
+// +0x18, index +0x1c). Still blocked by /arch:SSE (the slot test's cmovne) and the expansion of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
