@@ -996,6 +996,22 @@ extern real g_4c9798[36];
 // state's register priority rises from -4 to -2 past the tag's (-3 to -4) and the state takes EDI where retail keeps
 // it in ECX; the mode count therefore has to stay at six, and the clamped size has to reach six references before
 // the mode's last read instead. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r326 (H2M_FAST with 0x48e70, 0x1cf50, 0x1ddd0, 0x31170, 0x32350 and 0x184440; control 144). On lane 8
+// r299's held lead (the merged size local plus lane 7 r272's forms) with a scratch `inline` on 0x48e70's definition:
+// the lead 3 (1479 B; the base extent is stored, added and reloaded in the size's slot where retail uses the width
+// limit's slot). Forms on it: the widened value as the base read again plus the tangent term 327 (1480 B; the add
+// re-reads the state and the size drops to five counted references, so the mode packs first); the extent as a ternary
+// or an if/else on two state reads 340/340 (1487 B); a named extent for the base and its widening, with size and clamp
+// in one local, 219; that with the widening in a static inline helper taking the extent's address 133 (1480 B); the
+// base in a local of its own, the widened value in a second local copied from it ahead of the test, size and clamp in
+// one local 59 (1479 B, aligned 7, masked 3), and the same with an if/else clamp 59 (same code): the base then has two
+// counted references, packs after the distance and joins the width limit's slot as retail's does; left are the copy's
+// own store, the else arm's load from the copy's slot (retail loads the base) and the clamp's compare order; that with
+// the lead's separate clamp local 272 (1485 B); the base named with the size as an if/else on it 266 (1485 B), with
+// `size = base` ahead of the test 272 (1485 B). Without the scratch `inline`: the 59 body on main 154 (1469 B); main
+// with only the base split from the extent 260. Retail's base home is stored, added and reloaded (three uses) yet packs
+// after the distance, which here needs the base at two counted references; no form gives both. Body unchanged; still
+// BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

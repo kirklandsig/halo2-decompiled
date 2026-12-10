@@ -1575,6 +1575,13 @@ void function_245400(s_source_245400 const *source, long index,
 // out-of-line point transform (0x142570) 393 (599 B, stays a call); the facing compares written constant first 163
 // (same code); the material table read ahead of the surface 165; the material compare's sides swapped 163 (same code).
 // Still BLOCKED-BY 0x142640 (its file's /Ob1). Body unchanged.
+// M3 lane 7 r293 (H2M_FAST with 0x245aa0, 0x245400 and 0x244de0, MATCH each run; control 163). On lane 15 r210's lead
+// (held as a patch; re-applied, 38 at 791 B, aligned 19, register-masked 14): the dot written k, j, i or i, j, k by
+// hand and each cross row's product operands swapped, 38 each (the same code); the edge through the existing
+// vector3d_from_points3d 178 (795 B); the first plane's k named ahead of both cross rows (retail's one load) 162 (788
+// B), with the two plane pointers declared second-first 158, with the named k as the i row's first operand 162 and the
+// pointers swapped 158. Only the shared first-plane load moves anything. Body unchanged; still BLOCKED-BY 0x142640 (its
+// file's /Ob1).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

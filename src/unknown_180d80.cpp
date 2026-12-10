@@ -862,6 +862,13 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // holds EAX from the entry, as in retail, so the definition table's base, the first scratch pick, takes ECX and every
 // later pick starts one register further on; the 0x13d370 size then lands in EDX where retail has EAX, so retail makes
 // one more integer scratch pick than this form between the definition lookup and that call. Body unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91). Frame reading (the back end's packer): the bottom cell (11 references)
+// holds the count sum and the strip loop's running base, the next (7) the first loop's index and the strip size;
+// retail has those two cells the other way round. Forms: the count loop index short 102 (re-measured); on it the size
+// argument without the short cast 534 (2663 B), as a shift by 6 102, as a sizeof product 102 (same code); on main the
+// size argument without the short cast 287 (2663 B); the count sum and the strip base given descriptive names, in
+// both name orders, 91 (same code: the cells follow references, not names). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

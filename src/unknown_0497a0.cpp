@@ -1236,6 +1236,15 @@
 // through it 679 (2622 B); only the plain wave from `v1` 629 (2654 B); `inv` with no initialiser, set to -1.0 in an
 // else arm of case 1, 692 (2636 B); the 621 form with the mixed wave and its add in their own block 621 (same code).
 // Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54). Forms: the two wave values computed ahead of the first cross in the one special
+// block 654 (2590 B); the special code split in two `if (special)` blocks with only the wave values in the first (the
+// cross, both adds and the second cross in the second) 630 (2622 B). On lane 14 r149's split lead (re-measured 476 at
+// 2630 B; match-only, its second test repeats the first): the wave values ahead of the first cross in its first block
+// 496 (2631 B); the second block written as `if (!special) w = ...; else { adds, second cross }` with the first block
+// keeping no else 476 (same code: the input copy's else arm stays laid out after the mode switch, retail has it right
+// after the special code); the first block as `if (!special) w = ...; else { cross, waves }` 646 (2664 B). Body
+// unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
