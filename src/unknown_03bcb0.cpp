@@ -2586,6 +2586,13 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // (entry->flags >> 18) & 0x7ff;`, six uses) 454 (1366 B), the section index named once (three uses) 427 (1398 B),
 // both 493 (1334 B): retail decodes both again at each use; the 0x44940 argument through `entry_flags` 286, every
 // first-word read through `entry_flags` 386 (1433 B). Body unchanged.
+// M3 lane 7 r292 (fast screens; control 265 at 1418/1418 B; 120 rows differ once aligned with stack offsets
+// masked, 39 with registers masked too): both indexed mapping arms reading the texture first 375 (1418 B); mask and
+// stream declared in two statements 265, texture declared ahead of bitmap 265, the packed top byte as `char` 265,
+// the compound flag through TEST_FIELD_BIT 265 (the same code each). Reading of the first mask arm: retail keeps
+// bitmap in EBX, gives EBX to the mask result inside that arm and sets it to NONE again with `mov ebx, -1` after the
+// 0x4dc60 call, where this build keeps bitmap in a frame cell; so that arm ends bitmap's first value in retail's
+// source. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
