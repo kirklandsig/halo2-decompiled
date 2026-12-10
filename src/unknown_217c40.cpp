@@ -522,6 +522,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // both quadrant centres bound to `real const &` ahead of the offsets 25; both gates written threshold first 25; both
 // centres read as `*(g_4570a0 + quadrant)` 25; both offsets as `-centre + angle` 25 (the four the same code: the first
 // offset is still forwarded into its one fabs); both magnitudes kept as `double` 554 (2012 B). Body unchanged.
+// M3 lane 11 r224 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). On the
+// kept body: the larger absolute named with the products as `raw * scale * (1.0f / larger)` 43 and as `scale * raw *
+// (1.0f / larger)` 43 (the scale's first reference ahead of the reciprocal's 1.0 in one expression; the entry loads
+// keep their order, so it follows the constants' symbol order, not reference order); the larger absolute chosen by an
+// `if` 30; the larger absolute named for `1.0f / larger` 25; the products as `raw * scale * axis_scale` 25 (the last
+// two the same code). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

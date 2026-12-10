@@ -947,6 +947,10 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `1046 B, fr 0x34`), whereas a 4-byte `dword` at `+0x18` assigned from a cast of `time_stamp_counter_read()` is DSE'd
 // (353 at `1032 B`). Remaining: `/arch:SSE`, non-volatile 4-byte origin of the two entry `status+0x18` stores, and
 // `0xa` in `ebp` at `fr 0x40`.
+// M3 lane 13 r217 (fast screen with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; in place;
+// control 274 at 1101 B): the movie's size read through the global at each use with no pointer local 274; the texture
+// size and data outputs declared at the top 274; both 274; the large flag as a const local 274 (all the same code);
+// the texture outputs zero-initialised where they are declared 282 (1109 B). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

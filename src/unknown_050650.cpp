@@ -2159,6 +2159,14 @@ struct s_actor_looking_structure_view
 // and sine locals in the call's order ahead of the rotation 25; the counter declared ahead of the `for` 4 (same
 // code); the angle ahead of the fraction 4 (same code, as listed); the direction copy member by member i, j, k 92
 // (931 B). Body unchanged.
+// M3 lane 3 r371 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4). Rank reading of the
+// last sort, re-read: vector i, j, k 0x18008, 0x14008, 0x14008, axis i, j, k 0x12008, 0x14008, 0x10008; retail's two
+// cross products need the vector's k strictly above the axis j and its i at or under it. Forms: the rotation through
+// the shared header's in-place helper with the named k (the one matched 0x2551f0 expands) 244 (894 B); the candidate
+// array declared at function scope 4; the trace record at function scope 4; the selected pointer declared at function
+// scope with a NULL start 4 (the three 4s the same code); a named direction pointer for the second trace call and the
+// score through dot3f 127 (928 B: the rotation's nine products become retail's, the trace call's pushes and the dot's
+// two first products move). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -2898,6 +2898,10 @@ real magnitude3d(vector3f const *v);
 // `*= 0.5f` `475`; nested `if (along > 0.0f)` `593`; early-return exits `646`; non-forceinline `static inline`
 // segment-closest helper `918` (`2589 B`, outlines) and prism-closest helper `1945` (`1565 B`, outlines, breaks
 // `0x17a380`). Body unchanged at 358.
+// M3 lane 13 r217 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, register-masked aligned rows 70): the prism pointer const 358; the two sums initialised as
+// one chained assignment 626 (2911 B); the edge count const 358; the plane distance const 358; the prism formed as
+// `shapes.prisms + index` 358 (the 358s the same code). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
