@@ -1783,6 +1783,13 @@ struct s_physics_initial_state
 // moved-away flag preset to false and set under the two tests 103 (1383 B, aligned 55), with both 108 (1391 B,
 // aligned 49); the rotation through a file-local inline taking the vector by value and returning it 398 (1179 B: the
 // helper stays a call).
+// M3 lane 15 r212 (H2M_FAST with 0x1eb640 and 0x1cd6c0, MATCH each run; control 75 at 1385/1382 B, aligned 58). Rank
+// reading unchanged: the axis' j and k loads 0x14008, the copy's i, j, k 0x11f00, 0x11f60, 0x11fa0. Re-measured: lane
+// GD r49's copy-pointer lead (no up pointer, the copy passed through a pointer, the moved-away flag preset) 93 at
+// 1382 B, aligned 104 (its rotation is no longer retail's: the copy loads first in all three dot products). Forms: the
+// sampled movement copied to the state's velocity and scaled there in place 209 (1374 B), with the preset flag 211;
+// the copy scaled in place through the existing vector3f_scale 220 (1395 B); the movement scaled in place and then
+// copied 216 (1362 B), with the preset flag 218. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

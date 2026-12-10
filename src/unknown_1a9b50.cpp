@@ -1243,6 +1243,15 @@ extern point2f *g_468778;
 // address and the facing pointer 386, on the r321 form 419 (1535 B) and 411; every facing read through the facing
 // pointer, the -0.4 dot written out 413 (1562 B) or through dot3f 370 (1558 B), with the unit index read at each call
 // 410 and 412 (1549 B each). Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, MATCH each run; control
+// 280 at 1557 B, aligned 101). Allocator reading: the prop pointer's web from its NULL start is uncoloured (cost not
+// positive), as before. Forms: the prop pointer left unset at its declaration and set to NULL in the no-prop arm 266
+// (1561 B, aligned 101: the NULL store drops out, the pointer is still kept in arg_1's home, and retail sets it NULL
+// ahead of the index test, so positional and an initialiser moved into an arm, not kept); the unit index named in
+// the far arm only (the field_12 arm reading the actor) 364 (1560 B, aligned 91); both 376 (1567 B, aligned 66); the
+// pointer chosen by a conditional on the index with `if (local_3)` as the prop test 431 (1574 B); the pointer unset
+// on the no-prop path with the far arm tested on the prop index again 204 (1559 B, aligned 109: positional only,
+// retail keeps the NULL start and the pointer test), that with the NULL in the no-prop arm 377. Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

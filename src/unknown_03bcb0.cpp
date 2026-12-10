@@ -2587,6 +2587,11 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // without top init via pointer 409 (1402 B, al=149, mk=63), direct 433 (1398 B, al=143, mk=62), and `short`/`signed
 // char` 430 (1398 B, mk=69); mode-3 `dword` flags local 464 (1366 B). Still BLOCKED-BY the unread byte at [esp+0x58]
 // (held unread parameter on 0x4d720/0x4d640).
+// M3 lane 13 r218 (fast with 15 of the matched peers, 0x4daa0 to 0x44c90 as above, all MATCH each run; control 265 at
+// 1418 B, +0x4, aligned 67 with registers and slots masked): the mode-3 group index named once (`long group =
+// (entry->flags >> 18) & 0x7ff;`, six uses) 454 (1366 B), the section index named once (three uses) 427 (1398 B),
+// both 493 (1334 B): retail decodes both again at each use; the 0x44940 argument through `entry_flags` 286, every
+// first-word read through `entry_flags` 386 (1433 B). Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

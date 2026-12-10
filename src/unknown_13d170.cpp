@@ -1701,6 +1701,15 @@ struct s_physical_block_iterator
 // clamps written at the products 373 (+0x11), the same with the cases ordered default, 1, 0 373; both ages clamped as
 // `MAX(x, 0)`, cases ordered default, 1, 0 and the copy field by field 359 (1217 B); the copy read through the ring
 // index (`candidates[i]`) 201 (same code). Body unchanged.
+// M3 lane 7 r291 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc). Retail clamps both ages (two `cmp 0, x; sbb; and` masks), so the second
+// MAX is `MAX(x, 0)` there. Forms: the cases ordered default, 1, 0 (or 1, default, 0) 204; both ages as `MAX(x, 0)` in
+// main's case order 209 (1228 B); that with the cases ordered default, 1, 0 (or 1, default, 0) 194 (1229 B: the default
+// arm is then retail's instruction for instruction; left are cases 1 and 0 laid out after the loop, where retail
+// lays them out in line ahead of the join, the loop-top reload order and the deletion walk's and insertion tail's
+// register pairs; a case order chosen by score, under the keep bar, not kept); on that form case 0 through a `__forceinline`
+// bool helper 194 (same code), case 0 as a ternary on the time compare 244 (1193 B); with main's case order case 0 as
+// `if (...) better = true;` 209, as `better = false; if (...) better = true;` 209. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

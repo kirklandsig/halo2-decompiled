@@ -1495,6 +1495,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // too 223). `right` and the two products in a `{}` block of their own 45 (the same code); a forward pointer local for
 // the forward copy and both products 223 (1272 B). A forced-ranking search on this body (10 single decisions) found
 // nothing below 45. Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x1f0870 (198) and 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B, aligned 26, masked 12). Ranking read on main: right.k ranks
+// 162 (11 references), right.i 144 (9) and right.j 108 (7), so right.i takes XMM1 first. The two extra references
+// are the second product's in-place multiply on right.i's last use; retail multiplies right.j in place there (and
+// right.k), and only copies right.i, which would rank right.j above right.i. Forms: the second product through
+// cross3f_staged (k, j, i) 217 (1270 B), with a forward pointer in the else arm 217; both products staged 221
+// (1272 B); the first product through the file's staged helper and the second through cross3f_staged 221 (1272 B); the
+// forward pointer in the else arm alone 43 (1262 B, retail's ECX-based j and k stores; 2 under, not kept). Body
+// unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

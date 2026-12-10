@@ -808,6 +808,11 @@ void function_19c6d0(s_record_pool *data, long key0)
 // stores through the reference), the walk (iterator, datum and loop) in a block of its own, the iterator declared at
 // the top ahead of `keys`, loop 1's NONE test as `if (entry->key == NONE) continue;`, the entry pointer typed const.
 // None of them moves the bound merge or loop 1's key load. Body unchanged at 65.
+// M3 lane 7 r291 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65 at 400/393 B). Forms: the
+// walk through the existing datum iterator (data_iterator.h) with its scan inlined 65 (same code: the do-while scan
+// still merges the bound); with its scan called 169 (350 B, 0x19c190 6); the existing calling step
+// data_iterator_next_calling 169 (the same); the counted stack declared ahead of the key array 65 (same code);
+// diagnostic, restored: the flagged element copied from the key array's new entry 134 (393 B). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
