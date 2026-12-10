@@ -876,6 +876,17 @@ static __forceinline long real_to_long(real value);
 // +0x7bc/+0x7c0 initial stores 417 (1852 B); the +0x714 copy moved below the +0x30 test 417 (1852 B); the game time read
 // into a named long ahead of the timer draw 395; the k row of the second vector negated as `0.0f - (...)` like its i and
 // j rows 373 (the same code). Body unchanged; still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane 15 r215 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373; body unchanged): the parameters reordered to (index, third input, second input) at the definition, the
+// caller's declaration and both calls in 0x1fc7e0 373 (the same code; 0x1fc7e0 1148 either way). On lane 16 r252's
+// single-file composite (re-measured 28 at 1861 B, +0x1c4), aimed at the timer block's XMM3/XMM6 pair (a diagnostic
+// trace ranks the scaled limit 52 against the converted count's 47: the limit's 32 comes from its compare block, where
+// four candidates are referenced and the count is live but unread, -4): the count read from its field at each use 30
+// (only a tail add's operands swap), with the quotient written ratio first 139, with the rate product count first 30,
+// with the scaled limit written at each use 30; the global tick length named 28, the then-arm quotient named 28, both
+// 28 (traced: the same 52 against 47, a named copy adds no candidate); the limit declared in the outer timer block 28;
+// the reorder on the composite 28 (0x1fc7e0 1295). Still BLOCKED-BY 0x210850 (expanded at this site only; `inline` on
+// it expands it at 25 matched callers) and 0x1697c0 (point capture; its file was on this round's avoid list).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

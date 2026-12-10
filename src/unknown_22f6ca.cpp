@@ -725,6 +725,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // (416 B), that with `long i = 0;` declared first in the pane block 66 (the zero moves under the pane test, as listed);
 // the pane pointer to const 23; `register long i = 0;` 23; the model and text elements as `pane->models + i` and
 // `pane->texts + i` 23 (the three the same code). Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B; aligned
+// difference still the text reset, the model reset and the model loop's EAX copy of the screen). Forms: the block-18
+// inner counter typed `char` like the count it runs to 91 (417 B); the model definition as a pointer stepped beside the
+// counter (`definition++` in the `for`) 33 (412 B: the offset slot then holds the pointer, the model result moves to
+// ESI and the screen is read from its home); the model declared in its `if` condition 23; the text declared in its `if`
+// condition with the flag tested in a nested `if` 23 (both the same code); the block-18 element as a pointer stepped
+// beside the counter 136 (412 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

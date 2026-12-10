@@ -1731,6 +1731,24 @@ struct s_physical_block_iterator
 // `offset` after `tail` 37. On the 35 form: the block address through a record-array local 35 (same code);
 // `previous = current;` ahead of the busy call, the call then taking `previous`, 67 (+0x154); the busy flag set
 // under `if (busy_proc)` 378 (1184 B); the empty-segment arm as the else of `current != NONE` 378. Body unchanged.
+// M3 lane 2 r217 (H2M_FAST with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc). The 37 form rebuilt 37 (1213 B, +0xcc: a file-local inline for the
+// page count with its own local name, the cases ordered default, 1, 0 with both ages `MAX(x, 0)` and case 0 through
+// a block-scoped flag copied to the result, the ring step written at the prefetch and in the `for` header, and the
+// insertion in two stages with the second stage and the successor read through the record array of the physical
+// object); lane 8 r301's 35 form rebuilt 35 (+0x338: `long tail; long head; tail = head = 0;` ahead of `long offset
+// = 0;`). Traced on the 35 form: its 31 differing lines are two exchanged pairs (the scan's maximum and bit, the
+// insertion result and NONE) and both come from one penalty. When the scan's maximum (rank 20) and the insertion
+// result (rank 72: +82 over the eight insertion blocks, -10) are coloured, EDI carries a penalty of 600 = 100 x the
+// cost of the page count's function-wide piece (cost 6 in that pass, rank -211, EDI its last free register), so both
+// take EBX. One pass later the same piece is recounted at cost -2 and no longer penalises anything. The piece's
+// costed references in that pass: three in the entry block (copy, shift in and out), the increment, the limit
+// test, the walk's sum at loop depth 1, the new entry's store and the two clamp references. The walk index's piece
+// that would take EDI first ranks 20 (+108, -88 over 15 unreferenced blocks: the candidate push, the empty arm, the
+// segment stores and the expiry tests), 53 short of the result. Forms on the 37 form: the first stage's successor
+// and after block read through the `blocks` local as well 66 (1213 B); `tail = head = 0;` after `offset`'s
+// initialiser with `head`, `offset`, `tail` declared in that order 52 (first +0x11), with `tail`, `head`, `offset`
+// 52, with `offset`, `tail`, `head` 52; the chained zero after all the block's declarations 353. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
