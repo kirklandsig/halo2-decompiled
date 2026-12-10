@@ -1710,6 +1710,13 @@ struct s_physical_block_iterator
 // register pairs; a case order chosen by score, under the keep bar, not kept); on that form case 0 through a `__forceinline`
 // bool helper 194 (same code), case 0 as a ternary on the time compare 244 (1193 B); with main's case order case 0 as
 // `if (...) better = true;` 209, as `better = false; if (...) better = true;` 209. Body unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201). Lane 7 r291's 194 form (cases default, 1, 0, both ages `MAX(x, 0)`) re-measured 194 (1229 B).
+// The policy result copied into a separate take flag after the switch's join (`take = better;` inside `if (have_best)`,
+// then `if (take)`) 201 (same code: the copy is propagated and case 0 is still threaded); on the 194 form 194 (same
+// code); with the cases ordered default, 1, 0 and main's clamps 204; with both ages `MAX(x, 0)` in main's case order
+// 209. On the 194 form: case 0 as the negated test (`!(newer || same time && not fewer pages)`) 194 (same code); case 0
+// as an if / else on whether the times differ 244 (1193 B). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

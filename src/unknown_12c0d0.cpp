@@ -1764,6 +1764,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // ahead of the build call, alone (0x12c960 still MATCH) 213 (661 B); the result declared first 189; the priority as
 // one ternary chain 214 (653 B); the fallback test as `!result && wait` 188 (same code); the result left
 // uninitialised and set NULL in an else arm of the unscaled test 208 (661 B). Body unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B). Forms: the priority typed `byte` 216 (645 B); the candidate
+// arm clearing the wait flag before taking the candidate 188 (same code); the shared-texture getter setting its result
+// ahead of the build call, alone on this body, 213 (661 B); the unscaled test as an empty `if (unscaled)` arm with the
+// fallback in its else 188 (same code); the loaded pointer declared at the top beside the result 188, or on its own
+// line ahead of the call 188 (both the same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

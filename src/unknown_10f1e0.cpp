@@ -2727,6 +2727,17 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // own test, nested under the seat/vehicle test (retail loads 0x114 then tests its index) 696 (3413 B, 202/123/48).
 // Every listed site still differs only where earlier notes say. Body unchanged; still BLOCKED-BY the overlay loop's
 // inline decision (calibration) and the /Ob1 0xcd660 expansion retail shows.
+// M3 lane 2 r215 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, fast check 677). Aligned listing re-read: the sites that differ are the ones listed above (entry
+// load order, the overlay ratio factored to (x + 1) * 0.5 where retail multiplies then adds, the loop's channel_play
+// expanded here, the first angle conversion called here, the first activity cleared by an if in retail, the 0x114 id
+// loaded before its test, 0xcd660 called here) plus the argument setup of the two aiming channel_play calls (retail
+// loads the state between the two pushes of the first call). New forms: one, two and three redundant paren pairs
+// around the cross product's first term 677 each (same code: no operand-order phase here); the projection helper's
+// last row with its j and i terms grouped 677 (same code); the tail's play flags as a conditional initialiser in
+// place of the zero-then-if 687 (3375 B: the tail play then stays a call, away from retail, which expands it); the
+// first activity as `active = active && !(...)` 674 (3404 B, the `&&` form's code, under the bar). Body unchanged;
+// still BLOCKED-BY the overlay loop's inline decision and the /Ob1 0xcd660 expansion retail shows.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

@@ -776,6 +776,15 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // with no register, so the half height (162, stamp 240) still ties the stepped x (162, stamp 234) and takes XMM3); the
 // sprite read through a new record with the bounds at +8 (`(*(record **)(sprite + 0x38))->bounds`) 14, with the named
 // factor 14 (the bounds copy stays `add esi, 8`). Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12, only the XMM3/XMM4 pair left). Allocator view on the 12 form re-read:
+// the half-height local (first pass, stamp 240) and the stepped x's draw piece (second pass, a piece of the candidate
+// stamped 234) both rank 162 in the draw block's 18 candidates; a piece keeps its parent's stamp. Forms on the 12
+// form: the pulse delay in a named `char` ahead of the rate product 12; the two pixel sizes through explicit `(long)`
+// casts 12; the pulse declared at function scope 12; the 0.5 as a function-scope `real const` used by the pre-loop
+// half and both half extents 12 (the four the 12 form's code); the table index read into a named local for the
+// colour lookup's call and the table factor 80 (850 B, first +0x5: the local is kept across the calls). Body
+// unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

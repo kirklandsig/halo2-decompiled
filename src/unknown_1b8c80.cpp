@@ -1383,6 +1383,20 @@ extern "C" void _ReadWriteBarrier(void);
 // else 6; the busy test written `NONE == actor->unknown26c` 6; the flags test as `(state->flags & 4) != 0` 6; the flags
 // read into a `byte const` inside the NONE block and tested 6; the two other arms nested in an `else { if ... }` 6 (all
 // the same code). Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Allocator view of the
+// capture forms above: the members of a three-dword record returned by an inline become register candidates defined
+// where they are stored, provided every member is read, and the lookup through them is not folded into the busy load.
+// Re-measured: the capture record filled slot/index/data 2, index/data/slot 15; the {actor, state} record 49 and 50.
+// Forms, none with the barrier: an {actor, state} record from a file-local inline, read through references to its two
+// members 52 (214 B); the capture record from an inline taking (slot, data, index), the pool's data passed as the
+// middle argument, 15 (205 B, first +0xb: retail's instruction order exactly, with the data in ECX and the slot in EDX
+// where retail has EDX and ECX); that with the slot stored into a second, unread member 65 (221 B: the record stays
+// on the stack); a {slot, state, data} record from (slot, data) with the index read in the lookup 65 (221 B, the same
+// stack record); the {actor, state} record from an inline taking (slot, actor_get(index)) 49 (210 B: the busy load is
+// folded into the lookup again). Lead: on the 15 form a forced-ranking search finds a byte match with one decision,
+// the data argument's candidate on EDX; it ties with the slot's at priority 28 and goes first because it is defined
+// first (inlined arguments are evaluated right to left), so the open point is one more entry-block reference to the
+// slot, or the slot defined ahead of the data without being live across the pool load. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

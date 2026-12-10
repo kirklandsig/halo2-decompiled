@@ -1691,6 +1691,12 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // 18 (same code: the masked copy is folded into the load). Diagnostic (reverted): `/Ob1` dropped from 0xb8bd0's file
 // 393 (1374 B: its file-mates expand here too), with the no-model arm calling 0xb8bd0 394, so retail's one-site
 // expansion is not plain auto-inlining of that file. Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH each
+// run; control 18 at 1394 B). The no-model arm's two lookups in mixed spellings, so the two reads differ in source:
+// the flag through this file's header-array lookup 18, the flag through object_header_get(...)->object 18, the matrix
+// through object_header_get(...)->object 18 (identical code each: the lookups still merge before allocation and the
+// index is masked in place in EAX); the index `long const` 18; the index read first, then both defaults at their
+// declarations ahead of the test (retail's instruction order) 20 (1399 B). Body unchanged.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {
