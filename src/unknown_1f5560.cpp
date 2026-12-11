@@ -2308,6 +2308,10 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // normalize for the cosine 270 (1191 B); both copies 286 (1198 B); the cosine computed between the transforms and the
 // sector read 268 (1143 B); the side flag held in a `long` 230 (1177 B), in an unsigned char 198 (same code). Body
 // unchanged; still BLOCKED-BY the 0x210690/0x210770 call summaries.
+// M3 lane 1 r235 (H2M_FAST with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH each run; control 198).
+// Brace initialisers written member by member: the 3-D direction 198, the side vector 198, the type-zero perpendicular
+// 198, the type-one difference 198, the 3-D origin 198 (the same code each). Retail's trace call stores the radius it
+// passes through a stack temporary (the forwarding form above). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

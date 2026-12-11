@@ -2379,6 +2379,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // Lead (statement orders, match-only): the 422 form; left there are the bias adds (retail adds them after the
 // normalize), the normal copy (retail copies through a second pointer before the length's root), the normalize sum's
 // j/k order and the swapped homes of the length and the normalize magnitude. Body unchanged.
+// M3 lane 2 r219 (fast screens with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, aligned
+// 305). One statement order throughout (the lightmap copy and the bias read first, then the normal and its length,
+// the normalize, the bias adds after it, the square ahead of the pins and the lightmap pin ahead of the base pin):
+// 515 (aligned 226, first +0x19); that with the base pin first 531 (aligned 289); with the normal as an aggregate copy
+// 430 (2191 B, aligned 192); with the length taken ahead of the normal copy 527 (aligned 203); with the normalize sum
+// written (i*i + k*k) + j*j 515 (aligned 232). On the 430 form: the length first 522 (aligned 215); the normalize
+// sum so 430 (aligned 196); the copy and the length straight from the query cast, no pointer local, 488 (aligned 195).
+// Lead (statement orders, match-only): the 430 form. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3109,6 +3117,12 @@ real function_30bf0(vector3f *vector);
 // the negate's register and four product sides flip), sinf only 36, cosf only 36 (1871 B each); `delta` declared ahead
 // of scale0 on lead31 171. Diagnostic: lead31 with sinf/cosf and 1..7 dead initialised longs 39/231/230/232/36/229/232.
 // Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215). Retail's three colour scales take the opposite operand sides to
+// ours (colour0 and colour2 memory first, colour1 the scale copied first). Forms: the angle written constant first 215;
+// direction0's k doubled as `2.0f * k` 215; colour1's scale written `0.4f + 0.05f * length` 215; the `(void)` statement
+// after the flag's reference read dropped 215 (the same code each); the colour2 products without their inner paren
+// pair (`lightmap.red * limited.red * 2.0f`) 376 (1870 B). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

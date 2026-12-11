@@ -4788,6 +4788,15 @@ struct s_weapon_projectile_creation
 // typed `char` 1000 (5192 B), `short` 965; the range test reading the field at each use 863 (5192 B); the existing
 // 0x138860 called for the result 845 and `function_138880() ? false : true` 845 (same code); the switch as nested
 // `if`s on the barrel's synchronize type 1078 (5197 B). Body unchanged.
+// M3 lane 8 r304 (H2M_FAST with 0x1055b0, 0x101fb0 and 0x138880 MATCH each run; control 845 at 5200/5212 B; masked
+// aligned rows 630). Retail's byte homes form two triples (synchronize, dual, network flag at the bottom cell; create,
+// tracer and player-controlled flags in a later cell) where ours packs three pairs, which is the frame's extra 4 bytes.
+// Forms: the unit tag and projection flag read after the parent walk 1124 (5187 B), with the tracer as one `||` test
+// setting the flag and clearing the counter 1124; the projection flag alone after the walk 1109 (5212 B); the two aim
+// tests in the other order 777 (masked 524: our code then tests the parent slot first, against retail's actor-first
+// order, and one instruction fewer realigns the projectile loop; an order picked by score, not kept), that with the
+// tracer `||` 1108; the aim tests swapped with the tag after the walk 1103 (5212 B); `use_aim` declared after the walk
+// 1061. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

@@ -3104,6 +3104,10 @@ finish:
 // set to the zero identity and overridden by the player's in an if 147 (first +0xd); the zero identity cleared by a
 // chained assignment of its three words 24 (first +0x3c); the mask test held in a named bool 2 (the same pair); the
 // identity ternary written on the negated bit test with its arms swapped 5. Body unchanged.
+// M3 lane 5 r316 (plain checks, whole image; 0x53610 MATCH each run; control 2): the first test written mask first
+// (`mask != unknown20`) 3 (first +0x68); the scan's identity chosen by an if / else in place of the ternary 2; a named
+// player pointer for the ternary's player arm 2 (the two 2s the same code); the arms swapped on `== mask` with the scan
+// first 45 (first +0x79); a player pointer stepped beside the scan's index 8 (first +0x9d). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

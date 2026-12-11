@@ -984,6 +984,17 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // after rdtsc as retail; lead for the SSE file, order only); that with both selections on `flags & 0x100` 289 (1098 B);
 // with the skippable flag set false by the call's test 298 (1117 B); with `dword large` 294 (1106 B); both 295 (1122 B).
 // Reading: retail's two entry EBX stores at status+0x18 are not the data output (its zero goes to frame+8). Body unchanged.
+// M3 lane 3 r376 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x1564e0, 0x156b30 and 0x156960,
+// all MATCH each run; in place control 274 at 1101 B). In a file of its own with /arch:SSE (the allowed move, screened
+// only), starting from main's body: the retry loop through the existing function_80e14 reading the stored size back,
+// the size as `(flags & 0x100) ? 0x1400000 : 0x400000` and the movie flags as the same test, 295 (1078 B, frame 0x3c);
+// the block declared at that call with no NULL at the top 295 (same code); one `loading` result for both 0x2148b0 calls
+// with the skip flag started true and cleared by the second call (match-only) 280 at retail's 1098 B and 0x40 frame
+// (the memory-status clear then sits at retail's slots, without retail's two EBX stores to status+0x18, and the
+// 0x100 mask is held in ESI where retail spills it and keeps the size in EBP); on that, the movie opened by one call per
+// arm of the mask test 284 (1087 B), with the sound object read once into a local as well 304 (1077 B). Retail's two
+// entry stores write a dword nothing else in its frame uses (status+0x18; the surround bins end at status+0x0c), so
+// they read as a dead variable's zero stores kept by the inline asm that follows. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
