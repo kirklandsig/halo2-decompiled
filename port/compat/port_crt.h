@@ -45,6 +45,20 @@
 #define PORT_WIDE(name)
 #endif
 
+/* Standard C library calls whose host behaviour differs from Microsoft's in
+   a way the game relies on: rand (Microsoft's generator and range), memcpy
+   over overlapping blocks (see string.h) and fopen of the console's drive
+   paths (see stdio.h). On an ELF host the game reaches the port's own
+   versions, named port_<name> by an assembler label as the wide calls are,
+   so the host's own stay untouched for host code. A Windows build keeps
+   the plain names (Microsoft's rand; its memcpy and its paths are for that
+   build to check, port/README.md). */
+#if defined(__ELF__)
+#define PORT_MICROSOFT(name) __asm__("port_" #name)
+#else
+#define PORT_MICROSOFT(name)
+#endif
+
 /* The Microsoft C library names (_vsnprintf, _wcsicmp, ...) have no
    counterpart in an ELF host's library: the port's runtime defines them
    under these names. */

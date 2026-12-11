@@ -115,6 +115,27 @@ struct constructed
 	constructed() : value(42) {}
 };
 
+/* A stand-in for the platform runtime's console path mapping, which the
+   runtime's fopen calls when it is linked (it is not a game name): the
+   console's d:\ is build/port/ here, and any other name stays as it is. */
+extern "C" int __cdecl port_host_path(const char *console_path, char *host_path, size_t size)
+{
+	const char *rest = console_path;
+	size_t length = 0;
+	if ((rest[0] == 'd' || rest[0] == 'D') && rest[1] == ':' && rest[2] == '\\') {
+		strcpy(host_path, "build/port/");
+		length = strlen(host_path);
+		rest += 3;
+	}
+	for (; *rest; rest++) {
+		if (length + 1 >= size)
+			return -1;
+		host_path[length++] = *rest == '\\' ? '/' : *rest;
+	}
+	host_path[length] = 0;
+	return 0;
+}
+
 /* a global object with a constructor and a destructor: the first runs
    before main, the second at exit, registered with the C library */
 static int global_constructed;
@@ -302,6 +323,78 @@ int main()
 	CHECK(fabs(atan2(1.0, 1.0) - 0.7853981633974483) < 1e-12);
 	CHECK(time(0) > 0);
 	{
+		/* seconds since 1970 in 32 bits, as on the console; the game takes
+		   differences and seeds from it */
+		time_t now = 0;
+		time_t result = time(&now);
+		CHECK(sizeof(time_t) == 4 && result == now && result > 0x40000000L);
+	}
+
+	/* the host calls that differ from Microsoft's for the game */
+	{
+		/* rand: Microsoft's sequence from the unseeded state, and its range */
+		static const int first[10] = {41, 18467, 6334, 26500, 19169, 15724, 11478, 29358, 26962, 24464};
+		int same = 1, in_range = 1, last = 0;
+		for (int i = 0; i < 100000; i++) {
+			last = rand();
+			if (i < 10 && last != first[i])
+				same = 0;
+			if (last < 0 || last > 0x7fff)
+				in_range = 0;
+		}
+		CHECK(same);
+		CHECK(in_range && last == 1629);
+	}
+	{
+		/* memcpy of a constant size: the compiler's forward copy, which
+		   function_2cb30 relies on to clear an array from its first entry */
+		struct entry { long a, b, c; } entries[8];
+		for (int i = 0; i < 8; i++)
+			entries[i].a = entries[i].b = entries[i].c = i + 1;
+		entries[0].a = entries[0].b = entries[0].c = 0;
+		memcpy(entries + 1, entries, sizeof(entries) - sizeof(entries[0]));
+		int cleared = 1;
+		for (int i = 0; i < 8; i++)
+			if (entries[i].a || entries[i].b || entries[i].c)
+				cleared = 0;
+		CHECK(cleared);
+		/* dwords first, then bytes: 6 bytes two up are one dword and two
+		   bytes, the bytes read after the dword is written */
+		char bytes[9] = "abcdefgh";
+		memcpy(bytes + 2, bytes, 6);
+		CHECK(!strcmp(bytes, "ababcdcd"));
+	}
+	{
+		/* memcpy of a size known only when it runs: the library's copy,
+		   which moves overlapping text as memmove does, both ways (the
+		   virtual keyboard's insert inside the text and its backspace) */
+		wchar_t keyboard[16];
+		memcpy(keyboard, w("abcdef"), 7 * sizeof(wchar_t));
+		volatile long length = 7, cursor = 3;
+		long size = (length - cursor) * (long)sizeof(wchar_t);
+		memcpy(keyboard + cursor + 1, keyboard + cursor, size);
+		keyboard[cursor] = 'X';
+		CHECK(same_wide(keyboard, "abcXdef"));
+		size = (length + 1 - (cursor + 1)) * (long)sizeof(wchar_t);
+		memcpy(keyboard + cursor, keyboard + cursor + 1, size);
+		CHECK(same_wide(keyboard, "abcdef"));
+		char line[16] = "0123456789";
+		size = length;
+		memcpy(line + 2, line, size);
+		CHECK(!strcmp(line, "0101234569"));
+	}
+	{
+		/* strncpy is the host's: Microsoft documents the same rules (zeros
+		   after a short source up to the count, no zero when the source
+		   fills it), which the game's 39 files rely on */
+		char out[8];
+		memset(out, '#', sizeof(out));
+		CHECK(strncpy(out, "ab", 5) == out && !memcmp(out, "ab\0\0\0###", 8));
+		memset(out, '#', sizeof(out));
+		strncpy(out, "abcdefgh", 4);
+		CHECK(!memcmp(out, "abcd####", 8));
+	}
+	{
 		long *block = (long *)calloc(4, sizeof(long));
 		CHECK(block && block[3] == 0);
 		constructed *object = new (block) constructed;
@@ -319,6 +412,35 @@ int main()
 			      !strncmp(text, "ata", 3));
 			if (file)
 				fclose(file);
+		}
+	}
+
+	{
+		/* the launch file as the game reads it (src/game_loop.cpp): a console
+		   path, opened in text mode, with CR LF line ends, which Microsoft's
+		   library turns into LF and the host's keeps; fscanf's "\n" skips
+		   the CR as white space and the game cuts the line at its first CR,
+		   LF or tab, so the name read is the same */
+		FILE *file = fopen("build/port/msvc_runtime_launch.tmp", "wb");
+		CHECK(file != 0);
+		if (file) {
+			const char *lines = "first\r\nsecond\r\nscript_name\r\n";
+			fwrite(lines, 1, strlen(lines), file);
+			fclose(file);
+			char name[256];
+			int read = 0;
+			file = fopen("d:\\msvc_runtime_launch.tmp", "r");
+			CHECK(file != 0);
+			if (file) {
+				if (!fscanf(file, "%*s\n%*s\n") && fgets(name, 255, file)) {
+					char *end = strpbrk(name, "\r\n\t");
+					if (end)
+						*end = 0;
+					read = 1;
+				}
+				fclose(file);
+			}
+			CHECK(read && !strcmp(name, "script_name"));
 		}
 	}
 

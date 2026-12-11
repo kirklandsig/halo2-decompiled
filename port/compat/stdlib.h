@@ -1,6 +1,7 @@
 /* port/compat/stdlib.h: the general C library calls the game makes, each
    __cdecl (see port_crt.h; abs is declared there, as math.h gives it too).
-   The host's C library provides them. */
+   The host's C library provides them, except rand on an ELF host, which
+   the port's runtime gives Microsoft's sequence. */
 
 #ifndef PORT_STDLIB_H
 #define PORT_STDLIB_H
@@ -10,7 +11,9 @@
 PORT_EXTERN_C_BEGIN
 
 int __cdecl atoi(const char *text);
-int __cdecl rand(void);
+/* Microsoft's rand (0 to 32767, its own sequence; see the port's runtime):
+   the host's has another generator and range */
+int __cdecl rand(void) PORT_MICROSOFT(rand);
 void *__cdecl calloc(size_t count, size_t size);
 void __cdecl free(void *address);
 /* the compare function is __cdecl, whatever the file's default, and the

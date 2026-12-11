@@ -9,6 +9,11 @@
    - The wide (16-bit) text calls, under the port_ names port_crt.h gives
      them: the game's text is 16 bits a character and the host's wcslen and
      kin read 32.
+   - The standard calls whose host behaviour differs from Microsoft's in a
+     way the game relies on, also under port_ names: rand (Microsoft's
+     sequence and range), memcpy (overlapping blocks copied as memmove does)
+     and fopen (the console's drive paths, through the platform layer's
+     mapping when it is linked).
    - What clang's code for the msvc targets calls by itself: _chkstk (the
      stack probe of a frame over 4 KB), _alldiv and _aulldiv (64-bit
      division), _purecall (a call through a pure virtual function's slot)
@@ -177,6 +182,67 @@ int _wcsicmp(const port_wchar *a, const port_wchar *b)
 		if (ca != cb || !ca)
 			return (int)ca - (int)cb;
 	}
+}
+
+/* ------------------------------------------------------------------------
+   Standard calls whose host behaviour differs from Microsoft's in a way the
+   game relies on, under the port_ names port_crt.h gives them. The rest of
+   the host C names the game's objects call behave the same for the game's
+   uses (port/README.md, "The host's C library", lists each). */
+
+/* rand as Microsoft documents it: a value from 0 to 32767 (its RAND_MAX),
+   the seed kept per thread, and a thread that never seeds it starts as if
+   seeded with 1. The generator is the linear congruential one widely
+   published for Microsoft's C library: the 32-bit state times 214013 plus
+   2531011, the result its bits 16 to 30. So the game gets the console's
+   sequence, 41, 18467, 6334, ... The host's rand has another generator and
+   reaches 2^31 - 1. The game never seeds it (it calls no srand) and mixes
+   the result with the tick count and the time into seeds of its own
+   (src/transport_random.cpp and three other files), so the range is what it
+   sees most. */
+static __thread unsigned int port_rand_state = 1;
+
+int port_rand(void)
+{
+	port_rand_state = port_rand_state * 214013u + 2531011u;
+	return (int)((port_rand_state >> 16) & 0x7fff);
+}
+
+/* memcpy of a size known only when it runs (string.h sends a constant
+   size to the compiler's forward copy instead): as on the console, where
+   the game moves text within one buffer with it in both directions (the
+   virtual keyboard's insert and backspace), overlapping blocks are copied
+   as memmove copies them. */
+void *port_memcpy(void *destination, const void *source, size_t count)
+{
+	return memmove(destination, source, count);
+}
+
+/* fopen of a console path. The game opens files by the console's drive
+   paths ("d:\launch.txt", src/game_loop.cpp), which a host's C library
+   cannot open. The platform layer's runtime maps such paths to host paths
+   (port_host_path, port/runtime/paths.c on the system services lane's
+   branch: 0 on success); when it is linked, every fopen of the game goes
+   through it, and without it (this file's own test) the name is opened as
+   given. The modes the game uses are "r", "rb" and "wb", read the same by
+   both libraries but for one rule: in text mode ("r") Microsoft's library
+   turns CR LF into LF and stops at a Ctrl-Z, and the host's does neither.
+   The game's one text-mode file is read with fscanf's "\n" directive,
+   which skips any white space, CR too, and an fgets line that the game cuts
+   at its first CR, LF or tab itself, so it reads the same either way (the
+   runtime test reads a CR LF file the game's way). */
+extern int port_host_path(const char *console_path, char *host_path, size_t size)
+	__attribute__((weak));
+
+FILE *port_fopen(const char *name, const char *mode)
+{
+	char host_path[4096];
+	if (port_host_path) {
+		if (port_host_path(name, host_path, sizeof(host_path)) != 0)
+			return NULL;
+		name = host_path;
+	}
+	return fopen(name, mode);
 }
 
 /* ------------------------------------------------------------------------
