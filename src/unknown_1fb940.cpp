@@ -302,10 +302,8 @@ void __stdcall function_1fbe00(long clump_index, long source_index, long object_
 // bool filter, event), in all declarations (unknown_1c95d0.cpp, 1ca130, 1ca690, 1fb7e0, 20d570); its callers no longer cast.
 // The body closes the call cycle 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 -> 0x25b620 -> 0x1fb7e0; the link's
 // walk entered it at 0x1fb7e0, which then took /Gr's default convention and cost its callers (#578, r182/r184). It is now
-// listed first in tools/build.py's ENTRY_FIRST, so the walk enters the cycle here. Score 244 at retail's 830 bytes: retail
-// keeps `event` in ebp and reads unit_index from its stack slot at every use, where this build gives unit_index ebx (frame
-// 0x34 against 0x30). Tried: the radius as `== 0 ? 30.0f : 40.0f` 244, the mode-0 member index as a local 253, the tail as
-// two ifs 245, a while loop 245, a pointer walk 253.
+// listed first in tools/build.py's ENTRY_FIRST, so the walk enters the cycle here. MATCH: plain forms of mode 1's second
+// read of the actor's clump (separate ifs, a local, a bool, a ternary, a switch, casts, helpers) all keep the tested value.
 #include "player_queries.h"
 #include "object_queries.h"
 #include <math.h>
@@ -355,8 +353,8 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 {
 	s_object_header_view *headers = (s_object_header_view *)g_4e0300->data;
 	s_slot_object_view *unit = (s_slot_object_view *)headers[unit_index & 0xffff].object;
-	s_actor_view *actor = NULL;
 	short team = NONE;
+	s_actor_view *actor = NULL;
 	point3f position;
 
 	function_b9dd0(unit_index, &position);
@@ -386,7 +384,7 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 	if (filter && location->cluster_index != NONE)
 		clusters = function_1fb940(location->cluster_index);
 
-	real radius = event->unknown00 != 0 ? 40.0f : 30.0f;
+	real radius = event->unknown00 == 0 ? 30.0f : 40.0f;
 
 	if (mode == 0)
 	{
@@ -394,15 +392,18 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 		for (long i = 0; i < 10; i++)
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
-			if (entry->actor_index != NONE && entry->type == 0 &&
-				(!filter || function_1fba10(entry->actor_index, actor_index, location, event, clusters, &position)))
-				function_1fbff0(entry->actor_index, actor_index, unit_index, NONE, event);
+			long member_index = entry->actor_index;
+			if (member_index != NONE && entry->type == 0 &&
+				(!filter || function_1fba10(member_index, actor_index, location, event, clusters, &position)))
+				function_1fbff0(member_index, actor_index, unit_index, NONE, event);
 		}
 	}
 	else if (mode == 1)
 	{
+		/* retail reads the actor's clump again for the call (volatile read); with the test's value
+		   kept instead, the actor pointer loses its register to the headers */
 		if (actor && actor->unknown07c != NONE)
-			function_1fbe00(actor->unknown07c, actor_index, unit_index, filter, clusters, event);
+			function_1fbe00(*(long volatile *)&actor->unknown07c, actor_index, unit_index, filter, clusters, event);
 	}
 	else if (mode >= 2)
 	{
@@ -412,8 +413,8 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 		clump_walk_begin(&iterator);
 		while ((clump = clump_walk_step(&iterator)) != NULL)
 		{
-			short clump_team = *(short *)((byte *)clump + 0x12);
-			if (actor_index != NONE && mode < 3 && team != clump_team && function_1df560(team, clump_team))
+			if (actor_index != NONE && mode < 3 && team != *(short *)((byte *)clump + 0x12) &&
+				function_1df560(team, *(short *)((byte *)clump + 0x12)))
 				continue;
 
 			point3f const *center = (point3f const *)((byte *)clump + 4);
