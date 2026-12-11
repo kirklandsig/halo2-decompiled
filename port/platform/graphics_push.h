@@ -41,13 +41,22 @@ extern "C" {
    since game files declare that view differently */
 extern void *D3D__pDevice;
 
+/* the state tables' sizes, so that the port's definitions and any
+   stand-in for them have one size: room for every render state the game
+   names (the highest is D3DRS_DXT1NOISEENABLE, 0x9f; 0x100 is the port's
+   own round figure), and the four texture stages the game sets textures on
+   (function_1cf80 loops over stages 0 to 3) */
+#define PORT_RENDER_STATE_COUNT 0x100
+#define PORT_TEXTURE_STAGES 4
+
 /* the render state table: a dword per state, indexed by the render state
    (function_4fe20 clears D3DRS_ALPHATESTENABLE's at +0xf0) */
-extern DWORD D3D__RenderState[];
+extern DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
 
 /* the texture state table: a row of 32 dwords per stage (function_4fe20
-   clears stage 0's D3DTSS_COLORSIGN at +0x28 and D3DTSS_ALPHAKILL's at +0x2c) */
-extern DWORD D3D__TextureState[][32];
+   clears stage 0's D3DTSS_COLORSIGN at +0x28 and D3DTSS_ALPHAKILL's at +0x2c;
+   the highest texture state the game names is D3DTSS_COLORKEYCOLOR, 0x1e) */
+extern DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
 
 /* the dirty flags: stage 0's texture state is bit 0 (function_4fe20 ORs 1
    in for it) */
@@ -57,7 +66,7 @@ extern DWORD D3D__DirtyFlags;
 /* the simple render states' method words, indexed by the render state:
    a constant table the game's build folds (function_4fe20 passes 0x40300
    for D3DRS_ALPHATESTENABLE's entry) */
-extern DWORD const D3DSIMPLERENDERSTATEENCODE[];
+extern DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT];
 
 #ifdef __cplusplus
 }
