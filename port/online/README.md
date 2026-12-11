@@ -18,7 +18,8 @@ source.
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and two structures with the same layout in both ABIs (an address, and the header in front of each datagram). |
 | `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), and the host's random source. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on. It runs 152 checks with the console's socket set and 151 with the host's. With `PORT_ONLINE_NATIVE` it runs 119, checking that every family not yet native still answers offline. |
-| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 130 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 142 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes and the system link broadcasts. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for four pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up, and runs five copies. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -113,6 +114,14 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   after 2 seconds, so a lookup always completes. Round trips count to the
   frame an answer is read in. The port measures no bandwidth: a result
   gives the lookup's rate up and the target's rate down.
+- **Broadcasts.** The game broadcasts on its port 1001 to
+  255.255.255.255: the system link search's query, and a host's answer.
+  The port sends each to the host's broadcast address for its network
+  instead (the loopback network's, 127.255.255.255, when the host address
+  is a 127 one), marked plain, once for its own base and once for each
+  other base the settings list, so copies of the port on one machine hear
+  each other. It succeeds when one of them is sent. The game's socket must
+  allow broadcasts, as its own does.
 - **The online service's start-up and clean-up** succeed. Every other
   online call still answers offline, so sign-in fails and nobody is
   signed in.
@@ -138,6 +147,15 @@ time the secure layer starts up:
   are 31000 to 31006 on the host.
   Copies of the port that play together need the same base, unless they
   only reach each other through secure addresses, which carry the base.
+- `PORT_ONLINE_BROADCAST`: where a broadcast goes, an IPv4 address in
+  dotted form. Without it: 127.255.255.255 when the host address is a
+  127 one, otherwise the broadcast address of the interface that has the
+  host address (255.255.255.255 if it has none), looked up at most once a
+  second.
+- `PORT_ONLINE_LINK_BASES`: the bases of other copies of the port on the
+  same network, a comma list (for copies on one machine, which each need
+  a base of their own). A broadcast goes to each of them as well as to the
+  copy's own base. Entries that are not numbers up to 65535 are skipped.
 
 ## The socket set
 
@@ -169,7 +187,24 @@ with the cdecl convention written out.
     python3 port/online/build_test.py --native           # the native families too
 
 The native test sets its own settings (127.0.0.1, and a base per
-process); it needs no network beyond the loopback interface. The clang
+process); it needs no network beyond the loopback interface.
+
+    python3 port/online/system_link_test.py              # link the game, build, run five copies
+    python3 port/online/system_link_test.py --reuse      # keep an earlier link (build/port/online-system-link)
+    python3 port/online/system_link_test.py --no-join    # discovery only
+
+The system link test runs every copy on 127.0.0.1 with a base of its own
+and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
+to 127.255.255.255 and nothing leaves the machine. Its join mode stands
+in for four pieces of the port build that a join needs and discovery does
+not: the network's memory stage (`function_81780`, the first entry of the
+stage table), five globals that retail keeps inside the network
+configuration and the port's objects leave 0 (`g_4cef30`, `g_4cf6d4`,
+`g_4cf760`, `g_4cf764`, `g_4cf76c`), the message types address that
+`network_stream_allocate` stores as retail's (0x528588), and the eight
+slots a connection's own client is called with (`c_base_450d40` has three).
+Each stand-in goes when its cause is fixed. Output goes to
+`build/port/online-system-link/system-link/`. The clang
 modes need `port/probe.py`. The stand-ins need the system
 services header (`port/platform/xtl.h`) for the base status codes. Add
 `--host-headers` when the compiler layer reaches the host's C headers.
