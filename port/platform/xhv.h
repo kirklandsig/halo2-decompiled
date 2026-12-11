@@ -3,7 +3,8 @@
    it (c_voice_xhv), its startup parameters, voice masks, processing modes
    and talker status. Declarations only; the port stubs the voice engine at
    first (what the stand-in must return for the game to carry on without
-   voice is noted at XHVEngineCreate, below).
+   voice is noted at XHVEngineCreate, below; the stand-in is in
+   port/online/online_offline.cpp).
 
    Every layout and constant here was read from the game's own code: the
    matched voice functions named beside them (in our own build, which is

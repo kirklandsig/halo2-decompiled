@@ -3,7 +3,8 @@
    messages, clans (teams), matchmaking, statistics, arbitration, storage,
    feedback and notifications. Declarations only; the port stubs the
    online service at first (what each stand-in must return for the game to
-   carry on offline is noted above the calls, below).
+   carry on offline is noted above the calls, below; the stand-ins are in
+   port/online/online_offline.cpp).
 
    Every layout and constant here was read from the game's own code: field
    offsets, widths and sizes from the matched functions named beside them
@@ -535,7 +536,12 @@ typedef struct port_xonline_feedback_params
      then shows "?".
      XOnlineSaveLogonState: a failure; function_22387b 0x22387b then starts
      the downloader without a saved sign-in.
-     XOnlineTitleIdIsSameTitle: TRUE only for the game's own title id. */
+     XOnlineTitleIdIsSameTitle: TRUE only for the game's own title id.
+     Every caller asks about a friend's, a presence record's or a
+     message's title (online_friend_state_get_flags 0x8cf00,
+     function_8d230 0x8d230, online_presence_get_flags 0x8c280,
+     online_title_is_this_title 0x8c540), and offline there is none, so
+     the stand-in answers FALSE. */
 #ifdef __cplusplus
 extern "C" {
 #endif

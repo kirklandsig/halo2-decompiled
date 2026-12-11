@@ -1,8 +1,9 @@
 /* port: the networking part of the console's system services header, as
    the game uses it: sockets, the secure network layer (addresses, key
    exchange, connections) and quality-of-service probes. Declarations only;
-   the native implementation comes later. xtl.h includes this file at its
-   end when it is present.
+   the offline stand-ins are in port/online/online_offline.cpp, and the
+   native implementation comes later. xtl.h includes this file at its end
+   when it is present.
 
    Every layout and constant here was read from the game's own code: field
    offsets and widths from the matched functions named beside them (in our
