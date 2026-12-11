@@ -14,7 +14,7 @@ struct listener_settings {
 struct source_settings {
     struct sound_vector position;
     float minimum, maximum, rolloff, doppler;
-    int own_rolloff;
+    int own_rolloff, environment_set;
     LONG cone_volume;
     DSI3DL2BUFFER environment;
 };
@@ -68,7 +68,38 @@ struct sound_player {
     struct sound_block block;
 };
 struct sound_pair { double left, right; };
-struct sound_matrix { struct sound_pair channel[2]; };
+enum { sound_block_frames = 256, sound_rooms = 2 };
+struct sound_mix {
+    struct sound_pair dry[sound_block_frames];
+    struct sound_pair send[sound_rooms][sound_block_frames];
+};
+struct sound_split { double previous, low; };
+double sound_crossover(double hz);
+double sound_low_band(struct sound_split *state, double input, double coefficient);
+double sound_level(double volume);
+
+struct sound_biquad {
+    double b0, b1, b2, a1, a2;
+    double x1, x2, y1, y2;
+};
+struct sound_filter {
+    DSFILTERDESC applied;
+    double shift;
+    unsigned channels, stages;
+    struct sound_biquad section[2][2];
+};
+void sound_filter_apply(struct sound_filter *filter, const DSFILTERDESC *desc, unsigned channels,
+                        double shift, struct sound_pair *samples, unsigned frames);
+int sound_filter_tail(const struct sound_filter *filter);
+
+/* All contributors to a return share its filter and its frame history. */
+struct sound_bus {
+    struct sound_pair samples[sound_block_frames], room[sound_block_frames];
+    struct sound_filter direct_filter, room_filter;
+    struct sound_split bands[2][2];
+    LPDIRECTSOUNDBUFFER next;
+    int pending, ordered, consumed, tail;
+};
 
 struct IDirectSoundBuffer {
     struct IDirectSoundBuffer *next;
@@ -79,7 +110,10 @@ struct IDirectSoundBuffer {
     BYTE *allocation;
     struct sound_span samples;
     struct sound_player player;
-    int playing, paused, looping;
+    struct sound_filter filter;
+    struct sound_bus bus;
+    struct sound_split bands[2][2];
+    int playing, paused, looping, source_tail;
 };
 
 struct stream_methods;
@@ -91,15 +125,18 @@ struct IDirectSoundStream {
     struct voice_settings voice;
     LONG pitch;
     struct sound_player player;
+    struct sound_filter filter;
     DSLFODESC lfo[2];
     DSENVELOPEDESC envelope;
+    uint64_t age, lfo_start[2], envelope_start, release_frames;
+    double cutoff_shift, amplitude, release_gain;
     LPDIRECTSOUNDBUFFER output;
     port_dsstream_callback callback;
     void *context;
     DWORD flags, capacity, count, pause;
     struct sound_packet *first, *last;
     uint64_t flush_at, empty_at;
-    int flushing, closing, end_of_segment;
+    int flushing, closing, end_of_segment, source_tail;
 };
 
 /* function_191420 expects fifteen maps. function_21f960 adds a 16-bit
@@ -110,6 +147,7 @@ struct sound_image {
     DSEFFECTIMAGELOC location;
     DWORD flags;
     DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION settings[effect_count];
+    struct sound_reverb *rooms[sound_rooms];
     DWORD state[effect_count][state_bytes / sizeof(DWORD)];
 };
 struct IDirectSound {
@@ -137,17 +175,30 @@ void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *pr
 void sound_mix_start(void);
 void sound_mix_stop(void);
 void sound_mix_update(int callbacks);
-uint64_t sound_rate(const struct sound_format *format, LONG pitch);
+uint64_t sound_rate(const struct sound_format *format, double pitch);
 uint64_t sound_seek(const struct sound_format *format, DWORD offset);
 DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const struct sound_span *span);
 unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
                         const struct sound_span *span, const struct sound_span *next,
-                        const struct sound_matrix *gains, struct sound_pair *mix, unsigned frames);
-struct sound_matrix sound_routing(const struct voice_settings *voice, unsigned channels,
-                                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output);
-void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_pair *mix, unsigned frames);
-void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_pair *mix, unsigned frames);
+                        struct sound_pair *samples, unsigned frames);
+void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
+                 LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
+                 const struct sound_pair *samples, unsigned frames);
+void sound_room_shape(const DSI3DL2BUFFER *environment, struct sound_split band[2], unsigned room,
+                       double distance, const struct sound_pair *input, struct sound_pair *output, unsigned frames);
+int sound_environment_tail(const struct sound_split bands[2][2]);
+void sound_room_set(struct sound_image *image, DWORD effect);
+void sound_room_reset(struct sound_image *image);
+double sound_room_rolloff(unsigned group);
+void sound_room_mix(struct sound_mix *mix, unsigned frames);
+void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet, unsigned frames);
+void sound_bus_mix(struct sound_mix *mix, unsigned frames);
+void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_mix *mix, unsigned frames);
+void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, unsigned frames);
 unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM stream, unsigned frames);
+unsigned sound_modulate(LPDIRECTSOUNDSTREAM stream, unsigned frames);
+double sound_attack_gain(LPDIRECTSOUNDSTREAM stream, uint64_t age);
+void sound_shape(LPDIRECTSOUNDSTREAM stream, struct sound_pair *samples, unsigned frames);
 void sound_stream_notify(void);
 void sound_stream_sync(void);
 int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer);

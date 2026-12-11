@@ -49,6 +49,14 @@ void sound_stream_notify(void)
     }
 }
 
+static void restart_voice(LPDIRECTSOUNDSTREAM s)
+{
+    s->player.phase = 0;
+    s->age = s->envelope_start = s->lfo_start[0] = s->lfo_start[1] = 0;
+    s->source_tail = 0;
+    memset(&s->filter, 0, sizeof(s->filter));
+}
+
 static void discard_remaining(LPDIRECTSOUNDSTREAM s)
 {
     while (s->first) {
@@ -56,7 +64,7 @@ static void discard_remaining(LPDIRECTSOUNDSTREAM s)
         finish_first(s, (DWORD)E_FAIL, bytes);
         s->player.phase = 0;
     }
-    s->player.phase = 0;
+    restart_voice(s);
     s->player.block.data = NULL;
     s->end_of_segment = 1;
     s->flushing = 0;
@@ -79,17 +87,15 @@ unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
     return frames;
 }
 
-void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_pair *mix, unsigned frames)
+void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned frames)
 {
-    if (!s->first)
+    if (!s->first && !s->source_tail)
         return;
     int expired = s->flushing && s->flush_at <= sound_device.frame + frames;
     if (expired)
         frames = s->flush_at > sound_device.frame ? (unsigned)(s->flush_at - sound_device.frame) : 0;
     unsigned available = frames;
-    struct sound_matrix gains = {0};
-    if (mix && frames && !s->pause)
-        gains = sound_routing(&s->voice, s->format.wave.nChannels, NULL, s->output);
+    struct sound_pair samples[sound_block_frames];
     while (!s->pause && s->first) {
         struct sound_packet *p = s->first;
         uint64_t end = p->samples.frames * frame_unit;
@@ -103,11 +109,25 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_pair *mix, unsigned fr
             if (!frames)
                 break;
             unsigned used = sound_mix_span(&s->format, &s->player, &p->samples,
-                                           p->next ? &p->next->samples : NULL, &gains, mix, frames);
+                                           p->next ? &p->next->samples : NULL,
+                                           mix ? samples + (available - frames) : NULL, frames);
             frames -= used;
-            if (mix) mix += used;
         }
     }
+    unsigned count = available - frames;
+    if (mix && !s->first && !s->pause && !s->flushing && count < available && s->voice.filter.dwMode) {
+        memset(samples + count, 0, (available - count) * sizeof(*samples));
+        count = available;
+    }
+    if (mix && count) {
+        unsigned channels = s->format.wave.nChannels;
+        sound_filter_apply(&s->filter, &s->voice.filter, channels, s->cutoff_shift, samples, count);
+        sound_shape(s, samples, count);
+        sound_route(mix, &s->voice, channels, NULL, s->output, samples, count);
+    }
+    if (available)
+        s->source_tail = mix && !s->first && sound_filter_tail(&s->filter);
+    s->age += count;
     if (expired || (s->flushing && !s->first))
         discard_remaining(s);
 }
@@ -201,7 +221,8 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
         /* A refill at the same output frame inherits any fractional overrun.
            A later submission starts a fresh source after the silent interval. */
         if (s->empty_at != sound_device.frame)
-            s->player.phase = 0;
+            restart_voice(s);
+        s->source_tail = 0;
         s->first = p;
     }
     s->last = p;
@@ -266,6 +287,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
         return E_FAIL;
     }
     s->player.step = sound_rate(&s->format, 0);
+    s->amplitude = 1;
     s->callback = desc->lpfnCallback;
     s->context = desc->lpvContext;
     s->flags = desc->dwFlags;
@@ -298,10 +320,14 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     s->end_of_segment = 1;
     if (s->first && !s->flushing) {
         uint64_t ticks = flags & DSSTREAMFLUSHEX_ENVELOPE ? s->envelope.dwRelease : 0;
-        s->flush_at = sound_device.frame + ticks * 512;
+        s->release_gain = sound_attack_gain(s, s->age);
+        s->release_frames = ticks * 512;
+        s->flush_at = sound_device.frame + s->release_frames;
         s->flushing = 1;
         if (!ticks)
             sound_device.flush_due = 1;
+    } else if (!s->first) {
+        restart_voice(s);
     }
     sound_unlock();
 }
@@ -356,22 +382,36 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
 ENTRY(IDirectSoundStream_SetFilter, 8);
 void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDESC *filter)
 {
-    STORE(s->voice.filter, *filter);
+    sound_lock();
+    if (filter->dwMode != s->voice.filter.dwMode)
+        memset(&s->filter, 0, sizeof(s->filter));
+    s->voice.filter = *filter;
+    sound_unlock();
 }
 
 /* function_2201f0 programs oscillators 0 and 1 independently, including their resets. */
 ENTRY(IDirectSoundStream_SetLFO, 8);
 void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lfo)
 {
-    if (lfo->dwLFO < 2)
-        STORE(s->lfo[lfo->dwLFO], *lfo);
+    if (lfo->dwLFO < 2) {
+        sound_lock();
+        s->lfo[lfo->dwLFO] = *lfo;
+        s->lfo_start[lfo->dwLFO] = s->age;
+        if (lfo->dwLFO == 1)
+            s->player.step = sound_rate(&s->format, s->pitch);
+        sound_unlock();
+    }
 }
 
 /* sound_stream_set_envelope passes a temporary with separate attack, release and sustain. */
 ENTRY(IDirectSoundStream_SetEG, 8);
 void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC *envelope)
 {
-    STORE(s->envelope, *envelope);
+    sound_lock();
+    if (envelope->dwAttack != s->envelope.dwAttack || envelope->dwMode != s->envelope.dwMode)
+        s->envelope_start = s->age;
+    s->envelope = *envelope;
+    sound_unlock();
 }
 
 /* function_21f8a0 selects a voice buffer or clears the route with a null pointer. */

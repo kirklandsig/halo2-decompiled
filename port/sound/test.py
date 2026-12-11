@@ -17,7 +17,7 @@ CALLERS = ("unknown_21e4b0", "unknown_21e330", "unknown_221490", "unknown_191270
            "unknown_21fa80", "unknown_124f90", "unknown_2ae170", "sound_stream_flush")
 GAME_SUPPORT = ("unknown_21e230", "unknown_21e270", "unknown_12c040", "unknown_0e4050",
                 "crc", "unknown_218850", "unknown_13b390", "unknown_17ca10")
-FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer")
+FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
 # Lane 7 reads this literal for a whole-game build. The first include
 # directory holds a C view only while the platform header needs one.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-mstackrealign",
@@ -213,6 +213,176 @@ def mix_reference():
     return expected
 
 
+def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
+    """Recover the caller's quantized parameters and evaluate the direct difference equation."""
+    if 30 <= hz <= 8000:
+        word = int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
+        hz = 48000 / math.pi * math.asin(math.exp(word / 5909.2788) / 2)
+    hz = max(30, min(8000, hz))
+    if peak:
+        delta = int(math.expm1(db * .115129255) * 8192)
+        a = math.sqrt(1 + max(-8191, min(32767, delta)) / 8192)
+        q = 1 + quality
+    else:
+        word = min(65535, int(math.exp(-min(22.5, db) * .115129255) * 32768))
+        a = 1
+        q = min(10 ** (22.5 / 20), 32768 / max(1, word))
+    x1 = x2 = y1 = y2 = 0
+    out = []
+    for i, x in enumerate(signal):
+        frequency = hz if shifts is None else max(30, min(8000, hz * 2 ** shifts[i]))
+        w = 2 * math.pi * frequency / 48000
+        cosw = math.cos(w)
+        alpha = math.sin(w) / (2 * q)
+        if peak:
+            numerator = (1 + alpha * a) * x - 2 * cosw * x1 + (1 - alpha * a) * x2
+        else:
+            numerator = (1 - cosw) * (x + 2 * x1 + x2) / 2
+        y = (numerator + 2 * cosw * y1 - (1 - alpha / a) * y2) / (1 + alpha / a)
+        out.append(y)
+        x2, x1, y2, y1 = x1, x, y1, y
+    return out
+
+
+def filter_cases():
+    left = [12000] + [0] * 95
+    right = [0] * 4 + [-8000] + [0] * 91
+    def filtered(left_samples, right_samples):
+        return list(zip(map(round, left_samples), map(round, right_samples)))
+
+    low = filter_reference(left, 1200, 0)
+    peak = filter_reference(left, 1200, 7.5, True)
+    shared = filter_reference([9000] + [0] * 95, 1200, 0)
+    ring = stereo(map(round, filter_reference([12000] + [0] * 126, 1200, 0)))
+    return {
+        "bypass": list(zip(left, right)), "lowpass": filtered(low, filter_reference(right, 6000, 3.5)),
+        "equalizer": filtered(peak, filter_reference(right, 6000, -7.5, True)),
+        "combined": stereo(map(round, filter_reference(low, 6000, -7.5, True))),
+        "filter_limits": filtered(filter_reference(left, 10, 36), filter_reference(right, 10000, 3.5)),
+        "buffer_filter": stereo(map(round, low[:17])), "switch_bypass": stereo([0] * 11),
+        "shared_filter": stereo(map(round, shared[:1])), "shared_filter_tail": stereo(map(round, shared[1:])),
+        "buffer_ring": ring, "stream_ring": ring,
+    }
+
+
+def tone(i):
+    phase = i % 64
+    return (phase - 16 if phase < 32 else 48 - phase) * 512
+
+
+def modulation_cases():
+    def lfo(age, delay):
+        return math.sin(2 * math.pi * max(0, age // 32 - delay) / 128)
+
+    phase = 0
+    unit = 48000 * 4096
+    pitched = []
+    for i in range(4224):
+        frame, frac = divmod(phase, unit)
+        pitched.append(tone(frame) + (tone(frame + 1) - tone(frame)) * frac / unit)
+        ratio = 2 ** (.5 * lfo(i, 3)) if i < 4160 else 1
+        phase += int(unit * ratio + .5)
+    shifts = [1.5 * lfo(i, 0) for i in range(4096)]
+    modulated = filter_reference(pitched[:4096], 1200, 0, shifts=shifts)
+    swept = filter_reference([tone(i) for i in range(2048)], 1200, 0, shifts=shifts)
+    equalized = filter_reference(swept, 6000, -7.5, True)
+    attack = [12000 * i / 512 for i in range(512)]
+    release = [(512 - i) / 512 for i in range(512)]
+    spans = {
+        "pitch_on": pitched[:2109], "osc_pause": [0] * 47, "pitch_resume": pitched[2109:4160],
+        "pitch_reset": pitched[4160:],
+        "combined_oscillators": [v * 10 ** (-3 * lfo(i, 0) / 20) for i, v in enumerate(modulated)],
+        "moving_lowpass_fixed_peak": [v * 10 ** (-3 * lfo(i, 0) / 20) for i, v in enumerate(equalized)],
+        "attack": attack, "sustain": [12000] * 53, "release_gain": [12000 * x for x in release] + [0] * 3,
+        "new_attack": attack[:197], "release_during_attack": [attack[197] * x for x in release] + [0] * 2,
+    }
+    return {name: stereo(map(round, values)) for name, values in spans.items()}
+
+
+def shelf(signal, bass, treble):
+    split = math.tan(math.pi * 5000 / 48000)
+    previous = low = 0
+    for x in signal:
+        low = (split * (x + previous) + (1 - split) * low) / (1 + split)
+        previous = x
+        yield low * bass + (x - low) * treble
+
+
+def environment_cases():
+    signals = {}
+    # DC plus a tone at Nyquist. Keep the crossover history through the
+    # committed setting changes, then weight the bands independently.
+    alternating = [12000, 0] * 136
+    bands = iter(zip(alternating, shelf(alternating, 1, 0)))
+    for name, count, base, low_db, high_db in (
+        ("open_direct", 64, 1, 0, 0), ("obstructed_direct", 97, 10 ** (-600 / 2000), 0, -2000),
+        ("occluded_direct", 95, 10 ** (-600 / 2000), -600, -4700), ("muted_direct", 16, 0, -600, -4700),
+    ):
+        values = []
+        for _ in range(count):
+            x, low = next(bands)
+            values.append(round(base * (low * 10 ** (low_db / 2000) + (x - low) * 10 ** (high_db / 2000))))
+        signals[name] = stereo(values)
+    wet = shelf(([12000, 0] * 64)[:127], 10 ** (-1100 / 2000), 10 ** (-2800 / 2000))
+    signals["occluded_wet"] = stereo(map(round, shelf(wet, 1, 10 ** (-600 / 2000))))
+    source = filter_reference([12000] + [0] * 191, 2400, 6)
+    direct = shelf(source, 10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))
+    room = shelf(source, 10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))
+    signals["game_environment"] = [(round((1.5 * d + r) / math.sqrt(2)), round((.5 * d + r) / math.sqrt(2)))
+                                   for d, r in zip(direct, room)]
+    return signals
+
+
+def room_cases():
+    impulse = [0] * 96
+    impulse[48] = 12000
+    signals = {"early_wet": stereo(impulse)}
+    # With equal decay in both bands and zero diffusion each comb has a
+    # geometric impulse train. Sum those trains without running delay lines.
+    sides = []
+    for lengths in ((1429, 1723, 1877, 2137), (1493, 1747, 1933, 2203)):
+        channel = [0.] * 24576
+        for delay in lengths:
+            for i in range(96, len(channel), delay):
+                channel[i] += 3000 * .001 ** ((i - 96) / (48000 * .2))
+        sides.append(map(round, channel))
+    signals["comb_tail"] = list(zip(*sides))
+    signals["diffuse_tail"] = None
+    signals["before_reload"] = None
+    for name, count in (("room_floor", 5000), ("cleared_tail", 2300), ("reloaded_tail", 2300)):
+        signals[name] = stereo([0] * count)
+    for name in ("two_returns", "stopped_return"):
+        values = stereo([0] * 128)
+        if name == "two_returns":
+            values[48] = (round(12000 * 10 ** -.3), 0)
+        values[96] = (0, 1200)
+        signals[name] = values
+    signals["room_distance"] = stereo([round(12000 / math.sqrt(2) / 6), 0])
+    return signals
+
+
+def velocity_cases():
+    def single(value):
+        return struct.unpack("<f", struct.pack("<f", value))[0]
+    signals = {}
+    unit = 48000 * 4096
+    speed = single(111.548553)
+    for name, source, listener, scale in (
+        ("stationary", 0, 0, 1), ("approaching", -32, 10, 1), ("receding", 65, -8, .5),
+        ("zero_scale", 65, -8, 0), ("upper_doppler", -200, 0, 1), ("lower_doppler", 100, -110, 1),
+    ):
+        ratio = single(single(speed + listener) / max(.001, single(speed + source)))
+        cents = single(single(math.log(max(.125, min(4, ratio)))) * single(1731.234))
+        pitch = int(single(single(scale * cents * single(4096 / 1200)) - 501))
+        step = round(unit * 2 ** (pitch / 4096))
+        values = []
+        for i in range(257):
+            frame, fraction = divmod(i * step, unit)
+            values.append(round(tone(frame) + (tone(frame + 1) - tone(frame)) * fraction / unit))
+        signals[name] = stereo(values)
+    return signals
+
+
 def wave_samples(path):
     data = path.read_bytes()
     header = (b"RIFF", len(data) - 8, b"WAVE", b"fmt ", 16, 1, 2, 48000, 192000, 4, 16,
@@ -308,6 +478,62 @@ def output_checks(env, log):
             f"host: 2 of 2 passed (missing-library fallback and installed-library open/close: {pulse_result})"]
 
 
+def check_diffusion(name, samples):
+    count = 24000 if name == "diffuse_tail" else 192
+    if len(samples) != count or any(frame != (0, 0) for frame in samples[:96]):
+        raise RuntimeError(f"{name}: late onset differs")
+    first = round(12000 * (.8 * .7) ** 2)
+    if samples[96] != (first, first):
+        raise RuntimeError(f"{name}: expected the two series all-passes at the first arrival")
+    if count == 24000:
+        energy = [sum(l*l + r*r for l, r in samples[i:i+4000]) for i in (2000, 10000, 18000)]
+        different = sum(l != r for l, r in samples[2000:12000])
+        if not energy[0] > energy[1] > energy[2] > 0 or different < 500:
+            raise RuntimeError(f"{name}: tail energy {energy}, {different} differing stereo frames")
+
+
+def processing_checks(env, log):
+    expected = {**filter_cases(), **modulation_cases(), **environment_cases(), **room_cases(), **velocity_cases()}
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        directory = Path(tmp)
+        default = capture("processing_test", [], directory, env, log)
+        if list(directory.iterdir()) or default.stderr or "OUTPUT 0 0" not in default.stdout.splitlines():
+            raise RuntimeError("processed voices opened an output in the default configuration")
+        wave = directory / "processing.wav"
+        result = capture("processing_test", [], directory, dict(env, HALO2_PORT_SOUND_WAV=str(wave)), log)
+        samples = wave_samples(wave)
+        spans = re.findall(r"^SPAN (\w+) (\d+) (\d+)$", result.stdout, re.M)
+        if len(spans) != len(expected) or {name for name, _, _ in spans} != expected.keys():
+            raise RuntimeError("processing spans differ from the reference")
+        end = 0
+        for name, start, count in spans:
+            start, count = int(start), int(count)
+            values = expected[name]
+            if start != end or start + count > len(samples) or (values is not None and len(values) != count):
+                raise RuntimeError(f"{name}: invalid processing interval")
+            if values is None:
+                check_diffusion(name, samples[start:start+count])
+                end += count
+                continue
+            tolerance = 0 if name in ("room_floor", "cleared_tail", "reloaded_tail", "muted_direct", "osc_pause") else 1
+            for i, value in enumerate(values):
+                actual = samples[start + i]
+                if any(abs(x - y) > tolerance for x, y in zip(actual, value)):
+                    raise RuntimeError(f"{name} frame {i}: got {actual}, expected {value}")
+            end += count
+        if end != len(samples):
+            raise RuntimeError("extra frames at processing capture close")
+        split = directory / "split.wav"
+        capture("processing_test", ["split"], directory, dict(env, HALO2_PORT_SOUND_WAV=str(split)), log)
+        if split.read_bytes() != wave.read_bytes():
+            other = wave_samples(split)
+            at = next((i for i, pair in enumerate(zip(samples, other)) if pair[0] != pair[1]),
+                      min(len(samples), len(other)))
+            raise RuntimeError(f"irregular frame pumps changed the processing capture at frame {at}")
+        wave.replace(OUT / "processing-check.wav")
+    return len(expected), end
+
+
 def measure(args, log):
     header = prepare_header(args.platform)
     host = RUNTIME_CC[:-2] + ["-I" + str(OUT / "include"), "-I" + str(args.platform),
@@ -346,16 +572,28 @@ def measure(args, log):
         support = [callers[n] for n in ("unknown_21e4b0", "unknown_21e330", "unknown_221490",
                                         "unknown_191270", "sound_stream_flush")]
         support.extend(game_support(game, name, log) for name in (*GAME_SUPPORT, "unknown_2ae170"))
-    objects = link_objects([*native, *runtime, observe, *tests.values(), *support], nm, log)
+    processing = []
+    if "processing" in tests:
+        processing = [obj for obj in support if obj != callers["unknown_21e330"]]
+        processing += [compile_one(game, SOUND / "parameters_test.cpp", "test_", log),
+                       compile_one(game, SOUND / "velocity_test.cpp", "test_", log),
+                       game_support(game, "unknown_219880", log), game_support(game, "unknown_2197f0", log)]
+    objects = link_objects(list(dict.fromkeys([*native, *runtime, observe, *tests.values(), *support,
+                                               *processing])), nm, log)
     report = [census, f"ABI: {len(exports)} named calls and the per-frame counter match the game objects"]
     passed, failed = set(), set()
     ok = True
     env = dict(os.environ, HALO2_PORT_ROOT=str(OUT / "host"), HALO2_PORT_GAMEPADS="0")
     for key in ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "SOUND_TEST_HIDE_PULSE"):
         env.pop(key, None)
+    fixture_checks = 0
     for family, test in tests.items():
         binary = OUT / (family + "_test")
-        inputs = [test, observe, *native, *runtime] + (support if family == "game" else [])
+        inputs = [test, observe, *native, *runtime]
+        if family == "game":
+            inputs += support
+        elif family == "processing":
+            inputs += processing
         wrap = ["-Wl,--wrap=?function_1915f0~~YIXXZ"] if family == "game" else []
         run(LINK + wrap + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary] +
             [objects[obj] for obj in inputs] + ["-lpthread", "-lm", "-ldl"], log)
@@ -383,12 +621,20 @@ def measure(args, log):
             report.append(f"{family}: stopped with exit {p.returncode}; see test.log")
         else:
             passed.update(group)
-        report.append(f"{family}: {len(group - failed)} distinct calls passing, "
-                      f"{p.stdout.count('PASS ')} checks passed")
+        checks = p.stdout.count('PASS ')
+        fixture_checks += checks
+        report.append(f"{family}: {len(group - failed)} distinct calls passing, {checks} checks passed")
     passed -= failed
     missing = sorted(expected - passed)
     if "mixer" in tests and ok and not failed:
         report.extend(output_checks(env, log))
+        total = fixture_checks + len(mix_reference()) + 7
+        if "processing" in tests:
+            count, frames = processing_checks(env, log)
+            report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")
+            report.append("processing output: 2 of 2 passed (silent default and byte-identical irregular pumps)")
+            total += count + 2
+        report.append(f"Total: {total} checks passed")
     report.append(f"End: {len(passed)} of {len(expected)} sound calls implemented and passing")
     if missing:
         report.append("without passing checks: " + ", ".join(missing))

@@ -7,21 +7,25 @@ static int is_mix_input(LPDIRECTSOUNDBUFFER b)
     return (b->flags & (DSBCAPS_MIXIN | DSBCAPS_FXIN | DSBCAPS_FXIN2)) != 0;
 }
 
-void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_pair *mix, unsigned frames)
+void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned frames)
 {
-    if (!b->playing || b->paused || !b->samples.frames || !frames)
+    if ((!b->playing && !b->source_tail) || b->paused || !b->samples.frames || !frames)
         return;
+    if (!mix && !b->playing) {
+        b->source_tail = 0;
+        return;
+    }
     uint64_t end = b->samples.frames * frame_unit;
     if (!mix && b->looping) {
         b->player.phase = (b->player.phase + frames * b->player.step) % end;
         return;
     }
-    struct sound_matrix gains = {0};
-    if (mix)
-        gains = sound_routing(&b->voice, b->format.wave.nChannels, b, NULL);
-    while (frames) {
+    struct sound_pair samples[sound_block_frames];
+    unsigned count = 0, available = frames;
+    while (b->playing && frames) {
         unsigned used = sound_mix_span(&b->format, &b->player, &b->samples, b->looping ? &b->samples : NULL,
-                                       &gains, mix, frames);
+                                       mix ? samples + count : NULL, frames);
+        count += used;
         if (b->player.phase >= end) {
             if (!b->looping) {
                 b->player.phase = end;
@@ -31,7 +35,16 @@ void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_pair *mix, unsigned fr
             b->player.phase %= end;
         }
         frames -= used;
-        if (mix) mix += used;
+    }
+    if (mix) {
+        if (count < available && (b->voice.filter.dwMode || b->spatial.environment_set)) {
+            memset(samples + count, 0, (available - count) * sizeof(*samples));
+            count = available;
+        }
+        unsigned channels = b->format.wave.nChannels;
+        sound_filter_apply(&b->filter, &b->voice.filter, channels, 0, samples, count);
+        sound_route(mix, &b->voice, channels, b, NULL, samples, count);
+        b->source_tail = !b->playing && (sound_filter_tail(&b->filter) || sound_environment_tail(b->bands));
     }
 }
 
@@ -95,6 +108,9 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
         b->playing = 0;
     b->player.phase = 0;
     b->player.block.data = NULL;
+    b->source_tail = 0;
+    memset(&b->filter, 0, sizeof(b->filter));
+    memset(b->bands, 0, sizeof(b->bands));
     sound_unlock();
 }
 
@@ -126,6 +142,11 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWO
     sound_lock();
     if (b->player.phase >= b->samples.frames * frame_unit)
         b->player.phase = 0;
+    if (!b->playing) {
+        b->source_tail = 0;
+        memset(&b->filter, 0, sizeof(b->filter));
+        memset(b->bands, 0, sizeof(b->bands));
+    }
     b->looping = (flags & 1) != 0;
     b->playing = b->samples.frames || is_mix_input(b);
     b->paused = 0;
@@ -138,6 +159,12 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
 {
     sound_lock();
     b->playing = b->paused = 0;
+    b->source_tail = b->bus.tail = 0;
+    memset(&b->filter, 0, sizeof(b->filter));
+    memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
+    memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
+    memset(b->bus.bands, 0, sizeof(b->bus.bands));
+    memset(b->bands, 0, sizeof(b->bands));
     sound_unlock();
 }
 
@@ -168,6 +195,9 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     uint64_t end = b->samples.frames * frame_unit;
     uint64_t phase = position < b->samples.bytes ? sound_seek(&b->format, position) : end;
     b->player.phase = phase < end ? phase : end;
+    b->source_tail = 0;
+    memset(&b->filter, 0, sizeof(b->filter));
+    memset(b->bands, 0, sizeof(b->bands));
     sound_unlock();
 }
 
@@ -210,14 +240,28 @@ void WINAPI IDirectSoundBuffer_SetMixBinVolumes(LPDIRECTSOUNDBUFFER b, const DSM
 ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
-    STORE(b->voice.filter, *filter);
+    sound_lock();
+    if (filter->dwMode != b->voice.filter.dwMode) {
+        memset(&b->filter, 0, sizeof(b->filter));
+        memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
+        memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
+    }
+    b->voice.filter = *filter;
+    sound_unlock();
 }
 
 /* sound_driver_voice_environment_set defers the obstruction and room levels. */
 ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {
-    SPATIAL_WRITE(b, spatial, environment, *source, apply);
+    sound_lock();
+    b->staged.environment = *source;
+    b->staged.environment_set = 1;
+    if (apply == DS3D_IMMEDIATE) {
+        b->spatial.environment = *source;
+        b->spatial.environment_set = 1;
+    }
+    sound_unlock();
 }
 
 /* sound_driver_voice_update passes the source position in device axis order. */

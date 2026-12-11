@@ -1,8 +1,8 @@
-/* Convert the game's ordered bin sends and live input buffers into stereo gains. */
+/* Route filtered voices through live input buffers, room sends and stereo speakers. */
 #include "state.h"
 #include <math.h>
 
-static double level(LONG volume)
+double sound_level(double volume)
 {
     if (volume <= -6400) return 0;
     if (volume >= 0) return 1;
@@ -14,7 +14,7 @@ static double headroom(DWORD bits)
     return 1.0 / (1u << (bits < 7 ? bits : 7));
 }
 
-static struct sound_pair spatial_gains(const struct source_settings *source)
+static struct sound_pair spatial_gains(const struct source_settings *source, double *beyond_near)
 {
     const struct listener_settings *ear = &sound_device.listener;
     double x = (double)source->position.x - ear->position.x;
@@ -31,6 +31,7 @@ static struct sound_pair spatial_gains(const struct source_settings *source)
     pan = fmax(-1, fmin(pan, 1));
 
     double near = fmax(0.001, source->minimum);
+    *beyond_near = fmax(0, distance / near - 1);
     double far = source->maximum;
     double rolloff = source->own_rolloff ? source->rolloff : ear->rolloff;
     double gain = 1;
@@ -43,83 +44,189 @@ static struct sound_pair spatial_gains(const struct source_settings *source)
     return (struct sound_pair){gain * sqrt((1 - pan) / 2), gain * sqrt((1 + pan) / 2)};
 }
 
-static struct sound_matrix routes(const struct voice_settings *voice, unsigned channels,
-                                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, DWORD visited);
+static int numbered(DWORD bin)
+{
+    return bin >= 11 && bin < 31 && bin != 14;
+}
 
-static struct sound_pair fold(DWORD bin, LPDIRECTSOUNDBUFFER output, DWORD visited)
+static int receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
+{
+    return b->input_bin == bin && (b->flags & (DSBCAPS_FXIN | DSBCAPS_FXIN2)) &&
+           b->playing && !b->paused;
+}
+
+static struct sound_pair fold(DWORD bin)
 {
     const double surround = 0.7071067811865475;
-    struct sound_pair result = {0, 0};
-    if (bin >= 32 || (visited & (1u << bin)))
-        return result;
-    visited |= 1u << bin;
     switch (bin) {
     case 0: case 6: return (struct sound_pair){1, 0};
     case 1: case 7: return (struct sound_pair){0, 1};
     case 2: return (struct sound_pair){surround, surround};
-    case 3: case 10: case 14: return (struct sound_pair){0.5, 0.5};
     case 4: case 8: return (struct sound_pair){surround, 0};
     case 5: case 9: return (struct sound_pair){0, surround};
-    case 31:
-        if (output && !output->paused)
-            return routes(&output->voice, 1, output, NULL, visited).channel[0];
-        break;
-    default:
-        /* The driver starts one or more input buffers on a numbered send.
-           Their current routes, gains and transport determine its dry return. */
+    default: return (struct sound_pair){0.5, 0.5};
+    }
+}
+
+/* A mono bus can already carry a different spatial gain for each ear.
+   A stereo voice selects one channel for each send, in list order. */
+enum output_side { both_ears, left_channel, right_channel };
+static void accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
+                       struct sound_pair gain, enum output_side ch)
+{
+    for (unsigned i = 0; i < frames; ++i) {
+        dest[i].left += gain.left * (ch == right_channel ? in[i].right : in[i].left);
+        dest[i].right += gain.right * (ch == left_channel ? in[i].left : in[i].right);
+    }
+}
+
+static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
+                    unsigned frames, struct sound_pair gain, enum output_side ch)
+{
+    if (b && !b->paused && !b->bus.consumed) {
+        b->bus.pending = 1;
+        accumulate(b->bus.samples, direct, frames, gain, ch);
+        accumulate(b->bus.room, room, frames, gain, ch);
+    }
+}
+
+static void route_paths(struct sound_mix *mix, const struct voice_settings *v, unsigned channels,
+                        LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, struct sound_split bands[2][2],
+                        const struct sound_pair *direct, const struct sound_pair *room, unsigned frames)
+{
+    double volume = sound_level(v->volume) * headroom(v->headroom);
+    double distance = 0;
+    struct sound_pair pan = {1, 1};
+    if (source && (source->flags & DSBCAPS_CTRL3D))
+        pan = spatial_gains(&source->spatial, &distance);
+    struct sound_pair shaped[2][sound_block_frames];
+    if (source && source->spatial.environment_set) {
+        sound_room_shape(&source->spatial.environment, bands[0], 0, distance, direct, shaped[0], frames);
+        sound_room_shape(&source->spatial.environment, bands[1], 1, distance, room, shaped[1], frames);
+        direct = shaped[0];
+        room = shaped[1];
+    }
+    if (!volume)
+        return;
+    int to_voice = !v->routed && output;
+    unsigned count = v->routed ? v->count : (to_voice ? channels : 2);
+    for (unsigned i = 0; i < count; ++i) {
+        DWORD bin = v->routed ? v->pairs[i].dwMixBin : (to_voice ? 31 : i);
+        if (bin >= 32)
+            continue;
+        double send = volume * headroom(sound_device.headroom[bin]);
+        if (v->routed)
+            send *= sound_level(v->pairs[i].lVolume);
+        else if (to_voice)
+            send /= channels;
+        if (!send)
+            continue;
+        struct sound_pair gain = {pan.left * send, pan.right * send};
+        enum output_side ch = channels == 2 ? (i % 2 ? right_channel : left_channel) : both_ears;
+        if (bin == 31) {
+            add_bus(output, direct, room, frames, gain, ch);
+        } else if (numbered(bin)) {
+            for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
+                if (receives(b, bin))
+                    add_bus(b, direct, room, frames, gain, ch);
+        } else {
+            if (bin == 10 && sound_device.image)
+                for (unsigned group = 0; group < sound_rooms; ++group) {
+                    if (!sound_device.image->rooms[group])
+                        continue;
+                    double scale = 1 / (1 + sound_room_rolloff(group) * distance);
+                    struct sound_pair wet = {gain.left * scale, gain.right * scale};
+                    accumulate(mix->send[group], room, frames, wet, ch);
+                }
+            struct sound_pair speaker = fold(bin);
+            gain.left *= speaker.left;
+            gain.right *= speaker.right;
+            accumulate(mix->dry, direct, frames, gain, ch);
+        }
+    }
+}
+
+void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
+                 LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
+                 const struct sound_pair *samples, unsigned frames)
+{
+    route_paths(mix, voice, channels, source, output, source ? source->bands : NULL, samples, samples, frames);
+}
+
+/* Put each live input before the buses it feeds. Multiple voices and
+   parallel sends then share one evaluation of each input's filter. */
+static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
+{
+    if (b->bus.ordered)
+        return;
+    b->bus.ordered = 1;
+    for (unsigned i = 0; i < b->voice.count; ++i) {
+        DWORD bin = b->voice.pairs[i].dwMixBin;
+        if (numbered(bin))
+            for (LPDIRECTSOUNDBUFFER next = sound_device.buffers; next; next = next->next)
+                if (receives(next, bin))
+                    order_bus(next, head);
+    }
+    b->bus.next = *head;
+    *head = b;
+}
+
+/* The two groups of four are the driver's front and rear room returns.
+   A stopped or muted return is still a configured output. */
+void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet, unsigned frames)
+{
+    unsigned base = 15 + 4 * group;
+    int configured = 0;
+    for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next) {
+        DWORD bin = b->input_bin;
+        if (bin < base || bin >= base + 4 || !(b->flags & (DSBCAPS_FXIN | DSBCAPS_FXIN2)))
+            continue;
+        configured = 1;
+        if (receives(b, bin)) {
+            double gain = headroom(sound_device.headroom[bin]);
+            add_bus(b, wet, wet, frames, (struct sound_pair){gain, gain},
+                    (bin - base) % 2 ? right_channel : left_channel);
+        }
+    }
+    if (!configured)
+        accumulate(mix->dry, wet, frames, (struct sound_pair){1, 1}, both_ears);
+}
+
+static void render_buses(struct sound_mix *mix, unsigned frames,
+                         LPDIRECTSOUNDBUFFER first, LPDIRECTSOUNDBUFFER end)
+{
+    for (LPDIRECTSOUNDBUFFER b = first; b != end; b = b->bus.next) {
+        b->bus.consumed = 1;
+        if (b->bus.pending || b->bus.tail) {
+            sound_filter_apply(&b->bus.direct_filter, &b->voice.filter, 1, 0, b->bus.samples, frames);
+            sound_filter_apply(&b->bus.room_filter, &b->voice.filter, 1, 0, b->bus.room, frames);
+            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, b->bus.samples, b->bus.room, frames);
+            b->bus.tail = sound_filter_tail(&b->bus.direct_filter) || sound_filter_tail(&b->bus.room_filter) ||
+                          sound_environment_tail(b->bus.bands);
+            memset(b->bus.samples, 0, frames * sizeof(*b->bus.samples));
+            memset(b->bus.room, 0, frames * sizeof(*b->bus.room));
+            b->bus.pending = 0;
+        }
+    }
+}
+
+void sound_bus_mix(struct sound_mix *mix, unsigned frames)
+{
+    LPDIRECTSOUNDBUFFER returns = NULL;
+    if (sound_device.image) {
         for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next) {
-            if (b->input_bin == bin && (b->flags & (DSBCAPS_FXIN | DSBCAPS_FXIN2)) &&
-                b->playing && !b->paused) {
-                struct sound_pair bus = routes(&b->voice, 1, b, NULL, visited).channel[0];
-                result.left += bus.left;
-                result.right += bus.right;
-            }
+            DWORD bin = b->input_bin;
+            if (bin >= 15 && bin <= 22 && sound_device.image->rooms[(bin - 15) / 4] && receives(b, bin))
+                order_bus(b, &returns);
         }
     }
-    return result;
-}
-
-static struct sound_matrix routes(const struct voice_settings *voice, unsigned channels,
-                                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, DWORD visited)
-{
-    struct sound_matrix matrix = {0};
-    double gain = level(voice->volume) * headroom(voice->headroom);
-    if (!gain)
-        return matrix;
-    if (!voice->routed && output) {
-        struct sound_pair bus = fold(31, output, visited);
-        double send = gain * headroom(sound_device.headroom[31]) / channels;
-        for (unsigned ch = 0; ch < channels; ++ch)
-            matrix.channel[ch] = (struct sound_pair){bus.left * send, bus.right * send};
-    } else {
-        /* An omitted list plays straight ahead. An explicitly empty list has no sends. */
-        unsigned count = voice->routed ? voice->count : 2;
-        for (unsigned i = 0; i < count; ++i) {
-            DWORD bin = voice->routed ? voice->pairs[i].dwMixBin : i;
-            if (bin >= 32)
-                continue;
-            double send = gain * headroom(sound_device.headroom[bin]);
-            if (voice->routed)
-                send *= level(voice->pairs[i].lVolume);
-            if (send) {
-                struct sound_pair bus = fold(bin, output, visited);
-                matrix.channel[i % channels].left += send * bus.left;
-                matrix.channel[i % channels].right += send * bus.right;
-            }
-        }
-    }
-    if (source && (source->flags & DSBCAPS_CTRL3D)) {
-        struct sound_pair pan = spatial_gains(&source->spatial);
-        for (unsigned ch = 0; ch < channels; ++ch) {
-            matrix.channel[ch].left *= pan.left;
-            matrix.channel[ch].right *= pan.right;
-        }
-    }
-    return matrix;
-}
-
-struct sound_matrix sound_routing(const struct voice_settings *voice, unsigned channels,
-                                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output)
-{
-    return routes(voice, channels, source, output, 0);
+    LPDIRECTSOUNDBUFFER first = returns;
+    for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
+        if (b->bus.pending || (b->bus.tail && !b->paused))
+            order_bus(b, &first);
+    render_buses(mix, frames, first, returns);
+    sound_room_mix(mix, frames);
+    render_buses(mix, frames, returns, NULL);
+    for (LPDIRECTSOUNDBUFFER b = first; b; b = b->bus.next)
+        b->bus.consumed = b->bus.ordered = 0;
 }

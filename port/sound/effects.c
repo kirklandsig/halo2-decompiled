@@ -1,4 +1,4 @@
-/* Silent effects image, writable state maps and high-level reverb settings. */
+/* Own the effects image, its writable maps and the two programmed rooms. */
 #include "state.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -6,6 +6,7 @@
 void sound_image_dispose(void)
 {
     if (sound_device.image) {
+        sound_room_reset(sound_device.image);
         free(sound_device.image->descriptor);
         free(sound_device.image);
         sound_device.image = NULL;
@@ -37,6 +38,7 @@ HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGEL
         }
         sound_device.image = image;
     } else {
+        sound_room_reset(image);
         memset(image->settings, 0, sizeof(image->settings));
         memset(image->state, 0, sizeof(image->state));
     }
@@ -101,6 +103,7 @@ void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPT
             *saved = *desc;
         else
             *saved = (DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION){.effectType = desc->effectType};
+        sound_room_set(sound_device.image, effect);
     }
     sound_unlock();
 }
