@@ -2206,6 +2206,11 @@ struct s_actor_looking_structure_view
 // pointer formed after the 0x210770 call 220 (first +0xb); a location pointer `&actor->location` named after the
 // 0x26c180 call for every location read 247 (898 B); the result flag declared after the pathfinding pointer 13 (first
 // +0x30); the clamp as `score > 0.6f ? score : 0.6f` 6. Body unchanged.
+// M3 lane 8 r307 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH unless noted; control
+// 4). In the shared rotation helper of 0x146320's file: its dot written j, k, i 4 (same code); its cross terms declared
+// j, k, i 4 (same code); declared i, k, j 20 (first +0x17b; 0x296e60 32, 0x146320 18); the three cross terms ahead of
+// the versine and projection 162 (934 B; 0x296e60 288, 0x146320 72). Here: the trig through sinf and cosf 139 (927 B).
+// Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

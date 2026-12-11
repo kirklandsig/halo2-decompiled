@@ -1429,6 +1429,10 @@ extern "C" void _ReadWriteBarrier(void);
 // reference `s_slot_4c const &state = *(s_slot_4c const *)slot` with the barrier 6, without it 44 (208 B); the actor as
 // an object reference `s_actor_view &actor = *actor_get(actor_index)` with that state, with/without the barrier 6/44
 // (208 B); the flags byte read into a local right after the barrier and tested 6 (the 6s the same code). Body unchanged.
+// M3 lane 8 r307 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the point copy reading the slot
+// parameter while the flags test reads the state 6 (same code); the point copied through a `point3f` value local in
+// the arm 41 (209 B); the barrier, then the lookup, then the state 44 (208 B); the flags test as `(state->flags & 4)
+// == 4` 6 (same code); the 0x86 test written `7 <= actor->unknown086` 6 (same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
