@@ -2784,6 +2784,12 @@ bool function_1900a5(long index);
 // cell of 4 references that sorts above the 12-byte identity copy (density 1000 against 1083), so the copy sits at
 // +0x20 where retail has it at +0x24 with one more 4-byte cell below it (records +0x10, properties +0x14, buffers
 // +0x18, index +0x1c). Still blocked by /arch:SSE (the slot test's cmovne) and the expansion of 0x647d0 and 0x75890.
+// M3 lane 2 r220 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0 and 0x647d0,
+// all MATCH each run; control 633): the completion's identity choice hoisted above the record loop 641 (2878 B); the
+// request block's clock read ahead of the two running totals 643; the completion's state reset as one `else if` chain
+// 633 (same code); the write poll's three counters declared one per statement 633 (same code); the property value as
+// a zero default and an if 642. Body unchanged; still blocked by the file flags (the slot test's cmovne) and the
+// cross-file expansion of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

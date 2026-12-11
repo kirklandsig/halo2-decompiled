@@ -524,6 +524,19 @@ static inline bool structure_has_matching_samples(void)
 // with the three field reads 196 (the same code as the named zero alone). The shared rotation with xy as
 // `(axis->j * t) * axis->i` (retail's j-first product) 144 (989 B; 0x171d90 199 -> 208), yz as `axis->j * tk` 126
 // (the same code; 0x171d90 199), both 144. Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690, all but 0x12a50 MATCH; control
+// 126 in the reduced image, 124 in the full one). LEAD: the tail's index and fraction written as divisions by the step
+// (`(long)(g_5093f0 / step)`, `(... - index * step) / step`, no inverse local) 121 plain (123 reduced): the compiler
+// forms the reciprocal itself and the index product comes out as retail's `movaps xmm3, xmm2; mulss xmm3, xmm0` (the
+// reciprocal is a compiler temporary, ranked above the phase); only 3, so not kept. On that form: the angle read from
+// the field at all three uses (named zero) 196 (976 B; retail's 0x68 frame and both x87 field loads); that with
+// sinf/cosf 172 (retail's 987 B and frame, retail's sine products; the constant 1 is cut and loaded twice); that with
+// the literal zero in the test 187 (987 B: the constant 1 whole in XMM6 and the cosine reloaded into XMM7 as retail,
+// left the zero's register in the loop and the squares in XMM0-2 where retail has XMM1-3 with the k product in XMM0);
+// one samples pointer read ahead of the count test for both arms 137 (987 B). Allocator reading of the 172 form: the
+// constant is one candidate from the entry to the tail (319), cut at the calls; its rotation piece (four uses, 272) is
+// coloured in a later pass than the cosine (288), which has taken XMM6 by then. Diagnostic (header restored): the
+// shared rotation with the k sine product ahead of the squares 199 (990 B; 0x171d90 360). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {

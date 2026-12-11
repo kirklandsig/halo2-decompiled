@@ -234,8 +234,13 @@ void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_sc
 
 #define k_real_epsilon 0.0001f
 
+/* rounds a real up to a long, from its bits. `inline`: retail's callers get no register summary for this
+   function. 0x48ee0 reads the clamped size back from its stack home after the first call (`movss xmm0, [esp + 0xc]`
+   at 0x490f5) and takes the aspect from memory at both, and 0x184440 reloads its inverse spacing and both clamp
+   constants after each call (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers
+   across the calls. With it 0x48ee0 matches byte for byte. */
 // @retail 0x48e70
-long function_48e70(real value)
+inline long function_48e70(real value)
 {
 	long bits = *(long *)&value;
 	long exponent = (bits >> 23) & 255;
@@ -1667,6 +1672,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // start as `count * g_485600` 822 (same code); `inside` declared at the top of the live arm 822 (same code); the
 // particle pointer formed ahead of the vertex pointer 827; the age test as `!(particle->age < 0.0f)` 827; the tick
 // delta read into its local ahead of the age test (inside the loop) 846 (3499 B, +0x2). Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// 0x38390 still expanded in every form). Forms: the culling radius from the extent copy's three fields 821 (3468 B);
+// the gather's deltas from the camera copy 838; the exclusion deltas from the camera copy 823; the fade's ratio in a
+// local 822; the clamp test with the small-magnitude compare first 822. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

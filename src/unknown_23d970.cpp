@@ -1531,6 +1531,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // local 45; `direction` declared ahead of previous_up 45; the else arm's cosine declared at the top 45; the tail's
 // delay bound as one conditional expression 45 (same code each). The existing include/vector_angles.h helper in the
 // else arm re-measured 156 (1264 B). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x1f0870 (198), 0x1c3770 and 0x23dda0, MATCH each run; control 45 at 1262 B,
+// masked 12). A forced-ranking search (20 single decisions) gives 44 at best (right.i ranked below right.j), so the
+// colours are one point and the second product's schedule and the else arm's stores the rest; with the staged second
+// product (217, 1270 B) the three right components tie at 108 and none is multiplied in place. Forms: both products
+// reading the `direction` local 229; the first product alone from it 43 (1261 B, masked 37: positional only); the else
+// arm's distance store after the facing call 62; the else arm's facing written k, i, j 55; the up normalize after the
+// field-of-view store 47 (1262 B); function_1f087b's rows computed k, j, i 217 (1270 B, the staged code; 0x1f0870
+// stays 198); the else arm through the pointer-taking direction_from_angle_pair of src/unknown_0350e0.cpp on the
+// yaw's address 47 (1264 B, the fog helper's code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

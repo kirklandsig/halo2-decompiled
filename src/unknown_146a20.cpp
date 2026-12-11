@@ -1092,6 +1092,13 @@ void function_146de0(void)
 // around this function (diagnostic) 202 (no effect). Forms: the post-loop padding re-measured 147 (356 B); the in-loop
 // adjustment kept unconsumed and subtracted at the constructor argument, short 132 (385 B), long 134 (376 B); an early
 // `return g_4798a0;` when it is set 120 (same code). Body unchanged.
+// M3 lane 5 r317 (H2M_FAST; control 120 at 389 B). Diagnostic (restored): the update's body moved into its four
+// callees' file (no /Ob1): fast and the plain full-image check agree, 246 (510 B), the update expanded at all 14
+// sites (each caller +55 B) and its own copy still calls its callees, so the full image's inline limit does not
+// separate the sites either. Forms: the padding after the loop through a named aligned pointer 145 (358 B); the
+// success arm ending the loop with `break` and the halving at the loop end 120 (same code); the retry as a `for`
+// loop from 0x800000 down with the in-loop adjustment and `break` 120 (same code), with the padding after it 145
+// (358 B); the result read into a named local at the one exit 120 (same code). Body unchanged.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {
