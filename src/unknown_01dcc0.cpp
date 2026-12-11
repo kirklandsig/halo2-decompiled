@@ -1018,6 +1018,11 @@ long g_55e6c0;
 // after the header word 35; the clamp as `long levels = 0; if (count >= 0) levels = count > 4 ? 4 : count;` 43; as
 // `count >= 0 ? (count > 4 ? 4 : count) : 0` 32. A forced-ranking search over 16 builds on the select-first form found
 // nothing below 38. Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x1dc40, 0x1db10 and 0x1d770, all MATCH each run; control 29; r122's lead
+// re-measured 29 at 484 B): the clamp through the existing PIN_126660 macro 29; the register call in the SDK's member
+// form on the header 29; on the lead the member-form call 29, the levels local through the macro 29, both 29 (all the
+// same code as their base: the macro is the ternary, and the member form expands to the same inline call). Body
+// unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

@@ -4454,6 +4454,13 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // with 0x1427f0 expanded the same value is a piece of the entry block only (refs 2, priority 32) and takes EAX. So the
 // split is decided by how the head is spelt (the expanded helper's pointer temporaries end it), not by a store.
 // Body unchanged.
+// M3 lane 5 r317 (H2M_FAST with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH; control 1000 at
+// 4698 B, frame 0x78). The working velocity copied member by member (`velocity.i = linear_velocity.i;` and so on)
+// 1052 at retail's 4666 B: the three components are then loaded into XMM registers ahead of the scale test as in
+// retail, but the scaled values take other registers and are copied back at the join (retail scales in place);
+// with `inverse` declared ahead of the copy 1052 (same code); with the scaling through vector3f_scale 1052 (same
+// code); the aggregate copy as a separate assignment after the declarations 1000 (same code); the velocity
+// declared after the planar locals 1000 (same code). Frame still 0x78. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
