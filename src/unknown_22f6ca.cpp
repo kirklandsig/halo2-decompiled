@@ -739,6 +739,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // likewise 38 (407 B); one shared widget result variable for all five loops 23 (same code); the text test written
 // `text != NULL && animating != false` 23 (same code); `long i = 0;` ahead of the pane declared in the `if`
 // condition 25; the listed split model start re-measured 23. Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x22facd, 0x22fa5b and 0x22f9bf, all MATCH each run; control 23 at 416 B):
+// the pane pointer `*const` 23; the block-18 element bound as a reference (`block.count`, `&block` at the call) 23; a
+// redundant `if (0 < block->count)` around the block-18 inner loop 91 (421 B: the guard keeps its own compare); a
+// redundant `if (0 < pane->bitmap_count)` around the bitmap loop 23 (folds; the same code); both guards 91 (421 B).
+// Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

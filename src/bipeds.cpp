@@ -3631,6 +3631,15 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // (600 s, 22 tries) found nothing below 2. On the lead: the select as a NONE start with two `break` tests in a
 // `do`/`while (false)` 94 (262 B); the sign test as `!(index < 0)` 2 and the reference typed `int const &` 2 (the same
 // code each). Body unchanged.
+// M3 lane 16 r260 (H2M_FAST; lane 4 r290's lead rebuilt at 2, 245 B, +0x66). On the lead: the bound test in a by-value
+// long-parameter inline whose sign test is an `__assume(index >= 0)`, called under the char's sign test, 52 (249 B: the
+// assumption is no second use, the parameter stays a block temporary and EBP is borrowed); the same inline with its sign
+// test behind a literal `true` flag that folds away 52 (a folded test leaves no block between the extension and the
+// compare); a dead tick-length local between the count test and the component test (nested tests) 2 (same code); the
+// tests nested with NONE in both else arms 2 (same code); the char passed to 0x1d5120 in place of the widened short,
+// no reference, 18 (the extension then follows the `jl` as a candidate live to the call, yet the size is loaded first
+// into a borrowed EBP: the fold needs the compare's left side made in an earlier block, not only a candidate). Body
+// unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5781,6 +5790,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // sine ahead of the cosine alone 408 (aligned 349, the same rows); the planar form with the 0.98 test's products
 // written turned-first 578 (same code as the planar form); with the planar overshoot written facing-first 578 (same
 // code). Body unchanged.
+// M3 lane 1 r234 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e). Retail's first wall block loads the goal first in four of the six side products (all but
+// the two against up.j); ours in two. Which operand loads first follows where each member is first read in the
+// function, not the spelling: with the planar arm written first (`if (!wall)`, the goal's members then read there
+// ahead of the wall rows) four of the six load as retail's, 621 (2735 B). Forms: that arm order 621; the facing rows
+// through the existing cross3f(&side, &biped->up, &facing) 544 (2727 B); the side rows written k, j, i 556 (2712 B,
+// retail's length); with the facing rows k, j, i as well 559 (2712 B); the side rows written j, i, k 607 (2701 B).
+// Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8526,6 +8543,17 @@ void __stdcall function_b8600(long object_index, long unknown);
 // (aligned 95, masked 38); `still = false` ahead of the query and `true` in its arm 540 (2204 B, aligned 175). So once
 // 0xb7430 can be called, the in-place animation id is retail's (it fixes the stack homes). Still BLOCKED-BY 0xb7430.
 // Body unchanged.
+// M3 lane 16 r260 (H2M_FAST; control 474 at 2254 B, aligned 180, masked 84). Call-site reading: the hand-written
+// unparented update passes 0x1c4a80 two literals, which fold that callee's tests and rate the site hot enough to expand
+// it; retail's call sits inside the expanded 0xb7430 body, whose arguments are that function's own values (`position
+// == 0`, the force flag). Diagnostic, not keepable (an always-false argument): `&position == NULL` as the first flag
+// 447 at 2194 B (aligned 211, masked 66; 0x1c4a80 stays a call). On that diagnostic base: the animation id initialised
+// in place from the lookup after the names store 536 at 2190 B (aligned 124, masked 63); with the 4/5 physics-mode test
+// on a `long const` copy 536 (aligned 118, masked 59); with `still = false` ahead of the query and `true` in its arm
+// 536 (2200 B, masked 64); the in-place id, the mode copy and the 0x10a test through the file's s_biped_flags_10a_view
+// 414 at 2195 B (aligned 121, masked 56: left are the stack-byte `still` head, the b75a0 arm's block order, the
+// 0x1427f0 result copy, the crouch-toggle arms, the two separate high-flag ORs and the early path's own epilogue at the
+// end). On main the s_biped_flags_10a_view test alone 577 (2259 B). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

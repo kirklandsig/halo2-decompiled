@@ -526,6 +526,16 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // with the i row as one statement too 403 (aligned 73); the i row alone as one statement 376; the side test ahead of
 // the 0x11cd20 call 380; local_25 alone ahead of that call 378 (2814 B, first +0xab); no `left_i` (the left vector
 // built from the negation, its i component read at both uses) 573 (2809 B). Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133, masked 68). Reading:
+// the side test's left-vector read is copy-propagated to left_i, and that product is then shared with the 0.9 block
+// across 0x299460 (the frame word); no call between the vector's stores and the side test can write the vector while
+// 0x299460 does not capture it, and none of this function's callees sits on a call cycle (so no callee summary is
+// missing). Forms: the local_16 dot written i product first 378; the 0.9 block reading left_i through a `real const &`
+// 378; the left vector built by three member stores 378; the side test reading the vector through a named pointer 378
+// (the same code each: the forwarding and the shared product survive every spelling); local_25 ahead of the 0x11cd20
+// call re-measured 378 (2814 B, first +0xab). Diagnostic, restored: 0x299460 reading its sixth parameter once through the
+// parameter's own address gives this body 393 (2815 B, retail's frame, aligned 76) but 0x299460 844 and 0x29a190 112.
+// Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

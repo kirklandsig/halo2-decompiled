@@ -802,6 +802,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // three the same code); the queried point in a local of its own with the running position a by-value copy of it 165
 // (861 B); the rectangle copied from a `s_float_rect const &` bound to the sprite's bounds, in a block of its own, 100
 // (851 B). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). On the 12 form the half height's copy (stamp 240) and the step product's
+// piece (stamp 234) both rank 162 in the draw block; a forced-ranking search over 16 decisions found nothing else below
+// 12. Forms: on the 12 form the four corner y values written ahead of the x step and the x corners 35 (first +0x119), the
+// same on main 37; on the 12 form both x steps with the pulse first 12, the first x step as `x = product + x` 12 (both the
+// 12 form's code); on main the bounds copied with memcpy 14 (same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

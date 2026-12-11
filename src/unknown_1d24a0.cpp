@@ -1264,6 +1264,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // sum order becomes retail's (j + i) + k, but each product still copies the forward component and multiplies by the
 // difference where retail copies the difference; the same with each product's operands swapped in the text gives
 // identical code, and a value copy of the forward vector inside the helper 679 (4292 B, copied through the frame).
+// M3 lane 8 r304 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0 MATCH each run; control 626 at 4250/4259 B,
+// +0x14; 581 of 982 rows differ with stack offsets and addresses masked, from row 436 on continuously). Forms: the
+// record's flag word read once into a `dword` local for the four bit flags 648 at retail's 4259 B (first difference
+// moves to +0x39); the four bit flags declared together ahead of the rigid body fetch 654 (4249 B); both 659 (4252 B);
+// the marker record declared at the top of the matched-slot block 626 and at the top of the loop body 626 (same code
+// each: the scope moves no load). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

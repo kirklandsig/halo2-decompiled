@@ -1289,189 +1289,10 @@ void function_41040(long index, long part_index, long group, byte weight,
     }
 }
 
-// score 305 (was 352). M3 lane GA r29 reached 81 (1200/1204 B, +0x1b; all matched peers in the file incl. 0x4dfa0,
-// 0x4de20 and 0x4e0d0 still MATCH, full check 0 lost): the shared `+ mode * 0x132` moved into a 5-argument
-// `record_material(tag, pass, stage, entry, dword mode)` (0x4dfa0 passes 0, 0x4de20 index, 0x4cbf0 out->unknown04), the
-// `material` and `instance` locals dropped, and `out->value10` read back for the 0x1cb20 and 0x4cbb0 arguments. Not kept
-// at review: the gain rests on dropping the two named locals and reading the stored fields back in their place, which is
-// kept only with a byte match; the 5-argument helper alone (with `(byte)mode` and both locals) 305, with
-// `out->unknown04` and both locals 370 (machine 3 review trials). Still differs in the 81 form: `+0x1b` `add esi` vs
-// retail's `mov [esi+g_4ba138]; lea esi` (4 B, from retail inlining 0x449e0), `out->value0c` load order (`tag` before
-// `flags`), the 2-block primitive switch order (`0x11` before `0x10`), and `test eax, eax` vs `test al, al` on 0x4cbb0.
-// M3 lane GA r29 (42 fast trials across 3 batches, all 10 peers MATCH; plain confirmed 81): `record_material` 5-arg
-// with both locals dropped 81 (pre-computed `offset = mode * 0x132` breaks 0x4de20 at 51); factoring a 4-caller
-// `material_block_ready` helper gave 80 (68 without `!= false`, 102 with `if (ready) result = true`) but shifted two
-// unrelated LTCG functions (0x1c4590/0x24cf66) so dropped; with an inner `s_44940_entry *entry = &g_4ba138[index]`
-// block (held as a patch) 20 at exact 1204/1204 B, +0x244; existing `visible_entry_geometry(index)` with
-// `(bool)((byte)(...)&1)` / `!=0` / `(bool)` 182 (with `(byte)mode` arg 304, without 5-arg helper 335). Tried on the 20
-// lead (all 20 unless noted): primitive switch default top/mid/top+sep45/goto/inline return helpers/signed char/sep
-// cases/4-5 first dup 20, no-dup 66 (1184 B), no default 104 (1216 B); `out->value0c` signed/unsigned, `0x3fe00u`,
-// tag-first, bitfield structs, `(tag<<11)&0x7fff800u`, sub-locals/renamed locals 20, `+` 22, `^` 22, two stores 310;
-// 1-3 phase locals 20.
-// Earlier (305, was 352): logic matches retail block by block (no behaviour difference found); what still differs is register
-// allocation: retail keeps tag in ebp and stage in edi and leaves pass in its stack slot, ours puts pass in ebp and tag in
-// edi, so the 0x15d70 call setup, the case 18 pass*10 and the record_material reads differ; retail also loads the source
-// fields as [esi+g_4ba138] and takes the address afterwards (lea), and reloads out->value10 for the 0x4cbb0 call.
-// Tried: volatile result/tag (352), (void)&param (no effect), direct g_4ba138[index] field reads (412), pass/tag address
-// tricks (none), statement-order permutations of result/out/key/index (305-360), key as long (341), group as switch or
-// if-chain (switch gives sub/dec instead of test/cmp; the nested != 1 form gives retail's cmp), selection as byte with one
-// movsx (closer to retail, score 340-361 only because the size changes: 1196 vs 1204 bytes).
-// M3 lane 15 r147 (fast screen, 305): retail splits the tag parameter: its early uses (the 0x15d70 call, the case 18
-// and 19 definition reads) come from ebp, the override in cases 18/19 is stored to the parameter's own slot and the
-// material lookup reads it back from there; stage is in edi only up to the switch, pass stays in its slot. Ours keeps
-// one tag web in edi to the material lookup, pass in ebp, stage in memory. Forms: the source fields for the 0x15d70
-// call read as g_4ba138[index] with the pointer formed after the call 376 (1248 B, the pointer is never formed); the
-// override in a separate `material_tag` local initialised from tag 316 (1204 B, retail's length: pass now stays in its
-// slot as retail, but tag takes edi and stage ebp, and the copy is stored to tag's slot); (void)& on tag/pass/stage
-// 305 (same code), with the separate local 316; the 0x4cbb0 call reading out->value10 as retail does 305 (same code:
-// the stored value is forwarded); the selection switch's default listed with cases 1-3 365 (1164 B). Retail's primitive
-// switch shares one block for cases 1-3 and the default (same register), and tests the 0x4cbb0 result as a byte.
-// M3 lane GA r15 (34 fast trials with 8 peers MATCH; control 305 at 1196/1204 B, aligned 181, masked 80; body unchanged).
-// `(byte)function_4cbb0(...) != 0` gives retail's `test al, al` (304, -1 under bar); dropping the `material` local and
-// reading `out->value10` for 0x1cb20/0x4cbb0 puts `tag` in EBP (+0x1b), reproduces retail's 2-block primitive switch and
-// its `out->value10` reload after 0x1cb20 (334, with `case 4/5` first 320, with 449e0-shape inline geometry helper 329 at
-// +0x31 matching lines 8-22 verbatim incl. `lea esi, [esi+0x4ba138]`, with `material_tag` 340/351); existing
-// visible_entry_geometry(index) 332 (1208 B), with material_tag 357 (aligned 140, masked 69); 449e0-shape helper alone
-// 308 (1204 B); `(byte)mode * 0x132` first 305; value0c order swap 305; out late/in if 305; pass=0 after object 304;
-// shared override ptr/ref helpers 305; primitive init-before 356, signed char/long 305; result in else 364; stage/tag
-// locals 305/328; g_4ba138[index] in 15d70 args 376; out->value08 in 4cbb0 304/334. Left: splitting `tag` at switch
-// without an extra stack slot so stage takes EDI and pass stays on stack.
-// M3 lane GB r23, NOT kept at review (305 -> 96 needs the one-use `material_offset` local and the `(byte)` cast on
-// 0x4cbb0's long result, both match-only; the allowed parts alone, `out->value10` reads and no `instance` local, give 340):
-// naming `dword material_offset = (byte)mode * 0x132;` ahead of `record_material`, dropping the
-// `material` local to read `*(long *)((byte *)out->value10 + 0x100)` for 0x1cb20/0x4cbb0 (as siblings 0x4dfa0/0x4de20
-// do), testing `(byte)function_4cbb0(...) != 0`, and dropping the `bool instance` local in favour of
-// `(bool)((source->unknown00 >> 12) & 1)` at both uses frees `ebx`/`edi` after `switch (stage)`, recovering retail's
-// exact register split (`ebp=tag->out`, `edi=stage->material`, `ebx=mode->g_4e3b44`, `pass` in `[esp+0x24]`), retail's
-// `mov byte [esp+0x34], al; push eax` CSE across 0x44940, the 2-block primitive switch, the `out->value10` reload after
-// 0x1cb20, and `test al, al; setne al` (305 -> 96, 1200/1204 B, al 205 -> 41, mk 112 -> 36, all 10 peers MATCH).
-// Still differs: `+0x1b` `add esi` vs retail `mov [esi+g_4ba138]; lea esi` (4 B, from retail inlining 0x449e0),
-// `imul edi, 0x132` scheduled before `record_format_groups` finishes instead of after, `out->value0c` operand order
-// (`source->tag` before `source->flags`), and the 2-block primitive switch order (`0x11` before `0x10`).
-// M3 GB r23 (77 real + 1 diag fast trials across 7 batches; plain confirmed 305 -> 96, 1200/1204 B, +0x1b, all 10 peers
-// MATCH and 0x41040 unchanged at 189):
-// Match-pursuit lead (not kept without a byte match: one-use `dword material_index = out->unknown04` + local `entry`
-// lookup for inlined 0x449e0): reaches 20 at exact 1204/1204 B, `+0x244` (`al=12, mk=8`, matching 580+ bytes verbatim
-// and leaving ONLY `out->value0c` load order and the 2-block primitive switch order); `material_offset` + `entry` block
-// reaches 38 (with `bool instance` after 44940) or 140 (without `(bool)` CSE); `out->unknown04` index without `entry`
-// block reaches 80 (1200 B). Also tried on the 20/96 base (all stayed 20 or worse): primitive switch case orders
-// (default top/middle/sep breaks/54-321/signed char/inline return helper/1cb20 in cases/init-before-switch/long primitive)
-// 20-359; `out->value0c` spellings (`(flags & 0x3fe00)>>9`, `* 2048`, `% 512`, `(word)tag`, bitfield view, temp locals,
-// zero-or-or, inline pack helper, byte-offset ptrs, `if/else if`) 20-202; `visible_entry_geometry(index)` 182; `union`
-// 4cbb0 215 (1180 B, `sub esp, 0xc`); `out->unknown04` inline 344; `bool instance` kept 182-207; `tag`/`pass` overrides
-// (`material_tag`, `original_tag`, `&tag` diag, shared 18/19, `(void)&`, `key` long, case reorder) 305-390.
-// M3 lane 16 r199 (H2M_FAST with 0x449e0, 0x44940, 0x402b0 and 0x44ac0; control 305). The geometry through the
-// existing 0x449e0 itself (`function_449e0(index, instance, false)`): 402 at 1096 B while that lookup is declared
-// noinline in its own file; with that declaration plain, 308 at retail's 1204 B (the lookup is expanded here as in
-// retail, 0x402b0 keeps its call and still matches) but matched 0x44ac0 expands it too (282) and so does 0x3fdf0,
-// whatever file or inline level they are built in and with 0x44ac0's guards nested like 0x402b0's: the expansion is
-// decided per call site. On that form the 20 lead above holds without its local copy of the lookup's body (the index
-// read from `out->unknown04` ahead of record_material, no `material` local, `(byte)` on 0x4cbb0's result, the
-// instance bit written at both calls): 20 at 1204 B, first difference +0x244, the same two spots. The key's operand
-// order: in the last reassociation pass the tag load ranks as a pointer read at level 2 and the `flags >> 9` leaf at
-// level 0, so the tag part sorts first; retail needs the flags leaf at 2 or more. That level follows what is computed
-// just ahead of the group test (a tag test there 2, a product of stage 4, a read through `out` 6, another entry field
-// 0); unused locals, a second entry pointer and an inline helper for the group block do not move it. The primitive
-// switch: with three distinct arms the default arm is always laid out last, so an equal default keeps its place and
-// the +0x11 arm comes first; six separate arms as in matched 0x1caa0 20, the mode word read first 66, a long
-// selection 55. In 0x1caa0 itself retail's order holds only in its exact form (grouped labels 31, the switch nested
-// 52, a branch ahead of it 53, the mode word read after it 50, a second use of the index 74).
-// M3 lane GA r38 (48 untried fast trials across 3 batches, control 305, 8/8 matched peers MATCH, 0x41040 189; body
-// unchanged): clean trials on HEAD: dropping `bool instance` 335, dropping `material` 334, dropping both 340 (with
-// `(byte)4cbb0` 340, direct `out->unknown04 * 0x132` 350, `union` 4cbb0 349, `switch` group 345), `if (4cbb0)` 319,
-// zero-first group 304, hoisting `material_index = out->unknown04` to `if (mode != NONE)` top 246 (one-use copy).
-// Match-pursuit lead on the 20 form (not kept without a byte match): testing `(signed char)out->unknown04 != NONE`
-// (or `out->unknown04 != 0xff` / `(long)(signed char)`) fixes both `out->value0c` blocks verbatim and drops 20 -> 9 at
-// exact 1204/1204 B (+0x21f), leaving only `cmp bl, 0xff` vs `cmp ebx, -1` (1 pt) and the 2-block primitive switch
-// order (+0x11 before +0x10, 8 pts). On the 9/20 form: `mode != NONE && out->unknown04 != NONE` (either order) 221/222,
-// `out->unknown04 = (byte)mode` inside if/else 242, late `out` decl 20, `> 1` group test 21, `flags` local 215,
-// `switch`/zero-first/`value0c`-after/before group 58/67/359/225, `material_index` hoisted to top of `if` 316 (also
-// fixes `value0c` but spills `material_index`), primitive switch `case 4,5` first (6 arms or grouped), `default` in
-// middle, `long primitive` 6 arms, inline sel/shader helpers all stay 9/20 (`1,2,3,default` grouped 55, `if 4||5` 65,
-// pre-init + break 80, no default 104, `1cb20` in cases 363).
-// M3 lane 1 r181 (fast screen with the file's matched functions and 0x449e0/0x44940/0x402b0/0x44ac0/0x4cbb0/0x15d70, all
-// MATCH; body unchanged). The allocator gives source ESI, material EDI (its range comes after tag's), mode EBX, the
-// record pointer EBP, tag the left-over EDI and pass EBP, and stage no register at all; retail's tag EBP, stage EDI and
-// pass in memory came only with the two locals dropped (match-only). Tried: case 16's enabled flag inside its arm 305
-// and its flags read at each use 305 (same code), a long index 308, a const source pointer 305, the stage cases in
-// ascending order 321 (1192 B).
-// M3 lane 6 r258 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0 and 0x40f60, all MATCH;
-// control 305). GA r38's match-only lead (the local lookup block, `material_index` from out->unknown04, `(byte)` on
-// 0x4cbb0's result, the test `(signed char)out->unknown04 != NONE`) re-measured 9 at 1204 B. Reading: retail's jump table
-// sends 1, 2, 3 and the default to its first arm (+0x10, placed right after the dispatch) and 4, 5 to the second, which
-// falls into the join; in this build the +0x11 arm always comes first and the +0x10 arm falls into the join, and matched-
-// shape 0x1caa0 (22 here) shows the same reversal. On the 9 form: the default grouped with cases 1-3 55 (1184 B: the cases
-// are dropped for a range test), the default label first in that group 55, the default between the two arms 9, the default
-// reading `*(byte *)(section + 0x10)` 9, a `(signed char)` cast in the default 9, six separate arms 9 (same order each);
-// a range guard `primitive < 1 || primitive > 5` ahead of a default-free switch 136 (1240 B), the guard written the other
-// way round with an else 136, the guarded switch with `default: __assume(0)` 89 (1192 B: both range tests stay).
-// Diagnostic on a scratch copy of 0x1caa0's file (that function unchanged): the index initialised from +0x10 with no
-// default, the default arm first, the 1-3 arms last: the +0x11 arm is laid out first in every case, so the order does
-// not follow the arms' text; retail's layout reads as identical arms merged late, the first copy kept.
-// M3 lane 1 r185 (h2m fast with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020, all
-// MATCH; control 305). The seventh parameter typed `s_sort_record *out` as the peers declare it (no renaming local; the
-// declaration and the 0x41020 call cast to match) 305 (same code); the shader value typed word 305 (same code); the
-// availability read through the peers' long/bool overlay 336 (1188 B); the geometry lookup reading g_4e0348 at each use in
-// place of the structure local 308 at retail's 1204 B (aligned rows 135 -> 121, the register split unchanged); the
-// one-use sections local dropped 305 (same code).
-// M3 lane 4 r278 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020,
-// all MATCH; control 305). Lead (under the bar): 0x4cbb0 returns 0 or 1 through `mov eax, 1` / `xor eax, eax`, the code
-// of a bool function returning one logical expression; typed `bool` and written as one `&&` expression (the tag table
-// read at each use) it still matches, as do the three peers that read its result through the long/bool overlay; this
-// function then gives retail's `test al, al` with `!= 0`, 304 (assigned without `!= 0` 336, 1188 B). The bool type with
-// `if`/`return` arms 6 on 0x4cbb0 (57 B, a separate `xor al, al` exit); with one result variable 20 (the peers off).
-// Tried: the stage-5 result without its bool cast 305 (same code); the primitive switch on the field without its local
-// 305 (same code); `pass = 0` ahead of the tag override in both cases 305 (same code); the key declared after the
-// source pointer 360 (1192 B). On the separate material tag local (316 at 1204 B, re-measured; the allocator ranks tag
-// 135 against stage 36, so tag takes EDI where retail has stage in EDI and tag in EBP): the local also feeding the
-// format group lookup 316; initialised at the top 340; a separate material pass local as well 312 (1208 B). The
-// instance bit as `(unknown00 & 0x1000) != 0` 305 (same code).
-// M3 lane 13 r175 (H2M_FAST with the record's users 0x4dfa0 0x4de20 0x4e0d0 0x41020 0x40f60 and 0x1caa0; control
-// 305): a byte match, HELD at review. Built on the earlier 9 form: the primitive switch only sets a flag and
-// `first ? section[0x10] : section[0x11]` follows it (switch arms are laid out by case value with the default last,
-// so arms that load the byte themselves cannot give retail's order), and s_sort_record's unknown04 declared
-// `byte unknown04 : 8`. That full-width bitfield emits no code; it only keeps the mask operators alive until the
-// byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
-// kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
-// choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
-// w6c r1330 (fast, control 305 at 1196/1204 B; 0x1caa0 0x4cbb0 0x44940 0x449e0 0x4dfa0 0x4de20 0x4e0d0 0x15d70 0x40f60
-// 0x41020 all MATCH). Every recorded form below 305 is marked above (9/20 match-only and HELD, 55 is that 9 form with
-// the default grouped, 81/96 not kept, 246 a one-use copy), so no plain recorded form exists to adopt. Own plain trials
-// on this body: early `if (mode == NONE) return false;` 362; primitive if/else `4 || 5` 366 (1164 B); `case 4,5` first
-// with `1,2,3,default` grouped 365 (1164 B); matched 0x1caa0's flag-then-choice (`bool primary` set in the switch, then
-// `primary ? section[0x10] : section[0x11]`, also with `signed char` casts) 341 at 1188 B: it does give retail's arm
-// order at 0x4cfe9/0x4cff2 (+0x10 first, `jmp 0x4cff9`, +0x11 falls into the join), but `out->value10` is then
-// forwarded instead of reloaded after 0x1cb20 (retail 0x4d00c) and the later rows shift; `pass = 0` after the object
-// load in cases 18 and 19 305 (same code). Score mass (rough counts of differing aligned rows, align.py): prologue
-// tag/stage/pass registers plus our `add esi` against retail's `mov edx, [esi + 0x4ba138]` (0x4cc0b) and `lea esi`
-// (0x4cc17) ~12, case 18 `pass * 10` ~8, geometry lookup load order (retail 0x4cec1-0x4cf12) ~20, key/imul scheduling
-// (0x4cf16-0x4cfd4) ~25, primitive switch arm order ~8, and the 8 B size gap after the code. Nothing plain moved it.
-// M3 lane 8 r297 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020,
-// all MATCH; control 305, aligned rows 135). The zero of case 19's `> 0.0f` test is a memory operand in both builds
-// (retail reads 0x45dbd8 there), so that row is not a difference. Tried on this body: the key typed `word` 305 (same
-// code); the key typed `byte` from `(byte)handle` 374 (1180 B); the group type in a `dword` local for its two tests 305
-// (same code); the instance flag declared at the top of the `mode != NONE` block 305 (same code); the primitive word
-// read ahead of record_material 327 (aligned 134). Body unchanged.
-// M3 lane 4 r323 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60, 0x41020,
-// 0x1caa0 and 0x44ac0, all MATCH unless noted; control 305 at 1196 B, masked aligned rows 82). Candidate ledger on this
-// body: the record pointer (58) is coloured ahead of tag (53) and takes EBP for the range after the stage switch; tag's
-// single range then has only EDI left and holds it up to the material lookup, pass gets the free start of EBP, and
-// stage, cut by the record's pick, is left with a piece that crosses 50 blocks unreferenced (weighted cost below zero)
-// and gets no register. Retail's shape (tag in EBP and stage in EDI up to the switch, both read from their homes
-// afterwards) needs tag's early references as a range that ends ahead of the record's and is coloured after it. Tried:
-// the mode byte in a two-use `byte` local (the stored field and the material product) 305 (same code); that with the
-// instance bit written at both uses 335 (1192 B); that with 0x4cbb0's argument read from out->value10 305 (same code);
-// that with the instance bit at both uses and out->value10 read at both calls (no material local) 340 (1188 B).
-// BLOCKED-BY 0x449e0: diagnostic with that lookup's noinline declarations made plain in its four files (matched
-// 0x44ac0 then expands it, 282): the geometry through function_449e0(index, instance, false) 308 at 1204 B (a
-// re-measure); with the instance bit written at both calls, as the lookup's other callers write it, and out->value10
-// read at both calls 334 (1192 B); that with the two-use byte local 334 (same code). Body unchanged.
-// M3 lane 1 r229 (H2M_FAST with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60, 0x41020,
-// 0x1caa0 and 0x44ac0, all MATCH; control 305 at 1196 B). Retail stores the case 18/19 tag override into the tag's
-// stack home and keeps the incoming tag in EBP only through the switch; ours holds the override in EDI. On main: the
-// `out` local declared at its first use after the switch 305; case 16's enabled flag computed ahead of the switch 363
-// (1212 B); the key a `long` 356 (1192 B); the index a `long` 308; the geometry test as `source->tag == NONE` with the
-// arms swapped 309 at retail's 1204 B. Body unchanged.
+// Retail's shapes: the instance bit and the geometry lookup are written at each use (the lookup through its own
+// entry pointer), the material index is read back from the stored record byte and the material block from
+// out->value10, the primitive switch only picks which section byte to use (the table sends 1, 2, 3 and the default
+// to the first arm), and case 16 tests its bits as `(bits >> n) & 1` like the other bit reads here.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -1532,9 +1353,9 @@ bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     {
         bool enabled = g_4ba004 && !g_485a75 && !g_485a76;
         dword bits = source->unknown00;
-        if (bits & 0x80)
+        if ((bits >> 7) & 1)
         {
-            if (bits & 0x100) mode = enabled ? NONE : 1;
+            if ((bits >> 8) & 1) mode = enabled ? NONE : 1;
             else mode = enabled ? 2 : 0;
         }
         else
@@ -1560,51 +1381,55 @@ bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
         }
         else
             out->group = 1;
-        bool instance = (bool)((source->unknown00 >> 12) & 1);
-        byte *section = (byte *)function_44940(index, instance);
+        byte *section = (byte *)function_44940(index, (bool)((source->unknown00 >> 12) & 1));
         byte *geometry;
-        if (source->tag != NONE)
         {
-            byte *definition = g_4e3b44[source->tag & 0xffff].bytes;
-            byte *sections = *(byte **)(definition + 0x28);
-            geometry = *(byte **)(sections + ((source->flags >> 9) & 0x1ff) * 0x5c + 0x34);
-        }
-        else
-        {
-            byte *structure = (byte *)g_4e0348;
-            if (!instance)
-                geometry = *(byte **)(*(byte **)(structure + 0xa0) + ((source->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
+            s_44940_entry *entry = &g_4ba138[index];
+            if (entry->tag != NONE)
+            {
+                byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
+                byte *sections = *(byte **)(definition + 0x28);
+                geometry = *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
+            }
             else
             {
-                short definition_index = *(short *)(*(byte **)(structure + 0x144) +
-                    ((source->flags >> 18) & 0x7ff) * 0x58 + 0x34);
-                geometry = *(byte **)(*(byte **)(structure + 0x13c) + definition_index * 0xc8 + 0x50);
+                byte *structure = (byte *)g_4e0348;
+                if (!(bool)((source->unknown00 >> 12) & 1))
+                    geometry = *(byte **)(*(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
+                else
+                {
+                    short definition_index = *(short *)(*(byte **)(structure + 0x144) +
+                        ((entry->flags >> 18) & 0x7ff) * 0x58 + 0x34);
+                    geometry = *(byte **)(*(byte **)(structure + 0x13c) + definition_index * 0xc8 + 0x50);
+                }
             }
         }
         byte *geometry_entry = *(byte **)(geometry + 4) + (short)key * 72;
-        byte *material = record_material(tag, pass, stage, entry_index) + (byte)mode * 0x132;
-        out->value10 = (dword)material;
+        dword material_index = out->unknown04;
+        out->value10 = (dword)(record_material(tag, pass, stage, entry_index) + material_index * 0x132);
         word primitive = *(word *)geometry_entry;
-        byte selection;
+        bool first;
         switch (primitive)
         {
         case 1:
         case 2:
         case 3:
-            selection = section[0x10];
+            first = true;
             break;
         case 4:
         case 5:
-            selection = section[0x11];
+            first = false;
             break;
         default:
-            selection = section[0x10];
+            first = true;
             break;
         }
-        long shader = function_1cb20(*(word *)(section + 0x14), (signed char)selection, *(long *)(material + 0x100));
+        byte selection = first ? section[0x10] : section[0x11];
+        long shader = function_1cb20(*(word *)(section + 0x14), (signed char)selection,
+            *(long *)((byte *)out->value10 + 0x100));
         out->value08 = (word)shader;
         out->unknown14 = *(dword *)source->unknown10;
-        result = function_4cbb0(*(long *)(material + 0x100), (word)shader) != 0;
+        result = (byte)function_4cbb0(*(long *)((byte *)out->value10 + 0x100), (word)shader) != 0;
         if (stage == 5)
             result = (bool)((source->unknown00 >> 13) & 1);
     }
