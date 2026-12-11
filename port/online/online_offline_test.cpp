@@ -35,7 +35,9 @@ static void check(bool ok, const char *what)
 int __cdecl main(void)
 {
 	/* the transport never starts */
+#ifndef PORT_ONLINE_NATIVE
 	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) == 0, "no link");
+#endif
 
 	/* random bytes: never 8 zero bytes, and they change */
 	{
@@ -62,11 +64,11 @@ int __cdecl main(void)
 	}
 
 	{
+#ifndef PORT_ONLINE_NATIVE
 		XNADDR address;
 		memset(&address, 0xff, sizeof(address));
 		DWORD flags = XNetGetTitleXnAddr(&address);
 		check(flags == XNET_GET_XNADDR_NONE && (flags & 0x1c) == 0, "no title address");
-#ifndef PORT_ONLINE_NATIVE
 		XNKID kid;
 		XNKEY key;
 		memset(&kid, 0xff, sizeof(kid));
@@ -80,11 +82,13 @@ int __cdecl main(void)
 		in.s_addr = 0x0100007f;
 		check(XNetConnect(in) != 0, "XNetConnect fails");
 		check(XNetGetConnectStatus(in) != 2, "not connected");
-#endif
 		check(XNetStartup(NULL) != 0, "XNetStartup fails");
+#endif
 		XNQOS *qos = (XNQOS *)1;
 		check(XNetQosServiceLookup(0, 0, &qos) != 0 && qos == NULL, "QoS lookup fails");
+#ifndef PORT_ONLINE_NATIVE
 		check(XNetQosRelease(NULL) == 0, "QoS release");
+#endif
 	}
 
 	/* sockets */
@@ -127,7 +131,9 @@ int __cdecl main(void)
 		check(XOnlineGetUsers(users, &count) == S_OK && count == 0, "XOnlineGetUsers: S_OK, 0");
 		check(users[0].hr == (HRESULT)0xabababab, "XOnlineGetUsers writes no user");
 		check(XOnlineGetLogonUsers() == NULL, "no logon users");
+#ifndef PORT_ONLINE_NATIVE
 		check(FAILED(XOnlineStartup(NULL)), "XOnlineStartup fails");
+#endif
 		XONLINETASK_HANDLE task = (XONLINETASK_HANDLE)-1;
 		check(FAILED(XOnlineLogon(users, NULL, 0, NULL, &task)) && task == NULL, "logon fails, no task");
 		task = (XONLINETASK_HANDLE)-1;
@@ -221,15 +227,12 @@ int __cdecl main(void)
 		memset(&kid, 0, sizeof(kid));
 		memset(&key, 0, sizeof(key));
 		memset(&address, 0, sizeof(address));
-		check(XNetCleanup() == 0, "XNetCleanup");
 #ifndef PORT_ONLINE_NATIVE
+		check(XNetCleanup() == 0, "XNetCleanup");
 		check(XNetRegisterKey(&kid, &key) != 0, "XNetRegisterKey fails");
 		check(XNetUnregisterKey(&kid) != 0, "XNetUnregisterKey fails");
-#endif
 		in.s_addr = 0xffffffffUL;
 		check(XNetXnAddrToInAddr(&address, &kid, &in) != 0 && in.s_addr == 0, "XNetXnAddrToInAddr fails and clears");
-		in.s_addr = 0xffffffffUL;
-		check(XNetTsAddrToInAddr(&address, 0, &kid, &in) != 0 && in.s_addr == 0, "XNetTsAddrToInAddr fails and clears");
 		XNADDR back;
 		XNKID back_kid;
 		memset(&back, 0xff, sizeof(back));
@@ -240,12 +243,19 @@ int __cdecl main(void)
 		for (unsigned j = 0; j < sizeof(back); j++) any |= ((BYTE *)&back)[j];
 		for (unsigned j = 0; j < sizeof(back_kid); j++) any |= ((BYTE *)&back_kid)[j];
 		check(result != 0 && any == 0, "XNetInAddrToXnAddr fails and clears");
+#endif
+		in.s_addr = 0xffffffffUL;
+		check(XNetTsAddrToInAddr(&address, 0, &kid, &in) != 0 && in.s_addr == 0, "XNetTsAddrToInAddr fails and clears");
 		const XNADDR *addresses[1] = { &address };
 		const XNKID *kids[1] = { &kid };
 		const XNKEY *keys[1] = { &key };
+#ifndef PORT_ONLINE_NATIVE
 		XNQOS *qos = (XNQOS *)1;
 		check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 0, 0, 0, &qos) != 0 && qos == NULL, "QoS lookup fails, no result");
 		check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "QoS listen fails");
+#else
+		(void)addresses; (void)kids; (void)keys;
+#endif
 	}
 
 	/* the online service: every task-starting call fails and hands back no
@@ -270,7 +280,9 @@ int __cdecl main(void)
 		BYTE bytes[16];
 
 		/* sign-in and tasks */
+#ifndef PORT_ONLINE_NATIVE
 		check(XOnlineCleanup() == S_OK, "XOnlineCleanup");
+#endif
 		check(FAILED(XOnlineLogonTaskGetResults(none)), "logon results fail");
 		CHECK_NO_TASK(XOnlineChangeLogonUsers(NULL, NULL, &task_), "change logon users: no task");
 		HRESULT results[4];
