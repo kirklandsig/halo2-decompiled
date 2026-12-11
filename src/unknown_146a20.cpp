@@ -54,7 +54,11 @@ long g_47988c;
 long g_479890;
 c_havok_abstract_allocator *g_479894;
 c_havok_abstract_allocator *g_479898;
-long g_4798b4 = 1;
+/* the reference count of the game's Havok allocator g_4798b0 (src/unknown_1470f0.cpp): its field at +4, after its
+   table pointer (verified at 0x4798b0: 0x45378c, then 1), which 0x146a20 increments at 0x146a97 */
+class c_game_havok_memory;
+extern c_game_havok_memory g_4798b0;
+#define g_4798b4 (*(long *)((byte *)&g_4798b0 + 4))
 bool g_47f05a;
 bool g_47f05b;
 

@@ -1336,6 +1336,13 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // (240 B) [0]; kind 7 as main's one-case switch with returns 117 (236 B) [213]; that with the rigid body ahead of the
 // type 136 (216 B) [213]; kind 7 as a single-exit switch with a default arm 117 [213]; the one-case switch with a long
 // type 105 (256 B) [9]. Body unchanged.
+// M3 lane 8 r303 (fast screen with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH; control
+// 96 [0]). Forms aimed at a one-read type with no one-use local: `long result = 2;` (a default; every case assigns) 96
+// [0] (same code); the type read once into a `long` from the component's index ahead of the rigid body, with that
+// default result and case 0 through havok_object_get, 105 [9] (256 B: the header element address is shared with case 0
+// and the rigid-body index arrives in EDX); the same with the object-index local feeding the type read 124 [194] (276
+// B); the rigid body formed ahead of the long type 141 [213] (212 B); the default result declared first 105 [9] (same
+// code). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

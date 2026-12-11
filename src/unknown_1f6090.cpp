@@ -663,6 +663,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // masked count rises and no part gains alone), the same with the casts 1499, with the one-call request 1510, with
 // dot3f 1510, with both 1553 (7120 B). The state pointer, normalize3d and vector3f_add without the 0x1f50e0 call 1505
 // (7116 B, aligned 866). Body unchanged.
+// M3 lane 3 r375 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, first +0x2). Retail's override switch has no bounds check, and cases 1 to 3 jump into case 0's store tail
+// (k loaded there, then the three stores). Forms with every case storing k and an `__assume(0)` default: case 0 as
+// `facing = v;` 1698 (7028 B: no bounds check, but case 0 copies through integer registers and cases 2 and 3 jump into
+// case 1's tail, which holds i in XMM1 and j in XMM0 where retail's holds i in XMM0); the same switching on `axis`
+// 1699 (7028 B); the default ahead of case 0 1707 (7012 B); case 0 last 1708 (7012 B); case 0 as `facing = v;`
+// without the default 1701 (7024 B, the bounds check back). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
