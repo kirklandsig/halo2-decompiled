@@ -1748,6 +1748,15 @@ struct s_item_flags_view_10b850
 // with the component locals 813 (same code); that with retail's cross spelling and no direct_* locals 821 (4098 B);
 // main's order without the direct_* locals 829 (4105 B); the projection read from the vector ahead of the component
 // locals 840 (4116 B). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 16 r261 (reduced-image screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710,
+// all MATCH; control 813). Diagnostic: 0x16a040's existing noinline declaration dropped and the written-out ray replaced
+// by a call to 0x16a040: 889 (4066 B, frame 0x13c against main's 0x154 and retail's 0x12c). This body then expands the
+// two-point query as retail does, and 0xcf040, 0x24da18 and 0x24e59f keep their out-of-line calls as retail does, but
+// 0x1c8df0 expands all seven of its calls (450 at 1285 B), so the declaration has to stay: BLOCKED-BY 0x1c8df0 (its calls
+// must stay out of line without the noinline). That file's collision record renamed and passed through an
+// incomplete-type prototype, as 0xcf040's file passes it, does not stop the expansion (450). Forms on main's body: the
+// predicted position assigned per member 813; the ray assigned per member 813; both 813; the gravity flag spelled
+// `(bool)((... >> 2) & 1)` 813; the carrier add through vector3f_add_scaled 813 (the same code each). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
