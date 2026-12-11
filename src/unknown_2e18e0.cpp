@@ -109,7 +109,8 @@ bytes_2e1be0::~bytes_2e1be0()
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(char) + 15) & ~15);
 }
 
-static __declspec(align(16)) const unsigned long sign_mask_2e1d10[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+#define sign_mask_2e1d10 g_4124a0
 
 // stores `value` after the axis's last endpoint, in room already made
 inline void push_endpoint_2e1d10(endpoints_2e0f80 *axis, endpoint_2e0f80 value)
