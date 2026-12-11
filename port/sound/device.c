@@ -4,7 +4,7 @@
 struct IDirectSound sound_device;
 ENTRY(IDirectSoundBuffer_Release, 4);
 
-/* function_21ec00 reloads the effects after a reset. A silent device never resets. */
+/* function_21ec00 reloads the effects after a reset. The native mixer has no processor resets. */
 DWORD g_dwDirectSoundDeltaPanicCount;
 
 /* function_21e4b0 asks for the default device and tests the signed result. */
@@ -14,6 +14,7 @@ HRESULT WINAPI DirectSoundCreate(void *device, LPDIRECTSOUND *sound, void *outer
     if (!sound)
         return E_FAIL;
     sound_lock();
+    sound_mix_start();
     *sound = &sound_device;
     ++sound_device.references;
     sound_unlock();
@@ -105,12 +106,7 @@ void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, f
 ENTRY(DirectSoundDoWork, 0);
 void WINAPI DirectSoundDoWork(void)
 {
-    sound_lock();
-    uint64_t now = sound_now();
-    for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
-        sound_buffer_advance(b, now);
-    sound_stream_work(now);
-    sound_unlock();
+    sound_pump();
 }
 
 /* function_21ee80 commits listener and source changes after its environment update. */
@@ -129,7 +125,7 @@ ENTRY(IDirectSound_SynchPlayback, 4);
 void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
 {
     sound_lock();
-    sound_stream_sync(sound_now());
+    sound_stream_sync();
     sound_unlock();
 }
 
@@ -140,6 +136,7 @@ void WINAPI IDirectSound_Release(LPDIRECTSOUND sound)
 {
     sound_lock();
     if (sound && sound->references && --sound->references == 0) {
+        sound_mix_stop();
         while (sound->streams)
             sound_stream_release(sound->streams);
         while (sound->buffers)

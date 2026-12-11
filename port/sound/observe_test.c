@@ -1,5 +1,20 @@
 /* Test-only observations and a controllable clock on the host side of the ABI. */
 #include "checks.h"
+#include <stdlib.h>
+
+static int pulse_attempts;
+void *__real_dlopen(const char *name, int flags);
+void *__wrap_dlopen(const char *name, int flags)
+{
+    if (name && !strcmp(name, "libpulse-simple.so.0")) {
+        ++pulse_attempts;
+        if (getenv("SOUND_TEST_HIDE_PULSE"))
+            return NULL;
+    }
+    return __real_dlopen(name, flags);
+}
+int test_pulse_attempts(void) { return pulse_attempts; }
+int test_sink_open(void) { return sound_output_active(); }
 
 uint64_t __real_sound_now(void);
 static int use_test_clock;
@@ -16,7 +31,24 @@ void test_clock(DWORD ms)
     use_test_clock = 1;
 }
 void test_advance(DWORD ms) { current += (uint64_t)ms * 1000000; }
+void test_at_frame(DWORD frame)
+{
+    current = ((uint64_t)frame * 1000000000 + sound_output_rate - 1) / sound_output_rate;
+    use_test_clock = 1;
+}
+DWORD test_mix_frame(void) { return (DWORD)sound_device.frame; }
 void test_real_clock(void) { use_test_clock = 0; }
+
+DWORD test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count)
+{
+    struct sound_format format = {0};
+    struct sound_block block = {0};
+    sound_copy_format(&format, wave);
+    struct sound_span span = sound_span(&format, data, size);
+    for (DWORD i = 0; i < count && i < span.frames; ++i)
+        sound_sample(&format, &span, i, &block, out + 2 * i);
+    return (DWORD)span.frames;
+}
 
 static void *watched;
 static int freed;
@@ -60,7 +92,7 @@ const struct listener_settings *test_listener(void) { return &sound_device.liste
 const struct source_settings *test_source(LPDIRECTSOUNDBUFFER b) { return &b->spatial; }
 const struct voice_settings *test_buffer_voice(LPDIRECTSOUNDBUFFER b) { return &b->voice; }
 const struct voice_settings *test_stream_voice(LPDIRECTSOUNDSTREAM s) { return &s->voice; }
-DWORD test_cursor(LPDIRECTSOUNDBUFFER b) { return (DWORD)b->position; }
+DWORD test_cursor(LPDIRECTSOUNDBUFFER b) { return sound_cursor(&b->format, b->player.phase, &b->samples); }
 LONG test_pitch(LPDIRECTSOUNDSTREAM s) { return s->pitch; }
 const DSLFODESC *test_lfo(LPDIRECTSOUNDSTREAM s, DWORD index) { return &s->lfo[index]; }
 const DSENVELOPEDESC *test_envelope(LPDIRECTSOUNDSTREAM s) { return &s->envelope; }

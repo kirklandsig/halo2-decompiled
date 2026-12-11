@@ -1,4 +1,4 @@
-/* Shared state of the silent device and the game-facing parameter records. */
+/* Shared sound device storage and game-facing parameter records. */
 #ifndef PORT_SOUND_STATE_H
 #define PORT_SOUND_STATE_H
 
@@ -14,6 +14,7 @@ struct listener_settings {
 struct source_settings {
     struct sound_vector position;
     float minimum, maximum, rolloff, doppler;
+    int own_rolloff;
     LONG cone_volume;
     DSI3DL2BUFFER environment;
 };
@@ -22,6 +23,7 @@ struct voice_settings {
     LONG volume;
     DWORD headroom;
     DWORD count;
+    int routed;
     DSMIXBINVOLUMEPAIR pairs[8];
     DSFILTERDESC filter;
 };
@@ -30,6 +32,7 @@ struct voice_settings {
 
 #include <stdint.h>
 #include <string.h>
+#include "output.h"
 
 /* The object files from the eight sound callers supply the suffix on each
    export. Redeclaring the header's type also checks the C definition. */
@@ -41,15 +44,41 @@ struct sound_format {
     WORD samples_per_block;
 };
 
+struct sound_span {
+    const BYTE *data;
+    DWORD bytes;
+    uint64_t frames;
+};
+
+struct sound_block {
+    const BYTE *data;
+    unsigned count;
+    int16_t sample[64][2];
+};
+
+int sound_format_supported(const struct sound_format *format);
+struct sound_span sound_span(const struct sound_format *format, const BYTE *data, DWORD bytes);
+void sound_sample(const struct sound_format *format, const struct sound_span *span,
+                  uint64_t frame, struct sound_block *block, int16_t out[2]);
+
+/* The phase denominator preserves exact integer source rates on a 48 kHz clock. */
+enum { rate_scale = 4096, frame_unit = sound_output_rate * rate_scale };
+struct sound_player {
+    uint64_t phase, step;
+    struct sound_block block;
+};
+struct sound_pair { double left, right; };
+struct sound_matrix { struct sound_pair channel[2]; };
+
 struct IDirectSoundBuffer {
     struct IDirectSoundBuffer *next;
     struct sound_format format;
     struct voice_settings voice;
     struct source_settings spatial, staged;
-    DWORD flags, input_bin, size;
-    BYTE *allocation, *data;
-    double position;
-    uint64_t updated;
+    DWORD flags, input_bin;
+    BYTE *allocation;
+    struct sound_span samples;
+    struct sound_player player;
     int playing, paused, looping;
 };
 
@@ -61,7 +90,7 @@ struct IDirectSoundStream {
     struct sound_format format;
     struct voice_settings voice;
     LONG pitch;
-    double rate;
+    struct sound_player player;
     DSLFODESC lfo[2];
     DSENVELOPEDESC envelope;
     LPDIRECTSOUNDBUFFER output;
@@ -69,7 +98,7 @@ struct IDirectSoundStream {
     void *context;
     DWORD flags, capacity, count, pause;
     struct sound_packet *first, *last;
-    uint64_t updated, flush_at;
+    uint64_t flush_at, empty_at;
     int flushing, closing, end_of_segment;
 };
 
@@ -85,7 +114,8 @@ struct sound_image {
 };
 struct IDirectSound {
     unsigned references;
-    int light_spatial;
+    uint64_t frame;
+    int light_spatial, flush_due;
     DWORD headroom[32];
     struct listener_settings listener, staged;
     LPDIRECTSOUNDBUFFER buffers;
@@ -95,18 +125,32 @@ struct IDirectSound {
 
 extern struct IDirectSound sound_device;
 void sound_lock(void);
+void sound_pump(void);
+void sound_close_at_exit(void);
 void sound_unlock(void);
 uint64_t sound_now(void);
 void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave);
-double sound_byte_rate(const struct sound_format *format);
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties);
 
-void sound_buffer_advance(LPDIRECTSOUNDBUFFER buffer, uint64_t now);
-void sound_stream_work(uint64_t now);
-void sound_stream_sync(uint64_t now);
-int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer, uint64_t now);
+void sound_mix_start(void);
+void sound_mix_stop(void);
+void sound_mix_update(int callbacks);
+uint64_t sound_rate(const struct sound_format *format, LONG pitch);
+uint64_t sound_seek(const struct sound_format *format, DWORD offset);
+DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const struct sound_span *span);
+unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
+                        const struct sound_span *span, const struct sound_span *next,
+                        const struct sound_matrix *gains, struct sound_pair *mix, unsigned frames);
+struct sound_matrix sound_routing(const struct voice_settings *voice, unsigned channels,
+                                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output);
+void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_pair *mix, unsigned frames);
+void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_pair *mix, unsigned frames);
+unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM stream, unsigned frames);
+void sound_stream_notify(void);
+void sound_stream_sync(void);
+int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer);
 void sound_stream_release(LPDIRECTSOUNDSTREAM stream);
 void sound_image_dispose(void);
 

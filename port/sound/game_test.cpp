@@ -48,7 +48,7 @@ long datum_new_at_index_with_salt(s_record_pool *, long) { __builtin_trap(); }
 long function_213760(dword, long, void *, dword *, bool *, long, long) { __builtin_trap(); }
 
 /* The frame pump may restart network voice after a processor reset. The
-   silent device holds the reset counter at zero. Fail if that path runs. */
+   native device holds the reset counter at zero. Fail if that path runs. */
 extern "C" void __cdecl unexpected_reset() __asm__("__wrap_?function_1915f0@@YIXXZ");
 extern "C" void __cdecl unexpected_reset() { __builtin_trap(); }
 
@@ -67,7 +67,7 @@ static void cache_setup()
     }
 }
 
-static bool wait_until_idle(s_sound_stream *stream)
+static bool stream_drained(s_sound_stream *stream)
 {
     DWORD start = GetTickCount();
     do {
@@ -79,7 +79,7 @@ static bool wait_until_idle(s_sound_stream *stream)
     return false;
 }
 
-static void impulse_playback(s_sound_driver_globals *driver)
+static void impulse_playback(s_sound_driver_globals *driver, bool capture)
 {
     LPDIRECTSOUNDBUFFER b = driver->impulse_buffers[0];
     CHECK(test.impulse, b && buffer_status(b) == DSBSTATUS_PLAYING);
@@ -104,6 +104,12 @@ static void impulse_playback(s_sound_driver_globals *driver)
         function_21ec00();
     } while (test_cursor(b) == initial && GetTickCount() - start < 2000);
     CHECK(test.impulse, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) != initial);
+    if (capture) {
+        DWORD begin = test_mix_frame();
+        Sleep(1030);
+        function_21ec00();
+        printf("IMPULSE %lu %lu\n", begin, test_mix_frame());
+    }
 }
 
 static void cached_stream(s_sound_stream *channel)
@@ -118,7 +124,7 @@ static void cached_stream(s_sound_stream *channel)
           entries[0].lock_count == 1 && entries[1].lock_count == 1);
     CHECK(test.cached_stream, stream_status(channel->stream) == DSSTREAMSTATUS_PAUSED);
     channel->stream->Pause(DSSTREAMPAUSE_RESUME);
-    CHECK(test.cached_stream, wait_until_idle(channel) && channel->chunk_count == 0 && channel->started_count == 0);
+    CHECK(test.cached_stream, stream_drained(channel) && channel->chunk_count == 0 && channel->started_count == 0);
     CHECK(test.cached_stream, !entries[0].reference_count && !entries[1].reference_count &&
           !entries[0].lock_count && !entries[1].lock_count);
 
@@ -129,7 +135,7 @@ static void cached_stream(s_sound_stream *channel)
     sound_stream_set_envelope(channel, 0.0f, 0.1f);
     sound_stream_flush(channel);
     CHECK(test.cached_flush, channel->flushing && !(stream_status(channel->stream) & DSSTREAMSTATUS_PAUSED));
-    CHECK(test.cached_flush, wait_until_idle(channel) && !channel->flushing &&
+    CHECK(test.cached_flush, stream_drained(channel) && !channel->flushing &&
           !entries[0].lock_count && !entries[1].lock_count && !entries[0].reference_count && !entries[1].reference_count);
 }
 
@@ -149,11 +155,11 @@ static void decoded_stream(s_sound_stream *channel)
           channel->started_count == 1 && entries[2].lock_count == 1);
     sound_stream_update(channel);
     CHECK(test.decoded_stream, !entries[2].lock_count && !entries[2].reference_count && !channel->chunk_count);
-    CHECK(test.decoded_stream, wait_until_idle(channel));
+    CHECK(test.decoded_stream, stream_drained(channel));
     MmFreeContiguousMemory(decoded);
 }
 
-int main()
+int main(int argc, char **)
 {
     test_real_clock();
     g_pool_storage.base = (dword)pool;
@@ -174,7 +180,7 @@ int main()
     IDirectSound_GetEffectData(driver->direct_sound, 4, 0x20, &readback, 4);
     CHECK(test.effects, readback == block[4] &&
           *(DWORD *)((byte *)g_510c90->description->aEffectMaps[4].lpvStateSegment + 0x20) == readback);
-    impulse_playback(driver);
+    impulse_playback(driver, argc > 1);
     cached_stream(&driver->channels[0]);
     decoded_stream(&driver->channels[81]);
     function_21eae0();

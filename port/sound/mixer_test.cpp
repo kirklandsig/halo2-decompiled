@@ -1,0 +1,386 @@
+/* Drive short voices on an exact sample clock and mark the resulting stereo spans. */
+#include "checks.h"
+
+static DWORD frame;
+static LPDIRECTSOUND device;
+
+static void advance(const char *name, unsigned count)
+{
+    printf("SPAN %s %lu %u\n", name, frame, count);
+    frame += count;
+    test_at_frame(frame);
+}
+
+static void render(const char *name, unsigned count)
+{
+    advance(name, count);
+    DirectSoundDoWork();
+}
+
+static WAVEFORMATEX pcm(unsigned bits, unsigned channels, DWORD rate)
+{
+    WORD align = bits / 8 * channels;
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, (WORD)channels, rate, rate * align, align, (WORD)bits, 0};
+    return wave;
+}
+
+static LPDIRECTSOUNDBUFFER buffer(WAVEFORMATEX *wave, void *data, unsigned bytes, DWORD flags = 0)
+{
+    DSBUFFERDESC desc = buffer_desc(wave, 0);
+    desc.dwFlags = flags;
+    LPDIRECTSOUNDBUFFER b = NULL;
+    device->CreateSoundBuffer(&desc, &b, NULL);
+    IDirectSoundBuffer_SetBufferData(b, data, bytes);
+    return b;
+}
+
+static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count,
+                      const char *buffer_name, const char *stream_name)
+{
+    LPDIRECTSOUNDBUFFER b = buffer(wave, data, size);
+    b->Play(0, 0, 0);
+    render(buffer_name, count);
+    CHECK(test.buffer_end, !buffer_status(b) && test_cursor(b) == size);
+    IDirectSoundBuffer_Release(b);
+    LPDIRECTSOUNDSTREAM s = open_stream(device, wave, 2);
+    DWORD done = 0, status = 1;
+    XMEDIAPACKET packet = {data, size, &done, &status, NULL, NULL};
+    s->Process(&packet, NULL);
+    render(stream_name, count);
+    CHECK(test.packet_end, done == size && status == 0);
+    s->Release();
+}
+
+static void formats()
+{
+    BYTE bytes[] = {0, 255, 128, 127, 1, 254, 11, 128, 255, 127, 0, 0};
+    WAVEFORMATEX mono8 = pcm(8, 1, 48000), stereo8 = pcm(8, 2, 48000);
+    WAVEFORMATEX mono16 = pcm(16, 1, 48000), stereo16 = pcm(16, 2, 48000);
+    play_both(&mono8, bytes, 3, 3, "mono8_buffer", "mono8_stream");
+    play_both(&stereo8, bytes, 6, 3, "stereo8_buffer", "stereo8_stream");
+    play_both(&mono16, bytes, 6, 3, "mono16_buffer", "mono16_stream");
+    play_both(&stereo16, bytes, 12, 3, "stereo16_buffer", "stereo16_stream");
+    for (unsigned channels = 1; channels <= 2; ++channels) {
+        WORD align = 36 * channels;
+        XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, (WORD)channels, 48000,
+                                       (DWORD)(align * 750), align, 4, 2}, 64};
+        BYTE encoded[144] = {};
+        for (unsigned index = 0; index < 2; ++index) {
+            BYTE *block = encoded + index * align;
+            for (unsigned ch = 0; ch < channels; ++ch) {
+                short first = (index ? 200 : 1000) * (ch ? -1 : 1);
+                memcpy(block + 4 * ch, &first, 2);
+                for (unsigned word = 0; word < 8; ++word)
+                    memset(block + 4 * ((word + 1) * channels + ch), ch ? 0x99 : 0x11, 4);
+            }
+        }
+        play_both(&format.wfx, encoded, align * 2, 128, channels == 1 ? "block1_buffer" : "block2_buffer",
+                  channels == 1 ? "block1_stream" : "block2_stream");
+    }
+}
+
+static void transport()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 24000);
+    short points[] = {0, 1000, 3000};
+    LPDIRECTSOUNDBUFFER b = buffer(&wave, points, sizeof(points));
+    b->Play(0, 0, 1);
+    advance("loop", 7);
+    IDirectSoundBuffer_Pause(b, DSBPAUSE_PAUSE);
+    CHECK(test.loop_cursor, !buffer_status(b) && test_cursor(b) == 1);
+    render("pause", 3);
+    IDirectSoundBuffer_Pause(b, DSBPAUSE_RESUME);
+    render("resume", 3);
+    b->StopEx(0, 0);
+    render("stopped", 2);
+    IDirectSoundBuffer_SetCurrentPosition(b, 2);
+    b->Play(0, 0, 0);
+    render("one_shot", 6);
+    CHECK(test.oneshot_cursor, !buffer_status(b) && test_cursor(b) == sizeof(points));
+    IDirectSoundBuffer_Release(b);
+
+    wave = pcm(16, 1, 44100);
+    short ramp[147];
+    for (unsigned i = 0; i < 147; ++i) ramp[i] = i * 128;
+    b = buffer(&wave, ramp, sizeof(ramp));
+    b->Play(0, 0, 0);
+    render("rate44100", 160);
+    CHECK(test.rate_cursor, !buffer_status(b) && test_cursor(b) == sizeof(ramp));
+    IDirectSoundBuffer_Release(b);
+}
+
+static void levels()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    short tone[] = {20000, -20000};
+    LPDIRECTSOUNDBUFFER b = buffer(&wave, tone, sizeof(tone));
+    b->Play(0, 0, 1);
+    b->SetVolume(-600);
+    IDirectSoundBuffer_SetHeadroom(b, 1);
+    device->SetMixBinHeadroom(1, 2);
+    advance("tone", 8);
+    b->SetVolume(-6399);
+    render("quiet", 2);
+    b->SetVolume(-6400);
+    render("floor", 2);
+    b->SetVolume(-10000);
+    render("mute", 2);
+    IDirectSoundBuffer_Release(b);
+    device->SetMixBinHeadroom(1, 0);
+}
+
+static void folds()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    short value = 10000;
+    LPDIRECTSOUNDBUFFER b = buffer(&wave, &value, sizeof(value));
+    b->Play(0, 0, 1);
+    DWORD indices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 27};
+    const char *names[] = {"left", "right", "centre", "lfe", "rear_l", "rear_r", "alt_l", "alt_r",
+                           "alt_rear_l", "alt_rear_r", "bass_send", "impulse_send", "wet_only"};
+    DSMIXBINVOLUMEPAIR pair = {};
+    DSMIXBINS bins = {1, &pair};
+    for (unsigned i = 0; i < sizeof(indices) / sizeof(indices[0]); ++i) {
+        pair.dwMixBin = indices[i];
+        b->SetMixBins(&bins);
+        render(names[i], 1);
+    }
+    DSBUFFERDESC desc = buffer_desc(NULL, 0);
+    desc.dwFlags = DSBCAPS_FXIN2;
+    desc.dwInputMixBin = 15;
+    LPDIRECTSOUNDBUFFER bus = NULL;
+    device->CreateSoundBuffer(&desc, &bus, NULL);
+    pair.dwMixBin = 6;
+    bus->SetMixBins(&bins);
+    bus->SetVolume(-600);
+    pair.dwMixBin = 15;
+    pair.lVolume = -2000;
+    b->SetMixBins(&bins);
+    bus->Play(0, 0, 0);
+    render("return", 2);
+    bus->StopEx(0, 0);
+    render("return_stop", 2);
+    bins.dwMixBinCount = 0;
+    b->SetMixBins(&bins);
+    render("empty_routes", 2);
+    IDirectSoundBuffer_Release(bus);
+    IDirectSoundBuffer_Release(b);
+
+    wave = pcm(16, 2, 48000);
+    short stereo[] = {4000, -1000};
+    b = buffer(&wave, stereo, sizeof(stereo));
+    DSMIXBINVOLUMEPAIR sends[] = {{0, 0}, {0, 0}, {1, -2000}, {1, -6400}};
+    bins = (DSMIXBINS){4, sends};
+    b->SetMixBins(&bins);
+    b->Play(0, 0, 1);
+    render("ordered", 2);
+    pair = (DSMIXBINVOLUMEPAIR){0, -2000};
+    bins = (DSMIXBINS){1, &pair};
+    IDirectSoundBuffer_SetMixBinVolumes(b, &bins);
+    render("ordered_levels", 2);
+    IDirectSoundBuffer_Release(b);
+}
+
+struct refill_log {
+    LPDIRECTSOUNDSTREAM stream;
+    XMEDIAPACKET refill;
+    DWORD frames[3], count;
+};
+
+static void WINAPI refill(void *context, void *token, DWORD result)
+{
+    refill_log *log = (refill_log *)context;
+    if (!result && log->count < 3) log->frames[log->count++] = test_mix_frame();
+    if (token == (HANDLE)2 && !result)
+        log->stream->Process(&log->refill, NULL);
+}
+
+static void packets()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 24000);
+    refill_log log = {};
+    log.stream = open_stream(device, &wave, 2, refill, &log);
+    short a[] = {0, 2000}, b[] = {6000, 8000}, c[] = {-4000, -2000, 1000};
+    DWORD done[3] = {}, status[3] = {};
+    XMEDIAPACKET p = {a, sizeof(a), done, status, (HANDLE)1, NULL};
+    log.stream->Process(&p, NULL);
+    p = (XMEDIAPACKET){b, sizeof(b), done + 1, status + 1, (HANDLE)2, NULL};
+    log.stream->Process(&p, NULL);
+    log.refill = (XMEDIAPACKET){c, sizeof(c), done + 2, status + 2, (HANDLE)3, NULL};
+    DWORD start = frame;
+    render("packet_start", 3);
+    CHECK(test.packet_pending, !log.count && !done[0] && status[0] == XMEDIAPACKET_STATUS_PENDING);
+    render("packet_edge", 1);
+    CHECK(test.packet_boundary, log.count == 1 && done[0] == sizeof(a) && !status[0] && !done[1]);
+    log.stream->SetPitch(4096);
+    render("pitch_and_refill", 6);
+    CHECK(test.refill_frames, log.count == 3 && log.frames[0] == start + 4 &&
+          log.frames[1] == start + 6 && log.frames[2] == start + 9 &&
+          done[1] == sizeof(b) && done[2] == sizeof(c) && !status[1] && !status[2]);
+    log.stream->Release();
+}
+
+struct short_queue {
+    LPDIRECTSOUNDSTREAM stream;
+    XMEDIAPACKET packets[5];
+    DWORD count, completed_at[5];
+};
+
+static void WINAPI refill_short(void *context, void *, DWORD result)
+{
+    short_queue *queue = (short_queue *)context;
+    if (result || queue->count >= 5) return;
+    queue->completed_at[queue->count++] = test_mix_frame();
+    if (queue->count < 5)
+        queue->stream->Process(&queue->packets[queue->count], NULL);
+}
+
+static void short_packets()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 72000);
+    short_queue queue = {};
+    queue.stream = open_stream(device, &wave, 1, refill_short, &queue);
+    short data[][2] = {{1000}, {2000, 6000}, {-500}, {-1500}, {12345}};
+    for (unsigned i = 0; i < 5; ++i)
+        queue.packets[i] = (XMEDIAPACKET){data[i], i == 1 ? 4ul : 2ul, NULL, NULL, NULL, NULL};
+    queue.stream->Process(&queue.packets[0], NULL);
+    DWORD start = frame;
+    render("short_refills", 4);
+    CHECK(test.short_refill_frames, queue.count == 5 && queue.completed_at[0] == start + 1 &&
+          queue.completed_at[1] == start + 2 && queue.completed_at[2] == start + 3 &&
+          queue.completed_at[3] == start + 4 && queue.completed_at[4] == start + 4);
+    render("starved", 2);
+    queue.stream->Process(&queue.packets[1], NULL);
+    render("after_starvation", 2);
+    queue.stream->Release();
+}
+
+static void timed_flush()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+    short data[600];
+    for (unsigned i = 0; i < 600; ++i) data[i] = 4000;
+    DWORD done, status;
+    XMEDIAPACKET p = {data, sizeof(data), &done, &status, NULL, NULL};
+    s->SetVolume(-2000);
+    IDirectSoundStream_SetHeadroom(s, 1);
+    s->Process(&p, NULL);
+    DSENVELOPEDESC envelope = {};
+    envelope.dwRelease = 1;
+    IDirectSoundStream_SetEG(s, &envelope);
+    IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
+    render("flush_deadline", 516);
+    CHECK(test.flush_boundary, done == 1024 && (LONG)status < 0 && status != XMEDIAPACKET_STATUS_PENDING);
+    s->Process(&p, NULL);
+    IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC);
+    CHECK(test.zero_flush, stream_status(s) == DSSTREAMSTATUS_READY && !done &&
+          (LONG)status < 0 && status != XMEDIAPACKET_STATUS_PENDING);
+    s->Release();
+}
+
+static void positions()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    short value = 10000;
+    LPDIRECTSOUNDBUFFER b = buffer(&wave, &value, sizeof(value), DSBCAPS_CTRL3D);
+    IDirectSound_SetPosition(device, 10, 2, 3, DS3D_IMMEDIATE);
+    IDirectSound_SetOrientation(device, 0, 0, 2, 0, 3, 0, DS3D_IMMEDIATE);
+    device->SetDistanceFactor(3.048f, DS3D_IMMEDIATE);
+    device->SetRolloffFactor(1, DS3D_IMMEDIATE);
+    b->SetMinDistance(2, DS3D_IMMEDIATE);
+    b->SetMaxDistance(6, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetPosition(b, 10, 2, 3, DS3D_IMMEDIATE);
+    b->Play(0, 0, 1);
+    render("coincident", 2);
+    IDirectSoundBuffer_SetPosition(b, 14, 2, 3, DS3D_DEFERRED);
+    render("staged_position", 2);
+    device->CommitDeferredSettings();
+    render("right_distance", 2);
+    IDirectSound_SetOrientation(device, 2, 0, 0, 0, 3, 0, DS3D_DEFERRED);
+    advance("staged_axes", 2);
+    device->CommitDeferredSettings();
+    render("rotated_axes", 2);
+    IDirectSoundBuffer_SetPosition(b, 10, 2, 15, DS3D_IMMEDIATE);
+    render("far_clamp", 2);
+    IDirectSoundBuffer_SetPosition(b, 10, 2, 7, DS3D_DEFERRED);
+    IDirectSoundBuffer_SetRolloffFactor(b, 2, DS3D_DEFERRED);
+    device->CommitDeferredSettings();
+    render("source_rolloff", 2);
+    IDirectSoundBuffer_SetRolloffFactor(b, 0, DS3D_IMMEDIATE);
+    IDirectSound_SetOrientation(device, 0, 0, 2, 0, 3, 0, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetPosition(b, 13, 2, 7, DS3D_IMMEDIATE);
+    render("diagonal", 2);
+    IDirectSoundBuffer_Release(b);
+
+    DSBUFFERDESC desc = buffer_desc(NULL, 0);
+    desc.dwFlags = DSBCAPS_CTRL3D | DSBCAPS_MIXIN;
+    device->CreateSoundBuffer(&desc, &b, NULL);
+    b->SetMinDistance(1, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetPosition(b, 9, 2, 3, DS3D_IMMEDIATE);
+    b->SetVolume(-2000);
+    LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+    s->SetOutputBuffer(b);
+    short data[8];
+    for (unsigned i = 0; i < 8; ++i) data[i] = 10000;
+    XMEDIAPACKET packet = {data, sizeof(data), NULL, NULL, NULL, NULL};
+    s->Process(&packet, NULL);
+    render("voice_input", 2);
+    DSMIXBINVOLUMEPAIR pair[] = {{31, -2000}, {1, -2000}};
+    DSMIXBINS bins = {2, pair};
+    s->SetMixBins(&bins);
+    render("voice_send_and_dry", 2);
+    IDirectSoundBuffer_Pause(b, DSBPAUSE_PAUSE);
+    render("voice_input_paused", 2);
+    s->SetOutputBuffer(NULL);
+    render("voice_input_cleared", 2);
+    IDirectSoundBuffer_Release(b);
+    s->Release();
+}
+
+static void sum_voices()
+{
+    WAVEFORMATEX wave = pcm(16, 1, 48000);
+    short a[] = {30000, -30000, 30000, -30000}, b[] = {30000, -30000, 30000, -30000};
+    short c[] = {0, 0, -30000, 30000};
+    LPDIRECTSOUNDBUFFER first = buffer(&wave, a, sizeof(a));
+    LPDIRECTSOUNDBUFFER second = buffer(&wave, b, sizeof(b));
+    LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+    XMEDIAPACKET p = {c, sizeof(c), NULL, NULL, NULL, NULL};
+    s->Process(&p, NULL);
+    first->Play(0, 0, 0);
+    second->Play(0, 0, 0);
+    render("sum", 4);
+    IDirectSoundBuffer_Release(first);
+    IDirectSoundBuffer_Release(second);
+    s->Release();
+}
+
+int main(int argc, char **)
+{
+    test_clock(0);
+    device = open_device();
+    if (!device) return finish();
+    if (argc > 1) {
+        printf("HOST %d %d\n", test_pulse_attempts(), test_sink_open());
+        test_at_frame(481);
+        DirectSoundDoWork();
+        IDirectSound_Release(device);
+        CHECK(test.host_closed, !test_sink_open() && !test_device_count());
+        return finish();
+    }
+    printf("OUTPUT %d %d\n", test_pulse_attempts(), test_sink_open());
+    formats();
+    transport();
+    levels();
+    folds();
+    packets();
+    short_packets();
+    timed_flush();
+    positions();
+    sum_voices();
+    advance("release", 2);
+    IDirectSound_Release(device);
+    CHECK(test.final_frame, !test_device_count());
+    return finish();
+}

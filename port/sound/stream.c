@@ -1,12 +1,11 @@
 /* Clocked stream queues, completion callbacks and per-stream voice settings. */
 #include "state.h"
-#include <math.h>
 #include <stdlib.h>
 
 struct sound_packet {
     struct sound_packet *next;
     XMEDIAPACKET packet;
-    double played;
+    struct sound_span samples;
     port_dsstream_callback callback;
     void *context;
     DWORD result;
@@ -17,7 +16,7 @@ struct sound_packet {
 static struct sound_packet *notifications;
 static struct sound_packet **notification_tail = &notifications;
 
-static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result)
+static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result, DWORD bytes)
 {
     struct sound_packet *p = s->first;
     s->first = p->next;
@@ -26,7 +25,7 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result)
     --s->count;
     p->result = result;
     if (p->packet.pdwCompletedSize)
-        *p->packet.pdwCompletedSize = (DWORD)p->played;
+        *p->packet.pdwCompletedSize = bytes;
     if (p->packet.pdwStatus)
         *p->packet.pdwStatus = result;
     if (p->callback) {
@@ -38,7 +37,7 @@ static void finish_first(LPDIRECTSOUNDSTREAM s, DWORD result)
     }
 }
 
-static void notify_game(void)
+void sound_stream_notify(void)
 {
     while (notifications) {
         struct sound_packet *p = notifications;
@@ -52,62 +51,83 @@ static void notify_game(void)
 
 static void discard_remaining(LPDIRECTSOUNDSTREAM s)
 {
-    while (s->first)
-        finish_first(s, (DWORD)E_FAIL);
+    while (s->first) {
+        DWORD bytes = sound_cursor(&s->format, s->player.phase, &s->first->samples);
+        finish_first(s, (DWORD)E_FAIL, bytes);
+        s->player.phase = 0;
+    }
+    s->player.phase = 0;
+    s->player.block.data = NULL;
     s->end_of_segment = 1;
     s->flushing = 0;
 }
 
-static void advance(LPDIRECTSOUNDSTREAM s, uint64_t now)
+unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM s, unsigned frames)
 {
-    uint64_t until = s->flushing && now > s->flush_at ? s->flush_at : now;
-    double bytes = 0;
-    if (!s->pause && until > s->updated)
-        bytes = (double)(until - s->updated) * s->rate / 1000000000.0;
-    s->updated = now;
-    while (s->first) {
-        struct sound_packet *p = s->first;
-        double left = p->packet.dwMaxSize - p->played;
-        if (bytes < left) {
-            p->played += bytes;
-            break;
-        }
-        bytes -= left;
-        p->played = p->packet.dwMaxSize;
-        finish_first(s, XMEDIAPACKET_STATUS_SUCCESS);
+    if (!s->callback || !s->first)
+        return frames;
+    if (s->flushing && s->flush_at > sound_device.frame && s->flush_at - sound_device.frame < frames)
+        frames = (unsigned)(s->flush_at - sound_device.frame);
+    uint64_t end = s->first->samples.frames * frame_unit;
+    if (!s->pause) {
+        if (end <= s->player.phase)
+            return 0;
+        uint64_t until = 1 + (end - s->player.phase - 1) / s->player.step;
+        if (until < frames)
+            frames = (unsigned)until;
     }
-    if (s->flushing && (now >= s->flush_at || !s->first))
-        discard_remaining(s);
+    return frames;
 }
 
-void sound_stream_work(uint64_t now)
+void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_pair *mix, unsigned frames)
 {
-    for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next)
-        advance(s, now);
-    notify_game();
+    if (!s->first)
+        return;
+    int expired = s->flushing && s->flush_at <= sound_device.frame + frames;
+    if (expired)
+        frames = s->flush_at > sound_device.frame ? (unsigned)(s->flush_at - sound_device.frame) : 0;
+    unsigned available = frames;
+    struct sound_matrix gains = {0};
+    if (mix && frames && !s->pause)
+        gains = sound_routing(&s->voice, s->format.wave.nChannels, NULL, s->output);
+    while (!s->pause && s->first) {
+        struct sound_packet *p = s->first;
+        uint64_t end = p->samples.frames * frame_unit;
+        if (s->player.phase >= end) {
+            s->player.phase -= end;
+            finish_first(s, XMEDIAPACKET_STATUS_SUCCESS, p->samples.bytes);
+            s->player.block.data = NULL;
+            if (!s->first)
+                s->empty_at = sound_device.frame + available - frames;
+        } else {
+            if (!frames)
+                break;
+            unsigned used = sound_mix_span(&s->format, &s->player, &p->samples,
+                                           p->next ? &p->next->samples : NULL, &gains, mix, frames);
+            frames -= used;
+            if (mix) mix += used;
+        }
+    }
+    if (expired || (s->flushing && !s->first))
+        discard_remaining(s);
 }
 
 /* function_21f8a0 routes a stream to a voice's input buffer. The channel
    allocator reads that buffer's playing bit before reusing the voice. */
-int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer, uint64_t now)
+int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer)
 {
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
-        if (s->output == buffer) {
-            advance(s, now);
-            if (s->count && !s->pause)
-                return 1;
-        }
+        if (s->output == buffer && s->count && !s->pause)
+            return 1;
     }
     return 0;
 }
 
-void sound_stream_sync(uint64_t now)
+void sound_stream_sync(void)
 {
     for (LPDIRECTSOUNDSTREAM s = sound_device.streams; s; s = s->next) {
-        if (s->pause == DSSTREAMPAUSE_SYNCHPLAYBACK) {
-            s->updated = now;
+        if (s->pause == DSSTREAMPAUSE_SYNCHPLAYBACK)
             s->pause = DSSTREAMPAUSE_RESUME;
-        }
     }
 }
 
@@ -120,9 +140,8 @@ void sound_stream_release(LPDIRECTSOUNDSTREAM s)
     while (*link != s)
         link = &(*link)->next;
     *link = s->next;
-    advance(s, sound_now());
     discard_remaining(s);
-    notify_game();
+    sound_stream_notify();
     free(s);
 }
 
@@ -141,7 +160,6 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
     if (!out)
         return E_FAIL;
     sound_lock();
-    advance(s, sound_now());
     DWORD flags = !s->closing && !s->flushing && s->count < s->capacity ? DSSTREAMSTATUS_READY : 0;
     if (s->pause)
         flags |= DSSTREAMSTATUS_PAUSED;
@@ -159,8 +177,8 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
     if (!in || out || !in->pvBuffer || !in->dwMaxSize)
         return E_FAIL;
     sound_lock();
-    advance(s, sound_now());
-    if (s->closing || s->flushing || s->count >= s->capacity) {
+    struct sound_span samples = sound_span(&s->format, in->pvBuffer, in->dwMaxSize);
+    if (s->closing || s->flushing || s->count >= s->capacity || !samples.frames) {
         sound_unlock();
         return E_FAIL;
     }
@@ -170,6 +188,7 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
         return E_FAIL;
     }
     p->packet = *in;
+    p->samples = samples;
     p->context = s->context;
     p->callback = s->callback;
     if (in->pdwCompletedSize)
@@ -178,11 +197,18 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
         *in->pdwStatus = XMEDIAPACKET_STATUS_PENDING;
     if (s->last)
         s->last->next = p;
-    else
+    else {
+        /* A refill at the same output frame inherits any fractional overrun.
+           A later submission starts a fresh source after the silent interval. */
+        if (s->empty_at != sound_device.frame)
+            s->player.phase = 0;
         s->first = p;
+    }
     s->last = p;
     ++s->count;
     s->end_of_segment = 0;
+    if (s->player.phase >= samples.frames * frame_unit && s->first == p)
+        sound_stream_mix(s, NULL, 0);
     sound_unlock();
     return S_OK;
 }
@@ -192,7 +218,6 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
 static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock();
-    advance(s, sound_now());
     s->end_of_segment = 1;
     sound_unlock();
 }
@@ -202,9 +227,8 @@ static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
 static void METHOD flush(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock();
-    advance(s, sound_now());
     discard_remaining(s);
-    notify_game();
+    sound_stream_notify();
     sound_unlock();
 }
 
@@ -237,17 +261,16 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
         return E_FAIL;
     s->methods = &methods;
     sound_copy_format(&s->format, desc->lpwfxFormat);
-    s->rate = sound_byte_rate(&s->format);
-    if (s->rate <= 0) {
+    if (!sound_format_supported(&s->format)) {
         free(s);
         return E_FAIL;
     }
+    s->player.step = sound_rate(&s->format, 0);
     s->callback = desc->lpfnCallback;
     s->context = desc->lpvContext;
     s->flags = desc->dwFlags;
     s->capacity = desc->dwMaxAttachedPackets;
     s->end_of_segment = 1;
-    s->updated = sound_now();
     sound_lock();
     s->next = sound->streams;
     sound->streams = s;
@@ -261,7 +284,6 @@ ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
     sound_lock();
-    advance(s, sound_now());
     s->pause = pause;
     sound_unlock();
 }
@@ -273,13 +295,13 @@ ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)
 {
     sound_lock();
-    uint64_t now = sound_now();
-    advance(s, now);
     s->end_of_segment = 1;
     if (s->first && !s->flushing) {
         uint64_t ticks = flags & DSSTREAMFLUSHEX_ENVELOPE ? s->envelope.dwRelease : 0;
-        s->flush_at = now + (ticks * 32000000 + 2) / 3;
+        s->flush_at = sound_device.frame + ticks * 512;
         s->flushing = 1;
+        if (!ticks)
+            sound_device.flush_due = 1;
     }
     sound_unlock();
 }
@@ -303,9 +325,8 @@ ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
     sound_lock();
-    advance(s, sound_now());
     s->pitch = pitch;
-    s->rate = sound_byte_rate(&s->format) * exp2((double)pitch / 4096.0);
+    s->player.step = sound_rate(&s->format, pitch);
     sound_unlock();
 }
 
