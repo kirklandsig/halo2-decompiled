@@ -2444,6 +2444,18 @@ PRIVATE inline long score_string_list_1608e0()
 // (2856 B); the name width as a short 707 (2856 B); x built in 16-bit steps (`x = width / 2; x -= ...; x += left;
 // x -= 0x86;`) 679 (same code, left still read once); x in two statements 679; the width as a long 679; both 679;
 // the width truncated implicitly (no cast) 679. Body unchanged at 679.
+// M3 lane 15 r216 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). The held 41 form re-measured: 41 (2879 B, first
+// +0x9e). The allocator's ranking on it: the panel pointer scores 34 with the hoisted false store (one reference in the
+// 0x188 test's block, where three values are referenced) and 28 with that store in the else arm, where it ties with the
+// origin's x and y (28 each, referenced in the title's alpha and initialise blocks); they were created later and win the
+// tie, so the panel loses EBP (686). Retail keeps the else-arm store and EBP, so retail's panel scores at least one
+// point more somewhere. The 41 form's other difference past the opening is one scratch rotation (ours ECX, EDX, EAX
+// where retail has EAX, ECX, EDX) from the score label's inlined string lookup to the time label's test. On the 686 form:
+// the else arm's two stores swapped 686; the alternate flag as `function_15eaf0() == false` 686; the score flag's false
+// store both ahead of the test and in the else arm 316 (2879 B, first +0x9e: the panel keeps EBP but both stores stay,
+// four bytes more in that block); the 0x188 test held in a named bool 686; the time flag's test negated with its arms
+// swapped 686. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
