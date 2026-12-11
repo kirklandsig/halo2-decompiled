@@ -3179,6 +3179,17 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // a `vector3f &` bound to the centre, the add's inputs (child, sum), 2: x and y retail's, z loads the centre; its
 // ranks x centre 0x146c0 over child 0x14580, y 0x14700 over 0x14500, z centre 0x14740 over child 0x14620 (main's
 // form: child 0x14200/0x14140/0x142a0 over the named centre 0x102c0/0x10300/0x10340). Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x1ca690 MATCH; control 4). Rank reading (last sort): with the centre read
+// through a reference or pointer both sides are frame loads (centre 0x146c0/0x14700/0x14740 over the child's
+// 0x14580/0x144c0/0x14620, so x and y are retail's and z is not); with the child read through a pointer local as well
+// they interleave one number apart per row, child below centre in every row whatever operand order a row is written
+// in; on the 2 form (scale through vector3f_scale, add inputs (child, centre)) the x row follows the input order but
+// the y and z rows number the centre first (its +4/+8 addresses come from the result), x 0x14580 over 0x14560, y
+// child 0x14620 over 0x14600, z child 0x146a0 over 0x14680. Retail needs y and z apart, which no spelling here gives;
+// 1 to 16 dead locals (diagnostic) only shift both sides together. Forms: the centre bound to a `vector3f &` with
+// the child read through a `vector3f const *` local 2; that with the add written per row, x and y child first and z
+// centre first 2 (same ranks); the centre through a `vector3f *` local 2; the reference form with the scale through
+// vector3f_scale 2, with the centre assigned the origin through the reference 2. Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

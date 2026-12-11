@@ -3111,6 +3111,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // file's bit-3 helper at both settings tests 451 (volatile count), 449 (plain); the final loop's height summed at its
 // use (no local) 411 at retail's 2084 B. Lane 6 r275's 277 lead re-measured 277 (its plain count already sits in the
 // bottom cell).
+// M3 lane 16 r263 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 410 at 2089 B, aligned
+// 119 with registers masked). Allocator reading: the normalized desired.i/j rank 163 each and hold XMM6/XMM7 over the
+// iteration loop, the -1 constant (37) holds XMM5 from the first loop to the fallback and the entry zero is not coloured.
+// Forms: direction declared at function scope and assigned at the normalize 410 (same score); tangent declared at the
+// top of the iteration body 410; the one-contact arm through a named normal pointer (three uses) 410; the count arms
+// tested one first (`if (collected == 1) ... else if (collected == 2)`) 417; the contact formed ahead of the count's
+// store-back 410 (masked 113). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

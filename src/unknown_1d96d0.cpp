@@ -260,8 +260,7 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // returns, or one `&&` return) plus two ruler branches also stops them, and each compiles to the plain test's code when
 // alone, so earlier "same code" forms may still have moved the count. A nested `if`, a `MAX` ternary and the fixed-body
 // test's `||` held as a value do not count. So retail's loop holds about three more conditions as values (named bools
-// or small bool helpers, as the later build's many small callees here would give) than this body, with no trace in its
-// final code.
+// or small bool helpers) than this body, with no trace in its final code.
 // Diagnostics on that (reverted; one-use locals): the strongest-contact, link and damage conditions each as a named
 // bool 1033 at 3627 B, but masked 201: both entry addresses are formed by `imul`, the damage count steps by `inc dword
 // ptr` and the loop is retail's row for row. Any one or two of the three 976 (same code); the fixed-body test named
