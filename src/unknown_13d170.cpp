@@ -1755,6 +1755,17 @@ struct s_physical_block_iterator
 // (1217 B); the `case 2` form with `better` uninitialised 201 (same code), with the dual clamp 209; case 0 as an
 // if / else-if / else chain 201 (same code), with `better` uninitialised 201; `better` initialised true and the take
 // test `if (better)` 201 (same code). Cases 0 and 1 stay past the loop in every form. Body unchanged.
+// M3 lane 8 r303 (fast with 0x13d320 and 0x13d830, both MATCH each run; control 201). All forms on the held 35 lead
+// (a size-to-pages helper, a `__forceinline` age test for case 0, `MAX(x, 0)` for the best age, the two-stage
+// insertion, the ring step written inline), which rebuilt at 35 (1213 B, first +0x338). Its two swaps are the deletion
+// walk's high-water value with the bit and the insertion result with NONE (ours EBX/EDI, retail EDI/EBX): the result
+// ranks 72 and avoids EDI because the function-wide pages piece (cost 6, uncoloured) leaves EDI as its last free
+// register. A forced-ranking search matches the whole function when the outer walk's block index ranks above the
+// result in that pass (20 -> 137); at 35 it gives 31. Forms: the clamp through a `limit` local 35 (same code); the
+// pages helper's local renamed 35; `long pages;` then the call 35; the walk index declared first 40 (first +0x87),
+// after `head` 40; `previous` ahead of it 185; pages computed inline 95; the result declared first 395. Ablations: case
+// 0 back to the plain expression 227 (1242 B), the best age as `MAX(0, x)` 219 (1196 B), the ring step through a
+// `next` local 39. Body unchanged (the lead's helpers are match-only).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

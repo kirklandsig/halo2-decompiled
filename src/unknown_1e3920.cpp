@@ -1739,6 +1739,13 @@ void function_1e3b60(long actor_index);
 // of the next link 404; `sampled_one` typed `char` 404; the walk index `long const` 404; `sampled_one` declared ahead
 // of the actor lookup 404 (all five the same code); the listed `if (!0x2641c0(...)) sample = false;` re-measured 460
 // (1652 B). 25 here in every form; the index is still pushed. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r258 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x2641c0 and 0x264210, MATCH each
+// run): the one difference is still 0x262ba0's argument, pushed where retail passes it in EAX. Forms in 0x262ba0's
+// body: `sample` and `update` in separate declarations with `sample` first 404 (same code); `update` declared first
+// in the loop, ahead of the walk index, 402 (1620 B); the sampling arm as `sampled_one = update = sample = true;`
+// after the counter reset 405; the counter test written `*(short *)(actor + 0x50) <= *(short *)(p + 0xc)` 404 (same
+// code); the sampling block's test written `sample == true` 414 (1620 B). 25 here in every form. Body unchanged;
+// still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

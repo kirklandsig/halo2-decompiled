@@ -3098,6 +3098,12 @@ finish:
 // clears' stores turn); the zero identity declared ahead of the reason with the statements in place MATCH in the
 // reduced image but 2 in the whole image (the same pair); both buffers declared at the function's top 2 (whole).
 // So the buffers' declaration order moves the arrangement in the reduced image only. Body unchanged.
+// M3 lane 13 r221 (plain checks, whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run; the
+// reduced image matches main's body with a CAVEAT; control 2): the session globals through one pointer local for the
+// two mask and two identity-table uses 4 (the pair, and the copy loop's first two stores turn); the identity pointer
+// set to the zero identity and overridden by the player's in an if 147 (first +0xd); the zero identity cleared by a
+// chained assignment of its three words 24 (first +0x3c); the mask test held in a named bool 2 (the same pair); the
+// identity ternary written on the negated bit test with its arms swapped 5. Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
