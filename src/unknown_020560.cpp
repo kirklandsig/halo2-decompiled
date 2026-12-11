@@ -2156,6 +2156,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // brace-initialised delta, with the brace-initialised offset, 439 (2088 B); the brace-initialised offset with its
 // distance computed ahead of the dot test (nested tests) 644 (2195 B); the offset built ahead of a joined
 // `i != nearest &&` dot test 665 (2024 B, a repeat of an earlier reading). Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at
+// 2094 B). Retail has one copy of the first sample, reached three ways (no opposite index, a null second sample, a
+// fraction of 0 or less). Forms: the tail as `if (second) { fraction ...; three-way pick } else` the first sample's copy
+// 416 (2099 B: the copy appears twice in source, ours still materialises the null second sample before its test);
+// that with the first-sample pointer formed ahead of the second 423 (2103 B), with the ternary written `opposite ==
+// NONE ? NULL : ...` 416 (same code), with scan 2's distance as length_sq3f(&offset) 646 (2039 B); that tail on the
+// scan-2 `source->entries[i]` form 544 (2122 B, frame 0x20; the form alone is 549). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

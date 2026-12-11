@@ -2530,6 +2530,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // checksum compare through the header type's `map_value` on both sides (the file's stored header viewed as the header
 // type) 7; `written` declared ahead of the resize call 7; `resized` declared at the size-mismatch block's top 7; `written`
 // declared at that block's top 7 (the four 7s the same code). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B; the named write-handle copy just ahead of the call rebuilt 114 at 917 B). On main: the write's handle through
+// `s_file_handle const &` bound to `*handle` 7 (same code). On the copy form, a file-local inline that emits no code
+// between the write and the close, aimed at the scratch temporary the close is missing: the count test through it 114,
+// the close's open test through it 114, the close's handle argument returned by value from it 114, `written = true`
+// through a setter 114 (917 B each: the close still pushes the tested EAX). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

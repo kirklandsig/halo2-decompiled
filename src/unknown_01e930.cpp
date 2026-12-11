@@ -976,6 +976,14 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // with no top zero 302 (1085 B). On the function_80e13 form: both texture outputs zero-initialised where they are
 // declared 145 (1098 B, frame 0x48: their two zero stores stay at the entry, at their own homes); only the size output
 // so 287 (1098 B, frame 0x44); only the data output so 287. LEAD: the 145 form (move kept only on a match). Body unchanged.
+// M3 lane AO r16 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run;
+// control 274 at 1101 B). Only the texture data output zero-initialised at the top 281 (frame 0x40 as retail; its zero
+// store lands at retail's frame+8 home of that output, where retail has the mask); both outputs so 290 (1103 B);
+// `unknown03` as one conditional expression 274 (same code); the data output zeroed at the top with the block's
+// NULL moved after the start time 279 (1101 B, frame 0x40, `push ebx` at retail's place and the block's `xor esi, esi`
+// after rdtsc as retail; lead for the SSE file, order only); that with both selections on `flags & 0x100` 289 (1098 B);
+// with the skippable flag set false by the call's test 298 (1117 B); with `dword large` 294 (1106 B); both 295 (1122 B).
+// Reading: retail's two entry EBX stores at status+0x18 are not the data output (its zero goes to frame+8). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

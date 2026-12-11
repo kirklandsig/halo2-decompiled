@@ -847,6 +847,16 @@ struct s_flagged_keys
 // handle masked in place with `&=` ahead of the store 65 (same code); the flagged element read through the entry
 // lookup again 201 (448 B); the flagged element stored ahead of the count update 97 (393 B, first +0x11: the count
 // moves to a register across the arm); that with the narrowed handle 103. Body unchanged.
+// M3 lane AO r15 (fast with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B). Retail's scan keeps EDI
+// and EBP free inside the bitmap loop (both dead there) and still reads the bound from memory, so the re-read is not
+// register pressure. Forms, all 65 with the same code: the flag test as `(entry->flags & 1) != 0`; the sort and the
+// search passed `&flagged.elements[0]` with a NULL context; qsort's size as `sizeof(keys[0])`; the second loop's
+// element through a pointer to the datum; the search's miss as `== NONE` with `continue`; the walk's test without
+// `!= NULL`; the table test as `!= NULL`. The entry looked up through the cached table (no second table read) 164
+// (353 B). Diagnostics, restored: an __forceinline copy of the walk step with the scan written as a guard around a
+// do-while (the bound read after the bit test's exit) 65, and that storing the iterator's index on every step 65
+// (both the same code: the guard's and the latch's bound loads still merge into EDI, where retail reads memory at
+// both); the same copy left plain inline stays out of line 92 (368 B). Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
