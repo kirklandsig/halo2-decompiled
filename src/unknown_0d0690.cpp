@@ -3109,6 +3109,12 @@ real function_30bf0(vector3f *vector);
 // the negate's register and four product sides flip), sinf only 36, cosf only 36 (1871 B each); `delta` declared ahead
 // of scale0 on lead31 171. Diagnostic: lead31 with sinf/cosf and 1..7 dead initialised longs 39/231/230/232/36/229/232.
 // Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215). Retail's three colour scales take the opposite operand sides to
+// ours (colour0 and colour2 memory first, colour1 the scale copied first). Forms: the angle written constant first 215;
+// direction0's k doubled as `2.0f * k` 215; colour1's scale written `0.4f + 0.05f * length` 215; the `(void)` statement
+// after the flag's reference read dropped 215 (the same code each); the colour2 products without their inner paren
+// pair (`lightmap.red * limited.red * 2.0f`) 376 (1870 B). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
