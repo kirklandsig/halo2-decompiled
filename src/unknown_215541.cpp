@@ -1,4 +1,7 @@
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 
 // @flags /O1 /Gr
@@ -103,7 +106,9 @@ struct s_storage_request
 	byte unknown114[0x2f4 - 0x114];
 };
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 extern long g_51ea10;
 bool game_loop_running(void);
 long function_1910b8(long controller);

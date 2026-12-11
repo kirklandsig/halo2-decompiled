@@ -8379,6 +8379,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `(j * j + k * k) + i * i` 1092 (aligned 1006, masked 459); the driver lookup starting from the vehicle pointer
 // 1208 (5046 B). Lead: the 0xd8 frame form is the base to work from (registers, then slot order), but each step so
 // far raises the positional count. Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8). Retail's three 36-byte cells: desired and inertia at +0x3c, facing,
+// current and the rotation copy at +0x70, flipped and the first matrix product's output at +0xc4; retail stores
+// `boosting` as a byte. Forms: the product into a new matrix local 1020 (5046 B, frame 0xf8: inertia already shares
+// desired's cell, but the product opens its own cell at +0xc0 below flipped's at +0xe4); that local named to sort
+// ahead of the other matrices or after them 1020 each (same code: the name does not move it); with `boosting` typed
+// bool 1096 (5062 B, frame 0xfc); that with pitch read through `vehicle->forward` and `speed` declared after the
+// velocity rows 978 (5062 B, frame 0xfc). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

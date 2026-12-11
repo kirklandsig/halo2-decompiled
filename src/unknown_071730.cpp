@@ -1017,6 +1017,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // pointer at its four uses 317; the members-ready out value declared at the arm's scope 317 (the same code each). Body
 // unchanged; still BLOCKED-BY 0x5b080's expansion at this site (the getter's inline cost is taken after its own
 // callees are expanded, so a helper inside it does not move the decision).
+// M3 lane 11 r233 (H2M_FAST with 0x5b080, 0x706f0, 0x71e00, 0x71ff0, 0x72140 and 0x75890, all MATCH each run; control
+// 317 at 1597/1589 B, aligned 59). Forms: the first elapsed time alone through the existing 0x75890 417 (1589 B, retail's
+// length, aligned 55: 0x75890 is a call there and the data getter still expands, 53 calls); the second elapsed time
+// alone through it 430 (1581 B); the member scan counting with `+= (... != NONE)` 430 (1601 B); the kind-3 wait in
+// seconds named ahead of the flag clear 317; the ratings record declared ahead of the team array 317 (the same code
+// each). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

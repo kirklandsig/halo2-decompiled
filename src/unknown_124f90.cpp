@@ -4368,6 +4368,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // and divide 489 (2334 B, aligned 245, masked 116); the vehicle condition as a named `bool` re-measured 713 (2492 B,
 // as listed). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
 // 0x1427f0.
+// M3 lane 1 r237 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12). Forms: the object index read under a second in-use
+// test (a conditional with NONE in its other arm) 438 (2303 B, first +0x7); the four vectors and the location named
+// for their roles 336, and with forward and up named so they sort the other way 336 (same code: these homes do not
+// follow the names); the state pointer chosen between the vehicle record and its parent index read 532 (2300 B); the
+// object index as `long const` 336 (same code); the lerp's result point declared with the vectors at the block top 336
+// (same code). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
+// 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

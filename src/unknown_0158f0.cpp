@@ -764,6 +764,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // NULL test 77 at 51 B (96); the palette cleared on failure with one store and the NULL test 81 at 48 B (96); a
 // failure / NULL / success chain on a flag 88 at 41 B (77). Each gain is the status code's padding (`setne; dec; and`)
 // with the creation still out of line, NOT kept: still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 3 r378 (fast screens with 0x1d3f0; control 99 at 30/95 B, 0x1d3f0 77): the index parameter as a byte (both
+// declarations and the definition) 96 at 33 B (0x1d3f0 84: a zero-extension added); as a signed char 96 at 33 B (84);
+// a nothrow declaration of this function in both files 99 (77); the size table's elements unsigned 99 (77); the output
+// cleared after the call and set with the flag on success 97 at 32 B (77). The creation stays out of line in each:
+// still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

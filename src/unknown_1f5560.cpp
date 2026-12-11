@@ -2312,6 +2312,14 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // Brace initialisers written member by member: the 3-D direction 198, the side vector 198, the type-zero perpendicular
 // 198, the type-one difference 198, the 3-D origin 198 (the same code each). Retail's trace call stores the radius it
 // passes through a stack temporary (the forwarding form above). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// M3 lane 11 r233 (H2M_FAST with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH each run; control 198).
+// Forms: the sector read through the typed field 198; the trace record declared at function scope 198; the 3-D
+// direction and origin declared at function scope and set member by member 198 (the same code each); `inline` on
+// 0x210d10's definition with the trace radius named ahead of the call 129 at 1173 B (re-measured, match-only, held);
+// on that lead the lateral sum's origin term named right after the side test 234 (1176 B). Diagnostic: both normalizes
+// through the expanded normalize2d 324 (1210 B, the type-one site expands too). On the 129 lead the forward minimum
+// ranks 110 (104 of it in the thirteen-candidate join block) over the side's i at 105; retail needs the reverse.
+// Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

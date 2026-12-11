@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 #include "cluster_mask_storage.h"
+#include "render_state_cache.h"
 #include "material_records_storage.h"
 #include "target_cache_storage.h"
 #include "shader_storage.h"
@@ -1860,7 +1861,9 @@ void __stdcall function_43a40(long mode);
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
+#if !GAME_BUILD
 extern dword g_4b8340;
+#endif
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
 // @retail 0x2c370

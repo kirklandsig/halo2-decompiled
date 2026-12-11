@@ -2437,6 +2437,13 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // extraction moves to EDX but the gravity spill and the input address still change places; declaration order, under
 // the bar). Retail's first arm shares the general arm's out.k store (`jmp 0x1f0f58`), which needs that arm's k row to
 // end in XMM0 as its i and j rows do. Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). The flag bits read as masks (`(state->flags & 0x10) != 0`) for damping, for damping and
+// direct, and for all three 198 each (same code: the mask folds to the shift form, so the expression count ahead of
+// the first cross does not move and its facing products keep the facing component first). Both speed-band products
+// with their factors written the other way round 198 (other code, same count), and 60 on lane 11 r219's held lead,
+// which re-measures 60 at 3048 B (was 52): retail puts the first factor of each band's product in XMM0, ours in
+// XMM2 whichever way it is written. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3099,6 +3106,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // file's bit-3 helper at both settings tests 451 (volatile count), 449 (plain); the final loop's height summed at its
 // use (no local) 411 at retail's 2084 B. Lane 6 r275's 277 lead re-measured 277 (its plain count already sits in the
 // bottom cell).
+// M3 lane 16 r263 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 410 at 2089 B, aligned
+// 119 with registers masked). Allocator reading: the normalized desired.i/j rank 163 each and hold XMM6/XMM7 over the
+// iteration loop, the -1 constant (37) holds XMM5 from the first loop to the fallback and the entry zero is not coloured.
+// Forms: direction declared at function scope and assigned at the normalize 410 (same score); tangent declared at the
+// top of the iteration body 410; the one-contact arm through a named normal pointer (three uses) 410; the count arms
+// tested one first (`if (collected == 1) ... else if (collected == 2)`) 417; the contact formed ahead of the count's
+// store-back 410 (masked 113). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

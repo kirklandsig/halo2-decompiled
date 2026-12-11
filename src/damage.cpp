@@ -6766,6 +6766,12 @@ struct s_damage_object_creation
 // the section loop 170 (792 B, the invariant read is hoisted after the guard but the registers rotate as on main); the
 // mask update `detached_nodes &= ~piece_nodes` after the 0xb7930 call 121 (812 B); the select as
 // `i == node_count ? first_node : i` 215 (808 B, first +0xb, the same code as the `if` form). Body unchanged.
+// M3 lane 11 r232 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B).
+// On 29: the first-mask local declared at the function's top 199; the section bound read from `info->unknowne0` with
+// no count local 179; the search as a `for` with `break` and the select kept 29 (same code); the NONE preset with
+// `first_node = i; break;` 248 (776 B: that search makes the detached mask a register candidate with a positive cost,
+// 12 against -2 on 29 at identical per-reference costs, so it takes ESI and the frame drops to 0x13dc);
+// `detached_nodes |= 1 << i` first in the detach block 34. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
