@@ -366,7 +366,7 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 	output->j *= horizontal;
 }
 
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
 
 // score 114 (was 130): 884 bytes against 880 and frame 0x1c against 0x20; the turn axis drawn through random_unit_vector and the turn through rotate_direction
@@ -1464,7 +1464,7 @@ void function_117dd0(long index, vector3f *wind)
 	if ((long)g_4ba034 > g_55e710)
 	{
 		vector3f axis;
-		random_unit_vector(&axis, &g_4e7408->seed);
+		random_unit_vector(&g_4e7408->seed, &axis);
 		rotate_direction(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
 		function_117c80(&g_55ecd4, &g_55ecd4, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
