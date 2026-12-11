@@ -5630,6 +5630,14 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // the function's top 118 (same code); the up row i written in each arm, the jump landing on rows j and k as member
 // stores, 125 (796 B), that with the flag as `bool` 137 (790 B); the up rotation written in each arm with the jump
 // landing on the final cross 266 (898 B, no merge). The bool flag alone re-measured 130 (791 B). Body unchanged.
+// M3 lane 8 r304 (H2M_FAST with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH each run; control 118 at 797/806 B, +0x99).
+// Frame packing read off the compiled body: sine and cosine have six counted references each and the cosine reaches
+// six first (its shared up-block load comes one step ahead), so it joins the result argument's home (+0x1c) and the
+// sine the state's (+0x18); retail needs the sine to pack first. The projection's i product sorts forward.i above
+// up.i by the dot's parameter numbers. Forms: the forward copy as three member stores 218 (778 B, +0x41: float loads
+// replace the word moves); through vector3f_assign 215 (782 B); the flag declared after the head, just ahead of its
+// test, 223 (794 B, +0xa; the caller 0xf4800 rises to 1095), as `bool` there 233 (784 B); the up rotation as three
+// member stores k, j, i 138 (789 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7051,6 +7059,15 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // `vector3f const &` 569 (same code); the dot through dot3f(&forward, velocity) 570; the flags address in a
 // `word const *` local for both calls 569 (same code); the speed selection ahead of the velocity selection 617 (2974 B,
 // first difference +0x1); the moving limit named ahead of its use 569 (same code). Body unchanged.
+// M3 lane 8 r304 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590 MATCH each run; control 569 at 2977 B, +0xf).
+// Forms on main: the 0xb000597 kind read as an inner `switch` with `case 0: case 1:` for the angular arm and the blend
+// arm as its default 595 at retail's 2974 B (it becomes a sign-extended range test, `test eax, eax; jl; cmp eax, 1;
+// jg`, with the angular arm laid first, where retail compares the word with 1 and then 0 and lays the blend arm
+// first); the moving dot as dot3f(velocity, &vehicle->forward) 569 (other code: the dot's own products are unchanged,
+// but the operand sides of the 0xd000586 lateral cross turn); the velocity selection as a `real const *` to the first
+// component, read as velocity[2], [1] and [0], 569 (same code); 0x14000599's two clamps as one nested expression 569
+// (same code); 0x10000594's square through a named `side` local, `result = side * side;`, 569 (same code). Body
+// unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
