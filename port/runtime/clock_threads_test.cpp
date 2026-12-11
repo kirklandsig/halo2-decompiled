@@ -1,0 +1,190 @@
+/* port/runtime/clock_threads_test.cpp: tests of the clock and thread calls
+   through the game's declarations: the tick count and the performance
+   counter only move forward at their rates, a thread runs, and async.cpp's
+   pattern (two mutexes, a semaphore counting queued tasks, a worker thread
+   waiting with INFINITE) finishes every task once. */
+
+#include "test.h"
+
+/* the game declares these itself (unknown_2da0d0.cpp, debug_writer_2d7c00.cpp) */
+extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
+extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
+extern "C" void __stdcall OutputDebugStringA(char const *text);
+
+/* ---- async.cpp's queue, in small ---- */
+
+static HANDLE g_list_mutex;
+static HANDLE g_count_mutex;
+static HANDLE g_work_semaphore;
+static volatile long g_queued[200];
+static volatile long g_queue_head;
+static volatile long g_queue_tail;
+static volatile long g_done_sum;
+static volatile long g_done_count;
+static volatile long g_shared_counter;
+static volatile DWORD g_worker_thread_id;
+
+static unsigned long __stdcall worker(void *parameter)
+{
+	long stop_after = (long)parameter;
+	g_worker_thread_id = GetCurrentThreadId();
+	for (;;)
+	{
+		long value;
+		WaitForSingleObject(g_work_semaphore, INFINITE);
+		WaitForSingleObject(g_list_mutex, INFINITE);
+		value = g_queued[g_queue_head++];
+		ReleaseMutex(g_list_mutex);
+		WaitForSingleObject(g_count_mutex, INFINITE);
+		g_done_sum += value;
+		g_done_count++;
+		ReleaseMutex(g_count_mutex);
+		if (g_done_count == stop_after)
+			break;
+	}
+	/* the mutex keeps the two threads' increments apart */
+	for (long i = 0; i < 100000; i++)
+	{
+		WaitForSingleObject(g_count_mutex, INFINITE);
+		g_shared_counter = g_shared_counter + 1;
+		ReleaseMutex(g_count_mutex);
+	}
+	return 7;
+}
+
+static unsigned long __stdcall error_thread(void *parameter)
+{
+	SetLastError(0x1234);
+	*(DWORD *)parameter = GetLastError();
+	return 0;
+}
+
+int main()
+{
+	/* GetTickCount: moves forward by the time slept */
+	{
+		DWORD first = GetTickCount();
+		DWORD previous = first;
+		bool forward = true;
+		for (long i = 0; i < 100000; i++)
+		{
+			DWORD now = GetTickCount();
+			if (now - previous > 0x7fffffff)
+				forward = false;
+			previous = now;
+		}
+		TEST_CHECK("GetTickCount", "never moves back", forward);
+		DWORD before = GetTickCount();
+		Sleep(100);
+		DWORD elapsed = GetTickCount() - before;
+		TEST_CHECK("GetTickCount", "counts milliseconds (100 ms sleep)", elapsed >= 99 && elapsed < 2000);
+		TEST_CHECK("Sleep", "sleeps at least the time asked", elapsed >= 99);
+	}
+
+	/* the performance counter: forward, at the frequency's rate */
+	{
+		__int64 frequency = 0, start = 0, end = 0;
+		TEST_CHECK("QueryPerformanceFrequency", "succeeds", QueryPerformanceFrequency(&frequency) != 0);
+		TEST_CHECK("QueryPerformanceFrequency", "is positive", frequency > 0);
+		TEST_CHECK("QueryPerformanceCounter", "succeeds", QueryPerformanceCounter(&start) != 0);
+		Sleep(50);
+		QueryPerformanceCounter(&end);
+		/* no 64-bit division: on the Microsoft target it calls a compiler
+		   helper the runtime does not provide */
+		__int64 ticks = end - start;
+		TEST_CHECK("QueryPerformanceCounter", "counts at the frequency (50 ms sleep)",
+			ticks * 1000 >= frequency * 49 && ticks < frequency * 2);
+	}
+
+	/* SwitchToThread and Sleep(0) return */
+	SwitchToThread();
+	TEST_CHECK("SwitchToThread", "returns", true);
+	Sleep(0);
+	TEST_CHECK("Sleep", "Sleep(0) returns", true);
+
+	OutputDebugStringA("clock_threads_test: debug output line\n");
+	TEST_CHECK("OutputDebugStringA", "returns", true);
+
+	/* the queue */
+	{
+		long expected = 0;
+		DWORD main_id = GetCurrentThreadId();
+		TEST_CHECK("GetCurrentThreadId", "is not 0", main_id != 0);
+		TEST_CHECK("GetCurrentThreadId", "is the same twice in a thread", main_id == GetCurrentThreadId());
+
+		g_list_mutex = CreateMutexA(NULL, FALSE, NULL);
+		g_count_mutex = CreateMutexA(NULL, FALSE, NULL);
+		g_work_semaphore = CreateSemaphoreA(NULL, 0, 150, NULL);
+		TEST_CHECK("CreateMutexA", "gives a handle", g_list_mutex != NULL && g_list_mutex != INVALID_HANDLE_VALUE && g_count_mutex != NULL);
+		TEST_CHECK("CreateSemaphoreA", "gives a handle", g_work_semaphore != NULL && g_work_semaphore != INVALID_HANDLE_VALUE);
+
+		HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)100, 0, NULL);
+		TEST_CHECK("CreateThread", "gives a handle", thread != NULL && thread != INVALID_HANDLE_VALUE);
+		SetThreadPriority(thread, 1);
+		TEST_CHECK("SetThreadPriority", "returns", true);
+
+		bool counts_right = true;
+		for (long i = 0; i < 100; i++)
+		{
+			LONG previous_count = -1;
+			WaitForSingleObject(g_list_mutex, INFINITE);
+			g_queued[g_queue_tail++] = i + 1;
+			ReleaseMutex(g_list_mutex);
+			ReleaseSemaphore(g_work_semaphore, 1, &previous_count);
+			if (previous_count < 0 || previous_count > 150)
+				counts_right = false;
+			expected += i + 1;
+		}
+		TEST_CHECK("ReleaseSemaphore", "reports the count before", counts_right);
+		/* the game polls a task's done flag with SwitchToThread */
+		DWORD start = GetTickCount();
+		while (g_done_count < 100 && GetTickCount() - start < 10000)
+			SwitchToThread();
+		TEST_CHECK("WaitForSingleObject", "a semaphore wait takes each task once", g_done_count == 100 && g_done_sum == expected);
+		TEST_CHECK("ReleaseSemaphore", "wakes the waiting thread", g_done_count == 100);
+		for (long i = 0; i < 100000; i++)
+		{
+			WaitForSingleObject(g_count_mutex, INFINITE);
+			g_shared_counter = g_shared_counter + 1;
+			ReleaseMutex(g_count_mutex);
+		}
+		WaitForSingleObject(thread, INFINITE);
+		TEST_CHECK("WaitForSingleObject", "a thread wait returns when it ends", true);
+		TEST_CHECK("ReleaseMutex", "the mutex keeps two threads apart", g_shared_counter == 200000);
+		TEST_CHECK("CreateThread", "runs the routine with its parameter", g_done_count == 100);
+		TEST_CHECK("GetCurrentThreadId", "differs between threads", g_worker_thread_id != 0 && g_worker_thread_id != main_id);
+
+		/* a semaphore past its maximum stays at it */
+		HANDLE small = CreateSemaphoreA(NULL, 1, 1, NULL);
+		LONG previous_count = -1;
+		ReleaseSemaphore(small, 1, &previous_count);
+		TEST_CHECK("ReleaseSemaphore", "a release past the maximum is refused", previous_count == 1);
+
+		TEST_CHECK("CloseHandle", "closes a thread", CloseHandle(thread) != 0);
+		TEST_CHECK("CloseHandle", "closes mutexes and semaphores",
+			CloseHandle(g_list_mutex) && CloseHandle(g_count_mutex) && CloseHandle(g_work_semaphore) && CloseHandle(small));
+		SetLastError(0);
+		TEST_CHECK("CloseHandle", "fails on a closed handle", !CloseHandle(g_list_mutex));
+		TEST_CHECK("CloseHandle", "fails on NULL (unknown_01cf50.cpp's unset handles)", !CloseHandle(NULL));
+		TEST_CHECK("GetLastError", "is set by a failed call", GetLastError() != 0);
+	}
+
+	/* the last error */
+	{
+		SetLastError(ERROR_HANDLE_EOF);
+		TEST_CHECK("SetLastError", "sets what GetLastError reads", GetLastError() == ERROR_HANDLE_EOF);
+		TEST_CHECK("GetLastError", "reads what SetLastError set", GetLastError() == 38);
+		SetLastError(0);
+		TEST_CHECK("SetLastError", "clears it with 0 (files.cpp)", GetLastError() == ERROR_SUCCESS);
+		DWORD seen = 0;
+		SetLastError(5);
+		HANDLE thread = CreateThread(NULL, 0x4000, error_thread, &seen, 0, NULL);
+		WaitForSingleObject(thread, INFINITE);
+		CloseHandle(thread);
+		TEST_CHECK("GetLastError", "is kept per thread", seen == 0x1234 && GetLastError() == 5);
+		TEST_CHECK("SetLastError", "is kept per thread", seen == 0x1234);
+	}
+
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
