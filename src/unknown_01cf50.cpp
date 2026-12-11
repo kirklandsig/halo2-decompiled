@@ -9292,19 +9292,19 @@ void function_40e90(long mode)
     if (!group)
     {
         g_4c1a48[0].count = 0;
-        g_4c1a48[0].flags = 0;
         g_4c1a48[0].first = 0;
+        g_4c1a48[0].flags = 0;
         g_4b6280.count = 0;
         g_4b6280.unknown04 = 0;
     }
     else
     {
         g_4c1a48[1].count = 0;
-        g_4c1a48[1].flags = 0;
         g_4c1a48[1].first = 0;
+        g_4c1a48[1].flags = 0;
         g_4c1a48[2].count = 0;
-        g_4c1a48[2].flags = 0;
         g_4c1a48[2].first = 0;
+        g_4c1a48[2].flags = 0;
     }
     function_41c80((short)group, (s_41c80_state const *)state);
     function_44ac0(group, mask, 0x1f);
