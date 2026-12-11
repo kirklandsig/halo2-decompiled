@@ -1245,6 +1245,12 @@
 // keeping no else 476 (same code: the input copy's else arm stays laid out after the mode switch, retail has it right
 // after the special code); the first block as `if (!special) w = ...; else { cross, waves }` 646 (2664 B). Body
 // unchanged.
+// M3 lane 6 r311 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH; control 536 at 2622 B,
+// frame 0x54). Retail keeps -1.0 in XMM1 from the entry and the reciprocal in XMM5 through both arms; ours loads 1.0
+// into XMM3 at the type-0 arm and keeps the reciprocal in XMM1. Forms: v4 declared ahead of v3 554 (2622 B); the
+// special flag computed ahead of the shape pointers 701 (2643 B); the two zero stores of f2c/f3c written once after
+// both arms under `if (source->type != 1)` 709 (2674 B); the second switch with `case 1` written ahead of `default`
+// 536 (same code); the shape test written `type_low != 0` first 540 (2622 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

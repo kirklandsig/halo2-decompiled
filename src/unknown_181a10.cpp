@@ -1685,6 +1685,17 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // the same with the key adjustment through it 237; the next node read once into a named local with the accessor 310
 // (1245 B); the shape's data word through a trivial accessor in the exclusion test 238 (same code); the three accessors
 // together 237; the valid flag assigned from each arm's side test 331 (1253 B). Body unchanged.
+// M3 lane 6 r310 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238): origin const; the fraction test as `!(distance < fraction)`; the instance arm's plane index as a long; the
+// record arm's 0x20 flag through TEST_FIELD_BIT; friction and restitution declared ahead of the entity lookup: 238 each
+// (same code). Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247 B). Retail reads the shape's data word three times (the zero test, the 1..16 classifier, the byte
+// test) and, with its classifier free of an unconditional jump, places the property scan's found arm after the key
+// clamp's jump where ours places it after the classifier's. Forms: the hit copied ahead of the origin 237 (1247 B, one
+// point); index and other_index declared one per line ahead of `valid` 238; the key adjustment as `(data - 1) * 8`
+// 238; the distance summed radius first 238 (same code each); the key range as one `key < 0 || key > count - 1`
+// test with no clamp 306 (1243 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

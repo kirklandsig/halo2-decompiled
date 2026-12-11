@@ -23,19 +23,18 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-10)
+## Latest whole-game build (2026-12-11)
 
-`python tools/game_build.py` on `main` at `4fa688fab` (after batch 579, #2006),
-with the same counts as the 2026-12-09 measurements:
+`python tools/game_build.py` on `main` at `517220034` (after batch 581, #2011):
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile |
-| Link with the stub files | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2752 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2752 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -57,26 +56,36 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 31 unreachable functions
+### The 17 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
-| --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2783 named `g_` globals in the game image, 2680 hold retail's starting
+Of the 2752 named `g_` globals in the game image, 2649 hold retail's starting
 value, 93 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-09, after #1992,
+differ, and 7 are zero where retail's value is not (2026-12-11, after batch
+581, #2011). Its Claude lane 11 round 229 reaches 22 retail addresses through
+the objects that hold them (cast table slots, a count kept beside its table,
+an asynchronous task's field, the reset storage, the arena, and widget, HUD
+and video player views) instead of separate globals, so the named globals go
+from 2774 to 2752 and no compared value changes. After batch 580, #2008, the
+counts were 2671, 93, 3 and 7 of 2774: its Claude lane 7 round 294 reaches ten retail addresses through
+the one object retail keeps there (a field of a larger object, or the global
+another file already defines) instead of a separate global of their own, so the
+named globals go from 2783 to 2774 and no compared value changes. After #1992,
 which defines `g_480bb8` beside its caller so that, as in retail, it is zero
-in the image and built at startup; this also makes `0x3192c0` reachable).
+in the image and built at startup (this also makes `0x3192c0` reachable), the
+counts were 2680, 93, 3 and 7 of 2783.
 After #1981 and #1990 the counts were 2679, 93, 4 and 7 of 2783: #1990
 stores the network configuration and the sound emitter type
 definition at retail's addresses with the descriptive names kept as aliases,
@@ -217,6 +226,17 @@ game build adds globals of its own, such as the static initializer in #1917.
   and the pointers to them at retail's addresses (batch 562, #1969): the
   comparison covers 16 more globals and 4 more pointers verify, so 20 more
   globals hold retail's values.
+- **Claude lanes on the game build.** From 2026-12-10 machine 3's Claude lanes
+  1, 7 and 11 work on game-build gaps. Lane 7 round 294 (batch 580, #2008)
+  reaches ten retail addresses through the one object retail keeps there.
+  Lane 1 round 233 (batch 581, #2011) builds the keyed list's tables
+  `0x412b60` and `0x412b80` from its class, with retail's slots in order,
+  so the swapped list no longer needs a stand-in class; the group's owner
+  agreed to that rework on #9. That brought 14 functions into the image (all
+  12 table entries, `0x2ec820` and `0x2ecb70`), from 31 to 17. Lane 11 round 229
+  (batch 581) reaches 22 more retail addresses through the objects that hold
+  them, so the named globals go from 2774 to 2752 with no compared value
+  changed.
 - **Contributors:**
   - @coldspear: the network lifecycle object at `0x528000` as one global
     (#1841), the network page heap as a real page heap (#1857), the item type
@@ -310,9 +330,9 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 21 functions are reachable only
+1. **Retail's remaining read-only tables.** 9 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 7 functions called only by unreachable ones hang off
+   yet, and most of the 5 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
@@ -322,9 +342,8 @@ Roughly in order of how much of the game each item brings into the image:
    since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
    `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951),
    `0x412c08` + `0x412c28` (#1953), `0x455e00` (batch 567, #1974) and
-   `0x455dc8` + `0x455eb8` (#1981) are done. The keyed list `0x412b60` +
-   `0x412b80` is open on #9 again: a claim on it lapsed on 2026-12-10 with
-   nothing pushed, and the owner's OK for that rework is on record there.
+   `0x455dc8` + `0x455eb8` (#1981) and the keyed list `0x412b60` +
+   `0x412b80` (batch 581, #2011) are done.
 2. **Starting values.** 3 globals differ from retail (listed under
    [The globals](#the-globals)). The 7 that are zero where retail's value is
    not are the physics library's license data, which stays out on purpose. Each

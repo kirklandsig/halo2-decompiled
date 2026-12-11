@@ -6,6 +6,7 @@
 #include "slot_handler.h"
 #include "unknown_1e1f20.h"
 #include "normalize3d.h"
+#include "object_tag_definitions.h"
 #include <math.h>
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
@@ -199,6 +200,12 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // into the element pointer's expression 4; the stick-time ratio passed straight to the vector scale (no local) 625
 // (3784 B); both look-angle blends written `lo + (hi - lo) * fraction` 2; the two clamped angle copies clamped as they
 // are copied 49; the blend stores through the angle pair's vector view (i, j) 2 (the same code). Body unchanged.
+// M3 lane 13 r221 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; the reduced
+// image matches main's body with a CAVEAT; control 2). Forms: the yaw and pitch ramp bounds as four named locals read
+// at the test and the blend 812 (3768 B); the fraction clamp's lower bound as the named zero g_45dbd8 512 (3784 B); the
+// exponent applied in one conditional expression 2 (the same pair); the fraction declared ahead of the distance bounds
+// 8. Kept (the same code, 2): the seat block read through the typed unit definition's seat array. None moves the
+// reload pair after pow().
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
@@ -230,8 +237,8 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                 if (local_10 != NONE)
                 {
                     byte *local_11 = function_185be2(local_9);
-                    byte *local_12 = (byte *)g_4e3b44[*(long *)local_11 & 0xffff].data;
-                    byte *local_13 = *(byte **)(local_12 + 0x1cc) + local_10 * 0xb0;
+                    s_unit_definition *local_12 = (s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data;
+                    byte *local_13 = (byte *)local_12->unit.seats.address + local_10 * 0xb0;
                     real local_14 = *(real *)(local_13 + 0x54);
                     real local_15 = *(real *)(local_13 + 0x58) - local_14;
                     real local_16 = 0.0f;
