@@ -681,6 +681,16 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // order but still reloading the cosine; `direction` and the blocked test's record declared at the block's top 1509
 // (same code); `angle` declared ahead of `turned` 1509; `angle` and `ticks` ahead of `turned` 1509; sine and cosine
 // declared at the block's top and set just before the call 1509 (aligned 834). Body unchanged.
+// M3 lane 11 r232 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). At both path-trace calls retail reads the actor's sector index (+0x28c) into EDI ahead of the
+// 0x1fa7f0 call and passes it from there; ours reads it into EAX after that call. With EDI taken, retail's blocked
+// arm stores an immediate zero and stays in line; ours stores DI and is merged with the outer arm's zero store, so the
+// blocked test jumps where retail's falls through. Our build moves the read past the getter whatever the source does
+// (it knows the getter writes nothing), so that difference does not come from this body's spelling. Forms: the weave's
+// trace through the header's node-index-first overload 1509 (same code); that overload at both sites 1507 (7120 B),
+// at the movement block's site only 1507 (7120 B: the added inline instance turns the weave rotation's operands); the
+// sector index named ahead of the weave's trace 1510; the blocked test negated with the arms swapped 1509 (same code).
+// Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

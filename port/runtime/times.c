@@ -1,0 +1,122 @@
+/* port/runtime/times.c: the system time as a file time, the local time,
+   file time compares and conversions.
+
+   What the callers rely on:
+   - a file time counts 100-nanosecond units: start_prompt_screen.cpp
+     compares a difference of two with a number of seconds times 10000000;
+   - CompareFileTime returns exactly 1 when the first is later
+     (unknown_234c64.cpp tests == 1), 0 when equal (font_loading.cpp,
+     unknown_213760.cpp) and less than 0 when earlier (unknown_214c30.cpp
+     tests > 0 and <= 0);
+   - GetLocalTime fills year +0, month +2, day +6, hour +8, minute +0xa and
+     second +0xc (function_139030);
+   - FileTimeToLocalFileTime and FileTimeToSystemTime turn a message's time
+     into a date to show (unknown_2c4e9c.cpp).
+   The count starts at 1601-01-01 UTC (the port's choice; the game's code
+   only subtracts and compares file times and converts them back through
+   these calls). Months count from 1 (January) and days from 1. */
+
+#define _GNU_SOURCE
+#include <string.h>
+#include <time.h>
+
+#include "runtime.h"
+
+/* seconds from 1601-01-01 to 1970-01-01 */
+#define PORT_UNIX_EPOCH_SECONDS 11644473600LL
+#define PORT_UNITS_PER_SECOND 10000000LL
+
+uint64_t port_file_time_from_unix(int64_t seconds, long nanoseconds)
+{
+	return (uint64_t)((seconds + PORT_UNIX_EPOCH_SECONDS) * PORT_UNITS_PER_SECOND + nanoseconds / 100);
+}
+
+uint64_t port_file_time_now(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_REALTIME, &now);
+	return port_file_time_from_unix(now.tv_sec, now.tv_nsec);
+}
+
+void port_file_time_store(FILETIME *time, uint64_t value)
+{
+	time->dwLowDateTime = (DWORD)value;
+	time->dwHighDateTime = (DWORD)(value >> 32);
+}
+
+static uint64_t port_file_time_load(const FILETIME *time)
+{
+	return ((uint64_t)time->dwHighDateTime << 32) | time->dwLowDateTime;
+}
+
+static void port_system_time_store(SYSTEMTIME *system_time, const struct tm *parts, long milliseconds)
+{
+	memset(system_time, 0, sizeof(*system_time));
+	system_time->wYear = (WORD)(parts->tm_year + 1900);
+	system_time->wMonth = (WORD)(parts->tm_mon + 1);
+	system_time->wDay = (WORD)parts->tm_mday;
+	system_time->wHour = (WORD)parts->tm_hour;
+	system_time->wMinute = (WORD)parts->tm_min;
+	system_time->wSecond = (WORD)parts->tm_sec;
+	/* the two words the game never reads keep the weekday (+4) and the
+	   milliseconds (+0xe) (the port's choice) */
+	system_time->port_unused04 = (WORD)parts->tm_wday;
+	system_time->port_unused0e = (WORD)milliseconds;
+}
+
+PORT_EXPORT(GetSystemTimeAsFileTime, "_GetSystemTimeAsFileTime@4");
+void WINAPI port_GetSystemTimeAsFileTime(FILETIME *time)
+{
+	port_file_time_store(time, port_file_time_now());
+}
+
+PORT_EXPORT(GetLocalTime, "_GetLocalTime@4");
+void WINAPI port_GetLocalTime(SYSTEMTIME *time)
+{
+	struct timespec now;
+	struct tm parts;
+	clock_gettime(CLOCK_REALTIME, &now);
+	localtime_r(&now.tv_sec, &parts);
+	port_system_time_store(time, &parts, now.tv_nsec / 1000000L);
+}
+
+PORT_EXPORT(CompareFileTime, "_CompareFileTime@8");
+LONG WINAPI port_CompareFileTime(const FILETIME *first, const FILETIME *second)
+{
+	uint64_t a = port_file_time_load(first);
+	uint64_t b = port_file_time_load(second);
+	return a > b ? 1 : a < b ? -1 : 0;
+}
+
+/* the host's offset from UTC at that time, in seconds */
+static long port_local_offset(int64_t seconds)
+{
+	struct tm parts;
+	time_t when = (time_t)seconds;
+	localtime_r(&when, &parts);
+	return parts.tm_gmtoff;
+}
+
+PORT_EXPORT(FileTimeToLocalFileTime, "_FileTimeToLocalFileTime@8");
+BOOL WINAPI port_FileTimeToLocalFileTime(const FILETIME *time, FILETIME *local_time)
+{
+	uint64_t value = port_file_time_load(time);
+	int64_t seconds = (int64_t)(value / PORT_UNITS_PER_SECOND) - PORT_UNIX_EPOCH_SECONDS;
+	port_file_time_store(local_time, value + (uint64_t)((int64_t)port_local_offset(seconds) * PORT_UNITS_PER_SECOND));
+	return TRUE;
+}
+
+PORT_EXPORT(FileTimeToSystemTime, "_FileTimeToSystemTime@8");
+BOOL WINAPI port_FileTimeToSystemTime(const FILETIME *time, SYSTEMTIME *system_time)
+{
+	uint64_t value = port_file_time_load(time);
+	time_t seconds = (time_t)((int64_t)(value / PORT_UNITS_PER_SECOND) - PORT_UNIX_EPOCH_SECONDS);
+	struct tm parts;
+	if (!gmtime_r(&seconds, &parts))
+	{
+		port_set_error(PORT_ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	port_system_time_store(system_time, &parts, (long)(value % PORT_UNITS_PER_SECOND / 10000));
+	return TRUE;
+}

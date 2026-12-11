@@ -1809,6 +1809,11 @@ struct s_physics_initial_state
 // up pointer named after it for the side dots 192 (1363 B); the snap arm storing the goal into the state and
 // returning 92 (1385 B); the two crosses declared each at its own call 75 (same code); the scale read ahead of the
 // movement call 363 (1392 B). Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Forms: the up vector copied into a local for the rotation and both side dots 280
+// (1433 B); the facing goal copied into a local for the turn block 230 (1429 B); the velocity rows stored through a
+// pointer to the state's velocity 133 (1382 B); the enabled flag cleared ahead of the speed 77; the bit-6 test with
+// its arms swapped 78. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
