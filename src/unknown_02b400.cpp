@@ -1682,6 +1682,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // 0x38390 still expanded in every form). Forms: the culling radius from the extent copy's three fields 821 (3468 B);
 // the gather's deltas from the camera copy 838; the exclusion deltas from the camera copy 823; the fade's ratio in a
 // local 822; the clamp test with the small-magnitude compare first 822. Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH, 0x36b50 242, each run; control 822
+// at 3483 B). Retail calls 0x38390 (184 B) and still measures 3483 B, so its other code is about 160 B longer than
+// ours. Forms: the extent read through a const pointer to the state's fields 868 (3469 B); each jitter row's draw
+// named as a real offset ahead of the add, all three rows, 820 (-2); the culling radius's inner maximum named 871
+// (3467 B); the exclusion distance named ahead of its compare 822 (same code); the spawn positions from the camera
+// global with no camera copy 877 (3457 B). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
