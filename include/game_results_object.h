@@ -9,8 +9,6 @@
 #ifndef GAME_RESULTS_OBJECT_H
 #define GAME_RESULTS_OBJECT_H
 
-#if GAME_BUILD
-
 #include "globals.h"
 #include "input_record.h"
 
@@ -51,6 +49,22 @@ typedef char assert_game_results_size[(sizeof(s_game_results) == 0xdcd8) ? 1 : -
 
 extern s_game_results g_game_results;
 
-#endif
+#define g_510cb0 (g_game_results.valid)
+#define g_510cb1 (g_game_results.final)
+#define g_510cb2 (g_game_results.unknown02)
+#define g_510ddb (g_game_results.team_mode)
+#define g_510de0 (g_game_results.unknown0130)
+#define g_510de4 (g_game_results.unknown0134)
+#define g_510e2c (g_game_results.game_type)
+#define g_510e30 (g_game_results.unknown0180)
+extern s_input_device_globals g_511000; /* trial B: its own symbol */
+#define g_511a74 (g_game_results.teams)
+#define g_511bf4 (g_game_results.counters)
+#define g_51e8d4 (g_game_results.addresses)
+
+inline s_input_device_view *input_device(long index)
+{
+	return (s_input_device_view *)((byte *)g_511000.entries + 4) + index;
+}
 
 #endif

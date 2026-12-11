@@ -1,9 +1,7 @@
 #include "unknown_4cf790.h"
 #include "unknown_11c920.h"
 #include "globals.h"
-#if GAME_BUILD
-#include "game_results_object.h"
-#endif
+#include "input_record.h"
 
 /* Read-only paths used by the network and map loaders. */
 extern wchar_t const g_450ab0[] = L"network_configuration.dat";
@@ -134,28 +132,9 @@ s_match_globals *g_4e0348;
 s_range g_485ad4;
 s_player_4e9bd4 g_4e9bd4[4];
 byte g_510ca0;
-#if GAME_BUILD
-/* the game results object as one global; the names below are its fields
-   (include/game_results_object.h) */
+/* the game results object as one global; the names of its pieces are macros (include/game_results_object.h) */
 s_game_results g_game_results;
-byte &g_510cb0 = g_game_results.valid;
-byte &g_510cb1 = g_game_results.final;
-dword &g_510e2c = g_game_results.game_type;
-dword &g_510e30 = g_game_results.unknown0180;
-s_input_counters &g_511bf4 = g_game_results.counters;
-s_input_device_globals &g_511000 = g_game_results.input;
-byte &g_510cb2 = g_game_results.unknown02;
-byte &g_510ddb = g_game_results.team_mode;
-long &g_510de0 = g_game_results.unknown0130;
-long &g_510de4 = g_game_results.unknown0134;
-#else
-byte g_510cb0;
-byte g_510cb1;
-dword g_510e2c;
-dword g_510e30;
-s_input_counters g_511bf4;
 s_input_device_globals g_511000;
-#endif
 s_sound_globals *g_51ebd4;
 short g_4686c4 = NONE;
 s_physical_memory_globals g_global_f9ae07;
