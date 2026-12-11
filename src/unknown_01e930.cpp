@@ -7,6 +7,9 @@ registers: the allocations come from a permanent block of physical memory
 and are tracked in g_4e9148. */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "unknown_01e930.h"
 #include "unknown_03d380.h"
@@ -27,7 +30,9 @@ long g_510c64;
 /* the available physical memory, in kilobytes */
 long g_47ff80 = NONE;
 dword g_51ebec;
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 extern byte g_4e6388;
 
 void __stdcall function_18f1c0(long a);
