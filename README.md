@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11166 retail functions now match byte for
+Decompilation is under way, and 11165 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11166 of 11326 game functions (2491280 of 2786206 bytes, 89.41%)
+matched 11165 of 11326 game functions (2490253 of 2786206 bytes, 89.38%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12635 of 17654 functions in scope (2786067 of 3904218 bytes, 71.36%)
+matched 12634 of 17654 functions in scope (2785040 of 3904218 bytes, 71.33%)
 ```
 
 Matched code so far includes:
@@ -91,9 +91,9 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-09 every object compiles and
+The whole-game build is tracked too. On 2026-12-10 every object compiles and
 the game links with the stub files; 31 functions with source are not
-reachable yet, and 10 of 2783 named globals are not at retail's starting value
+reachable yet, and 10 of 2774 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
 ## Recompiling
@@ -123,10 +123,11 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
 | 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
 | 2026-12-09, after #1986 and #1988 | all 1887 | yes | 17 | 35 | 11 of 2778 |
-| 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
 | 2026-12-09, after #1981 and #1990 | all 1887 | yes | 17 | 32 | 11 of 2783 |
 | 2026-12-09, after #1992 | all 1887 | yes | 17 | 31 | 10 of 2783 |
 | 2026-12-09, after #1979 and #1985 | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
