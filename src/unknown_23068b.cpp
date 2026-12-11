@@ -3,6 +3,9 @@
    screen vtables), one class per vtable until the screens are written */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <string.h>
 
