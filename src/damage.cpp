@@ -4547,6 +4547,11 @@ enum
 // of the damage call 316; the body flag declared first 308; that with friendly ahead of the definition 308 (friendly's
 // store then precedes the definition's spill as retail's, the flag homes still differ); that with `reported` moved up
 // beside friendly 494; friendly declared first of all, then body, shield 308. Body unchanged.
+// M3 lane 2 r223 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B),
+// testing whether the byte flags' frame homes follow their names: `friendly` renamed `is_friendly` 309; the two children
+// flags renamed `children_take_shield` / `children_take_body` 309; `reported` renamed `damage_reported` 309;
+// `region_absorbs` renamed `absorbed` 309; `kill` renamed `object_killed` 309 (all the same code: the flags' homes here
+// do not follow their names). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
