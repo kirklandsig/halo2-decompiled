@@ -2513,6 +2513,13 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `lea` after the pushes. The positional count rises 832 -> 855 because the body is now 2796 B (was 2812; retail
 // 2828) and the rows after the call shift; aligned with branch targets masked, 285 rows agree where 277 did.
 // Nothing else in this body changed. Still BLOCKED on the link's inline choice for the top 0x192e60.
+// M3 lane 2 r221 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH unless noted;
+// control 855 at 2796/2828 B, +0x2). The call list differs in three choices: ours expands the top 0x192e60 and calls
+// 0x193300 and 0x631f0, retail calls the top lookup and expands the other two (its loop copy of 0x192e60 sits in the
+// expanded player value). Forms: the result flag declared first 855 (same code); the output cleared first 843 (2812 B,
+// 0x73530 8); the capacity read first 842 (2812 B, 0x73530 8); the summary read first 844 (2812 B, 0x73530 8); the
+// type-5 machine scan as a `while` loop 855 (same code). Each 0x73530 loss is the session arriving in another register.
+// Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
