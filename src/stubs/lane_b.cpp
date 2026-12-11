@@ -79,8 +79,4 @@ struct s_squad_choice;
 struct s_1fb7e0_data;
 struct s_1fbac0_event;
 
-#if !GAME_BUILD
-// @stub 0x1fbac0
-void __stdcall function_1fbac0(long unknown, long unit_index, bool unknown2, long unknown3, s_1fbac0_event *event) { }
-#endif
 

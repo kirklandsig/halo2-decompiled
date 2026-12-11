@@ -121,7 +121,9 @@ INLINE_THRESHOLD = 81
 #   0xdbc80: the cycle around 0xd6800 (130 functions); with 0xb8540 decompiled the file order enters it at 0xb8540
 #     (ai.cpp), and 0x1ed340 or 0xe18d0, custom in retail, becomes the target of the closing call.
 #   0xbab40, 0xcbf60, 0x20d0c0, 0x25d020: the entries the file order already gives the cycles 0xdbc80 reaches.
-ENTRY_FIRST = [0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
+#   0x1fbac0: the cycle 0x1fb7e0 -> 0x1fbac0 -> ... -> 0x25b620 -> 0x1fb7e0; entered at 0x1fb7e0, 0x1fb7e0 takes /Gr's
+#     default convention where retail's is custom, and its callers follow.
+ENTRY_FIRST = [0x1fbac0, 0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
 BALLAST_FUNCTIONS = 9000  # comfortably past the size where inlining changed
 TOOL_TIMEOUT = max(1, int(os.environ.get('HALO2_TOOL_TIMEOUT') or 600))
 # ^ seconds one cl/link/lib run may take before it is killed and retried once;
