@@ -4213,6 +4213,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // kept); the listener-gain clear as four integer zero stores through the elements' bits (diagnostic) 710 (2501 B);
 // `result` declared ahead of `alternate` 495 (same code); no `alternate` local, `(flags & 1) != 0` written at its two
 // uses 762 (2505 B, aligned 386). Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B). On lane 6 r274's lead (the sound_class store after the source copy, re-measured 488) the
+// parameter homes are retail's, but the track definition still wins EBP (120 against the track's pieces) and the track
+// is the object spilled to sound_flags' home, where retail spills the definition there and keeps the track in EBP.
+// Forms: the track pointer and seed computed after the track-alternate test 601 (2535 B), on the lead 596; on the lead,
+// the start arm's phase zero stored at the end of each arm with next_state copied after the arms 663 (2500 B: each arm
+// keeps its own store, no merged store and reload), `alternate` inside the definition guard 654 (2488 B, aligned rows
+// 697 of 767), that with the short-counted gain clear and the creation arm's `if (index == NONE) result = false;`
+// (r104's lead) 585 (2500 B, aligned 700). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
