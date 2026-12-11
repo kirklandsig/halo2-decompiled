@@ -1343,6 +1343,13 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // and the rigid-body index arrives in EDX); the same with the object-index local feeding the type read 124 [194] (276
 // B); the rigid body formed ahead of the long type 141 [213] (212 B); the default result declared first 105 [9] (same
 // code). Body unchanged.
+// M3 lane 2 r219 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). Forms with every local used twice and the header array first (header array, object
+// index, byte type, rigid body; case 0 through `headers[object_index & 0xffff].object`): with the kind-7 route as the
+// one-case switch 111 (240 B) [209]; case 0 indexed by `(word)object_index` 112 (268 B) [168]; the kind-7 route as
+// `if (type == 1) return 0xc; return 1;` 133 (220 B) [209]; the rigid body formed after the kind-7 route 93 (256 B)
+// [72]; a long type 71 (256 B) [168]; the object index declared ahead of the header array 117 (236 B) [213]. Every one
+// loses the matched caller. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -1816,6 +1816,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // and its branch. Forms: the loop passing priority 2 (dead on that path) 188 (same code); the restricted and failed flags
 // declared ahead of the result 197; the result declared first 189; the failed flag declared ahead of the restricted
 // flag 189; `long priority = 2;` with the chain under `if (!restricted)` 193 (645 B). Body unchanged.
+// M3 lane 1 r234 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0,
+// all MATCH each run; control 188 at 651/658 B, +0x16). Forms: the scale overrides as `if (g_46883c) scale = 1.0f; else
+// if (g_46883d) scale = 0.0f;` 204 (653 B); the throttle arm's wait store written ahead of the restricted store 188
+// (the two stores swap, retail has ours); the minimum-scale test as `bitmap->minimum_scale <= bias` 188 (same code);
+// the throttle mode tests as `(mode == 1 && format == 3) || mode == 0` 191 (651 B); the shared texture in its own
+// local with the load call's result taken as the result and the shared texture copied in on a miss 211 (655 B, first
+// +0x2). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

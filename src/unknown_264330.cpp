@@ -1582,6 +1582,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // prior state read ahead of the next link 404; `sampled_one` typed `char` 404; the walk index `long const` 404;
 // `sampled_one` declared ahead of the actor lookup 404 (all five the same code). The actor index stays a stack
 // argument in each. Body unchanged.
+// M3 lane 13 r222 (reduced-image screen with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264210, 0x2641c0 and 0x25c820, MATCH unless said; control 404 at 1624 B): the release pair through a plain
+// file-local helper (no `__forceinline`) 404 (same code, 0x25c820 still expanded inside it); the helper `inline` 404;
+// the helper with 0x2641c0's noinline declaration dropped 509 (1696 B, 0x264210 114); the expanded walk through
+// 0x26be00/0x26be30 with `index` copied from the iterator once per node 443 (1616 B); 0x25c820 declared (actor, prop),
+// the order retail's release setup shows (prop index in EAX before the actor push), every call swapped, 404 (same
+// code; 0x25c820, 0x25c570, 0x25d580 and 0x25dac0 MATCH). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

@@ -1544,6 +1544,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // count read through the member-list pointer 1311 (6218 B); the last block's magnitude through the magnitude helper
 // 1370 (6281 B); the list-full test without the unsigned cast 1291 (same code); the steering dot through dot3f
 // (contact first) 1289 (under the bar); the first loop's yaw product as `0.0f - product` 1365 (6249 B). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B, frame 0x5cc against retail's 0x58c). Forms: the magnitude helper's input copy declared const 1291
+// (same code); the definition and owner-record pointers defined in the other order 1291 (same code); the ray record
+// declared once ahead of the first loop 1386 (6265 B); the normaliser's velocity copy declared bare and then assigned
+// 1291 (same code); the linear and angular velocity outputs declared separately, angular first, 1291 (same code).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

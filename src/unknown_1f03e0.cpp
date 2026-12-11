@@ -886,6 +886,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // (k + j) + i, so those forms change the rounding. Faithful forms: the k row first with the rotation dot through dot3f
 // 236 (1239 B); the acceptance dot inline k, j, i 234 (1238 B); the rotation dot parenthesised ((k + j) + i) 233 (1239
 // B); the acceptance dot parenthesised 232 (same code). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH each run, 0x1f2250 at 413 each; control
+// 232 at 1234 B). Forms: the rotation's cross taken as limited x axis and added (the same values) 173 (1231 B; NOT
+// kept: an equivalent negate-and-swap chosen by score, where retail computes the cross in main's orientation and
+// subtracts it, as the code base's rotation helpers do, and the rotation rows still differ throughout); the rows
+// written with the cosine term first 230 (under the bar, order); no angle local (the product in both trig calls)
+// 234 (1238 B); the limited copy taken from the state's field instead of through the old-up pointer 234 (1238 B); the
+// rows as cosine term, minus sine term, plus the dot term 308 (1279 B). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2415,6 +2422,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // one two-element local (delta first) 560 (3039 B), the general arm's (bounded copy first) 400 (3049 B: the pair then
 // takes one 24-byte cell and every later home moves up), both 427 (3049 B); the general length through sqrtf 305
 // (3036 B), the history length through sqrtf 198 (same code), both 313 (3033 B). Body unchanged.
+// M3 lane 13 r222 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B, aligned 153). Retail's caller sets up the state pointer (ESI) ahead of its two pushes and the
+// output (EDI) after them; parameter orders on that reading, definition and call together: (out, history, current,
+// state) 198 and (history, current, out, state) 198 (both the same code: the output's place changes nothing); (out,
+// state, history, current) 401 and (history, out, state, current) 401 (aligned 157: the state ahead of the current
+// vector turns the products). The damping bit declared after the other two flag bits 197 (aligned 152; damping's
+// extraction moves to EDX but the gravity spill and the input address still change places; declaration order, under
+// the bar). Retail's first arm shares the general arm's out.k store (`jmp 0x1f0f58`), which needs that arm's k row to
+// end in XMM0 as its i and j rows do. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3059,6 +3075,14 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // On the lead: the final loop's height summed at its use (no local) 347 (2087 B); the count-2 dot with its arguments
 // swapped 277 (same code); both 347; the two contacts' normals named as const pointers ahead of the cross 273 (2084 B,
 // aligned 112, masked 58: the cross rows move, others shift); that with the swapped dot 273. Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x1f19c0, 0x1f2a80, 0x1f2e60, 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH each run;
+// control 413 at 2089 B). Retail's final loop tests a byte computed once before the loop (`shr eax, 1; and al, 1`,
+// stored to an argument home) after each 0x1f2e60 call, while the call's own argument is recomputed in the loop; it
+// keeps the height in XMM7 and a fresh zero in XMM6 (0.001 from memory) where ours holds 0.001 in XMM7. Forms: the
+// stepping test through a bool computed before the loop (one use) 421 (2096 B); that bool for both the call argument
+// and the test 413 (2088 B); the final loop's projection dot through shape_dot 413 (same code); the speed zero stored
+// after the vector and handle stores 444; the fallback's negated normal through vector3f_scale by -1.0f 413 (same
+// code). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
