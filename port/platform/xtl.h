@@ -3,7 +3,8 @@
    uses (base types, status and error codes, threads, waits, the clock,
    memory, files, input devices, settings and launching, save signatures),
    each written from the game's own uses, the sound device
-   (sound_device.h) and the graphics device (graphics_device.h).
+   (sound_device.h) and the graphics device (graphics_device.h, which
+   brings in graphics_setup.h and graphics_push.h).
    Declarations only: the native implementations come
    later. The networking part (another lane's) joins at the end. */
 #ifndef PORT_XTL_H

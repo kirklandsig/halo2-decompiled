@@ -13,8 +13,9 @@
    indices the game's code stores at; the port implements them as calls.
    Argument counts of the calls that stay out of line follow the game's
    build. Where the game never reads a call's result, it is declared void.
-   Names the game uses that are not here yet are listed in the port lane's
-   report; they need more reading of the game's code first. */
+   The second and third parts (graphics_setup.h and graphics_push.h,
+   included at the end) hold the rest: with them, every graphics name the
+   game uses is declared. */
 #ifndef PORT_GRAPHICS_DEVICE_H
 #define PORT_GRAPHICS_DEVICE_H
 
@@ -133,6 +134,7 @@ typedef enum port_d3dprimitivetype
 #define D3DBLENDOP_ADD 0x8006                   /* function_21a80 */
 #define D3DCMP_EQUAL 0x202                      /* function_15370 */
 #define D3DCMP_LESSEQUAL 0x203                  /* function_391f0 */
+#define D3DCMP_GREATER 0x204                    /* function_34a90: 0x204 when the depth is negative, else 0x203 */
 #define D3DCMP_NOTEQUAL 0x205                   /* function_15370 */
 #define D3DCMP_GREATEREQUAL 0x206               /* function_391f0 */
 #define D3DCMP_ALWAYS 0x207                     /* function_15370 */
@@ -257,6 +259,12 @@ typedef struct port_d3dpixelshaderdef
 	DWORD PSFinalCombinerConstants;   /* +0xec */
 } D3DPIXELSHADERDEF;
 
+/* one combiner stage's four inputs packed a byte each, the first in the top
+   byte: function_3a5c0 stores 0x209140 for (input, 0x20, 0x91, 0x40), the
+   input ORed in above it, as its own hand-packed words beside it do */
+#define PS_COMBINERINPUTS(a, b, c, d) \
+	((DWORD)((((DWORD)(a)) << 24) | (((DWORD)(b)) << 16) | (((DWORD)(c)) << 8) | ((DWORD)(d))))
+
 /* ---- the calls ---- */
 
 #ifdef __cplusplus
@@ -348,6 +356,15 @@ struct D3DDevice
 		D3DDevice_SetVertexData4f(index, a, b, c, d);
 	}
 	static void SetVertexDataColor(int index, D3DCOLOR color) { D3DDevice_SetVertexDataColor(index, color); }
+	/* defined in graphics_setup.h, beside the calls they forward to (the
+	   game also calls Release through its device pointer, function_12420) */
+	static void GetBackBuffer(int index, DWORD type, struct D3DSurface **out);
+	static void Release();
 };
+
+/* the second and third parts: creating and presenting the device, surfaces,
+   locks, viewport and gamma; the push buffer and the device's own state */
+#include "graphics_setup.h"
+#include "graphics_push.h"
 
 #endif
