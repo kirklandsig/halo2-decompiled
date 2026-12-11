@@ -2,8 +2,8 @@
    ids, sign-in, tasks, friends, presence, invitations, mute lists,
    messages, clans (teams), matchmaking, statistics, arbitration, storage,
    feedback and notifications. Declarations only; the port stubs the
-   online service at first (see the report of the round that wrote this
-   file for what each stub must return for the game to carry on offline).
+   online service at first (what each stand-in must return for the game to
+   carry on offline is noted above the calls, below).
 
    Every layout and constant here was read from the game's own code: field
    offsets, widths and sizes from the matched functions named beside them
@@ -45,7 +45,7 @@ typedef struct _XUID
 #define XOnlineUserGuestNumber(flags) ((DWORD)(flags) & 3)
 #define XOnlineIsUserGuest(flags) (XOnlineUserGuestNumber(flags) != 0)
 /* the same id and the same guest number (xuid_equal 0x63d00) */
-static inline BOOL XOnlineAreUsersIdentical(const XUID *a, const XUID *b)
+static inline BOOL __stdcall XOnlineAreUsersIdentical(const XUID *a, const XUID *b)
 {
 	return a->qwUserID == b->qwUserID && ((a->dwUserFlags ^ b->dwUserFlags) & 3) == 0;
 }
@@ -322,13 +322,16 @@ typedef struct port_xonline_team_properties
 	BYTE port_unused620[0x688 - 0x620];
 } XONLINE_TEAM_PROPERTIES;
 
-/* a clan: 0x6a0 bytes (online_team_get_details 0xabdb0 clears 0x1a8
-   dwords), its description at +0xc (function_8bf70 0x8bf70) */
+/* a clan: 0x6a2 bytes, 2-byte aligned (online_team_get_details 0xabdb0
+   clears 0x1a8 dwords and a word; the window manager's g_54d598 holds one
+   at +0x754 and a member right after it at +0xdf6; s_player_slot_view's
+   copy runs from +0x4e0 to +0xb82), its description at +0xc
+   (function_8bf70 0x8bf70) */
 typedef struct port_xonline_team
 {
 	BYTE port_unused00[0xc];
 	XONLINE_TEAM_PROPERTIES TeamProperties;
-	BYTE port_unused694[0x6a0 - 0x694];
+	BYTE port_unused694[0x6a2 - 0x694];
 } XONLINE_TEAM;
 
 /* a member's standing: 0x6a bytes (online_team_member_set_rank 0xac360
@@ -343,16 +346,18 @@ typedef struct port_xonline_team_member_properties
 } XONLINE_TEAM_MEMBER_PROPERTIES;
 #pragma pack(pop)
 
-/* a clan member: 0x90 bytes (online_team_member_get_details 0xac250 clears
-   0x24 dwords), its id at +0, name at +0xc and standing at +0x1c
-   (online_team_member_set_rank) */
-#pragma pack(push, 1)
+/* a clan member: 0x92 bytes, 2-byte aligned (online_team_member_get_details
+   0xac250 clears 0x24 dwords and a word; g_54d598 holds one at +0xdf6, and
+   the slot view in unknown_18f62b.cpp, whose size the game asserts, one
+   at +0xb82 with a long right after it at +0xc14), its id at +0, name at
+   +0xc and standing at +0x1c (online_team_member_set_rank) */
+#pragma pack(push, 2)
 typedef struct port_xonline_team_member
 {
 	XUID xuidTeamMember;
 	char szGamertag[XONLINE_GAMERTAG_SIZE];
 	XONLINE_TEAM_MEMBER_PROPERTIES TeamMemberProperties;
-	BYTE port_unused86[0x90 - 0x86];
+	BYTE port_unused86[0x92 - 0x86];
 } XONLINE_TEAM_MEMBER;
 #pragma pack(pop)
 
@@ -488,121 +493,163 @@ typedef struct port_xonline_feedback_params
 /* ---- the calls ---------------------------------------------------------
    Each returns an HRESULT unless noted; a task-starting call takes an
    event (the game always passes NULL) and the task's address. Arguments
-   the game always passes as 0 are declared DWORD, and as NULL const void *. */
+   the game always passes as 0 are declared DWORD, and as NULL const void *.
+
+   Calling convention: at every call site in the game's compiled code the
+   arguments are pushed and the caller never takes them off the stack
+   again, so every call is __stdcall (the game's own declaration of
+   XOnlineQuerySearch in online_result_cache.cpp says the same).
+
+   Offline, from the callers. The transport never starts (xtl_net.h,
+   XNetGetEthernetLinkStatus), so sign-in never starts (function_6c8b0
+   0x6c8b0 needs the transport), the sign-in task g_467214 stays NONE and
+   online_logon_connected() is false.
+   - Every task-starting call (one taking a PXONLINETASK_HANDLE) is behind
+     that test: online_task_new_if_logged_on 0x6b730, or function_925c2's
+     own test for statistics and arbitration. If one is reached anyway, it
+     returns a negative HRESULT: the game frees the task slot
+     (function_6b640 0x6b640) and treats the service as unavailable.
+     XOnlineTaskContinue and XOnlineTaskClose only see tasks that started.
+   - Also behind that test: XOnlineMessageEnumerate, XOnlineMessageDelete,
+     the message details and attachment results, XOnlineMutelistAdd and
+     XOnlineMutelistRemove, XOnlineNotificationSetState,
+     XOnlineGetNotificationEx (FALSE if reached), XOnlineGetNatType (0),
+     XOnlineArbitrationCreateRoundID (function_73ae0 0x73ae0), and the
+     result calls of presence, clans, statistics, storage and matchmaking,
+     which take a task that started. XOnlineMessageDestroy is called only
+     for a message XOnlineMessageCreate made (online_message_block_reset
+     0x8eee0), so a failing XOnlineMessageCreate leaves nothing to destroy.
+     XOnlineFriendsJoinGame needs a friend from the signed-in friends list
+     (function_2395dc 0x2395dc), and its result is not read.
+   - Reached offline, without sign-in:
+     XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
+     screens): S_OK with a count of 0, or a failure, which the game also
+     takes as 0. Its callers' arrays hold 16 users; never write more.
+     XOnlineGetLogonUsers: NULL (online_get_logon_users 0x6ced0 then
+     leaves the four users cleared).
+     XOnlineFriendsGetAcceptedGameInvite: a failure (no invitation).
+     XOnlineStorageCreateServerPath: called before the sign-in test in the
+     storage helpers (function_b4120 0xb4120); a negative HRESULT makes the
+     helper return its error 1 without starting a task.
+     XOnlineFriendsGetTitleName: a failure; online_get_title_name 0x6b590
+     then shows "?".
+     XOnlineSaveLogonState: a failure; function_22387b 0x22387b then starts
+     the downloader without a saved sign-in.
+     XOnlineTitleIdIsSameTitle: TRUE only for the game's own title id. */
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /* start-up and sign-in */
-HRESULT XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters);
-HRESULT XOnlineCleanup(void);
-HRESULT XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task);
-XONLINE_USER *XOnlineGetLogonUsers(void);                 /* NULL before sign-in */
-HRESULT XOnlineGetUsers(XONLINE_USER *users, DWORD *count);
-HRESULT XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineChangeLogonUsersTaskGetResults(XONLINETASK_HANDLE task, HRESULT *results);
-HRESULT XOnlineSaveLogonState(XONLINE_LOGON_STATE *state);
-HRESULT XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *info);
-DWORD XOnlineGetNatType(void);                            /* XONLINE_NAT_... */
-BOOL XOnlineTitleIdIsSameTitle(DWORD title_id);
+HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters);
+HRESULT __stdcall XOnlineCleanup(void);
+HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task);
+XONLINE_USER *__stdcall XOnlineGetLogonUsers(void);                 /* NULL before sign-in */
+HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count);
+HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineChangeLogonUsersTaskGetResults(XONLINETASK_HANDLE task, HRESULT *results);
+HRESULT __stdcall XOnlineSaveLogonState(XONLINE_LOGON_STATE *state);
+HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *info);
+DWORD __stdcall XOnlineGetNatType(void);                            /* XONLINE_NAT_... */
+BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id);
 
 /* tasks */
-HRESULT XOnlineTaskContinue(XONLINETASK_HANDLE task);
-HRESULT XOnlineTaskClose(XONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task);
 
 /* friends and invitations */
-HRESULT XOnlineFriendsStartup(HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineFriendsEnumerate(DWORD user, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineFriendsEnumerateFinish(XONLINETASK_HANDLE task);
-DWORD XOnlineFriendsGetLatest(DWORD user, DWORD maximum, XONLINE_FRIEND *friends);  /* a count */
-HRESULT XOnlineFriendsRemove(DWORD user, const XONLINE_FRIEND *friend_);
-HRESULT XOnlineFriendsAnswerRequest(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_REQUEST_ANSWER_TYPE answer);
-HRESULT XOnlineFriendsGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends);
-HRESULT XOnlineFriendsAnswerGameInvite(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_GAMEINVITE_ANSWER_TYPE answer);
-HRESULT XOnlineFriendsJoinGame(DWORD user, const XONLINE_FRIEND *friend_);
-HRESULT XOnlineFriendsGetTitleName(DWORD title_id, DWORD language, DWORD length, WCHAR *name);
-HRESULT XOnlineFriendsRequestEx(DWORD user, XUID xuid, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineFriendsRequestByNameEx(DWORD user, const char *gamertag, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineFriendsGetAcceptedGameInvite(XONLINE_ACCEPTED_GAMEINVITE *invite);
-HRESULT XOnlineGameInviteAnswer(DWORD user, const XONLINE_GAMEINVITE_ANSWER_INFO *info, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineGameInviteSend(DWORD user, WORD count, const XUID *recipients, XNKID session, DWORD zero, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineFriendsStartup(HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineFriendsEnumerate(DWORD user, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineFriendsEnumerateFinish(XONLINETASK_HANDLE task);
+DWORD __stdcall XOnlineFriendsGetLatest(DWORD user, DWORD maximum, XONLINE_FRIEND *friends);  /* a count */
+HRESULT __stdcall XOnlineFriendsRemove(DWORD user, const XONLINE_FRIEND *friend_);
+HRESULT __stdcall XOnlineFriendsAnswerRequest(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_REQUEST_ANSWER_TYPE answer);
+HRESULT __stdcall XOnlineFriendsGameInvite(DWORD user, XNKID session, DWORD count, const XONLINE_FRIEND *friends);
+HRESULT __stdcall XOnlineFriendsAnswerGameInvite(DWORD user, const XONLINE_FRIEND *friend_, XONLINE_GAMEINVITE_ANSWER_TYPE answer);
+HRESULT __stdcall XOnlineFriendsJoinGame(DWORD user, const XONLINE_FRIEND *friend_);
+HRESULT __stdcall XOnlineFriendsGetTitleName(DWORD title_id, DWORD language, DWORD length, WCHAR *name);
+HRESULT __stdcall XOnlineFriendsRequestEx(DWORD user, XUID xuid, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineFriendsRequestByNameEx(DWORD user, const char *gamertag, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineFriendsGetAcceptedGameInvite(XONLINE_ACCEPTED_GAMEINVITE *invite);
+HRESULT __stdcall XOnlineGameInviteAnswer(DWORD user, const XONLINE_GAMEINVITE_ANSWER_INFO *info, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineGameInviteSend(DWORD user, WORD count, const XUID *recipients, XNKID session, DWORD zero, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* mute lists */
-HRESULT XOnlineMutelistStartup(HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PXONLINETASK_HANDLE task, XONLINE_MUTELISTUSER *users, DWORD *count);
-HRESULT XOnlineMutelistAdd(DWORD user, XUID xuid);
-HRESULT XOnlineMutelistRemove(DWORD user, XUID xuid);
+HRESULT __stdcall XOnlineMutelistStartup(HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PXONLINETASK_HANDLE task, XONLINE_MUTELISTUSER *users, DWORD *count);
+HRESULT __stdcall XOnlineMutelistAdd(DWORD user, XUID xuid);
+HRESULT __stdcall XOnlineMutelistRemove(DWORD user, XUID xuid);
 
 /* presence and notifications */
-HRESULT XOnlinePresenceInit(DWORD user, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlinePresenceAdd(XONLINETASK_HANDLE task, DWORD group, DWORD count, const XUID *users);
-HRESULT XOnlinePresenceSubmit(XONLINETASK_HANDLE task);
-HRESULT XOnlinePresenceGetLatest(XONLINETASK_HANDLE task, DWORD group, DWORD count, XONLINE_PRESENCE *presences);
-HRESULT XOnlinePresenceClear(XONLINETASK_HANDLE task);
-HRESULT XOnlineNotificationSetState(DWORD user, DWORD flags, XNKID session, DWORD size, const BYTE *data);
-BOOL XOnlineGetNotificationEx(DWORD user, XONLINE_NOTIFICATION_EX_INFO *info, DWORD *state_flags);  /* nonzero when one was waiting */
+HRESULT __stdcall XOnlinePresenceInit(DWORD user, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlinePresenceAdd(XONLINETASK_HANDLE task, DWORD group, DWORD count, const XUID *users);
+HRESULT __stdcall XOnlinePresenceSubmit(XONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlinePresenceGetLatest(XONLINETASK_HANDLE task, DWORD group, DWORD count, XONLINE_PRESENCE *presences);
+HRESULT __stdcall XOnlinePresenceClear(XONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineNotificationSetState(DWORD user, DWORD flags, XNKID session, DWORD size, const BYTE *data);
+BOOL __stdcall XOnlineGetNotificationEx(DWORD user, XONLINE_NOTIFICATION_EX_INFO *info, DWORD *state_flags);  /* nonzero when one was waiting */
 
 /* messages */
-HRESULT XOnlineMessageEnumerate(DWORD user, XONLINE_MSG_SUMMARY *summaries, DWORD *count);
-HRESULT XOnlineMessageDelete(DWORD user, DWORD message_id, BOOL block_sender);
-HRESULT XOnlineMessageDetails(DWORD user, DWORD message_id, DWORD flags, DWORD zero, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMessageDetailsGetResultsProperty(XONLINETASK_HANDLE task, WORD property, DWORD size, void *buffer, DWORD *required_size, const void *null);
-HRESULT XOnlineMessageDownloadAttachmentToMemory(XONLINETASK_HANDLE details, WORD property, BYTE *buffer, DWORD size, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMessageDownloadAttachmentToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data, DWORD *received_size, DWORD *total_size);
-HRESULT XOnlineMessageCreate(BYTE type, WORD property_count, DWORD zero, ULONGLONG context, DWORD flags, WORD expire_minutes, XONLINE_MSG_HANDLE *message);
-HRESULT XOnlineMessageSetProperty(XONLINE_MSG_HANDLE message, WORD tag, DWORD size, const void *value, DWORD zero);
-HRESULT XOnlineMessageSend(DWORD user, XONLINE_MSG_HANDLE message, DWORD count, const XUID *recipients, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMessageDestroy(XONLINE_MSG_HANDLE message);
+HRESULT __stdcall XOnlineMessageEnumerate(DWORD user, XONLINE_MSG_SUMMARY *summaries, DWORD *count);
+HRESULT __stdcall XOnlineMessageDelete(DWORD user, DWORD message_id, BOOL block_sender);
+HRESULT __stdcall XOnlineMessageDetails(DWORD user, DWORD message_id, DWORD flags, DWORD zero, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMessageDetailsGetResultsProperty(XONLINETASK_HANDLE task, WORD property, DWORD size, void *buffer, DWORD *required_size, const void *null);
+HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemory(XONLINETASK_HANDLE details, WORD property, BYTE *buffer, DWORD size, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data, DWORD *received_size, DWORD *total_size);
+HRESULT __stdcall XOnlineMessageCreate(BYTE type, WORD property_count, DWORD zero, ULONGLONG context, DWORD flags, WORD expire_minutes, XONLINE_MSG_HANDLE *message);
+HRESULT __stdcall XOnlineMessageSetProperty(XONLINE_MSG_HANDLE message, WORD tag, DWORD size, const void *value, DWORD zero);
+HRESULT __stdcall XOnlineMessageSend(DWORD user, XONLINE_MSG_HANDLE message, DWORD count, const XUID *recipients, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMessageDestroy(XONLINE_MSG_HANDLE message);
 
 /* clans */
-HRESULT XOnlineTeamCreate(DWORD user, const XONLINE_TEAM_PROPERTIES *properties, const XONLINE_TEAM_MEMBER_PROPERTIES *creator, DWORD maximum_members, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamDelete(DWORD user, XUID team, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamEnumerateByUserXUID(DWORD user, XUID xuid, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamEnumerateGetResults(XONLINETASK_HANDLE task, DWORD *count, XUID *teams);
-HRESULT XOnlineTeamGetDetails(XONLINETASK_HANDLE task, XUID team, XONLINE_TEAM *details);
-HRESULT XOnlineTeamMembersEnumerate(DWORD user, XUID team, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamMembersEnumerateGetResults(XONLINETASK_HANDLE task, DWORD *count, XUID *members);
-HRESULT XOnlineTeamMemberGetDetails(XONLINETASK_HANDLE task, XUID member, XONLINE_TEAM_MEMBER *details);
-HRESULT XOnlineTeamMemberSetProperties(DWORD user, XUID team, XUID member, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamMemberRemove(DWORD user, XUID team, XUID member, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamMemberRecruit(DWORD user, XUID team, XUID member, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamMemberRecruitByName(DWORD user, XUID team, const char *gamertag, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineTeamMemberAnswerRecruit(DWORD user, XUID team, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamCreate(DWORD user, const XONLINE_TEAM_PROPERTIES *properties, const XONLINE_TEAM_MEMBER_PROPERTIES *creator, DWORD maximum_members, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamDelete(DWORD user, XUID team, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamEnumerateByUserXUID(DWORD user, XUID xuid, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamEnumerateGetResults(XONLINETASK_HANDLE task, DWORD *count, XUID *teams);
+HRESULT __stdcall XOnlineTeamGetDetails(XONLINETASK_HANDLE task, XUID team, XONLINE_TEAM *details);
+HRESULT __stdcall XOnlineTeamMembersEnumerate(DWORD user, XUID team, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamMembersEnumerateGetResults(XONLINETASK_HANDLE task, DWORD *count, XUID *members);
+HRESULT __stdcall XOnlineTeamMemberGetDetails(XONLINETASK_HANDLE task, XUID member, XONLINE_TEAM_MEMBER *details);
+HRESULT __stdcall XOnlineTeamMemberSetProperties(DWORD user, XUID team, XUID member, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamMemberRemove(DWORD user, XUID team, XUID member, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamMemberRecruit(DWORD user, XUID team, XUID member, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamMemberRecruitByName(DWORD user, XUID team, const char *gamertag, const XONLINE_TEAM_MEMBER_PROPERTIES *properties, XONLINE_MSG_HANDLE message, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineTeamMemberAnswerRecruit(DWORD user, XUID team, XONLINE_PEER_ANSWER_TYPE answer, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* matchmaking */
-DWORD XOnlineMatchSearchResultsLen(DWORD maximum_results, DWORD attribute_count, const XONLINE_ATTRIBUTE_SPEC *specs);  /* bytes */
-HRESULT XOnlineMatchSearch(DWORD procedure, DWORD maximum_results, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, DWORD results_size, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMatchSearchGetResults(XONLINETASK_HANDLE task, PXONLINE_MATCH_SEARCHRESULT **results, DWORD *count);
-HRESULT XOnlineMatchSearchParse(PXONLINE_MATCH_SEARCHRESULT result, DWORD attribute_count, const XONLINE_ATTRIBUTE_SPEC *specs, void *values);
-HRESULT XOnlineMatchSessionCreate(DWORD public_filled, DWORD public_open, DWORD private_filled, DWORD private_open, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMatchSessionUpdate(XNKID session, DWORD public_filled, DWORD public_open, DWORD private_filled, DWORD private_open, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMatchSessionGetInfo(XONLINETASK_HANDLE task, XNKID *session, XNKEY *key);
-HRESULT XOnlineMatchSessionDelete(XNKID session, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineMatchSessionFindFromID(XNKID session, HANDLE event, PXONLINETASK_HANDLE task);
+DWORD __stdcall XOnlineMatchSearchResultsLen(DWORD maximum_results, DWORD attribute_count, const XONLINE_ATTRIBUTE_SPEC *specs);  /* bytes */
+HRESULT __stdcall XOnlineMatchSearch(DWORD procedure, DWORD maximum_results, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, DWORD results_size, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMatchSearchGetResults(XONLINETASK_HANDLE task, PXONLINE_MATCH_SEARCHRESULT **results, DWORD *count);
+HRESULT __stdcall XOnlineMatchSearchParse(PXONLINE_MATCH_SEARCHRESULT result, DWORD attribute_count, const XONLINE_ATTRIBUTE_SPEC *specs, void *values);
+HRESULT __stdcall XOnlineMatchSessionCreate(DWORD public_filled, DWORD public_open, DWORD private_filled, DWORD private_open, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMatchSessionUpdate(XNKID session, DWORD public_filled, DWORD public_open, DWORD private_filled, DWORD private_open, DWORD attribute_count, const PXONLINE_ATTRIBUTE attributes, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMatchSessionGetInfo(XONLINETASK_HANDLE task, XNKID *session, XNKEY *key);
+HRESULT __stdcall XOnlineMatchSessionDelete(XNKID session, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineMatchSessionFindFromID(XNKID session, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* statistics and arbitration */
-HRESULT XOnlineStatRead(DWORD count, XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineStatReadGetResult(XONLINETASK_HANDLE task, DWORD count, XONLINE_STAT_SPEC *specs, DWORD extra_size, BYTE *extra);
-HRESULT XOnlineStatWrite(DWORD count, const XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineStatWriteGetResult(XONLINETASK_HANDLE task, HANDLE *result, PXONLINE_STAT_ATTACHMENT_REFERENCE *references, DWORD *count);
-HRESULT XOnlineArbitrationCreateRoundID(ULONGLONG *round);
-HRESULT XOnlineArbitrationRegister(const XONLINE_ARB_ID *id, DWORD seconds, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineArbitrationExtendRound(const XONLINE_ARB_ID *id, DWORD seconds, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count, const XONLINE_STAT_PROC *procedures, const void *null, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStatRead(DWORD count, XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStatReadGetResult(XONLINETASK_HANDLE task, DWORD count, XONLINE_STAT_SPEC *specs, DWORD extra_size, BYTE *extra);
+HRESULT __stdcall XOnlineStatWrite(DWORD count, const XONLINE_STAT_SPEC *specs, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStatWriteGetResult(XONLINETASK_HANDLE task, HANDLE *result, PXONLINE_STAT_ATTACHMENT_REFERENCE *references, DWORD *count);
+HRESULT __stdcall XOnlineArbitrationCreateRoundID(ULONGLONG *round);
+HRESULT __stdcall XOnlineArbitrationRegister(const XONLINE_ARB_ID *id, DWORD seconds, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineArbitrationExtendRound(const XONLINE_ARB_ID *id, DWORD seconds, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count, const XONLINE_STAT_PROC *procedures, const void *null, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* storage */
-HRESULT XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team, const WCHAR *name, WCHAR *path, DWORD *path_size);
-HRESULT XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory, DWORD zero4, DWORD zero5, PXONLINETASK_HANDLE task);
-HRESULT XOnlineStorageDownloadToMemory(DWORD facility, DWORD user, const WCHAR *path, BYTE *buffer, DWORD size, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
-HRESULT XOnlineStorageDownloadToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data, DWORD *received_size, DWORD *total_size, ULONGLONG *owner, FILETIME *created);
-HRESULT XOnlineStorageUploadByServerPath(DWORD facility, DWORD user, const WCHAR *path, FILETIME expiration, const char *directory, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
-HRESULT XOnlineStorageUploadFromMemory(DWORD facility, DWORD user, const WCHAR *path, FILETIME expiration, const BYTE *buffer, DWORD size, DWORD zero6, DWORD zero7, PXONLINETASK_HANDLE task);
-HRESULT XOnlineStorageGetProgress(XONLINETASK_HANDLE task, DWORD *hundredths, const void *null2, const void *null3);
+HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team, const WCHAR *name, WCHAR *path, DWORD *path_size);
+HRESULT __stdcall XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory, DWORD zero4, DWORD zero5, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStorageDownloadToMemory(DWORD facility, DWORD user, const WCHAR *path, BYTE *buffer, DWORD size, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStorageDownloadToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data, DWORD *received_size, DWORD *total_size, ULONGLONG *owner, FILETIME *created);
+HRESULT __stdcall XOnlineStorageUploadByServerPath(DWORD facility, DWORD user, const WCHAR *path, FILETIME expiration, const char *directory, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStorageUploadFromMemory(DWORD facility, DWORD user, const WCHAR *path, FILETIME expiration, const BYTE *buffer, DWORD size, DWORD zero6, DWORD zero7, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineStorageGetProgress(XONLINETASK_HANDLE task, DWORD *hundredths, const void *null2, const void *null3);
 
 /* feedback and downloadable content */
-HRESULT XOnlineFeedbackSend(DWORD user, XUID target, XONLINE_FEEDBACK_TYPE type, const XONLINE_FEEDBACK_PARAMS *parameters, HANDLE event, PXONLINETASK_HANDLE task);
-HRESULT XOnlineOfferingIsNewContentAvailable(DWORD categories, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineFeedbackSend(DWORD user, XUID target, XONLINE_FEEDBACK_TYPE type, const XONLINE_FEEDBACK_PARAMS *parameters, HANDLE event, PXONLINETASK_HANDLE task);
+HRESULT __stdcall XOnlineOfferingIsNewContentAvailable(DWORD categories, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* XOnlineQuerySearch and XOnlineQuerySearchGetResults are left out on
    purpose: online_result_cache.cpp declares them itself. */

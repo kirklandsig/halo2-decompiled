@@ -8,7 +8,15 @@
    offsets and widths from the matched functions named beside them (in our
    own build, which is byte-identical to retail for those functions), the
    constants from the values those functions compare against or pass.
-   Fields the game never touches are padding named for their offsets. */
+   Fields the game never touches are padding named for their offsets.
+
+   Calling convention: at every call site in the game's compiled code the
+   arguments are pushed and the caller never takes them off the stack
+   again, so every function here is __stdcall. (The few that take no
+   arguments look the same either way; they are __stdcall for uniformity.)
+
+   Offline, the port's stand-ins must answer as the notes beside each
+   group say; read the callers named there before changing one. */
 #ifndef PORT_XTL_NET_H
 #define PORT_XTL_NET_H
 
@@ -80,11 +88,11 @@ typedef struct port_wsadata
 #ifdef __cplusplus
 extern "C" {
 #endif
-int WSAStartup(WORD version, WSADATA *data);
-int WSACleanup(void);
-int WSAGetLastError(void);
-int ioctlsocket(long s, long command, DWORD *argument);
-int closesocket(long s);
+int __stdcall WSAStartup(WORD version, WSADATA *data);
+int __stdcall WSACleanup(void);
+int __stdcall WSAGetLastError(void);
+int __stdcall ioctlsocket(long s, long command, DWORD *argument);
+int __stdcall closesocket(long s);
 #ifdef __cplusplus
 }
 #endif
@@ -93,31 +101,37 @@ int closesocket(long s);
    call takes it back the same way. Each returns 0 or a count on success
    and -1 on failure, with the reason from WSAGetLastError. These share
    their names with the host C library's own socket calls, so they keep
-   C++ linkage: a native implementation then cannot replace the host's. */
-long socket(int family, int type, int protocol);
-int bind(long s, const struct sockaddr *address, int length);
-int connect(long s, const struct sockaddr *address, int length);
-int send(long s, const char *buffer, int length, int flags);
-int recv(long s, char *buffer, int length, int flags);
-int sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length);
-int recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length);
-int setsockopt(long s, int level, int name, const char *value, int length);
-int getsockopt(long s, int level, int name, char *value, int *length);
-int shutdown(long s, int how);           /* the game passes 2: both directions */
+   C++ linkage: a native implementation then cannot replace the host's.
+   Offline: no socket is ever opened, because the transport never starts
+   (see XNetGetEthernetLinkStatus below); if one is asked for, socket
+   returns -1 and the game drops that endpoint (function_b53e0 0xb53e0). */
+long __stdcall socket(int family, int type, int protocol);
+int __stdcall bind(long s, const struct sockaddr *address, int length);
+int __stdcall connect(long s, const struct sockaddr *address, int length);
+int __stdcall send(long s, const char *buffer, int length, int flags);
+int __stdcall recv(long s, char *buffer, int length, int flags);
+int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length);
+int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length);
+int __stdcall setsockopt(long s, int level, int name, const char *value, int length);
+int __stdcall getsockopt(long s, int level, int name, char *value, int *length);
+int __stdcall shutdown(long s, int how);           /* the game passes 2: both directions */
 
 /* byte order (connection setup in unknown_0b66c0.cpp) */
-DWORD htonl(DWORD value);
-WORD htons(WORD value);
+DWORD __stdcall htonl(DWORD value);
+WORD __stdcall htons(WORD value);
 
 /* Waiting on sockets: transport_endpoint_test_connection 0xb52b0 is the
    only user. Its sets are a count followed by 64 sockets (0x104 bytes;
    FD_SET appends a socket that is not already there while the count is
    below 64), its time limit is two zero longs, and it passes 0 for the
-   first argument of select, which the console ignores. The host's C
-   library already declares these names through <stdlib.h> on hosts that
-   have <sys/select.h>, so there they are the host's; a native select must
-   then compute the first argument itself. */
-#if defined(__has_include)
+   first argument of select, which the console ignores. These console
+   forms are declared here whenever the port's own compiler layer is in use
+   (port/compat/msvc.h, guard PORT_MSVC_H): its C library headers read no
+   host header, so nothing else declares these names. Only under the
+   earlier seed layer, where a game file's <stdlib.h> is the host's and
+   already declares them through <sys/select.h>, are they the host's; a
+   native select must then compute the first argument itself. */
+#if !defined(PORT_MSVC_H) && defined(__has_include)
 #if __has_include(<sys/select.h>)
 #include <sys/select.h>
 #define PORT_HOST_SELECT 1
@@ -134,7 +148,7 @@ struct timeval
 	long port_seconds;
 	long port_microseconds;
 };
-int port_fd_isset(long s, fd_set *set);
+int __stdcall port_fd_isset(long s, fd_set *set);
 #define FD_SET(s, set) \
 	do { \
 		DWORD port_i; \
@@ -145,7 +159,7 @@ int port_fd_isset(long s, fd_set *set);
 			(set)->port_sockets[(set)->port_count++] = (long)(s); \
 	} while (0)
 #define FD_ISSET(s, set) port_fd_isset((long)(s), (set))
-int select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
+int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
 #endif
 
 /* ---- the secure network layer ----------------------------------------- */
@@ -218,24 +232,49 @@ typedef struct port_xnet_startup_params
 #define XNET_ETHERNET_LINK_ACTIVE 0x01
 
 /* Each of these returns 0 on success unless noted; arguments the game
-   always passes as 0 are declared DWORD. */
+   always passes as 0 are declared DWORD.
+
+   Offline, from the callers:
+   - XNetGetEthernetLinkStatus returns 0 (no link). transport_update
+     0x8d7e0 polls it every frame and starts the transport (function_8d840:
+     XNetStartup, WSAStartup, then XOnlineStartup) only when the link bit
+     is set, so the start-up, clean-up, address, key, connection, socket and
+     QoS calls are never reached, and sign-in never starts (function_6c8b0
+     needs the transport started).
+   - XNetRandom does not wait for the transport: transport_get_random_bytes
+     0x7ad80 uses it whenever the transport's globals are set up
+     (function_07a840 sets that flag at start-up, link or not), so every
+     caller of that function reaches it, offline too (session ids, for
+     example function_06e620 when a session starts a game). It must fill
+     all count bytes with random data: function_07ad50 0x7ad50 asks again
+     until the 8 bytes are not all zero, so a stand-in that leaves zeros
+     never returns. The result is not read; return 0.
+   - XNetGetTitleXnAddr returns XNET_GET_XNADDR_NONE if it is ever called
+     (only after the transport starts): network_session_host 0x59bd0 then
+     refuses every networked mode and keeps the local one (mode 0), which
+     makes no key, address or connection call.
+   - The key, address and connection calls, if a networked mode is ever
+     reached: return nonzero (failure); transport_security_register_key
+     0x7a920 and its callers then give up on that session. XNetCreateKey's
+     result is not tested (transport_security_create_key 0x7a8a0), so on
+     failure it should still clear the identifier and key it was given. */
 #ifdef __cplusplus
 extern "C" {
 #endif
-int XNetStartup(const XNetStartupParams *parameters);
-int XNetCleanup(void);
-DWORD XNetGetEthernetLinkStatus(void);            /* flags, see above */
-DWORD XNetGetTitleXnAddr(XNADDR *address);        /* flags, see above */
-int XNetRandom(BYTE *buffer, DWORD count);
-int XNetCreateKey(XNKID *kid, XNKEY *key);
-int XNetRegisterKey(const XNKID *kid, const XNKEY *key);
-int XNetUnregisterKey(const XNKID *kid);
-int XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADDR *result);
-int XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid);
-int XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result);
-int XNetConnect(IN_ADDR address);
+int __stdcall XNetStartup(const XNetStartupParams *parameters);
+int __stdcall XNetCleanup(void);
+DWORD __stdcall XNetGetEthernetLinkStatus(void);            /* flags, see above */
+DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address);        /* flags, see above */
+int __stdcall XNetRandom(BYTE *buffer, DWORD count);
+int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key);
+int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key);
+int __stdcall XNetUnregisterKey(const XNKID *kid);
+int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADDR *result);
+int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid);
+int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result);
+int __stdcall XNetConnect(IN_ADDR address);
 /* the game maps 0, 1, 2 and 3 to its own states (function_07acf0 0x7acf0) */
-DWORD XNetGetConnectStatus(IN_ADDR address);
+DWORD __stdcall XNetGetConnectStatus(IN_ADDR address);
 #ifdef __cplusplus
 }
 #endif
@@ -282,15 +321,21 @@ typedef struct port_xnqos
 #define XNET_QOS_LISTEN_ENABLE 0x01
 #define XNET_QOS_LISTEN_RELEASE 0x10
 
+/* Offline: every QoS call is behind the transport having started (g_4cf8d4,
+   network_qos.cpp and network_session_set_key), so none is reached. If
+   one is: XNetQosLookup and XNetQosServiceLookup return nonzero, and the
+   game then reads no result and keeps its QoS handle at NONE (qos_lookup
+   0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen's result is not
+   read; XNetQosRelease returns 0. */
 #ifdef __cplusplus
 extern "C" {
 #endif
-int XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWORD bits_per_second, DWORD flags);
-int XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID **kids, const XNKEY **keys,
+int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWORD bits_per_second, DWORD flags);
+int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID **kids, const XNKEY **keys,
 	DWORD zero4, DWORD zero5, DWORD zero6, DWORD probes, DWORD bits_per_second, DWORD zero9,
 	DWORD zero10, XNQOS **result);
-int XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result);
-int XNetQosRelease(XNQOS *qos);
+int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result);
+int __stdcall XNetQosRelease(XNQOS *qos);
 #ifdef __cplusplus
 }
 #endif

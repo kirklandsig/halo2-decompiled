@@ -2,8 +2,8 @@
    game creates and drives, the callback interface the game implements for
    it (c_voice_xhv), its startup parameters, voice masks, processing modes
    and talker status. Declarations only; the port stubs the voice engine at
-   first (see the report of the round that wrote this file for what each
-   stub must return for the game to carry on without voice).
+   first (what the stand-in must return for the game to carry on without
+   voice is noted at XHVEngineCreate, below).
 
    Every layout and constant here was read from the game's own code: the
    matched voice functions named beside them (in our own build, which is
@@ -104,34 +104,55 @@ public:
 
 /* the game keeps only a pointer to it (c_voice_xhv +0x10) and calls these
    methods through it; in the game's compiled code each one is a direct
-   call, not a virtual one, so they are plain member functions here.
-   Results the game tests are HRESULTs (sign-tested) except IsTalking,
-   which it compares with FALSE. */
+   call, not a virtual one, so they are plain member functions here. Each
+   call pushes its arguments and then the engine pointer, and the caller
+   never takes them off the stack again, so each method is __stdcall (the
+   engine pointer is the first stack argument, as in a __stdcall member
+   function). Results the game tests are HRESULTs (sign-tested) except
+   IsTalking, which it compares with FALSE. */
 struct XHVEngine
 {
-	HRESULT EnableProcessingMode(XHV_PROCESSING_MODE mode);             /* voice_xhv_create */
-	HRESULT SetCallbackInterface(ITitleXHV *callback);                  /* voice_xhv_create */
-	HRESULT SetMaxPlaybackStreamsCount(DWORD count);                    /* 15, result unused */
-	HRESULT RegisterLocalTalker(DWORD port);                            /* result unused */
-	HRESULT UnregisterLocalTalker(DWORD port);                          /* result unused */
-	HRESULT SetProcessingMode(DWORD port, XHV_PROCESSING_MODE mode);    /* voice_set_port_mode */
-	HRESULT GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_STATUS *status);
-	HRESULT GetRemoteTalkers(DWORD *count, XUID *talkers);              /* the game passes room for 30 */
-	HRESULT RegisterRemoteTalker(XUID xuid);
-	HRESULT UnregisterRemoteTalker(XUID xuid);
-	BOOL IsTalking(XUID xuid);
-	HRESULT SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask);
-	HRESULT SetMixBinMapping(XUID xuid, DWORD port, const void *bins);  /* the sound layer's mix bins */
-	HRESULT SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority);
-	HRESULT SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size);
-	HRESULT VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force);
-	HRESULT VoiceMailRecord(DWORD port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer);
-	HRESULT VoiceMailStop(DWORD port);                                  /* result unused */
-	HRESULT DoWork(void);                                               /* result unused */
-	unsigned long Release(void);                                        /* result unused */
+	HRESULT __stdcall EnableProcessingMode(XHV_PROCESSING_MODE mode);             /* voice_xhv_create */
+	HRESULT __stdcall SetCallbackInterface(ITitleXHV *callback);                  /* voice_xhv_create */
+	HRESULT __stdcall SetMaxPlaybackStreamsCount(DWORD count);                    /* 15, result unused */
+	HRESULT __stdcall RegisterLocalTalker(DWORD port);                            /* result unused */
+	HRESULT __stdcall UnregisterLocalTalker(DWORD port);                          /* result unused */
+	HRESULT __stdcall SetProcessingMode(DWORD port, XHV_PROCESSING_MODE mode);    /* voice_set_port_mode */
+	HRESULT __stdcall GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_STATUS *status);
+	HRESULT __stdcall GetRemoteTalkers(DWORD *count, XUID *talkers);              /* the game passes room for 30 */
+	HRESULT __stdcall RegisterRemoteTalker(XUID xuid);
+	HRESULT __stdcall UnregisterRemoteTalker(XUID xuid);
+	BOOL __stdcall IsTalking(XUID xuid);
+	HRESULT __stdcall SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask);
+	HRESULT __stdcall SetMixBinMapping(XUID xuid, DWORD port, const void *bins);  /* the sound layer's mix bins */
+	HRESULT __stdcall SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority);
+	HRESULT __stdcall SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size);
+	HRESULT __stdcall VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force);
+	HRESULT __stdcall VoiceMailRecord(DWORD port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer);
+	HRESULT __stdcall VoiceMailStop(DWORD port);                                  /* result unused */
+	HRESULT __stdcall DoWork(void);                                               /* result unused */
+	unsigned long __stdcall Release(void);                                        /* result unused */
 };
 
-/* voice_xhv_create: a negative result leaves voice uninitialised */
-extern "C" HRESULT XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine);
+/* Offline, from the callers. The game creates the engine at the main
+   menu even without sign-in: there the voice pool's mode is 2
+   (function_53310 0x53310, stage 1 from function_18eeb0 0x18eeb0), and
+   voice_start_engine 0x53510 runs once the sound layer has loaded its
+   effects image (unknown_191270.cpp) and again after sign-in attempts.
+   voice_xhv_create 0x55810 calls XHVEngineCreate only when the sound
+   layer gave an effects image description (voice_xhv_get_runtime_parameters
+   0x55780); without one, voice stays uninitialised and nothing below is
+   called.
+   With one, XHVEngineCreate must succeed and hand back a stand-in engine
+   (any non-NULL object). A failure does not leave voice off: retail's
+   voice_xhv_create (matched) then still returns true, so voice is marked
+   initialised with no engine, and voice_do_work 0x53580 (from the voice
+   update, function_53610 0x53610) then calls DoWork through the null
+   pointer. The stand-in's methods each return S_OK, and:
+   GetLocalTalkerStatus reports XHV_VOICE_COMMUNICATOR_STATUS_REMOVED (no
+   headset, so communicator_present stays false), GetRemoteTalkers a count
+   of 0, IsTalking FALSE, and Release 0. It need never call the game's
+   ITitleXHV callbacks. */
+extern "C" HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine);
 
 #endif
