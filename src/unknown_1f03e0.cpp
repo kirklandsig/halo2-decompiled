@@ -893,6 +893,12 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // written with the cosine term first 230 (under the bar, order); no angle local (the product in both trig calls)
 // 234 (1238 B); the limited copy taken from the state's field instead of through the old-up pointer 234 (1238 B); the
 // rows as cosine term, minus sine term, plus the dot term 308 (1279 B). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B). Forms: the old
+// forward pointer declared beside the old up pointer at the arm's top 246 (1215 B; the forward crosses still multiply
+// up's copies by the forward fields from memory); the outputs stored up first 231 (statement order, under the bar);
+// the acceptance test as one triple-product expression (no cross local) 231 (1239 B); the rotation through
+// function_x84d9e8 with the sine and cosine calls as its arguments 233 (1240 B); `rotate = !(dot > 0.0f)` re-measured
+// 232. Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2713,7 +2719,7 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 
 // MiniMax H (11-11): no new form, no lower score (413); retail keeps the entry zero in a persistent XMM6 and puts the accepted
 // count in the dead incoming request slot while ours does the opposite, and the direction components stay in different homes.
-// score 413 (was 413; earlier 418): Frame 0x64 agrees; persistent zero, count/component homes and direction residency remain.
+// score 410 (was 413; earlier 418): Frame 0x64 and the count/component homes agree; persistent zero and direction residency remain.
 // Statement walk against retail (r721, b3B): every statement, offset, condition direction, callee, argument, loop and
 // switch shape agrees; the only behaviour differences were float sum groupings, which compile differently for an
 // unparenthesized chain (the compiler regroups it) than for a parenthesized one. Retail's groupings and ours now:
@@ -3083,6 +3089,16 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // and the test 413 (2088 B); the final loop's projection dot through shape_dot 413 (same code); the speed zero stored
 // after the vector and handle stores 444; the fallback's negated normal through vector3f_scale by -1.0f 413 (same
 // code). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413 at 2089 B). Retail
+// reads the count once where a contact is added (`mov ecx, [esp+0x10]`), stores the index, increments the register,
+// stores it back once and tests that register through a dec chain. Kept: the count read once into `collected` for the
+// index store, the store back and the two arm tests, with the count a plain long (the volatile dropped) 410 (2089 B:
+// the count now takes the frame's bottom cell and the component the request's dead home, as retail; 0x1f19c0 still
+// matches); with the volatile kept 410 as well. On that form: `switch (collected)` with case 1 first (retail's dec
+// chain; volatile count) 444; the fallback's minimum and selected set ahead of the negation 410 (same code); the
+// file's bit-3 helper at both settings tests 451 (volatile count), 449 (plain); the final loop's height summed at its
+// use (no local) 411 at retail's 2084 B. Lane 6 r275's 277 lead re-measured 277 (its plain count already sits in the
+// bottom cell).
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
@@ -3093,8 +3109,8 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
     *out = *g_4687b0;
     *surface = NONE;
     *object_index = NONE;
-    /* retail keeps count in the bottom stack slot (0x1f22ce, 0x1f2791); a plain long scores 531 */
-    volatile long count = 0;
+    /* retail keeps count in the bottom stack slot (0x1f22ce, 0x1f2791) and reads it once per added contact */
+    long count = 0;
     long indices[3];
     if (!moving)
     {
@@ -3201,9 +3217,11 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
                 selected = 0;
             }
             *surface = selected;
-            indices[count++] = selected;
+            long collected = count;
+            indices[collected++] = selected;
+            count = collected;
             byte *contact = *(byte **)(component + 0x88) + selected * 0x48;
-            if (count == 2)
+            if (collected == 2)
             {
                 byte *contacts = *(byte **)(component + 0x88);
                 vector3f tangent;
@@ -3212,7 +3230,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
                 normalize3d(&tangent);
                 vector3f_scale(&tangent, dot3f(&tangent, &desired), &direction);
             }
-            else if (count == 1)
+            else if (collected == 1)
             {
                 direction.i = desired.i - *(real *)(contact + 0x28) * minimum;
                 direction.j = desired.j - *(real *)(contact + 0x2c) * minimum;

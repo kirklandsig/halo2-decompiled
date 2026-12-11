@@ -3229,6 +3229,12 @@ struct s_unit_event
 // 420 (same code); the region update through a fresh object lookup for base and offset 479 (1852 B); the object
 // looked up after the mode block 466 (1888 B, first +0x0); the seat definition fetched after the iterator start 418
 // (a declaration move, 2 points: not kept); the seat flag as a mask test with no bool 515. Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420 at 1868 B, +0xc). Reading: retail keeps g_4e0300 in EDI across both drop blocks' calls and reads
+// each block's type byte once for both of its tests. Forms: the damage source passed as the call's expression (no byte
+// local) 459; the marker flag passed as the call's expression 420; the drop and 0x20000 blocks' shifted type in a
+// `long type_bit` local 420; the barrel values as `~(flags >> n) & 1` 420; the vehicle block through a datum pointer
+// local for its type and object 420 (the four 420s the same code). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
