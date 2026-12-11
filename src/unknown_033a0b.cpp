@@ -28,8 +28,10 @@ inline PRIVATE void copy_vector(vector3f *dest, vector3f const *src)
 	d->c = s->c;
 }
 
-vector3f g_4859dc;
-vector3f g_4859ec;
+/* two vectors of the view result block g_48597c (include/reset_storage.h), which 0x4a1e0 passes to 0x497a0 to fill:
+   its reals 24 to 26 and 28 to 30 (0x4859dc and 0x4859ec, verified at 0x33a0d and 0x33a27, inside 0x48597c's 36) */
+#define g_4859dc (*(vector3f *)&g_48597c[24])
+#define g_4859ec (*(vector3f *)&g_48597c[28])
 s_33a0b_view *g_485a58;
 s_33a0b_default *g_4686d4 = (s_33a0b_default *)&g_440a00;
 
