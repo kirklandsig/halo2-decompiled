@@ -1670,8 +1670,8 @@ void function_1c810(void)
 	g_51f3f4 = NULL;
 	g_51f3f8 = NULL;
 	g_51f3fc = false;
-	memset(g_51f3c8[1], 0, sizeof(g_51f3c8[1]));
 	memset(g_51f3c8[0], 0, sizeof(g_51f3c8[0]));
+	memset(g_51f3c8[1], 0, sizeof(g_51f3c8[1]));
 	g_487b08 = physical_memory_new("vertex shader lruv cache", 0x88, 0, 8,
 		function_1c7f0, shader_block_busy, NULL, g_468758);
 }
