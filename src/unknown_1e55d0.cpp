@@ -982,6 +982,17 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // and 1 is under the bar); the result as one conditional on the compound test 306 (1228 B); on main's body the shape
 // local for the null test and the compares 269, and for the compares only 269. Still BLOCKED-BY 0xb7430. Body
 // unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 308 by this lane's
+// counter, which masks stack offsets). With 0x1ec690 live the head now agrees through the 0x1e5b50 call; the first
+// difference is the shape block. Forms: lane AO r15's shape block (the input's shape in a local for the null test and
+// the compares, the result set by `if (compound) { ... } else ...`) 280 (1224 B, aligned 85); that with the capsule
+// radius as if/else on a `reduced` local 280 (aligned 74), as a conditional on it 280 (aligned 74); the radius if/else
+// alone on main's body 262 (aligned 297); the moved object's component index in a named local for the test and the
+// call 262 (same code); the velocity test with its sum written out 262 (same code). Left on the aligned-74 form: the
+// 0x20 flag's shift test, the velocity NULL test, 0x1c4a80 expanded (retail calls it from the expanded 0xb7430 with a
+// non-constant argument), the rate and object-index reloads, and 0xdc370 called at both capsule exits. Still
+// BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -610,6 +610,19 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // the impulse against memory and run one instruction shorter, so later rows realign); the fixed-contact block's two bonus adds
 // impulse first 822; the best-object test as `max_object_impulse < effective_impulse` 822; the immovable flag
 // initialised `!other_component` 822; the empty-contact test as `!size` 822. Body unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B, aligned 256, register-masked 115).
+// Statement order at the top (match-only, declaration moves): both entry counts zeroed together after the damage
+// records' constructor (none ahead of the early returns) 789 (aligned 255); that with the speed computed ahead of the
+// object's damageable flag 776 (aligned 234); that with the mass total's zero beside them, ahead of the speed bonus,
+// 757 (aligned 219, masked 78); that with the listed immovable-flag form (the flag started from the null test, the
+// other object's damageable flag declared true ahead of `if (other_component)`, the flag set to true under the fixed
+// or keyframed test) 825 at 3707/3691 B but aligned 150, register-masked 34, frame 0xc5c and the first 230 rows retail's
+// (held as a patch). Left on it: the 1.0f constant, the reciprocal, the impulse and the running maximum in a rotated
+// XMM order (ours xmm3/xmm5/xmm7/xmm4, retail xmm4/xmm7/xmm3/xmm5); the impulse, the contact index and the force count
+// in permuted homes; both bonus adds with the field loaded first; the damage count compared in a register; the
+// other speed's x87 stack order; the two tail calls' argument schedule. On that form the speed bonus read through a
+// file-local inline accessor at all six sites 825 (aligned 152: the adds still load the field first). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

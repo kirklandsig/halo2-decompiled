@@ -551,6 +551,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // would index past the 8-entry analog array); the next controller index as one conditional expression 53; the
 // preferences pointer declared ahead of the output pointer 135; both axis pairs declared after the two pointers 25
 // (same code). Still BLOCKED-BY the link order of the two hoisted constants.
+// M3 lane 5 r316 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): the snap
+// block per stick (first offset, first magnitude, second offset, second magnitude) 25; per stick magnitude first 25;
+// both attenuations as `1.0f - absolute / 0.6108652353286743f` (the 1.637 factor is the reciprocal of the first
+// stick's 35-degree window, and the second stick uses it too) 25 (the three the same code: the division folds into the
+// same product); the first absolute angle named beside its absolute offset, ahead of the gate, 468; both so 472 (2020 B).
+// Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

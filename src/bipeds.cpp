@@ -5766,6 +5766,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // sine ahead of the cosine alone 408 (aligned 349, the same rows); the planar form with the 0.98 test's products
 // written turned-first 578 (same code as the planar form); with the planar overshoot written facing-first 578 (same
 // code). Body unchanged.
+// M3 lane 1 r234 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e). Retail's first wall block loads the goal first in four of the six side products (all but
+// the two against up.j); ours in two. Which operand loads first follows where each member is first read in the
+// function, not the spelling: with the planar arm written first (`if (!wall)`, the goal's members then read there
+// ahead of the wall rows) four of the six load as retail's, 621 (2735 B). Forms: that arm order 621; the facing rows
+// through the existing cross3f(&side, &biped->up, &facing) 544 (2727 B); the side rows written k, j, i 556 (2712 B,
+// retail's length); with the facing rows k, j, i as well 559 (2712 B); the side rows written j, i, k 607 (2701 B).
+// Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

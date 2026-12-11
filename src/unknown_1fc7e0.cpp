@@ -500,6 +500,15 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // (same code: their bytes do not follow declaration order); `in_range_check` declared at its 0x1e2030 call 1102 (same
 // code); the cluster flag as `cluster == NONE || (active bits & mask) == 0` 1270 (5136 B); `evaluated = true;` once
 // ahead of the two target arms 1285 (5144 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 6 r312 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102 at 5112/5128 B, aligned 372). Retail expands 0x1e4220 at the three constant-flag sites of the alert
+// chain (the third tail-merged into the first) and calls it at the fourth (`alert_state < 6`); ours makes one merged
+// call, since 0x1e4220's file is built /Ob1. `inline` on 0x1e4220's definition expands all four sites 1361 (5228 B),
+// so the decision is the file flag's, not the keyword's. Forms: the entry lookup ahead of the 0x1fe0e0 call 1094
+// (5116 B, aligned 400: a call-order swap picked by score, not kept); the unit pointer's null initialiser after the
+// grenade lookup 1105; the entry and tag-data pointers cleared in an else arm of the weapon test 1266 (5140 B); the
+// seat test's last bit read through `unit` instead of a second lookup 1263 (5088 B; retail looks the unit up again).
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
