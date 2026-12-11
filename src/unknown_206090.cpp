@@ -1537,6 +1537,13 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // (6040 B, masked 766), without the early root 1588; that float root alone on this body 1327 (6238 B, masked 889); the
 // kinetic factor order alone 1291 (same code). Still short by the contact pass's three per-pass multiplies, retail's
 // second exit and the contact loop's block order. Body unchanged.
+// M3 lane AO r16 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). The magnitude helper squaring in double straight from its argument 1556 (6044 B: each component is then
+// loaded once and squared on the x87 stack, where retail multiplies by the memory operand again); the same double
+// squares on the copy 1341 (6238 B); the scale helper written as three statements 1441 (6201 B); the last loop's member
+// count read through the member-list pointer 1311 (6218 B); the last block's magnitude through the magnitude helper
+// 1370 (6281 B); the list-full test without the unsigned cast 1291 (same code); the steering dot through dot3f
+// (contact first) 1289 (under the bar); the first loop's yaw product as `0.0f - product` 1365 (6249 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
