@@ -2945,6 +2945,13 @@ real magnitude3d(vector3f const *v);
 // *point;` ahead of its ray 409 (2893 B), with the declarations swapped as well 409; the nearest distance seeded from
 // the existing FLT_MAX global 343 (same code); the tallies initialised count then radius per kind (edge count, edge
 // radius, face count, face radius) 341 (a declaration order under the bar). Body unchanged.
+// M3 lane AO r16 (fast screen with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH; control 343 at 2896 B). Retail
+// stores the FLT_MAX reset right after the plane distance, ahead of the projection: the reset moved there 328, with
+// `inside = true` after it 325 (the reset's store then sits at retail's row; only the inside store and the face/edge
+// tally stores stay swapped), `inside` ahead of it 325, the reset declared there as a loop local 325, the reset at the
+// prism loop's top 343 (NOT kept: order, 18 under but not a match); both averages through a named reciprocal 640 (2921 B,
+// frame moves); with the reset form 639; the reset form plus the middle written positive first 204 (2864 B; both are
+// order leads, held). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
