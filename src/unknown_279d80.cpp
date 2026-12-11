@@ -2664,6 +2664,14 @@ void function_27dd10(void)
 // test written out (`!arg_3 && arg_0 != 0 && arg_0 != 4`) 2 / 2; the first decode written in each interpolation arm, with
 // the plain arm's root guard moved into the else arm beside it, 2 / 2; in function_288571 the kind-2 clamp tested
 // `1 < local_2` 2 / 2 (the 2s the same code everywhere). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Shared-walk forms, scores here / 0x281b60: the decompressor chosen once at function_288572's top into
+// a function-pointer local, both decode calls through it, 429 / 419 (1759 / 1702 B, every walk user regresses);
+// node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0, 0x28aaa0 12); the
+// in-place flag typed `long` 2 / 2 (same code); the channel-counter step as one conditional lvalue `(arg_4 == 0 ?
+// g_5044b4 : (arg_4 == 1 ? g_5044b8 : g_5044bc))++` 2 / 2 (0x288570 120; the pair unchanged, so the counters stay
+// candidates); the output-cursor steps as conditional lvalues `(local_0 ? g_5044c0 : local_1)++` and `+= 8` 365 / 352
+// (every walk user regresses). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3343,6 +3351,8 @@ void function_2818e0(void)
 // M3 lane 2 r216: the five shared-walk forms listed above 0x27dff0 this round, measured here: 4, 62, 14, 2, 2.
 // Body unchanged.
 // M3 lane 5 r314: the five shared-walk forms listed above 0x27dff0 this round, measured here: 62, 2, 2, 2, 2. Body unchanged.
+// M3 lane 2 r218: the five shared-walk forms listed above 0x27dff0 this round, measured here: 419, 16, 2, 2, 352.
+// Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
