@@ -1008,6 +1008,11 @@ __forceinline bool function_184448(long arg_0)
 // (local_21) typed long 995 (4557 B); the table row (local_22) typed long 974; the worklist seed stored ahead of the
 // count's declaration 965 (masked 452; statement order); the cursors and the row long 982 (4605 B). Body unchanged;
 // still BLOCKED-BY 0x48e70.
+// M3 lane 2 r220 (fast screen with 0x9cca0, 0x184060, 0x184250 and 0x48e70, all MATCH each run; control 965): the sample's
+// 2D point (local_48) set by two member statements 965; the zero-velocity copy (local_51) taken at the top of the
+// sample body, ahead of the sample point 967; the four empty-cell bounds cleared by four statements 965; the sound's
+// compressed forward set ahead of its position 965; the falloff record pointer (local_52) declared ahead of the velocity
+// copy 969 (4595 B). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
