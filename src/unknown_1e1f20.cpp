@@ -1659,6 +1659,16 @@ void swarm_leader_detach(long actor_index);
 // reference on that form: the prop walk with two step calls 204 (982 B: the loop is bottom-tested where retail's
 // jumps back to its head test); the prop scan by hand through data_next_absolute_index_inlined with the record
 // tested for null 189 (964 B, first difference +0x19a; not the held form's exact spelling). Body unchanged (59).
+// M3 lane AO r15 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59 at 974 B; the listed 4 form rebuilt, 4 at
+// 980 B). Reading: retail's type load already folds the slot address into its operand, as ours does, so the `lea` is a
+// separate value in both; the difference is which scratch register the handler gets (ours EDX once the offset is
+// consumed, retail ECX with the offset still live), not a shared address temporary. On the 4 form: a slot pointer
+// local set after the stop read and selected in the call 297 (996 B, the whole-allocation flip; the `lea` still
+// comes first); the slot pointer set first with the type read through it 297; the selected argument computed into a
+// local ahead of the stop read 298; the loop bound as `actor->current + 1` with `<` 295; the select as
+// `slot_index <= 3` 6 (`cmp si, 3; setg`); the counted flag declared ahead of the definition lookup 4 and the actor
+// pointer declared const 4 (same code). On main's body the slot pointer after the stop read 289 (990 B). Body
+// unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

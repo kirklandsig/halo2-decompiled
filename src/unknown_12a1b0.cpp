@@ -4191,6 +4191,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // : false` 495 (both the same code); the two gates as one `definition_index != NONE && looping_sound_system_available()`
 // test 768 (2510 B; 0x18a7b0 27, 0x21d630 120); the definition pointer formed ahead of the availability test 509;
 // `created` declared at the top beside `result` 567. Body unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, MATCH each run; control 495 at 2504/2518 B, aligned 269, masked 127). Forms: the
+// start arm's fade-in duration read once at the top of the faded branch and passed to the fade-in call as well 617
+// (exactly 2518 B, aligned 273, masked 133); that with `(bool)` on the two post-walk alternate compares 606 (2508 B,
+// masked 123; every opcode count then within two of retail's); the two `(bool)` compares alone 628 (2496 B, masked
+// 119); those with the listener-gain clear as a counted loop of zero stores 715 (2508 B); the duration form with the
+// counted clear 706 (2518 B); the duration and `(bool)` forms with the alternate bit computed inside the NONE guard 659
+// (2492 B, aligned 252, masked 110, retail's EBX = 1), plus four element zero stores 686 (2508 B), the four stores
+// without the guard form 725. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

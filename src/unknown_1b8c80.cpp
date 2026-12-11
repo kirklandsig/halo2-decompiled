@@ -1407,6 +1407,12 @@ extern "C" void _ReadWriteBarrier(void);
 // repeated in each arm's condition, with/without the barrier 52 (215 B) / 57 (218 B); no state local, the slot cast at the
 // flags test and at the point copy, with the barrier 6 (same code); the barrier alone at the very top, ahead of the state
 // and the lookup, 44 (208 B); the barrier alone between the state and the lookup 44 (208 B). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x1ba3f0/0x1ba5c0/0x1f8640, all MATCH; control 6). The 0x50c arm as a call
+// to the existing getter function_1f8640(actor_index) (a file-scope declaration), with the barrier, 48 (209 B: the call
+// stays out of line); with `inline` on function_1f8640's one definition (match-only) 44 (208 B: inlined and folded into
+// the first lookup, the barrier-free code; 0x1f8640 still MATCH), that without the barrier 44, with the state formed
+// after the barrier 44, without the barrier and with the state formed at the head of the NONE block 44 (208 B each: the
+// slot still loads after the jne). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
