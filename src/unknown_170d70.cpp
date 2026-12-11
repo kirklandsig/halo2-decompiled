@@ -1597,6 +1597,20 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // store stays ahead of the copy's loads; the aligned gain is the tail's forward reads (i through the forward address,
 // j and k still through the view). With the differences written k, j, i on the two 200 forms 202 each (aligned 174).
 // Body unchanged.
+// M3 lane 2 r221 (fast screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run; control 199 at
+// 1468 B). The second axis's cross product uses up.k from the register the up transform's last store wrote (one load
+// fewer), where retail reloads it; its j and k components number late. Bare declarations moved to the top: the axis
+// after the matrix 199; the axis first 199; the axis and the difference vector after the matrix 199; the axis between
+// the copy and the matrix 199; the difference vector after the matrix 199 (all the same code: a local numbers at its
+// first use, not at its declaration). Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run unless noted, and
+// 0x22850 126 each run; control 199 at 1468/1464 B, first +0x2a, aligned 176). Retail's tail reads all three forward
+// components through the address the last forward transform wrote (EAX); ours reads i there and j, k from the view.
+// Forms: the differences written k, j, i 201 (the stores reorder, the reads stay); a forward pointer local used for
+// the copy, the transforms, the cross product and the tail 371 (1481 B); that pointer for the tail only (dot and
+// differences) 288 (1475 B); forward and up pointer locals everywhere 383 (1491 B; 0x1726d0 1 and 0x170fd0 442); the
+// ratio computed into a local ahead of the copy and stored after it 206 (1471 B), the same with the vertical field of
+// view stored between 206 (the ratio store stays ahead of the copy's loads in both). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

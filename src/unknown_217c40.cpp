@@ -557,6 +557,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // stick's 35-degree window, and the second stick uses it too) 25 (the three the same code: the division folds into the
 // same product); the first absolute angle named beside its absolute offset, ahead of the gate, 468; both so 472 (2020 B).
 // Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
+// M3 lane 8 r306 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): each
+// stick's quadrant and offset through a new file-local always-inline (axes pointer, angle) returning the offset from
+// the quadrant centre, called for both sticks, 410 (2028 B), with the axes by value 552 (2068 B); the two angles as a
+// `real [2]` array 36; the angles and the offsets as two-element arrays 90; angles, offsets and magnitudes as
+// two-element arrays 90 (first +0x8). Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

@@ -1595,6 +1595,12 @@ void function_245400(s_source_245400 const *source, long index,
 // normals and the edge 159, with that helper's dot written i, j, k 159 (same code); the 136 form with the vector part
 // through a file-local copy of 0x142640's body 170 (791 B), with the result pointers picked in an if/else 170 (same
 // code). Body unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1 keeps it a call here).
+// M3 lane 11 r233 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, MATCH unless said; control 163
+// at 783/783 B, aligned 48). Forms: the plane test as a compare of the two plane pointers 224 (766 B, 0x245aa0 108);
+// the transformed point declared at function scope 163; the cross result declared beside the edge 163 (the same code
+// each); the first material's index read after the second material's code 165; the cross taking both normals
+// straight from the plane table (no plane pointer locals) 207 (0x245aa0 43). Body unchanged; still BLOCKED-BY
+// 0x142640 (its file's /Ob1).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

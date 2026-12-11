@@ -2170,6 +2170,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `opposite` and its distance declared ahead of the samples local 549 (same code). On main: the first-sample pointer
 // formed after scan 1 and used for the delta 439 (2088 B); `nearest` and its distance declared ahead of the
 // single-sample test 461. Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x22750, 0x22c30, 0x24550 and 0x146020, all MATCH each run; control 418 at
+// 2094 B). Lane 13 r219's scan-2 `source->entries[i]` form rebuilt 549 (2122 B, frame 0x20). Allocator log on it:
+// the nearest index's function-wide piece is left uncoloured (its weighted cost falls to 0 or less) and scan 2's step
+// pieces take EDI, where main colours the index into EDI (rank 24). Forms on that form: the scan-2 test written
+// `nearest != i` 548 (2122 B, one row under); delta declared ahead of the nearest index 549 (same code); scan 1's
+// update storing the index before the distance 549 (same code); scan 2's update storing the index first 549 (same
+// code); on main, scan 1's update storing the index first 428 (2094 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
