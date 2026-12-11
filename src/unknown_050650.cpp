@@ -1329,9 +1329,25 @@ PRIVATE bool function_297a50(long actor_index, bool aiming, s_type_952051 *speci
 }
 
 /* Values assigned by retail startup initializers 378620, 378680, 3786a0. */
+#if GAME_BUILD
+/* Retail's three initialisers copy a folded literal into the global at start-up (movss xmm0, [0x45e010 or
+   0x45e07c]; movss [global], xmm0), so the globals are zero in the image. Written as a call to an inline function,
+   the optimiser folds the value into the image and drops the initialiser, so the helper stays out of line: the
+   initialisation then runs at start-up, as in retail. The check build keeps the static values: the start-up code
+   moves layout-sensitive functions there. The values are retail's (0x3e32b8c2 and 0x3db2b8c2, read at 0x45e010
+   and 0x45e07c). */
+__declspec(noinline) real degrees_to_radians_050650(real degrees)
+{
+	return degrees * 0.017453292f;
+}
+real g_55e5bc = degrees_to_radians_050650(10.f);
+real g_55e5c8 = degrees_to_radians_050650(10.f);
+real g_55e5cc = degrees_to_radians_050650(5.f);
+#else
 real g_55e5bc = 0.17453292f;
 real g_55e5c8 = 0.17453292f;
 real g_55e5cc = 0.08726646f;
+#endif
 
 // @retail 0x297660
 PRIVATE bool function_297660(long actor_index, bool use_aiming_direction, bool use_character_bounds,
