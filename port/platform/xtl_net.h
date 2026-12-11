@@ -2,8 +2,8 @@
    the game uses it: sockets, the secure network layer (addresses, key
    exchange, connections) and quality-of-service probes. Declarations only;
    the offline stand-ins are in port/online/online_offline.cpp, and the
-   native implementation comes later. xtl.h includes this file at its end
-   when it is present.
+   families done natively so far in port/online/online_native.cpp. xtl.h
+   includes this file at its end when it is present.
 
    Every layout and constant here was read from the game's own code: field
    offsets and widths from the matched functions named beside them (in our
@@ -118,7 +118,15 @@ int __stdcall closesocket(long s);
    are taken (UDP, the voice-and-data kind as UDP, TCP), the four options
    it reads or writes as one number at SOL_SOCKET, FIONBIO, flags of 0
    and shutdown's 2; SO_LINGER (never used) and option 0x4001 (no host
-   counterpart; function_b51b0 ignores the result) fail. */
+   counterpart; function_b51b0 ignores the result) fail.
+   Every datagram natively carries the port's own header (the sender's
+   console address and, to a peer, the key; port/online/online_host.h),
+   and the port's datagram ports are the game's plus a base (by default
+   30000, as the game's ports 1000 to 1006 are below the host's
+   unprivileged ones): a datagram without the header is dropped, a
+   sender's port is given less its base, and a peer's secure address
+   (see XNetXnAddrToInAddr below) is sent to at the peer's host address.
+   Streams carry no header and take ports as they are. */
 long __stdcall socket(int family, int type, int protocol);
 int __stdcall bind(long s, const struct sockaddr *address, int length);
 int __stdcall connect(long s, const struct sockaddr *address, int length);
@@ -285,17 +293,43 @@ typedef struct port_xnet_startup_params
      result is not tested (transport_security_create_key 0x7a8a0), so on
      failure it should still clear the identifier and key it was given.
 
-   Natively, the keys and connections so far (the rest still answer
-   offline): the port has no secure layer, and a peer's address is its
-   own host address. XNetCreateKey fills the identifier and key from the
-   host's random source (transport_security_create_key then sets the
-   identifier's top bits). XNetRegisterKey keeps up to 8 keys (the count
-   function_8d840 asks for), counting a key registered twice, since two of
-   the game's registry entries may hold the same one; XNetUnregisterKey
-   releases one registration and fails for a key not registered (no
-   caller reads it). XNetConnect has nothing to set up and returns 0;
-   XNetGetConnectStatus returns 2, the state function_0785d0 needs to let
-   a peer's connection request through. */
+   Natively (everything here but XNetTsAddrToInAddr, which stays as it is
+   offline: there is no online service; the QoS calls have their own note
+   below):
+   - XNetGetEthernetLinkStatus returns XNET_ETHERNET_LINK_ACTIVE when the
+     port has a host address (its settings: PORT_ONLINE_ADDRESS, or the
+     first running interface that is not the loopback one), and 0 without
+     one, so the game then stays offline. XNetStartup takes the key and
+     peer counts (cfgKeyRegMax 8, cfgSecRegMax 40), reads the settings
+     again and returns 0; XNetCleanup drops every key and peer and
+     returns 0.
+   - XNetGetTitleXnAddr: the machine's console address and
+     XNET_GET_XNADDR_STATIC, or NONE without a host address. The address
+     is the host address (ina), 0 (inaOnline), the port base in network
+     order (wPortOnline), and the host address and base again as abEnet,
+     the game's own name for the machine (function_07ae70 0x7ae70), which
+     must differ between copies of the port that reach each other.
+   - The game takes only an address whose first byte is 0 as a peer's
+     (function_07aec0 0x7aec0) and treats 127.0.0.1 as its own
+     (function_59e50 0x59e50, function_0785d0). XNetXnAddrToInAddr needs a
+     registered key; for the machine's own console address it gives
+     127.0.0.1, and for any other with a host address a secure address
+     0.x.y.z of the port's own, one per peer (40 at most), now under that
+     key. XNetInAddrToXnAddr turns a secure address back into the peer's
+     console address and key, whole, as function_07ab60 0x7ab60 needs,
+     and fails (clearing both) for anything else. A peer the port has only
+     received from is known from the header of its datagrams, when its key
+     is registered here.
+   - XNetCreateKey fills the identifier and key from the host's random
+     source (transport_security_create_key then sets the identifier's top
+     bits). XNetRegisterKey keeps up to 8 keys, counting a key registered
+     twice, since two of the game's registry entries may hold the same
+     one; XNetUnregisterKey releases one registration (the last one also
+     drops the peers made under the key) and fails for a key not
+     registered (no caller reads it).
+   - XNetConnect returns 0 and XNetGetConnectStatus 2 (the state
+     function_0785d0 needs) for a known peer's secure address and for
+     127.0.0.1; for anything else, 1 and 0. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -366,7 +400,26 @@ typedef struct port_xnqos
    one is: XNetQosLookup and XNetQosServiceLookup return nonzero, and the
    game then reads no result and keeps its QoS handle at NONE (qos_lookup
    0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen's result is not
-   read; XNetQosRelease returns 0. */
+   read; XNetQosRelease returns 0.
+
+   Natively (all but XNetQosServiceLookup, the online service's probe,
+   which still fails): each machine answers probes itself on the game port
+   1002 (unused by the game) plus the port base. XNetQosListen keeps a
+   listener per key: flag 1 starts it (0 on success; function_731d0 goes
+   on only then), 4 sets the data to answer with (function_731d0's 5, up
+   to cfgQosDataLimitDiv4 0xff times 4 = 0x3fc bytes, its buffer's size),
+   8 the rate (its 9), 0x10 stops it. XNetQosLookup sends max(probes, 1)
+   probes to each target (8 from network_observer_channel_probe 0x77480,
+   0 from function_06f4b0 0x6f4b0, which wants only the data) and returns
+   0 with a result whose fields fill in as the answers are read (each time
+   the game polls XNetGetEthernetLinkStatus, every frame): a target
+   completes when all its probes are answered, or after 2 seconds,
+   contacted or not, so cxnqosPending always reaches 0 (function_06f4b0
+   waits for that with no limit of its own). The round trips count from
+   the lookup to the frame an answer is read in; the rates are the
+   lookup's own (up) and the target's listener's (down), as the port
+   measures no bandwidth. XNetQosRelease frees a result (0), and returns 1
+   for one it did not hand out. */
 #ifdef __cplusplus
 extern "C" {
 #endif
