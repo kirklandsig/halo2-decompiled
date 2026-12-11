@@ -3873,6 +3873,14 @@ real g_47ff30 = 2.5f;
 // vector3f_scale and two vector3f_add_scaled calls 719; the speed product written at each of its three uses 746
 // (3203 B); the bank rotation of up through vector3f_scale and vector3f_add_scaled 682; the bank axis cross ahead of
 // the cosine and sine 674. Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x2056e0, 0x2053c0, 0xef4f0 and 0xba1d0, all MATCH each run; control 672 at 3244 B,
+// frame 0x100). Forms: the three clamp lower bounds as `-maximum_speed` 672 (same code); the elevation's bound read
+// through one offset select (`definition + (0.0f > climb ? 0x1f8 : 0x1f4)`) 672 at 3244 B with different code: the
+// maximum-speed product becomes retail's (field loaded, then times boost) once the elevation no longer repeats the
+// maximum-speed field expression, but the select is an address select with one load where retail branches between
+// two loads, and the speed product stays boost first (a reading, not kept); the speed product moved up beside the
+// maximum speed 740; the boost bit test in a named bool 672 (same code); the force rows summed left, up, forward 672
+// (same code). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
