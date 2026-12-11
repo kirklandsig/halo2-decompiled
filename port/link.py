@@ -43,12 +43,27 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 that it resolves (empty when they agree)
   port-resolved.tsv             names the game objects need that the port's
                                 own code (port/compat/*.c, port/platform/*.c
-                                and *.cpp, port/link/*.c and *.cpp) defines;
-                                those objects join both links
-  shadows.tsv                   names a game object defines that the host's
-                                runtime also defines (in an executable the
-                                game's definition takes the name for every
-                                caller, the library's own included)
+                                and *.cpp, port/runtime/*.c and *.cpp,
+                                port/link/*.c and *.cpp) defines; those
+                                objects join every link
+  shadows.tsv                   names a game object or the port's own code
+                                defines that the host's runtime also defines
+                                (in an executable an object's definition
+                                takes the name for every caller, the
+                                library's own included: so the port's
+                                runtime keeps its Microsoft print forms in a
+                                Windows link too)
+  keep/, keep.tsv               the generated units that keep out-of-line
+                                copies of inline functions other files call
+                                (each includes its game file whole; its
+                                object replaces the file's), and every such
+                                name with what became of it
+  stand-ins.s, image-run.elf    the run image: the host link with the
+                                port's start-up (port/link/start.cpp) and a
+                                stand-in for every function still missing,
+                                which reports the name and its caller and
+                                ends the run; with --run, run.log and
+                                run.txt say where a run stopped
   summary.txt                   what is printed at the end
 
 Groups of undefined symbols, decided by where each one is or is not
@@ -60,7 +75,8 @@ defined, never by a list of library names:
                         object under another signature or type (a
                         declaration question for the game source)
   game-not-emitted      the definition is in a built file but its object
-                        does not define it (preprocessor, static, inline)
+                        does not define it (preprocessor, static, or an
+                        inline function no generated unit could keep)
   game-no-source        a game or Havok name with no definition in src/
   platform              declared under port/platform or port/compat, a
                         library function in config/functions.csv, declared
@@ -88,6 +104,12 @@ is the port's compiler, msvc-elf, when port/probe.py defines it. Examples:
   python3 port/link.py --tag link-clang --compiler clang
   python3 port/link.py --tag linux --compiler clang --target linux
   python3 port/link.py --tag one --files src/actors.cpp src/ai.cpp
+  python3 port/link.py --tag run --compiler clang --run    # and run the image
+
+The run: the host's start-up code runs every file's static constructors
+and calls main (port/link/start.cpp), which calls the game's own main
+function; the run stops at the first function the image still lacks, or
+at the first use of a missing global, and run.txt says which and where.
 """
 
 import argparse
@@ -245,15 +267,58 @@ def ensure_shims(probe):
 
 
 PORT_SOURCE_GLOBS = ("port/compat/*.c", "port/platform/*.c", "port/platform/*.cpp",
+                     "port/runtime/*.c", "port/runtime/*.cpp",
                      "port/link/*.c", "port/link/*.cpp")
+
+# C flags for the port's host code when its folder does not name its own:
+# the host's 32-bit ABI (as port/probe.py builds the runtime), the stack
+# realigned on entry (the game's code keeps it 4-byte aligned, as
+# Microsoft's ABI does; the host's code may assume 16 bytes), and the
+# platform layer's headers, which a runtime file includes to check each
+# call against the declaration the game is compiled with.
+PORT_C_FLAGS = ["-std=c99", "-O1", "-w", "-mstackrealign", "-Iport/platform"]
+
+
+def folder_c_command(folder):
+    """The C command a port folder gives its own host code, read (not run)
+    from a RUNTIME_CC list in one of the folder's Python files (lane 4's
+    port/runtime test names the compiler and flags its runtime is built
+    with): its compiler (gcc or clang) and target, its flags without
+    warnings; None when the folder names none. The folder's own compiler is
+    kept whatever --compiler says, since its code may use what only that
+    compiler reads (clang reads __stdcall in C on any x86 target, GCC only
+    on Windows targets)."""
+    import ast
+    for py in sorted(glob.glob(str(ROOT / folder / "*.py"))):
+        try:
+            tree = ast.parse(Path(py).read_text(errors="replace"))
+        except (OSError, SyntaxError, ValueError):
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "RUNTIME_CC"
+                                                    for t in node.targets):
+                try:
+                    flags = ast.literal_eval(node.value)
+                except ValueError:
+                    continue
+                if not (isinstance(flags, list) and flags and all(isinstance(f, str) for f in flags)):
+                    continue
+                if flags[0] not in ("clang", "gcc"):
+                    return None
+                head = [flags[0]] + [f for f in flags[1:] if f.startswith(("--target", "-m32"))]
+                if len(head) == 1:
+                    head.append("-m32")
+                return head + [f for f in flags[1:] if not f.startswith(("--target", "-m32", "-W"))] + ["-w"]
+    return None
 
 
 def build_port_sources(args, compile_cmd, objdir):
-    """The port's own code (its C runtime, and later the platform layer's
-    implementations), compiled into objects that join the link, so the names
-    they define are no longer missing. C files are built for the host's own
-    32-bit ABI, as port/probe.py builds the runtime; C++ files as a game
-    file is. Tests (*_test.*) are left out."""
+    """The port's own code (its C runtime, the platform layer's
+    implementations, the start-up), compiled into objects that join the
+    link, so the names they define are no longer missing. C files are built
+    for the host's own 32-bit ABI, as port/probe.py builds the runtime, with
+    the command their folder names (folder_c_command) or PORT_C_FLAGS; C++
+    files as a game file is. Tests (*_test.*) are left out."""
     files = []
     for pat in PORT_SOURCE_GLOBS:
         for h in sorted(glob.glob(str(ROOT / pat))):
@@ -264,11 +329,16 @@ def build_port_sources(args, compile_cmd, objdir):
     if files:
         pdir.mkdir(parents=True, exist_ok=True)
     results = []
+    c_flags = {}
     for src in files:
         obj = pdir / (src.replace("/", "__").rsplit(".", 1)[0] + ".o")
         if src.endswith(".c"):
-            cmd = (["gcc", "-m32"] if args.compiler == "gcc" else
-                   ["clang", "--target=i686-linux-gnu"]) + ["-std=c99", "-O1", "-w"]
+            folder = os.path.dirname(src)
+            if folder not in c_flags:
+                c_flags[folder] = folder_c_command(folder) or (
+                    (["gcc", "-m32"] if args.compiler == "gcc" else
+                     ["clang", "--target=i686-linux-gnu"]) + PORT_C_FLAGS)
+            cmd = list(c_flags[folder])
         else:
             cmd = list(compile_cmd)
         cmd += ["-c", "-o", os.path.relpath(obj, ROOT), src]
@@ -846,10 +916,10 @@ class SourceIndex:
         words = set(re.findall(r"\b\w+\b", before[:m.start()]))
         if "template" in words:
             return
-        if words & {"inline", "__inline", "__forceinline"}:
+        if "static" in words and "::" not in qual:
+            linkage = "internal"                   # static, static inline: this file only
+        elif words & {"inline", "__inline", "__forceinline"}:
             linkage = "weak"
-        elif "static" in words and "::" not in qual:
-            linkage = "internal"
         else:
             linkage = "external"
         if is_header and linkage == "external" and "::" not in qual:
@@ -1467,6 +1537,511 @@ def outer_bound_free(t):
     return re.sub(r"\[(\d*)\]((?:\[\d*\])*)$", r"[]\2", t, count=1)
 
 
+# ------------------------------------------------------ the run on the host
+
+# The run image (image-run.elf) is the host link with one more object,
+# generated here (stand-ins.s): a stand-in for every function the image
+# still lacks, which prints the name, its group and the caller's address on
+# standard error and ends the process, and a handler for the faults a
+# missing global causes (it is at address 0), which prints the faulting
+# instruction's address and the address it touched. Both talk to the host
+# kernel directly (Linux i386 system calls 4: output to a file descriptor,
+# 174: a signal's action, 252: end the process), so the stand-ins name no
+# library function and work before the C library is ready. The handler is
+# installed by the object's own entry in the start-up's constructor list,
+# which comes first in the link.
+STOP_EXIT = 99
+FAULT_SIGNALS = (11, 7, 4, 8)      # segmentation, bus error, illegal instruction, arithmetic
+
+STANDINS_HEAD = r"""# generated by port/link.py: stand-ins for the functions the image lacks
+	.text
+	.p2align 4
+# %eax: a value, %edi: where the last of its eight hex digits goes
+port_link_hex8:
+	movl	$8, %ecx
+1:	movl	%eax, %edx
+	andl	$15, %edx
+	movb	port_link_digits(%edx), %dl
+	movb	%dl, (%edi)
+	decl	%edi
+	shrl	$4, %eax
+	decl	%ecx
+	jnz	1b
+	ret
+# a missing function was called: %ecx the message, %edx its length, (%esp) the caller
+port_link_stop:
+	movl	$4, %eax
+	movl	$2, %ebx
+	int	$0x80
+	movl	(%esp), %eax
+	movl	$port_link_from_digits + 7, %edi
+	call	port_link_hex8
+	movl	$4, %eax
+	movl	$2, %ebx
+	movl	$port_link_from, %ecx
+	movl	$port_link_from_end - port_link_from, %edx
+	int	$0x80
+	jmp	port_link_end
+# a missing function's first call, in a run that goes through: %ecx the
+# message, %edx its length, 12(%esp) after the two saves the caller
+port_link_note:
+	pushl	%ebx
+	pushl	%edi
+	movl	$4, %eax
+	movl	$2, %ebx
+	int	$0x80
+	movl	12(%esp), %eax
+	movl	$port_link_from_digits + 7, %edi
+	call	port_link_hex8
+	movl	$4, %eax
+	movl	$2, %ebx
+	movl	$port_link_from, %ecx
+	movl	$port_link_from_end - port_link_from, %edx
+	int	$0x80
+	popl	%edi
+	popl	%ebx
+	ret
+# a fault: (signal, its information, the interrupted context), a C call
+port_link_fault:
+	movl	4(%esp), %eax
+	movl	$port_link_sig_n + 7, %edi
+	call	port_link_hex8
+	movl	12(%esp), %eax
+	movl	76(%eax), %eax
+	movl	$port_link_sig_ip + 7, %edi
+	call	port_link_hex8
+	movl	8(%esp), %eax
+	movl	12(%eax), %eax
+	movl	$port_link_sig_addr + 7, %edi
+	call	port_link_hex8
+	movl	$4, %eax
+	movl	$2, %ebx
+	movl	$port_link_sig, %ecx
+	movl	$port_link_sig_end - port_link_sig, %edx
+	int	$0x80
+port_link_end:
+	movl	$252, %eax
+	movl	$@EXIT@, %ebx
+	int	$0x80
+	hlt
+# installs port_link_fault for the fault signals (run from the constructor list)
+port_link_install:
+	pushl	%ebx
+	pushl	%esi
+@INSTALL@	popl	%esi
+	popl	%ebx
+	ret
+	.section .init_array,"aw",@init_array
+	.p2align 2
+	.long	port_link_install
+	.data
+port_link_action:
+	.long	port_link_fault, 4, 0, 0, 0
+port_link_digits:
+	.ascii	"0123456789abcdef"
+port_link_from:
+	.ascii	"port link: called from 0x"
+port_link_from_digits:
+	.ascii	"00000000\n"
+port_link_from_end:
+port_link_sig:
+	.ascii	"port link: signal 0x"
+port_link_sig_n:
+	.ascii	"00000000 at 0x"
+port_link_sig_ip:
+	.ascii	"00000000, address 0x"
+port_link_sig_addr:
+	.ascii	"00000000\n"
+port_link_sig_end:
+"""
+
+INSTALL_ONE = """	movl	$174, %eax
+	movl	$@SIGNAL@, %ebx
+	movl	$port_link_action, %ecx
+	xorl	%edx, %edx
+	movl	$8, %esi
+	int	$0x80
+"""
+
+
+def asm_string(s):
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def standins_text(functions, through=False):
+    """stand-ins.s for [(mangled, demangled, group, bytes the callee pops or
+    None, returns a float)]. A stand-in stops the run; in a run that goes
+    through (--run-through), one whose argument bytes are known reports
+    only its first call and returns zero (and 0.0 on the x87 stack for a
+    float result), popping its arguments as its convention does."""
+    text = STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT)).replace(
+        "@INSTALL@", "".join(INSTALL_ONE.replace("@SIGNAL@", str(s)) for s in FAULT_SIGNALS))
+    body, data, flags = [], [], []
+    for k, (n, d, g, pop, fret) in enumerate(functions):
+        msg = "port link: missing %s: %s [%s]\n" % (g, d, n)
+        body.append('\t.globl\t"%s"\n\t.type\t"%s", @function\n"%s":\n\tmovl\t$.Lport_link_m%d, %%ecx\n'
+                    "\tmovl\t$%d, %%edx\n" % (n, n, n, k, len(msg.encode())))
+        if through and pop is not None:
+            body.append("\tcmpb\t$0, .Lport_link_f%d\n\tjne\t1f\n\tmovb\t$1, .Lport_link_f%d\n"
+                        "\tcall\tport_link_note\n1:\txorl\t%%eax, %%eax\n\txorl\t%%edx, %%edx\n%s"
+                        "\tret%s\n" % (k, k, "\tfldz\n" if fret else "", "\t$%d" % pop if pop else ""))
+            flags.append(".Lport_link_f%d:\n\t.byte\t0\n" % k)
+        else:
+            body.append("\tjmp\tport_link_stop\n")
+        data.append('.Lport_link_m%d:\n\t.ascii\t"%s\\n"\n' % (k, asm_string(msg[:-1])))
+    return text + "\t.text\n" + "".join(body) + "\t.section .rodata\n" + "".join(data) + \
+        ("\t.data\n" + "".join(flags) if flags else "")
+
+
+ARG4_TYPES = {"bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int",
+              "unsigned int", "long", "unsigned long", "float", "wchar_t", "__wchar_t"}
+ARG8_TYPES = {"double", "long double", "__int64", "unsigned __int64", "long long", "unsigned long long"}
+
+
+def callee_pops(mangled, demangled, ms_names, cdecl_default):
+    """(bytes a function's own return pops off the stack, whether it returns
+    a float) for a missing function, from its name; (None, False) when the
+    name does not tell (an argument or result passed by value whose size it
+    does not give, or a Linux name under the fastcall default, which records
+    no convention). Microsoft names record the convention; with a C call
+    default (GCC: the probe defines the conventions away) every Linux name
+    is a C call."""
+    m = C_DECORATED_RE.match(mangled) if ms_names else None
+    if m:
+        n = int(mangled.rsplit("@", 1)[1])
+        # a fast call's first two dword arguments travel in registers
+        return (n if mangled.startswith("_") else max(0, n - 8)), False
+    if not ms_names:
+        return (0 if cdecl_default else None), False
+    if not mangled.startswith("?"):
+        return 0, False                     # an undecorated Microsoft C name is a C call
+    sig = split_signature(demangled)
+    if sig is None:
+        return None, False
+    head, params, const = sig
+    conv = (re.findall(r"\b__(\w+call)\b", head) or ["cdecl"])[-1]
+    ret = re.sub(r"^\s*(?:(?:public|private|protected):\s*)?(?:(?:virtual|static)\s+)?", "", head)
+    ret = re.split(r"\s+__\w+call\b", ret)[0].strip()
+    fret = ret in ("float", "double", "long double")
+    if re.match(r"(struct|union|class)\s", ret) and "*" not in ret and "&" not in ret:
+        return None, False                  # a result by value: its size decides how it returns
+    if conv == "cdecl":
+        return 0, fret
+    sizes = []
+    for a in ([] if params.strip() in ("", "void") else split_top(params)):
+        a = a.strip()
+        if "*" in a or "&" in a:
+            sizes.append((4, False))
+        elif re.sub(r"\bconst\b|\bvolatile\b", "", a).strip() in ARG4_TYPES or a.startswith("enum "):
+            sizes.append((4, re.sub(r"\bconst\b", "", a).strip() == "float"))
+        elif re.sub(r"\bconst\b", "", a).strip() in ARG8_TYPES:
+            sizes.append((8, True))
+        else:
+            return None, fret               # a structure by value
+    # a member function's object: in ECX for __thiscall, the first argument
+    # for the others (on the stack for __stdcall, ECX for __fastcall)
+    member = bool(re.match(r"\s*(public|private|protected):", head)) and \
+        not re.search(r"\bstatic\b", head)
+    if member and conv in ("stdcall", "fastcall"):
+        sizes.insert(0, (4, False))
+    if conv == "fastcall":
+        regs, total = 0, 0
+        for size, not_reg in sizes:
+            if size == 4 and not not_reg and regs < 2:
+                regs += 1
+            else:
+                total += size
+        return total, fret
+    return sum(sz for sz, _ in sizes), fret
+
+
+def called_names(objs, names):
+    """The names among `names` that some object calls directly (a
+    PC-relative relocation), read from the objects' relocations."""
+    names = set(names)
+    hit = set()
+    for o in sorted(objs):
+        p = run(["readelf", "-rW", str(o)])
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[2] in ("R_386_PC32", "R_386_PLT32") and parts[4] in names:
+                hit.add(parts[4])
+    return hit
+
+
+def text_symbols(image):
+    """[(address, name)] of the image's code symbols, by address."""
+    p = run(["nm", "-n", "--defined-only", str(image)])
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[1] in "TtWw":
+            try:
+                out.append((int(parts[0], 16), parts[2]))
+            except ValueError:
+                pass
+    return out
+
+
+def symbol_at(syms, addr):
+    i = bisect.bisect_right([a for a, _ in syms], addr) - 1
+    return (syms[i][1], addr - syms[i][0]) if i >= 0 else (None, 0)
+
+
+# ------------------------------------------------- inline-only functions
+
+# A function written inline in its own file (inline, __inline,
+# __forceinline, or an earlier inline declaration) and called from other
+# files has no out-of-line copy: no compiler emits an inline function its
+# own file does not call, and the other files only declare it. The console
+# build has the same gap (tools/game_build.py's second pass). The port
+# leaves the game source as it is and compiles such a file through a
+# generated unit instead: the file itself, included whole, and one
+# function that takes the address of each name the link lacks, so the
+# compiler emits a copy (shared, as every inline function's copy is) in
+# that file's object. clang's -femit-all-decls emits most of them too, but
+# not __forceinline ones, and it emits every header's inline functions in
+# every object (measured in the README).
+
+KEEP_HEAD = """// generated by port/link.py: %s compiled with out-of-line copies of
+// the inline functions other files call (the game file itself unchanged)
+%s#include "%s"
+
+template <class T> static inline void port_link_keep_take(T) {}
+struct port_link_keep_any
+{
+	template <class T> operator T &() const { return *(T *)0; }
+};
+"""
+
+# The third form's first lines: a __forceinline function is inlined even
+# at -O0 (clang keeps Microsoft's meaning), so a call never makes a copy;
+# in this unit it is an ordinary inline function, which means the same.
+KEEP_PLAIN_INLINE = "#undef __forceinline\n#define __forceinline inline\n"
+
+
+def split_signature(d):
+    """(head, parameters, trailing ' const') of a demangled function name,
+    or None for data."""
+    d = d.strip()
+    tail = ""
+    if d.endswith(" const"):
+        d, tail = d[:-6], " const"
+    if not d.endswith(")"):
+        return None
+    depth = 0
+    for i in range(len(d) - 1, -1, -1):
+        if d[i] == ")":
+            depth += 1
+        elif d[i] == "(":
+            depth -= 1
+            if depth == 0:
+                return d[:i].rstrip(), d[i + 1:-1], tail
+    return None
+
+
+def keep_statement(k, mangled, demangled, q, form):
+    """(template lines, statement) that make the compiler emit name q, or
+    (None, why not). The forms: "plain" takes &q; "typed" (for an
+    overloaded name) passes &q to a template whose parameter spells the
+    parameters and the calling convention, so only the matching overload
+    deduces its return type; "call" calls q directly with placeholder
+    arguments (a virtual function's address in Microsoft's ABI is a thunk
+    that calls through the table, so only a qualified call names the
+    function itself) or, for a constructor, runs a new-expression. The
+    statements are in a function nothing calls."""
+    ident = q.split("::")[-1]
+    scope = q.rsplit("::", 1)[0] if "::" in q else ""
+    sig = split_signature(demangled)
+    params = sig[1].strip() if sig else ""
+    nparams = 0 if params in ("", "void") else len(split_top(params))
+    if scope and ident == scope.split("::")[-1]:
+        # a constructor: its address cannot be taken; a new-expression calls it
+        if nparams:
+            return None, "a constructor with parameters"
+        return "", "(void)new %s;" % scope
+    if scope and ident.startswith("~"):
+        return "", "{ %s *port_link_keep_p = 0; port_link_keep_p->%s::%s(); }" % (scope, scope, ident)
+    if form == "plain":
+        return "", "port_link_keep_take(&%s);" % q
+    if form == "call":
+        args_text = ", ".join(["port_link_keep_any()"] * nparams)
+        if scope and mangled.startswith("?") and re.match(r"\s*(public|private|protected):", sig[0] if sig else "") \
+                and not re.search(r"\bstatic\b", sig[0]):
+            return "", "((%s *)0)->%s(%s);" % (scope, q, args_text)
+        return "", "%s(%s);" % (q, args_text)
+    if not sig:
+        return None, "not a function"
+    head, params, const = sig
+    head = head[:len(head) - len(q)] if head.endswith(q) else head
+    conv = (re.findall(r"\b__\w+call\b", head) or [""])[-1]
+    member = bool(scope) and bool(re.match(r"\s*(public|private|protected):", head)) and \
+        not re.search(r"\bstatic\b", head)
+    if scope and not mangled.startswith("?"):
+        return None, "an Itanium member name (no typed form)"
+    pointer = "(%s %s::*)" % (conv, scope) if member else "(%s *)" % conv
+    tmpl = "template <class R> static inline void port_link_keep_typed_%d(R %s(%s)%s) {}\n" % (
+        k, pointer, params, const if member else "")
+    return tmpl, "port_link_keep_typed_%d(&%s);" % (k, q)
+
+
+def keep_unit_text(src, stem, entries, forms, plain_inline):
+    """The generated unit for one game file: entries are (mangled,
+    demangled, qualified name), forms the form for each."""
+    tmpls, stmts, skipped = [], [], {}
+    for k, (mangled, d, q) in enumerate(entries):
+        tmpl, stmt = keep_statement(k, mangled, d, q, forms[mangled])
+        if tmpl is None:
+            skipped[mangled] = stmt
+            continue
+        if tmpl:
+            tmpls.append(tmpl)
+        stmts.append("\t" + stmt + "  // " + d.replace("\n", " "))
+    text = KEEP_HEAD % (src, KEEP_PLAIN_INLINE if plain_inline else "", str(ROOT / src)) + \
+        "".join(tmpls) + "\nvoid port_link_keep_%s()\n{\n%s\n}\n" % (re.sub(r"\W", "_", stem), "\n".join(stmts))
+    return text, skipped
+
+
+def keep_inline(args, compile_cmd, out, built, index, jobs):
+    """Recompile each built game file that defines a function the link
+    lacks through a generated unit (keep/<file>.cpp) that makes its
+    out-of-line copy; the unit's object replaces the file's when it
+    defines every name the file's own object did. Returns the rows of
+    keep.tsv, (file, symbol, mangled, status), and the symbol tables."""
+    tables = {}
+    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
+        for r, syms in zip(built, ex.map(read_symbols, [ROOT / r["object"] for r in built])):
+            tables[r["file"]] = syms
+    defined, refs = set(), collections.defaultdict(set)
+    for f, syms in tables.items():
+        for name, t, size in syms:
+            if t in STRONG_TYPES or t in WEAK_TYPES:
+                defined.add(name)
+            elif t in UNDEF_TYPES:
+                refs[name].add(f)
+    missing = sorted(n for n in refs if n not in defined)
+    dem = demangle_all(missing)
+    built_files = set(r["file"] for r in built)
+    wanted = collections.defaultdict(list)     # game file -> [(mangled, demangled, q)]
+    rows = []
+    for n in missing:
+        d = dem.get(n, n)
+        if split_signature(d) is None or "`" in d:
+            continue                           # data, or a compiler-made name
+        q, ident, cls = name_parts(d, n)
+        if cls:
+            continue
+        # a definition of this very name (a function's type field holds its
+        # qualified name, so a member of the same plain name is not taken)
+        defs = [x for x in index.defs.get(q, []) if x.kind == "function" and x.type == q and
+                x.file in built_files and x.file.startswith("src/") and x.file.endswith(".cpp") and
+                index.branch_at(x.file, x.line) not in (1, "never")]
+        if not defs:
+            continue
+        # a definition other files can link to before a file-local one of
+        # the same name in another file
+        x = sorted(defs, key=lambda d: d.linkage == "internal")[0]
+        if x.linkage == "internal":
+            rows.append((x.file, d, n, "not kept: static in %s:%d" % (x.file, x.line)))
+            continue
+        wanted[x.file].append((n, d, q))
+    if not wanted:
+        return rows, tables
+    kdir = out / "keep"
+    kdir.mkdir(parents=True, exist_ok=True)
+    by_file = dict((r["file"], r) for r in built)
+    # the included file's __FILE__ as the file's own compile spells it
+    # (clang writes a remapped path with the target's separator unless told
+    # to keep the host's)
+    kcmd = compile_cmd + ["-fmacro-prefix-map=%s/=" % ROOT] + \
+        (["-fno-file-reproducible"] if "clang" in os.path.basename(compile_cmd[0]) else [])
+    own = dict((f, set(name for name, t, size in syms if t in STRONG_TYPES or t in WEAK_TYPES))
+               for f, syms in tables.items())
+
+    def one(src):
+        entries = wanted[src]
+        stem = stem_of(src)
+        unit = kdir / (stem + ".cpp")
+        obj = kdir / (stem + ".o")
+        tries = []                              # (forms, plain_inline, syms, skipped, log)
+
+        def attempt(forms, plain_inline):
+            text, skipped = keep_unit_text(src, stem, entries, forms, plain_inline)
+            unit.write_text(text)
+            cmd = kcmd + ["-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(unit, ROOT)]
+            p = run(cmd)
+            log = " ".join(cmd) + "\n" + p.stderr
+            syms = read_symbols(obj) if p.returncode == 0 else None
+            if syms is not None:
+                shutil.copyfile(obj, kdir / ("%s.try%d.o" % (stem, len(tries))))
+            tries.append((dict(forms), plain_inline, syms, skipped, log, text))
+            return syms
+
+        def emitted(syms):
+            return set(name for name, t, size in syms if t in STRONG_TYPES or t in WEAK_TYPES)
+
+        forms = dict((n, "plain") for n, d, q in entries)
+        syms = attempt(forms, False)
+        if syms is None:
+            forms = dict((n, "typed") for n, d, q in entries)
+            syms = attempt(forms, False)
+        missing_now = [n for n, d, q in entries if syms is None or n not in emitted(syms)]
+        local = set(name for name, t, size in (syms or ()) if t in "tdbr")
+        retry = [n for n in missing_now if n not in local]
+        if retry:
+            forms3 = dict(forms)
+            for n in retry:
+                forms3[n] = "call"
+            syms3 = attempt(forms3, True)
+            if syms3 is not None and (syms is None or len(set(n for n, d, q in entries) & emitted(syms3)) >
+                                      len(set(n for n, d, q in entries) & emitted(syms))):
+                syms = syms3
+        best = None
+        for i, t in enumerate(tries):
+            if t[2] is not None and t[2] is syms:
+                best = i
+        (kdir / (stem + ".log")).write_text("\n".join(t[4] for t in tries))
+        if best is None:
+            f, ln, msg = first_error(tries[-1][4].split("\n", 1)[1])
+            return src, None, [(src, d, n, "not kept: the unit does not compile (%s)" % msg)
+                               for n, d, q in entries]
+        forms, plain_inline, syms, skipped, log, text = tries[best]
+        unit.write_text(text)
+        shutil.copyfile(kdir / ("%s.try%d.o" % (stem, best)), obj)
+        for i in range(len(tries)):
+            tp = kdir / ("%s.try%d.o" % (stem, i))
+            if tp.exists():
+                tp.unlink()
+        now = emitted(syms)
+        lost = sorted(own[src] - now)
+        if lost:
+            return src, None, [(src, d, n, "not kept: the unit's object lacks %d of the file's own "
+                                "names (%s)" % (len(lost), lost[0])) for n, d, q in entries]
+        out_rows = []
+        for n, d, q in entries:
+            if n in now:
+                how = {"plain": "", "typed": " (typed form)", "call": " (direct call)"}[forms[n]]
+                out_rows.append((src, d, n, "kept" + how + (", __forceinline as inline" if plain_inline else "")))
+            elif n in skipped:
+                out_rows.append((src, d, n, "not kept: " + skipped[n]))
+            else:
+                is_local = any(name == n for name, t, size in syms if t in "tdbr")
+                out_rows.append((src, d, n, "not kept: " + (
+                    "file-local (static) in its file" if is_local else "the unit does not emit it")))
+        return src, syms, out_rows
+
+    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
+        for src, syms, out_rows in ex.map(one, sorted(wanted)):
+            rows += out_rows
+            if syms is not None:
+                r = by_file[src]
+                r["plain_object"] = r["object"]
+                r["object"] = os.path.relpath(kdir / (stem_of(src) + ".o"), ROOT)
+                r["kept"] = [x[2] for x in out_rows if x[3].startswith("kept")]
+                tables[src] = syms
+    return rows, tables
+
+
 # ------------------------------------------------------------------ main
 
 def main():
@@ -1501,6 +2076,9 @@ def main():
     ap.add_argument("--no-host-link", action="store_true",
                     help="skip the second link, through the compiler driver with the host's "
                          "32-bit libraries and -no-pie (image-host.elf)")
+    ap.add_argument("--game-build", action="store_true",
+                    help="define GAME_BUILD=1, as tools/game_build.py compiles the whole game: the "
+                         "drafts that do not match yet in (port/probe.py's --game-build)")
     ap.add_argument("--define", action="append", default=[], metavar="NAME[=VALUE]",
                     help="a macro added to the probe's command, for example GAME_BUILD=1 "
                          "(repeatable; the probe itself defines none)")
@@ -1516,6 +2094,20 @@ def main():
     ap.add_argument("--reuse", action="store_true",
                     help="keep an object whose log shows the same command and that is newer "
                          "than its source and every header (quick re-runs)")
+    ap.add_argument("--no-keep-inline", action="store_true",
+                    help="do not compile the files that define inline functions other files "
+                         "call through generated units that keep out-of-line copies "
+                         "(keep/, keep.tsv)")
+    ap.add_argument("--run", nargs="?", type=float, const=30.0, default=None, metavar="SECONDS",
+                    help="run the run image (image-run.elf: the host link with stand-ins for "
+                         "every missing function) in build/port/TAG/run/, stopped after SECONDS "
+                         "(default 30), and report where it stopped (run.log)")
+    ap.add_argument("--run-through", action="store_true",
+                    help="with --run: a stand-in whose argument bytes its name gives reports its "
+                         "first call and returns zero instead of stopping, so the run lists the "
+                         "missing functions in the order the game first calls them "
+                         "(run-order.tsv); it ends at a fault, a stand-in that cannot return, "
+                         "or the time limit")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -1525,6 +2117,10 @@ def main():
             else "i686-linux-gnu"
     ensure_shims(probe)
     syntax_cmd, flag_source = base_command(args, probe)
+    if args.game_build:
+        if "-DGAME_BUILD=1" not in syntax_cmd:
+            syntax_cmd += ["-DGAME_BUILD=1"]
+        flag_source += ", GAME_BUILD=1"
     syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
     if args.flag:
         flag_source += ", with " + " ".join(args.flag)
@@ -1645,6 +2241,19 @@ def main():
     if port_results:
         say("port sources: %d built of %d (%s)" % (len(port_built), len(port_results),
                                                  ", ".join(r["file"] for r in port_results)))
+
+    # out-of-line copies of the inline functions other files call: their
+    # files compiled through generated units (keep_inline)
+    keep_rows = []
+    if built and not args.no_keep_inline and is_elf(ROOT / built[0]["object"]):
+        keep_rows, _ = keep_inline(args, compile_cmd, out, built, index, args.jobs)
+        say("inline-only functions: %d of %d kept, from %d files" % (
+            sum(1 for r in keep_rows if r[3].startswith("kept")), len(keep_rows),
+            len(set(r[0] for r in keep_rows if r[3].startswith("kept")))))
+    with open(out / "keep.tsv", "w") as f:
+        f.write("file\tsymbol\tmangled\tstatus\n")
+        for r in sorted(keep_rows):
+            f.write("\t".join(r) + "\n")
 
     # the link
     objects = [ROOT / r["object"] for r in built]
@@ -1774,8 +2383,7 @@ def main():
     # names a game object defines that the host's runtime also defines: in
     # an executable the game's definition takes the name from the library,
     # for the library's own callers too
-    shadows = sorted(n for n, objs in defined_in.items() if objs - port_objs and
-                     n in strong and n in host.runtime)
+    shadows = sorted(n for n, objs in defined_in.items() if n in strong and n in host.runtime)
     built_files = set(obj_src.values())
     status_of = {r["file"]: r["status"] for r in results}
     csv_va, csv_names = load_functions_csv()
@@ -1796,7 +2404,11 @@ def main():
             return hits
         ds = index.defs.get(q, []) if "::" in q else \
             [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
-        return [d for d in ds if d.linkage in ("external", "weak") and d.file.startswith("src/")]
+        hits = [d for d in ds if d.linkage in ("external", "weak") and d.file.startswith("src/")]
+        # only file-local definitions: the name is still the game's (its
+        # callers in other files need a definition they can see)
+        return hits or [d for d in ds if d.kind == "function" and d.linkage == "internal" and
+                        d.file.startswith("src/")]
 
     # the outermost scopes (namespaces, classes) of which src/ defines a member
     defined_scopes = set(k.split("::")[0] for k, ds in index.defs.items()
@@ -1837,7 +2449,8 @@ def main():
             h = [h for h in hits if h.file in src_hits][0]
             branch = index.branch_at(h.file, h.line)
             why = "inside #if GAME_BUILD" if branch == 1 else "inside #if 0" if branch == "never" \
-                else "inline" if h.linkage == "weak" else "an inline declaration elsewhere, or static"
+                else "inline" if h.linkage == "weak" else "static in its file" if h.linkage == "internal" \
+                else "an inline declaration elsewhere"
             return "game-not-emitted", "%s:%d (%s)" % (h.file, h.line, why)
         if ident in index.declared_port and "::" not in q:
             return "platform", "declared at " + index.declared_port[ident]
@@ -1962,16 +2575,141 @@ def main():
             f.write("mangled\tsymbol\tgroup\thost link\n")
             for r in host_check:
                 f.write("\t".join(r) + "\n")
+
+    # the run image: the host link with a stand-in for every function it
+    # still lacks (stand-ins.s); missing globals stay at address 0, where
+    # the first use faults and the stand-ins' handler reports it
+    run_note = ""
+    run_lines = []
+    if host_missing is not None:
+        grouped = dict((r[2], r[0]) for r in rows)
+        decided = {}
+        unsure = []
+        for n in sorted(host_missing):
+            d = dem.get(n, n)
+            if n.startswith("?"):
+                decided[n] = not MS_DATA_RE.match(n) and "`" not in d
+            elif C_DECORATED_RE.match(n) or n.startswith("_Z"):
+                decided[n] = n.startswith(("_", "@")) and (not n.startswith("_Z") or
+                                                            split_signature(d) is not None)
+            else:
+                unsure.append(n)
+        if unsure:
+            called = called_names(set(o for n in unsure for o in refs.get(n, ())), unsure)
+            for n in unsure:
+                decided[n] = n in called
+        funcs = [(n, dem.get(n, n), grouped.get(n, "unknown")) +
+                 callee_pops(n, dem.get(n, n), ms_names, not any(
+                     "default-calling-conv" in c or c == "-mrtd" for c in compile_cmd))
+                 for n in sorted(decided) if decided[n]]
+        stand = out / "stand-ins.s"
+        stand.write_text(standins_text(funcs, through=args.run_through))
+        stand_obj = out / "stand-ins.o"
+        asm = (["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \
+            ["-c", "-o", os.path.relpath(stand_obj, ROOT), os.path.relpath(stand, ROOT)]
+        p = run(asm)
+        rimage = out / "image-run.elf"
+        if rimage.exists():
+            rimage.unlink()
+        if p.returncode != 0:
+            run_note = "the stand-ins do not assemble: " + first_error(p.stderr)[2]
+        else:
+            i = hcmd.index("-o")
+            rcmd = hcmd[:i] + ["-o", os.path.relpath(rimage, ROOT), os.path.relpath(stand_obj, ROOT)] + \
+                hcmd[i + 2:]
+            p = run(rcmd)
+            (out / "run-link.log").write_text(" ".join(asm) + "\n" + " ".join(rcmd) + "\n" + p.stdout + p.stderr)
+            left = host_unresolved(p.stderr)
+            run_note = "image-run.elf %s, %d bytes; stand-ins for %d missing functions%s; %d missing " \
+                "globals left at address 0" % (
+                    "linked" if rimage.exists() else "failed (exit %d)" % p.returncode,
+                    rimage.stat().st_size if rimage.exists() else 0, len(funcs),
+                    " (%d return when the run goes through)" % sum(1 for f in funcs if f[3] is not None)
+                    if args.run_through else "", len(left))
+        if args.run is not None and rimage.exists():
+            rdir = out / "run"
+            if rdir.exists():
+                shutil.rmtree(rdir)
+            rdir.mkdir()
+            t_run = time.time()
+            try:
+                p = subprocess.run([str(rimage)], cwd=str(rdir), capture_output=True,
+                                   timeout=args.run, env=ENV, stdin=subprocess.DEVNULL)
+                status, outs, errs = p.returncode, p.stdout, p.stderr
+            except subprocess.TimeoutExpired as e:
+                status, outs, errs = None, e.stdout or b"", e.stderr or b""
+            outs = outs.decode("latin-1")
+            errs = errs.decode("latin-1")
+            (out / "run.log").write_text("%s (in %s), %.1f s, exit %s\n# standard output\n%s\n"
+                                         "# standard error\n%s" % (
+                                             os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT),
+                                             time.time() - t_run, status, outs[-20000:], errs[-20000:]))
+            syms = text_symbols(rimage)
+            sdem = demangle_all(sorted(set(n for _, n in syms)))
+            sym_obj = {}
+            for obj, osyms in tables.items():
+                for name, t, size in osyms:
+                    if t in STRONG_TYPES or t in WEAK_TYPES or t in "tw":
+                        sym_obj.setdefault(name, obj_src.get(obj, obj))
+
+            def where(addr):
+                name, off = symbol_at(syms, addr)
+                if name is None:
+                    return "0x%08x" % addr
+                return "%s+0x%x (%s)" % (sdem.get(name, name), off, sym_obj.get(name, "the host's code")
+                                         if not name.startswith("port_link_") else "stand-ins.s")
+
+            calls = list(re.finditer(r"port link: missing ([\w-]+): (.*) \[(.*)\]\n(?:port link: called "
+                                     r"from 0x([0-9a-f]{8}))?", errs))
+            f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})", errs)
+            for c in calls:
+                run_lines.append(("missing", c.group(1), c.group(2), c.group(3),
+                                  where(int(c.group(4), 16) - 1) if c.group(4) else ""))
+            pops = dict((fn[0], fn[3]) for fn in funcs)
+            m = calls[-1] if calls else None
+            stopped_at_stand_in = bool(m) and (not args.run_through or pops.get(m.group(3)) is None) \
+                and status == STOP_EXIT
+            if args.run_through:
+                plat_calls = [c for c in calls if c.group(1) == "platform"]
+                run_note += "; the run went through %d missing functions (%d platform; first: %s)" % (
+                    len(calls), len(plat_calls), ", ".join(c.group(2) for c in plat_calls[:3]) or "none")
+                with open(out / "run-order.tsv", "w") as fo:
+                    fo.write("order\tgroup\tsymbol\tmangled\tfirst called from\n")
+                    for i, r in enumerate(run_lines, 1):
+                        fo.write("%d\t%s\t%s\t%s\t%s\n" % (i, r[1], r[2], r[3], r[4]))
+            if stopped_at_stand_in:
+                run_note += "; the run stopped at %s: %s (%s)%s" % (
+                    "a missing function whose stand-in cannot return" if args.run_through else
+                    "the first missing function", m.group(2), m.group(1), ", called from " +
+                    where(int(m.group(4), 16) - 1) if m.group(4) else "")
+            elif f:
+                sig, ip, addr = (int(x, 16) for x in f.groups())
+                near = "address 0x%x" % addr
+                if addr < 0x10000:
+                    near += " (a missing global: they are at 0)"
+                run_note += "; the run stopped at signal %d in %s, touching %s" % (sig, where(ip), near)
+                run_lines.append(("signal", str(sig), where(ip), near, ""))
+            elif status is not None and status < 0:
+                run_note += "; the run ended by signal %d (run.log)" % -status
+            elif status is None:
+                run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
+            else:
+                run_note += "; the run ended with exit %s (run.log)" % status
+            with open(out / "run.txt", "w") as fo:
+                fo.write(run_note + "\n")
+                for r in run_lines:
+                    fo.write("\t".join(r) + "\n")
     with open(out / "port-resolved.tsv", "w") as f:
         f.write("symbol\tmangled\tdefined by\tgame objects\n")
         for n in port_resolved:
             f.write("%s\t%s\t%s\t%d\n" % (dem.get(n, n), n, ", ".join(sorted(
                 obj_src.get(o, o) for o in defined_in[n])), len(refs[n] - port_objs)))
     with open(out / "shadows.tsv", "w") as f:
-        f.write("symbol\tmangled\thost library\tdefined by\n")
+        f.write("symbol\tmangled\thost library\tdefined by\tkind\n")
         for n in shadows:
-            f.write("%s\t%s\t%s\t%s\n" % (dem.get(n, n), n, host.runtime.get(n, ""), ", ".join(
-                sorted(obj_src.get(o, o) for o in defined_in[n])[:4])))
+            f.write("%s\t%s\t%s\t%s\t%s\n" % (dem.get(n, n), n, host.runtime.get(n, ""), ", ".join(
+                sorted(obj_src.get(o, o) for o in defined_in[n])[:4]),
+                "game" if defined_in[n] - port_objs else "port"))
 
     # types of globals, from debug information (gcc only: clang does not
     # describe the globals a file only declares)
@@ -2201,10 +2939,21 @@ def main():
             host_note, "agrees" if not host_check else
             "%d grouped as missing are resolved, %d grouped runtime/helper are still missing "
             "(host-check.tsv)" % (nres, nmis)))
-    lines.append("game definitions that take a host runtime name: %d (shadows.tsv)" % len(shadows))
+    if run_note:
+        lines.append("run image (host link with stand-ins): %s" % run_note)
+    if keep_rows or not args.no_keep_inline:
+        kept = [r for r in keep_rows if r[3].startswith("kept")]
+        lines.append("inline-only functions: %d kept by generated units in %d files, %d not kept "
+                     "(keep.tsv)%s" % (len(kept), len(set(r[0] for r in kept)), len(keep_rows) - len(kept),
+                                       "" if not args.no_keep_inline else " (--no-keep-inline)"))
+    nport = sum(1 for n in shadows if not defined_in[n] - port_objs)
+    lines.append("definitions that take a host runtime name: %d by game objects, %d by the port's own "
+                 "code (shadows.tsv)" % (len(shadows) - nport, nport))
     lines.append("undefined symbols: %d (weak references %d)" % (len(undefined), len(weak_refs & set(undefined))))
+    port_only = collections.Counter(r[0] for r in rows if not refs[r[2]] - port_objs)
     for g in GROUPS:
-        lines.append("  %-22s %d" % (g, by_group[g]))
+        lines.append("  %-22s %d%s" % (g, by_group[g], " (%d only by the port's own code)" % port_only[g]
+                                       if port_only[g] else ""))
     nstrong = sum(1 for d in dups if d[1] == "strong")
     if elf_objects:
         lines.append("duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes "
@@ -2231,6 +2980,7 @@ def main():
                    "flags": flag_source, "command": syntax_cmd, "files": results,
                    "link": link_note, "host_link": host_note, "undefined_by_group": dict(by_group),
                    "port_sources": port_results, "port_resolved": len(port_resolved),
+                   "run": run_note, "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check)}, f, indent=1)
     sys.stdout.write(summary)
     return 0
