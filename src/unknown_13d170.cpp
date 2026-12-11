@@ -1766,6 +1766,11 @@ struct s_physical_block_iterator
 // after `head` 40; `previous` ahead of it 185; pages computed inline 95; the result declared first 395. Ablations: case
 // 0 back to the plain expression 227 (1242 B), the best age as `MAX(0, x)` 219 (1196 B), the ring step through a
 // `next` local 39. Body unchanged (the lead's helpers are match-only).
+// M3 lane 11 r230 (fast screens with 0x13d320 and 0x13d830, both MATCH each run; control 201). Forms: the best copy
+// written in both arms of the have-best test (`if (!have_best)` copy, else the switch and `if (better)` copy) 224
+// (1216 B, first +0x4e); case 0 with the candidate's time in a named local used twice 201 (same code); case 0 written
+// best first (`best.time > candidate->time || ...`) 201 (same code); lane 7 r291's 194 form rebuilt 194 (1229 B), on
+// it the case 0 time local 194 and an explicit `case 2:` label on the age arm 194 (same code each). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

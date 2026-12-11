@@ -2904,6 +2904,14 @@ static __forceinline long player_round_ticks(real value)
 // `lunge`; the target fields cleared target, age, node; the two weapons read after the target references; the idle
 // counters' test written the other way round (the clearing arm first); the ready test as one `&&` condition. Body
 // unchanged; still BLOCKED-BY 0xccd20.
+// M3 lane 8 r304 (H2M_FAST with 0x14d3a0, 0x14e970 and 0xccd20 MATCH each run; control 658 at 2748 B). Retail's frame
+// keeps its byte flags in a slot of their own below the unit pointer: the lunge flag and then the weapon flag at +0x2,
+// `moving` at +0x3 (stored 0, then 1 under its test), where ours puts the flags in the dead argument homes; retail's
+// player record also sits above the unit pointer. Forms: the candidate written `input + 0x28` at each of the four calls
+// on today's body 667 (2750 B); the 0x10 block nested with the held object named once 658 (same code); `moving` started
+// false and set by its three-test if, re-measured on today's body, 732 (2700 B), with the weapon flag the same way 728
+// (2705 B); both 0x20 sets reading the record through `player_get` at each use 692 (2760 B). Body unchanged; still
+// BLOCKED-BY 0xccd20 and 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
