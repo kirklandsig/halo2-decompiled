@@ -51,23 +51,23 @@ extern "C" {
 #endif
 
 /* settings */
-DWORD XGetLanguage(void);
-DWORD XGetVideoStandard(void);
-DWORD XGetVideoFlags(void);
-DWORD XGetGameRegion(void);
+DWORD WINAPI XGetLanguage(void);
+DWORD WINAPI XGetVideoStandard(void);
+DWORD WINAPI XGetVideoFlags(void);
+DWORD WINAPI XGetGameRegion(void);
 
 /* launching (the game's build calls the narrow-character form) */
-DWORD XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data);
-void XLaunchNewImage(const char *path, PLAUNCH_DATA data);
+DWORD WINAPI XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data);
+void WINAPI XLaunchNewImage(const char *path, PLAUNCH_DATA data);
 
 /* loadable code and data sections, by name (narrow-character forms in the
    game's build) */
-void *XLoadSection(const char *name);
-void XFreeSection(const char *name);
+void *WINAPI XLoadSection(const char *name);
+void WINAPI XFreeSection(const char *name);
 
 /* saving and restoring the floating-point state around work that uses it */
-void XSaveFloatingPointStateForDpc(void);
-void XRestoreFloatingPointStateForDpc(void);
+void WINAPI XSaveFloatingPointStateForDpc(void);
+void WINAPI XRestoreFloatingPointStateForDpc(void);
 
 #ifdef __cplusplus
 }

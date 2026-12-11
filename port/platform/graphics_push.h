@@ -81,8 +81,9 @@ extern DWORD const D3DSIMPLERENDERSTATEENCODE[];
 #define D3DSDCP_SET_VERTEXPROGRAM_PLANES 0x2
 
 /* a push buffer callback: the game's is a cdecl function taking the
-   context word it queued (function_24970, queued by function_245c0) */
-typedef void (*D3DCALLBACK)(DWORD context);
+   context word it queued (function_24970, queued by function_245c0), so
+   the type says __cdecl (the port's clang would make it a fast call) */
+typedef void (__cdecl *D3DCALLBACK)(DWORD context);
 
 /* the callback kind: the insert is inline (function_245c0 writes the
    function and the context at method 0x1d8c, then two fixed method
@@ -101,7 +102,8 @@ typedef struct port_d3dvblankdata
 	DWORD port_value04;
 } D3DVBLANKDATA;
 
-typedef void (*port_d3dvblankcallback)(D3DVBLANKDATA *data);
+/* a C call: the game's main_vblank_callback is __cdecl (unknown_12b070.cpp) */
+typedef void (__cdecl *port_d3dvblankcallback)(D3DVBLANKDATA *data);
 
 /* the vertex shader input descriptions: the game only passes its own
    buffers to the calls below, cast to these, and never reads them */

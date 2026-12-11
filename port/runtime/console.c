@@ -1,0 +1,659 @@
+/* port/runtime/console.c: the console calls the game needs to start and run
+   offline: the settings it reads (language, video standard and flags, game
+   region), launch data and launching, loadable sections, the floating-point
+   state around a callback, saved games, downloaded content and save
+   signatures.
+
+   Values the game's code shows:
+   - XGetLanguage: function_11ca80 maps 1 English, 2 Japanese, 3 German,
+     4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese (to
+     English), anything else to English.
+   - XGetAutoLogonFlag (declared by the game in unknown_249fa3.cpp):
+     function_24aae8 signs in automatically when it is 1.
+   - XGetGameRegion: function_11cbb0 knows NA 1, Japan 2, rest of world 4
+     and manufacturing 0x80000000.
+   - XGetVideoStandard and XGetVideoFlags: function_123b0 treats standard 3
+     as the 50 Hz one (60 Hz with flag 0x40) and reads flags 1, 8 and 0x10.
+   - XGetLaunchInfo: function_12200 wants ERROR_SUCCESS, LDT_TITLE and the
+     text "XDEMOS" before it marks a demo launch.
+   - XCreateSaveGame: ERROR_SUCCESS (0) on success, anything else a failure
+     (function_215c00, function_216b60, unknown_2accd0.cpp); the game passes
+     CREATE_NEW (1) for a new save and OPEN_EXISTING (3) for an old one. The
+     directory it returns, and szSaveGameDirectory, get file names appended
+     with no separator (function_216d70, file_copy_open), so they end in a
+     backslash; the game keeps at most 19 characters of them
+     (function_2164c0).
+   - The content search: content_find_first treats INVALID_HANDLE_VALUE with
+     ERROR_FILE_NOT_FOUND as "no content" and anything else as an error.
+   - Signatures: XCalculateSignatureBegin returns INVALID_HANDLE_VALUE on
+     failure (unknown_120d80.cpp), Update and End return ERROR_SUCCESS, End
+     with NULL abandons one (unknown_2accd0.cpp), and the game compares a
+     computed signature with a stored one byte for byte. */
+
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "runtime.h"
+
+#define PORT_PATH_SIZE 1024
+
+/* ---- settings ---- */
+
+/* a number from the environment, or the default */
+static DWORD port_setting(const char *name, DWORD fallback)
+{
+	const char *value = getenv(name);
+	char *end;
+	unsigned long number;
+	if (!value || !*value)
+		return fallback;
+	number = strtoul(value, &end, 0);
+	return *end ? fallback : (DWORD)number;
+}
+
+/* the language: $HALO2_PORT_LANGUAGE (1-9, function_11ca80's numbers), else
+   the host's locale, else English (1) */
+PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
+DWORD WINAPI port_XGetLanguage(void)
+{
+	static const struct { const char *prefix; DWORD language; } locales[] = {
+		{"en", 1}, {"ja", 2}, {"de", 3}, {"fr", 4}, {"es", 5},
+		{"it", 6}, {"ko", 7}, {"zh", 8}, {"pt", 9},
+	};
+	const char *locale;
+	size_t i;
+	DWORD language = port_setting("HALO2_PORT_LANGUAGE", 0);
+	if (language >= 1 && language <= 9)
+		return language;
+	locale = getenv("LC_ALL");
+	if (!locale || !*locale)
+		locale = getenv("LC_MESSAGES");
+	if (!locale || !*locale)
+		locale = getenv("LANG");
+	for (i = 0; locale && i < sizeof(locales) / sizeof(locales[0]); i++)
+		if (strncmp(locale, locales[i].prefix, 2) == 0)
+			return locales[i].language;
+	return 1;
+}
+
+/* the video standard: $HALO2_PORT_VIDEO_STANDARD, else 1 (the port's
+   choice: any value but 3, the 50 Hz standard, gives the 60 Hz path) */
+PORT_EXPORT(XGetVideoStandard, "_XGetVideoStandard@0");
+DWORD WINAPI port_XGetVideoStandard(void)
+{
+	return port_setting("HALO2_PORT_VIDEO_STANDARD", 1);
+}
+
+/* the video flags: $HALO2_PORT_VIDEO_FLAGS (function_123b0's bits 1, 8,
+   0x10, 0x40), else 0 */
+PORT_EXPORT(XGetVideoFlags, "_XGetVideoFlags@0");
+DWORD WINAPI port_XGetVideoFlags(void)
+{
+	return port_setting("HALO2_PORT_VIDEO_FLAGS", 0);
+}
+
+/* the game region: $HALO2_PORT_GAME_REGION, else North America (1) */
+PORT_EXPORT(XGetGameRegion, "_XGetGameRegion@0");
+DWORD WINAPI port_XGetGameRegion(void)
+{
+	return port_setting("HALO2_PORT_GAME_REGION", XC_GAME_REGION_NA);
+}
+
+/* automatic sign-in to the online service (function_24aae8 signs in when
+   it is 1): never on the port, which is offline (0), unless
+   $HALO2_PORT_AUTO_LOGON says otherwise */
+unsigned long __stdcall port_XGetAutoLogonFlag(void) __asm__("_XGetAutoLogonFlag@0");
+unsigned long __stdcall port_XGetAutoLogonFlag(void)
+{
+	return port_setting("HALO2_PORT_AUTO_LOGON", 0);
+}
+
+/* ---- launching ---- */
+
+/* launch data: none on the port, unless $HALO2_PORT_LAUNCH_DATA gives a
+   title's text (function_12200 looks for "XDEMOS"); without it the call
+   fails, as for a program started from nothing */
+PORT_EXPORT(XGetLaunchInfo, "_XGetLaunchInfo@8");
+DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
+{
+	const char *text = getenv("HALO2_PORT_LAUNCH_DATA");
+	if (!text)
+		return PORT_ERROR_HOST(ENOENT);
+	*type = LDT_TITLE;
+	memset(data, 0, sizeof(*data));
+	strncpy((char *)data->port_data, text, sizeof(data->port_data) - 1);
+	return ERROR_SUCCESS;
+}
+
+/* the game launches the demo player or the downloader by path and, if that
+   returns, the dashboard (NULL) (unknown_22376b.cpp). The port cannot run
+   console programs, so a path returns at once; the dashboard ends the
+   program, the host's way of leaving a game (the port's choice). */
+PORT_EXPORT(XLaunchNewImage, "_XLaunchNewImage@8");
+void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
+{
+	(void)data;
+	if (path)
+	{
+		port_set_error(ERROR_FILE_NOT_FOUND);
+		return;
+	}
+	fflush(NULL);
+	exit(0);
+}
+
+/* ---- sections ---- */
+
+/* every part of the port's image is always in memory, so a section loads
+   at once; the game only tests the result for NULL (function_191300,
+   function_1915f0) before the sound device reads the DSP image by name.
+   The result is a stand-in address (the port's choice). */
+static char port_section_stand_in[16];
+
+PORT_EXPORT(XLoadSection, "_XLoadSection@4");
+void *WINAPI port_XLoadSection(const char *name)
+{
+	if (!name || !*name)
+	{
+		port_set_error(PORT_ERROR_INVALID_PARAMETER);
+		return NULL;
+	}
+	return port_section_stand_in;
+}
+
+PORT_EXPORT(XFreeSection, "_XFreeSection@4");
+void WINAPI port_XFreeSection(const char *name)
+{
+	(void)name;
+}
+
+/* ---- the floating-point state (function_24970 wraps a callback in these) ---- */
+
+#define PORT_FPU_DEPTH 8
+static __thread unsigned char port_fpu_states[PORT_FPU_DEPTH][512] __attribute__((aligned(16)));
+static __thread int port_fpu_depth;
+
+PORT_EXPORT(XSaveFloatingPointStateForDpc, "_XSaveFloatingPointStateForDpc@0");
+void WINAPI port_XSaveFloatingPointStateForDpc(void)
+{
+	if (port_fpu_depth < PORT_FPU_DEPTH)
+		__asm__ __volatile__("fxsave %0" : "=m"(port_fpu_states[port_fpu_depth]));
+	port_fpu_depth++;
+}
+
+PORT_EXPORT(XRestoreFloatingPointStateForDpc, "_XRestoreFloatingPointStateForDpc@0");
+void WINAPI port_XRestoreFloatingPointStateForDpc(void)
+{
+	if (port_fpu_depth == 0)
+		return;
+	port_fpu_depth--;
+	if (port_fpu_depth < PORT_FPU_DEPTH)
+		__asm__ __volatile__("fxrstor %0" : : "m"(port_fpu_states[port_fpu_depth]));
+}
+
+/* ---- saved games ----
+
+   A saved game is a folder in the root's drive, named by 8 hex digits (the
+   port's choice), holding the game's files and one more, savename.port,
+   with the display name (the game's 16-bit text, as given). */
+
+#define PORT_SAVE_NAME_FILE "savename.port"
+#define PORT_SAVE_NAME_LENGTH (sizeof(((XGAME_FIND_DATA *)0)->szSaveGameName) / sizeof(WCHAR))
+
+static size_t port_wide_length(const WCHAR *text)
+{
+	size_t length = 0;
+	while (text[length])
+		length++;
+	return length;
+}
+
+/* the display name stored in a save's folder; 0 when it has none */
+static int port_save_name(const char *folder, WCHAR *name, size_t count)
+{
+	char path[PORT_PATH_SIZE + 32];
+	FILE *file;
+	size_t n;
+	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+	file = fopen(path, "rb");
+	if (!file)
+		return 0;
+	n = fread(name, sizeof(WCHAR), count - 1, file);
+	fclose(file);
+	name[n] = 0;
+	return 1;
+}
+
+static int port_same_name(const WCHAR *a, const WCHAR *b)
+{
+	while (*a && *a == *b)
+	{
+		a++;
+		b++;
+	}
+	return *a == *b;
+}
+
+/* the host folder of a root ("u:\") */
+static int port_save_root(const char *root, char *host_root, size_t size)
+{
+	struct stat status;
+	if (!root || !*root)
+	{
+		port_set_error(ERROR_PATH_NOT_FOUND);
+		return -1;
+	}
+	if (port_host_path(root, host_root, size) != 0)
+		return -1;
+	if (stat(host_root, &status) != 0 || !S_ISDIR(status.st_mode))
+	{
+		port_set_error(ERROR_PATH_NOT_FOUND);
+		return -1;
+	}
+	return 0;
+}
+
+/* the folder name of the save with that display name; 0 when none */
+static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
+{
+	DIR *directory = opendir(host_root);
+	struct dirent *entry;
+	int found = 0;
+	if (!directory)
+		return 0;
+	while (!found && (entry = readdir(directory)) != NULL)
+	{
+		char folder[PORT_PATH_SIZE + 256];
+		WCHAR stored[PORT_SAVE_NAME_LENGTH];
+		if (entry->d_name[0] == '.')
+			continue;
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
+		if (port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH) && port_same_name(stored, name) &&
+			strlen(entry->d_name) < size)
+		{
+			strcpy(folder_name, entry->d_name);
+			found = 1;
+		}
+	}
+	closedir(directory);
+	return found;
+}
+
+/* the console directory of a save: the root, the folder and a backslash */
+static int port_save_directory(const char *root, const char *folder_name, char *path, size_t size)
+{
+	size_t length = strlen(root);
+	int n = snprintf(path, size, "%s%s%s\\", root, (length && root[length - 1] != '\\') ? "\\" : "", folder_name);
+	return n < 0 || (size_t)n >= size ? -1 : 0;
+}
+
+PORT_EXPORT(XCreateSaveGame, "_XCreateSaveGame@24");
+DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags,
+	char *path, UINT path_size)
+{
+	char host_root[PORT_PATH_SIZE];
+	char folder_name[64];
+	char folder[PORT_PATH_SIZE + 64];
+	int exists;
+	(void)flags; /* the game passes 0 */
+	if (!name || !*name || port_wide_length(name) >= PORT_SAVE_NAME_LENGTH)
+		return PORT_ERROR_INVALID_PARAMETER;
+	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
+		return ERROR_PATH_NOT_FOUND;
+	exists = port_save_find(host_root, name, folder_name, sizeof(folder_name));
+	switch (creation_disposition)
+	{
+	case CREATE_NEW:
+		if (exists)
+			return PORT_ERROR_ALREADY_EXISTS;
+		break;
+	case OPEN_EXISTING:
+		if (!exists)
+			return ERROR_FILE_NOT_FOUND;
+		break;
+	case OPEN_ALWAYS:
+	case CREATE_ALWAYS:
+		break;
+	default:
+		return PORT_ERROR_INVALID_PARAMETER;
+	}
+	if (!exists)
+	{
+		unsigned int number;
+		FILE *file;
+		char name_path[PORT_PATH_SIZE + 96];
+		/* the first free folder name */
+		for (number = 1; number != 0; number++)
+		{
+			snprintf(folder_name, sizeof(folder_name), "%08X", number);
+			snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
+			if (mkdir(folder, 0777) == 0)
+				break;
+			if (errno != EEXIST)
+				return port_error_from_errno(errno, 1);
+		}
+		snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+		file = fopen(name_path, "wb");
+		if (!file || fwrite(name, sizeof(WCHAR), port_wide_length(name), file) != port_wide_length(name))
+		{
+			if (file)
+				fclose(file);
+			return PORT_ERROR_HOST(EIO);
+		}
+		fclose(file);
+	}
+	if (path && port_save_directory(root, folder_name, path, path_size) != 0)
+		return PORT_ERROR_INVALID_PARAMETER;
+	return ERROR_SUCCESS;
+}
+
+/* removes a folder and everything in it */
+static void port_remove_tree(const char *folder)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	if (directory)
+	{
+		while ((entry = readdir(directory)) != NULL)
+		{
+			char path[PORT_PATH_SIZE + 256];
+			struct stat status;
+			if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+				continue;
+			snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+			if (lstat(path, &status) == 0 && S_ISDIR(status.st_mode))
+				port_remove_tree(path);
+			else
+				unlink(path);
+		}
+		closedir(directory);
+	}
+	rmdir(folder);
+}
+
+PORT_EXPORT(XDeleteSaveGame, "_XDeleteSaveGame@8");
+void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
+{
+	char host_root[PORT_PATH_SIZE];
+	char folder_name[64];
+	char folder[PORT_PATH_SIZE + 64];
+	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
+		return;
+	if (!port_save_find(host_root, name, folder_name, sizeof(folder_name)))
+	{
+		port_set_error(ERROR_FILE_NOT_FOUND);
+		return;
+	}
+	snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
+	port_remove_tree(folder);
+}
+
+/* a saved-game search: a folder search of the root, keeping the folders
+   that hold a display name */
+struct port_save_search
+{
+	void *find;
+	char root[16];
+};
+
+static void port_save_search_close(void *object)
+{
+	struct port_save_search *search = (struct port_save_search *)object;
+	if (search->find)
+		port_find_free(search->find);
+	free(search);
+}
+
+/* from the search's current folder on, the next save; FALSE at the end */
+static BOOL port_save_fill(struct port_save_search *search, XGAME_FIND_DATA *data)
+{
+	do
+	{
+		char folder[PORT_PATH_SIZE + 256];
+		const char *name = data->wfd.cFileName;
+		if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+			continue;
+		snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(search->find), name);
+		if (!port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH))
+			continue;
+		if (port_save_directory(search->root, name, data->szSaveGameDirectory, sizeof(data->szSaveGameDirectory)) != 0)
+			continue;
+		return TRUE;
+	} while (port_find_continue(search->find, &data->wfd));
+	return FALSE;
+}
+
+/* INVALID_HANDLE_VALUE when the root holds no save (function_217590 counts
+   none then) */
+PORT_EXPORT(XFindFirstSaveGame, "_XFindFirstSaveGame@8");
+HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
+{
+	char host_root[PORT_PATH_SIZE];
+	char pattern[32];
+	HANDLE handle;
+	struct port_save_search *search;
+	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
+		return INVALID_HANDLE_VALUE;
+	search = (struct port_save_search *)calloc(1, sizeof(*search));
+	if (!search || strlen(root) + 1 > sizeof(search->root))
+	{
+		free(search);
+		port_set_error(PORT_ERROR_INVALID_PARAMETER);
+		return INVALID_HANDLE_VALUE;
+	}
+	strcpy(search->root, root);
+	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
+	memset(data, 0, sizeof(*data));
+	search->find = port_find_open(pattern, &data->wfd);
+	if (!search->find || !port_save_fill(search, data))
+	{
+		port_save_search_close(search);
+		port_set_error(ERROR_FILE_NOT_FOUND);
+		return INVALID_HANDLE_VALUE;
+	}
+	handle = port_handle_new(PORT_HANDLE_SAVE_FIND, search, port_save_search_close);
+	if (!handle)
+	{
+		port_save_search_close(search);
+		return INVALID_HANDLE_VALUE;
+	}
+	return handle;
+}
+
+PORT_EXPORT(XFindNextSaveGame, "_XFindNextSaveGame@8");
+BOOL WINAPI port_XFindNextSaveGame(HANDLE handle, XGAME_FIND_DATA *data)
+{
+	struct port_save_search *search = (struct port_save_search *)port_handle_object(handle, PORT_HANDLE_SAVE_FIND);
+	if (!search)
+		return FALSE;
+	/* each field is written again for the next save; at the end the data
+	   is left as it was */
+	if (!port_find_continue(search->find, &data->wfd))
+		return FALSE;
+	if (!port_save_fill(search, data))
+	{
+		port_set_error(ERROR_NO_MORE_FILES);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/* closes a saved-game or content search (function_217590, content_find_next) */
+PORT_EXPORT(XFindClose, "_XFindClose@4");
+void WINAPI port_XFindClose(HANDLE handle)
+{
+	if (!port_handle_close_kind(handle, PORT_HANDLE_SAVE_FIND))
+		port_handle_close_kind(handle, PORT_HANDLE_CONTENT_FIND);
+}
+
+/* ---- downloaded content ----
+
+   The port has no downloaded content (the port's choice for now: an
+   offline console with none): the search finds nothing, with the error
+   content_find_first expects for that. */
+
+PORT_EXPORT(XFindFirstContent, "_XFindFirstContent@12");
+HANDLE WINAPI port_XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data)
+{
+	(void)root;
+	(void)flags;
+	(void)data;
+	port_set_error(ERROR_FILE_NOT_FOUND);
+	return INVALID_HANDLE_VALUE;
+}
+
+PORT_EXPORT(XFindNextContent, "_XFindNextContent@8");
+BOOL WINAPI port_XFindNextContent(HANDLE handle, XCONTENT_FIND_DATA *data)
+{
+	(void)data;
+	if (port_handle_object(handle, PORT_HANDLE_CONTENT_FIND))
+		port_set_error(ERROR_NO_MORE_FILES);
+	return FALSE;
+}
+
+/* ---- save signatures ----
+
+   A signature is the SHA-1 digest (20 bytes) of a fixed prefix, the
+   non-roamable flag and the data (the port's choice of digest: the game
+   needs only the same 20 bytes for the same data, and different ones when
+   the data changes). SHA-1 as published in FIPS 180. */
+
+struct port_sha1
+{
+	uint32_t state[5];
+	uint64_t length;
+	unsigned char block[64];
+	size_t used;
+};
+
+static uint32_t port_rotate(uint32_t value, int bits)
+{
+	return (value << bits) | (value >> (32 - bits));
+}
+
+static void port_sha1_block(struct port_sha1 *sha, const unsigned char *block)
+{
+	uint32_t w[80], a, b, c, d, e;
+	int i;
+	for (i = 0; i < 16; i++)
+		w[i] = (uint32_t)block[i * 4] << 24 | (uint32_t)block[i * 4 + 1] << 16 | (uint32_t)block[i * 4 + 2] << 8 | block[i * 4 + 3];
+	for (i = 16; i < 80; i++)
+		w[i] = port_rotate(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+	a = sha->state[0]; b = sha->state[1]; c = sha->state[2]; d = sha->state[3]; e = sha->state[4];
+	for (i = 0; i < 80; i++)
+	{
+		uint32_t f, k, t;
+		if (i < 20) { f = (b & c) | (~b & d); k = 0x5a827999; }
+		else if (i < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
+		else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
+		else { f = b ^ c ^ d; k = 0xca62c1d6; }
+		t = port_rotate(a, 5) + f + e + k + w[i];
+		e = d; d = c; c = port_rotate(b, 30); b = a; a = t;
+	}
+	sha->state[0] += a; sha->state[1] += b; sha->state[2] += c; sha->state[3] += d; sha->state[4] += e;
+}
+
+static void port_sha1_start(struct port_sha1 *sha)
+{
+	sha->state[0] = 0x67452301;
+	sha->state[1] = 0xefcdab89;
+	sha->state[2] = 0x98badcfe;
+	sha->state[3] = 0x10325476;
+	sha->state[4] = 0xc3d2e1f0;
+	sha->length = 0;
+	sha->used = 0;
+}
+
+static void port_sha1_add(struct port_sha1 *sha, const unsigned char *data, size_t size)
+{
+	sha->length += size;
+	while (size)
+	{
+		size_t n = 64 - sha->used;
+		if (n > size)
+			n = size;
+		memcpy(sha->block + sha->used, data, n);
+		sha->used += n;
+		data += n;
+		size -= n;
+		if (sha->used == 64)
+		{
+			port_sha1_block(sha, sha->block);
+			sha->used = 0;
+		}
+	}
+}
+
+static void port_sha1_end(struct port_sha1 *sha, unsigned char digest[20])
+{
+	uint64_t bits = sha->length * 8;
+	unsigned char pad = 0x80;
+	unsigned char length[8];
+	int i;
+	port_sha1_add(sha, &pad, 1);
+	pad = 0;
+	while (sha->used != 56)
+		port_sha1_add(sha, &pad, 1);
+	for (i = 0; i < 8; i++)
+		length[i] = (unsigned char)(bits >> (56 - 8 * i));
+	port_sha1_add(sha, length, 8);
+	for (i = 0; i < 20; i++)
+		digest[i] = (unsigned char)(sha->state[i / 4] >> (24 - 8 * (i % 4)));
+}
+
+/* the prefix every signature starts from (the port's own) */
+static const char port_signature_prefix[] = "port save signature";
+
+PORT_EXPORT(XCalculateSignatureBegin, "_XCalculateSignatureBegin@4");
+HANDLE WINAPI port_XCalculateSignatureBegin(DWORD flags)
+{
+	unsigned char flag = (flags & XCALCSIG_FLAG_NON_ROAMABLE) ? 1 : 0;
+	HANDLE handle;
+	struct port_sha1 *sha = (struct port_sha1 *)malloc(sizeof(*sha));
+	if (!sha)
+	{
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
+		return INVALID_HANDLE_VALUE;
+	}
+	port_sha1_start(sha);
+	port_sha1_add(sha, (const unsigned char *)port_signature_prefix, sizeof(port_signature_prefix));
+	port_sha1_add(sha, &flag, 1);
+	handle = port_handle_new(PORT_HANDLE_SIGNATURE, sha, free);
+	if (!handle)
+	{
+		free(sha);
+		return INVALID_HANDLE_VALUE;
+	}
+	return handle;
+}
+
+PORT_EXPORT(XCalculateSignatureUpdate, "_XCalculateSignatureUpdate@12");
+DWORD WINAPI port_XCalculateSignatureUpdate(HANDLE handle, const BYTE *data, DWORD size)
+{
+	struct port_sha1 *sha = (struct port_sha1 *)port_handle_object(handle, PORT_HANDLE_SIGNATURE);
+	if (!sha)
+		return PORT_ERROR_INVALID_HANDLE;
+	if (size && !data)
+		return PORT_ERROR_INVALID_PARAMETER;
+	port_sha1_add(sha, data, size);
+	return ERROR_SUCCESS;
+}
+
+/* ends a calculation and frees its handle; NULL abandons it */
+PORT_EXPORT(XCalculateSignatureEnd, "_XCalculateSignatureEnd@8");
+DWORD WINAPI port_XCalculateSignatureEnd(HANDLE handle, XCALCSIG_SIGNATURE *result)
+{
+	struct port_sha1 *sha = (struct port_sha1 *)port_handle_object(handle, PORT_HANDLE_SIGNATURE);
+	if (!sha)
+		return PORT_ERROR_INVALID_HANDLE;
+	if (result)
+		port_sha1_end(sha, result->port_bytes);
+	port_handle_close_kind(handle, PORT_HANDLE_SIGNATURE);
+	return ERROR_SUCCESS;
+}
