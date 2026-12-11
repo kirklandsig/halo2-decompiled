@@ -516,6 +516,14 @@ static inline bool structure_has_matching_samples(void)
 // branches 136 (987 B); the index product written `inverse * g_5093f0` 126; named sine and cosine locals ahead of the
 // builder call 126, cosine first 127; the axis pointer declared after the rotation 126. A forced-ranking search over
 // 30 single decisions finds nothing under 110 (the index in ESI).
+// M3 lane 13 r221 (fast screen with 0x22750, 0x143600, 0x2ca00 and 0x23690, all MATCH; control 126 in the reduced
+// image, 988 B). Forms: the angle local declared inside the test's block, the test reading the field, 172 (retail's
+// 987 B and 0x68 frame: the angle is no longer copied to the stack, but the cosine's x87 load is `fld st(0)` where
+// retail reads the field again); the fraction as a difference scaled in place 126 (the same code); the tail's two
+// 1.0f as the named constant g_45dbc0 (the address retail's loads read) 126 (the same code: the constant is folded),
+// with the three field reads 196 (the same code as the named zero alone). The shared rotation with xy as
+// `(axis->j * t) * axis->i` (retail's j-first product) 144 (989 B; 0x171d90 199 -> 208), yz as `axis->j * tk` 126
+// (the same code; 0x171d90 199), both 144. Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {

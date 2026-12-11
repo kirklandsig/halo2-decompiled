@@ -2491,6 +2491,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // variant lookup after the summary and capacity reads 818 (2816 B) but 0x73530 1 (the session then arrives in ECX, not
 // EAX; lead only); the player's adjusted value started from `rating` in place of a second `summary->first[i]` read 844
 // (2800 B). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 15 r216 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH unless noted;
+// control 832 at 2812/2828 B, +0x2): the write-only group id copy dropped 958 (2676 B, first difference +0x0: the frame
+// shrinks below retail's); the result flag declared after the opening test 851; the output cleared ahead of the flag 832
+// (same code); the adding-group flag declared at the party-mask block 856 (2792 B); the top lookup taking the getter
+// directly with the variant index read again ahead of the player loop 894 (2744 B; 0x73530 8). Still BLOCKED on the
+// link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
