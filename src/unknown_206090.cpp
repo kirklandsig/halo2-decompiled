@@ -1525,6 +1525,18 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // impact direction's normalize 1320 (6249 B); the query row pointer formed after the 0x207ab0 call 1299. Retail's
 // last magnitude squares the scaled vector in x87 from its own frame cells, each component loaded twice. Body
 // unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run;
+// control 1291 at 6238 B, masked aligned 877). Frame ledger: every 12-byte aggregate here interferes with every other
+// (even ones in disjoint blocks), so each of the magnitude helper's five inlined input copies keeps its own 12-byte cell:
+// 60 of the 64 frame bytes over retail. With the helper reading its argument directly (1596, 5996 B) the normaliser's
+// site already squares from the vector's own cells as retail (`fld m32; fmul m32` at retail's offsets). On that read:
+// the kinetic arm's root taken ahead of the direction copy 1554 (6040 B, masked 777; x87 counts then equal retail's
+// but for the last root); its four factors reordered 1554 / 1596 (same code); the scale as `0.0f - product` 1547
+// (6040 B, masked 801); the last block's root as a float sum of the scaled vector's squares (no double casts, i, k, j)
+// with the early root 1520 (6056 B, masked 752: every x87 count now equals retail's), with the zero-minus scale 1506
+// (6040 B, masked 766), without the early root 1588; that float root alone on this body 1327 (6238 B, masked 889); the
+// kinetic factor order alone 1291 (same code). Still short by the contact pass's three per-pass multiplies, retail's
+// second exit and the contact loop's block order. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

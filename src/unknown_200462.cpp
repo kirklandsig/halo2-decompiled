@@ -796,6 +796,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // (`= span * height; *= 0.5f;`) 12; both half extents so 12; the first step's product in a named one-use local 12; the
 // half-height local declared `register` 12; the closing x step's product written pulse first 12 (the five the 12 form's
 // code: the half height still colours ahead of the stepped x). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms on main: the draw extents
+// read through `s_float_rect const &` bound to the rectangle 14; the corners read through `point2f const &` bound to the
+// running position 14; the four corners through a file-local inline (corners, centre, half width, half height) 14 (the
+// three the same code); the queried point in a local of its own with the running position a by-value copy of it 165
+// (861 B); the rectangle copied from a `s_float_rect const &` bound to the sprite's bounds, in a block of its own, 100
+// (851 B). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
