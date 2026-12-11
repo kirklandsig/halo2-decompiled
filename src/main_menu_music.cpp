@@ -3,6 +3,9 @@
    looping sound that plays it, and how long it has been silent */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include "globals.h"
 #include "main_menu_music.h"
@@ -21,7 +24,9 @@ s_entry_a *function_148d61();
 extern bool g_4701b8;
 
 /* the user interface time (the window manager's) */
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 /* the music's looping sound tag, or NONE */
 // @retail 0x235b46
