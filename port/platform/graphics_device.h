@@ -1,0 +1,353 @@
+/* port: the console's graphics device as the game uses it (first part):
+   render and texture-stage states, primitive types, blend, compare,
+   stencil, cull, address, filter and fill values, colours, the resource
+   headers (resources, pixel containers, textures, surfaces, palettes),
+   the pixel shader definition and the device calls the game makes most.
+   Part of the platform layer's xtl.h (and of d3d8.h, which a few game
+   files include); declarations only (the implementation comes later).
+
+   Every value and field offset below was read from the game's own
+   compiled code (the matched function named beside it). The device's
+   state calls are inline in the game's build (they store into the state
+   tables and the push buffer directly), so the state numbers are the
+   indices the game's code stores at; the port implements them as calls.
+   Argument counts of the calls that stay out of line follow the game's
+   build. Where the game never reads a call's result, it is declared void.
+   Names the game uses that are not here yet are listed in the port lane's
+   report; they need more reading of the game's code first. */
+#ifndef PORT_GRAPHICS_DEVICE_H
+#define PORT_GRAPHICS_DEVICE_H
+
+#include "system_types.h"
+
+typedef DWORD D3DCOLOR;
+typedef DWORD D3DFORMAT;         /* the game casts its own dword tables to it */
+typedef DWORD D3DPALETTESIZE;    /* likewise (function_015b10) */
+typedef DWORD D3DCUBEMAP_FACES;  /* likewise (function_1d7d0's face loop) */
+typedef DWORD D3DTEXTUREFILTERTYPE;
+
+/* ---- render states: the index each is stored at in the device's render
+   state table (or the game's own copy of it, g_4b81fc) ---- */
+typedef enum port_d3drenderstatetype
+{
+	D3DRS_PSFINALCOMBINERCONSTANT0 = 0x2b,  /* function_18ee0 */
+	D3DRS_PSFINALCOMBINERCONSTANT1 = 0x2c,  /* function_18ee0 */
+	D3DRS_ZFUNC = 0x39,                     /* function_391f0 */
+	D3DRS_ALPHAFUNC = 0x3a,                 /* function_391f0 */
+	D3DRS_ALPHABLENDENABLE = 0x3b,          /* function_21a80 */
+	D3DRS_ALPHATESTENABLE = 0x3c,           /* function_391f0 */
+	D3DRS_ALPHAREF = 0x3d,                  /* function_391f0 */
+	D3DRS_SRCBLEND = 0x3e,                  /* function_21a80 */
+	D3DRS_DESTBLEND = 0x3f,                 /* function_21a80 */
+	D3DRS_ZWRITEENABLE = 0x40,              /* function_391f0 */
+	D3DRS_COLORWRITEENABLE = 0x43,
+	D3DRS_STENCILZFAIL = 0x44,              /* function_15370, case 5 */
+	D3DRS_STENCILPASS = 0x45,
+	D3DRS_STENCILFUNC = 0x46,
+	D3DRS_STENCILREF = 0x47,
+	D3DRS_STENCILMASK = 0x48,
+	D3DRS_STENCILWRITEMASK = 0x49,
+	D3DRS_BLENDOP = 0x4a,                   /* function_21a80 */
+	D3DRS_BLENDCOLOR = 0x4b,                /* function_21a80 */
+	D3DRS_POLYGONOFFSETZSLOPESCALE = 0x4d,  /* function_4d9c0: the slope */
+	D3DRS_POLYGONOFFSETZOFFSET = 0x4e,      /* function_4d9c0: the offset */
+	D3DRS_SOLIDOFFSETENABLE = 0x51,
+	D3DRS_DEPTHCLIPCONTROL = 0x52,
+	D3DRS_STIPPLEENABLE = 0x53,
+	/* function_12560 stores 1, 0 and 1 for these three in this order */
+	D3DRS_FOGENABLE = 0x5c,
+	D3DRS_LIGHTING = 0x66,
+	D3DRS_SPECULARENABLE = 0x67,
+	/* function_391f0 stores TRUE, TRUE, 0, 0 and the scale for these five;
+	   the scale fixes C, and the two pairs follow the source order */
+	D3DRS_POINTSPRITEENABLE = 0x76,
+	D3DRS_POINTSCALEENABLE = 0x77,
+	D3DRS_POINTSCALE_A = 0x78,
+	D3DRS_POINTSCALE_B = 0x79,
+	D3DRS_POINTSCALE_C = 0x7a,
+	D3DRS_FOGCOLOR = 0x8a,
+	D3DRS_FILLMODE = 0x8b,
+	D3DRS_TWOSIDEDLIGHTING = 0x8d,
+	D3DRS_ZENABLE = 0x8f,
+	D3DRS_STENCILENABLE = 0x90,
+	D3DRS_STENCILFAIL = 0x91,
+	/* function_0222d0 sends 0x92 and 0x96 to the setters that
+	   function_1bbf0 calls for these two */
+	D3DRS_FRONTFACE = 0x92,
+	D3DRS_CULLMODE = 0x93,
+	D3DRS_ZBIAS = 0x95,
+	D3DRS_LOGICOP = 0x96,
+	D3DRS_MULTISAMPLEMODE = 0x9a,           /* also the game's g_4b8464 */
+	D3DRS_SHADOWFUNC = 0x9c,                /* also the game's g_4b846c */
+	D3DRS_LINEWIDTH = 0x9d,
+	D3DRS_SAMPLEALPHA = 0x9e,
+	D3DRS_DXT1NOISEENABLE = 0x9f
+} D3DRENDERSTATETYPE;
+
+/* ---- texture-stage states: the index in each stage's 32-entry row of the
+   device's texture state table (function_189a0 stores each of an entry's
+   fields at its own index; function_3c650 passes the bump matrix) ---- */
+typedef enum port_d3dtexturestagestatetype
+{
+	D3DTSS_ADDRESSU = 0,
+	D3DTSS_ADDRESSV = 1,
+	D3DTSS_ADDRESSW = 2,
+	D3DTSS_MAGFILTER = 3,
+	D3DTSS_MINFILTER = 4,
+	D3DTSS_MIPFILTER = 5,
+	D3DTSS_MIPMAPLODBIAS = 6,
+	D3DTSS_MAXMIPLEVEL = 7,
+	D3DTSS_MAXANISOTROPY = 8,
+	D3DTSS_COLORKEYOP = 9,
+	D3DTSS_COLORSIGN = 0xa,
+	D3DTSS_ALPHAKILL = 0xb,
+	D3DTSS_BUMPENVMAT00 = 0x16,
+	D3DTSS_BUMPENVMAT01 = 0x17,
+	D3DTSS_BUMPENVMAT11 = 0x18,
+	D3DTSS_BUMPENVMAT10 = 0x19,
+	D3DTSS_TEXCOORDINDEX = 0x1c,
+	D3DTSS_BORDERCOLOR = 0x1d,
+	D3DTSS_COLORKEYCOLOR = 0x1e
+} D3DTEXTURESTAGESTATETYPE;
+
+/* ---- primitive types (function_1ee60's begin values, function_391f0,
+   and the values pushed for the draw calls) ---- */
+typedef enum port_d3dprimitivetype
+{
+	D3DPT_POINTLIST = 1,
+	D3DPT_LINELIST = 2,
+	D3DPT_LINESTRIP = 4,
+	D3DPT_TRIANGLELIST = 5,
+	D3DPT_TRIANGLESTRIP = 6,
+	D3DPT_TRIANGLEFAN = 7,
+	D3DPT_QUADLIST = 8
+} D3DPRIMITIVETYPE;
+
+/* ---- state values ---- */
+#define D3DBLEND_ONE 1                          /* function_29080 */
+#define D3DBLEND_SRCALPHA 0x302                 /* function_391f0 */
+#define D3DBLEND_INVSRCALPHA 0x303              /* function_391f0 */
+#define D3DBLEND_CONSTANTCOLOR 0x8001           /* function_26520 */
+#define D3DBLEND_CONSTANTALPHA 0x8003           /* function_21a80 */
+#define D3DBLEND_INVCONSTANTALPHA 0x8004        /* function_21a80 */
+#define D3DBLENDOP_ADD 0x8006                   /* function_21a80 */
+#define D3DCMP_EQUAL 0x202                      /* function_15370 */
+#define D3DCMP_LESSEQUAL 0x203                  /* function_391f0 */
+#define D3DCMP_NOTEQUAL 0x205                   /* function_15370 */
+#define D3DCMP_GREATEREQUAL 0x206               /* function_391f0 */
+#define D3DCMP_ALWAYS 0x207                     /* function_15370 */
+#define D3DSTENCILOP_KEEP 0x1e00                /* function_15370 */
+#define D3DSTENCILOP_REPLACE 0x1e01             /* function_15370 */
+#define D3DCULL_CW 0x900                        /* function_116b00: 0x901 - 1 */
+#define D3DCULL_CCW 0x901                       /* function_116b00 */
+#define D3DTADDRESS_WRAP 1                      /* function_47ea0 */
+#define D3DTADDRESS_CLAMP 3                     /* function_21a80 */
+#define D3DTADDRESS_BORDER 4                    /* function_47ea0 */
+#define D3DTEXF_NONE 0                          /* function_21a80 */
+#define D3DTEXF_POINT 1                         /* function_47ea0 */
+#define D3DTEXF_LINEAR 2                        /* function_47ea0 */
+#define D3DFILL_SOLID 0x1b02                    /* function_3bf20 */
+#define D3DLOCK_NOOVERWRITE 0x20                /* function_1d5e0 */
+
+/* colours: function_24ee0 packs its three arguments as 0xff in the top
+   byte, the middle one in bits 8-15 and the outer two in bits 16-23 and
+   0-7 (equal there, so which outer one goes high is the port's choice,
+   the first here); the four-argument form puts its first in the top byte */
+#define D3DCOLOR_ARGB(a, r, g, b) \
+	((D3DCOLOR)((((DWORD)(a) & 0xff) << 24) | (((DWORD)(r) & 0xff) << 16) | (((DWORD)(g) & 0xff) << 8) | ((DWORD)(b) & 0xff)))
+#define D3DCOLOR_XRGB(r, g, b) D3DCOLOR_ARGB(0xff, r, g, b)
+
+/* vertex data registers: the position is register 0 (function_32ce0 writes
+   its data at the same place as register 9's, 9 * 16 lower), and the
+   vertex itself is -1 (function_34770 tests for -1) */
+#define D3DVSDE_POSITION 0
+#define D3DVSDE_VERTEX (-1)
+
+/* ---- resource headers ---- */
+
+/* a resource: the common word +0, the data address +4 (the game reads a
+   palette's +4 as its colours, function_015c90) and the lock word +8; a
+   palette is a bare resource, 0xc bytes (the palette array's stride) */
+struct D3DResource
+{
+	DWORD Common;
+	DWORD Data;
+	DWORD Lock;
+
+	/* the game also asks a resource itself (resource->IsBusy() > 0) */
+	inline BOOL IsBusy();
+	inline void BlockUntilNotBusy();
+};
+
+/* adds the format +0xc and the size +0x10: 0x14 bytes (function_14600
+   allocates texture headers of 0x14 bytes and fills these five) */
+struct D3DPixelContainer : D3DResource
+{
+	DWORD Format;
+	DWORD Size;
+};
+
+struct D3DBaseTexture : D3DPixelContainer
+{
+};
+
+struct port_d3dlocked_rect;
+
+struct D3DTexture : D3DBaseTexture
+{
+	/* the game also locks a texture through itself (function_1568d0) */
+	inline void LockRect(UINT level, struct port_d3dlocked_rect *locked, void const *rectangle, DWORD flags);
+};
+
+struct D3DCubeTexture : D3DBaseTexture
+{
+};
+
+struct D3DVolumeTexture : D3DBaseTexture
+{
+};
+
+/* a surface adds its parent +0x14: 0x18 bytes (function_14850 fills all
+   six of g_484f50; the game only ever stores null there) */
+struct D3DSurface : D3DPixelContainer
+{
+	void *Parent;
+};
+
+struct D3DPalette : D3DResource
+{
+};
+
+/* the game passes D3DPalette and D3DBaseTexture where these are taken */
+typedef struct D3DPalette IDirect3DPalette8;
+typedef struct D3DBaseTexture IDirect3DBaseTexture8;
+
+/* a locked rectangle: the game reads only its bits and its pitch; its
+   inline locks write them through separate pointers, and function_1568d0's
+   frame keeps the bits word just below the pitch word, the order used here */
+typedef struct port_d3dlocked_rect
+{
+	void *pBits;
+	int Pitch;
+} D3DLOCKED_RECT;
+
+/* ---- the pixel shader definition, 0xf0 bytes: function_3bf20 fills a
+   local one field by field and the game's global one (g_484f68) is that
+   long; the offsets are where those stores land (and where the game's
+   distinctive constants for each field are stored in g_484f68) ---- */
+typedef struct port_d3dpixelshaderdef
+{
+	DWORD PSAlphaInputs[8];           /* +0x00 */
+	DWORD PSFinalCombinerInputsABCD;  /* +0x20 */
+	DWORD PSFinalCombinerInputsEFG;   /* +0x24 */
+	DWORD PSConstant0[8];             /* +0x28 */
+	DWORD PSConstant1[8];             /* +0x48 */
+	DWORD PSAlphaOutputs[8];          /* +0x68 */
+	DWORD PSRGBInputs[8];             /* +0x88 */
+	DWORD PSCompareMode;              /* +0xa8 */
+	DWORD PSFinalCombinerConstant0;   /* +0xac, function_43a40 */
+	DWORD PSFinalCombinerConstant1;   /* +0xb0, function_46ea0 */
+	DWORD PSRGBOutputs[8];            /* +0xb4 */
+	DWORD PSCombinerCount;            /* +0xd4 */
+	DWORD PSTextureModes;             /* +0xd8 */
+	DWORD PSDotMapping;               /* +0xdc */
+	DWORD PSInputTexture;             /* +0xe0 */
+	DWORD PSC0Mapping;                /* +0xe4 */
+	DWORD PSC1Mapping;                /* +0xe8 */
+	DWORD PSFinalCombinerConstants;   /* +0xec */
+} D3DPIXELSHADERDEF;
+
+/* ---- the calls ---- */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* out of line in the game's build (argument counts as there) */
+void WINAPI D3DDevice_Begin(D3DPRIMITIVETYPE primitive);
+void WINAPI D3DDevice_End(void);
+void WINAPI D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil);
+void WINAPI D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count);
+void WINAPI D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive, UINT count, void const *indices);
+void WINAPI D3DDevice_SetVertexData2f(int index, float a, float b);
+void WINAPI D3DDevice_SetVertexData2s(int index, short a, short b);
+void WINAPI D3DDevice_SetVertexData4f(int index, float a, float b, float c, float d);
+void WINAPI D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, BYTE d);
+void WINAPI D3DDevice_SetVertexDataColor(int index, D3DCOLOR color);
+void WINAPI D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette);
+void WINAPI D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture);
+void WINAPI D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurface *depth);
+void WINAPI D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct D3DSurface *depth, DWORD flags);
+void WINAPI D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles);
+void WINAPI D3DDevice_SetPixelShader(DWORD handle);
+void WINAPI D3DDevice_SetVertexShader(DWORD handle);
+void WINAPI D3DDevice_SetStipple(DWORD *pattern);
+void WINAPI D3DDevice_SetShaderConstantMode(DWORD mode);
+void WINAPI D3DDevice_SetFlickerFilter(DWORD filter);
+void WINAPI D3DDevice_SetSoftDisplayFilter(BOOL enable);
+void WINAPI D3DDevice_SetBackBufferScale(float x, float y);
+void WINAPI D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD address);
+void WINAPI D3DDevice_PersistDisplay(void);
+void WINAPI D3DDevice_Swap(DWORD flags);
+void WINAPI D3DDevice_SetRenderState_ZEnable(DWORD value);
+void WINAPI D3DDevice_SetRenderState_ZBias(DWORD value);
+void WINAPI D3DResource_Release(struct D3DResource *resource);
+BOOL WINAPI D3DResource_IsBusy(struct D3DResource *resource);
+HRESULT WINAPI D3DDevice_EndVisibilityTest(DWORD index);
+HRESULT WINAPI D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp);
+
+/* inline in the game's build */
+void WINAPI D3DDevice_SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
+void WINAPI D3DDevice_SetRenderStateNotInline(D3DRENDERSTATETYPE state, DWORD value);
+void WINAPI D3DDevice_GetRenderState(D3DRENDERSTATETYPE state, DWORD *value);
+void WINAPI D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value);
+void WINAPI D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD *value);
+void WINAPI D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program);
+void WINAPI D3DDevice_SetVertexShaderConstant(int address, void const *data, DWORD count);
+void WINAPI D3DDevice_SetVertexShaderConstantFast(int address, void const *data, DWORD count);
+void WINAPI D3DDevice_KickPushBuffer(void);
+void WINAPI D3DDevice_IsBusy(void);
+void WINAPI D3DDevice_FlushVertexCache(void);
+void WINAPI D3DResource_Register(struct D3DResource *resource, void *data);
+void WINAPI D3DResource_BlockUntilNotBusy(struct D3DResource *resource);
+void WINAPI D3DTexture_LockRect(struct D3DTexture *texture, UINT level, D3DLOCKED_RECT *locked, void const *rectangle,
+	DWORD flags);
+void WINAPI D3DTexture_UnlockRect(struct D3DTexture *texture, UINT level);
+void WINAPI D3DTexture_Register(struct D3DTexture *texture, void *data);
+struct D3DSurface *WINAPI D3DTexture_GetSurfaceLevel2(struct D3DTexture *texture, UINT level);
+void WINAPI D3DSurface_LockRect(struct D3DSurface *surface, D3DLOCKED_RECT *locked, void const *rectangle, DWORD flags);
+void WINAPI D3DSurface_UnlockRect(struct D3DSurface *surface);
+
+#ifdef __cplusplus
+}
+#endif
+
+inline BOOL D3DResource::IsBusy() { return D3DResource_IsBusy(this); }
+inline void D3DResource::BlockUntilNotBusy() { D3DResource_BlockUntilNotBusy(this); }
+
+inline void D3DTexture::LockRect(UINT level, D3DLOCKED_RECT *locked, void const *rectangle, DWORD flags)
+{
+	D3DTexture_LockRect(this, level, locked, rectangle, flags);
+}
+
+/* the device: the game also writes its calls as members of this class
+   (D3DDevice::Begin and so on); each forwards to the call above */
+struct D3DDevice
+{
+	static void Begin(D3DPRIMITIVETYPE primitive) { D3DDevice_Begin(primitive); }
+	static void End() { D3DDevice_End(); }
+	static void Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
+	{
+		D3DDevice_Clear(count, rectangles, flags, color, z, stencil);
+	}
+	static void SetRenderState(D3DRENDERSTATETYPE state, DWORD value) { D3DDevice_SetRenderState(state, value); }
+	static void SetVertexData2f(int index, float a, float b) { D3DDevice_SetVertexData2f(index, a, b); }
+	static void SetVertexData2s(int index, short a, short b) { D3DDevice_SetVertexData2s(index, a, b); }
+	static void SetVertexData4f(int index, float a, float b, float c, float d)
+	{
+		D3DDevice_SetVertexData4f(index, a, b, c, d);
+	}
+	static void SetVertexDataColor(int index, D3DCOLOR color) { D3DDevice_SetVertexDataColor(index, color); }
+};
+
+#endif

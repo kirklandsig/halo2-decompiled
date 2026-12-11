@@ -2,9 +2,10 @@
    game files include. It declares the types, constants and calls the game
    uses (base types, status and error codes, threads, waits, the clock,
    memory, files, input devices, settings and launching, save signatures),
-   each written from the game's own uses. Declarations only: the native
-   implementations come later. The graphics and sound devices have their
-   own headers; the networking part (another lane's) joins at the end. */
+   each written from the game's own uses, the sound device
+   (sound_device.h) and the graphics device (graphics_device.h).
+   Declarations only: the native implementations come
+   later. The networking part (another lane's) joins at the end. */
 #ifndef PORT_XTL_H
 #define PORT_XTL_H
 
@@ -17,6 +18,8 @@
 #include "system_files.h"
 #include "system_input.h"
 #include "system_settings.h"
+#include "sound_device.h"
+#include "graphics_device.h"
 
 #endif
 

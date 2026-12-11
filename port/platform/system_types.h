@@ -13,6 +13,11 @@
 #ifndef WINAPI
 #define WINAPI __stdcall
 #endif
+/* the WMA decoder's read callback is written with this; the build decorates
+   it as a standard call (wma_codec_read_callback) */
+#ifndef CALLBACK
+#define CALLBACK __stdcall
+#endif
 
 /* the game's voice callback interface declares its methods with this:
    each is a virtual method returning HRESULT */
