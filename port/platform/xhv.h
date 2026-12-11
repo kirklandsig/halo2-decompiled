@@ -1,0 +1,137 @@
+/* port: the voice chat engine header, as the game uses it: the engine the
+   game creates and drives, the callback interface the game implements for
+   it (c_voice_xhv), its startup parameters, voice masks, processing modes
+   and talker status. Declarations only; the port stubs the voice engine at
+   first (see the report of the round that wrote this file for what each
+   stub must return for the game to carry on without voice).
+
+   Every layout and constant here was read from the game's own code: the
+   matched voice functions named beside them (in our own build, which is
+   byte-identical to retail for those functions) and the game's own voice
+   tables. Types the game only passes through by pointer are opaque. */
+#ifndef PORT_XHV_H
+#define PORT_XHV_H
+
+#include "xonline.h"
+
+/* ---- startup ---------------------------------------------------------- */
+
+/* voice_xhv_get_runtime_parameters (0x55780) clears it as nine dwords and
+   fills every field: 0x24 bytes */
+typedef struct port_xhv_runtime_params
+{
+	DWORD dwMaxRemoteTalkers;     /* +0x00: 15 in mode 2, else 0 */
+	DWORD dwMaxLocalTalkers;      /* +0x04: 4 */
+	DWORD dwMaxCompressedBuffers; /* +0x08: 5 in mode 2, else 0 */
+	DWORD dwFlags;                /* +0x0c: 0 */
+	void *pEffectImageDesc;       /* +0x10: the sound effect image description
+	                                 (the sound layer's type; passed through) */
+	DWORD dwEffectsStartIndex;    /* +0x14: 11 */
+	DWORD dwOutOfSyncThreshold;   /* +0x18: 32 */
+	BOOL bCustomVADProvided;      /* +0x1c: FALSE */
+	BOOL bHeadphoneAlwaysOn;      /* +0x20: FALSE */
+} XHV_RUNTIME_PARAMS;
+
+/* ---- voice masks ------------------------------------------------------ */
+
+/* c_voice_xhv holds four of them from +0x14 to +0x54: 0x10 bytes, four
+   floats. The game never reads one field alone (it sets all four to the
+   same value in voice_xhv_reset_masks, 0x556a0, and copies whole masks),
+   so the field order has no effect; it follows that function's store
+   order, which writes the fields at +0x0c, +0x08, +0x04, +0x00 in the
+   order its source names them. */
+typedef struct port_xhv_voice_mask
+{
+	float fSpecEnergyWeight; /* +0x00 */
+	float fPitchScale;       /* +0x04 */
+	float fWhisperValue;     /* +0x08 */
+	float fRoboticValue;     /* +0x0c */
+} XHV_VOICE_MASK;
+
+/* voice_xhv_reset_masks loads 0xbf800000 */
+#define XHV_VOICE_MASK_PARAM_DISABLED (-1.0f)
+
+/* the game's mask table (function_53810, 0x53810, indexes it at
+   0x85efb8 in our build): the first entry is four 0xbf800000, the second
+   0x3f733333 0x3f000000 0x3eb33333 0xbf800000, in field order */
+#define XHV_VOICE_MASK_NONE { -1.0f, -1.0f, -1.0f, -1.0f }
+#define XHV_VOICE_MASK_ANONYMOUS { 0.95f, 0.5f, 0.35f, -1.0f }
+
+/* ---- processing modes and talkers ------------------------------------- */
+
+/* the game's table of four modes (g_52731c) is an array of void pointers;
+   the game only passes its entries back to the engine */
+typedef void *XHV_PROCESSING_MODE;
+
+/* c_voice_xhv::CommunicatorStatusUpdate (0x555b0) tests 0 then 1;
+   voice_xhv_create (0x55810) tests the local status against 0 */
+typedef enum port_xhv_voice_communicator_status
+{
+	XHV_VOICE_COMMUNICATOR_STATUS_INSERTED = 0,
+	XHV_VOICE_COMMUNICATOR_STATUS_REMOVED = 1
+} XHV_VOICE_COMMUNICATOR_STATUS;
+
+/* voice_xhv_create reads only the first dword */
+typedef struct port_xhv_local_talker_status
+{
+	XHV_VOICE_COMMUNICATOR_STATUS communicatorStatus; /* +0x00 */
+} XHV_LOCAL_TALKER_STATUS;
+
+/* the game passes 0 and -1 (pushed as a dword) */
+typedef DWORD XHV_PLAYBACK_PRIORITY;
+
+/* only passed to the game by pointer (c_voice_xhv::SpeechRecognized,
+   which returns E_NOTIMPL without reading it) */
+typedef struct port_xhv_sr_item XHV_SR_ITEM;
+
+/* ---- the callback interface ------------------------------------------- */
+
+/* c_voice_xhv derives from it; the game's vtable for c_voice_xhv
+   (0x45095c) has exactly these six slots in this order, with no slots
+   before them */
+class ITitleXHV
+{
+public:
+	virtual HRESULT __stdcall LocalChatDataReady(DWORD port, DWORD size, void *data) = 0;
+	virtual HRESULT __stdcall CommunicatorStatusUpdate(DWORD port, XHV_VOICE_COMMUNICATOR_STATUS status) = 0;
+	virtual HRESULT __stdcall SpeechRecognized(DWORD port, XHV_SR_ITEM *items, DWORD item_count) = 0;
+	virtual HRESULT __stdcall MicrophoneRawDataReady(DWORD port, DWORD size, void *data, BOOL *voice_detected) = 0;
+	virtual HRESULT __stdcall VoiceMailDataReady(DWORD port, DWORD duration, DWORD size) = 0;
+	virtual HRESULT __stdcall VoiceMailStopped(DWORD port) = 0;
+};
+
+/* ---- the engine ------------------------------------------------------- */
+
+/* the game keeps only a pointer to it (c_voice_xhv +0x10) and calls these
+   methods through it; in the game's compiled code each one is a direct
+   call, not a virtual one, so they are plain member functions here.
+   Results the game tests are HRESULTs (sign-tested) except IsTalking,
+   which it compares with FALSE. */
+struct XHVEngine
+{
+	HRESULT EnableProcessingMode(XHV_PROCESSING_MODE mode);             /* voice_xhv_create */
+	HRESULT SetCallbackInterface(ITitleXHV *callback);                  /* voice_xhv_create */
+	HRESULT SetMaxPlaybackStreamsCount(DWORD count);                    /* 15, result unused */
+	HRESULT RegisterLocalTalker(DWORD port);                            /* result unused */
+	HRESULT UnregisterLocalTalker(DWORD port);                          /* result unused */
+	HRESULT SetProcessingMode(DWORD port, XHV_PROCESSING_MODE mode);    /* voice_set_port_mode */
+	HRESULT GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_STATUS *status);
+	HRESULT GetRemoteTalkers(DWORD *count, XUID *talkers);              /* the game passes room for 30 */
+	HRESULT RegisterRemoteTalker(XUID xuid);
+	HRESULT UnregisterRemoteTalker(XUID xuid);
+	BOOL IsTalking(XUID xuid);
+	HRESULT SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask);
+	HRESULT SetMixBinMapping(XUID xuid, DWORD port, const void *bins);  /* the sound layer's mix bins */
+	HRESULT SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority);
+	HRESULT SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size);
+	HRESULT VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force);
+	HRESULT VoiceMailRecord(DWORD port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer);
+	HRESULT VoiceMailStop(DWORD port);                                  /* result unused */
+	HRESULT DoWork(void);                                               /* result unused */
+	unsigned long Release(void);                                        /* result unused */
+};
+
+/* voice_xhv_create: a negative result leaves voice uninitialised */
+extern "C" HRESULT XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine);
+
+#endif
