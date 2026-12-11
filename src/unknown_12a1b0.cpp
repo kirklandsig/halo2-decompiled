@@ -856,6 +856,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // the test and the call 160 (281 B); main's walk with the spatial-block pointer in the arm 72 at 217 B (a one-use
 // pointer, lead only); with the source pointer 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged;
 // still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 15 r218 (H2M_FAST with 0x11bed0, 0x11be90, 0x21dde0, 0x125920, 0x14a280, 0x16bc00, 0x219d90, 0x219cc0,
+// 0x21cf80 and 0x1d48f0, all MATCH each run; control 77 at 217/217 B, +0x1). On round 88's datum walk: the sound
+// pointer declared at function scope 148 (271 B); the call through a block-local reference to the sound's source 148
+// (271 B); the absolute index named once and used for the element and the next scan's start 116 (249 B). On this
+// body: the reference to the source in the audible arm 77 (same code); the first sound's NULL initialiser ahead of the
+// first scan 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's inline
+// decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
