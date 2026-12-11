@@ -845,6 +845,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // only the call 78 (203 B); main's absolute-index walk with the first helper 171. Retail expands 0x11bed0 in 0x21dde0
 // (loop, no test) and calls it here and in 0x125920, so the site sits on the inliner's limit. Body unchanged; still
 // BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 6 r310 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control 77):
+// the latch's conditional written NONE-first 77 (same code); both sound pointers as array-element addresses 77 (same
+// code); the first index tested `>= 0` 78; the pool local const 77 (same code); the first sound through the existing
+// datum_get_absolute_inlined 106 (240 B). 0x11bed0 stays expanded in all five; still BLOCKED-BY its inline decision.
+// Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

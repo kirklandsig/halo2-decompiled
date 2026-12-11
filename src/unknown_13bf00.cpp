@@ -229,7 +229,8 @@ void function_13cb50(long string_handle, real seconds)
 
 /* the window bounds (unknown_1a1c3e.cpp, unknown_139296.cpp) */
 
-bool g_485ac2;
+/* defined with its other readers in src/unknown_0167a0.cpp: one flag at 0x485ac2 */
+extern byte g_485ac2;
 
 static __forceinline short real_to_short(real value)
 {

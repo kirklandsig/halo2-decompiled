@@ -28,7 +28,12 @@ byte g_47fe84 = 1;
 dword g_4b8348;
 long g_4c1a14;
 byte g_509416;
-bool g_4aeb48;
+/* the cache-flush request flag: byte +0x27038 of the arena g_487b10 (src/unknown_023540.cpp), inside the 0x20 bytes
+   after its field_2701c that its own code never names (retail's 0x35aa0 reads and clears 0x4aeb48 = 0x487b10 +
+   0x27038, verified at 0x35ac4 and 0x35ad0) */
+struct s_487b10_arena;
+extern s_487b10_arena g_487b10;
+#define g_4aeb48 (*(bool *)((byte *)&g_487b10 + 0x27038))
 extern long g_4858b8;
 void function_14bc0(short index, short element, bool use_depth);
 
@@ -86,11 +91,28 @@ dword g_4b8330;
 
 
 real g_4c9798[36];
-byte g_4b5144;
-dword g_4b50c4;
-dword g_4b50d8;
-dword g_4b5130;
-dword g_4b5134;
+/* fields of entry 9 of the 0x98-byte entries at 0x4b4b58 (src/unknown_01dcc0.cpp), which retail's 0x494b0
+   writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
+struct s_unknown_01dcc0
+{
+    byte unknown00[4];
+    long sub_header[5];
+    long elements[4][6];
+    long element_count;
+    byte unknown7c[4];
+    long width, height;
+    void *data;
+    byte unknown8c[8];
+    bool flag94;
+    byte flag95;
+    byte unknown96[2];
+};
+extern s_unknown_01dcc0 g_4b4b58[39];
+#define g_4b5144 (*(byte *)&g_4b4b58[9].flag94)
+#define g_4b50c4 (*(dword *)&g_4b4b58[9].sub_header[4])
+#define g_4b50d8 (*(dword *)&g_4b4b58[9].elements[0][4])
+#define g_4b5130 (*(dword *)&g_4b4b58[9].width)
+#define g_4b5134 (*(dword *)&g_4b4b58[9].height)
 
 PRIVATE real normalize(real value, real lower, real upper)
 {
@@ -245,4 +267,6 @@ bool function_47fd0(long tag, short stage, short index, byte flags)
     return result;
 }
 
-byte g_485a47;
+/* byte +0x183 of the reset storage (0x485a47, include/reset_storage.h), in the bytes after unknown_485a44 that its
+   own code does not name; 0x48ee0 stores its mode there (verified at 0x4914b) */
+#define g_485a47 (g_reset_storage.unknown_485a45[2])

@@ -3219,6 +3219,11 @@ struct s_unit_event
 // pointer local for the test and the lookup 420 (main's code); the lookup alone through a second pointer local, a
 // tag-index local or the inline (at this site or at both definition lookups) 420 each (main's code); the definition
 // fetched between the type test and the 0x20 compare 531 (1852 B). Body unchanged.
+// M3 lane 3 r375 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420 at 1868 B). Forms: the permutation pointer as `region->permutations + permutation_index` 420; the
+// region pointer as `info->regions + *region_reference` 420; both 420; both pointers typed const 420 (all four the
+// same code); the seat test as `permutation->unknown22 == *(long *)(seat + 0xac)` 420 (only that compare's operands
+// swap, away from retail's order). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6730,6 +6735,13 @@ struct s_damage_object_creation
 // stepped `i += 1`, `i = i + 1` or `++i` 223 on the for/break search, the section loop `i += 1` 167 on main (same
 // code each: the step's constant is no candidate in a latch); both node-count latches as `!=` 223; a per-pass copy
 // of the mask for the search 223 (folded). Body unchanged.
+// M3 lane 3 r375 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B).
+// A forced-ranking search over 40 single decisions on 29 found none lower. On 29: the section loop as a do-while under
+// `if (section_count > 0)` with the first-mask local inside that test 163 (808 B, first +0x37); the for/break search
+// with the crate's tag index named after the node lookup for the guard and the creation call 134 (808 B: the search is
+// retail's, the tag keeps a frame cell and the definition and node-count cells swap); that tag local with the 29 search
+// 231 (793 B); the first-mask local typed `word` and set from the parameter 170 (792 B); the select as
+// `if (i != node_count) first_node = i;` 215 (808 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

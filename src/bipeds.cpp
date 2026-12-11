@@ -2078,6 +2078,10 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // conversion 158 (same code); the component index named for the component lookup and the physics call 660 (2836 B);
 // the +0xc0 flags word named for its bit 6 and bit 8 tests 534; the control flags named for their three tests 571
 // (2832 B). Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
+// M3 lane 6 r310 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH each run; control 158):
+// the definition pointer const 158 (same code); `turning` computed ahead of the boost block 615 (2832 B); the material
+// zeroed in an else arm instead of its initialiser 659 (2796 B); `airborne` const 158 (same code); the facing test
+// negated with its arms swapped 160. Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {

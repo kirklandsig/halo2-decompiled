@@ -1532,6 +1532,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // test with an empty then-arm and the work in the else 22; the player loop's two tests as two `continue`s 22 (the three
 // the same code); the variant named at the function's top, ahead of the state test, 52 (callers 69/94); no variant local,
 // `session->data4db0` passed at the call, 55 (callers 69/94). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH; control 22).
+// Forms on main's body: the 0x49c8 value through the existing get_value_49c8() into a named local after the summary
+// getter, ahead of the clears, passed at the call, 141 (493 B); the variant as `session_state_is_live(session) ?
+// session->data4db0 : NULL` 22; the address copy through a file-local inline copy routine (source, destination) 22; the
+// member count through a file-local inline accessor 22; the summary held as the getter's `byte *` and cast at the call
+// 22 (the four 22s the same code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
