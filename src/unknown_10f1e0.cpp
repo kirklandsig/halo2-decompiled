@@ -2756,6 +2756,12 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // input read into three named reals 729 (3353 B, frame 0xd0); that with the `inline` 684 (3381 B, frame 0xd4; the input
 // is then loaded into registers as retail, with its products' operand roles swapped; lead only). Body unchanged;
 // BLOCKED-BY 0xcd660.
+// M3 lane 5 r317 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, frame 0xd4). Forms: the default overlay's +0x36 test read through the existing `control`
+// local in place of the second unit lookup 778 (3373 B); the aiming block's matrix and projection declared ahead
+// of the angles 677, the projection ahead of the matrix 677 (same code each); the third channel sampled by one call
+// with its weight chosen first (`real weight = 1.0f; if (...) weight = ...;`) 745 at retail's 3403 B; the overlay
+// counter typed short 677 (same code). Body unchanged; BLOCKED-BY 0xcd660.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
