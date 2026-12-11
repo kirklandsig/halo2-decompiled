@@ -1,11 +1,16 @@
-/* Choose a sample sink at device creation and finalize a stereo PCM wave file. */
+/* Select a sample sink and publish complete stereo PCM blocks to a wave file. */
+#define _POSIX_C_SOURCE 200809L
 #include "output.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static const struct sound_sink *sink;
-static FILE *wave;
+enum { wave_header_size = 44 };
+static int wave_fd = -1;
 static uint32_t bytes;
 extern const struct sound_sink *sound_host_open(const char *) __attribute__((weak));
 
@@ -15,9 +20,25 @@ static void put32(unsigned char *p, uint32_t value)
         p[i] = (unsigned char)(value >> (i * 8));
 }
 
+static int write_at(off_t offset, const void *data, size_t size)
+{
+    const unsigned char *p = data;
+    while (size) {
+        ssize_t n = pwrite(wave_fd, p, size, offset);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return 0;
+        p += n;
+        offset += n;
+        size -= (size_t)n;
+    }
+    return 1;
+}
+
 static int wave_header(void)
 {
-    unsigned char header[44] = {0};
+    unsigned char header[wave_header_size] = {0};
     memcpy(header, "RIFF", 4);
     put32(header + 4, bytes + 36);
     memcpy(header + 8, "WAVEfmt ", 8);
@@ -30,23 +51,26 @@ static int wave_header(void)
     header[34] = 16;
     memcpy(header + 36, "data", 4);
     put32(header + 40, bytes);
-    return fwrite(header, 1, sizeof(header), wave) == sizeof(header);
+    return write_at(0, header, sizeof(header));
 }
 
 static int wave_write(const int16_t *stereo, unsigned frames)
 {
     unsigned room = (UINT32_MAX - 36 - bytes) / 4;
-    size_t count = fwrite(stereo, 4, frames < room ? frames : room, wave);
-    bytes += (uint32_t)count * 4;
-    return count == frames;
+    unsigned count = frames < room ? frames : room;
+    if (!write_at((off_t)bytes + wave_header_size, stereo, count * 4))
+        return 0;
+    /* A timed game run can end between mixer calls without releasing the device. */
+    bytes += count * 4;
+    return wave_header() && count == frames;
 }
 
 static void wave_close(void)
 {
-    int ok = fseek(wave, 0, SEEK_SET) == 0 && wave_header();
-    if (fclose(wave) || !ok)
+    int ok = ftruncate(wave_fd, (off_t)bytes + wave_header_size) == 0 && wave_header();
+    if (close(wave_fd) || !ok)
         fputs("sound: could not finalize wave file\n", stderr);
-    wave = NULL;
+    wave_fd = -1;
 }
 
 static const struct sound_sink wave_sink = {wave_write, wave_close};
@@ -57,12 +81,12 @@ void sound_output_open(void)
     const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
     if (path && *path) {
         bytes = 0;
-        wave = fopen(path, "wb");
-        if (wave && wave_header())
+        wave_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        if (wave_fd >= 0 && wave_header())
             sink = &wave_sink;
         else {
-            if (wave) fclose(wave);
-            wave = NULL;
+            if (wave_fd >= 0) close(wave_fd);
+            wave_fd = -1;
             fputs("sound: could not open wave output, using silence\n", stderr);
         }
     } else if (name && *name && sound_host_open) {

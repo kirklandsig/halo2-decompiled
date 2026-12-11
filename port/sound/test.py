@@ -457,6 +457,10 @@ def output_checks(env, log):
             raise RuntimeError("missing game impulse interval")
         matched = check_impulse(samples, markers.groups())
         wave.replace(OUT / "game-impulse.wav")
+        for args, frames in (([], []), (["samples"], expected["sum"] + stereo([0] * 257))):
+            run([OUT / "mixer_test", "cut", *args], log, env=recording)
+            if wave_samples(wave) != frames:
+                raise RuntimeError("interrupted capture differs from the completed mixer writes")
         pulse_env = dict(env, HALO2_PORT_SOUND_OUTPUT="pulse", PULSE_COOKIE=str(directory / "cookie"),
                          XDG_CONFIG_HOME=str(directory / "config"))
         config = directory / "client.conf"
@@ -474,7 +478,8 @@ def output_checks(env, log):
         else:
             raise RuntimeError("host open/close check failed: " + host.stderr)
     return [f"mix: {len(expected)} of {len(expected)} stereo spans match ({end} frames)",
-            f"output: 5 of 5 passed (default silence, wave selection, two headers, {matched} game impulse frames)",
+            f"output: 7 of 7 passed (default silence, wave selection, two headers, {matched} game impulse frames, "
+            "interrupted empty and populated captures)",
             f"host: 2 of 2 passed (missing-library fallback and installed-library open/close: {pulse_result})"]
 
 
@@ -628,7 +633,7 @@ def measure(args, log):
     missing = sorted(expected - passed)
     if "mixer" in tests and ok and not failed:
         report.extend(output_checks(env, log))
-        total = fixture_checks + len(mix_reference()) + 7
+        total = fixture_checks + len(mix_reference()) + 9
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")

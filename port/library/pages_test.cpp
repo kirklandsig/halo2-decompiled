@@ -128,10 +128,26 @@ static void placement()
     a->dispose(0);
 }
 
+static void startup_heap()
+{
+    long storage[4], *counter = 0;
+    /* The game supplies a placement address with a configured span of zero bytes. */
+    s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, 0, &counter);
+    CHECK("zero-byte startup heap constructs", g && g->allocator && counter);
+    if (!g || !g->allocator || !counter)
+        return;
+    g_4d87f8 = g;
+    CHECK("empty provider refuses the game retry", !function_96e90(16) && !g->count && !*counter);
+    g->~s_allocator_globals();
+    CHECK("empty provider balances teardown", !storage[0] && !*counter);
+    g_4d87f8 = 0;
+}
+
 int main()
 {
     normal_heap();
     exhaustion();
     placement();
+    startup_heap();
     return finish();
 }

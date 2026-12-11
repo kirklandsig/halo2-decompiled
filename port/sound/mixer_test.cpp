@@ -1,5 +1,8 @@
 /* Drive short voices on an exact sample clock and mark the resulting stereo spans. */
 #include "checks.h"
+#include <string.h>
+
+extern "C" void __cdecl _Exit(int);
 
 static DWORD frame;
 static LPDIRECTSOUND device;
@@ -356,11 +359,18 @@ static void sum_voices()
     s->Release();
 }
 
-int main(int argc, char **)
+int main(int argc, char **argv)
 {
     test_clock(0);
     device = open_device();
     if (!device) return finish();
+    if (argc > 1 && !strcmp(argv[1], "cut")) {
+        if (argc > 2) {
+            sum_voices();
+            render("tail", 257);
+        }
+        _Exit(failed != 0);
+    }
     if (argc > 1) {
         printf("HOST %d %d\n", test_pulse_attempts(), test_sink_open());
         test_at_frame(481);
