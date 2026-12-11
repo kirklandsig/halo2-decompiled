@@ -191,6 +191,14 @@ int main()
 		/* function_4fe20 */
 		TEST_CHECK("D3DSIMPLERENDERSTATEENCODE", "the alpha test's entry is 0x40300",
 			D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE] == 0x40300);
+		/* the bounds graphics_push.h declares: a game object sees the
+		   tables at the size the device defines them */
+		TEST_CHECK("D3D__RenderState", "declared with a bound past every state the game names (0x100 > 0x9f)",
+			sizeof(D3D__RenderState) == 0x100 * 4 && D3DRS_DXT1NOISEENABLE < 0x100);
+		TEST_CHECK("D3D__TextureState", "declared as 4 stages (function_1cf80's loop) of 32",
+			sizeof(D3D__TextureState) == 4 * 32 * 4 && D3DTSS_COLORKEYCOLOR < 32);
+		TEST_CHECK("D3DSIMPLERENDERSTATEENCODE", "declared with the render state table's bound",
+			sizeof(D3DSIMPLERENDERSTATEENCODE) == sizeof(D3D__RenderState));
 		D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
 		D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;
 		TEST_CHECK("D3DDevice_SetRenderState_Simple", "sets the state its method word names",
@@ -411,6 +419,62 @@ int main()
 		TEST_CHECK("D3DDevice_Reset", "the old memory stays readable for the game's views",
 			test_writable((void *)(data | 0x80000000), 640 * 480 * 4, 8));
 		D3DResource_Release(after);
+	}
+
+	/* ---- function_128c0's intervals: the presentation paces the frames
+	   (the same size and formats as above, so the reset keeps the memory) ---- */
+	{
+		D3DPRESENT_PARAMETERS parameters = first_parameters();
+		parameters.BackBufferWidth = 720;
+		parameters.AutoDepthStencilFormat = D3DFMT_D24S8 + 1;
+		/* mode 1: one blank a frame */
+		parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+		parameters.FullScreen_PresentationInterval = 1;
+		D3DDevice_Reset(&parameters);
+		D3DDevice_Swap(0);
+		long before = g_vblank_calls;
+		for (int i = 0; i < 6; i++)
+			D3DDevice_Swap(0);
+		long one = g_vblank_calls - before;
+		TEST_CHECK("D3DDevice_Swap", "interval 1 (function_128c0's mode 1): 6 frames take about 6 blanks (5 to 9)",
+			one >= 5 && one <= 9);
+		/* mode 2: two blanks a frame, the late-frame bit set */
+		parameters.FullScreen_PresentationInterval = 2 | D3DPRESENT_INTERVAL_IMMEDIATE;
+		D3DDevice_Reset(&parameters);
+		D3DDevice_Swap(0);
+		before = g_vblank_calls;
+		for (int i = 0; i < 6; i++)
+			D3DDevice_Swap(0);
+		long two = g_vblank_calls - before;
+		TEST_CHECK("D3DDevice_Swap", "interval 2 with the late-frame bit (mode 2): 6 frames take about 12 blanks (11 to 15)",
+			two >= 11 && two <= 15);
+		/* the default mode: 0 is one blank */
+		parameters.FullScreen_PresentationInterval = 0;
+		D3DDevice_Reset(&parameters);
+		D3DDevice_Swap(0);
+		before = g_vblank_calls;
+		for (int i = 0; i < 6; i++)
+			D3DDevice_Swap(0);
+		long zero = g_vblank_calls - before;
+		TEST_CHECK("D3DDevice_Swap", "interval 0 (the default mode): one blank a frame (5 to 9 for 6)",
+			zero >= 5 && zero <= 9);
+		/* a late frame: no wait for it, with the bit or without */
+		usleep(100000);
+		before = g_vblank_calls;
+		D3DDevice_Swap(0);
+		TEST_CHECK("D3DDevice_Swap", "a late frame is not held back (at most 1 blank)", g_vblank_calls - before <= 1);
+		/* mode 0 and function_12490: the immediate value, no wait */
+		parameters.SwapEffect = D3DSWAPEFFECT_FLIP;
+		parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+		D3DDevice_Reset(&parameters);
+		before = g_vblank_calls;
+		for (int i = 0; i < 1000; i++)
+			D3DDevice_Swap(0);
+		TEST_CHECK("D3DDevice_Swap", "the immediate interval: 1000 frames within 2 blanks", g_vblank_calls - before <= 2);
+		parameters = first_parameters();
+		parameters.BackBufferWidth = 720;
+		parameters.AutoDepthStencilFormat = D3DFMT_D24S8 + 1;
+		D3DDevice_Reset(&parameters);
 	}
 
 	/* ---- the push buffer: function_1ef70, function_015d00, function_4b220 ---- */
