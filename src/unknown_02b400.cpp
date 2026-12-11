@@ -234,8 +234,13 @@ void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_sc
 
 #define k_real_epsilon 0.0001f
 
+/* rounds a real up to a long, from its bits. `inline`: retail's callers get no register summary for this
+   function. 0x48ee0 reads the clamped size back from its stack home after the first call (`movss xmm0, [esp + 0xc]`
+   at 0x490f5) and takes the aspect from memory at both, and 0x184440 reloads its inverse spacing and both clamp
+   constants after each call (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers
+   across the calls. With it 0x48ee0 matches byte for byte. */
 // @retail 0x48e70
-long function_48e70(real value)
+inline long function_48e70(real value)
 {
 	long bits = *(long *)&value;
 	long exponent = (bits >> 23) & 255;
