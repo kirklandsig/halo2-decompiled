@@ -1589,6 +1589,14 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // early but move the view pointer); the cross product written out into the axis fields (diagnostic) 365 (1478 B, the
 // same two peers lost); the second rotation's sine and cosine through `(real)sin`/`(real)cos` 294 (1464 B); the axis
 // zero-initialised at its declaration, or at the top, 315 each (1470 B). Body unchanged.
+// M3 lane 2 r219 (fast screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 124;
+// control 199 at 1468 B, aligned 176). Opening statement orders with the vertical field of view computed first: then
+// the ratio, the original copy after both 200 (1469 B, aligned 165); then the original copy, then the ratio 200 (1469
+// B, aligned 165); the ratio first, the vertical field of view, then the copy 200 (1469 B, aligned 165); the copy, the
+// vertical field of view, then the ratio 199; the ratio after the half angle 199 (both the same code). The early ratio
+// store stays ahead of the copy's loads; the aligned gain is the tail's forward reads (i through the forward address,
+// j and k still through the view). With the differences written k, j, i on the two 200 forms 202 each (aligned 174).
+// Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
