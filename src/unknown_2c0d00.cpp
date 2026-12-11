@@ -1774,6 +1774,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // the four per-object initialisers, 598 at 3731 B but aligned 174, masked 76 (retail stores the four initial values
 // before that test; only the loop-top pad moves, a positional gain, not kept); the object index array declared ahead
 // of the location 718 (same code). Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x2c0d00, 0x29a190 and 0x29c860, all MATCH each run; control 718 at 3731 B, the
+// no-actor `else straight = true;` lead re-measured 544). On that lead the next rows are scratch picks: the location
+// copy (retail's object pointer in EDX, the two words in EAX/ECX), the object search's argument setup and the loop
+// head, where retail compares the index with the unit index before loading the object pool. Forms: the four
+// per-object initialisers ahead of the object fetch 718 (same code), with the store lead 549; the unit's location
+// copied through a named object pointer 718 (same code), with the store lead 544 (same code); the loop's object
+// fetched through the header getter (`object_header_get(index)->object`) 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

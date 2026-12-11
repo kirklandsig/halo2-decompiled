@@ -1255,6 +1255,13 @@
 // at 2622 B, frame 0x54). Forms: `inv` declared after the special flag 664 (2624 B); the first switch as an if / else
 // on the mode 574; `w` initialised from the source vector at its declaration with no else arm 678; `w` declared first
 // 536 (same code); both maxima nested left first (`MAX(MAX(ca, cb), cc)`) 599. Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B, frame 0x54). Retail evaluates the plain wave on the x87 stack while it forms the first cross (k, j, i, one
+// product of each row kept for the second cross) and stores it before the mixed wave; ours starts with the mixed wave.
+// Forms: the plain wave's phase named as a double ahead of its sine 577 (2627 B); the first cross through
+// cross3f_staged 536 (same code); the mixed wave computed ahead of the first cross 654 (2590 B); the plain wave ahead
+// of the first cross with the cross through cross3f_staged 536 (same code); the plain wave scaled by 0.025 where it is
+// computed (its add taking it directly) 642 (2604 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
