@@ -3881,6 +3881,12 @@ real g_47ff30 = 2.5f;
 // two loads, and the speed product stays boost first (a reading, not kept); the speed product moved up beside the
 // maximum speed 740; the boost bit test in a named bool 672 (same code); the force rows summed left, up, forward 672
 // (same code). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0x2056e0, 0x2053c0, 0xef4f0 and 0xba1d0, all MATCH each run; control 672 at 3244 B,
+// frame 0x100). Forms: the elevation's bound chosen by an if/else into a named local, then the product, 672; the slip
+// through the existing cross_product2d on the facing and velocity read as planar vectors 672; the final force and
+// torque scaled through vector3f_scale by the mass local 672; the turn-rate boost as `maximum_turn_rate *= g_47ff30`
+// 672 (all four the same code); the transform's left crossed from its own up and forward copies 722 (3274 B). Body
+// unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5653,6 +5659,10 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // replace the word moves); through vector3f_assign 215 (782 B); the flag declared after the head, just ahead of its
 // test, 223 (794 B, +0xa; the caller 0xf4800 rises to 1095), as `bool` there 233 (784 B); the up rotation as three
 // member stores k, j, i 138 (789 B). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0xf4800, 0xf4250 and 0x30bf0, MATCH except 0xf4800 at 948 each run; control 118 at
+// 797/806 B, +0x99). Forms: the up pointer declared ahead of the projection 118; the fraction as a const local 118; the
+// flipping copy as memcpy of the facing 118; the flag's test written `0.0f < fraction` 118 (all four the same code); no
+// up pointer, the facing's up field at each use 133 (+0x49). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8369,6 +8379,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `(j * j + k * k) + i * i` 1092 (aligned 1006, masked 459); the driver lookup starting from the vehicle pointer
 // 1208 (5046 B). Lead: the 0xd8 frame form is the base to work from (registers, then slot order), but each step so
 // far raises the positional count. Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8). Retail's three 36-byte cells: desired and inertia at +0x3c, facing,
+// current and the rotation copy at +0x70, flipped and the first matrix product's output at +0xc4; retail stores
+// `boosting` as a byte. Forms: the product into a new matrix local 1020 (5046 B, frame 0xf8: inertia already shares
+// desired's cell, but the product opens its own cell at +0xc0 below flipped's at +0xe4); that local named to sort
+// ahead of the other matrices or after them 1020 each (same code: the name does not move it); with `boosting` typed
+// bool 1096 (5062 B, frame 0xfc); that with pitch read through `vehicle->forward` and `speed` declared after the
+// velocity rows 978 (5062 B, frame 0xfc). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

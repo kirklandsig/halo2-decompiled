@@ -2195,6 +2195,12 @@ struct s_actor_looking_structure_view
 // sector-trace view 20; the angle ahead of the copy 20; the fraction ahead of the copy 20; the angle constant first 20;
 // the score written forward first 20; `directions + i` at the rotation 20 (the 20s that form's code); the best score
 // declared ahead of the best index 22. Body unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4): the clamped,
+// fraction-scaled score named `weight` (compared and stored) 14; the clamp as `if (0.6f > score) score = 0.6f;` then
+// `real weight = score * fraction;` 72 (first +0x55); `real weight = fraction * (...)` with the clamp inside 14; the
+// dot named `alignment` with the weighted product `weight` 14 (the 14s keep both rotation operand swaps and turn the
+// tail's products); the loop's hit test written `!= 0` 4 (same code); re-measured, the structure global held in a view
+// pointer local for the count test and the pathfinding read 123 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

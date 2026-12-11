@@ -2681,6 +2681,15 @@ void function_27dd10(void)
 // function_288571's clamp as `1 < local_2` 2 (the five the same code; 0x281b60 2 throughout); the method-1 rotation
 // blend through a named `quaternionf *` destination 2 (eleven matched method-1 samplers regress, 0x27f530 361 at
 // 1757 B). All restored.
+// M3 lane 1 r236 (reduced-image screen with 0x281b60 and the matched
+// 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0; control 2). Forms: orientation_vector_blend and
+// orientation_scale_blend taking the fraction as `real const *` (every call passing the settings member's address) 2;
+// orientation_vector_blend's three rows written fraction first (`fraction * (source - destination) + destination`) 2;
+// both 2 (the three the same code); the output-cursor steps as ternary statements (`local_0 ? (g_5044c0 += 8) :
+// (local_1 += 8);` and `local_0 ? g_5044c0++ : local_1++;`) 2; the group end from the remaining count (`arg_7 - arg_5 <
+// 8 ? arg_7 : arg_5 + 8`) 390 (1742 B; 0x285750 407, 0x288570 377, 0x289580 236, 0x28aaa0 278); function_288572's index
+// and bit-flags cursor parameters swapped in its list, every call with it, 2 (the six matched users MATCH in each 2).
+// Re-measured: the scratch-output store ahead of the three frame-state saves 15; the saves `const` 2. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3365,6 +3374,8 @@ void function_2818e0(void)
 // M3 lane 16 r259: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. The
 // method-2 rotation apply through a named `quaternionf *rotation = &destination->rotation` passed as both operands 2
 // (eleven matched method-2 samplers regress: 0x280ac0 114, 0x281090 200, 0x2821f0 266 at 978 B). Restored.
+// M3 lane 1 r236: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 384 (1685 B),
+// 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -3644,6 +3644,13 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // through the existing magnitude3d 982 (same code; retail's square root there is inline as well); the guidance
 // basis crosses through the header cross3f (forward x up, then left x forward) 1031 (4664 B); the movement block's
 // crosses through it 982 (aligned 912); both 997. BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 11 r233 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4; control 982). The movement
+// distance site is one halving hotter than retail's: one extra enclosing test around it (diagnostic) makes magnitude3d
+// a call there as retail (1037, 4699 B), and so does the loop condition's action test written as a conditional (1047,
+// 4710 B), so the loop condition's shape weighs on that site. Forms: the average velocity copied from the velocity
+// local 982 (same code); the distance named first 1048 (4706 B); the loop written with a `for (; ...; )` header 982
+// (same code, still expanded); the end point through vector3f_add_scaled 1061 (4722 B). BLOCKED-BY 0xfaa30. Body
+// unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -4282,6 +4289,12 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // scales-ahead normalize3d, the falloff and the index at each use 1160 (4788 B, aligned 713): eight points, but it
 // needs two declaration moves and the falloff fraction held in damage_scale, so not kept. Without the moves:
 // normalize3d with the index at each use 1198, plus the falloff 1206. Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 11 r233 (H2M_FAST with 0xf8eb0 982 and 0xfaa30, 0xfd7d0, 0xfd4c0, 0xf8200 MATCH; control 1168 at 4796 B).
+// Retail holds a constant 1 in EBX across both impact-effect sites (`or eax, ebx` for the hit-object flag) and keeps
+// the projectile's table offset in ESI through the effect loop. Forms: both noise ranges through the header's
+// function_259d0 1168; the sound request filled in 0x1895f0's own store order 1168; the vitality arm's flag test as
+// `!(object[0x10a] & 4)` 1174 (4792 B); the drift test through the flags bitfield 1168; the impact cosine through the
+// header dot3f 1185 (4828 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
