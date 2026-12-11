@@ -7,9 +7,6 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
-#if GAME_BUILD
-#include "game_results_object.h"
-#endif
 
 struct s_196d20_sample
 {
@@ -17,19 +14,10 @@ struct s_196d20_sample
 };
 
 extern dword g_510ca4;
-#if GAME_BUILD
-extern s_196d20_sample (&g_515c34)[1000];
-#else
-extern s_196d20_sample g_515c34[];
-#endif
+#define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
 
 byte g_510ca1;
 dword g_510ca4;
-#if GAME_BUILD
-s_196d20_sample (&g_515c34)[1000] = *(s_196d20_sample (*)[1000])g_game_results.samples;
-#else
-s_196d20_sample g_515c34[1000];
-#endif
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
