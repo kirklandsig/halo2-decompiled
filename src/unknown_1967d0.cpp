@@ -1728,6 +1728,59 @@ static inline long team_score_195ed0(long team)
 // `while` (`t16`) stays `240` (`8/7 calls, bp=0`), confirming the inline-weight trigger is accumulated strictly ahead of
 // Loop 3; non-`while` Loop 1 `entry`, Loop 5 `owner`, and Loop 2/5 C89 `index` all tie `240` (`Loop 2 short team` `411`).
 // Body unchanged at 100.
+// M3 lane GC r51 (28 compiled untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on clean
+// HEAD `100` base: Loop 1 `++team`, Loop 2 `++index`, Loop 1/2 `continue` guards, and direct `g_4e9ae8` bit-5 read all
+// tie `100` (same code); Loop 1 `team != 16` `101`; Loop 2 `index != 16` `748` (`773 B`, stops 4x unrolling); Loop 1
+// `do-while` `322` (`1051 B, 9/7 calls`, same inline-weight drop as Loop 1 `while`); file-local Loop 1 inline helper
+// `535` (`1003 B, 9/7 calls`, outlines). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`, `8/7
+// calls, bp=0`): Loop 1 `do-while` (braced or unbraced) and Loop 1 `for (long team = 0; team < 16; ) { ... team++; }`
+// all hit `24` (`1210/1210 B, +0xa5, 341/341 insns, 7/7 calls, bp=1, al=16, mk=16`, match-only class; dropping
+// `__forceinline` on `team_is_active_195ed0` or `team_score_195ed0` alone gives `190` at `9/7 calls, bp=1` or `312` at
+// `9/7 calls, bp=0`), Loop 2 `do-while` (`757`, rolls Loop 2) and a file-local Loop 1 inline helper (`376`, outlines
+// Loop 1) also trigger `7/7 calls, bp=1`, proving the inline-weight drop is specifically removing a `for`-header
+// increment clause (or the loop itself) ahead of Loop 3; keeping the `for`-header increment (`++team`/`++index`, `!=
+// 16` `241`/`696`/`697`, `continue` guards, `long team = 0; for (; ...)`, braced `for`, direct `g_4e9ae8`, Loop 2
+// counter ptr, file-local Loop 2 body inline helper `858`) stays `bp=0` (`240..858`). Body unchanged at 100.
+// M3 lane 3 r370 (fast screen with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH each run; control 100): the
+// address-index store ahead of the configuration copy 150 (1210 B; the teams flag is still read ahead of the copy);
+// the rank loop's score stored ahead of its rank byte 109; the player loop's team entry written through the table
+// under one joined test 246 (1243 B); the player declared in its test 100 (same code); the score helper's team test
+// through the real 0x161e60 180 (1225 B). Body unchanged.
+// M3 lane GA r122 (16 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, 341/341 insns, 7/7 calls, al=67, mk=45; body
+// unchanged): on HEAD `100` base: Loop 2 direct `g_4e8c24` pool check (no `machine_player_try_get`), Loop 2 direct
+// `g_511000.entries` (no `input_device`), Loop 2 typed struct assignment in place of `memcpy`, Loop 1 `dword team`,
+// Loop 1 `team <= 15`, and 2-level split `if` in `team_score_195ed0` all tie `100` (same code); Loop 1 & Loop 2
+// `<= 15` `102` (`1211 B, al=69, mk=47`). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`, `8/7`
+// calls, `bp=0`): Loop 2 direct pool check, Loop 2 direct `g_511000.entries`, Loop 2 struct assignment, Loop 1
+// `dword team`, loop-scoped `rank` in Loops 3 & 4, Loop 1 `team <= 15`, `g_511bf4.all[index * 0x1b5]`, and removing
+// all inline helper calls in Loops 2 & 4 together all tie `240` (`1269 B, 8/7 calls, bp=0`); Loop 1 & Loop 2 `<= 15`
+// `242` (`1269 B, 8/7 calls, bp=0`), confirming none of these non-`while` Loop 1/2/4 rewrites shifts Loop 3's LTCG
+// inline weight. Body unchanged at 100.
+// M3 lane 16 r253 (fast checks; control 100 at 1211/1210 B): the whole results block modelled as one object for
+// the check build (every piece name from 0x510cb0 to the address entries a field of one 0xdcd8-byte object, no
+// piece left as its own global; a diagnostic model, not kept). Over the 225 functions of the block's seven user
+// files: this function 76 with its body unchanged, and two matched functions move: 0x196470 158 (751/776 B) and
+// 0x1994a0 1 (its loop-end pointer past the address entries is unverified while the object is not named for
+// 0x510cb0). With lane 4 r302's forms on top this function reaches 1 (1210 B, the same end-pointer field only), so
+// the model plus those forms is the match the held one-object leads describe. The blocker is 0x196470: in its
+// device loop the record-index NONE test becomes a pointer compare against the record base less one record
+// (inside the object), where retail and main keep a separate offset counter for it; reaching its records
+// through input_device(index) instead of the first record's pointer keeps 158. The block with the device records
+// left as their own global keeps 0x196470 matched but puts this function at 315 (1197 B), 316 with lane 4's
+// forms: the teams flag is then read ahead of the record stores again. So the two functions want conflicting
+// models (this one the records and the flag in one object, 0x196470 the records' base within one record of
+// their own start); one of them still has another source form for its record access. Body unchanged.
+// M3 lane 6 r306 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH unless noted; control 100 at 1211/1210 B, aligned 45). LEAD, HELD as a patch: the whole results block as one
+// object of the game build's results-block type (the check build's piece names defined as that object's bytes at
+// their offsets, one 0xdcd8-byte definition, nothing else changed) gives 76 with the body unchanged and matches
+// 0x1994a0 (the byte-array model of r253 left its end pointer at 1); with lane 4 r302's forms on top this function
+// MATCHES (0x1994a0 MATCH), and the only loss in the image is 0x196470 (158, its NONE test folded into a pointer
+// compare, see its note); with 0x196470's second player loop as a plain `for` 666. Diagnostics: the teams flag's
+// address taken by a data initializer 100 (same code: the flag load still rises above the copy, so it is not escape
+// but the separate symbols); the flag declared volatile 732 (789 B: the player loop stops unrolling). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

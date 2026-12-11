@@ -1557,6 +1557,126 @@ void swarm_leader_detach(long actor_index);
 // NULL-or-slot argument through a file-local inline accessor taking the actor and the index; one `short` index declared
 // at the top and used by both loops; the walk index unsigned; the walk's type read into a named short ahead of its
 // test; a source-level stepped entry pointer beside the index with the walk's test through it. Body unchanged (59).
+// M3 lane GA r119 (28 untried compiled fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980
+// B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the 4-form
+// (6 trials), entry offset computed ahead of the pool read, `if (t_slot_proc stop = ...)`, pointer-arithmetic table
+// lookup, `short const &slot_type`, and `(long)`/`(int)` casts on `.type` all tie 4 (980 B, +0x40, same code). On
+// handler-named H (22 trials): three clean forms flip back to retail's `fr=0x20` layout: `&actor_get(actor_index)->
+// slots[slot_index]` in the slot call 271 (980/980 B, +0x3, matching all 247 insns from 0x1e1a6f through `ret 8`
+// verbatim, reloading `g_4f55f0` inside the call arg), `s_slot *arg = NULL; if (slot_index < 4) arg =
+// &actor->slots[slot_index];` 280 (964 B, +0x31, putting `lea` after `test` and matching prologue plus 0x1e1a6f..ret 8
+// but emitting `jge` instead of `setge`), and dropping the `memory` pointer local with typed joint structs 278 (964 B,
+// +0x3, folding the walk pointer). Other H trials: `data_next_absolute_index_inlined` + `datum_get_absolute_inlined`
+// 286 (982 B); `counted` set in `if/else` without pre-init 292 (992 B); `s_data_datum_iterator` manual set-current
+// 298; inline `g_502424->data` on both memory stores 299 (1012 B); `actor_get(actor_index)->unknown054` in unit detach
+// 310 (1010 B, fr=0x28); `actor_get(actor_index)->memory[memory_index].type = NONE` 364 (1046 B, fr=0x28, + inline
+// `g_502424->data` 390 at 1070 B); entry offset first, a bounds bool + slot-arg local in the call block, typed joint struct
+// with `joint_slot`, `prop_iterator.index` before `.data`, `s_clump_node` from `function_26be30` re-read after
+// `function_1e2150`, scoped `s_actor_iterator` block, `s_object_position_view` + `*(long *)actor->unknown01c`,
+// `4 > memory_index`, empty `if (view_index == NONE) {} else`, `while (function_1e46c0(&iterator))` comparing
+// `iterator.actor`, `bool is_swarm = actor->unknown007`, and `while (byte *prop = ...)` with `datum_index = NONE` all
+// tie 297 (996 B, fr=0x24). Body unchanged (59).
+// M3 lane GA r121 (16 untried compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150,
+// 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40;
+// body unchanged): on the 4-form, `s_slot *slot = &actor->slots[slot_index]` inside `if (stop)` (alone, with `short
+// slot_type`, or with direct `g_46eeb8[...]->stop`) immediately flips to handler-named H's 297 (996 B, fr=0x24). On
+// handler-named H (13 trials): `joint_index` + `participant` locals in the memory walk + `prop_node_get` inside the
+// view-release `if` 279 (980 B, fr=0x24); `prop_node_get` inside the view-release `if` combined with
+// `owner_slot`/`other_actor`, `s_slot *slot` inside `if (handler->stop)`, `!unit[0xaa]` + `clump_index`, `def_actor` +
+// `for (long i = 0; i < 3; ++i)`, or a file-local inline counted-flag helper all 295 (996 B, fr=0x24); `value` staged
+// in `else` + `clump` in `if`, `memory_index != 4`, `prop_walk = { NONE, NONE }` + `prop_iterator` in `for`-init,
+// `view_index` inside `if`, and `s_slot_memory_entry const &` in the memory test all tie 297 (996 B, fr=0x24); calling
+// `record_pool_iterator_step(&prop_iterator)` 304 (932 B, fr=0x24) and `data_iterator_next_calling(&prop_iterator)` 324
+// (916 B, fr=0x24), both kept out of line. Body unchanged (59).
+// M3 lane 7 r289 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B (aligned 6),
+// the handler-named form 297 at 996 B, that form with the guarded do-while slot loop 270 at 980 B (aligned 9: only the
+// entry rows, a constant compare and the index cleared after the guard with a jump over a pad, where retail clears
+// ESI first, compares against SI and falls into an unpadded loop). Question: does that guard keep retail's entry when
+// the index is cleared ahead of it? On the handler-named form, `short slot_index = 0;` ahead of
+// `if (actor->current >= 0)` and the do-while 297 (996 B, the flipped allocation again: the index is back in the
+// entry block's count). The memory walk's index as a `long`, on the handler-named form and on the 4 form, 494 each
+// (1172 B: the walk is unrolled). On the 4 form, 4 each (the same code): the argument as
+// `&actor->slots[0] + slot_index`, the stop pointer tested and called through the table at each use with no local,
+// the argument's select written with the NULL arm first. Body unchanged (59).
+// M3 lane 16 r254 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00,
+// 0x26be30, 0x26ed40 and that helper's seven retail callers 0x1b6120, 0x1b7e40, 0x1ba090, 0x1bead0, 0x26ea10, 0x26edb0
+// and 0x26ef70; control 59 at 974/980 B, the handler-named form with the false-then-set bit and `actor != other`
+// rebuilt 297 at 996 B). New this round: the memory walk's release as a call to the existing 0x26ed40 with that helper
+// defined `inline` in its own file (the earlier rounds could only call it, and it stayed a call). It expands here: 58
+// (974 B, the same code as the hand-written release but for the `+0x54` address row, which takes retail's operand
+// order `[edx + ecx + 0x54]`), so retail's release is an expanded callee and not statements written here. NOT kept:
+// two matched users of the helper expand it as well where retail calls it (0x1bead0 166 at 246/148 B, 0x26ef70 192 at
+// 338/238 B; 0x1b6120, 0x1b7e40, 0x26ea10 and 0x26edb0 stay MATCH, 0x1ba090 3 as before), and their sites are no
+// colder than this one, so retail's expanded callee is not 0x26ed40 under a plain `inline` (BLOCKED-BY 0x26ed40
+// stands as written above). With that expanded helper: the 4 form 4 (980 B, the slot address still ahead of the
+// handler loads), the handler-named form 289 (990 B), the handler-named form with the flag and `actor != other` 297
+// (996 B). On that last form without the helper: the whole memory walk in a file-local always-inline routine taking
+// the index and the actor 297 (same code); that routine looking the actor up itself 297 (996 B, other code: the frame
+// is retail's 0x20, but a second actor pointer is formed for the walk, the first is spilled across it and the
+// countdown takes EBP); the walk's bound in a plain local (diagnostic for a block boundary ahead of the walk's
+// set-up) 297 (same code: the bound folds before the blocks are counted). Body unchanged (59).
+// M3 lane 12 r248 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 9). The definition read as a `dword *` to its flags,
+// tested `(*flags >> 3) & 1` 59 (same code); that pointer tested and the bit held in a bool named inside its block
+// (`bool counted = ...; if (counted)`) 54 (976 B, aligned 6: retail's `shr eax, 3` row, still `test al, 1` with no
+// byte store into the dead parameter home; a test held in a one-use bool); the stop call's slot argument named inside
+// `if (stop)` 59 (same code); the slot loop's index as `long` 297 (958 B); the flags pointer with the named argument
+// 59. Body unchanged.
+// M3 lane 4 r325 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59; the listed 4 form rebuilt 4 at 980 B). A forced-ranking search on the 4
+// form over fourteen scheduler and alias decisions in the slot loop's head region (the `lea` node's height and earliest
+// slot, two call alias ids) leaves every one at 4: the `lea` ahead of the handler loads is fixed before scheduling. In
+// the scratch-register order the handler takes EDX because the slot offset in EDX is already dead there; retail keeps
+// that offset live to the late `lea`, so its handler falls back to ECX. Forms: the definition bit as `bool counted =
+// definition ? (bit) != 0 : false;` with `actor != other` 52 (976 B; a test held in a named bool used once); as
+// `definition != NULL && (bit) != 0` 57 (974 B); on the 4 form, the slot loop's increment as `slot_index++` 4, the
+// argument as `actor->slots + slot_index : (s_slot *)NULL` 4, the stop as a const local tested `!= NULL` 4 (all the
+// same code). Body unchanged (59).
+// M3 lane AO r13 (fast with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59 at 974 B;
+// the listed 4 form rebuilt, 4 at 980 B). The definition test as a conditional expression in the `if` (`definition ?
+// bit : false`) 52 at 980 B (the bit is then formed with `shr`/`and` as in retail, but not stored to the dead home), with
+// `actor != other` 51 (NOT kept: a conditional in place of `&&` picked by score, the gain reaching 8 only with the
+// compare's operand order, and the byte store still missing); spelled `(... & 8) != 0` with `actor != other` 51, through
+// a `dword const *` 51; the bit read as `*(byte *)definition & 8` with `actor != other` 57 (974 B); the conditional with
+// the definition looked up through the cached actor 85 (965 B); the iterator test as `if (actor == other) continue;` 58
+// (974 B). On the 4 form the slot argument guarded `slot_index >= 0 &&` 27 (980 B, positional only: a branch in place of
+// retail's setge select, and a test the loop already implies; NOT kept). Body unchanged (59).
+// M3 lane 2 r217 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B; the listed 4 form rebuilt 4 at 980 B; the handler-named form
+// with the false-then-set bit and `actor != other` rebuilt 297 at 996 B). Ledger of that form re-read: the actor 18
+// (+188 over thirteen blocks, -170 over 31) against the walk pointer's 15 (+40, -25). The walk's body (eleven values)
+// and its preheader cost both of them the same, so only a block where one of the two is referenced, or where the
+// walk pointer is dead, can move them apart, and each such block's count is fixed by retail's own rows but for
+// values that leave no row. Question this round: do the by-value parameters of an expanded helper count as such
+// values in the caller's block? On that form, 297 each (996 B, the same code): the walk's test through a file-local
+// inline predicate taking the entry pointer; that predicate taking the actor and the index; the stop call through a
+// file-local inline routine taking the handler, the actor index and the slot, called under the `handler->stop` test;
+// the prop walk's body (the 0x1e2150 call, the node lookup and both releases) in a file-local inline routine taking
+// the actor index and the prop index; the first actor lookup written out as the pool expression in place of the
+// accessor. So they do not: an expanded helper's parameters fold before the blocks are counted. Rebuilt for
+// reference on that form: the prop walk with two step calls 204 (982 B: the loop is bottom-tested where retail's
+// jumps back to its head test); the prop scan by hand through data_next_absolute_index_inlined with the record
+// tested for null 189 (964 B, first difference +0x19a; not the held form's exact spelling). Body unchanged (59).
+// M3 lane AO r15 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59 at 974 B; the listed 4 form rebuilt, 4 at
+// 980 B). Reading: retail's type load already folds the slot address into its operand, as ours does, so the `lea` is a
+// separate value in both; the difference is which scratch register the handler gets (ours EDX once the offset is
+// consumed, retail ECX with the offset still live), not a shared address temporary. On the 4 form: a slot pointer
+// local set after the stop read and selected in the call 297 (996 B, the whole-allocation flip; the `lea` still
+// comes first); the slot pointer set first with the type read through it 297; the selected argument computed into a
+// local ahead of the stop read 298; the loop bound as `actor->current + 1` with `<` 295; the select as
+// `slot_index <= 3` 6 (`cmp si, 3; setg`); the counted flag declared ahead of the definition lookup 4 and the actor
+// pointer declared const 4 (same code). On main's body the slot pointer after the stop read 289 (990 B). Body
+// unchanged (59).
+// M3 lane 6 r312 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B, aligned 6).
+// Question: do the counts block or the memory walk's per-entry release, written as routines with the plain
+// arguments they need, change the code? The counts block as a file-local `__forceinline` routine taking (actor index,
+// value), called under main's `&&` test 59; the memory walk's release as a file-local `__forceinline` routine taking
+// (actor index, entry index), called under the walk's type test 59; both together 59 (all 974 B, the same code as
+// main's body); on the 4 form, the counts routine under the false-then-set flag 4, the release routine 4 (980 B, the
+// same code). So neither routine boundary is a lever: both expand to the statements written here. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

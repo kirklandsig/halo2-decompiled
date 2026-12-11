@@ -522,6 +522,41 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // both quadrant centres bound to `real const &` ahead of the offsets 25; both gates written threshold first 25; both
 // centres read as `*(g_4570a0 + quadrant)` 25; both offsets as `-centre + angle` 25 (the four the same code: the first
 // offset is still forwarded into its one fabs); both magnitudes kept as `double` 554 (2012 B). Body unchanged.
+// M3 lane 11 r224 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). On the
+// kept body: the larger absolute named with the products as `raw * scale * (1.0f / larger)` 43 and as `scale * raw *
+// (1.0f / larger)` 43 (the scale's first reference ahead of the reciprocal's 1.0 in one expression; the entry loads
+// keep their order, so it follows the constants' symbol order, not reference order); the larger absolute chosen by an
+// `if` 30; the larger absolute named for `1.0f / larger` 25; the products as `raw * scale * axis_scale` 25 (the last
+// two the same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): both quadrants typed
+// `byte` 27; both magnitudes `real const` 25; the second absolute offset named beside the first, after both magnitudes
+// and ahead of the first gate, 530 (2000 B); both offsets declared bare at the top of the controller block and assigned
+// in place 25; both absolutes assigned from `fabs` without the `(real)` cast 25 (the 25s the same code). Body unchanged.
+// M3 lane 6 r308 (fast screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Reading: the first
+// offset has one use, in the same block, so it is forwarded into its fabs after both magnitudes; the second's use sits in
+// a later block, so it is computed early and spilled (both builds). Forms: both absolute offsets through `fabsf` 25; the
+// two offset statements swapped 25 (both the same code); both quadrants `long` 352; both magnitudes through the shared
+// 2-D magnitude helper 26 (the sum still y first, the offset still late, one store moves); both axis pairs typed as the
+// shared 2-D vector (i, j members) 25 (same code). Body unchanged.
+// M3 lane 6 r309 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Retail's
+// listing: the first offset's `fld angle; fsub centre` sits ahead of the magnitudes and stays on the x87 stack until its
+// `fabs`; ours moves the subtraction down to the `fabs`. Forms: the first gate as a signed window test on the offset
+// (`> -limit && < limit`) with the named absolute for the products 512 (2040 B); the first absolute offset named right
+// after its offset, ahead of the second offset, 334 (2016 B); named after both offsets, ahead of the magnitudes, 342
+// (2016 B); the first offset reassigned to its absolute and copied into the named absolute 25 (diagnostic, same code);
+// the quadrant-centre table without `const` 25 (same code). Body unchanged.
+// M3 lane 13 r221 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): the four
+// stick coordinates read through the input state's thumbstick array 25 and the two triggers through its analog button
+// array 25 (both the same code, kept as named fields; the per-button time stays a raw word read, since a typed read
+// would index past the 8-entry analog array); the next controller index as one conditional expression 53; the
+// preferences pointer declared ahead of the output pointer 135; both axis pairs declared after the two pointers 25
+// (same code). Still BLOCKED-BY the link order of the two hoisted constants.
+// M3 lane 5 r316 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): the snap
+// block per stick (first offset, first magnitude, second offset, second magnitude) 25; per stick magnitude first 25;
+// both attenuations as `1.0f - absolute / 0.6108652353286743f` (the 1.637 factor is the reciprocal of the first
+// stick's 35-degree window, and the second stick uses it too) 25 (the three the same code: the division folds into the
+// same product); the first absolute angle named beside its absolute offset, ahead of the gate, 468; both so 472 (2020 B).
+// Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
@@ -537,26 +572,26 @@ void function_217c40(void)
             point2f second_axes;
             s_217c40 *local_21 = &((s_217c40 *)(g_51ea18 + 0x70))[local_0];
             s_gamepad_preferences *local_20 = &((s_gamepad_preferences *)g_51ea18)[local_0];
-            real first_angle = (real)atan2((real)*(short *)((byte *)local_1 + 0x42), (real)*(short *)((byte *)local_1 + 0x40));
+            real first_angle = (real)atan2((real)local_1->thumbsticks[1], (real)local_1->thumbsticks[0]);
             real local_6 = (real)fabs(sin(first_angle));
             real local_7 = (real)fabs(cos(first_angle));
             real axis_scale = 1.0f / (local_6 > local_7 ? local_6 : local_7);
-            first_axes.x = function_217c41((real)*(short *)((byte *)local_1 + 0x40) * axis_scale * 0.000030518509447574615f);
-            first_axes.y = function_217c41((real)*(short *)((byte *)local_1 + 0x42) * axis_scale * 0.000030518509447574615f);
-            real second_angle = (real)atan2((real)*(short *)((byte *)local_1 + 0x46), (real)*(short *)((byte *)local_1 + 0x44));
+            first_axes.x = function_217c41((real)local_1->thumbsticks[0] * axis_scale * 0.000030518509447574615f);
+            first_axes.y = function_217c41((real)local_1->thumbsticks[1] * axis_scale * 0.000030518509447574615f);
+            real second_angle = (real)atan2((real)local_1->thumbsticks[3], (real)local_1->thumbsticks[2]);
             real local_15 = (real)fabs(sin(second_angle));
             real local_16 = (real)fabs(cos(second_angle));
             axis_scale = 1.0f / (local_15 > local_16 ? local_15 : local_16);
-            second_axes.x = function_217c41((real)*(short *)((byte *)local_1 + 0x44) * axis_scale * 0.000030518509447574615f);
-            second_axes.y = function_217c41((real)*(short *)((byte *)local_1 + 0x46) * axis_scale * 0.000030518509447574615f);
+            second_axes.x = function_217c41((real)local_1->thumbsticks[2] * axis_scale * 0.000030518509447574615f);
+            second_axes.y = function_217c41((real)local_1->thumbsticks[3] * axis_scale * 0.000030518509447574615f);
             for (long local_22 = 0; local_22 < 16; local_22++)
             {
                 long local_23 = (byte)local_20->button_map[local_22];
                 local_21->field_0[local_22] = local_1->values[local_23];
                 local_21->field_10[local_22] = *(word *)((byte *)local_1 + local_23 * 2 + 0x20);
             }
-            local_21->field_30 = *((byte *)local_1 + 6) * 0.003921568859368563f;
-            local_21->field_34 = *((byte *)local_1 + 7) * 0.003921568859368563f;
+            local_21->field_30 = local_1->analog_buttons[6] * 0.003921568859368563f;
+            local_21->field_34 = local_1->analog_buttons[7] * 0.003921568859368563f;
             local_21->field_4e = false;
             long local_24 = 6;
             if (local_20->button_map[7] == 6)

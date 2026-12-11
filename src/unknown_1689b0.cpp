@@ -1524,7 +1524,13 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 real *function_120790(real *out, real const *plane, real const *point, short axis, byte side);
 real magnitude3d(vector3f const *v);
 
-// score 358 (was 418): 2898 B against 2882 (frame 0xb95c vs 0xb964, exact 629/629 insns, al 105, mk 34); zero-based edge loop with named successor `next`, `vector3d_from_points3d(&positive, &middle, &half)` + existing `magnitude3d(&half)` (matches all 20 half-distance insns verbatim), and plain `sum / count` average divisions (matches all 44 exit insns verbatim), plain-confirmed with all 20 file peers, 0x24590 and 0x120790/0x2469b0/0x17a380 MATCH; remaining: 8-byte frame delta (0xb95c vs 0xb964) from cross/dot spill packing (`clamped`/`negative`/`sums`/`hit`/`face_hit`), vertex cursor EBX vs EBP, and perpendicular cross operand coloring. Earlier 418 (was 518): 2871 B against 2882 (frame 0xb954 vs 0xb964, al 241, mk 82); if (use_normal) arm first matches retail's raycast CFG (0x16af7c..0x16b199), cutting 100 diffs (198 aligned, 137 masked); frame 0xb964, zero-based edge loop and average divisions still differ. Earlier 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
+// score 343 (was 358): 2896 B against 2882 (frame 0xb964 as retail, 635/629 insns, first +0x2e): the three ray-miss
+// fallbacks through the existing vector3f_add and the middle point through the existing real_point3d_set (plain check,
+// 0x24cf66 and 0x1c4590 still MATCH). Remaining: the two counts stored ahead of the two radii (retail interleaves count,
+// radius, count, radius), the nearest distance and the inside flag stored late, the vertex cursor in EBX for retail's
+// EBP, the negative point's z left in memory at the middle (its range ranks 64 at cost 0 and is never coloured; retail
+// keeps x, y, z in XMM0..2 and adds the positive point into them) and the exits.
+// Earlier 358 (was 418): 2898 B against 2882 (frame 0xb95c vs 0xb964, exact 629/629 insns, al 105, mk 34); zero-based edge loop with named successor `next`, `vector3d_from_points3d(&positive, &middle, &half)` + existing `magnitude3d(&half)` (matches all 20 half-distance insns verbatim), and plain `sum / count` average divisions (matches all 44 exit insns verbatim), plain-confirmed with all 20 file peers, 0x24590 and 0x120790/0x2469b0/0x17a380 MATCH; remaining: 8-byte frame delta (0xb95c vs 0xb964) from cross/dot spill packing (`clamped`/`negative`/`sums`/`hit`/`face_hit`), vertex cursor EBX vs EBP, and perpendicular cross operand coloring. Earlier 418 (was 518): 2871 B against 2882 (frame 0xb954 vs 0xb964, al 241, mk 82); if (use_normal) arm first matches retail's raycast CFG (0x16af7c..0x16b199), cutting 100 diffs (198 aligned, 137 masked); frame 0xb964, zero-based edge loop and average divisions still differ. Earlier 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
 // The projected and first point now have retail's stack homes.
 // MiniMax C (11-19): no new form, no lower score (551): the two surface sums grouped with their counts and radii, in
 // either order, give 551 (2877 B) on the reduced image; the count and clearance homes and the radius square after the
@@ -2855,6 +2861,108 @@ real magnitude3d(vector3f const *v);
 // confirming retail keeps separate `hit` and `face_hit`). On HEAD 358: `side_dot` + single `ray` / no `amount` 595/608
 // (`fr=0xb958`), single shared `hit` 615 (`fr=0xb934`), `vector3f_add` + `radius_squared` + single `ray` 619
 // (`fr=0xb958`), `edge_len_sq` 600 (`fr=0xb958`), `prism_count` 575 (`fr=0xb958`). Body unchanged at 358.
+// M3 lane GC r51 (16 compiled untried fast trials + 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH except the outlined prism helper; control 358 at 2898/2882 B,
+// +0x1, fr=0xb95c; body unchanged): on the held `vector3f_add` + positive-first `middle` + retail tally/init + local
+// `vector3f_scale`-based normalize base (repro `117` at `2875 B, fr=0xb964, +0x2e, 629/629, al=91, mk=47`): a
+// vertex-loop `vector3f const *normal = &prism->plane.n` pointer `520` (`2902 B, fr=0xb964, rel=0xec`: preserves
+// `fr=0xb964` and retail's `plane_distance_to_point` order while snapping `relative.j` to `[esp+0xec]` and flipping
+// all six `perpendicular` products to `[normal]`-first, adding a reload in `dot3f`; same `520` without `amount`,
+// `521` at `mk=119` with swapped `side > 0.0f`, `655` at `fr=0xb968` without inner `separation`; scoped to `side`/
+// `perpendicular` only `584` at `fr=0xb964, rel=0xe8`, inside `else` only `606` at `fr=0xb95c`, prism-scope `normal`
+// or `plane` after `projected` `646`/`646` at `fr=0xb968`); `point3f const *clamped` without a copy `681` (`2800 B,
+// fr=0xb958`, shifts the points cursor from `ebx` to retail's `ebp`); a 3-caller file-local ray-cast-or-endpoint
+// helper `335` (`2882/2882 B, fr=0xb964, +0x3e`; on HEAD `455` at `2915 B, fr=0xb964`), a file-local midpoint-distance
+// helper `447` (`2871 B, fr=0xb964`), a file-local prism-loop helper `1944` (`1566 B`, outlines), `points` pointer
+// before the vertex loop `584` (`fr=0xb958`), inline `candidate` rows `572` (`fr=0xb94c`), and swapped `side > 0.0f`
+// `120` (`mk=33`). Body unchanged at 358.
+// M3 lane GC r53 (14 compiled untried fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c; body unchanged): on the held
+// `vector3f_add` + positive-first `middle` + `face_sum`-first + `inside`-before-`distance` + local `vector3f_scale`-
+// based normalize lead (`139`, `2875 B, fr=0xb964, +0x2e, 629/629, al=108, mk=36`): `point2f const *next_pt =
+// &prism->points[next]` `496` (`2883 B, fr=0xb964, al=124, mk=46`), `distance3d(&positive, &middle)` `496` (`2883 B,
+// fr=0xb964, al=136, mk=52`), direct `bool use_normal = (fabs(distance) < 0.01f && inside)` `588` (`2876 B,
+// fr=0xb964`), 3-statement `along` accumulation `589` (`2888 B, fr=0xb964`), `long prism_count = shapes.counts[2]`
+// `578` (`2892 B, fr=0xb95c`), `vector3f_scale`+`vector3f_add` for `candidate` `611` (`2873 B, fr=0xb958`) and for
+// `projected` `622` (`2908 B, fr=0xb95c`), `real edge_sq = length_sq3f(&edge)` keeping `amount` `617` (`2905 B,
+// fr=0xb95c`), and a `__forceinline` prism-face closest helper returning `separation` `654` (`2935 B, fr=0xb968`,
+// snaps `relative.j` to `[esp+0xec]`). On HEAD `358`: `inside` before `distance` ties `358` (`2898 B, fr=0xb95c`),
+// 3-statement `along` `612` (`fr=0xb958`), direct `use_normal` `613` (`fr=0xb958`), and `vector3f_scale`+`vector3f_add`
+// for `projected` `652` (`fr=0xb968`). All keep the points cursor in `ebx`. Body unchanged at 358.
+// M3 lane GB r118 (19 compiled untried fast trials + 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH except the outlined prism-closest helper; control 358 at
+// 2898/2882 B, +0x1, fr=0xb95c; body unchanged): on HEAD `358` (5 trials), `vector3f_add` on fallbacks + `middle`
+// with component-wise `*= 0.5f` `493` (`2884 B, fr=0xb964, 631/629`), sibling `0x2469b0`-style `v0`/`v1` `point2f
+// const *` locals `581` (`2856 B, fr=0xb960, 627/629`, shifts the points cursor to retail's `ebp` without spilling it
+// because `v1` holds `edi`), nested `if (along > 0.0f)` `612` (`fr=0xb958`), early-return exits `646` (`fr=0xb958`),
+// swapped `cross3f(&relative, &edge, &side)` `> 0.0f` `598` (`fr=0xb958`). On the held `114` (`fr=0xb964, 629/629,
+// al=68, mk=16`, exact repro `114`) match-pursuit lead (14 trials): `dot3f(&side, &prism->plane.n)` ties `114`;
+// `prism->point_count < 8 ? prism->point_count : 8` `117`; `v0`/`v1` `point2f const *` locals `567` (`2855 B,
+// fr=0xb960, 627/629, cur=ebp`; + inline `next` `567`, + `side_dot` `566` at `fr=0xb960`, + `radius_squared` `563`
+// at `fr=0xb960`, + vertex-loop `plane` or `normal` pointer `560`/`560` at `fr=0xb960`); vertex-loop `plane3f const
+// *plane = &prism->plane` `522` (`2902 B, fr=0xb964, rel=0xec`, matches `normal` pointer); `vector3f_add` `middle` +
+// `*= 0.5f` `475`; nested `if (along > 0.0f)` `593`; early-return exits `646`; non-forceinline `static inline`
+// segment-closest helper `918` (`2589 B`, outlines) and prism-closest helper `1945` (`1565 B`, outlines, breaks
+// `0x17a380`). Body unchanged at 358.
+// M3 lane 13 r217 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, register-masked aligned rows 70): the prism pointer const 358; the two sums initialised as
+// one chained assignment 626 (2911 B); the edge count const 358; the plane distance const 358; the prism formed as
+// `shapes.prisms + index` 358 (the 358s the same code). Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, aligned exact/offset-masked/register-masked 231/116/43). Existing helpers on HEAD: the
+// three ray-miss fallbacks through vector3f_add 357 (2908 B, frame 0xb964 as retail, 105/98/39); that with the middle
+// through real_point3d_set 343 (2896 B, 120/113/53), with the two tallies through vector3f_add 343 (the same code;
+// tallies alone 358, same code; middle alone 605, 2876 B). The project's own fast check agrees (343). NOT kept: the 343 is
+// not on the path to the held 143 (fallbacks + the middle's sums written positive first, re-measured 143 at 2876 B,
+// 84/78/26): with the middle or the tallies through the helpers that path gives 222 (2864 B, 101/95/42), and the
+// middle alone is 605, so the -15 comes from the pair, not from either form. On the 343 form: the middle's factor
+// first (`0.5f * (...)`) 343, the fallbacks with the ray first 343, the tallies with the middle first 343 (the 343s the
+// same code); the half vector taken from the middle to the positive end 331 (2887 B); the middle written positive
+// first on HEAD alone 358 (same code); with the half reversed on the tallies form 327 (2855 B). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, aligned 336). The three ray-miss fallbacks as a copy of the point with the ray added in
+// place 641 (2991 B); the fallbacks' third row written point first like the other two 358 (same code); the separation
+// as a conditional expression after the inside test 356 (aligned 333, under the bar); the clamp's amount and the
+// projection's distance negated with unary minus 358 each (same code). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, aligned 231, masked 162). Kept: the three ray-miss fallbacks through the existing
+// vector3f_add and the middle point through the existing real_point3d_set 343 (2896 B, frame 0xb964 as retail, aligned
+// 147, masked 75; plain check 343 with 0x24cf66, 0x1c4590 and 0xc2d00 still MATCH); the fallbacks alone 357 (2908 B).
+// On 343: the middle's arguments written positive first 222 (2864 B; a sum's operand order, lead only), the hand-written
+// middle written positive first (the earlier 143 lead) 143 (2876 B; lead only); the middle's factor first 343 (same
+// code); both tallies through vector3f_add 490 (2880 B); the edge radius declared after the edge count 341 (a
+// declaration order under the bar). Allocator reading on 343: the negative point's z range ranks 64 at cost 0 and is
+// never coloured, while x and y (112) take XMM1 and XMM2; retail keeps all three in XMM0..2.
+// M3 lane 6 r310 (H2M_FAST with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 343): the 143 lead (the
+// middle rows written positive first) re-measured 143 (2876 B); the middle brace-initialised negative first 357
+// (2908 B), positive first 143 (the lead's code); on the lead both reconstruction points as `prism->points + index` 143
+// (same code), the second point reconstructed first 585 (2861 B), `inside` set ahead of the nearest reset 143 (same
+// code). A forced-ranking search on the lead (16 single decisions) found nothing below 143. Body unchanged.
+// M3 lane 16 r258 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 343 at 2896 B).
+// Retail's edge arm keeps the negative point in XMM0..2 as the sum's destination (`addss xmm0, xmm3`), with the
+// negative copy and the negative hit sharing one tail; ours adds into a copy of the positive point and leaves the
+// negative z in memory. Forms: `negative` declared ahead of `positive` 343 (same code); the normal arm's `negative =
+// *point;` ahead of its ray 409 (2893 B), with the declarations swapped as well 409; the nearest distance seeded from
+// the existing FLT_MAX global 343 (same code); the tallies initialised count then radius per kind (edge count, edge
+// radius, face count, face radius) 341 (a declaration order under the bar). Body unchanged.
+// M3 lane AO r16 (fast screen with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH; control 343 at 2896 B). Retail
+// stores the FLT_MAX reset right after the plane distance, ahead of the projection: the reset moved there 328, with
+// `inside = true` after it 325 (the reset's store then sits at retail's row; only the inside store and the face/edge
+// tally stores stay swapped), `inside` ahead of it 325, the reset declared there as a loop local 325, the reset at the
+// prism loop's top 343 (NOT kept: order, 18 under but not a match); both averages through a named reciprocal 640 (2921 B,
+// frame moves); with the reset form 639; the reset form plus the middle written positive first 204 (2864 B; both are
+// order leads, held). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B). Retail's prologue stores the tallies edge count, edge radius, face count, face radius, and the nearest
+// reset right after the plane distance. Forms: the tallies per kind (count then radius) with the reset right after the
+// plane distance 326; that with `inside = true` ahead of the projection 323; with `inside = true` at the prism loop's
+// top 321 (the prism loop's opening exact); the middle computed in place of the negative end 616 on that form, 617 on
+// main (2917 B); the 321 form with the middle's sums written positive first 200 (2864 B; arms, middle, half and
+// tallies exact; left: the vertex-loop cursor in EBX against retail's EBP with its cross and candidate XMM colours, and
+// the exits' reciprocal products load the reciprocal first where retail loads the sum first); that with both exits
+// through vector3f_scale by the reciprocal of the count 579 (2877 B). A forced-ranking search on the 321 form (16
+// single decisions of 2837) found none under 321. The 321 and 200 forms are order and operand-order leads (not a
+// match), so not kept. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
@@ -2952,11 +3060,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &face_hit))
 						positive = face_hit.position;
 					else
-					{
-						positive.x = point->x + ray.i;
-						positive.y = point->y + ray.j;
-						positive.z = ray.k + point->z;
-					}
+						vector3f_add((vector3f const *)point, &ray, (vector3f *)&positive);
 					negative = *point;
 				}
 				else
@@ -2966,25 +3070,16 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &hit))
 						positive = hit.position;
 					else
-					{
-						positive.x = point->x + ray.i;
-						positive.y = point->y + ray.j;
-						positive.z = ray.k + point->z;
-					}
+						vector3f_add((vector3f const *)point, &ray, (vector3f *)&positive);
 					vector3f_scale(&direction, 0.0f - radius, &ray);
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &hit))
 						negative = hit.position;
 					else
-					{
-						negative.x = point->x + ray.i;
-						negative.y = point->y + ray.j;
-						negative.z = ray.k + point->z;
-					}
+						vector3f_add((vector3f const *)point, &ray, (vector3f *)&negative);
 				}
 				point3f middle;
-				middle.x = (negative.x + positive.x) * 0.5f;
-				middle.y = (negative.y + positive.y) * 0.5f;
-				middle.z = (negative.z + positive.z) * 0.5f;
+				real_point3d_set(&middle, (negative.x + positive.x) * 0.5f, (negative.y + positive.y) * 0.5f,
+					(negative.z + positive.z) * 0.5f);
 				vector3f half;
 				vector3d_from_points3d(&positive, &middle, &half);
 				real available = magnitude3d(&half);

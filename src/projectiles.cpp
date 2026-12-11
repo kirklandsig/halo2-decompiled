@@ -720,7 +720,7 @@ void function_b75a0(long object_index, point3f const *point, vector3f const *for
 	s_location const *location, bool unknown);
 void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 void __stdcall function_b93b0(long parent_index, long object_index, short node_index);
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 void __stdcall function_1e2930(long object_index, long actor_index);
 void function_a83e0(long object_index, long parent_index, point3f const *point, short node_index,
 	vector3f const *forward);
@@ -759,7 +759,7 @@ void function_fa820(long projectile_index, vector3f const *impulse)
 		vector3f_add(&projectile->linear_velocity, impulse, &projectile->linear_velocity);
 
 		vector3f axis;
-		random_unit_vector(&axis, &g_4e7408->unknown0);
+		random_unit_vector(&g_4e7408->unknown0, &axis);
 		real spin = function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__);
 		spin *= (real)sqrt(length_sq3f(impulse));
 
@@ -3165,6 +3165,14 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the origin 4 (same code); the scale statements in z, y, x order 8 (the scale stores follow the statement order); the
 // child position declared beside the centre at the block's top 4 (same code); the member-by-member origin with the
 // add's inputs as (child, centre) and the scale through vector3f_scale 471 (2219 B). Body unchanged.
+// M3 lane 16 r261 (reduced-image screen with 0x1ca690 MATCH; control 4). Both child walks as `while` loops 4; the
+// six raw parent-index reads through the projectile's typed parent field 4; one child pointer declared at the parent
+// block for both walks 4; the child position and its add in a nested block of their own 4 (the same code each); on
+// the 2 form (the centre scaled through vector3f_scale, the add's inputs as (child, centre)) that nested block 2.
+// Diagnostic (a reference that only renames the centre, not keepable without a match): the add and the scale through
+// a `vector3f &` bound to the centre, the add's inputs (child, sum), 2: x and y retail's, z loads the centre; its
+// ranks x centre 0x146c0 over child 0x14580, y 0x14700 over 0x14500, z centre 0x14740 over child 0x14620 (main's
+// form: child 0x14200/0x14140/0x142a0 over the named centre 0x102c0/0x10300/0x10340). Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

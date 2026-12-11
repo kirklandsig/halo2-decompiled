@@ -1684,6 +1684,96 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // (`3764 B`); `model` local + `definition->model.tag_index` 720; direct `*(long *)(object + 0x248)` alone 857 (`3713 B,
 // al=135`, breaks the accidental row-660 re-sync); nested physics `if`s alone and nested outer `object_index` guard tie
 // 718 (same code).
+// M3 lane GB r115 (14 compiled untried source trials with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B, +0x4a, fr=0x2cac, 923/921
+// insns; body unchanged): 8 untried non-dead `straight` forms (`byte straight` uninit/`= 0` + both elses 865/865; uninit
+// `bool` + inner else setting both `straight`/`aligned` + outer else `straight` 865; `false` + `if (!previous_direction)`
+// first + outer else 865; uninit `self_unit`/`actor`/`straight` set in `else` 932 at `3745 B`; uninit `actor`/`straight`
+// set in `else` + inner else 884; uninit + inner else or `straight = true` before `if (previous_direction)` + separate
+// `if (actor_index == NONE) straight = true;` 865/722) all hoist `1` to `0x2c0d99` and drop `0x2c0e9a`. Clean forms:
+// direct `physics->spheres[s]` 878 (`3744 B, fr=0x2cb0`); reusing `type` local at lines 1875/1936/2016 824 (`fr=0x2cb0`);
+// `word` `obstacle_flags`/`sphere_flags`/`moving` 863 (`3713 B`); `type == 0` `vector3d_from_points3d` + clean tail 722
+// (`mk=92`; + `word` flags + direct spheres 878); nested both radius gates + 1-expr sphere + direction-first vel dots +
+// combined `&&` sphere moving dot 714 (`3731/3731 B, mk=65`, -4 under bar). Body unchanged at 718.
+// M3 lane GD r58 (14 valid compiled untried clean HEAD fast trials with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a; body unchanged): 10 untried non-dead `straight` forms (`if (actor_index == NONE)` first with uninit `straight`
+// + inner else `865`, pre-prev `straight = true` `722`, `bool straight = false` + inner else `865`, or both `straight`/
+// `aligned` uninit `919` at `3745 B`; `bool straight = (actor_index == NONE)` `784` at `3736 B`; `bool straight = false`
+// + `dot > 0.95f` + both elses `865`; both `straight`/`aligned` uninit + both elses `922` at `3745 B`, drops both entry
+// stores; `if (!previous_direction)` first + uninit `865`; ternary `actor = ... ? actor_get : NULL` + uninit `straight`
+// `744` at `3736 B`; `if (dot <= ...)` false clears `842`) all fail to emit both `0x2c0d99` and `0x2c0e9a`. Clean body
+// forms: `vehicle_index` inside `if (dot > 0.0f)` `887` (`3745 B, fr=0x2cb0`); `vector3d_from_points3d` at both
+// `type == 0` and object distance `862` (`3713 B`); `<` radius-gate continues alone or paired with `dot3f(&difference,
+// direction)` + `moving | (sphere_flags | obstacle_flags)` tie `718` (`3731 B`). Body unchanged at 718.
+// M3 lane 14 r214 (reduced-image screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810,
+// all MATCH each run; control 718 at 3731 B, aligned 165). Retail reads the vehicle field (+0x248) at the compare and
+// again for the lookup; that form, with no `vehicle_index` local, 857 at 3713 B but aligned 140 (both marker loops'
+// position and direction then take retail's EBX and EBP). The 18 bytes: the second marker loop's up-dot i term folds
+// its load (retail loads up.i and multiplies it by the offset register), the loop body gets short enough for a short
+// skip jump, and the loop pads after it move. With the local kept and only the compare reading the field 718 (the
+// two reads merge). Diagnostics on the field-read form: one unused local added 844 at 3731 B, aligned 131; that with
+// `else straight = true;` 512, aligned 124; the field read with that store alone 616 (3713 B). Other forms: the entry
+// dot with the previous direction first 720; the object radius sum with the radius first 718, its test as
+// `distance_squared > object_radius * object_radius` 718; the sphere loop's combined radius ahead of its squared sum
+// 718 (the same code each); `straight` left unset, then set true at the top of the actor block and in a no-actor else
+// 722 (first +0x3c), set in the previous-direction else and the no-actor else 865; the first of those with the field
+// read 861. Body unchanged.
+// M3 lane 2 r213 (reduced-image screens with the same seven, all MATCH each run; control 718, aligned 165, masked 73):
+// the actor lookup in its own `if` and the rest under `if (actor)` 929 (3752 B, first +0xb); `straight` and `aligned`
+// declared bare, then set by one chained assignment 720 (+0x3c); the actor picked by a conditional expression, the
+// rest under `if (actor)` 936 (3752 B); the object test's squared distance declared ahead of the radius sum 718 (same
+// code); the object offset written k, j, i 718 (masked 81). Retail computes the offset z, y, x before the radius sum.
+// Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH each run; control 718 at 3731 B, aligned 165, masked 68): the earlier match-only leads re-measured on today's
+// body. `else straight = true;` after the actor block 544 (3731 B, first +0x91, aligned 158; both of retail's stores of
+// 1, so a lead only); with it the object radius sum ahead of the offset 550, the vehicle field read at both uses 616
+// (3713 B, aligned 134: both marker loops then take retail's EBX/EBP, but the second loop's up-dot i term folds its
+// load and both loop pads change), the sphere dot as `dot3f(&difference, direction)` with
+// `(sphere_flags | obstacle_flags) | moving` 544 (same code), all four 622 (3713 B). Retail's second marker loop has
+// both i terms the other way round from its first loop (`fld [ebp]; fmul [ecx+0x48]` and an unfolded up.i product);
+// ours writes the two loops alike. Body unchanged.
+// M3 lane 13 r219 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B, aligned 165, masked 68; the no-actor `else straight = true;` lead re-measured 544).
+// Forms: the unit's object named before the location copy 718 (same code); the unit test's arms the other way round
+// (`unit_index == NONE` first) 718 (other code, same score); the location declared ahead of the actor block 718 and
+// the raised point declared there 718 (same code each); the actor's unit fetched after the previous-direction block
+// 909 (3745 B; 0x29a190 then 47). Body unchanged.
+// M3 lane 1 r231 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all MATCH;
+// control 718 at 3731 B, +0x4a): in the sphere loop retail keeps the sphere radius in XMM3 and the centre's z (then the
+// k difference) in XMM4, ours the other way round. The allocator ranks the centre's z (its z tests and difference uses)
+// a few points above the radius (whose rank loses the blocks of the moving test where it is live but unread), so the z
+// is coloured first; retail then squares the differences before the combined radius, where ours computes the combined
+// radius first. Forms: the obstacle radius (`local_a47c5e + inflation`) named once ahead of the moving test and passed
+// to both adds 850 (first +0x1); the upper z test written radius first 718 (same code); the centre's z copied into a
+// local for both z tests and the k difference 720; the lower z test written position first, with both obstacle radii
+// inflation first, 718 (same code); both radius products written scale first 718 (same code); the sphere radius
+// declared at the object scope ahead of the sphere loop 718 (same code). Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B, aligned 165, masked 73; the no-actor `else straight = true;` lead re-measured 544,
+// masked 66). Forms: the sphere gate with no combined-radius local (the sum written twice in the test) 863 (3713 B);
+// the object gate with no object-radius local 863 (3713 B); both 863 (3713 B); the third marker loop through a
+// `marker` pointer like the other two loops 720; that with the sphere gate's local dropped 718 (same code as main:
+// one local fewer and one more give back retail's length, and the radius rank does not move with the extra use).
+// Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B). Retail's caller 0x2c41b0 computes the ECX argument between the unit index push and
+// the direction push, which under the link-time setup order puts the previous direction right after `direction`.
+// Measured on today's body (definition, three declarations and three calls together; 0x29a190 MATCH, 0x2c41b0 625 ->
+// 624, 0x29cbb0 378): 764 at 3733 B. The entry dot is then retail's (direction loaded first), but every later dot
+// with `direction` (the vehicle actor's and the object's velocity dots, the sphere's moving test, the marker left
+// dots) turns from retail's (k + j) + i into (j + k) + i; the same with those dots' arguments written the other way
+// round 764 (same code), with the entry dot written previous direction first 764 (same code), with the object radius
+// gate nested as `if (distance_squared <= object_radius * object_radius)` 764. With the no-actor `else straight =
+// true;` lead 541 (3733 B, first +0x157; the store alone is 544). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x2c0d00, 0x29a190 and 0x29c860, all MATCH each run; control 718 at 3731 B,
+// aligned 165, masked 68). Forms: `straight` and `aligned` declared as the function's first locals 726 (first +0x21);
+// the unit/ignore skip test ahead of the object fetch and the per-object initialisers 891 (3713 B); `local_4d3867`
+// set ahead of the previous-direction block 906; the skip test right after the object fetch, ahead of
+// the four per-object initialisers, 598 at 3731 B but aligned 174, masked 76 (retail stores the four initial values
+// before that test; only the loop-top pad moves, a positional gain, not kept); the object index array declared ahead
+// of the location 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

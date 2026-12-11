@@ -1542,6 +1542,59 @@ void function_245400(s_source_245400 const *source, long index,
 // 207/207 (`fr=0x2c/0x24, al=117/77, mk=75/51`), `fwd`/`rot` pointers 206..214, `*=` scale 207/207, and `real const
 // *a`/`b` array-indexed cross / triple product / `axes` pointers 215..230 (`fr=0x20`, `0x245aa0` DIFF). Still
 // BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane 15 r210 (reduced-image screens; control 163; brackets = [aligned, registers and slots masked]). `inline` on
+// 0x142640's definition with lane 6 r301's body (the 46 lead) re-measured: 46 at 789 B [44, 29], but 0x16c2f0
+// (matched, its file expands inline functions) then expands 0x142640 too and drops to 107 (528 B), so the keyword
+// cannot be kept even with a match here. The same body through an always-expanded file-local copy of 0x142640's body
+// (0x142640 untouched; a match-only form): copies x, y, z 46 [44, 29]; x, z, y 38 [32, 22] (0x142640's own copies in
+// that order give the same 38 but break 0x142640, 16); y, z, x 62; x, z, y with two parenthesised edge differences 40
+// (787 B), with three 116 (783 B); the first plane's k named ahead of both cross rows (one load, as retail) 158 at 783 B
+// (the plane pointers swap ESI/EDI and the rotation rows reorder), named ahead of the cross block 158; the copy's j row
+// as `(up.j * z + forward.j * x) + left.j * y` 38 at 791 B [19, 14] (new best alignment; held as a patch), written
+// without the parentheses 38 [32, 22], with the product as `x * forward.j` 38 (same code), plus a file-local point
+// transform with its j row grouped either way 38 (same code). Left on the [19, 14] form: the first plane's k loaded
+// twice in the cross (retail once, then copied), one product scheduled a row late, one XMM1/XMM4 copy, and `forward.j
+// * x` with forward.j loaded where retail copies x and folds forward.j (both transforms; no source order moves it).
+// Body unchanged.
+// M3 lane GA r123 (24 untried single-file fast trials across 2 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270
+// and 0x245850 all 5 MATCH unless noted; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged):
+// on HEAD (163), flat `x,z,y` edge + `x,z,y` point 166 (`783 B, al=151`), `cross3f_staged` + `i,j,k` dot + flat
+// `x,z,y`/`y,z,x` 173 (`783 B, mk=96`), `local_2`/`local_3` widening ahead of edge 214 (`783 B`), `goto emit` split
+// facing 221 (`768 B`), shared `scale` local across inline edge+point 227 (`761 B`). On edge-before-decode
+// `second_mat`-twice (`fr=0x24`, `0x245aa0` 3..108): 9 variants 224..237. On true `r271` decode-before-edge `0x2c`
+// head (`second_mat` read twice, shifted sides; all 5 peers MATCH unless noted): `cross3f` + `k,j,i` dot + main
+// transforms 131 (`783/783 B, +0x35, fr=0x2c, 210/210 insns, al=139, mk=82`; NOT kept: match-only order/re-read), +
+// flat `x,z,y`/`y,z,x` transforms 117 (`783 B, al=69, mk=55`) or triple product 66 (`787 B, al=76, mk=37`; NOT kept:
+// hand-written helpers + order); with file-local `x,z,y` `0x142640` copy and `(up.j*z + forward.j*x) + left.j*y` (no
+// edge parens): triple product 124 (`783 B, al=72, mk=52`), + 2-step `j`/`y` file-local helpers 121 (`783 B, al=70,
+// mk=45`), + `fwd` pointer 129 (`783 B`), `cross3f+dot3f` 131 (`783 B`), `n0`/`n1` vector pointers 206 (`fr=0x24`),
+// `ak`+`bi`+`bj` 215 and `ak`+`bk`+`bi` 224 (5-vs-4 ref counts break `0x245aa0` 3). Still BLOCKED-BY 0x142640 (`/Ob1`)
+// and cross/row operand-rank ties. Body unchanged at 163.
+// M3 lane 8 r299 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, all MATCH each run; control 163,
+// aligned 200). Forms: the two side flags declared inside the plane test 222 (794 B); the point through the existing
+// out-of-line point transform (0x142570) 393 (599 B, stays a call); the facing compares written constant first 163
+// (same code); the material table read ahead of the surface 165; the material compare's sides swapped 163 (same code).
+// Still BLOCKED-BY 0x142640 (its file's /Ob1). Body unchanged.
+// M3 lane 7 r293 (H2M_FAST with 0x245aa0, 0x245400 and 0x244de0, MATCH each run; control 163). On lane 15 r210's lead
+// (held as a patch; re-applied, 38 at 791 B, aligned 19, register-masked 14): the dot written k, j, i or i, j, k by
+// hand and each cross row's product operands swapped, 38 each (the same code); the edge through the existing
+// vector3d_from_points3d 178 (795 B); the first plane's k named ahead of both cross rows (retail's one load) 162 (788
+// B), with the two plane pointers declared second-first 158, with the named k as the i row's first operand 162 and the
+// pointers swapped 158. Only the shared first-plane load moves anything. Body unchanged; still BLOCKED-BY 0x142640 (its
+// file's /Ob1).
+// M3 lane 13 r223 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, MATCH unless said; control
+// 163 at 783/783 B). Reading of retail's listing: `lea edx, [ecx + edx*8]` at the top forms the second material
+// element's address and never reads through it, so the source held both elements as pointers; both codes are widened
+// into dword homes and each side bit is `shr 15; and 1` on a reload. Forms: element pointers with the codes read at
+// each use, the plane decode ahead of the edge, the vector and the point through the existing 0x142640 and 0x142570
+// and the result pointers picked in an if/else 541 (438 B, both stay calls; 0x245aa0 3); element pointers, codes read
+// through them at each use, named masked indices, sides as `((dword)code >> 15) & 1` and the edge formed after the
+// plane decode 136 (787 B, +0x35, frame 0x2c: retail's first 20 instructions and every row to `pop ebp; je` but XMM
+// numbers), the same with main's statement order (the edge ahead of the plane decode) 190 (783 B), so the 136 is a
+// statement-order form and stays a lead; the 136 form with the facing value from a file-local inline taking both
+// normals and the edge 159, with that helper's dot written i, j, k 159 (same code); the 136 form with the vector part
+// through a file-local copy of 0x142640's body 170 (791 B), with the result pointers picked in an if/else 170 (same
+// code). Body unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1 keeps it a call here).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

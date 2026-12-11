@@ -1609,6 +1609,27 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // block of their own 290 (same code), with the normalize inside that block 290 (same code); the direction table and
 // its negate in a block of their own 310; both blocks 310. The up axis copied from the direction table and negated in
 // place 626 (2840 B, retail's length). Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290,
+// aligned 273): the cone corners written all x then all y 290 (aligned 271); the count's kind test inverted (`!= 0 ? 1
+// : 6`) 290 (same code); the cone centre projected ahead of the flag and plane stores 609 (2784 B); the cone depth
+// stored last in its arm 600 (2777 B); the cone point count stored ahead of the corners 290 (aligned 275). Body
+// unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290,
+// aligned 273 / masked 122), the left normalize through a one-caller helper: the length sum and the scale both on
+// the n[] subscripts 290; the sum on the subscripts with the header's scale 290; the subscripts in the scale only
+// 290; the sum on the subscripts as i, k, j 290 (the same code each: a subscript numbers like its member); the
+// small-length test as `m >= 0.0001f || m <= -0.0001f` 571 (2801 B). Body unchanged.
+// M3 lane 4 r326 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290,
+// aligned 273, masked 122). The cone arm's plane offset stored first and the plane flag tested on the stored copy 562
+// (2815 B); the 0.5 folded into the scale (`1.0f / offset * 0.5f`, extents `width * scale`) 564 (2794 B); the bounds
+// declared bare and assigned from the global 290 (same code); the left row stored ahead of the forward row 300; the
+// tail flags stored after the 0x141590 call 290 (aligned 277). Body unchanged.
+// M3 lane 2 r220 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// Read from retail: the cone arm's plane point computes j and k first and i last, the i product with the scale ahead of
+// forward.i (a rank effect of the direction pointer's symbol). Forms: the sphere arm's matrix scale stored ahead of its
+// position 306; the four sphere projections as a plain counted loop over the face's corners 528 (2810 B); the cone
+// arm's matrix scale stored first 328; the cone half extents as `0.5f * (extent * scale)` 600 (2777 B); the cone arm's
+// position copied ahead of the up negate 405 (2843 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

@@ -366,7 +366,7 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 	output->j *= horizontal;
 }
 
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
 
 // score 114 (was 130): 884 bytes against 880 and frame 0x1c against 0x20; the turn axis drawn through random_unit_vector and the turn through rotate_direction
@@ -1447,6 +1447,12 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `vj`-after + retail ops on HEAD `113` (`881 B, +0x35, fr 0x20, 209/209 insns, mk 38` -- NOT kept: 1-caller helper and
 // -1 under keep bar), `vj`-top + retail ops on HEAD `118` (`880 B, al 52`), named `aj_vi` or `dk` before `vj` `148`/
 // `155` (`893 B, fr 0x20`), inline `cross_i` on `vj`-top `148`/`155` (`fr 0x1c`). Body unchanged at 114.
+// M3 lane 16 r261 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH; control 114).
+// The shared rotate_direction reading the vector's j once at its top 113 (881 B, first +0x35), but every matched user
+// of the helper breaks (0x1ecf50 161, 0xd0080 58, 0x1faa20 237, 0x28dbd0 48, 0xe3910 199): restored. The cosine's
+// argument named 119 (887 B); the squared oscillation named for the angle 174 (889 B); on the `long` rate time-first
+// form (re-measured 121, 884 B) the named argument 126 (887 B) and the named square 181 (889 B). A forced-ranking
+// search on that 121 form (12 single scheduler decisions in the entry block) moved nothing. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
@@ -1464,7 +1470,7 @@ void function_117dd0(long index, vector3f *wind)
 	if ((long)g_4ba034 > g_55e710)
 	{
 		vector3f axis;
-		random_unit_vector(&axis, &g_4e7408->seed);
+		random_unit_vector(&g_4e7408->seed, &axis);
 		rotate_direction(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
 		function_117c80(&g_55ecd4, &g_55ecd4, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */

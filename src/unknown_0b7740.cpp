@@ -1685,6 +1685,24 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // retail. Not adopted: `(word)parent_index` lookups (17 at 1396 B, `movzx eax, cx`: a narrowing cast, and retail's code
 // copies the long index and masks it with `and eax, 0xffff`, it shows no word read), the wider re-read of the parent field
 // (lane 1 r188) and the one-member record (lane 13 r173), both held for the maintainer.
+// M3 lane 11 r224 (fast with 0xb8bd0, 0xbdc40, 0xbfa40 and 0xbdb60, all MATCH; control 18 at 1394 B). One function-scope
+// parent index assigned in each arm 18 (same code); retail's defaults-first shape with that index 20 (1399 B); both
+// no-model lookups through a file-local inline that masks its own index parameter in place 18, the matrix lookup only
+// 18 (same code: the masked copy is folded into the load). Diagnostic (reverted): `/Ob1` dropped from 0xb8bd0's file
+// 393 (1374 B: its file-mates expand here too), with the no-model arm calling 0xb8bd0 394, so retail's one-site
+// expansion is not plain auto-inlining of that file. Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH each
+// run; control 18 at 1394 B). The no-model arm's two lookups in mixed spellings, so the two reads differ in source:
+// the flag through this file's header-array lookup 18, the flag through object_header_get(...)->object 18, the matrix
+// through object_header_get(...)->object 18 (identical code each: the lookups still merge before allocation and the
+// index is masked in place in EAX); the index `long const` 18; the index read first, then both defaults at their
+// declarations ahead of the test (retail's instruction order) 20 (1399 B). Body unchanged.
+// M3 lane 3 r376 (fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, MATCH each run;
+// control 18 at 1394 B, the only rows left the no-model arm's parent block). Forms in that arm: parent and flag as two
+// ternaries on the index test 45 (1391 B, first +0x94); the test inverted with the defaults in the then arm 25
+// (1395 B); one parent-object local for the matrix and the flag 45 (1391 B); the flag's default at its declaration
+// and only the pointer's in the else arm 32 (1395 B); the pointer's default at its declaration and only the flag's in
+// the else arm 290 (1404 B). Body unchanged; the held forms above still stand.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

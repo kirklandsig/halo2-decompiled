@@ -848,6 +848,59 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `count == 0` `return result;` 472); `count == 0` `return result;` 805 (`3038 B, +0x7`, keeps `result` in `EDI` across
 // `count == 0`, ruling it out as the missing counted reference), history `= result` 789, both 819 (`3022 B`), `count ==
 // 0` + random `return result;` 809. Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0. Body unchanged at 257.
+// M3 lane 5 r309 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, aligned 113,
+// masked 82). Reading: matched 0x260160 evaluates one position with the sorted loop's own sequence (0x618 test and
+// 0x25f7b0, the 0x50 store, then 0x2600a0), and retail's sorted loop keeps that order with the position in EBX, the
+// counter in a stack cell and the index in SI. Forms on the sorted arm's declarations: one counter shared by the
+// index fill and the sorted loop 525; the best score declared at the sorted arm's top 387 (+0x16); declared just
+// ahead of the sorted loop 342 (3047 B); the index and position declared at the arm's top and assigned in the loop
+// 257 (same code); the shared counter with the arm-scope best score 596. Body unchanged; still BLOCKED-BY 0x262a30
+// and the sorted-loop 0x2600a0 site (both expansion decisions).
+// M3 lane GB r119 (15 untried compiled clean single-file fast trials across 2 batches with all 13 matched peers
+// 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0, 0x261280,
+// 0x2628f0 and 0x25f7b0 MATCH and 0 caveats every run; control 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=106, mk=67;
+// body unchanged): direct `positions[selected].reference` to `function_262a30` alone 254 (3041 B, al=100, mk=66, -3
+// under keep bar; with swapped `!within_limit && parameters[0x15]` 260); typed 6-byte history slot struct, existing
+// named `s_type_967e20` context flags, inverted 0x64c loop `if`, positive direct-line branch alone, `+= 1` fail
+// counter, nested sorted-loop `function_2600a0` `if`, `best_score < position->score` with `best_score` stored first
+// (mk=68), block-scoped `settings`, and nested `actor[0x3f2]` clear all tie 257 (3038 B); swapped `parameters[0x618]
+// && parameters[0x46]` 260 (3038 B); block-scoped `source` (alone or with `settings`) 607 (3038 B, al=114, mk=73);
+// reusing `actor` in `count == 0` reset alone 804 (3038 B, +0xd). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane 15 r211 (reduced-image fast trials with the same 13 matched peers MATCH every run; control 256 at
+// 3039 B, al=144, mk=78): sorted-loop test as `if (position->unknown4c && !(...)) { ... } else break;` 257 (3038
+// B, same code); owner as one `*reported_owner = owner != actor_index ? owner : NONE;` 613 (3033 B); `result` read
+// before the `reported_entry` copy 272 (3023 B); `long index = (short)sorted_indices[i];` 262 (3034 B); the two
+// sorted-input globals stored in the other order 259 (3038 B); `context->unknown680` cleared before the sort 267
+// (3038 B). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 8 r299 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x261280,
+// 0x2623a0, 0x2628f0, 0x1e280, 0x140b20, 0x260160, 0x25f7b0, 0x11e000, 0x1e1c0 and 0x13e270, all MATCH each run;
+// control 257). Lane 5 r300's held 37 form rebuilt (main and 0x54 loops as `while`, `inline` on 0x262a30 and 0x13e270,
+// `/Ob1` on the hash-table file, both early `return result;` exits): 37 at 3077/3077 B, aligned 44. On it: the path
+// step nested with its own `return result;` ahead of the final one 37 (same code); the main loop's range test turned
+// round through a const reference to the field, `dot3f(&delta, &delta) < range * range` (r301's 248 form on main), 28
+// (aligned 36: the range load moves below the three squares as in retail, all peers still MATCH). On 28: the nested
+// path return 28, the distance kept as a named local 28 (same code each), the delta written as three subtractions 402
+// (3061 B), the result declared first 32 (+0xd), the selection declared ahead of the result 30. Frame reading on 37
+// (the same rows at 28): result counts 6 references (its initialiser, the result store, the key read and three
+// returns) where the selection counts 7 and the actor 6, so the packer orders selection, actor, result where retail has
+// result, selection, actor; result needs one more counted reference with the selection at six, or two more. Left on
+// 28: those three homes, 0x11e000's expanded load and dot order (retail loads j, k, i and sums k, j, i), and the
+// `mov al, 1` ahead of the 0x680 clear. The 28 form is HELD as a patch (r299): its loops, both `inline` keywords, the
+// file flag and the reference are match-only. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0
+// site.
+// M3 lane 4 r326 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x260160,
+// 0x25f7b0 and 0x11e000, all MATCH each run; control 257 at 3038/3077 B, aligned 142, masked 73). Forms: the result
+// declared and set to the null reference just ahead of the tail 579 (+0x2); the selection as a long 326 (3031 B); the
+// random arm's path flag cleared after the history reset 342 (3022 B); the 0x46 arm's target fields written through a
+// byte pointer to the source's target block 260 (3039 B); the source radius read into a local ahead of the memset 257
+// (same code). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 2 r220 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0 and 0x262a30, all MATCH each run; control 257): both
+// 0x270750 location arguments cast after the conditional, `(long)(flag ? &field : NULL)`, 257; the two 12-byte delta
+// vectors given distinct names (the 0x618 block's alone, the main block's alone) 257/257 (the same code each: a name
+// does not renumber the expanded 0x11e000's operands); `selected` declared just ahead of the random/sorted test 795
+// (3022 B, first +0x2); `result` declared ahead of the actor 261 (first +0xd). Body unchanged; still BLOCKED-BY
+// 0x262a30 and the sorted-loop 0x2600a0 site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

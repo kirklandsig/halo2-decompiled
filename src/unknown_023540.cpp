@@ -374,7 +374,7 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_4e0348 + 8);
 }
 
-// score 173 (was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
+// score 124 (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
 // rotation[5] and [7] use j*(k*complement) with k*complement shared with [2]/[6] (0x22a0e, 0x22a36), was (j*k)*complement.
 // Structure (retail shape): reset loop indexed with a signed bound, stores in retail order (0x22860-0x22889);
@@ -439,6 +439,104 @@ static inline bool structure_has_matching_samples(void)
 // vector scale 165/165. LEAD (not kept): the 161 body put in the shared builder makes 0x39e50 334 -> 385, so the
 // builder cannot take it; what is left on the 161 form is the axis load order (retail loads j and k for the sine
 // products first, then i, j, k for the squares) and the XMM numbering (the constant 1 in XMM6).
+// M3 lane 8 r297 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690; control 173, whole image 177,
+// aligned rows 65). LEAD, not kept: the loop's angle tested against g_45dbd8 (the zero retail's compare reads at
+// 0x2290e; the named global of globals.h that 0x1d77d0 and others compare with) gives retail's `ucomiss xmm0, [mem]`,
+// retail's order of the count and source homes (count below source) and the zero's register starting after the loop,
+// aligned rows 65 -> 55, but 196 by position (976 B): with the zero out of the loop the constant 1 is no longer held in
+// one register through the rotation (it is loaded twice) and the cosine is not reloaded, so the cosine's home has two
+// references and sorts behind the countdown's (retail: sine, cosine, countdown). The allocator's ledger on main's form:
+// the zero is one candidate over the loop's test and the three uses after the loop (cost 2, set again after the third
+// 0x143600 call); the count and source homes are packed in the order their second references are counted (source
+// first), and neither names nor declaration order move them. On the lead, the shared rotation's sine products ahead of
+// the squares 189 (987 B, aligned 66); ahead and in k, j, i order 150 (987 B, but a 0x64 frame and aligned 79); ahead in
+// j, k, i order 150 (the same); after the squares in k, j, i order 196 (aligned as the lead); after in j, k, i order 193
+// (987 B, aligned 59); each of these written sine-first: the same code; the sine and cosine in named locals ahead of the
+// call: the same code each time. 0x171d90 goes from 199 to 343-362 with the sine products first and to 217/230 with the
+// other orders, so none of them is for the shared rotation. One unused initialised local at the top of the lead 198,
+// two to seven 194 (987 B, aligned 62; diagnostic); one to three parentheses on the angle read 198. On main's form, all
+// the same code as main: the tail's index as `inverse * g_5093f0`; a samples pointer declared first in the
+// interpolation branch; `source` renamed to sort ahead of `count`, `count` renamed to sort behind `source`; `count`
+// declared ahead of `source`; `inline` on 0x143600's definition (diagnostic: the zero's register still spans the calls).
+// The allocator's ledger on the lead: the constant 1 is cut into two two-reference pieces and the cosine keeps one
+// register for its four references, where main's form (and retail) cut the cosine and keep the constant whole; the
+// sine products come out as `sine * [axis]` where retail loads the axis members first. An extra `&&` term of one to
+// five nodes in the lead's angle test (diagnostic) 173 (987 B, aligned 59), 198, 205, 206, 206: no phase gives
+// retail's operand order.
+// The sine and cosine through sinf/cosf (either or both) give retail's 987 B and retail's sine products (the axis
+// members loaded first and multiplied by the sine's register) on both forms: 189 with the literal zero (aligned 54-56:
+// the constant 1 whole in XMM6, the cosine reloaded once and the i product on the x87 stack, all as retail; left are
+// the zero's register in the loop and one register permutation, retail's k product in XMM0 ahead of the squares), 173
+// with g_45dbd8 (aligned 59: the constant 1 is cut again). `sin(x)` without the cast is the cast's code. The ledger
+// on those two forms: the constant 1 and the cosine have four references and the same priority; with the zero's
+// candidate present the cosine is the one cut into two pieces, without it the constant is. A `real angle` local for
+// the test and both calls: 124 by position with g_45dbd8 (988 B, the frame four bytes larger, aligned 73) and 199 with
+// the literal; not a lead, retail reads the field three times. On the sinf/cosf forms the shared rotation's sine
+// products ahead of the squares 139 with g_45dbd8 (aligned 54, but the x87 product is then j's) and 193 with the
+// literal; after the squares in j, k, i order 136/189; after in k, j, i order 184/153; ahead in k, j, i or j, k, i
+// order 148/203 (each costs 0x171d90 as above). Named sine and cosine locals from sinf/cosf: sine first the same
+// code, cosine first 177/190. Diagnostic: an opaque call at the end of the rotation block leaves the zero's register
+// at the loop's test (the path that skips the block still joins the two uses), so an unknown callee summary is not
+// what separates retail's zero from ours.
+// M3 lane 4 r323 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00, 0x23690, 0x39e50 and 0x171d90; control 173,
+// masked aligned rows 46). The tail, which earlier rounds left alone: retail forms the index product in a copy of
+// the inverse (`movaps xmm3, xmm2; mulss xmm3, xmm0`), ours in a copy of the phase; retail loads the samples pointer
+// into ECX ahead of the count's decrement and builds the sample address with one lea, ours loads it into EDX after
+// the conversion, adds and copies to ESI; at the third interpolation call retail forms the ECX argument first and
+// advances ESI in place for the pushed one. Forms: the next sample as a named pointer for the three first arguments
+// 173 (same code); the phase clamped in its local, stored again after the clamp, and the tail reading the local 174
+// (retail's index product, but the second store then writes the zero's register); that clamp as a chained
+// assignment 174 (the same code); both together 174; with sinf/cosf (187 alone at retail's 987 B, aligned 39) the
+// phase local 187 (aligned 37), and with the chained clamp and the next pointer 187. Body unchanged.
+// M3 lane 16 r255 (fast screen with 0x22750, 0x143600, 0x2ca00 and 0x23690, all MATCH each run; control 173 in the
+// reduced image, 177 in the full one; aligned rows 93; the sinf/cosf form re-measured 187 at 987 B, aligned 65). The
+// tail's zero: ours compares the period with the loop's zero register (set again after the third 0x143600 call),
+// retail makes a fresh zero after the period load. Forms: the period named once for the test and the divide 175
+// (975 B, aligned 95); that with sinf/cosf 188 (987 B, aligned 68); the structure pointer read once for the period's
+// test and divide 173 (the same code); the loop's angle test as `== 0.0f` with the count step and `continue` 212
+// (992 B, aligned 102); that with sinf/cosf 212 (the same). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x22750, 0x143600, 0x23690 and 0x2ca00, all MATCH; control 173 in the reduced
+// image, aligned rows 67, 177 in the full one). Forms: one sample's rotation (angle test, builder, three coefficient
+// calls) as a file-local inline helper taking the sample 682 (530 B: the helper stays out of line), the same with
+// sinf/cosf 682; the elapsed time named ahead of the divide 173 (the same code); the interpolating arm first under
+// `count != 1` 178 (987 B, aligned 105); the sample loop as a plain `for (i = 0; i < count; ++i)` with no countdown
+// 189 (987 B, 247 instructions to retail's 240, aligned 61). Body unchanged.
+// M3 lane 6 r309 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00, 0x23690, 0x39e50 and 0x171d90; control 173 in the
+// reduced image, 177 in the full one). KEPT 177 -> 124 (full build; reduced 126, 988 B): the sample's angle read once into
+// a local for the test and both trig calls, and tested against the code base's named zero g_45dbd8, which is the address
+// retail's compare reads (`ucomiss xmm0, [0x45dbd8]`). The loop's zero is then a memory operand as retail's, and the
+// period test after the loop makes its own zero as retail does; neither half alone: the local with the literal zero 200
+// (988 B), the named zero alone 196 (976 B), the angle bound by `real const &` with the named zero 196 (folds back to
+// three field reads). Left: the frame (0x6c: the angle's stack copy for the x87 loads, retail reads the field three
+// times), the rotation (the constant 1 is one candidate over the rotation and the tail, live across the 0x143600 calls,
+// so it is cut and its two-reference pieces lose XMM6 to the cosine, which ties it at 288 and was created later;
+// retail keeps the constant whole in XMM6 and reloads the cosine) and the tail's index product and samples load.
+// Also on the way: sinf/cosf 187 (987 B); sinf/cosf with the named zero 171 (987 B); sinf/cosf with the angle local
+// and the named zero 126 (the same code as the kept form). On the kept form: one samples pointer for both tail
+// branches 136 (987 B); the index product written `inverse * g_5093f0` 126; named sine and cosine locals ahead of the
+// builder call 126, cosine first 127; the axis pointer declared after the rotation 126. A forced-ranking search over
+// 30 single decisions finds nothing under 110 (the index in ESI).
+// M3 lane 13 r221 (fast screen with 0x22750, 0x143600, 0x2ca00 and 0x23690, all MATCH; control 126 in the reduced
+// image, 988 B). Forms: the angle local declared inside the test's block, the test reading the field, 172 (retail's
+// 987 B and 0x68 frame: the angle is no longer copied to the stack, but the cosine's x87 load is `fld st(0)` where
+// retail reads the field again); the fraction as a difference scaled in place 126 (the same code); the tail's two
+// 1.0f as the named constant g_45dbc0 (the address retail's loads read) 126 (the same code: the constant is folded),
+// with the three field reads 196 (the same code as the named zero alone). The shared rotation with xy as
+// `(axis->j * t) * axis->i` (retail's j-first product) 144 (989 B; 0x171d90 199 -> 208), yz as `axis->j * tk` 126
+// (the same code; 0x171d90 199), both 144. Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690, all but 0x12a50 MATCH; control
+// 126 in the reduced image, 124 in the full one). LEAD: the tail's index and fraction written as divisions by the step
+// (`(long)(g_5093f0 / step)`, `(... - index * step) / step`, no inverse local) 121 plain (123 reduced): the compiler
+// forms the reciprocal itself and the index product comes out as retail's `movaps xmm3, xmm2; mulss xmm3, xmm0` (the
+// reciprocal is a compiler temporary, ranked above the phase); only 3, so not kept. On that form: the angle read from
+// the field at all three uses (named zero) 196 (976 B; retail's 0x68 frame and both x87 field loads); that with
+// sinf/cosf 172 (retail's 987 B and frame, retail's sine products; the constant 1 is cut and loaded twice); that with
+// the literal zero in the test 187 (987 B: the constant 1 whole in XMM6 and the cosine reloaded into XMM7 as retail,
+// left the zero's register in the loop and the squares in XMM0-2 where retail has XMM1-3 with the k product in XMM0);
+// one samples pointer read ahead of the count test for both arms 137 (987 B). Allocator reading of the 172 form: the
+// constant is one candidate from the entry to the tail (319), cut at the calls; its rotation piece (four uses, 272) is
+// coloured in a later pass than the cosine (288), which has taken XMM6 by then. Diagnostic (header restored): the
+// shared rotation with the k sine product ahead of the squares 199 (990 B; 0x171d90 360). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -459,11 +557,12 @@ void function_22850(void)
     for (long i = 0, remaining = count; remaining > 0; ++i)
     {
         byte *sample = *(byte **)(source + 0x3c) + i * 0xdc;
-        if (*(real *)(sample + 0xa0) != 0.0f)
+        real angle = *(real *)(sample + 0xa0);
+        if (angle != g_45dbd8)
         {
             vector3f const *axis = (vector3f const *)(sample + 0x94);
             matrix3x3 rotation;
-            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(*(real *)(sample + 0xa0)), (real)cos(*(real *)(sample + 0xa0)));
+            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(angle), (real)cos(angle));
             real result[9];
             function_143600(result, (real const *)&rotation, (real *)(sample + 0xc), 3);
             memcpy(sample + 0xc, result, sizeof(result));

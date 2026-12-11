@@ -571,6 +571,58 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // it after the k product, retail multiplies the direction's i register by memory first); on that: the second dot
 // vector-first 408, the pointers declared previous first 408, only the previous pointer 410, only the current pointer 408,
 // both dots vector-first 408, a named direction copy as well 216 (3717 B). Body unchanged.
+// M3 lane 14 r214 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The walk's cone cosine through cosf 212 (same code); the centroid's scaled centre
+// declared as a vector3f (the casts moved to the offset call) 212 (same code); the path maximum declared with the path
+// strength re-measured 727 (3719 B); the path direction and strength declared at function scope 761 (3735 B); the
+// avoidance flag declared at function scope 718 (3731 B); the path strength left without its zero 505 (3711 B,
+// first +0x65). Body unchanged.
+// M3 lane 2 r213 (fast screen listing the same six, all MATCH each run; control 212, aligned 30, masked 27). Both reset
+// sites load the previous vector's i and multiply it by the direction, where retail multiplies the direction's
+// register by memory. Order moves between the two sites: the avoidance strength summed before its scaled add 241; on
+// the path step the reset first 487 (3708 B), the sum first 486 (3720 B); the k drop's product field first 212 (same
+// code); the 0xb75a0 call after the avoidance reset and k drop 617 (3701 B, first +0x65). Body unchanged.
+// M3 lane 14 r216 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30). Order moves around the two steering helper sites: the path strength summed after the path
+// step's reset 208 (3717 B; the second site still loads the previous i and multiplies it); the avoidance strength
+// summed after the reset / k drop 487 (3716 B), after the 0xb75a0 call 251; the 0xb75a0 call ahead of the avoidance
+// add 634 (3690 B, first +0x65); both sums moved late 521 (3716 B). Body unchanged.
+// M3 lane 3 r373 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30, masked 23). Forms: the walk's alignment add through the existing vector3f_add_scaled 212 (same
+// code); the path direction zero-initialised ahead of its query 555 (3759 B); the avoidance strength zero-initialised
+// 605 (3726 B); the avoidance strength declared ahead of its direction 212 (same code); the scaled add helper's i row
+// written member-first like j and k 212 (same code). Body unchanged.
+// M3 lane 14 r218 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). Entry initialisers on main: count, the two zero vectors, nearest distance, speed (the order lane 5 r291 measured
+// on another form) 208 (3717 B: the entry schedule is then retail's, the zero vector's k store and the second copy's
+// first load ahead of the 3.4e38 store; a declaration move, match-only, held as a lead); the two zero vectors first 212;
+// the nearest distance after the zero vectors 214; the speed after them 212; the two zero vectors as one chained copy
+// 217. On the 208 order: the three zero sums after the zero vectors 208, the centroid sum after them 232, the speed
+// before the nearest point 208, the three zero sums ahead of the count 215, the sums interleaved with the vectors 213.
+// Body unchanged.
+// M3 lane 14 r219 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The one extra byte is the walk's alignment i term (ours loads the forward member and
+// multiplies by the weight, 9 bytes; retail copies the weight and multiplies by memory, 8). Forms: the alignment total
+// summed ahead of its scaled add 648 (3720 B); the separation total summed ahead of its scaled add 634 (3720 B); the two
+// accumulated vectors declared the other way round 217; the centroid sum through the existing vector3f_add 491 (3726 B);
+// the centroid's reciprocal passed unnamed to the scale 408 (3716 B, aligned 27). Body unchanged.
+// M3 lane 15 r216 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The allocator's operand ranking puts each scaled add's i load (the walk's forward i
+// ranks 0x133c0) above its weight (the alignment weight 0x11640), so the load is the destination; retail's alignment i
+// row copies the weight instead. Forms: the alignment weight written as its product at both uses 212, at the call only
+// 212 (both the same code: the product is shared before the last ranking); the forward passed through a named pointer
+// 212 (same code); the forward copied into a local vector for the call 744 (3777 B); the separation step ahead of the
+// alignment step 727 (3731 B). Body unchanged.
+// M3 lane 1 r234 (fast screens listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each
+// run; control 212 at 3717 B). Named values between the two reset sites add no numbered temporary: the k drop's
+// product named 212, the k drop read through a forward pointer 212 (both the same code). The scaled-add helper's
+// inlined copies do renumber the rank-decided sites (diagnostics, the helper's body written out): the path step's add
+// written out 408 (3716 B, retail's length; the first reset site then folds its previous-dot i load as retail, the
+// walk term, the second site and the scaled centre still not); with the nearest fallback's add written out as well 465
+// (3711 B: the walk term and the second site retail's, the first site not, the nearest i row moves). On lane 16 r213's
+// 389 form (rebuilt, 389 at 3720 B; left the entry order, the post-walk reload and the second site): the path add
+// written out 395 (3722 B), the nearest add written out 213 (3719 B), both 507 (3724 B); none fixes the second site
+// without moving another. Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

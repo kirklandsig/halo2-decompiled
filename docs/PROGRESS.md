@@ -2,6 +2,156 @@
 
 The newest entry comes first.
 
+## 2026-12-11: 11169 functions match
+
+```
+matched 11169 of 11326 game functions (2494445 of 2786206 bytes, 89.53%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 583 (#2016): `0x48ee0`, `0x4cbf0` and `0x91f00` match.
+
+## 2026-12-11: 11166 functions match
+
+```
+matched 11166 of 11326 game functions (2491572 of 2786206 bytes, 89.43%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x41640` and `0x185be0` lost (layout flippers whose matches come and go; their source is unchanged; both accepted):
+- @andrewnakas's #2014: 0x10cf80 matched with machine 3's held support-plane helper form, and `random_unit_vector` takes its arguments in retail's order (seed, then result) at its definition and every caller; 0x41640 and 0x185be0 lost as accepted link-time coin flips (their source is unchanged).
+
+## 2026-12-10: 11167 functions match
+
+```
+matched 11167 of 11326 game functions (2494814 of 2786206 bytes, 89.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 581 (#2011): `0x185be0` and `0x239e50` match.
+
+## 2026-12-10: 11165 functions match
+
+```
+matched 11165 of 11326 game functions (2490253 of 2786206 bytes, 89.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 580 (#2008): no new matches.
+
+## 2026-12-10: 11166 functions match
+
+```
+matched 11166 of 11326 game functions (2491280 of 2786206 bytes, 89.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 579 (#2006): `0x4d0b0` match.
+
+## 2026-12-09: 11165 functions match
+
+```
+matched 11165 of 11326 game functions (2489862 of 2786206 bytes, 89.36%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, 0x54590 lost as an accepted link-time coin flip (its source is unchanged):
+- @Scarlet-Noble's #1985: retail's virtual table for the juggernaut engine (slots 7 and 34) in the whole-game build; no new match, and 0x54590 lost as an accepted link-time coin flip (its source is unchanged).
+
+## 2026-12-09: 11166 functions match
+
+```
+matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @DigitalEpidemic's #1979: macOS Wine support in both Xbox SDK build launchers (the wine prefix only on macOS; the Linux and Windows commands are unchanged), with tests and setup notes; no new match, nothing lost.
+
+## 2026-12-09: 11166 functions match
+
+```
+matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @DigitalEpidemic's #1995: `0xa5a60` match.
+
+## 2026-12-09: 11165 functions match
+
+```
+matched 11165 of 11326 game functions (2490268 of 2786206 bytes, 89.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1992: `g_480bb8` defined beside its caller in `src/unknown_311690.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
+
+## 2026-12-09: 11165 functions match
+
+```
+matched 11165 of 11326 game functions (2490268 of 2786206 bytes, 89.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 573 (#1993): `0x100520` match.
+
+## 2026-12-08: 11164 functions match
+
+```
+matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @NiceLikeTryce's #1981, #1990: the shape reference (`0x455dc8`) and shape library base (`0x455eb8`) virtual tables wired to their slot functions, and retail-address names and public linkage for the objects six globals point at (`g_467420`, `g_479860`, `g_479864`, `g_468630`, `g_477058`, `g_4670ec`), so all six point where retail does in the whole-game build; `0x24cf66` is back as the known layout flip, not a match from these changes (nothing lost).
+
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #1988: five actor behavior handlers and two of their child tables stored at retail's addresses (`g_47e170`, `g_47ebf8`, `g_47efa8`, `g_47d930`, `g_47eba8`, `g_46f350`, `g_46fba8`) with the descriptive names kept as aliases, and `g_46f848` made public, so `g_46eeb8`, `g_47e548`, `g_47d930` and `g_47ebf8` point where retail does in the whole-game build (no new match, nothing lost).
+
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #1986: the `c_helper_b` vtable at `g_477088` + 0x4 brought to retail for the whole-game build: slot 8 (`0x73750`) moves to `c_helper_update`, so `c_helper_b` has retail's 8 slots (no new match, nothing lost).
+
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #1983: the `c_game_engine_event` vtable `g_479854` brought to retail for the whole-game build: slots 2, 3, 4 and 7 now resolve to the same shared bodies as retail's (no new match, nothing lost).
+
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #1957: a corrected status note on `0x185be0` (no code change, no new match).
+
 ## 2026-12-08: 11163 functions match
 
 ```

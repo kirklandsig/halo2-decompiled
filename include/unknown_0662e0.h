@@ -423,7 +423,8 @@ struct s_online_file
 	long unknown2c;
 };
 
-extern s_network_configuration g_network_configuration;
+extern s_network_configuration g_4ce040;
+#define g_network_configuration g_4ce040
 extern s_online_file g_477058;
 
 /* The event senders read the timeout at +4 in each 0x14-byte entry. */

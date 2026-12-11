@@ -1243,6 +1243,39 @@ extern point2f *g_468778;
 // address and the facing pointer 386, on the r321 form 419 (1535 B) and 411; every facing read through the facing
 // pointer, the -0.4 dot written out 413 (1562 B) or through dot3f 370 (1558 B), with the unit index read at each call
 // 410 and 412 (1549 B each). Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, MATCH each run; control
+// 280 at 1557 B, aligned 101). Allocator reading: the prop pointer's web from its NULL start is uncoloured (cost not
+// positive), as before. Forms: the prop pointer left unset at its declaration and set to NULL in the no-prop arm 266
+// (1561 B, aligned 101: the NULL store drops out, the pointer is still kept in arg_1's home, and retail sets it NULL
+// ahead of the index test, so positional and an initialiser moved into an arm, not kept); the unit index named in
+// the far arm only (the field_12 arm reading the actor) 364 (1560 B, aligned 91); both 376 (1567 B, aligned 66); the
+// pointer chosen by a conditional on the index with `if (local_3)` as the prop test 431 (1574 B); the pointer unset
+// on the no-prop path with the far arm tested on the prop index again 204 (1559 B, aligned 109: positional only,
+// retail keeps the NULL start and the pointer test), that with the NULL in the no-prop arm 377. Body unchanged.
+// M3 lane 8 r300 (fast with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run; control
+// 280 at 1557 B). Retail also keeps the weight in arg_1's home and reloads arg_0 into EDI at the join for the three
+// closing calls, where ours reads arg_0 at each call. Forms: the 0.866 test through the shared header's planar dot
+// helper (facing first) 278 (1557 B, a gain of 2, not kept), with the facing second 278; that with the weight and
+// direction dots through dot3f 278; that with every dot through the two helpers, the -0.4 one included, 382 (first
+// difference +0x2); the planar helper with the unit index read from the actor at both calls 389 (1563 B). Body
+// unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750,
+// 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280, all MATCH each run; control 280 at 1557 B, aligned 101,
+// masked 41). Reading: retail keeps the view and the facing pointer in one register (EDI: `add edi, 0x2c` falls inside
+// the -0.4 dot, whose k and j loads are folded onto the view and whose i load reads the facing pointer), which leaves EBX
+// for the prop pointer; ours defines the facing pointer while the view is still live for the dot, so the two interfere,
+// the facing pointer (152) takes EDI, the view (44) EBX, and the prop pointer's main piece is left uncoloured. Forms: the
+// -0.4 dot read through the facing pointer 413 (1562 B, frame 0x44); as dot3f(facing, &actor->unknown290) 370 (1558 B),
+// with the arguments swapped 370, with the weight dot as dot3f(direction, facing) too 370 (same code); the FLT_MAX limit
+// declared ahead of the game-time local 280 (same code); diagnostic, the dot's k and j through the view and its i
+// through the facing pointer 385 (1562 B, masked 36). Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B). The unit index read from the actor at both 0x110ab0 calls, the first facing dot as
+// `dot3f(local_8, &local_0->unknown290)` and the weight dot as `dot3f(local_20, local_8)` 412 (1549 B: retail's length and
+// `xor ebx, ebx` prop pointer, but the facing pointer ranks 176 over the slot's 157 and takes ESI, the slot EBP, the
+// actor EDI with a spill, frame 0x44). On it: the weight dot's arguments swapped 412; the 0.866 test written x then y,
+// vector first 412; the weight dot written out 412; the first dot's arguments swapped 412 (the same code each). Body
+// unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
