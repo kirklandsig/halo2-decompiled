@@ -606,6 +606,13 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // summed ahead of its scaled add 648 (3720 B); the separation total summed ahead of its scaled add 634 (3720 B); the two
 // accumulated vectors declared the other way round 217; the centroid sum through the existing vector3f_add 491 (3726 B);
 // the centroid's reciprocal passed unnamed to the scale 408 (3716 B, aligned 27). Body unchanged.
+// M3 lane 15 r216 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The allocator's operand ranking puts each scaled add's i load (the walk's forward i
+// ranks 0x133c0) above its weight (the alignment weight 0x11640), so the load is the destination; retail's alignment i
+// row copies the weight instead. Forms: the alignment weight written as its product at both uses 212, at the call only
+// 212 (both the same code: the product is shared before the last ranking); the forward passed through a named pointer
+// 212 (same code); the forward copied into a local vector for the call 744 (3777 B); the separation step ahead of the
+// alignment step 727 (3731 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

@@ -2368,6 +2368,17 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the caller 0xd4080 rises 239 -> 414 on the same screen: not a gain); the length and its store ahead of the normal's
 // copy 527 (2193 B); the lightmap copy and the bias read ahead of the normal block 531 (2189 B); the same between the
 // length store and the normalize 538; the length first with the aggregate copy 530 (2195 B). Body unchanged.
+// M3 lane 15 r216 (fast screens with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, +0x2b).
+// On lane 14 r217's 474 lead (the lightmap copy and bias ahead of the normal block, the square ahead of the pins, the
+// lightmap pin first; reproduced at 474, 2194 B, aligned 258): the length taken from the query cast ahead of an aggregate
+// copy of the normal, with no pointer local, 422 (2195 B, aligned 254; 0xd4080 stays 239 and the length's sum is then
+// retail's (i*i + j*j) + k*k); the same with the pointer local kept 422 (2200 B); the aggregate copy ahead of the length
+// 455 (2197 B); the bias added after the normalize 515 (2189 B, aligned 226), with the aggregate form 529; normalize3d for
+// the normal 478 (2201 B), with the bias after the normalize 527. On the body alone (no order change): the aggregate copy
+// through the cast ahead of the length 531 (2192 B; 0xd4080 414, the convention flips); the length first 526 (2190 B).
+// Lead (statement orders, match-only): the 422 form; left there are the bias adds (retail adds them after the
+// normalize), the normal copy (retail copies through a second pointer before the length's root), the normalize sum's
+// j/k order and the swapped homes of the length and the normalize magnitude. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
