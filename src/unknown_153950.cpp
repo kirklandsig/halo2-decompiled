@@ -25,7 +25,7 @@ short g_468cec[7] = { 0, 1, 2, 3, 4, 5, 6 };
 
 real function_17ca10(real x, short curve);
 real function_30bf0(vector3f *v);
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 
 static __forceinline bool local_player_present(long index)
 {
@@ -344,7 +344,7 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 	{
 		vector3f axis;
 
-		random_unit_vector(&axis, &random->seed);
+		random_unit_vector(&random->seed, &axis);
 
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
@@ -378,7 +378,7 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 	{
 		vector3f v;
 
-		random_unit_vector(&v, &random->seed);
+		random_unit_vector(&random->seed, &v);
 		matrix->position.x = v.i * distance;
 		matrix->position.y = v.j * distance;
 		matrix->position.z = v.k * distance;
