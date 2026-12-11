@@ -1,0 +1,1875 @@
+#!/usr/bin/env python3
+"""The port's first link: compile, link and list what the image lacks.
+
+For every game source file (src/*.cpp by default) that the port's probe
+accepts, compile it to an object with the probe's own command (-c -o in
+place of -fsyntax-only), link every object into one 32-bit image with
+unresolved symbols allowed, and write under build/port/<tag>/:
+
+  obj/<file>.o, obj/<file>.log  one object and one log per source file
+  results.json                  every file's status and first error
+  codegen-fail.txt              files the probe accepts that do not compile
+                                to an object, with the first error
+  undefined.tsv                 every symbol the image still lacks, the
+                                objects that reference it, and its group
+  duplicates.tsv                every symbol two or more objects define
+  type-clashes.tsv              globals whose objects disagree on the type:
+                                one symbol on Linux, two in the console
+                                build, whose names carry the type. With gcc
+                                from debug information (a second, -g pass);
+                                with a clang msvc target from the
+                                Microsoft names themselves, which also show
+                                functions that differ only in calling
+                                convention or return type (--ms-native)
+  type-clashes-text.tsv         the same question from the source text, for
+                                every file whether it compiles or not
+                                (unverified; #if GAME_BUILD and #if 0 kept
+                                apart)
+  platform-todo.tsv             platform-layer names by how many objects
+                                reference them
+  probe-platform-names.tsv      platform-layer names in the failing files'
+                                probe logs, by how many files name them
+                                (what the declarations step needs first)
+  image.elf, link.log           the image and the linker's output (not for
+                                Microsoft names: ELF linkers read their '@'
+                                as a symbol version)
+  summary.txt                   what is printed at the end
+
+Groups of undefined symbols, decided by where each one is or is not
+defined, never by a list of library names:
+
+  game-not-compiled     a game or Havok function or global whose source is
+                        in a file that does not compile yet
+  game-other-signature  the same qualified name is defined by a built
+                        object under another signature or type (a
+                        declaration question for the game source)
+  game-not-emitted      the definition is in a built file but its object
+                        does not define it (preprocessor, static, inline)
+  game-no-source        a game or Havok name with no definition in src/
+  platform              declared under port/platform or port/compat, a
+                        library function in config/functions.csv, or
+                        declared by no game source file
+  runtime               defined by the host's 32-bit C or C++ runtime
+                        (nm -D on its shared libraries)
+  compiler-helper       defined by the compiler's static support libraries
+                        or start-up objects, or by the linker itself
+
+It needs Python 3 with its standard library, the compiler (g++, or
+clang++ with --compiler clang), ld.lld (or ld), nm, readelf and c++filt.
+The gcc type check uses llvm-dwarfdump and Microsoft names use
+llvm-undname, when they are installed. No Wine is needed.
+
+The probe's flags come from port/probe.py when the worktree has it (its
+GCC_FLAGS, INCLUDES, CLANG_COMMON and CLANG_TARGETS); otherwise from the
+copy below. Examples:
+
+  python3 port/link.py --tag link-gcc
+  python3 port/link.py --tag link-clang --compiler clang
+  python3 port/link.py --tag ms --compiler clang --target i686-pc-windows-msvc-elf --ms-native
+  python3 port/link.py --tag one --files src/actors.cpp src/ai.cpp
+"""
+
+import argparse
+import bisect
+import collections
+import concurrent.futures
+import csv
+import glob
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# The probe's command, used when this worktree has no port/probe.py that
+# exposes it. Copied from port/probe.py at commit 604ef0e15 (branch
+# port-first-layers); it is the same command as the round 295 probe.
+FALLBACK_GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
+                      "-fms-extensions", "-fshort-wchar", "-malign-double",
+                      "-fpermissive", "-w", "-fmax-errors=50"]
+FALLBACK_INCLUDES = ["-include", "port/compat/msvc.h", "-Iport/compat",
+                     "-Iport/platform", "-Iinclude", "-Ibuild/port/shim"]
+FALLBACK_SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
+
+STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
+WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
+UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
+
+GROUPS = ("game-not-compiled", "game-other-signature", "game-not-emitted",
+          "game-no-source", "platform", "runtime", "compiler-helper")
+
+KINDS = ("platform layer", "C library", "SSE", "keyword", "inline assembly",
+         "jump past an initialisation", "Microsoft language rule", "layout",
+         "other")
+
+ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+
+def say(*a):
+    print(*a, flush=True)
+
+
+# ---------------------------------------------------------------- commands
+
+def load_probe():
+    """port/probe.py as a module, when this worktree has one."""
+    path = ROOT / "port" / "probe.py"
+    if not path.exists():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("port_probe", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception as e:  # a broken probe must not stop the link
+        say("note: port/probe.py did not load (%s); using the copied flags" % e)
+        return None
+
+
+def probe_attr(probe, name, default):
+    return getattr(probe, name, default) if probe is not None else default
+
+
+def base_command(args, probe):
+    """The probe's syntax-only command for this compiler, without the file,
+    and where its flags came from."""
+    gcc_flags = list(probe_attr(probe, "GCC_FLAGS", FALLBACK_GCC_FLAGS))
+    includes = list(probe_attr(probe, "INCLUDES", FALLBACK_INCLUDES))
+    source = "port/probe.py" if probe is not None and hasattr(probe, "GCC_FLAGS") \
+        else "copied from port/probe.py at 604ef0e15"
+    if args.compiler == "gcc":
+        cmd = ["g++"] + gcc_flags + includes
+    else:
+        targets = probe_attr(probe, "CLANG_TARGETS", {})
+        if args.target in targets and hasattr(probe, "CLANG_COMMON"):
+            extra = []
+            if args.target.startswith("msvc") and hasattr(probe, "host_include_dirs"):
+                for d in probe.host_include_dirs():
+                    extra += ["-idirafter", d]
+            cmd = ["clang++"] + list(targets[args.target]) + list(probe.CLANG_COMMON) + includes + extra
+            source = "port/probe.py clang target %s" % args.target
+        else:
+            cmd = ["clang++", "--target=" + args.target] + \
+                  [f for f in gcc_flags if f != "-m32"] + ["-fno-color-diagnostics"] + includes
+            source += ", run with clang++ --target=" + args.target
+            if "msvc" in args.target:
+                # as port/probe.py's msvc targets at 604ef0e15: Microsoft's
+                # compiler version and the host's C and C++ headers last
+                cmd[2:2] = ["-fms-compatibility", "-fms-compatibility-version=13.10"]
+                for d in host_include_dirs():
+                    if "/lib/gcc/" not in d:
+                        cmd += ["-idirafter", d]
+    if "-fsyntax-only" not in cmd:
+        cmd.insert(1, "-fsyntax-only")
+    return cmd, source
+
+
+def ensure_shims(probe):
+    if probe is not None and hasattr(probe, "ensure_shims"):
+        probe.ensure_shims()
+        return
+    shim = ROOT / "build" / "port" / "shim"
+    shim.mkdir(parents=True, exist_ok=True)
+    for h in probe_attr(probe, "SHIM_HEADERS", FALLBACK_SHIM_HEADERS):
+        if not (shim / h).exists():
+            (shim / h).write_text("")
+
+
+def expand_files(patterns):
+    files = []
+    for pat in patterns:
+        hits = sorted(glob.glob(pat if os.path.isabs(pat) else str(ROOT / pat)))
+        for h in hits:
+            rel = os.path.relpath(h, ROOT)
+            if rel not in files:
+                files.append(rel)
+    return files
+
+
+def stem_of(src):
+    rel = os.path.relpath(src, "src")
+    if rel.startswith("..") or os.sep in rel:
+        rel = src
+    return os.path.splitext(rel)[0].replace(os.sep, "__")
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True,
+                          errors="replace", **kw)
+
+
+# ----------------------------------------------------------- first errors
+
+ERROR_RE = re.compile(r"^(?P<file>[^:\n]+?):(?P<line>\d+):(?:(?P<col>\d+):)? "
+                      r"(?:fatal )?error: (?P<msg>.*)$", re.M)
+DRIVER_ERROR_RE = re.compile(r"^(?:\S+: )?(?:fatal )?error: (?P<msg>.*)$", re.M)
+JUMP_RE = re.compile(r"jump to (case )?label|crosses initiali[sz]ation|cannot jump from|"
+                     r"jump bypasses|enters scope of|bypasses variable initiali")
+HEADER_RE = re.compile(r"['\"]?([\w./]+)['\"]?(?:: No such file or directory| file not found)")
+ASM_WORD_RE = re.compile(r"\b_?_asm\b(?!_)")
+SSE_RE = re.compile(r"__m128|__m64|\bm128_|\bm64_|\b_mm_|\b_MM_|__builtin_ia32")
+KEYWORD_RE = re.compile(r"__declspec|__forceinline|__inline\b|__int(8|16|32|64)\b|__w64|__based|"
+                        r"__try|__except|__finally|__leave|__uuidof|__super|__if_(not_)?exists|"
+                        r"__noop|__assume|_inheritance\b|__unaligned|invalid suffix|__alignof")
+MS_RULE_RE = re.compile(r"cannot call constructor .* directly|explicit constructor call|"
+                        r"ordered comparison (of|between) pointer|"
+                        r"previously declared without calling convention")
+LAYOUT_RE = re.compile(r"size '-1' of array|array with a negative size|static assertion failed|"
+                       r"static_assert failed")
+NAME_RES = [re.compile(p) for p in (
+    r"'(\w+)' does not name a type", r"'(\w+)' was not declared in this scope",
+    r"'(\w+)' has not been declared", r"'(\w+)' is not a type",
+    r"there are no arguments to '(\w+)'", r"unknown type name '(\w+)'",
+    r"use of undeclared identifier '(\w+)'", r"no type named '(\w+)'",
+    r"'(\w+)' was not declared", r"no matching function for call to '(\w+)'",
+    r"no member named '(\w+)' in the global namespace")]
+
+
+def first_error(log):
+    m = ERROR_RE.search(log)
+    if m:
+        return m.group("file"), int(m.group("line")), m.group("msg").strip()
+    m = DRIVER_ERROR_RE.search(log)
+    if m:
+        return None, 0, m.group("msg").strip()
+    lines = log.strip().splitlines()
+    return None, 0, lines[-1] if lines else "(no message)"
+
+
+def source_text(path, line, before=3):
+    try:
+        p = Path(path) if os.path.isabs(path) else ROOT / path
+        lines = p.read_text(errors="replace").splitlines()
+    except OSError:
+        return ""
+    return "\n".join(lines[max(0, line - 1 - before):line])
+
+
+_ASM_LINES = {}
+
+
+def asm_lines(path):
+    """Line numbers of a file that are inside a Microsoft-style asm block or
+    an asm line (their words are instructions, not names)."""
+    if path in _ASM_LINES:
+        return _ASM_LINES[path]
+    lines = set()
+    try:
+        p = Path(path) if os.path.isabs(path) else ROOT / path
+        text = p.read_text(errors="replace").split("\n")
+    except OSError:
+        text = []
+    inside = False
+    pending = False
+    for no, line in enumerate(text, 1):
+        if inside:
+            lines.add(no)
+            if "}" in line:
+                inside = False
+            continue
+        if ASM_WORD_RE.search(line):
+            lines.add(no)
+            rest = line[ASM_WORD_RE.search(line).end():]
+            if "{" in rest:
+                inside = "}" not in rest
+            elif not rest.strip():
+                pending = True
+            continue
+        if pending:
+            pending = False
+            if line.strip().startswith("{"):
+                lines.add(no)
+                inside = "}" not in line
+    _ASM_LINES[path] = lines
+    return lines
+
+
+class Classifier:
+    """Kinds of a probe failure's first error. Names are judged by where
+    they are declared: by the host's runtime, by the game, or by neither
+    (the platform layer)."""
+
+    def __init__(self, probe, index, host):
+        self.probe = probe
+        self.index = index
+        self.host = host
+        self.defined = None
+        self.host_headers = None
+
+    def header_kind(self, header):
+        if self.host_headers is None:
+            self.host_headers = set()
+            for d in host_include_dirs():
+                try:
+                    self.host_headers.update(os.listdir(d))
+                except OSError:
+                    pass
+        base = os.path.basename(header)
+        stem = base[:-2] if base.endswith(".h") else base
+        if "intrin" in base:
+            return "SSE"
+        if stem in self.host_headers or "c" + stem in self.host_headers:
+            return "C library"
+        return "platform layer"
+
+    def name_kind(self, name):
+        if SSE_RE.search(name):
+            return "SSE"
+        if KEYWORD_RE.search(name):
+            return "keyword"
+        if name in self.host.runtime_names:
+            return "C library"
+        if self.index.is_game_name(name):
+            return None
+        return "platform layer"
+
+    def classify(self, log):
+        if self.probe is not None and hasattr(self.probe, "classify") and \
+                hasattr(self.probe, "game_definitions"):
+            if self.defined is None:
+                self.defined = self.probe.game_definitions()
+            kind, name, msg, where = self.probe.classify(log, self.defined)
+            return kind, name, msg, where
+        path, line, msg = first_error(log)
+        where = "%s:%d" % (path, line) if path else ""
+        src = source_text(path, line) if path else ""
+        if JUMP_RE.search(msg):
+            return "jump past an initialisation", "", msg, where
+        hm = HEADER_RE.search(msg)
+        if hm:
+            return self.header_kind(hm.group(1)), hm.group(1), msg, where
+        if ASM_WORD_RE.search(src) or re.search(r"\basm\b|inline assembly", msg):
+            return "inline assembly", "", msg, where
+        if MS_RULE_RE.search(msg):
+            return "Microsoft language rule", "", msg, where
+        if LAYOUT_RE.search(msg):
+            return "layout", "", msg, where
+        if SSE_RE.search(msg):
+            return "SSE", "", msg, where
+        if KEYWORD_RE.search(msg):
+            return "keyword", "", msg, where
+        for rx in NAME_RES:
+            nm = rx.search(msg)
+            if nm:
+                kind = self.name_kind(nm.group(1))
+                if kind:
+                    return kind, nm.group(1), msg, where
+                break
+        # an unknown type name reported as a parse error: the first name on
+        # the line that neither the game nor the host declares
+        if msg.startswith("expected ") and src:
+            for ident in re.findall(r"\b[A-Za-z_]\w*\b", src.splitlines()[-1]):
+                if re.search(r"[A-Z]", ident) and self.name_kind(ident) == "platform layer":
+                    return "platform layer", ident, msg, where
+        return "other", "", msg, where
+
+
+# ------------------------------------------------------------ host side
+
+_HOST_DIRS = None
+
+
+def host_include_dirs():
+    global _HOST_DIRS
+    if _HOST_DIRS is None:
+        p = subprocess.run(["g++", "-m32", "-x", "c++", "-E", "-v", "-"], input="",
+                           capture_output=True, text=True, env=ENV)
+        dirs, inside = [], False
+        for line in p.stderr.splitlines():
+            if line.startswith("#include <...> search starts here"):
+                inside = True
+            elif line.startswith("End of search list"):
+                break
+            elif inside:
+                d = os.path.normpath(line.strip())
+                if os.path.isdir(d):
+                    dirs.append(d)
+        _HOST_DIRS = dirs
+    return _HOST_DIRS
+
+
+def host_file(name):
+    p = subprocess.run(["g++", "-m32", "-print-file-name=" + name], capture_output=True,
+                       text=True, env=ENV)
+    out = p.stdout.strip()
+    return out if out and out != name and os.path.exists(out) else None
+
+
+class Host:
+    """Names the host's 32-bit runtime (shared libraries) and the
+    compiler's support files (static libraries, start-up objects) define."""
+
+    SHARED = ("libc.so.6", "libm.so.6", "libstdc++.so.6", "libgcc_s.so.1")
+    STATIC = ("libgcc.a", "libgcc_eh.a", "libc_nonshared.a", "crt1.o", "crti.o",
+              "crtn.o", "crtbegin.o", "crtend.o")
+
+    def __init__(self):
+        self.runtime = {}       # symbol -> library file name
+        self.helper = {}        # symbol -> support file name
+        self.runtime_names = set()   # unversioned C names (for the probe's kinds)
+        for name in self.SHARED:
+            path = host_file(name)
+            if not path:
+                continue
+            p = subprocess.run(["nm", "-D", "--defined-only", path], capture_output=True,
+                               text=True, env=ENV)
+            for line in p.stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 3:
+                    sym = parts[2].split("@")[0]
+                    self.runtime.setdefault(sym, name)
+        for name in self.STATIC:
+            path = host_file(name)
+            if not path:
+                continue
+            p = subprocess.run(["nm", "--defined-only", path], capture_output=True,
+                               text=True, env=ENV)
+            for line in p.stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 3 and parts[1] in "TDBRWVGSCiu":
+                    self.helper.setdefault(parts[2], name)
+        self.runtime_names = set(s for s in self.runtime if not s.startswith("_Z"))
+
+
+# ---------------------------------------------------------- game source
+
+COMMENT_STRING_RE = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+RETAIL_RE = re.compile(r"@retail\s+0x([0-9a-fA-F]+)")
+DEFINE_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", re.M)
+ATTR_RE = re.compile(r"__declspec\s*\([^()]*(?:\([^()]*\)[^()]*)*\)|__attribute__\s*\(\(.*?\)\)", re.S)
+FUNC_NAME_RE = re.compile(r"((?:~?[A-Za-z_]\w*(?:<[^<>]*>)?\s*::\s*)*"
+                          r"(?:operator\s*(?:\(\s*\)|[^\s\w(][^\s(]*|[A-Za-z_][\w\s\*&]*?)|~?[A-Za-z_]\w*))\s*$")
+TYPE_HEAD_RE = re.compile(r"^(?:typedef\s+)?(?:struct|class|union|enum)\b")
+STORAGE_WORDS = ("extern", "static", "inline", "__inline", "__forceinline", "typedef",
+                 "register", "auto", "virtual", "explicit", "friend", "mutable")
+
+
+def blank(m):
+    s = m.group(0)
+    if s[0] in "\"'":
+        return s[0] + re.sub(r"[^\n]", " ", s[1:-1]) + s[-1]
+    return re.sub(r"[^\n]", " ", s)
+
+
+def strip_source(text):
+    """Comments and literal contents blanked, preprocessor lines blanked;
+    every offset and line number is kept."""
+    text = COMMENT_STRING_RE.sub(blank, text)
+    out = []
+    cont = False
+    for line in text.split("\n"):
+        if cont or line.lstrip().startswith("#"):
+            cont = line.rstrip().endswith("\\")
+            out.append(" " * len(line))
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def split_top(s, sep=","):
+    """s split at sep outside brackets."""
+    parts, depth, cur = [], 0, []
+    for c in s:
+        if c in "([{<":
+            depth += 1
+        elif c in ")]}>":
+            depth = max(0, depth - 1)
+        if c == sep and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+    parts.append("".join(cur))
+    return parts
+
+
+def top_paren(s):
+    """Index of the first '(' outside brackets, or -1."""
+    depth = 0
+    for i, c in enumerate(s):
+        if c in "[{<":
+            depth += 1
+        elif c in "]}>":
+            depth = max(0, depth - 1)
+        elif c == "(" and depth == 0:
+            return i
+    return -1
+
+
+def collapse_braces(s):
+    """Every brace group at the outer level replaced by '{}'."""
+    prev = None
+    while prev != s:
+        prev = s
+        s = re.sub(r"\{[^{}]*\}", "\x01", s)
+    return s.replace("\x01", "{}")
+
+
+Def = collections.namedtuple("Def", "file line kind linkage type")
+
+
+class SourceIndex:
+    """What the game's source and the port's headers define and declare,
+    read from the text (no compiler): good enough to say where a name is
+    defined, with the file and line."""
+
+    def __init__(self):
+        self.defs = collections.defaultdict(list)       # qualified or plain name -> [Def]
+        self.decls = collections.defaultdict(list)      # plain name -> [(file, line, what)]
+        self.var_decls = collections.defaultdict(list)  # plain name -> [(file, line, type)]
+        self.declared_game = set()                      # names src/ or include/ declare
+        self.declared_port = {}                         # name -> "file:line" under port/
+        self.retail = {}                                # function name -> retail address
+        self.retail_file = {}                           # retail address -> file
+        self.typedefs = {}                              # typedef name -> its type's text
+        self.cond_ranges = {}                           # file -> [(first, last line, branch)]
+        self.empty_macros = set()                       # macros defined as nothing
+
+    def scan(self):
+        files = []
+        for pat in ("src/*.cpp", "src/**/*.cpp", "include/**/*.h", "include/*.h",
+                    "src/*.h", "port/compat/**/*.h", "port/compat/*.h",
+                    "port/platform/**/*.h", "port/platform/*.h"):
+            for p in glob.glob(str(ROOT / pat), recursive=True):
+                rel = os.path.relpath(p, ROOT)
+                if rel not in files:
+                    files.append(rel)
+        for rel in files:
+            try:
+                text = (ROOT / rel).read_text(errors="replace")
+            except OSError:
+                continue
+            self.scan_file(rel, text)
+        return self
+
+    def conditions(self, rel, raw):
+        """Lines inside '#if GAME_BUILD' (branch 1), '#if !GAME_BUILD'
+        (branch 0) and '#if 0' (never), with their '#else' parts."""
+        stack, ranges = [], []
+        for no, line in enumerate(raw.split("\n"), 1):
+            m = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)", line)
+            if not m:
+                continue
+            what, rest = m.group(1), re.sub(r"/[/*].*", "", m.group(2)).strip()
+            if what in ("if", "ifdef", "ifndef"):
+                val = None
+                if what == "if":
+                    if re.fullmatch(r"\(?\s*GAME_BUILD\s*\)?", rest):
+                        val = 1
+                    elif re.fullmatch(r"!\s*\(?\s*GAME_BUILD\s*\)?", rest):
+                        val = 0
+                    elif rest == "0":
+                        val = "never"
+                stack.append([val, no])
+            elif what in ("else", "elif") and stack:
+                val, start = stack[-1]
+                if val is not None:
+                    ranges.append((start, no, val))
+                stack[-1] = [None if what == "elif" or val == "never" or val is None else 1 - val, no]
+            elif what == "endif" and stack:
+                val, start = stack.pop()
+                if val is not None:
+                    ranges.append((start, no, val))
+        if ranges:
+            self.cond_ranges[rel] = ranges
+
+    def branch_at(self, rel, line):
+        """'never', 1 (GAME_BUILD only), 0 (the checker's build only) or None."""
+        best = None
+        for lo, hi, val in self.cond_ranges.get(rel, ()):
+            if lo <= line <= hi:
+                if val == "never":
+                    return "never"
+                if best is None or lo > best[0]:
+                    best = (lo, val)
+        return best[1] if best else None
+
+    def includes_of(self, rel, seen=None):
+        """The game headers a file includes, directly or through others."""
+        if seen is None:
+            seen = set()
+        try:
+            text = (ROOT / rel).read_text(errors="replace")
+        except OSError:
+            return seen
+        for h in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
+            for cand in (os.path.join(os.path.dirname(rel), h), os.path.join("include", h)):
+                cand = os.path.normpath(cand)
+                if (ROOT / cand).exists():
+                    if cand not in seen:
+                        seen.add(cand)
+                        self.includes_of(cand, seen)
+                    break
+        return seen
+
+    def visible_decl(self, name, src, is_def):
+        """(file, line) of the declaration of a global that a source file
+        sees: its definition or extern declaration in the file itself, or
+        else in a header it includes."""
+        if not hasattr(self, "_inc"):
+            self._inc = {}
+        if src not in self._inc:
+            self._inc[src] = self.includes_of(src)
+        cands = self.var_decls.get(name, [])
+        own = [c for c in cands if c[0] == src]
+        if is_def:
+            own = [d for d in self.defs.get(name, []) if d.file == src] or own
+            if own:
+                o = own[0]
+                return (o.file, o.line) if isinstance(o, Def) else (o[0], o[1])
+        if own:
+            return own[0][0], own[0][1]
+        hdr = [c for c in cands if c[0] in self._inc[src]]
+        if hdr:
+            return hdr[0][0], hdr[0][1]
+        return src, 0
+
+    def is_game_name(self, name):
+        """The game's own name: defined in src/, declared by the game as a
+        type, typedef, macro or variable, or named by a retail address. A
+        name the game only declares as a function, and defines nowhere, is a
+        library name the game declares for itself."""
+        if any(not d.file.startswith("src/stubs/") and (d.kind != "function" or d.type == name)
+               for d in self.defs.get(name, ())) or ADDR_NAME_RE.search(name):
+            return True
+        whats = set(w for f, l, w in self.decls.get(name, ())
+                    if not f.startswith(("port/", "src/stubs/")))
+        return bool(whats - {"function declaration"})
+
+    def note_decl(self, rel, line, name, what):
+        self.decls[name].append((rel, line, what))
+        if rel.startswith("port/"):
+            self.declared_port.setdefault(name, "%s:%d" % (rel, line))
+        else:
+            self.declared_game.add(name)
+
+    def scan_file(self, rel, raw):
+        nl = [i for i, c in enumerate(raw) if c == "\n"]
+
+        def line_of(pos):
+            return bisect.bisect_right(nl, pos) + 1
+
+        for m in DEFINE_RE.finditer(raw):
+            self.note_decl(rel, line_of(m.start()), m.group(1), "macro")
+            rest = raw[m.end():raw.find("\n", m.end()) if "\n" in raw[m.end():] else len(raw)]
+            if not rest.strip() and not rel.startswith("port/"):
+                self.empty_macros.add(m.group(1))
+        retail_marks = [(m.start(), m.group(1).lower()) for m in RETAIL_RE.finditer(raw)]
+        self.conditions(rel, raw)
+        text = strip_source(raw)
+        is_header = rel.endswith(".h")
+        stack = []        # 't' transparent (extern "C", namespace) or 'b' body
+        start = 0         # start of the current top-level item
+        pending = None    # (header, is_function) for a body at depth 0
+        for m in re.finditer(r"[{};]", text):
+            c, pos = m.group(0), m.start()
+            depth = stack.count("b")
+            if c == "{":
+                if depth == 0:
+                    head = text[start:pos]
+                    hs = head.strip()
+                    if re.search(r"(?:^|\s)extern\s*\"\s*\"\s*$", hs) or \
+                            re.search(r"(?:^|\s)namespace(?:\s+\w+)?\s*$", hs) or hs == "":
+                        if hs == "" and not stack:
+                            stack.append("b")
+                            pending = (head, False, start)
+                            continue
+                        stack.append("t")
+                        start = pos + 1
+                        continue
+                    pending = (head, self.is_function_head(hs), start)
+                stack.append("b")
+            elif c == "}":
+                if not stack:
+                    start = pos + 1
+                    continue
+                kind = stack.pop()
+                if kind == "t":
+                    start = pos + 1
+                    continue
+                if stack.count("b") == 0 and pending is not None:
+                    head, is_func, hstart = pending
+                    if is_func:
+                        self.function_def(rel, line_of(hstart + len(head) - len(head.lstrip())),
+                                          head, is_header, retail_marks, hstart)
+                        start = pos + 1
+                        pending = None
+            elif c == ";" and depth == 0:
+                stmt = text[start:pos]
+                st = stmt.strip()
+                if st:
+                    lead = start + len(stmt) - len(stmt.lstrip())
+                    self.statement(rel, line_of(lead), st, is_header)
+                start = pos + 1
+                pending = None
+
+    @staticmethod
+    def is_function_head(hs):
+        h = ATTR_RE.sub(" ", hs)
+        if TYPE_HEAD_RE.match(h) or h.startswith("template") or h.startswith("typedef"):
+            return False
+        i = top_paren(h)
+        if i < 0:
+            return False
+        before = h[:i]
+        if "=" in before.replace("operator=", "").replace("operator ==", ""):
+            return False
+        return bool(FUNC_NAME_RE.search(before))
+
+    def function_def(self, rel, line, head, is_header, retail_marks, hstart):
+        h = ATTR_RE.sub(" ", head).strip()
+        i = top_paren(h)
+        before = h[:i]
+        m = FUNC_NAME_RE.search(before)
+        if not m:
+            return
+        qual = re.sub(r"\s+", "", m.group(1))
+        words = set(re.findall(r"\b\w+\b", before[:m.start()]))
+        if "template" in words:
+            return
+        if words & {"inline", "__inline", "__forceinline"}:
+            linkage = "weak"
+        elif "static" in words and "::" not in qual:
+            linkage = "internal"
+        else:
+            linkage = "external"
+        if is_header and linkage == "external" and "::" not in qual:
+            linkage = "header"
+        ident = qual.split("::")[-1]
+        d = Def(rel, line, "function", linkage, qual)     # a function's type field holds its name
+        self.defs[qual].append(d)
+        if ident != qual:
+            self.defs[ident].append(d)
+        self.note_decl(rel, line, ident, "function")
+        # the nearest @retail mark before this definition
+        k = bisect.bisect_right([p for p, _ in retail_marks], hstart) - 1
+        if k >= 0 and not rel.endswith(".h"):
+            addr = retail_marks[k][1]
+            prev_end = retail_marks[k][0]
+            if hstart - prev_end < 4000:
+                self.retail.setdefault(qual, addr)
+                self.retail_file.setdefault(addr.zfill(8), rel)
+
+    def statement(self, rel, line, st, is_header):
+        s = collapse_braces(ATTR_RE.sub(" ", st))
+        s = re.sub(r"\s+", " ", s).strip()
+        if not s or s.startswith(("template", "using", "friend", "return", "#")):
+            return
+        if s.startswith("typedef"):
+            m = re.search(r"\(\s*(?:__\w+\s*)?\*?\s*(\w+)\s*\)\s*\(", s) or \
+                re.search(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$", s)
+            if m:
+                self.note_decl(rel, line, m.group(1), "typedef")
+                if not rel.startswith("port/") and "(" in s:
+                    self.typedefs.setdefault(m.group(1), "fn_" + fn_type_key(
+                        s[len("typedef"):m.start(1)] + s[m.end(1):]))
+                elif not rel.startswith("port/"):
+                    target = s[len("typedef"):m.start()] + s[m.end():]
+                    target = re.sub(r"\{\}", "", target).strip()
+                    if re.fullmatch(r"(?:struct|class|union|enum)", target.split(" ")[0]) and \
+                            len(target.split()) == 1:
+                        target = m.group(1)
+                    self.typedefs.setdefault(m.group(1), target)
+            for t in re.findall(r"^typedef (?:struct|class|union|enum) (\w+)", s):
+                self.note_decl(rel, line, t, "type")
+            return
+        tm = TYPE_HEAD_RE.match(s)
+        if tm:
+            m = re.match(r"(?:struct|class|union|enum)\s+(\w+)", s)
+            if m:
+                self.note_decl(rel, line, m.group(1), "type")
+            if "{}" not in s:
+                return        # a forward declaration
+            rest = s.split("{}", 1)[1].strip()
+            if not rest:
+                return
+            spec = s.split("{}", 1)[0] + "{}"
+            self.declarators(rel, line, spec, rest, is_header, extern=False)
+            return
+        extern = bool(re.match(r"extern\b(?!\s*\"\s*\"\s*\{)", s))
+        s2 = re.sub(r"^extern\s*(\"\s*\"\s*)?", "", s)
+        # split the decl-specifiers from the first declarator: the first
+        # declarator starts at the last identifier before the first '(',
+        # '[', '=' or ',' that follows a type
+        self.declarators(rel, line, None, s2, is_header, extern)
+
+    def declarators(self, rel, line, spec, s, is_header, extern):
+        parts = split_top(s)
+        first = parts[0]
+        # a function declaration: the first declarator's name is followed by '('
+        i = top_paren(first)
+        eq = first.find("=")
+        if i >= 0 and (eq < 0 or i < eq):
+            before = first[:i]
+            if re.search(r"\(\s*\*", first[i:i + 4]):   # a pointer to a function: a variable
+                m = re.search(r"\(\s*\*\s*(\w+)", first[i:])
+                if m:
+                    self.variable(rel, line, m.group(1), first, is_header, extern, first)
+                return
+            m = FUNC_NAME_RE.search(before)
+            if m:
+                ident = re.sub(r"\s+", "", m.group(1)).split("::")[-1]
+                self.note_decl(rel, line, ident, "function declaration")
+            return
+        if spec is None:
+            head = re.sub(r"=.*$", "", first).strip()
+            m = re.search(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$", head)
+            if not m:
+                return
+            spec = head[:m.start()].rstrip(" *&")
+            raw = [first] + parts[1:]
+            decls = [head[len(spec):]] + [re.sub(r"=.*$", "", p) for p in parts[1:]]
+        else:
+            raw = parts
+            decls = [re.sub(r"=.*$", "", p) for p in parts]
+        words = set(re.findall(r"\b\w+\b", spec))
+        if not words - set(STORAGE_WORDS) - {"const", "volatile"}:
+            return     # no type: not a declaration this scanner understands
+        for d, r in zip(decls, raw):
+            m = re.search(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$", d.strip())
+            if not m or m.group(1) in ("const", "volatile"):
+                continue
+            name = m.group(1)
+            dtext = d.strip()
+            self.variable(rel, line, name, spec, is_header, extern or "extern" in words,
+                          spec + " " + dtext, words, dtext, init="=" in r)
+
+    def variable(self, rel, line, name, spec, is_header, extern, typetext, words=None, decl="",
+                 init=False):
+        words = words or set(re.findall(r"\b\w+\b", spec))
+        self.note_decl(rel, line, name, "variable")
+        if extern and init:
+            d = Def(rel, line, "variable", "header" if is_header else "external",
+                    re.sub(r"\s+", " ", typetext).strip())
+            self.defs[name].append(d)
+            self.var_decls[name].append((rel, line, d.type))
+            return
+        if extern:
+            self.var_decls[name].append((rel, line, re.sub(r"\s+", " ", typetext).strip()))
+            return
+        if "static" in words:
+            linkage = "internal"
+        else:
+            tail = decl.split("*")[-1] if "*" in decl else spec + " " + decl
+            # a const global is the file's own unless it is also volatile
+            linkage = "internal" if re.search(r"\bconst\b", tail) and \
+                not re.search(r"\bvolatile\b", tail) else "external"
+        if is_header and linkage == "external":
+            linkage = "header"
+        self.defs[name].append(Def(rel, line, "variable", linkage,
+                                   re.sub(r"\s+", " ", typetext).strip()))
+        self.var_decls[name].append((rel, line, re.sub(r"\s+", " ", typetext).strip()))
+
+
+INT_WORDS = {"signed", "unsigned", "short", "long", "int", "char"}
+TYPE_WORDS = INT_WORDS | {"const", "volatile", "float", "double", "void", "bool", "wchar_t"}
+
+
+def fn_type_key(text):
+    """A function type's text without parameter names, as one word."""
+    i = text.rfind("(")
+    head, params = (text[:i], text[i + 1:].rstrip(") ;")) if i >= 0 else (text, "")
+    out = []
+    for p in params.split(","):
+        toks = re.findall(r"[A-Za-z_]\w*|\*|&", p)
+        if len(toks) >= 2 and re.match(r"[A-Za-z_]", toks[-1]) and toks[-1] not in TYPE_WORDS:
+            toks = toks[:-1]
+        out.append("_".join(toks))
+    head = "_".join(re.findall(r"[A-Za-z_]\w*|\*", head))
+    return re.sub(r"\W", "_", head + "__" + "__".join(out))
+
+
+def text_type_key(index, typetext, name):
+    """A global's declared type, from the text, in a form two declarations
+    of one type share: typedefs expanded, storage words and empty macros
+    dropped, integer spellings unified, array bounds dropped."""
+    t = re.sub(r"\b%s\b" % re.escape(name), " ", typetext, count=1)
+    toks = re.findall(r"[A-Za-z_]\w*|\*|&|\[[^\]]*\]", t)
+    drop = set(STORAGE_WORDS) | index.empty_macros | {"struct", "class", "union", "enum",
+                                                       "__restrict", "PRIVATE"}
+    toks = [x for x in toks if x not in drop]
+    for _ in range(8):     # expand typedefs (a chain of them at most 8 deep)
+        out, changed = [], False
+        for x in toks:
+            tgt = index.typedefs.get(x)
+            if tgt and tgt != x:
+                out += [y for y in re.findall(r"[A-Za-z_]\w*|\*|&|\[[^\]]*\]", tgt) if y not in drop]
+                changed = True
+            else:
+                out.append(x)
+        toks = out
+        if not changed:
+            break
+    levels, cur = [], []
+    for x in toks:
+        if x in ("*", "&") or x.startswith("["):
+            levels.append(cur)
+            cur = ["[]" if x.startswith("[") else x]
+        else:
+            cur.append(x)
+    levels.append(cur)
+    norm = []
+    for lv in levels:
+        cv = sorted(w for w in lv if w in ("const", "volatile"))
+        rest = [w for w in lv if w not in ("const", "volatile")]
+        ints = [w for w in rest if w in INT_WORDS]
+        if ints:
+            words = set(ints)
+            sign = "unsigned " if "unsigned" in words else ("signed " if "signed" in words and "char" in words else "")
+            base = "char" if "char" in words else "short" if "short" in words else \
+                "long long" if ints.count("long") > 1 else "long" if "long" in words else "int"
+            rest = [w for w in rest if w not in INT_WORDS] + [sign + base]
+        norm.append(" ".join(rest + cv))
+    return " | ".join(norm)
+
+
+def text_type_clashes(index):
+    """Globals whose definitions and extern declarations in the source text
+    disagree on the type: [(name, [(key, typetext, file, line, kind)])]."""
+    out = []
+    for name, entries in index.var_decls.items():
+        defs = {(d.file, d.line) for d in index.defs.get(name, ()) if d.kind == "variable"}
+        internal = {(d.file, d.line) for d in index.defs.get(name, ()) if d.linkage == "internal"}
+        rows = []
+        for f, ln, tt in entries:
+            if f.startswith("port/") or (f, ln) in internal:
+                continue
+            branch = index.branch_at(f, ln)
+            if branch == "never":
+                continue
+            kind = "definition" if (f, ln) in defs else "declaration"
+            if f.startswith("src/stubs/"):
+                kind += " (stub)"
+            if branch is not None:
+                kind += " (game build only)" if branch == 1 else " (checker build only)"
+            rows.append((text_type_key(index, tt, name), tt, f, ln, kind, branch))
+        # one build at a time: the checker's (GAME_BUILD 0) and the game's (1)
+        clash = any(len(set(r[0] for r in rows if r[5] in (None, b))) > 1 for b in (0, 1))
+        if clash:
+            out.append((name, sorted(set(r[:5] for r in rows), key=lambda r: (r[0], r[2], r[3]))))
+    return sorted(out)
+
+
+# ---------------------------------------------------------- symbol names
+
+def find_tool(name):
+    """A tool by name, or its newest versioned LLVM name (name-18 and so on)."""
+    return shutil.which(name) or next(
+        (shutil.which("%s-%d" % (name, v)) for v in range(30, 10, -1)
+         if shutil.which("%s-%d" % (name, v))), None)
+
+
+def demangle_all(names):
+    """mangled -> demangled, with c++filt, and llvm-undname for Microsoft
+    names when it is installed."""
+    out = {}
+    names = list(names)
+    if not names:
+        return out
+    gnu = [n for n in names if not n.startswith("?")]
+    ms = [n for n in names if n.startswith("?")]
+    if gnu:
+        p = subprocess.run(["c++filt"], input="\n".join(gnu) + "\n", capture_output=True,
+                           text=True, env=ENV)
+        res = p.stdout.split("\n")
+        for n, d in zip(gnu, res):
+            out[n] = d or n
+    if ms:
+        tool = find_tool("llvm-undname")
+        if tool:
+            p = subprocess.run([tool], input="\n".join(ms) + "\n", capture_output=True,
+                               text=True, env=ENV, errors="replace")
+            lines = p.stdout.split("\n")
+            i = 0
+            while i + 1 < len(lines):      # each name: itself, its demangled form, a blank line
+                if lines[i] in out or not lines[i].startswith("?"):
+                    i += 1
+                    continue
+                out[lines[i]] = lines[i + 1] or lines[i]
+                i += 3
+    for n in names:
+        out.setdefault(n, n)
+    return out
+
+
+SPECIAL_RE = re.compile(r"^(vtable for|typeinfo for|typeinfo name for|VTT for|construction vtable for|"
+                        r"guard variable for|non-virtual thunk to|virtual thunk to|"
+                        r"covariant return thunk to|reference temporary #\d+ for) (.*)$")
+
+
+def strip_params(d):
+    """'a::b(int, c*) const' -> 'a::b'; data names pass through."""
+    d = d.strip()
+    if d.endswith(" const"):
+        d = d[:-6]
+    if not d.endswith(")"):
+        return d
+    depth = 0
+    for i in range(len(d) - 1, -1, -1):
+        if d[i] == ")":
+            depth += 1
+        elif d[i] == "(":
+            depth -= 1
+            if depth == 0:
+                base = d[:i]
+                # a template function's demangled name starts with its return type
+                if " " in base and "operator" not in base:
+                    base = base.rsplit(" ", 1)[-1]
+                return base
+    return d
+
+
+MS_DATA_RE = re.compile(r"^\?[A-Za-z_]\w*@(?:[A-Za-z_]\w*@)*@[0-3]")
+
+
+def ms_name_parts(d):
+    """name_parts for llvm-undname's form of a Microsoft name."""
+    m = re.search(r"([\w:<>]+)::`(?:vftable|vbtable|RTTI[^']*)'", d)
+    if m:
+        cls = m.group(1)
+        return cls, cls.split("::")[-1], cls
+    m = re.match(r"^[^(]*\(\s*__\w+\s*\*\s*([\w:]+)\s*\)\s*\(", d)
+    op = re.search(r"[\w:]*\boperator\b", d)
+    if m:
+        q = m.group(1)
+    elif op:
+        base = strip_params(d) if d.rstrip().endswith((")", ") const")) else d
+        i = base.find(op.group(0))
+        q = base[i:].strip() if i >= 0 else op.group(0)
+        return q, q.split("::")[-1], None
+    else:
+        q = strip_params(d)
+        q = q.split()[-1] if q.split() else q
+    q = re.sub(r"<.*>", "", q).lstrip("*&")
+    return q, q.split("::")[-1], None
+
+
+CC_RE = re.compile(r"\b__(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b\s*")
+
+
+def linux_key(d):
+    """What an Itanium (Linux) name keeps of a function's llvm-undname form:
+    the qualified name, the parameters and a method's const, without the
+    calling convention, the return type and the access words."""
+    d = re.sub(r"^(?:\[thunk\]:)?\s*(?:public|private|protected): ", "", d)
+    d = re.sub(r"\b(?:virtual|static) ", "", d)
+    tail = ""
+    if d.endswith(" const"):
+        d, tail = d[:-6], " const"
+    if not d.endswith(")"):
+        return None
+    depth = 0
+    for i in range(len(d) - 1, -1, -1):
+        if d[i] == ")":
+            depth += 1
+        elif d[i] == "(":
+            depth -= 1
+            if depth == 0:
+                op = re.search(r"[\w:]*\boperator\b.*$", d[:i])
+                q = op.group(0).strip() if op else ms_name_parts(d)[0]
+                return q + CC_RE.sub("", d[i:]) + tail
+    return None
+
+
+def c_name(name):
+    """A C name without the Microsoft target's leading underscore and
+    argument-size suffix."""
+    return re.sub(r"@\d+$", "", name[1:] if name.startswith("_") else name)
+
+
+def name_parts(demangled, mangled=None):
+    """(qualified name, plain identifier, class for vtables and typeinfo)."""
+    if mangled is not None and mangled.startswith("?"):
+        return ms_name_parts(demangled)
+    m = SPECIAL_RE.match(demangled)
+    if m:
+        what, rest = m.group(1), m.group(2)
+        if what.startswith(("vtable", "typeinfo", "VTT", "construction")):
+            cls = rest.strip()
+            return cls, cls.split("::")[-1], cls
+        demangled = rest
+    q = strip_params(demangled)
+    q = re.sub(r"<.*>", "", q) if "operator<" not in q else q
+    ident = q.split("::")[-1]
+    return q, ident, None
+
+
+ADDR_NAME_RE = re.compile(r"_([0-9a-f]{5,8})$")
+
+
+def load_functions_csv():
+    """retail address -> (owner, source file, undecorated library name)."""
+    path = ROOT / "config" / "functions.csv"
+    by_va, by_name = {}, {}
+    if not path.exists():
+        return by_va, by_name
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            va = row.get("va", "").lower().zfill(8)
+            by_va[va] = (row.get("owner", ""), row.get("source", ""))
+            n = row.get("name", "")
+            if n:
+                plain = re.sub(r"@\d+$", "", n.lstrip("_?@"))
+                plain = plain.split("@")[0]
+                if plain:
+                    by_name.setdefault(plain, row.get("owner", ""))
+    return by_va, by_name
+
+
+def game_owner(owner):
+    return owner in ("game",) or owner.startswith("third:havok")
+
+
+# ------------------------------------------------------------- objects
+
+GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", re.M)
+
+
+def read_symbols(obj):
+    """[(name, nm type, size)] for one object. A name that signs a COMDAT
+    group (the linker keeps one copy of it) counts as a weak definition."""
+    p = subprocess.run(["nm", "-P", "-S", "--no-sort", str(obj)], capture_output=True,
+                       text=True, env=ENV)
+    g = subprocess.run(["readelf", "-gW", str(obj)], capture_output=True, text=True, env=ENV)
+    comdat = set(GROUP_RE.findall(g.stdout))
+    syms = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        size = None
+        if len(parts) >= 4:
+            try:
+                size = int(parts[3], 16)
+            except ValueError:
+                size = None
+        t = parts[1]
+        if t in STRONG_TYPES and parts[0] in comdat:
+            t = "W"
+        syms.append((parts[0], t, size))
+    return syms
+
+
+def is_elf(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+# ------------------------------------------------------------ type check
+
+DIE_RE = re.compile(r"^0x([0-9a-f]+):( +)(DW_TAG_\w+|NULL)")
+ATTR_LINE_RE = re.compile(r"^\s+(DW_AT_\w+)\s+\((.*)\)\s*$")
+REF_RE = re.compile(r"^0x([0-9a-f]+)(?: \"(.*)\")?$")
+
+
+def dwarf_variables(dump):
+    """From llvm-dwarfdump's text: every global variable's symbol, canonical
+    type, byte size, file, line and whether it is a definition."""
+    dies = {}
+    order = []
+    stack = []
+    cur = None
+    for line in dump.splitlines():
+        m = DIE_RE.match(line)
+        if m:
+            off = int(m.group(1), 16)
+            indent = len(m.group(2))
+            tag = m.group(3)
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            if tag == "NULL":
+                cur = None
+                continue
+            parent = stack[-1][1] if stack else None
+            cur = {"tag": tag, "parent": parent, "children": []}
+            dies[off] = cur
+            if parent is not None and parent in dies:
+                dies[parent]["children"].append(off)
+            stack.append((indent, off))
+            order.append(off)
+            continue
+        if cur is None:
+            continue
+        a = ATTR_LINE_RE.match(line)
+        if a:
+            cur[a.group(1)] = a.group(2)
+
+    def ref(v):
+        m = REF_RE.match(v or "")
+        return int(m.group(1), 16) if m else None
+
+    def unq(v):
+        return v[1:-1] if v and len(v) >= 2 and v[0] == '"' else (v or "")
+
+    memo = {}
+
+    def canon(off, depth=0):
+        if off is None:
+            return "void"
+        if off in memo:
+            return memo[off]
+        d = dies.get(off)
+        if d is None or depth > 40:
+            return "?"
+        tag = d["tag"]
+        t = ref(d.get("DW_AT_type"))
+        if tag == "DW_TAG_base_type":
+            r = unq(d.get("DW_AT_name"))
+            if r == "wchar_t":
+                r = "short unsigned int"     # the console's wchar_t is unsigned short
+        elif tag == "DW_TAG_typedef":
+            r = canon(t, depth + 1)
+        elif tag in ("DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"):
+            r = canon(t, depth + 1) + ("*" if tag == "DW_TAG_pointer_type" else "&")
+        elif tag == "DW_TAG_const_type":
+            r = "const " + canon(t, depth + 1)
+            r = re.sub(r"^const const ", "const ", r)   # a const array of const elements
+        elif tag == "DW_TAG_volatile_type":
+            r = "volatile " + canon(t, depth + 1)
+            r = re.sub(r"^volatile volatile ", "volatile ", r)
+        elif tag == "DW_TAG_array_type":
+            dims = ""
+            for c in d["children"]:
+                cd = dies.get(c, {})
+                if cd.get("tag") == "DW_TAG_subrange_type":
+                    if "DW_AT_count" in cd:
+                        dims += "[%d]" % int(cd["DW_AT_count"], 0)
+                    elif "DW_AT_upper_bound" in cd:
+                        dims += "[%d]" % (int(cd["DW_AT_upper_bound"], 0) + 1)
+                    else:
+                        dims += "[]"
+            r = canon(t, depth + 1) + dims
+        elif tag in ("DW_TAG_structure_type", "DW_TAG_class_type", "DW_TAG_union_type",
+                     "DW_TAG_enumeration_type"):
+            name = unq(d.get("DW_AT_name"))
+            kw = {"DW_TAG_union_type": "union", "DW_TAG_enumeration_type": "enum"}.get(tag, "struct")
+            if not name:
+                name = "(unnamed at %s:%s)" % (os.path.basename(unq(d.get("DW_AT_decl_file"))),
+                                               d.get("DW_AT_decl_line", "?"))
+            r = kw + " " + name
+        elif tag == "DW_TAG_subroutine_type":
+            r = "function"
+        elif tag == "DW_TAG_ptr_to_member_type":
+            r = "member pointer"
+        else:
+            r = tag
+        memo[off] = r
+        return r
+
+    def size_of(off, depth=0):
+        d = dies.get(off)
+        if d is None or depth > 40:
+            return None
+        if "DW_AT_byte_size" in d:
+            try:
+                return int(d["DW_AT_byte_size"], 0)
+            except ValueError:
+                return None
+        tag = d["tag"]
+        t = ref(d.get("DW_AT_type"))
+        if tag in ("DW_TAG_typedef", "DW_TAG_const_type", "DW_TAG_volatile_type"):
+            return size_of(t, depth + 1)
+        if tag == "DW_TAG_array_type":
+            n = 1
+            for c in d["children"]:
+                cd = dies.get(c, {})
+                if "DW_AT_count" in cd:
+                    n *= int(cd["DW_AT_count"], 0)
+                elif "DW_AT_upper_bound" in cd:
+                    n *= int(cd["DW_AT_upper_bound"], 0) + 1
+                else:
+                    return None
+            e = size_of(t, depth + 1)
+            return None if e is None else n * e
+        return None
+
+    out = []
+    for off in order:
+        d = dies[off]
+        if d["tag"] != "DW_TAG_variable":
+            continue
+        spec = ref(d.get("DW_AT_specification"))
+        base = dies.get(spec) if spec is not None else d
+        if base is None:
+            continue
+        parent = dies.get(d["parent"]) if d["parent"] is not None else None
+        if parent is not None and parent["tag"] in ("DW_TAG_subprogram", "DW_TAG_lexical_block",
+                                                    "DW_TAG_inlined_subroutine"):
+            continue        # a function's own variable
+        if base.get("DW_AT_external") != "true" and d.get("DW_AT_external") != "true":
+            continue
+        sym = unq(base.get("DW_AT_linkage_name") or base.get("DW_AT_MIPS_linkage_name")
+                  or base.get("DW_AT_name"))
+        if not sym:
+            continue
+        is_def = "DW_AT_location" in d and d.get("DW_AT_declaration") != "true"
+        if spec is not None and not is_def:
+            continue
+        if spec is None and not is_def and d.get("DW_AT_declaration") != "true":
+            continue
+        t = ref(base.get("DW_AT_type"))
+        f = unq(d.get("DW_AT_decl_file") or base.get("DW_AT_decl_file"))
+        ln = d.get("DW_AT_decl_line") or base.get("DW_AT_decl_line") or "0"
+        if f.startswith(str(ROOT) + os.sep):
+            f = os.path.relpath(f, ROOT)
+        try:
+            ln = int(ln, 0)
+        except ValueError:
+            ln = 0
+        out.append((sym, canon(t), size_of(t), f, ln, is_def))
+    return out
+
+
+def outer_bound_free(t):
+    """A type with its outermost array bound removed: a difference only
+    there is the same symbol in the console build too."""
+    return re.sub(r"\[(\d*)\]((?:\[\d*\])*)$", r"[]\2", t, count=1)
+
+
+# ------------------------------------------------------------------ main
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--tag", default="link", help="output folder under build/port (default: link)")
+    ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (default: 8)")
+    ap.add_argument("--files", nargs="+", default=["src/*.cpp"],
+                    help="source files or globs, relative to the repository (default: src/*.cpp)")
+    ap.add_argument("--compiler", choices=("gcc", "clang"), default="gcc")
+    ap.add_argument("--target", default="i686-linux-gnu",
+                    help="clang's target: a target triple, or a target name port/probe.py "
+                         "defines (default: i686-linux-gnu)")
+    ap.add_argument("--define", action="append", default=[], metavar="NAME[=VALUE]",
+                    help="a macro added to the probe's command, for example GAME_BUILD=1 "
+                         "(repeatable; the probe itself defines none)")
+    ap.add_argument("--flag", action="append", default=[], metavar="FLAG",
+                    help="a compiler flag added to the probe's command, to measure a "
+                         "proposed one (repeatable; write --flag=-fno-rtti)")
+    ap.add_argument("--ms-native", action="store_true",
+                    help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
+                         "clang reads Microsoft's keywords itself and every name carries its "
+                         "calling convention as the console's names do")
+    ap.add_argument("--no-types", action="store_true",
+                    help="skip the debug-information pass that compares globals' types (gcc)")
+    ap.add_argument("--reuse", action="store_true",
+                    help="keep an object whose log shows the same command and that is newer "
+                         "than its source and every header (quick re-runs)")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    probe = load_probe()
+    ensure_shims(probe)
+    syntax_cmd, flag_source = base_command(args, probe)
+    syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
+    if args.flag:
+        flag_source += ", with " + " ".join(args.flag)
+    if args.ms_native and args.compiler == "clang" and "msvc" in args.target:
+        for i in range(len(syntax_cmd) - 1):
+            if syntax_cmd[i] == "-include" and syntax_cmd[i + 1].endswith("msvc.h"):
+                del syntax_cmd[i:i + 2]
+                flag_source += ", without the forced msvc.h"
+                break
+    if args.define:
+        flag_source += ", with " + " ".join("-D" + d for d in args.define)
+    compile_cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
+    out = ROOT / "build" / "port" / args.tag
+    objdir = out / "obj"
+    objdir.mkdir(parents=True, exist_ok=True)
+    files = expand_files(args.files)
+    if not files:
+        say("no files match"); return 1
+    say("port link: %d files, %s (flags: %s), tag %s" % (len(files), args.compiler, flag_source, args.tag))
+
+    newest_header = 0.0
+    if args.reuse:
+        for p in list(ROOT.glob("include/**/*.h")) + list(ROOT.glob("port/**/*.h")):
+            newest_header = max(newest_header, p.stat().st_mtime)
+
+    def build_one(src):
+        stem = stem_of(src)
+        obj = objdir / (stem + ".o")
+        log = objdir / (stem + ".log")
+        cmd = compile_cmd + ["-c", "-o", os.path.relpath(obj, ROOT), src]
+        line0 = " ".join(cmd)
+        if args.reuse and obj.exists() and log.exists():
+            try:
+                same = log.read_text(errors="replace").split("\n", 1)[0] == line0
+                fresh = obj.stat().st_mtime >= max((ROOT / src).stat().st_mtime, newest_header)
+            except OSError:
+                same = fresh = False
+            if same and fresh:
+                return {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT)}
+        p = run(cmd)
+        text = line0 + "\n" + p.stderr
+        res = {"file": src}
+        if p.returncode == 0:
+            res.update(status="built", object=os.path.relpath(obj, ROOT))
+        else:
+            if obj.exists():
+                obj.unlink()
+            q = run(syntax_cmd + [src])
+            text += "\n# the probe (syntax only)\n" + " ".join(syntax_cmd + [src]) + "\n" + q.stderr
+            if q.returncode == 0:
+                f, ln, msg = first_error(p.stderr)
+                res.update(status="codegen", error=msg, where="%s:%d" % (f, ln) if f else "")
+            else:
+                res.update(status="probe", log=q.stderr)
+        log.write_text(text)
+        return res
+
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
+        for i, r in enumerate(ex.map(build_one, files), 1):
+            results.append(r)
+            if i % 200 == 0:
+                say("  %d/%d compiled" % (i, len(files)))
+    t_compile = time.time() - t0
+    built = [r for r in results if r["status"] == "built"]
+    codegen = [r for r in results if r["status"] == "codegen"]
+    probe_fail = [r for r in results if r["status"] == "probe"]
+
+    # where the game's names are defined, read from the source text
+    index = SourceIndex().scan()
+    host = Host()
+    classifier = Classifier(probe, index, host)
+    kinds = collections.Counter()
+    blocked = collections.defaultdict(set)    # platform name -> files whose probe log names it
+    for r in probe_fail:
+        log = r.pop("log")
+        kind, name, msg, where = classifier.classify(log)
+        r.update(kind=kind, name=name, error=msg, where=where)
+        kinds[kind] += 1
+        for m in ERROR_RE.finditer(log):
+            if int(m.group("line")) in asm_lines(m.group("file")):
+                continue
+            hm = HEADER_RE.search(m.group("msg"))
+            if hm and classifier.header_kind(hm.group(1)) == "platform layer":
+                blocked[hm.group(1)].add(r["file"])
+                continue
+            for rx in NAME_RES:
+                nm = rx.search(m.group("msg"))
+                if nm:
+                    # an all-lower-case name here is a local or member that an
+                    # earlier unknown type left undeclared, not a library name
+                    n = nm.group(1)
+                    if (re.search(r"[A-Z]", n) or n.startswith("_")) and \
+                            classifier.name_kind(n) == "platform layer":
+                        blocked[n].add(r["file"])
+                    break
+    with open(out / "probe-platform-names.tsv", "w") as f:
+        f.write("rank\tname\tfiles\tfirst files\n")
+        ranked = sorted(blocked.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        for i, (name, fs) in enumerate(ranked, 1):
+            f.write("%d\t%s\t%d\t%s\n" % (i, name, len(fs), ", ".join(sorted(fs)[:4])))
+
+    (out / "codegen-fail.txt").write_text(
+        "".join("%s\t%s\t%s\n" % (r["file"], r.get("where", ""), r["error"]) for r in
+                sorted(codegen, key=lambda r: r["file"])))
+
+    # the link
+    objects = [ROOT / r["object"] for r in built]
+    image = out / "image.elf"
+    link_note = ""
+    link_ok = False
+    ms_names = "msvc" in args.target and args.compiler == "clang"
+    if objects and all(is_elf(o) for o in objects[:20]):
+        # Microsoft names carry '@'. ld.lld reads 'name@@rest' as a symbol
+        # version: it cannot leave such a name unresolved, and it merges
+        # overloads (f(int) and f(float) both become '?f'). GNU ld keeps the
+        # whole name, so it links Microsoft-named objects.
+        if ms_names:
+            linker = shutil.which("ld.bfd") or (shutil.which("ld") if not os.path.realpath(
+                shutil.which("ld") or "").endswith("lld") else None)
+        else:
+            linker = shutil.which("ld.lld") or shutil.which("ld")
+        rsp = out / "objects.rsp"
+        rsp.write_text("\n".join(os.path.relpath(o, ROOT) for o in objects) + "\n")
+        if linker:
+            lcmd = [linker, "-m", "elf_i386", "--unresolved-symbols=ignore-all",
+                    "--allow-multiple-definition", "--noinhibit-exec", "-o", os.path.relpath(image, ROOT),
+                    "@" + os.path.relpath(rsp, ROOT)]
+            if os.path.basename(linker) == "ld.lld":
+                lcmd.insert(1, "--error-limit=0")
+            p = run(lcmd)
+            (out / "link.log").write_text(" ".join(lcmd) + "\n" + p.stdout + p.stderr)
+            if image.exists() and ms_names:
+                link_note_extra = " (GNU ld: Microsoft names)"
+            else:
+                link_note_extra = ""
+            link_ok = p.returncode == 0 and image.exists()
+            errs = [l for l in p.stderr.splitlines() if re.search(r"\b(error|warning)\b", l)]
+            kinds_l = collections.Counter(re.sub(r"^\S+: (error|warning): ([^:]*?)(:.*)?$", r"\2", l)
+                                          for l in errs)
+            link_note = "%s%s: %s, %d bytes%s" % (
+                os.path.basename(linker), link_note_extra, "linked" if link_ok else "failed",
+                image.stat().st_size if image.exists() else 0,
+                "" if not errs else " (%s; see link.log)" % ", ".join(
+                    "%d %s" % (v, k) for k, v in kinds_l.most_common()))
+        else:
+            link_note = "no linker found (%s)" % ("GNU ld" if ms_names else "ld.lld or ld")
+    elif objects:
+        link_note = "objects are not ELF (target %s); not linked" % args.target
+    else:
+        link_note = "no objects"
+
+    # symbols
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
+        tables = dict(zip([r["object"] for r in built], ex.map(read_symbols, objects)))
+    strong = collections.defaultdict(list)     # name -> [(object, size)]
+    weak = collections.defaultdict(list)
+    refs = collections.defaultdict(set)        # name -> objects
+    weak_refs = set()
+    defined_in = collections.defaultdict(set)  # name -> objects (any definition)
+    for obj, syms in tables.items():
+        for name, t, size in syms:
+            if t in STRONG_TYPES:
+                strong[name].append((obj, size))
+                defined_in[name].add(obj)
+            elif t in WEAK_TYPES:
+                weak[name].append((obj, size))
+                defined_in[name].add(obj)
+            elif t in UNDEF_TYPES:
+                refs[name].add(obj)
+                if t != "U":
+                    weak_refs.add(name)
+    undefined = sorted(n for n in refs if n not in defined_in)
+    image_defs = set()
+    if image.exists():
+        p = run(["nm", "--defined-only", os.path.relpath(image, ROOT)])
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 3:
+                image_defs.add(parts[2])
+
+    all_names = set(undefined) | set(n for n, v in strong.items() if len(v) > 1) | \
+        set(n for n in weak) | set(defined_in)
+    dem = demangle_all(sorted(all_names))
+    if ms_names:
+        for n in all_names:
+            if not n.startswith("?"):
+                dem[n] = c_name(n)
+    obj_src = {r["object"]: r["file"] for r in built}
+    built_files = set(obj_src.values())
+    status_of = {r["file"]: r["status"] for r in results}
+    csv_va, csv_names = load_functions_csv()
+
+    # defined names in the built objects, by qualified name without parameters
+    defined_qual = collections.defaultdict(set)
+    for n in defined_in:
+        q, ident, cls = name_parts(dem.get(n, n), n)
+        defined_qual[q].add(n)
+
+    def text_defs(q, ident, cls):
+        """Source files whose text defines this name with external linkage."""
+        hits = []
+        if cls:
+            for key, ds in index.defs.items():
+                if key.startswith(cls + "::"):
+                    hits += [d for d in ds if d.kind == "function" and d.linkage == "external"]
+            return hits
+        ds = index.defs.get(q, []) if "::" in q else \
+            [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
+        return [d for d in ds if d.linkage in ("external", "weak") and d.file.startswith("src/")]
+
+    def group_of(name):
+        d = dem.get(name, name)
+        q, ident, cls = name_parts(d, name)
+        look = c_name(name) if ms_names and not name.startswith("?") else name
+        if look in host.helper:
+            return "compiler-helper", host.helper[look]
+        if name in image_defs:
+            return "compiler-helper", "defined by the linker"
+        if look in host.runtime:
+            return "runtime", host.runtime[look]
+        hits = text_defs(q, ident, cls)
+        src_hits = sorted(set(h.file for h in hits if not h.file.startswith("src/stubs/")))
+        unbuilt = [f for f in src_hits if f not in built_files]
+        if unbuilt:
+            where = "; ".join("%s:%d (%s)" % (h.file, h.line, status_of.get(h.file, "not probed"))
+                              for h in hits if h.file in unbuilt[:3])
+            return "game-not-compiled", where
+        others = [o for o in defined_qual.get(q, ()) if o != name]
+        same = [o for o in others if dem.get(o, o) == d]
+        if same and not cls:
+            return "game-not-emitted", "only another variant of it is emitted (%s, in %s)" % (
+                same[0], ", ".join(sorted(obj_src.get(x, x) for x in defined_in[same[0]])[:2]))
+        if others and not cls:
+            return "game-other-signature", "defined as " + "; ".join(
+                "%s in %s" % (dem.get(o, o), ", ".join(sorted(obj_src.get(x, x) for x in defined_in[o])[:2]))
+                for o in sorted(others)[:2])
+        if src_hits:
+            h = [h for h in hits if h.file in src_hits][0]
+            branch = index.branch_at(h.file, h.line)
+            why = "inside #if GAME_BUILD" if branch == 1 else "inside #if 0" if branch == "never" \
+                else "inline" if h.linkage == "weak" else "an inline declaration elsewhere, or static"
+            return "game-not-emitted", "%s:%d (%s)" % (h.file, h.line, why)
+        if ident in index.declared_port and "::" not in q:
+            return "platform", "declared at " + index.declared_port[ident]
+        if ident in host.runtime_names and "::" not in q:
+            return "runtime", "C name declared with C++ linkage (%s)" % host.runtime[ident]
+        va = None
+        m = ADDR_NAME_RE.search(ident)
+        if m:
+            va = m.group(1).zfill(8)
+        elif q in index.retail:
+            va = index.retail[q].zfill(8)
+        if va and va in csv_va:
+            owner, source = csv_va[va]
+            if not game_owner(owner):
+                return "platform", "library function in config/functions.csv"
+            if source and source not in built_files and os.path.exists(ROOT / source):
+                return "game-not-compiled", "%s (functions.csv, %s)" % (source, status_of.get(source, "not probed"))
+            if source and source in built_files:
+                return "game-not-emitted", "%s (functions.csv; not found in its text)" % source
+            return "game-no-source", "functions.csv: %s" % (source or "no source")
+        if ident in csv_names and not game_owner(csv_names[ident]):
+            return "platform", "library function in config/functions.csv"
+        game_decl = [x for x in index.decls.get(ident, ()) if not x[0].startswith(("port/", "src/stubs/"))]
+        in_header = [x for x in game_decl if x[0].startswith("include/")]
+        if cls or "::" in q or in_header or index.is_game_name(ident):
+            stubs = sorted(set(h.file for h in index.defs.get(ident, []) if h.file.startswith("src/stubs/")))
+            dl = in_header or game_decl
+            where = "declared at %s:%d" % (dl[0][0], dl[0][1]) if dl else "declared in the game"
+            return "game-no-source", where + ("; stub in " + stubs[0] if stubs else "")
+        if game_decl:
+            stubs = sorted(set(h.file for h in index.defs.get(ident, []) if h.file.startswith("src/stubs/")))
+            return "platform", "declared only in game source files (%s:%d), defined nowhere%s" % (
+                game_decl[0][0], game_decl[0][1], "; stub in " + stubs[0] if stubs else "")
+        return "platform", "declared by no game source file"
+
+    rows = []
+    by_group = collections.Counter()
+    for name in undefined:
+        g, where = group_of(name)
+        by_group[g] += 1
+        objs = sorted(obj_src.get(o, o) for o in refs[name])
+        rows.append((g, dem.get(name, name), name, len(objs), ", ".join(objs), where,
+                     "weak" if name in weak_refs else ""))
+    rows.sort(key=lambda r: (GROUPS.index(r[0]), -r[3], r[1]))
+    with open(out / "undefined.tsv", "w") as f:
+        f.write("group\tsymbol\tmangled\tobjects\treferenced by\twhere\tweak\n")
+        for r in rows:
+            f.write("\t".join(str(x) for x in r) + "\n")
+
+    # the platform layer's work list, by how many objects reference each name
+    plat = [r for r in rows if r[0] == "platform"]
+    plat.sort(key=lambda r: (-r[3], r[1]))
+    with open(out / "platform-todo.tsv", "w") as f:
+        f.write("rank\tname\tobjects\tmangled\twhere\tfirst objects\n")
+        for i, r in enumerate(plat, 1):
+            f.write("%d\t%s\t%d\t%s\t%s\t%s\n" % (i, r[1], r[3], r[2], r[5], ", ".join(r[4].split(", ")[:4])))
+
+    # types of globals, from debug information (gcc only: clang does not
+    # describe the globals a file only declares)
+    var_types = collections.defaultdict(list)   # symbol -> [(type, size, file, line, is_def, source)]
+    types_note = ""
+    dwarfdump = find_tool("llvm-dwarfdump")
+    if args.no_types:
+        types_note = "skipped (--no-types)"
+    elif ms_names:
+        # a Microsoft name carries the global's type: every name a global
+        # has in the objects is one symbol of the console build
+        for obj, syms in tables.items():
+            src = obj_src.get(obj, obj)
+            for name, t, size in syms:
+                if not MS_DATA_RE.match(name) or not (t in STRONG_TYPES or t in WEAK_TYPES or
+                                                      t in UNDEF_TYPES):
+                    continue
+                d = dem.get(name, name)
+                q = ms_name_parts(d)[0]
+                ty = re.sub(r"\s+(?=[*&])", "", d[:d.rfind(q)].strip()) if q in d else d
+                ty = re.sub(r"^(?:public|private|protected): (?:static )?", "", ty)
+                is_def = t not in UNDEF_TYPES
+                fl, ln = index.visible_decl(q.split("::")[-1], src, is_def)
+                var_types[q].append((ty, size if is_def else None, fl, ln, is_def, src))
+        types_note = "%d globals named in the objects (Microsoft names)" % len(var_types)
+    elif args.compiler != "gcc":
+        types_note = "skipped: clang does not describe globals a file only declares"
+    elif not dwarfdump:
+        types_note = "skipped: llvm-dwarfdump not found"
+    else:
+        dbgdir = out / "dbg"
+        dbgdir.mkdir(exist_ok=True)
+
+        def types_one(r):
+            src = r["file"]
+            o = dbgdir / (stem_of(src) + ".o")
+            p = run(compile_cmd + ["-g", "-c", "-o", os.path.relpath(o, ROOT), src])
+            if p.returncode != 0:
+                return src, []
+            d = subprocess.run([dwarfdump, "--debug-info", str(o)], capture_output=True,
+                               text=True, env=ENV, errors="replace")
+            o.unlink()
+            return src, dwarf_variables(d.stdout)
+
+        with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
+            for src, vs in ex.map(types_one, built):
+                for sym, t, size, f, ln, is_def in vs:
+                    var_types[sym].append((t, size, f, ln, is_def, src))
+        types_note = "%d globals described" % len(var_types)
+
+    clashes = []
+    for sym, entries in sorted(var_types.items()):
+        kinds_t = collections.OrderedDict()
+        for t, size, f, ln, is_def, src in entries:
+            key = outer_bound_free(t)
+            kinds_t.setdefault(key, []).append((t, size, f, ln, is_def, src))
+        if len(kinds_t) > 1:
+            clashes.append((sym, "type", kinds_t))
+        else:
+            sizes = set(e[1] for e in entries if e[4] and e[1] is not None)
+            full = set(e[0] for e in entries)
+            if len(full) > 1 and any("[]" not in t for t in full) and \
+                    len(set(t for t in full if not t.endswith("[]"))) > 1:
+                clashes.append((sym, "array bound", kinds_t))
+            elif len(sizes) > 1:
+                clashes.append((sym, "size", kinds_t))
+    # functions (Microsoft names): a name that differs only in what a Linux
+    # name leaves out (calling convention, return type) is one symbol there
+    if ms_names:
+        fkeys = collections.defaultdict(lambda: collections.defaultdict(dict))
+        for obj, syms in tables.items():
+            for name, t, size in syms:
+                if not name.startswith("?") or MS_DATA_RE.match(name) or "`" in dem.get(name, "`"):
+                    continue
+                if not (t in STRONG_TYPES or t in WEAK_TYPES or t in UNDEF_TYPES):
+                    continue
+                key = linux_key(dem.get(name, name))
+                if key is None:
+                    continue
+                fkeys[key][name][obj_src.get(obj, obj)] = (
+                    "inline definition" if t in WEAK_TYPES else
+                    "definition" if t in STRONG_TYPES else "declaration")
+        for key, names in sorted(fkeys.items()):
+            if len(names) > 1:
+                kt = collections.OrderedDict()
+                qual = re.sub(r"\(.*$", "", key)
+                for name, per_src in sorted(names.items()):
+                    for src, is_def in sorted(per_src.items()):
+                        ln, site = 0, src
+                        for dd in index.defs.get(qual, []) + index.defs.get(qual.split("::")[-1], []):
+                            if dd.file == src and dd.kind == "function":
+                                ln = dd.line
+                                break
+                        if not ln:
+                            ln = next((l for f2, l, w in index.decls.get(qual.split("::")[-1], ())
+                                       if f2 == src), 0)
+                        if not ln and is_def != "declaration":
+                            hdr = [dd for dd in index.defs.get(qual, []) if dd.file.endswith(".h")]
+                            if hdr:
+                                site, ln = hdr[0].file, hdr[0].line
+                        kt.setdefault(dem.get(name, name), []).append(
+                            (dem.get(name, name), None, site, ln, is_def, src))
+                clashes.append((key, "function: " + ("convention" if len(set(
+                    re.sub(r"__\w+call ", "", k) for k in kt)) == 1 else "return type or convention"), kt))
+    with open(out / "type-clashes.tsv", "w") as f:
+        f.write("symbol\tkind\ttype\tdefines\tsite\tobjects\n")
+        for sym, kind, kt in clashes:
+            for key, es in kt.items():
+                sites = collections.OrderedDict()
+                for t, size, fl, ln, is_def, src in es:
+                    sites.setdefault((fl, ln, t, is_def), set()).add(src)
+                for (fl, ln, t, is_def), srcs in sites.items():
+                    f.write("%s\t%s\t%s\t%s\t%s:%d\t%s\n" % (
+                        dem.get(sym, sym), kind, t,
+                        is_def if isinstance(is_def, str) else "definition" if is_def else "declaration",
+                        fl, ln, ", ".join(sorted(srcs)[:4]) + (" (+%d)" % (len(srcs) - 4) if len(srcs) > 4 else "")))
+
+    # the same question from the source text, for every file whether it
+    # compiles or not (not verified by a compiler)
+    tclash = text_type_clashes(index)
+    seen_obj = set(var_types) | set(dem.get(c[0], c[0]) for c in clashes)
+    with open(out / "type-clashes-text.tsv", "w") as f:
+        f.write("name\tin objects\ttype (normalized)\tdeclared as\tkind\tsite\n")
+        for name, rows_t in tclash:
+            for key, tt, fl, ln, kind in rows_t:
+                f.write("%s\t%s\t%s\t%s\t%s\t%s:%d\n" % (
+                    name, "yes" if name in seen_obj else "no", key, tt, kind, fl, ln))
+
+    # duplicates: a name two or more objects define strongly, and weak data
+    # (class tables, inline statics) whose objects disagree on the size
+    def def_sites(name, obj):
+        src = obj_src.get(obj, obj)
+        sites = sorted(set("%s:%d (%s)" % (e[2], e[3], e[0]) for e in var_types.get(name, [])
+                           if e[4] and e[5] == src))
+        if sites:
+            return sites[0]
+        q, ident, cls = name_parts(dem.get(name, name), name)
+        for d in index.defs.get(q, []) + (index.defs.get(ident, []) if q == ident else []):
+            if d.file == src:
+                return "%s:%d%s" % (d.file, d.line, " (%s)" % d.type if d.type else "")
+        hdr = [d for d in index.defs.get(q, []) if d.file.endswith(".h")]
+        if hdr:
+            return "%s:%d%s" % (hdr[0].file, hdr[0].line, " (%s)" % hdr[0].type if hdr[0].type else "")
+        return src
+
+    dups = []
+    for name, ds in strong.items():
+        if len(ds) > 1:
+            sizes = set(s for _, s in ds)
+            dups.append((name, "strong", ds, len(sizes) == 1))
+    for name, ds in weak.items():
+        if len(ds) > 1 and name not in strong:
+            sizes = set(s for _, s in ds)
+            if len(sizes) > 1 and not dem.get(name, name).endswith(")"):
+                dups.append((name, "weak data, sizes differ", ds, False))
+    dups.sort(key=lambda d: (d[1] != "strong", -len(d[2]), dem.get(d[0], d[0])))
+    with open(out / "duplicates.tsv", "w") as f:
+        f.write("symbol\tmangled\tkind\tdefinitions\tsizes agree\tsizes\tdefined at\n")
+        for name, kind, ds, agree in dups:
+            f.write("%s\t%s\t%s\t%d\t%s\t%s\t%s\n" % (
+                dem.get(name, name), name, kind, len(ds), "yes" if agree else "no",
+                ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
+                "; ".join(sorted(set(def_sites(name, o) for o, _ in ds)))))
+
+    # summary
+    lines = []
+    lines.append("port link (%s%s), tag %s: %s" % (
+        args.compiler, "" if args.compiler == "gcc" else " " + args.target, args.tag, flag_source))
+    lines.append("files: %d; the probe accepts %d; objects built %d; codegen failures %d"
+                 % (len(results), len(built) + len(codegen), len(built), len(codegen)))
+    if probe_fail:
+        lines.append("probe failures by first error's kind:")
+        for k in KINDS:
+            if kinds[k]:
+                lines.append("  %-30s %d" % (k, kinds[k]))
+        for k, v in kinds.items():
+            if k not in KINDS:
+                lines.append("  %-30s %d" % (k, v))
+    lines.append("link: %s" % link_note)
+    lines.append("undefined symbols: %d (weak references %d)" % (len(undefined), len(weak_refs & set(undefined))))
+    for g in GROUPS:
+        lines.append("  %-22s %d" % (g, by_group[g]))
+    nstrong = sum(1 for d in dups if d[1] == "strong")
+    lines.append("duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes that differ"
+                 % (nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
+                    sum(1 for d in dups if d[1] != "strong")))
+    lines.append("type check: %s; %d globals whose objects disagree (%s)" % (
+        types_note, len(clashes), ", ".join("%s %d" % (k, v) for k, v in
+                                            collections.Counter(c[1] for c in clashes).items()) or "none"))
+    lines.append("type check from the source text (every file, unverified): %d globals declared "
+                 "with two or more types (type-clashes-text.tsv)" % len(tclash))
+    lines.append("platform names to implement: %d (platform-todo.tsv)" % len(plat))
+    lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
+                 "every error up to the error limit)" % len(blocked))
+    lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.time() - t0))
+    summary = "\n".join(lines) + "\n"
+    (out / "summary.txt").write_text(summary)
+    with open(out / "results.json", "w") as f:
+        json.dump({"compiler": args.compiler, "target": args.target if args.compiler == "clang" else None,
+                   "flags": flag_source, "command": syntax_cmd, "files": results,
+                   "link": link_note, "undefined_by_group": dict(by_group)}, f, indent=1)
+    sys.stdout.write(summary)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
