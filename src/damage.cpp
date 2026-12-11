@@ -3224,6 +3224,11 @@ struct s_unit_event
 // region pointer as `info->regions + *region_reference` 420; both 420; both pointers typed const 420 (all four the
 // same code); the seat test as `permutation->unknown22 == *(long *)(seat + 0xac)` 420 (only that compare's operands
 // swap, away from retail's order). Body unchanged.
+// M3 lane 3 r376 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420). Forms: 0xa8360 given the index through its address and the region pointer the index directly
+// 420 (same code); the region update through a fresh object lookup for base and offset 479 (1852 B); the object
+// looked up after the mode block 466 (1888 B, first +0x0); the seat definition fetched after the iterator start 418
+// (a declaration move, 2 points: not kept); the seat flag as a mask test with no bool 515. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4529,6 +4534,13 @@ enum
 // shared with 0xd82e0's child loop (the same four statements there), `inline` 309 and `__forceinline` 309 (0xd82e0
 // MATCH both); the first info lookup in a block of its own 309; the definition through the tag's typed record pointer
 // as 0xd82e0 forms it 309; the direct-owner argument as `!(data->flags & 0x80)` 309 (all the same code). Body unchanged.
+// M3 lane 3 r376 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH; control 309 at 1885 B). Allocator
+// reading: the count is one candidate over the head (B1-B12, ranked 68) and takes ESI because ESI and EDI both score 0
+// for it and nothing coloured earlier holds ESI there (retail leaves ESI unused until the pass loop and gives the count
+// EDI); the first index then prefers the count's register and is decremented in place. Forms: the count declared ahead
+// of the damage call 316; the body flag declared first 308; that with friendly ahead of the definition 308 (friendly's
+// store then precedes the definition's spill as retail's, the flag homes still differ); that with `reported` moved up
+// beside friendly 494; friendly declared first of all, then body, shield 308. Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6742,6 +6754,12 @@ struct s_damage_object_creation
 // retail's, the tag keeps a frame cell and the definition and node-count cells swap); that tag local with the 29 search
 // 231 (793 B); the first-mask local typed `word` and set from the parameter 170 (792 B); the select as
 // `if (i != node_count) first_node = i;` 215 (808 B). Body unchanged.
+// M3 lane 13 r222 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B,
+// aligned 24). On 29: the first-mask test as `m & (1 << i)` 29 (same code: `test edi, edx` stays); the search as a
+// for/break 248 (776 B, frame 0x13dc, the detached mask leaves its home for ESI); the first-mask local declared inside
+// the section loop 170 (792 B, the invariant read is hoisted after the guard but the registers rotate as on main); the
+// mask update `detached_nodes &= ~piece_nodes` after the 0xb7930 call 121 (812 B); the select as
+// `i == node_count ? first_node : i` 215 (808 B, first +0xb, the same code as the `if` form). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

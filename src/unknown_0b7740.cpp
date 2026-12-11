@@ -1697,6 +1697,12 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // through object_header_get(...)->object 18 (identical code each: the lookups still merge before allocation and the
 // index is masked in place in EAX); the index `long const` 18; the index read first, then both defaults at their
 // declarations ahead of the test (retail's instruction order) 20 (1399 B). Body unchanged.
+// M3 lane 3 r376 (fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, MATCH each run;
+// control 18 at 1394 B, the only rows left the no-model arm's parent block). Forms in that arm: parent and flag as two
+// ternaries on the index test 45 (1391 B, first +0x94); the test inverted with the defaults in the then arm 25
+// (1395 B); one parent-object local for the matrix and the flag 45 (1391 B); the flag's default at its declaration
+// and only the pointer's in the else arm 32 (1395 B); the pointer's default at its declaration and only the flag's in
+// the else arm 290 (1404 B). Body unchanged; the held forms above still stand.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

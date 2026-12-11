@@ -519,7 +519,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00048b00,817,game,speed,a16 pad,,,,src/unknown_0350e0.cpp,matched
 00048e40,36,game,speed,a16 pad,,,00016b10,src/unknown_01cf50.cpp,matched
 00048e70,112,game,speed,a16 pad,,,,src/unknown_02b400.cpp,matched
-00048ee0,1479,game,unknown,a16,,,0001cf50 0001ddd0 00048e70,src/unknown_48ee0.cpp,todo
+00048ee0,1479,game,unknown,a16,,,0001cf50 0001ddd0 00048e70,src/unknown_48ee0.cpp,matched
 000494b0,292,game,speed,a16 pad,,,003f7330,src/unknown_0494b0.cpp,matched
 000495e0,191,game,speed,a16 pad,,,003f5a60 003f5cf0,src/unknown_0494b0.cpp,matched
 000496a0,77,game,speed,a16 pad,,,003f59b0 003f5a60 003f5cf0,src/unknown_0494b0.cpp,matched
@@ -547,7 +547,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0004ca40,309,game,speed,a16 pad,,,00131bb0,src/unknown_0350e0.cpp,matched
 0004cb80,45,game,speed,a16 pad,,,,src/unknown_0350e0.cpp,matched
 0004cbb0,54,game,speed,a16 pad,,,,src/unknown_0350e0.cpp,matched
-0004cbf0,1204,game,speed,a16 pad,,,00015d70 0001cb20 00044940 0004cbb0 00137bd0,src/unknown_03bcb0.cpp,todo
+0004cbf0,1204,game,speed,a16 pad,,,00015d70 0001cb20 00044940 0004cbb0 00137bd0,src/unknown_03bcb0.cpp,matched
 0004d0b0,1418,game,speed,a16 pad,,,00015c90 0001c0d0 0001caa0 00024040 00024490 0003bea0 00044940 0004d640 0004d720 0004d7c0 0004d830 0004d9c0 0004daa0 0004dc60 0012ccf0 0012ce00,src/unknown_03bcb0.cpp,matched
 0004d640,210,game,speed,a16 pad,,,00012d50 00015370 0001c290 0003c650 0003d000 003f8cc0,src/unknown_01cf50.cpp,matched
 0004d720,151,game,speed,a16 pad,,,00012d50 00015370 0001c290 003f8cc0,src/unknown_01cf50.cpp,matched
@@ -1791,7 +1791,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00091bd0,512,game,speed,a16 pad ebp,,,00091690 000916e0 00091800 00091860 000918c0 00320560,src/team_balancing.cpp,matched
 00091dd0,93,game,unknown,a16,,,00091bd0,src/team_balancing.cpp,matched
 00091e30,195,game,speed,a16 pad,,,00091fc0,src/team_balancing.cpp,matched
-00091f00,190,game,speed,a16 pad,,,00091e30,src/team_balancing.cpp,todo
+00091f00,190,game,speed,a16 pad,,,00091e30,src/team_balancing.cpp,matched
 00091fc0,603,game,speed,a16 pad,,,00020670 00091580 00091620 00091a00 00091a30 00091b30 00091b90 00320560,src/team_balancing.cpp,matched
 00092220,261,game,speed,a16 pad,,,0006b640 0006cd50 0016b840 003a08cb,src/unknown_092220.cpp,matched
 00092330,138,game,speed,a16 pad,,,0006cd50 003a08d6,src/unknown_092220.cpp,matched
