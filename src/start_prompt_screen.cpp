@@ -4,6 +4,9 @@
    game invitation, or signs the user in */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <xonline.h>
 #include <stddef.h>
@@ -64,7 +67,9 @@ c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_252481(s_screen_parameters *parameters);
 
 extern dword g_51ebec;
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 /* what the name lookups take (unknown_2b2d7d.cpp) */
 struct s_name_request

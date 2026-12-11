@@ -1670,8 +1670,8 @@ void function_1c810(void)
 	g_51f3f4 = NULL;
 	g_51f3f8 = NULL;
 	g_51f3fc = false;
-	memset(g_51f3c8[1], 0, sizeof(g_51f3c8[1]));
 	memset(g_51f3c8[0], 0, sizeof(g_51f3c8[0]));
+	memset(g_51f3c8[1], 0, sizeof(g_51f3c8[1]));
 	g_487b08 = physical_memory_new("vertex shader lruv cache", 0x88, 0, 8,
 		function_1c7f0, shader_block_busy, NULL, g_468758);
 }
@@ -9292,19 +9292,19 @@ void function_40e90(long mode)
     if (!group)
     {
         g_4c1a48[0].count = 0;
-        g_4c1a48[0].flags = 0;
         g_4c1a48[0].first = 0;
+        g_4c1a48[0].flags = 0;
         g_4b6280.count = 0;
         g_4b6280.unknown04 = 0;
     }
     else
     {
         g_4c1a48[1].count = 0;
-        g_4c1a48[1].flags = 0;
         g_4c1a48[1].first = 0;
+        g_4c1a48[1].flags = 0;
         g_4c1a48[2].count = 0;
-        g_4c1a48[2].flags = 0;
         g_4c1a48[2].first = 0;
+        g_4c1a48[2].flags = 0;
     }
     function_41c80((short)group, (s_41c80_state const *)state);
     function_44ac0(group, mask, 0x1f);

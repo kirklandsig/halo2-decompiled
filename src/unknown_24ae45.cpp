@@ -3,6 +3,9 @@
    and its list (vtable 0x459f58) */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <string.h>
 #include "unknown_24b5bc.h"
 #include "unknown_19b510.h"
@@ -18,7 +21,9 @@ bool __stdcall function_24b407(long controller_index);
 /* unknown_22376b.cpp: never returns */
 void function_2238f4(long page, dword context, dword parameter1, dword parameter2);
 
+#if !GAME_BUILD
 extern bool g_54d5a0;
+#endif
 
 /* a gamertag the list shows (0x74 bytes) */
 struct s_gamertag_datum

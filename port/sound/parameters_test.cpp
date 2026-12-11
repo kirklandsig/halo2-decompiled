@@ -1,0 +1,53 @@
+/* Feed deterministic authoring values through the game's channel parameter writer. */
+#include "../../src/unknown_21e330.cpp"
+
+s_bink_sound_settings *g_51ebe4;
+static s_sound_driver_globals driver;
+
+void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, bool extremes)
+{
+    g_51ebe4 = (s_bink_sound_settings *)&driver;
+    driver.channels[0].stream = stream;
+    s_sound_lfo_parameters vibrato = {}, tremolo = {};
+    s_sound_channel_parameters parameters = {};
+    s_sound_filter_parameters filter = {};
+    if (pitch) {
+        vibrato.values[0].lower = extremes ? 60.f : .002f;
+        vibrato.values[1].lower = extremes ? 30.f : 11.71875f;
+        vibrato.values[2].lower = extremes ? -2.f : .5f;
+        parameters.pitch_lfo = &vibrato;
+    }
+    if (combined) {
+        tremolo.values[1].lower = extremes ? 100.f : 11.71875f;
+        tremolo.values[2].lower = extremes ? -20.f : 1.5f;
+        tremolo.values[3].lower = extremes ? 10.f : -3.f;
+        parameters.combined_lfo = &tremolo;
+        filter.mode = 1;
+        filter.coefficients[0].lower = 1200;
+        parameters.filter = &filter;
+    }
+    function_2201f0(0, &parameters, true);
+}
+
+void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack, real release)
+{
+    s_sound_stream channel = {};
+    channel.stream = stream;
+    sound_stream_set_envelope(&channel, attack, release);
+}
+
+void sound_driver_voice_environment_set(long index, s_decibels attenuation);
+
+void program_voice_room(LPDIRECTSOUNDBUFFER buffer)
+{
+    g_51ebe4 = (s_bink_sound_settings *)&driver;
+    driver.voices[0].buffer = buffer;
+    driver.volume_a = .5f;
+    driver.volume_b = .75f;
+    driver.volume_c = .25f;
+    driver.voices[0].unknown2c = .5f;
+    driver.voices[0].unknown30 = .75f;
+    g_47005c.unknown84 = 2400;
+    g_47005c.unknown88 = 6;
+    sound_driver_voice_environment_set(0, s_decibels(-6.f));
+}
