@@ -15,7 +15,9 @@ Two other modes: --objects compiles to object code instead and lists the
 external names the objects need (the port's runtime, the host's C library,
 the console's libraries, compiler support); --runtime builds the port's C
 runtime test (port/compat/msvc_runtime_test.cpp) as a game file, links it
-with the runtime and the host's C library, and runs it.
+with the runtime and the host's C library, and runs it; then it prints
+random floats in random formats through the runtime and compares each with
+a model of Microsoft's rules for printing them (--print-cases).
 
 Kinds of first error:
   platform layer   a type, call, constant or header of the console's
@@ -39,6 +41,9 @@ Kinds of first error:
 
 import argparse
 import concurrent.futures
+import decimal
+import random
+import struct
 import glob
 import json
 import os
@@ -544,11 +549,222 @@ def symbol_survey(args, out_dir):
     return lines
 
 
+# ---------------------------------------------------------------------------
+# The float print check (--runtime): a model of how Microsoft's C library of
+# the console's compiler generation prints a double (port/compat/
+# msvc_runtime.c describes the rules), written apart from the runtime's C
+# code, and a harness that prints through the runtime.
+
+PRINT_HARNESS = r"""
+/* reads lines of a format and a double's bits in hex (an underscore in the
+   format stands for a space) and prints each through _vsnprintf */
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+int _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments);
+static int print(char *buffer, size_t count, const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = _vsnprintf(buffer, count, format, arguments);
+	va_end(arguments);
+	return result;
+}
+int main(void)
+{
+	char format[64], text[2048];
+	unsigned long long bits;
+	while (scanf("%63s %llx", format, &bits) == 2) {
+		double value;
+		char *c;
+		for (c = format; *c; c++)
+			if (*c == '_')
+				*c = ' ';
+		memcpy(&value, &bits, sizeof(value));
+		print(text, sizeof(text), format, value);
+		printf("%s\n", text);
+	}
+	return 0;
+}
+"""
+
+PRINT_FORMATS = ("%f", "%e", "%g", "%E", "%G", "%#g", "%5.3f", "%.1f", "%.2f", "%.3f",
+                 "%.0f", "%.3e", "%.0e", "%.10g", "%.17g", "%.20f", "%.1g", "%+08.2f",
+                 "%-10.3e", "% g", "%#.0e", "%.25e", "%#.0f", "%012.4f")
+
+
+def model_digits(bits):
+    """Microsoft's first step: sign, up to 17 digits rounded half up from the
+    exact value (or the digit string of infinity or a NaN), and the number
+    of digits before the point"""
+    negative = bits >> 63
+    exponent = (bits >> 52) & 0x7ff
+    mantissa = bits & ((1 << 52) - 1)
+    if exponent == 0x7ff:
+        if not mantissa:
+            return negative, "1#INF", 1
+        if negative and mantissa == 1 << 51:
+            return negative, "1#IND", 1
+        return negative, "1#QNAN" if mantissa & (1 << 51) else "1#SNAN", 1
+    if not exponent and not mantissa:
+        return negative, "0", 1
+    exact = abs(decimal.Decimal(struct.unpack("<d", struct.pack("<Q", bits))[0]))
+    digits = "".join(map(str, exact.as_tuple().digits)).lstrip("0")
+    point = exact.adjusted() + 1
+    if len(digits) > 17:
+        head = digits[:17]
+        if digits[17] >= "5":
+            head = str(int(head) + 1)
+            if len(head) > 17:
+                head, point = head[:17], point + 1
+        digits = head
+    return negative, digits.rstrip("0") or "0", point
+
+
+def model_round(digits, point, count):
+    """the second step: count digits, rounded half up on the next one (the
+    letters of infinity and NaN included)"""
+    n = max(count, 0)
+    out = ["0"] + [digits[i] if i < len(digits) else "0" for i in range(n)]
+    if 0 <= count < len(digits) and digits[count] >= "5":
+        i = n
+        while out[i] == "9":
+            out[i] = "0"
+            i -= 1
+        out[i] = chr(ord(out[i]) + 1)
+    if out[0] == "1":
+        return "".join(out), point + 1
+    return "".join(out[1:]), point
+
+
+def model_print(fmt, bits):
+    """one conversion as Microsoft's library prints it"""
+    flags, width, precision, conversion = re.fullmatch(
+        r"%([-+ #0]*)(\d*)(?:\.(\d+))?([eEfgG])", fmt).groups()
+    precision = 6 if precision is None else int(precision)
+    alternate = "#" in flags
+    negative, digits, point = model_digits(bits)
+
+    def at(text, i):
+        return text[i] if 0 <= i < len(text) else "0"
+
+    def fixed(text, point, decimals):
+        out = "".join(at(text, i) for i in range(point)) if point > 0 else "0"
+        if decimals > 0 or alternate:
+            out += "."
+        return out + "".join(at(text, point + i) for i in range(decimals))
+
+    def scientific(text, exponent, decimals, upper):
+        out = at(text, 0) + ("." if decimals > 0 or alternate else "")
+        out += "".join(at(text, 1 + i) for i in range(decimals))
+        return out + ("E" if upper else "e") + ("-" if exponent < 0 else "+") + "%03d" % abs(exponent)
+
+    if conversion == "f":
+        text, p = model_round(digits, point, precision + point)
+        body = fixed(text, p, precision)
+    elif conversion in "eE":
+        text, p = model_round(digits, point, precision + 1)
+        body = scientific(text, p - 1 if digits[0] != "0" else 0, precision, conversion == "E")
+    else:
+        precision = precision or 1
+        text, p = model_round(digits, point, precision)
+        exponent = p - 1
+        if exponent < -4 or exponent >= precision:
+            body = scientific(text, exponent, precision - 1, conversion == "G")
+        else:
+            body = fixed(text, p, precision - 1 - exponent)
+        if not alternate and "." in body:
+            head, tail = body.split(".", 1)
+            fraction = re.match(r"[^eE]*", tail).group(0)
+            rest = tail[len(fraction):]
+            fraction = fraction.rstrip("0")
+            body = head + ("." + fraction if fraction else "") + rest
+    sign = "-" if negative else "+" if "+" in flags else " " if " " in flags else ""
+    out = sign + body
+    width = int(width) if width else 0
+    if len(out) < width:
+        if "-" in flags:
+            out += " " * (width - len(out))
+        elif "0" in flags:
+            out = sign + "0" * (width - len(out)) + body
+        else:
+            out = " " * (width - len(out)) + out
+    return out
+
+
+def print_cases(count, seed=254):
+    """random doubles of several kinds (no signalling NaN: a 32-bit host
+    passes a double through the x87 unit, which makes it quiet)"""
+    rng = random.Random(seed)
+
+    def bits_of(value):
+        return struct.unpack("<Q", struct.pack("<d", value))[0]
+
+    special = (0, 1 << 63, 1, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000000000,
+               0xfff8000000000000, 0xfff8000000000001, 0x7fefffffffffffff, 0x000fffffffffffff,
+               bits_of(0.995), bits_of(9.9999995), bits_of(0.5), bits_of(1.25), bits_of(2.5))
+    cases = []
+    for _ in range(count):
+        kind = rng.random()
+        if kind < 0.25:
+            bits = rng.getrandbits(64)
+            if (bits >> 52) & 0x7ff == 0x7ff and bits & ((1 << 52) - 1):
+                bits |= 1 << 51
+        elif kind < 0.5:
+            bits = bits_of(rng.randint(-10 ** 6, 10 ** 6) / rng.choice((1, 2, 4, 8, 16, 10, 100, 1000, 1024)))
+        elif kind < 0.7:
+            bits = bits_of(rng.uniform(-1, 1) * 10 ** rng.randint(-30, 30))
+        elif kind < 0.8:
+            bits = bits_of(float(rng.randint(0, 2 ** 63)))
+        elif kind < 0.9:
+            bits = rng.choice(special)
+        else:
+            bits = bits_of(round(rng.uniform(0, 100), rng.randint(0, 4)) +
+                           rng.choice((0, 0.5, 0.05, 0.005, 0.0005)))
+        cases.append((rng.choice(PRINT_FORMATS), bits))
+    return cases
+
+
+def run_print_check(args, out_dir, compiler, runtime_obj, env, log):
+    """prints --print-cases random floats through the runtime and compares
+    each with model_print; returns the exit status"""
+    harness_src = out_dir / "print_harness.c"
+    harness = str(out_dir / "print_harness")
+    harness_src.write_text(PRINT_HARNESS.lstrip())
+    cmd = compiler + [str(harness_src), runtime_obj, "-o", harness]
+    p = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+    log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
+    if p.returncode != 0:
+        print("--runtime: the print check's harness failed to build (exit %d)" % p.returncode)
+        print((p.stdout + p.stderr).strip()[-3000:])
+        return p.returncode
+    cases = print_cases(args.print_cases)
+    feed = "".join("%s %x\n" % (fmt.replace(" ", "_"), bits) for fmt, bits in cases)
+    p = subprocess.run([harness], input=feed, env=env, capture_output=True, text=True, errors="replace")
+    got = p.stdout.split("\n")
+    wrong = []
+    for i, (fmt, bits) in enumerate(cases):
+        want = model_print(fmt, bits)
+        have = got[i] if i < len(got) else "(no output)"
+        if have != want:
+            wrong.append("  %s of %016x: printed %r, the model has %r" % (fmt, bits, have, want))
+    (out_dir / "print_check.txt").write_text(
+        "%d cases, %d differ\n" % (len(cases), len(wrong)) + "\n".join(wrong) + "\n")
+    print("%d of %d random float prints agree with the model of Microsoft's rules"
+          % (len(cases) - len(wrong), len(cases)))
+    for line in wrong[:10]:
+        print(line)
+    return 1 if wrong or p.returncode else 0
+
+
 def run_runtime_test(args):
     """--runtime: build port/compat/msvc_runtime_test.cpp as a game file is
     built in this mode (object code, not syntax only), the port's runtime
     (msvc_runtime.c) for the host's own 32-bit ABI, link them with the host's
-    C library and run the test. Returns the exit status."""
+    C library and run the test, then the float print check (--print-cases).
+    Returns the exit status."""
     out_dir = ROOT / "build" / "port" / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
     compat = args.compat
@@ -580,9 +796,11 @@ def run_runtime_test(args):
              ("run", [exe])]
     log = []
     status = 0
+    built = False
     for name, cmd in steps:
         p = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
         log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
+        built = built or name == "runtime" and p.returncode == 0
         if p.returncode != 0:
             status = p.returncode
             print("--runtime: %s step failed (exit %d)" % (name, p.returncode))
@@ -590,6 +808,10 @@ def run_runtime_test(args):
             break
         if name == "run":
             print(p.stdout.strip())
+    # the print check needs only the runtime, so it runs whatever the test did
+    if built and args.print_cases > 0:
+        status = run_print_check(args, out_dir, runtime_cmd[:runtime_cmd.index("-c")],
+                                 runtime_obj, env, log) or status
     (out_dir / "runtime.log").write_text("\n".join(log))
     return status
 
@@ -647,7 +869,11 @@ def main():
     ap.add_argument("--runtime", action="store_true",
                     help="instead of the probe: build port/compat/msvc_runtime_test.cpp as a game "
                          "file in this mode, link it with the port's runtime and the host's C "
-                         "library, and run it")
+                         "library, and run it; then check its float printing against a model "
+                         "of Microsoft's rules (--print-cases)")
+    ap.add_argument("--print-cases", type=int, default=20000, metavar="N",
+                    help="with --runtime: random floats printed through the runtime and "
+                         "compared with the model (default: 20000; 0 skips the check)")
     args = ap.parse_args()
 
     if args.std is None and args.compiler == "clang":

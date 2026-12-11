@@ -4,7 +4,8 @@
 
    - The six Microsoft names the game calls: _control87 and _clearfp (x87
      control), _vsnprintf and _vsnwprintf (formatted print into a bounded
-     buffer), _strnicmp and _wcsicmp (case-blind compares).
+     buffer, floats printed as Microsoft's library prints them), _strnicmp
+     and _wcsicmp (case-blind compares).
    - The wide (16-bit) text calls, under the port_ names port_crt.h gives
      them: the game's text is 16 bits a character and the host's wcslen and
      kin read 32.
@@ -18,8 +19,10 @@
    the Microsoft-named C++ functions), not with the game's flags or headers. Every
    function is a plain cdecl C function, which the game's objects call the
    same way whichever target they were built for (va_list is a plain pointer
-   on 32-bit x86 in both). A Windows build uses Microsoft's C library, which
-   has all of these, and does not need this file. */
+   on 32-bit x86 in both). A Windows build uses Microsoft's C library,
+   which has all of these; but today's library prints floats by its 2015
+   rules (exact digits, inf and nan), so a Windows build that must print as
+   the console does needs this file's _vsnprintf and _vsnwprintf too. */
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -269,10 +272,9 @@ int port_iswalnum(unsigned short c)
    narrow in both, which the game uses to put 8-bit names into 16-bit text.
    Integer sizes h, l, I32, I64 (and ll) and the I for a 32-bit size; L
    reads a double (long double is double on the console). %p prints eight
-   upper-case hex digits. Numbers are formatted by the host's snprintf, then
-   given Microsoft's three-digit exponent (1.5e+001). A missing string
-   prints as (null). Not reproduced: Microsoft's spelling of infinity and
-   NaN (the host's inf and nan are printed). */
+   upper-case hex digits. Integers are formatted by the host's snprintf;
+   floating-point numbers by port_format_float below, Microsoft's way. A
+   missing string prints as (null). */
 
 struct port_output {
 	void *buffer;
@@ -313,33 +315,21 @@ static int port_has_flag(const struct port_spec *spec, char c)
 	return strchr(spec->flags, c) != NULL;
 }
 
-/* a narrow string of the host's formatting, put out with a width:
-   Microsoft's three-digit exponent first, then the padding */
+/* a formatted number (narrow text) put out with a width; a float's zero
+   padding goes after its sign, as Microsoft's does for every float, the
+   spellings of infinity and NaN included */
 static void port_put_number(struct port_output *out, const struct port_spec *spec,
                             const char *text, int is_float)
 {
-	char fixed[512];
 	size_t length = strlen(text);
 	int pad;
 	size_t i;
-	if (is_float && length + 1 < sizeof(fixed)) {
-		const char *e = strpbrk(text, "eE");
-		if (e && (e[1] == '+' || e[1] == '-') && e[2] && e[3] && !e[4]) {
-			size_t head = (size_t)(e - text) + 2;
-			memcpy(fixed, text, head);
-			fixed[head] = '0';
-			memcpy(fixed + head + 1, e + 2, 3);
-			text = fixed;
-			length++;
-		}
-	}
 	pad = spec->width > (int)length ? spec->width - (int)length : 0;
 	if (spec->minus) {
 		for (i = 0; i < length; i++)
 			port_put(out, (unsigned char)text[i]);
 		port_pad(out, ' ', pad);
-	} else if (spec->zero && is_float && (text[0] == '-' || text[0] == '+' || text[0] == ' ' ||
-	                                      (text[0] >= '0' && text[0] <= '9'))) {
+	} else if (spec->zero && is_float) {
 		i = 0;
 		if (text[0] == '-' || text[0] == '+' || text[0] == ' ')
 			port_put(out, (unsigned char)text[i++]);
@@ -381,6 +371,321 @@ static void port_put_string(struct port_output *out, const struct port_spec *spe
 	}
 	if (spec->minus)
 		port_pad(out, ' ', pad);
+}
+
+/* ------------------------------------------------------------------------
+   Floating-point conversions (%e, %E, %f, %g, %G) as Microsoft's C library
+   of the console's compiler generation prints them (the library before its
+   2015 rewrite; its behaviour is publicly described, and nothing here is
+   taken from the console's SDK). It never prints the exact binary value:
+
+   1. It takes the value's first 17 significant digits, rounded half up
+      from the exact value (the 18th digit decides).
+   2. It rounds that digit string again, half up (the next digit decides),
+      to the digits the conversion asks for, and pads with zeros past the
+      17th.
+
+   So an exact half rounds away from zero (%.1f of 1.25 is 1.3, %.0f of 2.5
+   is 3, where a C99 library prints 1.2 and 2), a value just short of a
+   half can round up through its 17 digits (0.995 is 0.99499999999999999555
+   exactly, 0.99500000000000000 in 17 digits, so %.2f prints 1.00), and
+   %.20f of 0.1 is 0.10000000000000001000.
+
+   Infinity and NaN are given a digit string of their own, with one digit
+   before the point, and the same rounding then treats its letters as
+   digits: 1#INF for infinity, 1#IND for the indefinite NaN (negative, no
+   payload: what an invalid operation on the x87 or SSE unit produces),
+   1#QNAN for any other quiet NaN and 1#SNAN for a signalling one. So %f of
+   infinity is 1.#INF00, %e 1.#INF00e+000, %g 1.#INF; %.2f is 1.#J, %.3f
+   (the game's %5.3f) 1.#IO and %.1f 1.$, the letter after the last one kept
+   having been rounded up. The sign prints as for any number (-1.#IND00).
+
+   The exponent has at least three digits (1.5e+001). %g drops trailing
+   zeros unless # is given; # always keeps the point. A precision is capped
+   at 512. The console's conversion works in extended precision and may
+   differ in the 17th digit for values of very large or small magnitude;
+   this one uses the exact value. */
+
+#define PORT_FLOAT_DIGITS 17
+#define PORT_MAX_PRECISION 512
+#define PORT_BIG_WORDS 84   /* 2^53 * 5^1074 needs 80 32-bit words */
+#define PORT_EXACT_DIGITS 800 /* and has at most 767 decimal digits */
+
+/* a value as Microsoft's conversion sees it: sign, up to 17 significant
+   digits (trailing zeros dropped) or the digit string of infinity or a NaN,
+   and the number of digits before the decimal point */
+struct port_float {
+	int negative;
+	int point;
+	char digits[PORT_FLOAT_DIGITS + 1];
+};
+
+/* every decimal digit of m * 2^e (m below 2^53, not zero), by big integer
+   arithmetic: for e < 0 the digits are those of m * 5^-e with the point -e
+   places from the right. Writes the digits with no leading zeros; returns
+   their count and sets *point to the digits before the decimal point. */
+static int port_exact_digits(unsigned long long m, int e, char *digits, int *point)
+{
+	unsigned int big[PORT_BIG_WORDS];
+	char reversed[PORT_EXACT_DIGITS + 16];
+	int words = 2, count = 0, scale = 0, i;
+	big[0] = (unsigned int)m;
+	big[1] = (unsigned int)(m >> 32);
+	if (e > 0) {
+		/* shift left by e bits */
+		int shift_words = e / 32, shift_bits = e % 32;
+		for (i = words; i < words + shift_words + 1; i++)
+			big[i] = 0;
+		for (i = words - 1; i >= 0; i--) {
+			unsigned long long t = (unsigned long long)big[i] << shift_bits;
+			big[i + shift_words + 1] |= (unsigned int)(t >> 32);
+			big[i + shift_words] = (unsigned int)t;
+		}
+		for (i = 0; i < shift_words; i++)
+			big[i] = 0;
+		words += shift_words + 1;
+	} else if (e < 0) {
+		/* multiply by 5^-e, at most 5^13 (below 2^32) at a time */
+		int k = -e;
+		scale = k;
+		while (k > 0) {
+			int step = k > 13 ? 13 : k;
+			unsigned int factor = 1;
+			unsigned long long carry = 0;
+			for (i = 0; i < step; i++)
+				factor *= 5;
+			for (i = 0; i < words; i++) {
+				unsigned long long t = (unsigned long long)big[i] * factor + carry;
+				big[i] = (unsigned int)t;
+				carry = t >> 32;
+			}
+			if (carry)
+				big[words++] = (unsigned int)carry;
+			k -= step;
+		}
+	}
+	while (words > 0 && !big[words - 1])
+		words--;
+	/* to decimal, nine digits at a time from the low end */
+	while (words > 0) {
+		unsigned long long rest = 0;
+		for (i = words - 1; i >= 0; i--) {
+			unsigned long long t = (rest << 32) | big[i];
+			big[i] = (unsigned int)(t / 1000000000u);
+			rest = t % 1000000000u;
+		}
+		while (words > 0 && !big[words - 1])
+			words--;
+		for (i = 0; i < 9; i++) {
+			reversed[count++] = (char)('0' + (int)(rest % 10));
+			rest /= 10;
+		}
+	}
+	while (count > 1 && reversed[count - 1] == '0')
+		count--;
+	for (i = 0; i < count; i++)
+		digits[i] = reversed[count - 1 - i];
+	digits[count] = 0;
+	*point = count - scale;
+	return count;
+}
+
+/* step 1: the sign, the 17 digits (or the special string) and the point */
+static void port_float_digits(double value, struct port_float *f)
+{
+	unsigned long long bits, m;
+	int exponent;
+	memcpy(&bits, &value, sizeof(bits));
+	f->negative = (int)(bits >> 63);
+	exponent = (int)(bits >> 52) & 0x7ff;
+	m = bits & 0xfffffffffffffULL;
+	if (exponent == 0x7ff) {
+		f->point = 1;
+		if (!m)
+			strcpy(f->digits, "1#INF");
+		else if (f->negative && m == 0x8000000000000ULL)
+			strcpy(f->digits, "1#IND");
+		else if (m & 0x8000000000000ULL)
+			strcpy(f->digits, "1#QNAN");
+		else
+			strcpy(f->digits, "1#SNAN");
+		return;
+	}
+	if (!exponent && !m) {
+		/* zero: one digit before the point, so %g has an exponent of 0 */
+		f->point = 1;
+		strcpy(f->digits, "0");
+		return;
+	}
+	{
+		char exact[PORT_EXACT_DIGITS + 16];
+		int count, n, i;
+		if (exponent)
+			m |= 1ULL << 52;
+		else
+			exponent = 1;
+		count = port_exact_digits(m, exponent - 1075, exact, &f->point);
+		n = count < PORT_FLOAT_DIGITS ? count : PORT_FLOAT_DIGITS;
+		memcpy(f->digits, exact, (size_t)n);
+		f->digits[n] = 0;
+		if (count > PORT_FLOAT_DIGITS && exact[PORT_FLOAT_DIGITS] >= '5') {
+			i = PORT_FLOAT_DIGITS - 1;
+			while (i >= 0 && f->digits[i] == '9')
+				f->digits[i--] = '0';
+			if (i < 0) {
+				f->digits[0] = '1';
+				f->point++;
+			} else {
+				f->digits[i]++;
+			}
+		}
+		for (i = (int)strlen(f->digits) - 1; i > 0 && f->digits[i] == '0'; i--)
+			f->digits[i] = 0;
+	}
+}
+
+/* step 2: the first count digits (none when count <= 0), padded with zeros
+   and rounded half up on the next one. A carry out of the first digit
+   gives a leading 1 and one more digit before the point (*point grows).
+   The letters of a special string are rounded like digits. */
+static void port_round_digits(const struct port_float *f, int count, char *out, int *point)
+{
+	int length = (int)strlen(f->digits);
+	int n = count > 0 ? count : 0;
+	int i;
+	out[0] = '0';
+	for (i = 0; i < n; i++)
+		out[1 + i] = i < length ? f->digits[i] : '0';
+	out[1 + n] = 0;
+	*point = f->point;
+	if (count >= 0 && count < length && f->digits[count] >= '5') {
+		char *p = out + n;
+		while (*p == '9')
+			*p-- = '0';
+		(*p)++;
+	}
+	if (out[0] == '1')
+		(*point)++;
+	else
+		memmove(out, out + 1, (size_t)n + 1);
+}
+
+/* the digit at a place: place 0 is the first digit, zeros outside */
+static char port_digit_at(const char *digits, int place)
+{
+	return place >= 0 && place < (int)strlen(digits) ? digits[place] : '0';
+}
+
+/* fixed layout of rounded digits: point digits before the decimal point
+   (a 0 when none), then decimals after it */
+static char *port_layout_fixed(char *p, const char *digits, int point, int decimals, int force_point)
+{
+	int i;
+	if (point > 0) {
+		for (i = 0; i < point; i++)
+			*p++ = port_digit_at(digits, i);
+	} else {
+		*p++ = '0';
+	}
+	if (decimals > 0 || force_point)
+		*p++ = '.';
+	for (i = 0; i < decimals; i++)
+		*p++ = port_digit_at(digits, point + i);
+	return p;
+}
+
+/* exponent layout: one digit, the point, decimals, then e+ddd */
+static char *port_layout_exponent(char *p, const char *digits, int exponent, int decimals,
+                                  int force_point, int upper)
+{
+	int i;
+	*p++ = port_digit_at(digits, 0);
+	if (decimals > 0 || force_point)
+		*p++ = '.';
+	for (i = 0; i < decimals; i++)
+		*p++ = port_digit_at(digits, 1 + i);
+	*p++ = upper ? 'E' : 'e';
+	*p++ = exponent < 0 ? '-' : '+';
+	if (exponent < 0)
+		exponent = -exponent;
+	*p++ = (char)('0' + exponent / 100);
+	*p++ = (char)('0' + exponent / 10 % 10);
+	*p++ = (char)('0' + exponent % 10);
+	return p;
+}
+
+/* %g without #: drop trailing zeros of the fraction, and the point if
+   nothing follows it (the exponent, if any, stays) */
+static void port_crop_zeros(char *text)
+{
+	char *point = strchr(text, '.');
+	char *end, *last;
+	if (!point)
+		return;
+	end = point + strcspn(point, "eE");
+	last = end;
+	while (last > point + 1 && last[-1] == '0')
+		last--;
+	if (last == point + 1)
+		last = point;
+	memmove(last, end, strlen(end) + 1);
+}
+
+/* one float conversion, sign included, in a buffer the caller frees */
+static char *port_format_float(double value, const struct port_spec *spec)
+{
+	struct port_float f;
+	unsigned int c = spec->conversion;
+	int precision = spec->precision < 0 ? 6 : spec->precision;
+	int alternate = port_has_flag(spec, '#');
+	int point;
+	char *text, *p, *digits;
+	if (precision > PORT_MAX_PRECISION)
+		precision = PORT_MAX_PRECISION;
+	port_float_digits(value, &f);
+	/* sign, up to 309 digits before the point, the point, the precision,
+	   an exponent, and the rounding's extra digit */
+	text = (char *)malloc((size_t)precision * 2 + 340);
+	digits = (char *)malloc((size_t)precision + 330);
+	if (!text || !digits) {
+		free(text);
+		free(digits);
+		return NULL;
+	}
+	p = text;
+	if (f.negative)
+		*p++ = '-';
+	else if (port_has_flag(spec, '+'))
+		*p++ = '+';
+	else if (port_has_flag(spec, ' '))
+		*p++ = ' ';
+	if (c == 'f') {
+		port_round_digits(&f, precision + f.point, digits, &point);
+		p = port_layout_fixed(p, digits, point, precision, alternate);
+	} else if (c == 'e' || c == 'E') {
+		port_round_digits(&f, precision + 1, digits, &point);
+		p = port_layout_exponent(p, digits, f.digits[0] != '0' ? point - 1 : 0, precision,
+		                         alternate, c == 'E');
+	} else {
+		/* %g: precision significant digits; the exponent of the rounded
+		   value picks the layout, as the C standard has it */
+		int exponent;
+		if (precision == 0)
+			precision = 1;
+		port_round_digits(&f, precision, digits, &point);
+		exponent = point - 1;
+		if (exponent < -4 || exponent >= precision)
+			p = port_layout_exponent(p, digits, exponent, precision - 1, alternate, c == 'G');
+		else
+			p = port_layout_fixed(p, digits, point, precision - 1 - exponent, alternate);
+		*p = 0;
+		if (!alternate)
+			port_crop_zeros(text);
+		p = text + strlen(text);
+	}
+	*p = 0;
+	free(digits);
+	return text;
 }
 
 static unsigned int port_format_unit(const void *format, int wide, size_t i)
@@ -539,25 +844,14 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		case 'E':
 		case 'f':
 		case 'g':
-		case 'G': {
-			/* formatted without the width, which port_put_number applies
-			   after lengthening the exponent */
-			double value = va_arg(arguments, double);
-			int length;
-			snprintf(host + n, sizeof(host) - n, "%c", (int)c);
-			length = snprintf(number, sizeof(number), host, value);
-			text = number;
-			if (length >= (int)sizeof(number)) {
-				text = (char *)malloc((size_t)length + 1);
-				if (!text)
-					break;
-				snprintf(text, (size_t)length + 1, host, value);
-			}
-			port_put_number(&out, &spec, text, 1);
-			if (text != number)
+		case 'G':
+			/* Microsoft's digits and layout; the width is applied here */
+			text = port_format_float(va_arg(arguments, double), &spec);
+			if (text) {
+				port_put_number(&out, &spec, text, 1);
 				free(text);
+			}
 			break;
-		}
 		case 'p':
 			/* eight upper-case hex digits, as an unsigned number */
 			snprintf(host + n, sizeof(host) - n, spec.precision >= 0 ? "lX" : ".8lX");

@@ -47,6 +47,15 @@ static int __cdecl wide_print(wchar_t *buffer, size_t count, const wchar_t *form
 	return result;
 }
 
+/* a double from its bits: infinity and the NaNs, passed as the game would
+   pass them */
+static double from_bits(unsigned __int64 bits)
+{
+	double value;
+	memcpy(&value, &bits, sizeof(value));
+	return value;
+}
+
 /* 16-bit text from ASCII, so the checks do not depend on how a compiler
    types L"" */
 static const wchar_t *w(const char *text)
@@ -151,6 +160,42 @@ int main()
 	narrow_print(text, sizeof(text), "%*d|%-*d|%.*f", 4, 7, 3, 8, 2, 1.0);
 	CHECK(!strcmp(text, "   7|8  |1.00"));
 
+	/* floats, Microsoft's way: 17 digits rounded half up, then rounded half
+	   up again to the precision; zeros past the 17th digit */
+	narrow_print(text, sizeof(text), "%.1f|%.2f|%.0f|%.0f|%.0f|%.2f|%.2f", 1.25, 0.125, 0.5, 2.5, 1.5, 0.995, -1.125);
+	CHECK(!strcmp(text, "1.3|0.13|1|3|2|1.00|-1.13"));
+	narrow_print(text, sizeof(text), "%.20f|%.0f", 0.1, 1152921504606846976.0);
+	CHECK(!strcmp(text, "0.10000000000000001000|1152921504606847000"));
+	narrow_print(text, sizeof(text), "%.2e|%.0e|%E|%.3e", 1.125, 2.5, 12345.678, from_bits(1));
+	CHECK(!strcmp(text, "1.13e+000|3e+000|1.234568E+004|4.941e-324"));
+	narrow_print(text, sizeof(text), "%g|%g|%g|%g|%#g|%g|%G", 0.0, 100000.0, 1000000.0, 0.0001234, 1.0, 1e-5, 2.5e-7);
+	CHECK(!strcmp(text, "0|100000|1e+006|0.0001234|1.00000|1e-005|2.5E-007"));
+	narrow_print(text, sizeof(text), "%+.1f|% .1f|%07.2f|%-7.2f|%#.0f|%5.3f", 1.25, 2.25, -1.125, 0.125, 3.0, 0.0625);
+	CHECK(!strcmp(text, "+1.3| 2.3|-001.13|0.13   |3.|0.063"));
+	{
+		/* the largest double: its 17 digits, then zeros */
+		static char long_text[400];
+		int length = narrow_print(long_text, sizeof(long_text), "%f", 1.7976931348623157e308);
+		CHECK(length == 316 && !strncmp(long_text, "179769313486231570000", 21) &&
+		      !strcmp(long_text + 305, "0000.000000"));
+	}
+
+	/* infinity and NaN, Microsoft's spelling: the letters are rounded as
+	   digits when the precision cuts them */
+	{
+		double infinity = from_bits(0x7ff0000000000000ULL);
+		double indefinite = from_bits(0xfff8000000000000ULL); /* 0/0 on x87 or SSE */
+		double quiet = from_bits(0x7ff8000000000000ULL);
+		narrow_print(text, sizeof(text), "%f|%f|%e|%g|%G", infinity, -infinity, infinity, infinity, -infinity);
+		CHECK(!strcmp(text, "1.#INF00|-1.#INF00|1.#INF00e+000|1.#INF|-1.#INF"));
+		narrow_print(text, sizeof(text), "%.2f|%5.3f|%.1f|%.0f|%9.3f|%-7.1f|", infinity, infinity, infinity, infinity, -infinity, infinity);
+		CHECK(!strcmp(text, "1.#J|1.#IO|1.$|1|   -1.#IO|1.$    |"));
+		narrow_print(text, sizeof(text), "%f|%f|%g|%5.3f|%.2f", quiet, indefinite, indefinite, quiet, indefinite);
+		CHECK(!strcmp(text, "1.#QNAN0|-1.#IND00|-1.#IND|1.#QO|-1.#J"));
+		wide_print(wide, 64, w("%.1f|%f"), infinity, indefinite);
+		CHECK(same_wide(wide, "1.$|-1.#IND00"));
+	}
+
 	/* _vsnwprintf: the forms the game uses */
 	wide_print(wide, 64, w("%d"), 1234);
 	CHECK(same_wide(wide, "1234"));
@@ -161,7 +206,7 @@ int main()
 	wide_print(wide, 64, w("%S"), "");
 	CHECK(same_wide(wide, ""));
 	wide_print(wide, 64, w("Halo%04d|%d:%02d| %d%%|%c|%.1f"), 7, 3, 5, 50, (int)'x', 1.25);
-	CHECK(same_wide(wide, "Halo0007|3:05| 50%|x|1.2") || same_wide(wide, "Halo0007|3:05| 50%|x|1.3"));
+	CHECK(same_wide(wide, "Halo0007|3:05| 50%|x|1.3"));
 	wide[3] = 0x2222;
 	result = wide_print(wide, 3, w("%s"), w("abc"));
 	CHECK(result == 3 && wide[2] == 'c' && wide[3] == 0x2222);
