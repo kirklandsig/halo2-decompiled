@@ -4360,6 +4360,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // 485 (0x176210 and 0x1396c7 lost); a file-local `__forceinline` copy of its body in both arms 485, the success arm
 // only 487. Expanded, its 16-bit test still compares with the NONE register (`cmp word ptr [global], bx`) and the
 // result stays spilled, so retail's immediate does not come from expanding that helper. Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, MATCH each run; control 336 at 2297/2290 B, aligned 314). Forms: the in-use test through a named `bool`
+// 466 (2314 B, frame 0xec); the 0x155760 result declared ahead of the player's unit index and assigned after it 336
+// (same code); the result as `short const` 336 (same code); the result kept as a `bool` (`!= 0` at the call) 566
+// (2344 B); the transform view as a const pointer 336 (same code); the scale read into a named local for its test
+// and divide 489 (2334 B, aligned 245, masked 116); the vehicle condition as a named `bool` re-measured 713 (2492 B,
+// as listed). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
+// 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

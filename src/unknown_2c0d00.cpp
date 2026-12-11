@@ -1767,6 +1767,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // round 764 (same code), with the entry dot written previous direction first 764 (same code), with the object radius
 // gate nested as `if (distance_squared <= object_radius * object_radius)` 764. With the no-actor `else straight =
 // true;` lead 541 (3733 B, first +0x157; the store alone is 544). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x2c0d00, 0x29a190 and 0x29c860, all MATCH each run; control 718 at 3731 B,
+// aligned 165, masked 68). Forms: `straight` and `aligned` declared as the function's first locals 726 (first +0x21);
+// the unit/ignore skip test ahead of the object fetch and the per-object initialisers 891 (3713 B); `local_4d3867`
+// set ahead of the previous-direction block 906; the skip test right after the object fetch, ahead of
+// the four per-object initialisers, 598 at 3731 B but aligned 174, masked 76 (retail stores the four initial values
+// before that test; only the loop-top pad moves, a positional gain, not kept); the object index array declared ahead
+// of the location 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

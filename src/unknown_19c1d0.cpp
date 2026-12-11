@@ -857,6 +857,14 @@ struct s_flagged_keys
 // do-while (the bound read after the bit test's exit) 65, and that storing the iterator's index on every step 65
 // (both the same code: the guard's and the latch's bound loads still merge into EDI, where retail reads memory at
 // both); the same copy left plain inline stays out of line 92 (368 B). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400 B). Retail's walks that
+// re-read the scan bound (0x123680 and this one) also leave both walk loops unaligned, while the hoisting walk
+// 0x123970 aligns them. Forms: a size preference around the function (diagnostic, restored) 266 (260 B; inlining
+// changes throughout, 0x19c190 at 6), so the unaligned re-reading walk is not a size build; the flagged keys as a
+// container with forceinline `new_element_index()` and `element(index)` (a two-step push) 65 (same code); that with
+// the key named just ahead of the push 51 (first difference +0x11d, all before the walk retail's; the known one-use
+// local lead); the accessor returning a pointer 65 (same code); the sort, release and refill as one forceinline helper
+// shared with 0x19c6d0 (a flag picks the sorter) 65 (same code, 0x19c6d0 MATCH). Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

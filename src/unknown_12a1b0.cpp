@@ -850,6 +850,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // code); the first index tested `>= 0` 78; the pool local const 77 (same code); the first sound through the existing
 // datum_get_absolute_inlined 106 (240 B). 0x11bed0 stays expanded in all five; still BLOCKED-BY its inline decision.
 // Body unchanged.
+// M3 lane 5 r317 (H2M_FAST with 0x11bed0, 0x21dde0, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control 77). Whether
+// a pointer variable at the call cools the site as it does elsewhere: round 88's walk re-measured 148 (271 B); with
+// the call's two addresses taken through a spatial-block pointer in the arm 136 (265 B); with a source pointer for
+// the test and the call 160 (281 B); main's walk with the spatial-block pointer in the arm 72 at 217 B (a one-use
+// pointer, lead only); with the source pointer 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged;
+// still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4200,6 +4206,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // counted clear 706 (2518 B); the duration and `(bool)` forms with the alternate bit computed inside the NONE guard 659
 // (2492 B, aligned 252, masked 110, retail's EBX = 1), plus four element zero stores 686 (2508 B), the four stores
 // without the guard form 725. Body unchanged.
+// M3 lane 13 r222 (reduced-image screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B, aligned 269). Forms: the sound_class parameter typed `short` (definition and both
+// declarations; its two uses already narrow it) 495 (same code); `created = true` ahead of the creation call on main's
+// body 494 (aligned 269: the flag store moves ahead of the pushes, not retail's compare-first order; one point, not
+// kept); the listener-gain clear as four integer zero stores through the elements' bits (diagnostic) 710 (2501 B);
+// `result` declared ahead of `alternate` 495 (same code); no `alternate` local, `(flags & 1) != 0` written at its two
+// uses 762 (2505 B, aligned 386). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
