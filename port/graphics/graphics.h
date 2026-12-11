@@ -168,8 +168,7 @@ void port_resource_free(struct port_resource *resource);
 
 /* ---- the device's state (one device, as on the console) ---- */
 
-#define PORT_RENDER_STATE_COUNT 0x100
-#define PORT_TEXTURE_STAGES 4
+/* PORT_RENDER_STATE_COUNT and PORT_TEXTURE_STAGES: graphics_push.h */
 #define PORT_VERTEX_CONSTANTS 192    /* addresses -96 to 95 (function_12d50 writes at -96) */
 #define PORT_VERTEX_REGISTERS 16
 
@@ -240,6 +239,17 @@ DWORD *port_push_reserve(DWORD words);
 /* the push buffer at the size the game asked for (or the default) */
 int port_push_create(void);
 void port_push_destroy(void);
+
+/* the push recorder (record.c): with HALO2_PORT_PUSH_RECORD naming a
+   file, every space request goes through it, so each block of words the
+   game writes is read and counted under the game function that asked */
+#define PORT_RECORD_HEADROOM_WORDS 0x80
+void port_record_open(void);
+int port_record_active(void);
+void port_record_start(void);
+DWORD *port_record_reserve(void *writer, DWORD words);
+void port_record_frame(void);
+void port_record_close(void);
 
 /* the vertical blank (device.c) */
 void port_vblank_start(void);

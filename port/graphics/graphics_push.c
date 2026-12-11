@@ -3,6 +3,9 @@
    size, the space requests, fences, callbacks, kicks and the visibility
    tests. The device executes nothing: what the game writes is dropped
    when the buffer wraps, as if the graphics unit had read it at once.
+   With the push recorder on (graphics_record.c, HALO2_PORT_PUSH_RECORD),
+   the three space requests go through it instead, with the address the
+   game called from.
 
    Each call says above it what its callers rely on. */
 
@@ -44,11 +47,14 @@ int port_push_create(void)
 	port_graphics.push_words = words;
 	device->push = port_graphics.push_start;
 	device->push_limit = port_graphics.push_start + words - 2 * PORT_PUSH_SLACK_WORDS;
+	port_record_open();
+	port_record_start();
 	return 1;
 }
 
 void port_push_destroy(void)
 {
+	port_record_close();
 	free(port_graphics.push_start);
 	port_graphics.push_start = NULL;
 	port_graphics.push_words = 0;
@@ -106,6 +112,8 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 PORT_GFX_EXPORT(D3DDevice_MakeSpace, "_D3DDevice_MakeSpace@0");
 DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 {
+	if (port_record_active())
+		return port_record_reserve(__builtin_return_address(0), port_push_segment_size / 4);
 	return port_push_reserve(port_push_segment_size / 4);
 }
 
@@ -117,6 +125,8 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;
+	if (port_record_active())
+		return port_record_reserve(__builtin_return_address(0), (bytes + 3) / 4);
 	return port_push_reserve((bytes + 3) / 4);
 }
 
@@ -127,6 +137,8 @@ DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD req
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 {
+	if (port_record_active())
+		return port_record_reserve(__builtin_return_address(0), count);
 	return port_push_reserve(count);
 }
 
