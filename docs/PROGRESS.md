@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @Scarlet-Noble's #2025: closer scores and notes, no new match.
+
+## 2026-12-11: 11174 functions match
+
+```
+matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @Scarlet-Noble's #2024: closer scores and notes, no new match.
 
 ## 2026-12-11: 11174 functions match
