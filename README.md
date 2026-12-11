@@ -93,8 +93,10 @@ lands.
 
 The whole-game build is tracked too. On 2026-12-11 every object compiles and
 the game links with the stub files; 17 functions with source are not
-reachable yet, and 10 of 2752 named globals are not at retail's starting value
-yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
+reachable yet, and 10 of 2732 named globals are not at retail's starting value
+yet (7 of them are the physics library's license data, left out on purpose).
+There are fewer named globals than the 2752 before because the render-state
+cache and the window manager are now one object each. The table is under [Recompiling](#recompiling).
 
 ## Recompiling
 
@@ -130,6 +132,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
 | 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 | 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -337,7 +340,9 @@ Thank you to everyone who has contributed to this project so far:
   tables and the DSOUND, XNET and D3D section tails out of the function list;
   and dozens of fixes checked against retail in the render state, sound, AI
   and camera code, including disabled drafts brought to compile and behave as
-  retail.
+  retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
+  (#2015), and the draft 0x1fbac0, which now builds in every configuration
+  with retail's signature (#2022).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -385,8 +390,10 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
-  addresses (#1988); and the postgame results object as one object in both
-  builds (#2018).
+  addresses (#1988); the postgame results object as one object in both
+  builds (#2018); and in the game build the render-state cache's 20 entries
+  in its one array (#2020) and the window manager's nine words as its fields
+  (#2024).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
   0xa5a60 (#1995), the last unmatched function in its file, and macOS
   support (through Wine) in both Xbox SDK build launchers (#1979).
