@@ -195,8 +195,12 @@ So the work runs in stages:
    linked on its own, makes the complete game: every call, table and
    starting value comes from this repository.
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
-7. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
-   SDK, Bink and the other libraries replaced.
+7. **Native port (started).** The game and Havok code from stages 3 and 5,
+   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
+   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
+   game files, the objects link into one image, and the image starts and
+   runs until it needs the graphics device, the next layer to write
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
 
 ## Build and check
 
