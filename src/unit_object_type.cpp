@@ -3229,6 +3229,15 @@ void function_c5740(long unit_index, bool start)
 // On the 88 form the unit index ranks 20 (54 from its four blocks less 34 over ten live, unread blocks) above the
 // definition index's 11; a forced-ranking search over those two (single decisions) gives 27 with the unit index left
 // uncoloured, the rest being scratch choices in the weapon tag lookup and both effect calls' setup. Body unchanged.
+// M3 lane 3 r378 (H2M_FAST with 0x1012c0 and 0xcf040, both MATCH unless noted; control 97 at 350/350 B). Ledger on
+// main: the material ranks 27 (38 from five blocks, 20 of it the 0x188180 block, less 11 over three live, unread
+// blocks), the unit index 25, the definition index's whole-body web 11 (36 less 25 over eight blocks), so the
+// definition index loses EBP. Forms: a NONE test of the material ahead of its lookup 96 (350 B; it also changes the
+// NONE path, not kept); the material argument built by the default constructor and a member store 97 (same code);
+// the definition's NONE test as an early return 97; the definition's sound tag read ahead of the material sound 97
+// (0xcf040 11); one pool local for the unit, the weapon's definition and the root, with the definition as a typed
+// object-definition pointer 97; the two default position and direction globals named once for both fallback calls
+// 106. Still BLOCKED-BY 0xcf040's call line (the material typed as the effect call's argument). Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
