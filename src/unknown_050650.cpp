@@ -2182,6 +2182,11 @@ struct s_actor_looking_structure_view
 // `directions + i` 4; the score as one flat sum i, k, j 141 (927 B); the direction array declared ahead of the trace
 // record 4; the normalizer's test written `0.f < ...` 4; the score's product written `fraction * (...)` 4 (the 4s the
 // same code). Body unchanged.
+// M3 lane 13 r221 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4):
+// the selected vector stored into the specification member by member 134 (925 B); the loop counter a `word` 5; the
+// horizontal forward built ahead of the sector test, with the length test joined to it by `&&` 16 (first +0x76); the
+// selected pointer declared inside the selected test, the test reading the array element 142 (927 B); the
+// specification's vector stored by memcpy 145 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
