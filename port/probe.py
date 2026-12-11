@@ -11,6 +11,12 @@ worktree: paths are taken relative to the repository this script lives in.
 One log per file goes to build/port/<tag>/, with results.json (every file's
 status and first error) and summary.txt (what is printed).
 
+Two other modes: --objects compiles to object code instead and lists the
+external names the objects need (the port's runtime, the host's C library,
+the console's libraries, compiler support); --runtime builds the port's C
+runtime test (port/compat/msvc_runtime_test.cpp) as a game file, links it
+with the runtime and the host's C library, and runs it.
+
 Kinds of first error:
   platform layer   a type, call, constant or header of the console's
                    libraries (system services, Xbox Live, networking, sound,
@@ -56,17 +62,23 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
              "-fpermissive", "-w", "-fmax-errors=50"]
 
 # clang: three targets, all with Microsoft's extensions, asm blocks and
-# wchar_t as unsigned short (-fno-wchar; see port/compat/msvc.h), and the
-# address of a temporary allowed, as Microsoft's compiler allows it.
-# "msvc" follows Microsoft's object layout: a pointer to a member function of
-# a single-inheritance class is 4 bytes, as the game's size checks expect. It
-# has no C or C++ library headers of its own on this host, so the host's
-# (the ones g++ -m32 uses) are searched after clang's own. "linux" is the
-# host's 32-bit target, with GCC's layout. "msvc-elf" is msvc's layout in
-# the host's object format (ELF), for a build that links on the host.
+# wchar_t as unsigned short (-fno-wchar; see port/compat/msvc.h), the
+# address of a temporary allowed, as Microsoft's compiler allows it, no
+# exceptions or run-time type information (the game uses neither; the
+# console build has no /GR), and a new-expression that tests the allocation
+# for null before constructing, as the console's code does (-fcheck-new;
+# without it clang drops the test and the game's own). By default clang also gets the console build's
+# fastcall default (--cc) and C++11 (--std); see main(). "msvc" follows
+# Microsoft's object layout: a pointer to a member function of a
+# single-inheritance class is 4 bytes, as the game's size checks expect.
+# "linux" is the host's 32-bit target, with GCC's layout. "msvc-elf" is
+# msvc's layout in the host's object format (ELF), for a build that links on
+# the host. port/compat has every C library header the game includes, so no
+# host header is searched (--host-headers adds them after port/compat).
 CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
                 "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
+                "-fno-exceptions", "-fno-rtti", "-fcheck-new",
                 "-w", "-ferror-limit=50",
                 "-fno-color-diagnostics"]
 CLANG_TARGETS = {
@@ -380,14 +392,26 @@ def includes(args):
     return ["-include", args.compat + "/msvc.h", "-I" + args.compat] + INCLUDES[3:]
 
 
+def with_std(flags, std):
+    """flags with its -std= option set to std (None keeps it)."""
+    if not std:
+        return flags
+    return [("-std=" + std) if f.startswith("-std=") else f for f in flags]
+
+
 def command(args, src, out_dir):
     if args.compiler == "gcc":
-        return ["g++"] + GCC_FLAGS + includes(args) + [src]
+        return ["g++"] + with_std(GCC_FLAGS, args.std) + includes(args) + [src]
     extra = []
+    if args.cc == "fastcall":
+        # the console build's /Gr: functions without a calling convention of
+        # their own are __fastcall (clang applies it only with SSE2 on)
+        extra += ["-Xclang", "-fdefault-calling-conv=fastcall"]
     if args.target.startswith("msvc"):
         for d in args.host_dirs:
             extra += ["-idirafter", d]
-    return ["clang++"] + CLANG_TARGETS[args.target] + CLANG_COMMON + includes(args) + extra + [src]
+    return ["clang++"] + CLANG_TARGETS[args.target] + with_std(CLANG_COMMON, args.std) + \
+        includes(args) + extra + [src]
 
 
 def log_name(src):
@@ -404,6 +428,11 @@ def run_one(args, src, out_dir):
     log_path = out_dir / (stem + ".log")
     env = dict(os.environ, LC_ALL="C", LANG="C")
     cmd = command(args, src, out_dir)
+    if args.objects:
+        # object code instead of a syntax check, at a low optimisation level
+        obj = out_dir / "obj" / (stem + ".o")
+        cmd = [c for c in cmd if c != "-fsyntax-only"]
+        cmd = cmd[:-1] + ["-O1", "-c", "-o", str(obj), cmd[-1]]
     if args.strip_asm:
         pre = [c for c in cmd if c not in ("-fsyntax-only",)]
         pre = [c for c in pre if not c.startswith("-fmax-errors") and not c.startswith("-ferror-limit")]
@@ -424,6 +453,145 @@ def run_one(args, src, out_dir):
         p = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
     log_path.write_text(" ".join(cmd) + "\n" + p.stderr)
     return src, p.returncode, p.stderr
+
+
+def nm_tool():
+    for tool in ("llvm-nm", "llvm-nm-18", "nm"):
+        if subprocess.run(["sh", "-c", "command -v " + tool], capture_output=True).returncode == 0:
+            return tool
+    return None
+
+
+def host_library_names():
+    """The functions and data the host's 32-bit C and math libraries export."""
+    names = set()
+    tool = nm_tool()
+    for lib in ("/lib/i386-linux-gnu/libc.so.6", "/lib/i386-linux-gnu/libm.so.6",
+                "/usr/lib32/libc.so.6", "/usr/lib32/libm.so.6"):
+        if tool and os.path.exists(lib):
+            p = subprocess.run([tool, "-D", "--defined-only", lib], capture_output=True, text=True)
+            for line in p.stdout.splitlines():
+                parts = line.split()
+                if parts:
+                    names.add(parts[-1].split("@")[0])
+    return names
+
+
+def symbol_survey(args, out_dir):
+    """--objects: the external symbols the compiled game files need that no
+    compiled game file defines, grouped: the port's runtime (port/compat),
+    the host's C library, the console's libraries or a game file that does
+    not compile yet, and compiler support (names the compiler itself calls).
+    Written to undefined.txt; returns the summary lines."""
+    tool = nm_tool()
+    objects = sorted((out_dir / "obj").glob("*.o"))
+    if not tool or not objects:
+        return ["objects: no objects or no nm tool"]
+    defined, undefined = set(), {}
+    for chunk in range(0, len(objects), 200):
+        group = [str(o) for o in objects[chunk:chunk + 200]]
+        p = subprocess.run([tool, "-A"] + group, capture_output=True, text=True, errors="replace")
+        for line in p.stdout.splitlines():
+            head, _, rest = line.partition(": ")
+            parts = rest.split()
+            if len(parts) == 2 and parts[0] == "U":
+                undefined.setdefault(parts[1], set()).add(Path(head).stem)
+            elif len(parts) == 3 and parts[1] not in ("U", "w", "v"):
+                defined.add(parts[2])
+    runtime = set()
+    rt = ROOT / args.compat / "msvc_runtime.c"
+    if rt.exists():
+        text = rt.read_text()
+        runtime = set(re.findall(r"^\w[\w\s\*]*?\b(\w+)\(", text, re.M)) | \
+            set(re.findall(r"\.globl (\w+)", text)) | \
+            set(re.findall(r'__asm__\("([^"]+)"\)', text))
+    host = host_library_names()
+    groups = {"port runtime": [], "host C library": [], "compiler support": [],
+              "console library (C names)": [],
+              "game C++ functions this run did not compile": []}
+    # names the compiler itself calls on the msvc targets (stack probes,
+    # 64-bit division, the floating-point marker, pure virtual calls, ...)
+    support_re = re.compile(r"^(_?_chkstk|__?alloca_probe|_all(div|rem|mul|shl|shr)|_aull(div|rem|shr)|"
+                            r"_fltused|_purecall|__CxxFrameHandler\d*|__security_\w+|_tls_\w+|"
+                            r"__tls_\w+|___?(div|mod|udiv|umod)di3|__x86\.\w+|_ftol\w*|__ftol\w*|"
+                            r"_GLOBAL_OFFSET_TABLE_|\?\?_7type_info@@6B@|_Init_thread_\w+|atexit|"
+                            r"memcpy|memset|memmove)$")
+    for name in sorted(undefined):
+        if name in defined:
+            continue
+        if name in runtime or name.startswith("port_"):
+            groups["port runtime"].append(name)
+        elif support_re.match(name) and name not in ("memcpy", "memset", "memmove", "atexit"):
+            groups["compiler support"].append(name)
+        elif name in host:
+            groups["host C library"].append(name)
+        elif name.startswith("?") or name.startswith("_Z"):
+            groups["game C++ functions this run did not compile"].append(name)
+        else:
+            groups["console library (C names)"].append(name)
+    lines = ["objects: %d object files; %d external names no compiled game file defines"
+             % (len(objects), sum(len(v) for v in groups.values()))]
+    text = []
+    for kind, names in groups.items():
+        lines.append("  %-52s %4d" % (kind, len(names)))
+        if names and not kind.startswith("game"):
+            lines.append("      " + ", ".join(names[:60]) + (", ..." if len(names) > 60 else ""))
+        text.append("## %s (%d)" % (kind, len(names)))
+        text.extend("%s  (%d files)" % (n, len(undefined[n])) for n in names)
+    (out_dir / "undefined.txt").write_text("\n".join(text) + "\n")
+    lines.append("  (every name, with the number of files using it: %s)"
+                 % os.path.relpath(out_dir / "undefined.txt", ROOT))
+    return lines
+
+
+def run_runtime_test(args):
+    """--runtime: build port/compat/msvc_runtime_test.cpp as a game file is
+    built in this mode (object code, not syntax only), the port's runtime
+    (msvc_runtime.c) for the host's own 32-bit ABI, link them with the host's
+    C library and run the test. Returns the exit status."""
+    out_dir = ROOT / "build" / "port" / args.tag
+    out_dir.mkdir(parents=True, exist_ok=True)
+    compat = args.compat
+    test_src = compat + "/msvc_runtime_test.cpp"
+    runtime_src = compat + "/msvc_runtime.c"
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    if args.compiler == "gcc":
+        runtime_cmd = ["gcc", "-m32", "-std=c99", "-O1", "-c", runtime_src]
+        game = command(args, test_src, out_dir)
+        link_cmd = ["g++", "-m32"]
+    else:
+        if args.target == "msvc":
+            print("--runtime: the msvc target makes COFF objects, which link only with a "
+                  "Windows linker and C library; use --target msvc-elf on this host")
+            return 2
+        runtime_cmd = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c", runtime_src]
+        game = command(args, test_src, out_dir)
+        # the msvc targets' code is not position-independent
+        link_cmd = ["clang++", "--target=i686-linux-gnu", "-no-pie"]
+    game = [c for c in game if c != "-fsyntax-only" and not c.startswith("-fmax-errors")
+            and not c.startswith("-ferror-limit")]
+    game = game[:-1] + ["-O1", "-c", game[-1]]
+    runtime_obj = str(out_dir / "msvc_runtime.o")
+    test_obj = str(out_dir / "msvc_runtime_test.o")
+    exe = str(out_dir / "msvc_runtime_test")
+    steps = [("runtime", runtime_cmd + ["-o", runtime_obj]),
+             ("test", game + ["-o", test_obj]),
+             ("link", link_cmd + [test_obj, runtime_obj, "-o", exe]),
+             ("run", [exe])]
+    log = []
+    status = 0
+    for name, cmd in steps:
+        p = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
+        log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
+        if p.returncode != 0:
+            status = p.returncode
+            print("--runtime: %s step failed (exit %d)" % (name, p.returncode))
+            print((p.stdout + p.stderr).strip()[-3000:])
+            break
+        if name == "run":
+            print(p.stdout.strip())
+    (out_dir / "runtime.log").write_text("\n".join(log))
+    return status
 
 
 def expand_files(patterns):
@@ -449,6 +617,19 @@ def main():
     ap.add_argument("--target", choices=tuple(CLANG_TARGETS), default="msvc",
                     help="clang's target: msvc (Microsoft's layout), msvc-elf (the same in "
                          "ELF objects) or linux (the host's layout) (default: msvc)")
+    ap.add_argument("--std", metavar="STD",
+                    help="the C++ standard (default: gnu++98 for GCC, as the probe's command "
+                         "has it; gnu++11 for clang, which reads a __stdcall destructor "
+                         "defined outside its class only from C++11 on)")
+    ap.add_argument("--cc", choices=("cdecl", "fastcall"),
+                    help="the calling convention of functions that name none: fastcall, as "
+                         "the console build compiles every game file (/Gr), or cdecl, the "
+                         "compilers' own default (default: fastcall for clang; GCC has no "
+                         "option for it, so cdecl)")
+    ap.add_argument("--host-headers", action="store_true",
+                    help="clang msvc targets: search the host's C and C++ library headers "
+                         "after port/compat (not needed: port/compat has every C library "
+                         "header the game includes)")
     ap.add_argument("--strip-asm", action="store_true",
                     help="preprocess, drop Microsoft-style asm statements, then compile: "
                          "shows what else a file needs (GCC cannot compile those blocks)")
@@ -459,12 +640,33 @@ def main():
     ap.add_argument("--compare", metavar="TAG",
                     help="list files that passed in an earlier run's results but fail now")
     ap.add_argument("--list", action="store_true", help="list every failing file with its first error")
+    ap.add_argument("--objects", action="store_true",
+                    help="compile to object code (-O1) in build/port/<tag>/obj instead of a "
+                         "syntax check, and list the external names the objects need that no "
+                         "game object defines (undefined.txt)")
+    ap.add_argument("--runtime", action="store_true",
+                    help="instead of the probe: build port/compat/msvc_runtime_test.cpp as a game "
+                         "file in this mode, link it with the port's runtime and the host's C "
+                         "library, and run it")
     args = ap.parse_args()
 
+    if args.std is None and args.compiler == "clang":
+        args.std = "gnu++11"
+    if args.cc is None:
+        args.cc = "fastcall" if args.compiler == "clang" else "cdecl"
+    if args.cc == "fastcall" and args.compiler != "clang":
+        sys.exit("--cc fastcall needs --compiler clang: GCC has no option that makes "
+                 "__fastcall the default")
     ensure_shims()
-    args.host_dirs = host_include_dirs() if args.compiler == "clang" else []
+    args.host_dirs = host_include_dirs() if args.compiler == "clang" and args.host_headers else []
+    if args.runtime:
+        sys.exit(run_runtime_test(args))
+    if args.objects and args.strip_asm:
+        sys.exit("--objects and --strip-asm do not go together: stripped code means nothing")
     out_dir = ROOT / "build" / "port" / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
+    if args.objects:
+        (out_dir / "obj").mkdir(exist_ok=True)
     files = expand_files(args.files)
     if not files:
         sys.exit("no files match %s" % " ".join(args.files))
@@ -484,7 +686,8 @@ def main():
 
     passed = len(files) - len(failing)
     mode = args.compiler + ("" if args.compiler == "gcc" else " " + args.target) + \
-        (" --strip-asm" if args.strip_asm else "")
+        (" " + args.std if args.std else "") + " " + args.cc + \
+        (" host headers" if args.host_dirs else "") + (" --strip-asm" if args.strip_asm else "")
     lines = ["probe %s (%s): %d of %d files compile" % (args.tag, mode, passed, len(files))]
     for kind in KINDS:
         group = sorted(f for f, v in failing.items() if v["kind"] == kind)
@@ -517,6 +720,8 @@ def main():
                          % (args.compare, len(gained), len(lost)))
             for f in lost:
                 lines.append("      now fails: %s: %s" % (f, failing[f]["msg"][:140]))
+    if args.objects:
+        lines.extend(symbol_survey(args, out_dir))
     if args.compiler == "gcc" and not args.strip_asm and \
             any(v["kind"] == "inline assembly" for v in failing.values()):
         lines.append("(GCC cannot read Microsoft asm blocks: --strip-asm shows what else "

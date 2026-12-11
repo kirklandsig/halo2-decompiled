@@ -21,11 +21,12 @@
    on it, passing its 16-bit text (word, an unsigned short) to the wide
    string calls and declaring one function both ways. clang does the same
    when told -fno-wchar (with -fshort-wchar for 16 bits); wchar_t is then an
-   ordinary name, which this defines before any header uses it. The C++
-   library's headers then must not treat wchar_t as a type of its own
-   (they would define their unsigned short traits twice): they test
-   __WCHAR_TYPE__ for that, so it is undefined here, and clang's stddef.h,
-   which would define wchar_t again from it, is told it is done (_WCHAR_T). */
+   ordinary name, which this defines before any header uses it. clang's
+   stddef.h, which would define wchar_t again, is told it is done
+   (_WCHAR_T). __WCHAR_TYPE__ is undefined because the host's C++ library
+   headers, if a build ever reaches them (probe.py --host-headers), test it
+   and would otherwise define their unsigned short traits twice; port/compat
+   itself includes none of them. */
 #if __is_identifier(wchar_t)
 typedef __WCHAR_TYPE__ wchar_t;
 #undef __WCHAR_TYPE__

@@ -1,0 +1,16 @@
+/* port/compat/new: placement new, which the game uses to construct objects
+   in memory it has already allocated (new (address) T(...)), and the
+   matching delete the language calls if such a constructor throws. Only
+   these two: the game's other uses of operator new and operator delete are
+   the global allocation functions the compiler declares by itself. The game
+   includes this header as <new> and as <new.h>. */
+
+#ifndef PORT_NEW
+#define PORT_NEW
+
+#include <stddef.h>
+
+inline void *__cdecl operator new(size_t, void *where) { return where; }
+inline void __cdecl operator delete(void *, void *) {}
+
+#endif /* PORT_NEW */

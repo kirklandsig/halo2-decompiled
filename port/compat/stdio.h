@@ -1,24 +1,39 @@
-/* port/compat/stdio.h: the host's <stdio.h>, plus the two formatted-print
-   calls the game makes under Microsoft's names: _vsnprintf for narrow text
-   and _vsnwprintf for wide (16-bit) text. The game passes a buffer, the
-   most characters to write, a format and an argument list, and in two places
-   returns the int result. The port's runtime defines them on top of the
-   host's vsnprintf. */
+/* port/compat/stdio.h: the file and formatted-print calls the game makes,
+   each __cdecl (see port_crt.h). The host's C library provides the standard
+   ones; the port's runtime defines the two Microsoft names, _vsnprintf for
+   narrow text and _vsnwprintf for wide text (buffer, the most characters to
+   write, format, argument list; the int result is used in two places). */
 
 #ifndef PORT_STDIO_H
 #define PORT_STDIO_H
 
-#include_next <stdio.h>
-#include <stdarg.h>
-#include <stddef.h>
+#include "port_crt.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-int _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments);
-int _vsnwprintf(wchar_t *buffer, size_t count, const wchar_t *format, va_list arguments);
-#ifdef __cplusplus
-}
-#endif
+/* A file: the game only holds pointers to it and passes them back, so the
+   type stays incomplete (the host's own is behind the pointer). */
+typedef struct port_file FILE;
+
+PORT_EXTERN_C_BEGIN
+
+FILE *__cdecl fopen(const char *name, const char *mode);
+int __cdecl fclose(FILE *file);
+size_t __cdecl fread(void *data, size_t size, size_t count, FILE *file);
+size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);
+int __cdecl fseek(FILE *file, long offset, int origin);
+long __cdecl ftell(FILE *file);
+int __cdecl fflush(FILE *file);
+char *__cdecl fgets(char *text, int count, FILE *file);
+int __cdecl fscanf(FILE *file, const char *format, ...);
+
+int __cdecl printf(const char *format, ...);
+int __cdecl sprintf(char *buffer, const char *format, ...);
+int __cdecl vsprintf(char *buffer, const char *format, va_list arguments);
+
+/* Microsoft's names: at most count characters, and no zero at the end when
+   the text fills the buffer (-1 when it does not fit) */
+int __cdecl _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments);
+int __cdecl _vsnwprintf(wchar_t *buffer, size_t count, const wchar_t *format, va_list arguments);
+
+PORT_EXTERN_C_END
 
 #endif /* PORT_STDIO_H */

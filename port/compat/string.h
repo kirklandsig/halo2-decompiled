@@ -1,39 +1,42 @@
-/* port/compat/string.h: the host's <string.h>, plus what the game reaches
-   through Microsoft's <string.h>: the wide-character string calls such as
-   wcsncpy (the host keeps them in <wchar.h>) and the case-blind compares
-   _wcsicmp and _strnicmp (0 for equal text). The port's runtime defines the
-   two Microsoft names. */
+/* port/compat/string.h: the memory and string calls the game makes, each
+   __cdecl (see port_crt.h for why the port declares the C library itself).
+   Like the console's <string.h>, it also gives the wide string calls
+   (wcsncpy and kin, from wchar.h): several game files include only this
+   header and copy 16-bit text. */
 
 #ifndef PORT_STRING_H
 #define PORT_STRING_H
 
-/* Microsoft's C library gives C++ the C prototypes of strchr, strrchr,
-   strstr, strpbrk and memchr: one function each, returning a plain pointer
-   into a const string, which the game returns as char *. The host's C
-   library gives C++ a const-correct pair instead, but only for a compiler it
-   recognises by its version test; with clang that test is hidden for this
-   one header so the C prototypes are used. GCC accepts the game's form with
-   -fpermissive. */
-#if defined(__clang__) && defined(__cplusplus) && __has_include(<features.h>)
-#include <features.h>
-#pragma push_macro("__glibc_clang_prereq")
-#undef __glibc_clang_prereq
-#define __glibc_clang_prereq(major, minor) 0
-#include_next <string.h>
-#pragma pop_macro("__glibc_clang_prereq")
-#else
-#include_next <string.h>
-#endif
-#include <wchar.h>
-#include <stddef.h>
+#include "port_crt.h"
+#include "wchar.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-int _wcsicmp(const wchar_t *a, const wchar_t *b);
-int _strnicmp(const char *a, const char *b, size_t count);
-#ifdef __cplusplus
-}
-#endif
+PORT_EXTERN_C_BEGIN
+
+/* memory blocks */
+void *__cdecl memset(void *destination, int value, size_t count);
+void *__cdecl memcpy(void *destination, const void *source, size_t count);
+void *__cdecl memmove(void *destination, const void *source, size_t count);
+int __cdecl memcmp(const void *a, const void *b, size_t count);
+
+/* text */
+size_t __cdecl strlen(const char *text);
+char *__cdecl strcpy(char *destination, const char *source);
+char *__cdecl strncpy(char *destination, const char *source, size_t count);
+int __cdecl strcmp(const char *a, const char *b);
+int __cdecl strncmp(const char *a, const char *b, size_t count);
+size_t __cdecl strspn(const char *text, const char *accept);
+
+/* Searches. One function each, returning a plain pointer into a const
+   string, as in C; the game stores the result as char *. */
+char *__cdecl strchr(const char *text, int character);
+char *__cdecl strrchr(const char *text, int character);
+char *__cdecl strstr(const char *text, const char *pattern);
+char *__cdecl strpbrk(const char *text, const char *accept);
+
+/* Microsoft's case-blind compare of at most count characters (0 for equal
+   text); the port's runtime defines it. */
+int __cdecl _strnicmp(const char *a, const char *b, size_t count);
+
+PORT_EXTERN_C_END
 
 #endif /* PORT_STRING_H */
