@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "shader_cache.h"
+#include "render_state_cache.h"
 #include "projection_storage.h"
 /* UNKNOWN_23D970.CPP: a view state and its default direction, player and
    object searches, and the vertex shader constant table / full screen quad
@@ -1748,7 +1749,9 @@ void function_1c6b0(void *state);
 void __stdcall function_1c710(void *state);
 void function_1ccb0(long format);
 #define g_43f77a (g_43f408[42])
+#if !GAME_BUILD
 extern dword g_4b8348;
+#endif
 byte g_470a2c;
 byte g_470a39 = 1;
 
