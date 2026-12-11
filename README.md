@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11171 retail functions now match byte for
+Decompilation is under way, and 11174 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
+matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12640 of 17654 functions in scope (2792729 of 3904218 bytes, 71.53%)
+matched 12643 of 17654 functions in scope (2794466 of 3904218 bytes, 71.58%)
 ```
 
 Matched code so far includes:
@@ -195,8 +195,12 @@ So the work runs in stages:
    linked on its own, makes the complete game: every call, table and
    starting value comes from this repository.
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
-7. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
-   SDK, Bink and the other libraries replaced.
+7. **Native port (started).** The game and Havok code from stages 3 and 5,
+   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
+   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
+   game files, the objects link into one image, and the image starts and
+   runs until it needs the graphics device, the next layer to write
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
 
 ## Build and check
 
