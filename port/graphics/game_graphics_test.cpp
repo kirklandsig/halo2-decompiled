@@ -15,6 +15,10 @@
 #include "palette_storage.h"
 #include "palette_cache_storage.h"
 
+extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
+extern "C" int __cdecl unsetenv(const char *name);
+extern "C" int __cdecl remove(const char *path);
+
 /* the palette tag layout, as unknown_0158f0.cpp declares it for itself */
 struct s_palette_group
 {
@@ -241,6 +245,46 @@ int main()
 	}
 
 	D3DDevice_Release();
+
+	/* ---- function_015d00 with the push recorder on (graphics_record.c):
+	   the game's own space check asks the device every time, so the
+	   words that follow are counted under the game function that asked ---- */
+	{
+		D3DPRESENT_PARAMETERS parameters;
+		unsigned char *bytes = (unsigned char *)&parameters;
+		for (unsigned i = 0; i < sizeof(parameters); i++)
+			bytes[i] = 0;
+		parameters.BackBufferWidth = 640;
+		parameters.BackBufferHeight = 480;
+		parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+		parameters.FullScreen_RefreshRateInHz = 60;
+		parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+		setenv("HALO2_PORT_PUSH_RECORD", "build/port/graphics/game_record_test.tsv", 1);
+		Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
+			(D3DDevice **)&device);
+		DWORD *words = (DWORD *)D3D__pDevice;
+		bool asked = words != NULL;
+		for (int i = 0; i < 3 && asked; i++)
+		{
+			dword *push = NULL;
+			bool ok = function_015d00(&push, 0x2e);
+			/* the recorder hands out the buffer's start + 0x80 words each
+			   time; without asking, the pointer would be past the last
+			   words written */
+			asked = ok && push != NULL && (DWORD)push == words[0] && (DWORD)push == words[1] + 0x80 * 4;
+			if (asked)
+			{
+				push[0] = D3DPUSH_ENCODE(0x1a00, 4);
+				D3DDevice_EndPush((DWORD *)push + 5);
+			}
+		}
+		D3DDevice_Swap(0);
+		D3DDevice_Release();
+		unsetenv("HALO2_PORT_PUSH_RECORD");
+		remove("build/port/graphics/game_record_test.tsv");
+		TEST_CHECK("function_015d00", "with the push recorder on, it asks the device every time (3 of 3)", asked);
+	}
+
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }
