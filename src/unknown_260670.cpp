@@ -895,6 +895,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // random arm's path flag cleared after the history reset 342 (3022 B); the 0x46 arm's target fields written through a
 // byte pointer to the source's target block 260 (3039 B); the source radius read into a local ahead of the memset 257
 // (same code). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 2 r220 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0 and 0x262a30, all MATCH each run; control 257): both
+// 0x270750 location arguments cast after the conditional, `(long)(flag ? &field : NULL)`, 257; the two 12-byte delta
+// vectors given distinct names (the 0x618 block's alone, the main block's alone) 257/257 (the same code each: a name
+// does not renumber the expanded 0x11e000's operands); `selected` declared just ahead of the random/sorted test 795
+// (3022 B, first +0x2); `result` declared ahead of the actor 261 (first +0xd). Body unchanged; still BLOCKED-BY
+// 0x262a30 and the sorted-loop 0x2600a0 site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

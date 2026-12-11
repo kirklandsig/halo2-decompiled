@@ -584,6 +584,11 @@ struct s_2fd90_projection
 // used by the j row 98 each (same code); the else arm k, d, then the zeroes 87 (same code). On the half-size order
 // with the else arm k first: the rows as an ascending two-step loop 95 (+0x12, the first cross product's operands
 // flip), descending 98; the plain rows 111. Body unchanged (each lead form is match-only).
+// M3 lane 1 r234 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a).
+// Forms: the near-plane rows summed forward first (`forward.i * i + left.i * j + up.i * k`) 122 (same code); the
+// cutting plane's distance read into a local beside i, j and k 122 (same code); its normal copied into a vector local
+// first 355 (1313 B, first +0x3); the plane as four scalar locals 195 (1278 B, first +0x2: the frame grows to 0x78 and
+// the entry's loads move), declared k, d, i, j 195 (the same code). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1667,6 +1672,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // start as `count * g_485600` 822 (same code); `inside` declared at the top of the live arm 822 (same code); the
 // particle pointer formed ahead of the vertex pointer 827; the age test as `!(particle->age < 0.0f)` 827; the tick
 // delta read into its local ahead of the age test (inside the loop) 846 (3499 B, +0x2). Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// 0x38390 still expanded in every form). Forms: the culling radius from the extent copy's three fields 821 (3468 B);
+// the gather's deltas from the camera copy 838; the exclusion deltas from the camera copy 823; the fade's ratio in a
+// local 822; the clamp test with the small-magnitude compare first 822. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

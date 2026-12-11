@@ -850,6 +850,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // code); the first index tested `>= 0` 78; the pool local const 77 (same code); the first sound through the existing
 // datum_get_absolute_inlined 106 (240 B). 0x11bed0 stays expanded in all five; still BLOCKED-BY its inline decision.
 // Body unchanged.
+// M3 lane 5 r317 (H2M_FAST with 0x11bed0, 0x21dde0, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control 77). Whether
+// a pointer variable at the call cools the site as it does elsewhere: round 88's walk re-measured 148 (271 B); with
+// the call's two addresses taken through a spatial-block pointer in the arm 136 (265 B); with a source pointer for
+// the test and the call 160 (281 B); main's walk with the spatial-block pointer in the arm 72 at 217 B (a one-use
+// pointer, lead only); with the source pointer 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged;
+// still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

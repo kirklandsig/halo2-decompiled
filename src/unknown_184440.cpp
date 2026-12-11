@@ -1008,6 +1008,11 @@ __forceinline bool function_184448(long arg_0)
 // (local_21) typed long 995 (4557 B); the table row (local_22) typed long 974; the worklist seed stored ahead of the
 // count's declaration 965 (masked 452; statement order); the cursors and the row long 982 (4605 B). Body unchanged;
 // still BLOCKED-BY 0x48e70.
+// M3 lane 2 r220 (fast screen with 0x9cca0, 0x184060, 0x184250 and 0x48e70, all MATCH each run; control 965): the sample's
+// 2D point (local_48) set by two member statements 965; the zero-velocity copy (local_51) taken at the top of the
+// sample body, ahead of the sample point 967; the four empty-cell bounds cleared by four statements 965; the sound's
+// compressed forward set ahead of its position 965; the falloff record pointer (local_52) declared ahead of the velocity
+// copy 969 (4595 B). Body unchanged; still BLOCKED-BY 0x48e70.
 // M3 lane 13 r223 (fast screens with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run). 0x48e70's
 // definition now carries `inline` (with it 0x48ee0 matches byte for byte in the plain check), so this body reads 1014
 // at 4623 B where it read 965 at 4590 B: retail's reloads of the inverse spacing and both clamp constants after each

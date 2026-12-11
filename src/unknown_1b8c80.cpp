@@ -1413,6 +1413,13 @@ extern "C" void _ReadWriteBarrier(void);
 // the first lookup, the barrier-free code; 0x1f8640 still MATCH), that without the barrier 44, with the state formed
 // after the barrier 44, without the barrier and with the state formed at the head of the NONE block 44 (208 B each: the
 // slot still loads after the jne). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view: the slot is
+// candidate 1 over the NONE block and the flags arm only; a forced-ranking search over 24 scheduler decisions finds
+// nothing below 6, so only a reference to the slot in the entry block can move its load. Forms: the slot parameter
+// typed as the state pointer with no local (the table entry cast to t_slot_list), with the barrier 6 (same code),
+// without it 44 (208 B), with the barrier ahead of the lookup 44 (208 B); the parameter as `s_slot_4c &` with the
+// barrier 6 (same code); the 0x50c arm through the existing function_1f8640(actor_index), no barrier, 52 (212 B: the
+// call stays out of line). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

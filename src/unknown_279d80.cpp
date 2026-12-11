@@ -2672,6 +2672,15 @@ void function_27dd10(void)
 // g_5044b4 : (arg_4 == 1 ? g_5044b8 : g_5044bc))++` 2 / 2 (0x288570 120; the pair unchanged, so the counters stay
 // candidates); the output-cursor steps as conditional lvalues `(local_0 ? g_5044c0 : local_1)++` and `+= 8` 365 / 352
 // (every walk user regresses). Body unchanged.
+// M3 lane 16 r259 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2). Allocator view: the walk's count is candidate 25 (ECX) and pass 0's bit flags a split piece numbered 53
+// (EBX; pass 1's piece is 14, pass 2's 7); the counter block's reloads go out in ascending candidate number, so the
+// count reloads first, and retail's order needs pass 0's flags piece numbered below the count's. Forms:
+// root_offset_scale's test as `node_index == 0 && node_kind != 0 && component == 1` 2; its product as `*=` 2;
+// function_288572's in-place flag `bool const` 2; the interpolation's three frame-state saves as const locals 2;
+// function_288571's clamp as `1 < local_2` 2 (the five the same code; 0x281b60 2 throughout); the method-1 rotation
+// blend through a named `quaternionf *` destination 2 (eleven matched method-1 samplers regress, 0x27f530 361 at
+// 1757 B). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3353,6 +3362,9 @@ void function_2818e0(void)
 // M3 lane 5 r314: the five shared-walk forms listed above 0x27dff0 this round, measured here: 62, 2, 2, 2, 2. Body unchanged.
 // M3 lane 2 r218: the five shared-walk forms listed above 0x27dff0 this round, measured here: 419, 16, 2, 2, 352.
 // Body unchanged.
+// M3 lane 16 r259: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. The
+// method-2 rotation apply through a named `quaternionf *rotation = &destination->rotation` passed as both operands 2
+// (eleven matched method-2 samplers regress: 0x280ac0 114, 0x281090 200, 0x2821f0 266 at 978 B). Restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -2498,6 +2498,13 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // (same code); the adding-group flag declared at the party-mask block 856 (2792 B); the top lookup taking the getter
 // directly with the variant index read again ahead of the player loop 894 (2744 B; 0x73530 8). Still BLOCKED on the
 // link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 2 r219 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH each run;
+// control 832 at 2812/2828 B, aligned 973). The opening tests, the player loop's copies and the group loop already
+// follow one order statement by statement; forms: the adding-group flag declared right after `available` 843 (aligned
+// 972); the identity's two-bit exclusion test through a file-local inline predicate at both loops 832 (same code); the
+// group loop's rating read into a local ahead of the exclusion test 866 (2784 B, aligned 944); the first and third
+// together 866; the first and second together 843. Still BLOCKED on the link's inline choice for the top 0x192e60.
+// Body unchanged.
 // M3 lane 13 r223 (fast screens, then the plain check): 0x91f00 now matches with its parameters as (extra count, team
 // count, team size, party flag, minimum, maximum, use-parties flag, maximum imbalance, player count, party list), so
 // the one call here passes them in that order. The call's set-up is then retail's instruction for instruction (the

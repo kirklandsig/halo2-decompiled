@@ -1269,6 +1269,13 @@ extern point2f *g_468778;
 // with the arguments swapped 370, with the weight dot as dot3f(direction, facing) too 370 (same code); the FLT_MAX limit
 // declared ahead of the game-time local 280 (same code); diagnostic, the dot's k and j through the view and its i
 // through the facing pointer 385 (1562 B, masked 36). Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B). The unit index read from the actor at both 0x110ab0 calls, the first facing dot as
+// `dot3f(local_8, &local_0->unknown290)` and the weight dot as `dot3f(local_20, local_8)` 412 (1549 B: retail's length and
+// `xor ebx, ebx` prop pointer, but the facing pointer ranks 176 over the slot's 157 and takes ESI, the slot EBP, the
+// actor EDI with a spill, frame 0x44). On it: the weight dot's arguments swapped 412; the 0.866 test written x then y,
+// vector first 412; the weight dot written out 412; the first dot's arguments swapped 412 (the same code each). Body
+// unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
