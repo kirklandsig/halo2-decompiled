@@ -1453,6 +1453,12 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // argument named 119 (887 B); the squared oscillation named for the angle 174 (889 B); on the `long` rate time-first
 // form (re-measured 121, 884 B) the named argument 126 (887 B) and the named square 181 (889 B). A forced-ranking
 // search on that 121 form (12 single scheduler decisions in the entry block) moved nothing. Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, MATCH each run; control 114 at
+// 884/880 B). Values bound to a const reference so they keep a home of their own: the fraction 208 (891 B); the time
+// 119 (887 B); the angle 119 (887 B); the oscillation 119 (887 B); the `long` rate with the time first and the time
+// through a const reference 126 (887 B: retail's store and reload of the time, but ESI still loads after it). Frame
+// reading: the fraction's integer (one reference) joins the shared 4-byte temporary slot; retail has one more slot
+// from a second spilled cross term of the rotation. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

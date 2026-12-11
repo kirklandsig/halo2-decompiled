@@ -865,6 +865,16 @@ struct s_flagged_keys
 // the key named just ahead of the push 51 (first difference +0x11d, all before the walk retail's; the known one-use
 // local lead); the accessor returning a pointer 65 (same code); the sort, release and refill as one forceinline helper
 // shared with 0x19c6d0 (a flag picks the sorter) 65 (same code, 0x19c6d0 MATCH). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400 B). A forced-ranking search
+// that leaves the hoisted bound without a register spills it to a frame cell (no reload from the pool, the scan still
+// aligned), so retail's two bound reads are never hoisted at all: an optimizer decision, not a register pick. Forms:
+// a file-local walk step (diagnostic) with the bitmap read into a local ahead of a guarded do-while 65; the walk's
+// datum and iterator as one record, the found datum first (0x123680's walk) 65; the flagged push as one statement
+// through forceinline new-index and element accessors (the right side evaluated first in the slower build) 65; the
+// walk in its own block 65 (all four the same code); a file-local walk step with its result started NULL and set
+// only on the found path (diagnostic) 65; the flagged count read into a local ahead of the walk (a seventh value
+// live across the scan, diagnostic) 134 (393 B: the bound still hoisted with every register in use, but the scan's
+// alignment pad goes). Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

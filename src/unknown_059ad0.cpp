@@ -5225,6 +5225,14 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // reason pointer in EDX, so the two do not merge into retail's one); that with the range as one `state <= 2 || state >
 // 8` test 368 (1247 B); the `state <= 2` exit tested first as its own arm 358; the reason-1 and reason-9 exits through
 // `done:` as well 305 (1273 B); reason 9 only with reason 2 303 (1271 B). Body unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x5e3f0, MATCH each run; control 295). Reading: retail reloads the result byte at the
+// reason-1, reason-2 and reason-9 exits (no folding to a constant even where no call lies between its false store and
+// the exit) and lays the acknowledgement block out last; ours folds those exits to `xor al, al` and places the
+// acknowledgement after the reason-5 arm. Forms: `bool result = false;` declared ahead of the member lookup 301 (the
+// store moves ahead of the call); the acknowledgement's member state through a named pointer (six uses) 309 (1246 B);
+// the channel-7 test and `!identity_equal` as one `&&` 295; the session id copied inside the flag1 test 295; the
+// acknowledgement ending `return true;` 295 (the same code each). Diagnostic: an unused pointer to the result 295 (the
+// address never escapes). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

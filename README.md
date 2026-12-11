@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11169 retail functions now match byte for
+Decompilation is under way, and 11171 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11169 of 11326 game functions (2494445 of 2786206 bytes, 89.53%)
+matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12638 of 17654 functions in scope (2789232 of 3904218 bytes, 71.44%)
+matched 12640 of 17654 functions in scope (2792729 of 3904218 bytes, 71.53%)
 ```
 
 Matched code so far includes:
@@ -129,6 +129,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
 | 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
 | 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -194,8 +195,12 @@ So the work runs in stages:
    linked on its own, makes the complete game: every call, table and
    starting value comes from this repository.
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
-7. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
-   SDK, Bink and the other libraries replaced.
+7. **Native port (started).** The game and Havok code from stages 3 and 5,
+   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
+   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
+   game files, the objects link into one image, and the image starts and
+   runs until it needs the graphics device, the next layer to write
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
 
 ## Build and check
 
@@ -380,7 +385,8 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
-  addresses (#1988).
+  addresses (#1988); and the postgame results object as one object in both
+  builds (#2018).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
   0xa5a60 (#1995), the last unmatched function in its file, and macOS
   support (through Wine) in both Xbox SDK build launchers (#1979).
