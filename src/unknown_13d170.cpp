@@ -1771,6 +1771,12 @@ struct s_physical_block_iterator
 // (1216 B, first +0x4e); case 0 with the candidate's time in a named local used twice 201 (same code); case 0 written
 // best first (`best.time > candidate->time || ...`) 201 (same code); lane 7 r291's 194 form rebuilt 194 (1229 B), on
 // it the case 0 time local 194 and an explicit `case 2:` label on the age arm 194 (same code each). Body unchanged.
+// M3 lane 3 r377 (fast screen with 0x13d320 and 0x13d830, both MATCH each run; control 201). Lane 8 r301's 35 lead
+// rebuilt 35 (+0x338); the allocator log still has the insertion result at 72 against the outer walk's block index at
+// 20. Forms on the lead: the limit update tested `type == limit_index` first 370 (1235 B, first +0x6b); the expiry
+// test as a plain `if` after the busy store (no `else`) 35 (same code); the new entry's offset, pages and time stored
+// between the two link stages 89 (1227 B); the limit update nested under `if (result == NONE)` 35 (same code); the
+// oldest time stored ahead of the oldest index 37 (+0x18c). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
