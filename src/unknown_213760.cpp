@@ -2543,6 +2543,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // the top of the resized block 114; with a named flags object after it 114; the copy after the header's string clears
 // 114; with the stored checksum read into a local bound to a `long const &` 114; with the close's handle in a named copy
 // in the close arm 114 (917 B each). Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B). Forms on main: the header-read arm taking the file record again from the table by index
+// (`&g_557c90.files[index]`) for the validation path and the stored checksum 7 (same code: the address merges with the
+// handle pointer); the validation call and the checksum compare in one `&&` expression 78; the checksum compare written
+// header first 7 (same code). With the write's handle in a named copy just ahead of the call (114 at 917 B): plus the
+// re-fetched record 114. One named handle copy taken ahead of the resize and passed to the resize and the write (the close
+// keeps `*handle`) 139 (917 B). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

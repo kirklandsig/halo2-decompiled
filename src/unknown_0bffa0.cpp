@@ -379,11 +379,11 @@ long function_c38e0(short name_index)
 }
 
 
-static real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
-static real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
-static real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+extern real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
+extern real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
+extern real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 static __forceinline real light_distance_fade_ab(s_light_ab *light, long index, real range, real const *table)
 {

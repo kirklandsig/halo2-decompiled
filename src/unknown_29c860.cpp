@@ -124,13 +124,24 @@ bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 void function_1e4260(long arg_0);
 void function_1e4290(long arg_0, bool arg_1);
 
+/* the planar vector expressed against a forward direction and the left direction perpendicular to it */
+__forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector3f const *forward, vector3f *result)
+{
+	vector2f left = { -forward->j, forward->i };
+	real i = vector->j * forward->j + vector->i * forward->i;
+	real j = left.i * vector->i + vector->j * left.j;
+	result->i = i;
+	result->j = j;
+	result->k = 0.0f;
+}
+
 __forceinline real function_29cc7e(vector3f *arg_0)
 {
 	arg_0->k = 0.0f;
 	return normalize3d(arg_0);
 }
 
-// score 378 (was 378; m3 lane 2 r141 unchanged, its line just above the marker): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
+// score 352 (was 378; m3 lane 13 r225, its line just above the marker: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
 // sees our 0x299460 leave its sixth parameter alone; round 148's no-LTCG probe gives retail's frame), where retail reads the
 // left vector's home (+0x84) and keeps only
@@ -536,6 +547,21 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // call re-measured 378 (2814 B, first +0xab). Diagnostic, restored: 0x299460 reading its sixth parameter once through the
 // parameter's own address gives this body 393 (2815 B, retail's frame, aligned 76) but 0x299460 844 and 0x29a190 112.
 // Body unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). 378 -> 352 (2825 B, first
+// difference +0x2 -> +0xab, frame 0x5b4 as retail): the two steering rotations (the first steering block and the 0.9
+// block) through one forceinline helper, planar_vector_in_forward_frame(vector, forward, result), which builds the left
+// direction as a planar vector `{-forward->j, forward->i}` and reads both its components (as 0x1f8640 writes the same
+// rotation); the function's left vector built `{-local_8.j, local_8.i, 0.0f}` with no outer left_i; the 0x1f9760
+// success arm's goto replaced by an else around the rest of the arm (the same code alone). The side test now reads the
+// left vector's home as retail does. The left direction as a 3-D vector gives the same 352. Forms: the left scalar as a
+// planar 2-D left vector in the function (the 3-D vector from its members) 391 (frame still 0x5b8); the helper with a
+// one-use negation local in place of the left vector 349 (match-only: without that local, `-forward->j * vector->i` in
+// the j row, 484 at 2814 B), its negation declared after the i row or its i row i product first 349 (same code), the
+// result-first parameter order 349 too; the j row as a subtraction 484; the helper taking the function's left vector as
+// a parameter 573 (2809 B); on 349, the side test without local_25 355, the 0x5d1 test's dot through
+// dot_product2d(arg_2, avoidance) 351 (its four x87 instructions are then retail's, only the early 0x44 load stays
+// behind the test). Left: the left vector's stores against the local_11 copy, the slot pair with local_14, the early
+// 0x44 load, the first block's schedule, the second normalize's j product and the tail's EBX.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -590,8 +616,7 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 	real local_10 = magnitude3d(arg_2);
 	vector3f local_12 = *g_4687a4;
 	vector3f local_11 = local_8;
-	real left_i = -local_8.j;
-	vector3f local_13 = {left_i, local_8.i, 0.0f};
+	vector3f local_13 = {-local_8.j, local_8.i, 0.0f};
 	if (!local_2)
 		*(real *)(local_0 + 0x660) = 0.0f;
 	else if (!*(bool *)(local_0 + 0x5d0) || *(bool *)(local_0 + 0x5d2))
@@ -607,146 +632,137 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 			*(real *)(local_0 + 0x660) = 0.0f;
 			function_29cb10(arg_0, arg_1, (point2f *)&local_8, &local_11);
 			*arg_7 = true;
-			goto local_15;
-		}
-		if (local_4)
-		{
-			local_14.k = 0.0f;
-			if (function_30bf0(&local_14) == 0.0f)
-				local_4 = false;
-		}
-		bool local_16 = *(bool *)(local_0 + 0x5d1);
-		if (local_16 && (((vector3f *)(local_0 + 0x5f8))->j * arg_2->j + arg_2->i * ((vector3f *)(local_0 + 0x5f8))->i) / local_10 > 0.5)
-			local_16 = false;
-		short local_17;
-		if (!local_16 && !(*(real *)(local_2 + 0x44) > local_10 && *(bool *)(local_0 + 0x4d5)))
-		{
-			local_11 = *arg_2;
-			local_11.k = 0.0f;
-			if (function_30bf0(&local_11) == 0.0f)
-				local_11 = *(vector3f *)(local_0 + 0x290);
-			local_17 = 1;
 		}
 		else
 		{
-			direction = *arg_2;
-			local_17 = 0;
-			if (local_16)
-				local_11 = *(vector3f *)(local_0 + 0x5f8);
-			else if (*(bool *)(local_0 + 0x4d5))
-				local_11 = *(vector3f *)(local_0 + 0x4d8);
-			direction.k = 0.0f;
-			local_11.k = 0.0f;
-			if (function_30bf0(&local_11) == 0.0f)
-				local_11 = *(vector3f *)(local_0 + 0x290);
-			if (function_30bf0(&direction) == 0.0f)
-				direction = local_11;
-			real local_20 = left_i * direction.i;
-			local_20 += direction.j * local_8.i;
-			real local_19 = direction.j * local_8.j;
-			local_19 += direction.i * local_8.i;
-			direction.i = local_19;
-			direction.j = local_20;
-			direction.k = 0.0f;
-			function_30bf0(&direction);
-		}
-		s_obstacle_list local_21;
-		s_obstacle_list *local_22 = &local_21;
-		union
-		{
-			s_path_settings local_23;
-			s_298c46 local_24;
-		};
-		if (*(bool *)(local_0 + 0x478))
-			local_22 = NULL;
-		else
-		{
-			function_1f9240(arg_0, &local_23);
-			local_21.group_count = 0;
-			local_21.count = 0;
-			local_21.flag0_count = 0;
-			local_21.flag3_count = 0;
-			*(short *)local_21.unknown08 = 0;
-			function_2c0d60(0, arg_0, true, &local_23, &local_21, 0, &local_7, 20.0f, arg_2, arg_1, NONE);
-			obstacle_list_group(&local_21, *(real *)(local_2 + 0x14));
-		}
-		if (local_17 == 1)
-		{
-			function_26c180(arg_0);
-			if (*(bool *)(local_0 + 0x278) && *(long *)(local_0 + 0x28c) != NONE)
+			if (local_4)
 			{
-				real local_angle = function_11cd20((vector2f *)&local_8, (vector2f *)&local_9);
-				real local_25 = local_9.j * local_8.i;
-				local_24.field_0 = local_9.i * local_13.i + local_25 > 0.0f;
-				local_24.field_4 = local_angle;
-				local_24.field_1 = false;
-				local_24.field_8 = 1.0f;
-				local_24.field_1a[10] = true;
-				function_299460(arg_0, &local_24, (s_298c30 const *)local_2, &local_7, &local_8, &local_13,
-					*(real *)(local_2 + 0x20), (s_29946c const *)local_22);
-				if (0.9f > local_24.field_8)
-				{
-					direction.i = local_9.j * local_8.j;
-					direction.i += local_9.i * local_8.i;
-					direction.j = local_9.i * left_i;
-					direction.j += local_25;
-					direction.k = 0.0f;
-					local_17 = 0;
-					function_30bf0(&direction);
-					function_1e4290(arg_0, false);
-				}
+				local_14.k = 0.0f;
+				if (function_30bf0(&local_14) == 0.0f)
+					local_4 = false;
 			}
-		}
-		real local_26 = 0.0f;
-		if (local_4 && local_17 == 1)
-			local_26 = function_1f99d0(arg_0, arg_1, (short)!local_5,
-				(point2f const *)(local_0 + 0x548 + *(char *)(local_0 + 0x53a) * 0x1c),
-				(point2f const *)&local_7, (point2f const *)&local_14, local_22);
-		function_29c860(arg_0, arg_1, local_26, (point2f *)&local_8, (point2f *)&local_11, &local_11);
-		real local_27 = 1.0f;
-		if (local_17 == 0)
-			local_12 = direction;
-		else
-		{
-			real local_28 = function_1f9e70(arg_0, arg_1, (point2f *)&local_7, (vector2f *)&local_9,
-				(vector2f *)&local_11, (vector2f *)&local_8, local_4 ? (vector2f *)&local_14 : NULL, local_10, local_17 != 1);
-			real local_29 = *(real *)((byte *)local_1 + 0x90) * local_11.k;
-			local_29 += *(real *)((byte *)local_1 + 0x8c) * local_11.j;
-			local_29 += *(real *)((byte *)local_1 + 0x88) * local_11.i;
-			real local_30 = *(real *)(local_2 + 0x68);
-			real local_31;
-			if (local_30 > 0.0f)
-				local_31 = *(real *)(local_2 + 0x6c);
+			bool local_16 = *(bool *)(local_0 + 0x5d1);
+			if (local_16 && (((vector3f *)(local_0 + 0x5f8))->j * arg_2->j + arg_2->i * ((vector3f *)(local_0 + 0x5f8))->i) / local_10 > 0.5)
+				local_16 = false;
+			short local_17;
+			if (!local_16 && !(*(real *)(local_2 + 0x44) > local_10 && *(bool *)(local_0 + 0x4d5)))
+			{
+				local_11 = *arg_2;
+				local_11.k = 0.0f;
+				if (function_30bf0(&local_11) == 0.0f)
+					local_11 = *(vector3f *)(local_0 + 0x290);
+				local_17 = 1;
+			}
 			else
 			{
-				local_31 = 4.019999980926514f;
-				local_30 = 6.0f;
+				direction = *arg_2;
+				local_17 = 0;
+				if (local_16)
+					local_11 = *(vector3f *)(local_0 + 0x5f8);
+				else if (*(bool *)(local_0 + 0x4d5))
+					local_11 = *(vector3f *)(local_0 + 0x4d8);
+				direction.k = 0.0f;
+				local_11.k = 0.0f;
+				if (function_30bf0(&local_11) == 0.0f)
+					local_11 = *(vector3f *)(local_0 + 0x290);
+				if (function_30bf0(&direction) == 0.0f)
+					direction = local_11;
+				planar_vector_in_forward_frame(&direction, &local_8, &direction);
+				function_30bf0(&direction);
 			}
-			local_27 = (local_28 - local_29 / local_30) * local_31 + local_28;
-			if (local_27 > 0.0f && *(real *)(local_2 + 0x60) > 0.0f)
+			s_obstacle_list local_21;
+			s_obstacle_list *local_22 = &local_21;
+			union
 			{
-				real local_33 = local_27 - *(real *)(local_0 + 0x658);
-				if (local_33 > *(real *)(local_2 + 0x60))
-					local_33 = *(real *)(local_2 + 0x60);
-				local_27 = *(real *)(local_0 + 0x658) + local_33;
+				s_path_settings local_23;
+				s_298c46 local_24;
+			};
+			if (*(bool *)(local_0 + 0x478))
+				local_22 = NULL;
+			else
+			{
+				function_1f9240(arg_0, &local_23);
+				local_21.group_count = 0;
+				local_21.count = 0;
+				local_21.flag0_count = 0;
+				local_21.flag3_count = 0;
+				*(short *)local_21.unknown08 = 0;
+				function_2c0d60(0, arg_0, true, &local_23, &local_21, 0, &local_7, 20.0f, arg_2, arg_1, NONE);
+				obstacle_list_group(&local_21, *(real *)(local_2 + 0x14));
 			}
-			*(real *)(local_0 + 0x660) = 0.0f > local_27 ? 0.0f : local_27;
-			if (-*(real *)(local_2 + 0x50) > local_27)
-				local_27 = -*(real *)(local_2 + 0x50);
-			else if (local_27 > *(real *)(local_2 + 0x50))
-				local_27 = *(real *)(local_2 + 0x50);
-			local_12.i = 1.0f;
+			if (local_17 == 1)
+			{
+				function_26c180(arg_0);
+				if (*(bool *)(local_0 + 0x278) && *(long *)(local_0 + 0x28c) != NONE)
+				{
+					real local_angle = function_11cd20((vector2f *)&local_8, (vector2f *)&local_9);
+					real local_25 = local_9.j * local_8.i;
+					local_24.field_0 = local_9.i * local_13.i + local_25 > 0.0f;
+					local_24.field_4 = local_angle;
+					local_24.field_1 = false;
+					local_24.field_8 = 1.0f;
+					local_24.field_1a[10] = true;
+					function_299460(arg_0, &local_24, (s_298c30 const *)local_2, &local_7, &local_8, &local_13,
+						*(real *)(local_2 + 0x20), (s_29946c const *)local_22);
+					if (0.9f > local_24.field_8)
+					{
+						planar_vector_in_forward_frame(&local_9, &local_8, &direction);
+						local_17 = 0;
+						function_30bf0(&direction);
+						function_1e4290(arg_0, false);
+					}
+				}
+			}
+			real local_26 = 0.0f;
+			if (local_4 && local_17 == 1)
+				local_26 = function_1f99d0(arg_0, arg_1, (short)!local_5,
+					(point2f const *)(local_0 + 0x548 + *(char *)(local_0 + 0x53a) * 0x1c),
+					(point2f const *)&local_7, (point2f const *)&local_14, local_22);
+			function_29c860(arg_0, arg_1, local_26, (point2f *)&local_8, (point2f *)&local_11, &local_11);
+			real local_27 = 1.0f;
+			if (local_17 == 0)
+				local_12 = direction;
+			else
+			{
+				real local_28 = function_1f9e70(arg_0, arg_1, (point2f *)&local_7, (vector2f *)&local_9,
+					(vector2f *)&local_11, (vector2f *)&local_8, local_4 ? (vector2f *)&local_14 : NULL, local_10, local_17 != 1);
+				real local_29 = *(real *)((byte *)local_1 + 0x90) * local_11.k;
+				local_29 += *(real *)((byte *)local_1 + 0x8c) * local_11.j;
+				local_29 += *(real *)((byte *)local_1 + 0x88) * local_11.i;
+				real local_30 = *(real *)(local_2 + 0x68);
+				real local_31;
+				if (local_30 > 0.0f)
+					local_31 = *(real *)(local_2 + 0x6c);
+				else
+				{
+					local_31 = 4.019999980926514f;
+					local_30 = 6.0f;
+				}
+				local_27 = (local_28 - local_29 / local_30) * local_31 + local_28;
+				if (local_27 > 0.0f && *(real *)(local_2 + 0x60) > 0.0f)
+				{
+					real local_33 = local_27 - *(real *)(local_0 + 0x658);
+					if (local_33 > *(real *)(local_2 + 0x60))
+						local_33 = *(real *)(local_2 + 0x60);
+					local_27 = *(real *)(local_0 + 0x658) + local_33;
+				}
+				*(real *)(local_0 + 0x660) = 0.0f > local_27 ? 0.0f : local_27;
+				if (-*(real *)(local_2 + 0x50) > local_27)
+					local_27 = -*(real *)(local_2 + 0x50);
+				else if (local_27 > *(real *)(local_2 + 0x50))
+					local_27 = *(real *)(local_2 + 0x50);
+				local_12.i = 1.0f;
+			}
+			local_12.i *= local_27;
+			local_12.j *= local_27;
+			local_12.k *= local_27;
+			local_12.i = function_29c8b1(local_12.i);
+			local_12.j = function_29c8b1(local_12.j);
+			local_12.k = function_29c8b1(local_12.k);
+			*arg_6 = false;
+			*(short *)(local_0 + 0x664) = local_17;
 		}
-		local_12.i *= local_27;
-		local_12.j *= local_27;
-		local_12.k *= local_27;
-		local_12.i = function_29c8b1(local_12.i);
-		local_12.j = function_29c8b1(local_12.j);
-		local_12.k = function_29c8b1(local_12.k);
-		*arg_6 = false;
-		*(short *)(local_0 + 0x664) = local_17;
 	}
-local_15:
 	*arg_4 = 0;
 	*arg_3 = local_11;
 	*arg_5 = local_12;

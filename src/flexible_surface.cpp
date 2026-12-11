@@ -1447,6 +1447,18 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `vj`-after + retail ops on HEAD `113` (`881 B, +0x35, fr 0x20, 209/209 insns, mk 38` -- NOT kept: 1-caller helper and
 // -1 under keep bar), `vj`-top + retail ops on HEAD `118` (`880 B, al 52`), named `aj_vi` or `dk` before `vj` `148`/
 // `155` (`893 B, fr 0x20`), inline `cross_i` on `vj`-top `148`/`155` (`fr 0x1c`). Body unchanged at 114.
+// M3 lane 16 r261 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH; control 114).
+// The shared rotate_direction reading the vector's j once at its top 113 (881 B, first +0x35), but every matched user
+// of the helper breaks (0x1ecf50 161, 0xd0080 58, 0x1faa20 237, 0x28dbd0 48, 0xe3910 199): restored. The cosine's
+// argument named 119 (887 B); the squared oscillation named for the angle 174 (889 B); on the `long` rate time-first
+// form (re-measured 121, 884 B) the named argument 126 (887 B) and the named square 181 (889 B). A forced-ranking
+// search on that 121 form (12 single scheduler decisions in the entry block) moved nothing. Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, MATCH each run; control 114 at
+// 884/880 B). Values bound to a const reference so they keep a home of their own: the fraction 208 (891 B); the time
+// 119 (887 B); the angle 119 (887 B); the oscillation 119 (887 B); the `long` rate with the time first and the time
+// through a const reference 126 (887 B: retail's store and reload of the time, but ESI still loads after it). Frame
+// reading: the fraction's integer (one reference) joins the shared 4-byte temporary slot; retail has one more slot
+// from a second spilled cross term of the rotation. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

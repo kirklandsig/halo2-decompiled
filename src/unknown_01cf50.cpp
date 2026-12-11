@@ -1,4 +1,5 @@
 #include "filter_storage.h"
+#include "render_state_cache.h"
 #include "render_source_storage.h"
 #include "visibility_storage.h"
 #include "camera_storage.h"
@@ -43,8 +44,10 @@ extern D3DPIXELSHADERDEF g_484f68;
 extern byte *g_485a80;
 extern byte g_4670bc;
 extern long g_4858b8;
+#if !GAME_BUILD
 extern dword g_4b8448, g_4b8308, g_4b82e0, g_4b8438, g_4b8450;
 extern dword g_4b82fc, g_4b843c, g_4b82e8, g_4b82ec, g_4b82f4;
+#endif
 extern dword g_4b81fc[];
 struct s_render_reset_state;
 void function_16b10(s_render_reset_state *state);
@@ -2162,7 +2165,9 @@ bool function_13630(void)
 }
 
 byte g_4858bc;
+#if !GAME_BUILD
 dword g_4b843c;
+#endif
 
 // @retail 0x4a780
 void function_4a780(void)
@@ -2413,7 +2418,9 @@ struct s_1e4e0_record
 	point3f position;
 };
 
+#if !GAME_BUILD
 extern dword g_4b8348;
+#endif
 extern real g_4b8494;
 void function_35aa0(void);
 #include "array_sort.h"
@@ -5044,9 +5051,11 @@ void function_420a0(void)
     }
 }
 
+#if !GAME_BUILD
 extern dword g_4b8448, g_4b8308, g_4b8450;
 extern dword g_4b82e8, g_4b82f4, g_4b82f8;
 dword g_4b8438, g_4b82e0, g_4b82fc, g_4b82ec;
+#endif
 void function_48010(real const *color);
 // MiniMax I (11-16): no new form, no lower score (244): the first difference is still at +0xa, where this build saves esi in the prologue and loads the mode into esi later where retail copies the mode parameter into ebp and dispatches on it with a compare chain, and retail keeps six of its eighteen function_0222d0 calls out of line where this build inlines all six; the forms tried (the if/else chain for the modes, the switch with a case 0, all eighteen sites called out of line) measure 244 or worse.
 // MiniMax S (11-15): no new form, no lower score (244).
@@ -5295,7 +5304,9 @@ void function_47930(word flags, long format, long mode)
 }
 
 byte g_46713c = true;
+#if !GAME_BUILD
 extern dword g_4b8324;
+#endif
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -5839,7 +5850,9 @@ void function_1c0d0(long tag, long stage)
 
 extern real g_4670e4;
 
+#if !GAME_BUILD
 extern dword g_4b8340, g_4b8334, g_4b8330;
+#endif
 
 // @retail 0x4d9c0
 void function_4d9c0(byte const *source, long tag, byte value, short index,
@@ -6197,7 +6210,9 @@ point3f *function_3f220(dword first, dword second, dword third, point3f *out);
 vector3f *function_11d000(vector3f const *vector, vector3f *perpendicular);
 void function_141ce0(real first, real second, real third, transform4x3f *out);
 real g_5259b4;
+#if !GAME_BUILD
 dword g_4b8430;
+#endif
 // MiniMax I (11-16): no new form, no lower score (127): the model's read is still folded into a single load here, where retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float reloads still comes in the other order; the plain forms that keep the entry's address are the match-only ones already rejected (a reference to the entry scores 2).
 // MiniMax S (11-15): no new form, no lower score (127).
 // MiniMax I (11-14): no new form, no lower score (127): the reference entry form reaches 2 with the split index test and 4 with the combined one, but both keep the one-use reference, which the rules keep only on a byte match; the row 12 products written into named locals give 13 (they change the product order), the same products hoisted above the row 11 call give 210 (the frame grows), a reference to the whole reference table gives 487, hoisting the loop's part count gives 435, and the split index test on its own gives 125; the order of the [esp+0xd8] and [esp+0x54] reloads after the grow call survives every form tried.
@@ -7110,7 +7125,9 @@ void c_1fa50::function_1fb10(short_rectangle2d const *bounds, real scale) const
 
 s_frame_parameters_12a50 g_frame_parameters;
 extern dword g_467014, g_467018;
+#if !GAME_BUILD
 dword g_4b8478;
+#endif
 real g_4e6738, g_4e673c;
 real g_47fd10 = 1.0f;
 byte g_485a45, g_485a46;
@@ -7664,7 +7681,9 @@ void __stdcall function_44ac0(long group, dword selection_mask, long level)
 #if 0 // Preserve the existing exact SDK Clear callers.
 
 extern bool g_485a74;
+#if !GAME_BUILD
 extern dword g_4b8344;
+#endif
 real g_4b893c;
 
 // Retail 0x13450
@@ -7710,7 +7729,9 @@ bool function_13450(s_depth_parameters_13450 const *parameters)
 }
 #endif
 
+#if !GAME_BUILD
 extern dword g_4b82f8, g_4b8324;
+#endif
 extern byte g_4c19c0;
 extern dword g_4c1a04;
 struct s_2e9e0_saved { long tag; point3f position; };
@@ -7971,7 +7992,9 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short
     return !skip;
 }
 
+#if !GAME_BUILD
 extern dword g_4b82f8, g_4b8324;
+#endif
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_1cf80();
