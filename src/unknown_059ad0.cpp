@@ -5164,6 +5164,67 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // 329 (`1264/1264 B, +0x2a, al=10, mk=4`: exact `+9/+0xa/+0xb` byte homes, zero `xor al, al`, `ack state == 7` exact,
 // all five jumps targeting `state == 8`, folding only `state == 8` to `mov al, 1`; `result == true` 334; outer `result =
 // true; goto done_ack;` returns to 94 `al=8, mk=2`). Body unchanged at 295.
+// M3 lane GD r56 (24 untried compiled fast trials across 2 batches with 0x5e3f0, 0x58d20, 0x58d90, 0x769a0, 0x62ca0,
+// 0x75870 and 0x94520, all 7 MATCH each run; control 295 at 1264/1264 B, +0x2a; body unchanged): on clean HEAD (6),
+// `remote` first + `map` after first update 294 (`1264 B`, `al=128, mk=119`, -1 under bar; + `old_version` before
+// `version` 294), nested `version >= old_version`, `old_version` before `version` + reversed tie-break compares, and
+// `msg_identity` ptr all tie 295, `switch (state)` 366 (`+0x1b`). On flag base (18): single-return `if (!result &&
+// acknowledge)`, outer `if (!result) { if (proceed) ...; if (!result && acknowledge) ...; }`, and outer nested
+// `if (!result)` all tie 96 (`al=17, mk=13`, dropping post-disconnect test); `94` + `bool ok = true; result = ok;`
+// returning `ok` in kept arm 98 (`al=15, mk=11`); split `if (same || better) { result = true; return result; }` 244
+// (`fr=0xe0`); two separate `return result;` labels 119 (`+0x26`); `329`-style with outer `if (result) return result;`,
+// `bool ret = result;`, or split ack-7 `goto done_true;` each 253 (`+0x26`), with `ok` return + outer `return true;`
+// 329 (`al=16, mk=12`); `accept:` placed inside `state == 8` with `if (!result)` or positive `if (result) goto accept;`
+// 329 (`1264/1264 B, +0x2a, al=16, mk=12`, all 5 jumps to `state == 8`, folding only `state == 8` to `mov al, 1`);
+// `accept: result = true; ret_done: return result;` inside `state == 8` (alone, + `ok`, + positive `if (result)`, +
+// comma assign) 349 (`1239 B`, merges `ret_done`/`ret_ack`; without `bool invalid` 367, with `ch7` `result = true;`
+// 340). Body unchanged at 295.
+// M3 lane GD r59 (20 distinct untried compiled fast trials across 3 batches with 0x5e3f0, 0x58d20, 0x58d90, 0x769a0,
+// 0x62ca0, 0x75870 and 0x94520 all MATCH unless noted; control 295 at 1264/1264 B, +0x2a; body unchanged): on clean
+// HEAD (5), inline `1 << sender` in both non-refused and refused blocks (no `bit` local) ties 295 (`1264 B`);
+// `acknowledge` ending with `goto done;` 304 (`1271 B`, `+0x26`); single-exit `done:` with structured `received` 311
+// (`1276 B`); shared `identity_equal ? 4 : 6` timeout block 323 (`1229 B`); file-local `__forceinline` received
+// helper 853 (`776 B`, stays out of line inside `#pragma inline_depth(0)` and breaks 0x94520). On flag base (15):
+// file-local `__forceinline` received helper (returning bool, wrapped, taking `bool *`, or paired with ack helper)
+// 883..1036 (`593..747 B`, stays out of line inside `#pragma inline_depth(0)`, breaks 0x94520); on the `1264 B`
+// wrapper base: `bool ok = result; return ok;` behind wrapper 361 (collapses post-disconnect test); `return_result:`
+// inside `state == 8` 352 (collapses post-disconnect test, rotates `result` to `+9`; + split kept/post-disconnect
+// jumps on ternary timeout 412); separate `done_true: return result;` (no `accept:` re-store) and `else return
+// result;` + outer `if (result) return result; return false;` both 358 (`1264 B`, routes all 3 jumps to `state == 8`
+// while folding false edge to `xor al, al` and rotating `result` to `+9`); `acknowledge` ending in separate `return
+// result;` behind `accept:` 378 (`1236 B`, keeps `result` at `+0xb` and routes all 3 jumps to `state == 8`, folding
+// false edge to `xor al, al`); `bool kept = same || better;` 352 (`1264 B`, splits `same`/`better`); `state == 8`/
+// `ch7` `goto done;` 346 (`1264 B`); `byte result = 0` with `result != 0` 432 (`1325 B`; 362 on ternary timeout);
+// ternary `result ? true : false` behind wrapper 387. Body unchanged at 295.
+// M3 lane 5 r310 (H2M_FAST with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520, MATCH each run;
+// control 295, aligned 149): the state-8 arm as `result = sender == NONE; if (!result) goto acknowledge; goto done;`
+// 344 (1273 B); the acknowledgement's session id copied inside its flag test 295 (aligned 148); the host channel named
+// for the timeout call and the channel-state test 296; the session id copied by memcpy 295 (same code); no else around
+// the `state > 8` exit 295 (same code); the identity copied ahead of its flag at the three identity exits 303. Retail
+// reads the channel field again before each send in the acknowledgement block (the cached channel local is not
+// retail's). Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295; lane 1 r196's 32 form
+// rebuilt from its diff, 32 at 1264 B, aligned 10). Diagnostics (a global store of the address, restored): the result
+// byte escaped on main 367 (1271 B) and on the 32 form 364 (1270 B, aligned 39: every exit reads the byte, but its home
+// moves to +9, the kept arm still stores an immediate and the false edge still folds), with `same` and `better`
+// escaped too 376 (1280 B), so an escaped result is not retail's kept-arm shape. The allocator gives the result
+// priority -7 on the 32 form (ten blocks live and unreferenced), so its kept-arm piece is never coloured. On the 32
+// form: the kept arms storing the result inside their own block and again behind it 233 (1269 B, first +0x8); the
+// same with the kept arms returning it 243 (first +0x8); the result stored ahead of the pending bit and not behind
+// the arms 240 (1272 B); the accept block ending `return result;` 337 (first +0x2a); the acknowledge and proceed flags
+// declared ahead of the result 32 (same code). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x5e3f0, MATCH each run; control 295, aligned 145; lane 1 r196's 32 form rebuilt, 32,
+// aligned 7). On main: the result bound by reference (`bool &accepted = result;`) for the kept arms' store, and the
+// result read through a const reference (`bool const &kept = result;`) at the return after the disconnect or at
+// `done:`, 295 each (same code). On the 32 form: the reference for the accept block's store or the kept arms' store,
+// and the const reference for the post-disconnect test or for `done:`, 35 each (the same code as one another: the accept
+// block's store and reload take a home of their own at +7, the rest of the 32 form unchanged). Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x5e3f0, MATCH each run; control 295, aligned 149, masked 133). Exit forms on main,
+// each a new goto, so match-only: the two reason-2 exits as `goto done;` 289 (1264 B, aligned 143: the `state > 8` exit
+// then reads the result byte and is retail's block row for row, but the `state <= 2` exit stays a second block, its
+// reason pointer in EDX, so the two do not merge into retail's one); that with the range as one `state <= 2 || state >
+// 8` test 368 (1247 B); the `state <= 2` exit tested first as its own arm 358; the reason-1 and reason-9 exits through
+// `done:` as well 305 (1273 B); reason 9 only with reason 2 303 (1271 B). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

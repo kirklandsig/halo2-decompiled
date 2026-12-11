@@ -1548,6 +1548,76 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // retail's exact `angle*root` (0/1) and `root*angle` (2/3) order through one helper with no unrelated variable reuse
 // (`483` at `2888 B, al=23, mk=22` direct, `440..492` staged/ref/swapped), storing `fst`/`fstp` into `[esp+0x14]`/
 // `[esp+0x1c]` instead of `[esp+0x10]`. Body unchanged at 219.
+// M3 lane GC r50 (43 compiled untried fast trials across 3 batches with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH
+// and 0x1eb8a0=567 throughout; control 219 at 2888/2886 B, +0x91; body unchanged): tested non-reused pre-`local_19`
+// roots and all-4-through-one-`function_2922b4` forms to resolve retail's `angle*root` (rays 0/1) vs `root*angle`
+// (rays 2/3) split with `fstp [esp+0x10]` in all 4 rays. Batch 1 (14 trials on `*arg_3`-based `function_2922b4`):
+// uninitialized `real root;` before `local_19`, before `if (local_0)`, at top of `if (local_0)`, by reference, or
+// alongside `ray_len` all give `root*angle` on rays 0/1 and `fstp [esp+0x18]` (`34` with `ratio`+`c`, `39` with `c`/no
+// `c`); uninitialized `real r0, r1;` before `local_19` packs into `[esp+0x10]` on all 4 rays (`160` at `2886/2886 B,
+// +0x125`) but still emits `root*angle` on all 4 rays; paired `root_neg`/`root_pos` `59` (`203` with literal max).
+// Batch 2 (15 trials): `(*arg_3) * arg_2` inside `function_2922b4` (`160`) and `r2/r3 * local_19` inline (`51` plain,
+// `39` with max-angle inline helper) produce byte-identical code to `arg_2 * (*arg_3)`, proving MSVC orders float
+// multiplies strictly by first-definition symbol ID rather than source or declaration order. With zero unrelated
+// variable reuse and all 4 rays calling one `*arg_3`-based `function_2922b4` (per-ray `r0..r3`), `local_17 +=` /
+// `local_18 -=` in rays 0/1 folds cleanly to retail's `movaps`/`subss` and reaches **`12`** with the max-angle inline
+// helper + `c` (`2886/2886 B, +0x4a7, 667/667 insns, al=8, mk=6`, held as a patch: 657/667 insns exact, only loop
+// multiply and rays 2/3 `angle*root` differ; `440` without max-angle helper, `446` without `c`, `158` with literal
+// max); dropping the max-angle helper, `ratio`, `c`, and `function_2922b5`'s `s`/`c` locals hits **`15`** (`2887/2886
+// B, +0x91, 667/667 insns, al=8, mk=6`, held as a patch: only rays 0/1 `root*angle` and 1 Rot 2 multiply differ; `163`
+// with `+=`/`-=`, `161` with literal max or `object_get`, `335` with `vector3f_add_scaled`, `308` with
+// `vector3f_scale`+`vector3f_add`, `440` without exchanged tail pointers). Other all-4 forms: weight-only inline helper
+// + `function_2922b3` (`446`/`160`), `if/else` or init+`if` `local_19` (`160`/`523`), struct-return helper (`610`),
+// `real const &arg_2` (`160`), weight-first turn-out helper (`437`), void 3-pointer helper (`434`), `real roots[4]`
+// (`448`). Clean ablations (Batch 3): `OBJECT_DATUM_GET` + `(double)` + per-ray `r0..r3` with literal max ties `219`
+// (`221` with `+=`/`-=`); adding only the file-scope `static const real` for `FLT_MAX` drops to `73` (`2888/2886 B,
+// al=75, mk=57`, same for `local_0`-based `function_2922b4`; NOT kept: constant object only shifts `g_4687b0` symbol
+// order). Body unchanged at 219.
+// M3 lane GB r116 (20 compiled untried fast trials across 2 batches with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH
+// and 0x1eb8a0=567 throughout, 0 caveats; control 219 at 2888/2886 B, +0x91; body unchanged): tested whether internal
+// temporaries or symmetric ray-update helpers split `angle*root` (rays 0/1) vs `root*angle` (rays 2/3) through one
+// helper or all-4-inline on the held near-match template (`OBJECT_DATUM_GET`, file-scope float-max constant, `(double)`
+// roots, exchanged tail cross). All 4 rays through `local_0`-based `function_2922b4` with per-ray `r0..r3` and `+=`/`-=`
+// (`249` at `2893 B`, same with an internal remainder, clamped-input, or `ratio` local), through a symmetric 7-argument
+// bool-parameter ray helper (`431` with a max-angle helper, `249` without), and through a symmetric throttle-updating
+// bool-parameter ray helper (`350` with a max-angle helper, `462` without; `232` at `2887 B` on clean HEAD) all emit
+// `root*angle` on all 4 rays, confirming scalar-scalar `mulss` compares symbol ID directly rather than modulo 8; a
+// bool-templated ray helper stays out of line (`892` at `2647 B`). All 4 rays through `*arg_3`-based `function_2922b4`
+// with a max-angle helper emit `angle*root` on all 4 rays: with `ratio` + `c` hits `12` (`2886/2886 B, +0x4a7, 667/667`
+// insns, `mk=6`, only loop multiply and rays 2/3 `angle*root` differ), with an internal clamped local `249`, with
+// axis-paired or pos/neg-paired root locals `207` (`2887 B`, shifting `[esp+0x10]` to `[esp+0x14]`; `589` on clean
+// HEAD), and without a max-angle helper with an internal remainder local `396` (all 4 `root*angle`). All 4 rays inline
+// with `+=`/`-=` and `(double)` roots: with `function_2922b3` `41` (`2886 B`, all 4 `angle*root`, `187` without a
+// max-angle helper, all 4 `root*angle`; `421` on clean HEAD), with shared `t` and a max-angle helper `187` (`2886 B`,
+// all 4 `angle*root`). Body unchanged at 219.
+// M3 lane GD r58 (20 valid compiled untried clean HEAD fast trials across 2 batches with 0x1e5450, 0x30bf0, 0x1697c0 and
+// 0x1ecf50 MATCH and 0x1eb8a0=567 throughout, 0 caveats; control 219 at 2888/2886 B, +0x91; body unchanged):
+// `vector3f_assign(arg_3, 0.0f, 0.0f, 0.0f)` (alone or with `OBJECT_DATUM_GET`), `point_offset_along_vector` for the 4
+// probe points, `if/else` max-angle assignment, and `s`/`c` locals in `function_2922b5` all tie `219` (same code,
+// `g_4687b0` unchanged); `vector3f_assign` + `*arg_3`-based `(double)` `function_2922b4` + per-ray `r0..r3` `221`
+// (`2888 B`), with `OBJECT_DATUM_GET` + `s`/`c` `432` (`2865 B`), with pre-init `if` max-angle `516` (`2886 B, +0x125`);
+// `cross3f` on both fallback crosses `421` (`2865 B`); `vector3f_scale`+`vector3f_add` for `up` part (`551` at `2886 B`,
+// + `vector3f_assign` + `dot3f` `397` at `2897 B`) or all 3 basis terms (`584` at `2876 B`); `ray_len` local (`588` at
+// `2876 B`, same with `OBJECT_DATUM_GET`); `real turns[4]` array (`589` at `2878 B`); `dot3f` in tail (`614` at `2849 B`,
+// same swapped or with `vector3f_assign`); `for` ray loop (`655` at `2828 B`, same with `vector3f_assign`). Body
+// unchanged at 219.
+// M3 lane 13 r216 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 219 at
+// 2888/2886 B, +0x91, root*angle on all four rays where retail has angle*root on rays 0/1): a dead initialised local
+// count scan at the top of the body (0 to 31 extra) never gives retail's ray split; the best is 212 at 9 (2886 B, rays
+// unchanged), so the split is not a symbol-block tie in this shape. Forms: the helper's angle parameter first 219 (same
+// code), the root out-parameter first 219 (same code), the hit ratio divided at the call (three parameters) 404 (2873
+// B), the float square root call 219 (same code), the clamp written as `x > 0 ? x : 0` 231. Body unchanged at 219.
+// M3 lane 6 r306 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 219 at
+// 2888 B, aligned 64). Lane 3 r369's held byte match rebuilt on today's file: MATCH. On it, rays 0 and 1 through the ray
+// helper like rays 2 and 3 449 (2893 B, aligned 46; the first fallback cross, the rays' products and three colours
+// move); with the helper writing the turn through an out-parameter (rays 0/1 into the shared turn, rays 2/3 into their
+// own) 433 (first +0x31). A dead initialised local count scan (1 to 31 at the top of the body) on the all-helper form:
+// no match, best 442 at 23 and 24 (2886 B, aligned 12: the first fallback cross's two products, rays 0/1's products,
+// one rotation product and a pad left). Operand ranks on the match form: rays 0/1's roots (locals of the written-out
+// arms) rank below the angle, so the angle is the destination; the helper's root local in each expansion ranks above
+// it (rays 2/3, and all four rays when every ray uses the helper), so the two ray pairs need roots of different
+// kinds. On main: the global up axis through a named pointer used for the cross and the fallback 606 (2872 B); the
+// normalised direction declared at its copy in the inactive-basis arm 219 (same code). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

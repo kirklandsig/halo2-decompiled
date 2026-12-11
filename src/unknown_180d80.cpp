@@ -827,6 +827,53 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // first 400 B), `rx/ry/rz` `1E` 287, `k` inside loop 553, `if (field_5000 > 0)` 527 (2683 B, al=65); `long` count +
 // `short local_4` + `x3_y3_z1` with `k` inside loop 500 (2695 B, al=42, mk=27), `if (field_5000 > 0)` 534 (2683 B,
 // al=41, mk=27). Body unchanged (91).
+// M3 lane 11 r223 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa, aligned 61, masked 34). Frame reading on main: the count
+// sum shares the strip loops' running base (11 references, the densest cell, +0x0) and the vertex index shares the strip
+// size (7, +0x4); retail has the vertex index's cell at +0x0, as the shared counter/base forms above give. Forms: the
+// inner strip index as a long 443 (2661 B); the strip size as a long 333 (aligned 98); the outer strip index as a long
+// 409 (2692 B); the output's seeded flag read once into a bool for both tests 566 (2695 B); the fourth quad index as
+// the negated selection (`local_16 + 2 < local_15 ? local_13 + local_16 + 2 : local_13`) 96 (aligned 66); the vertex
+// output through one element pointer re-measured 499. Still BLOCKED-BY 0x17cfa0 (contributor) for the call setup.
+// Body unchanged (91).
+// M3 lane GA r123 (26 untried compiled fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0,
+// 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all 9 MATCH every run; control 91 at 2683/2683 B, +0xa; body
+// unchanged): on main (91), `scale * local_0..2` + `rbg` luminance and `box2f` texture bounds + `field_8c[6]` +
+// `rbg` both score 89 (`2683 B, al=59, mk=42`, same code as `rbg` alone, -2 under keep bar); remaining five
+// point-transform first-assignment copy orders on main: `x,z,y`/`z,y,x`/`y,x,z` 99 (`97` with `rbg`), `y,z,x`/`z,x,y`
+// 103 (`2683 B`); `rx,rz,ry` and `rz,rx,ry` row orders stored `x,y,z` 296 each (`2683 B`); X-row-only changes
+// keeping main's Y/Z (`x2` `up+left`/`up+fwd`/`left+fwd` 295/295/296, `x1` 293, all `2659..2663 B`). On `cloop +
+// unshared short + rbg` bases: `x,z,y` / `y,z,x` copy order on `75` (`S + short local_4 + x3_y3_z1`) 99 / 115
+// (`2683 B`) and on `70` (`S + 2S`) 114 / 138 (`2683 B, +0x18f`); clean non-`S` combinations without merged
+// variables (`cloop + unshared short + rbg`): `2S` 311 (`309` `short local_4`, `313`/`311` with `3SC`), `main3s`
+// 286 (`284` `short local_4`), and symmetric `1E` with `short local_4` 134 (`116` with `3SC` at `2683 B, al=91,
+// mk=65`). Body unchanged (91).
+// M3 lane 11 r225 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683 B, +0xa). Forms: the vertex array declared inside the guarded
+// block 91; the count sum declared ahead of the centre offset 91 (the same code each); the strip length named in the
+// count loop 93; the strip length less one narrowed to short before the halving 172; one result local with the guard
+// as a positive test and a single return 627. Retail tests the strip count in 16 bits and zero-extends it for the
+// trip count (a short loop index), with the record pointer in EAX from before the pushes. Body unchanged.
+// M3 lane 1 r230 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91, aligned 55, masked 29). The
+// short count-loop index re-measured 102 (aligned 70, masked 35: entry and count loop retail's; the centre sums turn,
+// the count sum takes +0x10 where retail has +0x14, and the 0x13d370 and 0x17cfa0 setups rotate one scratch register);
+// with the count sum typed short (no casts) 102 (same code), with the luminance red, blue, green 100, both 100; the
+// count sum typed short on main 91 (same code). Allocator reading of the short form (own words): the strip record now
+// holds EAX from the entry, as in retail, so the definition table's base, the first scratch pick, takes ECX and every
+// later pick starts one register further on; the 0x13d370 size then lands in EDX where retail has EAX, so retail makes
+// one more integer scratch pick than this form between the definition lookup and that call. Body unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91). Frame reading (the back end's packer): the bottom cell (11 references)
+// holds the count sum and the strip loop's running base, the next (7) the first loop's index and the strip size;
+// retail has those two cells the other way round. Forms: the count loop index short 102 (re-measured); on it the size
+// argument without the short cast 534 (2663 B), as a shift by 6 102, as a sizeof product 102 (same code); on main the
+// size argument without the short cast 287 (2663 B); the count sum and the strip base given descriptive names, in
+// both name orders, 91 (same code: the cells follow references, not names). Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91). The block allocation through
+// a file-local forceinline wrapper taking only the size (the pool and the type inside it) 91 (same code: the size still
+// takes ECX); that with the short count-loop index 102 (same code as the short index alone); the tint call's mode
+// argument without the `(dword)` cast 91 (same code); the luminance default declared ahead of the maximum 94; the
+// maximum as one `||` test with the short count-loop index 123. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

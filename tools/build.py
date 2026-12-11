@@ -503,6 +503,16 @@ def tool_arg(arg):
     return arg
 
 
+def sdk_tool_command(tool, args, xdk):
+    """Builds the command and environment for a tool in the Xbox SDK."""
+    include, lib = (tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
+    env = dict(os.environ, INCLUDE=include, LIB=lib)
+    command = [os.path.join(xdk, 'bin', 'vc71', tool), '/nologo', *(tool_arg(a) for a in args)]
+    if sys.platform == 'darwin':
+        command.insert(0, 'wine')
+    return command, env
+
+
 def _run_tool_once(command, cwd, env):
     """Runs command in its own process group, so a timeout can kill the whole
     tree. The SDK's tools are launched through a wrapper that execs Wine, and
@@ -527,9 +537,7 @@ def run_tool(tool, args, cwd, xdk):
     """Runs one of the SDK's tools and returns what it printed. A tool that
     produces nothing for TOOL_TIMEOUT seconds is killed and tried once more:
     Wine sometimes wedges cl.exe or link.exe at 0% CPU."""
-    include, lib = (tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
-    env = dict(os.environ, INCLUDE=include, LIB=lib)
-    command = [os.path.join(xdk, 'bin', 'vc71', tool), '/nologo', *(tool_arg(a) for a in args)]
+    command, env = sdk_tool_command(tool, args, xdk)
     for attempt in (1, 2):
         try:
             returncode, stdout, stderr = _run_tool_once(command, cwd, env)

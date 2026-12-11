@@ -499,6 +499,43 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // frame, but both products are then shared with the 0.9 block across 0x299460, retail keeps only the j product and
 // multiplies the left scalar by a fresh local_9.i load after the call); the 0.9 block reading the left vector's i 378 (same
 // code); that with the side test reading left_i 378 (same code). Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic: local_14 (0x1f9760's
+// out vector) and the left vector local_13 as one two-vector local array, left second, 392 (2812 B, first +0xab,
+// aligned 133 -> 69): the frame word goes and the side test reads the left vector's home as retail does, so the cause
+// is a call that may write that memory between the left vector's stores and the side test (a grouping of unrelated
+// locals, not kept). On that array: the local_16 dot through dot_product2d 394; the left vector first 388 (2816 B). On
+// main: the +0x50 clamp limit read once into a named local 352 (positional only: aligned 133 -> 136, retail reads the
+// field at each use; not kept); the +0x60 step limit named 379; the +0x68/+0x6c pair read inside one if/else 378 (same
+// code); the 0x660 store as an if/else 381 (2828 B); local_12.i set ahead of the 0x1f9e70 call 380 (2827 B); the two
+// arg_8 copies in the other order 382; the two k clears in the local_17 == 0 arm swapped 380. Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133, register-masked 45).
+// Capture readings (diagnostics, restored): 0x299460 holding its sixth parameter through a const reference (or storing
+// it to a global) gives this body 393 at 2815 B (aligned 76, masked 41), as round 251 found; capturing its fifth
+// parameter instead (the forward vector, also passed to 0x210770) gives 478, both 486, and a global store of the
+// pointer inside 0x210770 486, so retail's capture is of the left vector alone and not through 0x210770. A pointer
+// array holding the parameter (removed before the summary) captures nothing (378); a dead intrinsic load or a
+// self-copy through the parameter (a write mark, not a capture) leaves 378. Forms: the 0x5f8 avoidance vector through
+// a named const pointer for the 0x5d1 dot and the copy 438 (2828 B); that dot through dot_product2d with the avoidance
+// vector first 380; the 0x44 setting bound by const reference ahead of the 0x5d1 test 378 (same code); the speed
+// magnitude computed after the left vector 378 (same code); the two arg_8 copies as one 2-D aggregate copy 378 (same
+// code). Still BLOCKED-BY 0x299460 (its summary for the left vector). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x29c860, 0x29cb10 and 0x29a190, MATCH each run; control 378, aligned 132, masked 44).
+// 0x299460 now matches; the difference left is the frame word (masked rows are 44). Forms: the 0.9 block's j row as
+// one statement `direction.j = local_9.i * left_i + local_25;` 403 (2800 B, first +0xab: retail's frame, aligned 75;
+// the i product is then shared from the side test and local_25 is not kept), written local_25 first 403 (same code),
+// with the i row as one statement too 403 (aligned 73); the i row alone as one statement 376; the side test ahead of
+// the 0x11cd20 call 380; local_25 alone ahead of that call 378 (2814 B, first +0xab); no `left_i` (the left vector
+// built from the negation, its i component read at both uses) 573 (2809 B). Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133, masked 68). Reading:
+// the side test's left-vector read is copy-propagated to left_i, and that product is then shared with the 0.9 block
+// across 0x299460 (the frame word); no call between the vector's stores and the side test can write the vector while
+// 0x299460 does not capture it, and none of this function's callees sits on a call cycle (so no callee summary is
+// missing). Forms: the local_16 dot written i product first 378; the 0.9 block reading left_i through a `real const &`
+// 378; the left vector built by three member stores 378; the side test reading the vector through a named pointer 378
+// (the same code each: the forwarding and the shared product survive every spelling); local_25 ahead of the 0x11cd20
+// call re-measured 378 (2814 B, first +0xab). Diagnostic, restored: 0x299460 reading its sixth parameter once through the
+// parameter's own address gives this body 393 (2815 B, retail's frame, aligned 76) but 0x299460 844 and 0x29a190 112.
+// Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

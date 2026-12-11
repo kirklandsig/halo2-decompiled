@@ -4313,6 +4313,61 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (same code); the object index as `unsigned long` 336 (same code); the state-pointer select moved into each inner arm
 // (vehicle and fallback) 583 (2374 B). Body unchanged; still BLOCKED-BY the `local_4` spill / loop-head NONE split,
 // 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 5 r309 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12, aligned 314, masked 112). Reading: retail loads NONE
+// into ESI at the loop head for the expanded in-use test and the inactive arm's two stores only, takes ESI for the
+// object index and compares with immediates in the player arm; ours holds NONE in EBX over the whole loop and spills
+// the 0x155760 result. Forms: the rotate helper building its result in a local vector and copying it out 1018 (1757
+// B: the helper is then called, not expanded); the helper reading its input through a local copy 1018 (the same);
+// the seat index named once for the test and the seat pointer 488 (2331 B, first +0x7); the parent's object pointer
+// read in place with its one-use local dropped 472 (2283 B); the lerp base through a const reference to the state's
+// point 503 (2273 B). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0
+// and 0x1427f0.
+// M3 lane GC r56 (20 untried compiled fast trials across 2 batches with 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, 538/538 insns, al=209, mk=105; body unchanged): `local_4` after vector decls, `local_4 > 0`, typed player
+// array indexing, outer-scoped `local_20`/`local_21`, `__forceinline function_1275d8`, and `memcpy` at all three
+// `local_11` copies all tie 336 (identical code); `local_4 == 1` 427 (2314 B); `goto` inner fallback 523;
+// `vector3d_from_points3d` + `point_offset_along_vector` 492 (`fr=0xec`); `scaled_difference3f` + `vector3f_add` 530
+// (`fr=0xec`); `local_0`/`local_2`/`local_1` order in `function_1275d8` 526 (`fr=0xec`); struct store for `local_1`
+// location 476 (`fr=0xe8`); inactive `s_location` struct copy 515 (`fr=0xf4, al=162`). `cross3f(&local_8,
+// &local_23->forward, &local_23->left)` 522 (`2287 B, fr=0xe4`) puts `local_4` in `EBX` (`test bx, bx`) with both
+// `cmovne`s intact (both `up`/`forward` from `local_23` 561 at `fr=0xe0`; with `cross3f_staged` 531, two-step `+=`
+// rotate 530, scalar velocity 543, both 530, + `real_point3d_set` 485 at `2277 B, 538/538 insns, fr=0xe4`), but shifts
+// the `ebp` induction base to `[edx+0x9c]` and still drops `or esi, -1` at the loop head. Still BLOCKED-BY `local_4`
+// spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 15 r212 (H2M_FAST with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950, MATCH each run; control
+// 336 at 2297/2290 B, aligned 317). Frame reading: slots over 0x80 bytes are packed by references per byte, and
+// retail's order (forward, up, point, object index, state cursor, location, ..., velocity after six 4-byte slots)
+// puts the velocity vector far lower than here, where its in-place rescale gives it 16 references. Forms: the
+// listener's own fields instead of the transform view 476 (2300 B); the velocity rows through a pointer to the
+// listener's velocity 485 (2329 B, aligned 256); the rescale on a copy of the velocity 565 (2348 B, aligned 231); the
+// listener pointer declared in each arm 485 (2329 B, aligned 257); that with the listener's own fields 330 (2298 B,
+// aligned 317: under the bar and a declaration moved into the arms, not kept); with the rescaled copy too 562. Body
+// unchanged.
+// M3 lane 7 r292 (fast screens; control 336 at 2297/2290 B; 142 rows differ once aligned with stack offsets masked,
+// 68 with registers masked too): the state pointer as a ternary in both arms 555 (2339 B); local_8 declared ahead of
+// local_7 336, the result as `word` 336, the inactive arm's two NONE stores in the other order 336, the result tested
+// as a bare value 336 (the same code each). Allocator reading: the 0x155760 result (local_4) is never coloured here,
+// its weighted cost is -6 (two referenced blocks +36 against five live, unreferenced blocks between the call and its
+// test, -42, the block after the shift test alone -22); the NONE constant then takes EBX from the loop head to the
+// inactive arm with 8 references. A forced-ranking search moving only the result's priority (to 11 or 17) leaves 336,
+// and moving it to the top gives 524 (frame 4 bytes smaller), so more than that one decision differs. Body unchanged.
+// M3 lane 7 r293 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run, and 0x16f3a0's callers 0x176210, 0x153d10 and
+// 0x1396c7; control 336). Aimed at the player arm's bsp-index tests (the NONE constant's counted uses there; retail
+// compares them with an immediate): the state pointer through 0x16f3a0 with its `noinline` dropped, both arms 485 (2329
+// B), the success arm only 487 (2331 B), each also expanding it into 0x176210 (lost); with `inline` on its declaration
+// 485 (0x176210 and 0x1396c7 lost); a file-local `__forceinline` copy of its body in both arms 485, the success arm
+// only 487. Expanded, its 16-bit test still compares with the NONE register (`cmp word ptr [global], bx`) and the
+// result stays spilled, so retail's immediate does not come from expanding that helper. Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, MATCH each run; control 336 at 2297/2290 B, aligned 314). Forms: the in-use test through a named `bool`
+// 466 (2314 B, frame 0xec); the 0x155760 result declared ahead of the player's unit index and assigned after it 336
+// (same code); the result as `short const` 336 (same code); the result kept as a `bool` (`!= 0` at the call) 566
+// (2344 B); the transform view as a const pointer 336 (same code); the scale read into a named local for its test
+// and divide 489 (2334 B, aligned 245, masked 116); the vehicle condition as a named `bool` re-measured 713 (2492 B,
+// as listed). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
+// 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

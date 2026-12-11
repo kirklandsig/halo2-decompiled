@@ -837,6 +837,61 @@ static __forceinline long real_to_long(real value);
 // 216 with the limits left in this body's declaration order; 284 with only the helpers added to the listed 337 form.
 // What is left on it is the resolver's shape, the two copies and the register pair above. Still BLOCKED-BY 0x210850
 // (expanded at this site only).
+// M3 lane GD r57 (16 untried compiled fast trials + 1 repro with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0
+// all 5 MATCH each run and caller 0x1fc7e0 unchanged at 1148 unless noted; control 373 at 1861/1861 B, +0x2, fr=0x4c,
+// 467/467 insns, al=255, mk=114; body unchanged): on main's 373 base, `final_ticks` local + `vector3f_scale` ties 373
+// (same code); inline sign store without `local_11` + `(local_10->unknown0 & 0x80000000) > 0` 375 (`1863 B`); all 3
+// tail output pointers + `vector3f_add` 376 (`1854 B, al=246, mk=105`); dropping `local_20` local 378 (`1861 B`);
+// named `double` `atan2` locals inside nested `if`s 418 (`1861 B, 0x1fc7e0 1146`); full existing-helper spelling
+// (`cross3f` + `vector3f_negate_ab` + `basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 434 (`1861 B, al=147,
+// mk=100`); `local_25`/`local_26` via `vector3f_scale` + `vector3f_add_scaled` + `vector3f_negate_ab` without
+// `cross3f` 487 (`1911 B`); `dword *seed` + all 3 draws via `function_259d0(seed, ...)` (no one-use bound locals) +
+// helper-only side vector/length 415 (`1861 B, +0x4, fr=0x48, al=117, mk=70`). On GD r44's `seed` base (no one-use
+// bound locals): adding helper-only side vector/length (`cross3f` + `vector3f_negate_ab` + `basis_dot_xzy`) hits 299
+// (`1842 B, +0x1ab, fr=0x48, al=48, mk=42`, NOT kept: expands `function_259d0` via `function_x82e52f` for draw 3 and
+// moves length 1861 -> 1842 B), and + `> 0` sign + direct `+0x3c` + `rate` + count-first quotient + `vector3f_add`
+// tail hits 309 (`1827 B, al=52, mk=29`, NOT kept for same reasons). On lane 16 r252's single-file `28` composite
+// (repro 28 at `1861/1861 B, +0x1c4, fr=0x48, al=27, mk=6`): ternary `local_18` clamp, `local_12 < local_20`, named
+// `ratio` local in `else`, and `ticks_f` local + no `local_20` all tie 28 (`mk=6`); dropping `local_20` alone 30
+// (`mk=8`); flipped `local_12 >= local_20` 40 (`mk=25`). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane GA r123 (14 untried compiled fast trials + 1 repro with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and
+// 0x259d0 all 5 MATCH and caller 0x1fc7e0 unchanged at 1148 every run; control 373 at 1861/1861 B, +0x2, fr=0x4c;
+// body unchanged): on main's 373 base, `final_ticks` read ahead of trig block, `local_18` with `+0x38` first,
+// empty-if resolver, `(local_11 & 0x80000000u) != 0`, and named `actor_pos` pointer all tie 373 (same code);
+// `+0x7c0` init ahead of `+0x7bc` 419 (`1852 B`), tail sums directly from `local_25` 429 (`1861 B`), single `&&`
+// prop flag without `local_2` 451 (`1861 B`). On lane 16 r252's single-file `28` composite (repro 28 at
+// `1861/1861 B, +0x1c4, fr=0x48, 467/467 insns, al=27, mk=7`): named `cap_factor = 1.5f` ties 28; `rate > 0.0f`
+// first 33 (`1861 B, al=31, mk=11`); `else` updating `local_15`/`local_12` before `real_to_long` 144 (`1861 B,
+// al=37, mk=20`); shared `real_to_long` after `if/else` 166 (`1841 B, al=68, mk=21`); reading `*(real *)(local_1 +
+// 0x754)` ahead of `local_18` clamp 173 (`1873 B, al=31, mk=12`); `if/else` `tan` 175 (`1854 B, al=52, mk=36`).
+// All keep the timer-block `XMM3`/`XMM6` pair swapped; still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane 11 r225 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373; body unchanged): the timed block's count and rate tests as two nested ifs 373; the inner cap test written
+// `local_12 < local_20` 373; the prop test with the state word first 373; the point declared ahead of the record
+// pointer 373 (the same code each); both angular caps testing the magnitude first 442 (1855 B). BLOCKED-BY 0x210850
+// as above.
+// M3 lane 1 r230 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 237, masked 71). Round 123's +0x714 copy ahead of the game-time store re-measured 372 (aligned 237, masked 71:
+// only the two stores trade places, and retail stores +0x718 first, so not kept); the game-time store moved below the
+// +0x7bc/+0x7c0 initial stores 417 (1852 B); the +0x714 copy moved below the +0x30 test 417 (1852 B); the game time read
+// into a named long ahead of the timer draw 395; the k row of the second vector negated as `0.0f - (...)` like its i and
+// j rows 373 (the same code). Body unchanged; still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane 15 r215 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373; body unchanged): the parameters reordered to (index, third input, second input) at the definition, the
+// caller's declaration and both calls in 0x1fc7e0 373 (the same code; 0x1fc7e0 1148 either way). On lane 16 r252's
+// single-file composite (re-measured 28 at 1861 B, +0x1c4), aimed at the timer block's XMM3/XMM6 pair (a diagnostic
+// trace ranks the scaled limit 52 against the converted count's 47: the limit's 32 comes from its compare block, where
+// four candidates are referenced and the count is live but unread, -4): the count read from its field at each use 30
+// (only a tail add's operands swap), with the quotient written ratio first 139, with the rate product count first 30,
+// with the scaled limit written at each use 30; the global tick length named 28, the then-arm quotient named 28, both
+// 28 (traced: the same 52 against 47, a named copy adds no candidate); the limit declared in the outer timer block 28;
+// the reorder on the composite 28 (0x1fc7e0 1295). Still BLOCKED-BY 0x210850 (expanded at this site only; `inline` on
+// it expands it at 25 matched callers) and 0x1697c0 (point capture; its file was on this round's avoid list).
+// M3 lane 2 r220 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373):
+// the actor declared ahead of the prop flag 373; the two cosines taken ahead of the two sines 373; the trail record
+// copied from the `local_3` record pointer 380; the timed cap's product with the count first 373; the side vector's
+// delta declared ahead of the 0x1fe410 test 373 (the 373s the same code). Body unchanged; still BLOCKED-BY 0x210850
+// and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

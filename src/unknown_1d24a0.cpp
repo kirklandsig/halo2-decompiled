@@ -1184,6 +1184,92 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // at once); 3-site `pin_long` 910 (`4248 B`); `function_1d24a7` in-place `local_0` copy 682 (`4292 B, +0x9`);
 // `fabs(arg_1) >= 0.0001f` 661 (`4251 B`); `local_1` ternary 984 (`4240 B`); `local_1` `if` 781 (`4256 B`);
 // `TEST_FIELD_BIT` bit 13 + block-4 `function_1d24a1` 629 / + member mass 621 (`4254 B`). Body unchanged at 626.
+// M3 lane GC r52 (24 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at 4250/4259 B, +0x14,
+// ins=979/982, al=124, mk=70; body unchanged): `bit_vector_test(&arg_0->unknown04, 13)` (alone or with `bit_vector_test`
+// on all 4 record flags and `bit_vector_set` in the tail) 951 (`4248 B, +0x1, ins=977, al=114, mk=61`: keeps retail's
+// `shr/test` and fixes all 35 insns of Block 2's velocity-limit block plus Block 2/3/4 `arg_1` multiplies, while taking
+// `&arg_0->unknown04` swaps entry `eax`/`ecx` and flips Block 1 `rate*field_20`; + block-4 `function_1d24a1` 945 at
+// `4254 B, al=107, mk=58`; reversed `&&` 782; entry bits 14/20 via `bit_vector_test` 988 at `4266 B`); `!((unknown04 &
+// 0x2000) != 0)` (or `== 0` + record `bit_vector_test`) 974 (`4250 B, al=117, mk=63`, `test ah, 0x20`), while `!(bool)(...)`
+// and value-taking inline flag-bit helpers tie 626. 3-use `long object_index = local_14->object_index` 631 (`4253 B`, with
+// `local_26` dropped or an inline `long` type getter called twice 626; with `long object_type` 693 at `4249 B`, `movzx`
+// still swaps `local_14` to `esi`). Record `bit_vector_test` alone, tail `bit_vector_set` alone, dropping the duplicate
+// `havok_component_rigid_body_mass_get` declaration, free `havok_component_rigid_body_matrix_get`, Block-4-only member
+// `rigid_body_mass_get`, splitting `function_30bf0(&local_43)` out of `function_1d24a7`, and plain `inline` on all 5
+// private helpers all tie 626 (`4250 B`, identical). Block-4 `component_time_step() * field_58` local right after
+// `local_67` 631 (`4253 B`, with block-4 `function_1d24a1` 624 at `4253 B, al=117, mk=67`, -2 under bar). Body unchanged.
+// M3 lane GA r121 (22 untried compiled fast trials + 2 repros across 3 batches with all 8 matched peers 0xbadc0,
+// 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats every run; control 626
+// at 4250/4259 B, +0x14, ins=979/982, ex=140, st=127, mk=98; body unchanged): declaring `local_18` (bit 1) ahead of
+// `local_17` (bit 2) matches all 14 instructions of retail `0x1d2637..0x1d2662` verbatim and scores 612 (`4250 B,
+// ins=979, ex=129, st=116, mk=92`, NOT kept: order; combined with `local_24` before flags and `local_23` before
+// `local_22` 612 at `ex=130, st=117, mk=96`; `local_23` before `local_22` alone 626; `local_24` before flags alone 626;
+// combined with 2-statement `(i+j)+k` SSE dot + member `rigid_body_mass_get` + block-4 `function_1d24a1` 609 at exact
+// `4259/4259 B, ins=982/982, ex=145, st=121, mk=98`, NOT kept: order). Member `rigid_body_mass_get` + block-4
+// `function_1d24a1` + block-4 `angular_limit` (`component_time_step() * field_58` or `field_58 * component_time_step()`,
+// either dot arg order, or with swapped SSE dot args) 617 (`4259/4259 B, ins=983, ex=157..161, st=140, mk=104`, NOT
+// kept: one-use local and worse aligned/masked; with `(i+k)+j` in all 3 double dots 619 at `4259 B, +0x198, ins=981,
+// mk=98`; without `angular_limit`: swapped block-4 dot 625 at `4260 B`, all-3 `(i+k)+j` 621 at `4259 B, +0x198`,
+// shared `vector3f_scale`/`vector3f_add`/`dot3f` 625 at `4260 B`, 2-statement `(i+j)+k` SSE dot 623 at `4259 B,
+// st=131`; `field_58 * component_time_step()` alone 631). Other untried forms on 626 HEAD: 2-statement `(i+j)+k` SSE
+// dot alone 631 (`4247 B, ex=131, st=118, mk=94`); wrapping the body in `if (arg_0->unknown04 & 0x104000)` and calling
+// a file-local inline header-type getter once into `1 << ...` both tie 626 (`4250 B`, identical); 4-use
+// `arg_object_index = arg_0->object_index` 971 (`4228 B`); 3-use `target_object = local_14->object_index` + `long type`
+// 693 (`4249 B`, `movzx` still swaps `local_14` to `esi`); member mass + reversed Block-1 `&&` 684 (`4252 B`); member
+// mass + `local_15` in Block 4 917 (`4240 B`); 6-use value copy `marker_fwd = local_24.matrix.forward` 731 (`4286 B`).
+// Body unchanged at 626.
+// M3 lane 7 r289 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550
+// MATCH each run; control 626 at 4250 B, aligned 139; body unchanged). Question: is one node count ahead of the first
+// limit block behind all five step products? Diagnostic (redundant paren pairs around the entry test's fabs, restored
+// at once): one pair 634 (4249 B, aligned 137), two pairs 635 (4246 B, aligned 113), three pairs 624 (4250 B, aligned
+// 129). With three pairs `arg_1 * field_20`, `rate * field_20` and the three later `field * arg_1` products are all
+// retail's at once. The compiler's operand ranking on the kept body says why: the first block's field load ranks
+// 0x14008, above the argument's 0x10020, and the three later field loads rank 0x10008, below it, where retail has each
+// the other way round; so retail's text ahead of the first block is three nodes longer or one shorter than this one,
+// counted modulo four. With two pairs the second block's zero and magnitude registers are retail's but
+// `rate * field_20` flips. No pair count changes the forward products of the second and third blocks: those follow
+// symbol numbers, as the earlier rounds found (forward.i is numbered 865, right after the projection's dot local 864;
+// forward.j and forward.k 1135 and 1136, after the velocity's j and k at 1122 and 1124; the velocity's i 687 and the
+// projection's difference 699, 701 and 703 lie between, where retail needs forward.i and forward.j below all of them).
+// Real forms: the bit-13 flag converted without its cast 974 (4250 B, aligned 142: `test ah, 0x20` again and all five
+// products still the wrong way round), all five flags without casts 974 (the same code), the four record flags
+// without casts 626 (the same code as the control).
+// M3 lane 12 r247 (reduced-image screens with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0 MATCH each run; control 626
+// at 4250/4259 B, +0x14, masked 70 rows; body unchanged): the entry magnitude converted, `!((real)fabs(arg_1) <
+// 0.0001f)`, 626; the entry test as `(arg_0->unknown04 & 0x104000) == 0` 626; local_3 declared ahead of local_2 628;
+// the first block's step product (`component_time_step() * field_20`) computed ahead of the 0x1d2280 call 606 at
+// 4280 B (21 B over retail's length; a statement moved, not kept); the entry flag as a select (`fabs(arg_1) <
+// 0.0001f ? false : true`) 983 (4242 B). Body unchanged at 626.
+// M3 lane 12 r248 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0, MATCH each run; control 626 at 4250 B,
+// aligned 95 with stack offsets masked). The four limit products with the step parameter (field_20, field_28, field_30,
+// field_58) all take the operand order opposite to retail's: in the compiler's operand ranking the step weighs 0x20,
+// the field_20 load 0x4008 and the field_28/30/58 loads 0x0008, where retail needs field_20 below the step and the other
+// three above it. Forms: the field_20 product named as `linear_step_limit` ahead of the call 631 (4253 B, the same
+// instructions), the field_28 product named the same way 631 (same), both 631 (same); the rigid-body index taken from
+// the clamped index local 893 (4259 B, aligned 243); the limit record pointer const 626 (same code). Body unchanged.
+// M3 lane 7 r292 (fast screens; control 626 at 4250/4259 B; 95 rows differ once aligned with stack offsets masked, 48
+// with registers masked too): the rigid body fetch ahead of the two record-bit flags 628; the 0xbadc0 mask as
+// 0xffffffff 626 and as NONE 626 (same code each); the type byte widened with a `(long)` cast before the shift 626
+// (same code, still `mov cl`). Diagnostics for the product operand ranking (restored at once): one record flag
+// without its `(bool)` cast 626 and local_20's redundant parenthesis pair dropped 626, the same code each, so
+// neither casts nor parentheses inside a statement move the ranking. A forced-ranking search (12 candidates) found
+// no single decision below 619 (one register pick in the first scheduler region). Body unchanged.
+// M3 lane 13 r220 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and
+// 0x1eb550 MATCH each run; control 626 at 4250/4259 B, aligned 139; body unchanged): the marker-object pointer set in an
+// `if` after a NULL initialiser 915 (4254 B); a parameter copy `real step = arg_1;` read by the four limit products 631
+// (4253 B, the same product orders, aligned 145); the limit record's flag word signed (`long field_0`) 626 (4250 B, `sar`
+// where retail has `shr`, aligned 141); a block-local object-index copy for the second marker fetch 631 (4253 B,
+// aligned 145). In the second block's projection helper the dot written as `k + (j + i)` 626 (4250 B, aligned 139): the
+// sum order becomes retail's (j + i) + k, but each product still copies the forward component and multiplies by the
+// difference where retail copies the difference; the same with each product's operands swapped in the text gives
+// identical code, and a value copy of the forward vector inside the helper 679 (4292 B, copied through the frame).
+// M3 lane 8 r304 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0 MATCH each run; control 626 at 4250/4259 B,
+// +0x14; 581 of 982 rows differ with stack offsets and addresses masked, from row 436 on continuously). Forms: the
+// record's flag word read once into a `dword` local for the four bit flags 648 at retail's 4259 B (first difference
+// moves to +0x39); the four bit flags declared together ahead of the rigid body fetch 654 (4249 B); both 659 (4252 B);
+// the marker record declared at the top of the matched-slot block 626 and at the top of the loop body 626 (same code
+// each: the scope moves no load). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

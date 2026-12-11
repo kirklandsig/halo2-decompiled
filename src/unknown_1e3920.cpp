@@ -1699,6 +1699,61 @@ void function_1e3b60(long actor_index);
 // through the byte pointer 404 (same code); `update` and `sample` declared in separate statements 402 (1620 B, a
 // declaration order, not kept). The actor index stays a stack argument in each. Body unchanged; still BLOCKED-BY
 // 0x262ba0.
+// M3 lane 2 r212 (reduced-image screen with 0x262ba0, 404 there at 1624 B in every run; control 25; 0x262ba0's file is
+// on this round's avoid list, so only caller forms): the reset block's 0x454 store ahead of its 0x450 store 27; the
+// swarm arm as `if (actor[7] && field) swarm_update(); else if (!actor[7])` 45 (272 B); 0x262ba0's argument read back
+// from the global just stored 25 (same code, where the same read for 0x204ca0 gave 85); the reset block through the
+// first actor pointer with no second lookup 98 (254 B: retail looks the actor up again); the argument through an
+// unsigned round trip 25 (same code); the swarm arm ending in its own NONE store and return, test written `!= 0`, 32.
+// The index is still pushed for 0x262ba0 where retail passes it in EAX. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 14 r214 (reduced-image screens with 0x262ba0, 404 there as control, and its six matched neighbours; 0x262ba0's
+// file is open this round): five forms of 0x262ba0's `update` flag, which keeps EBX from the actor index there (see its
+// note): 25 here in every form. Retail expands 0x2641c0 in 0x262ba0 and calls it in 0x264210, where this build's link
+// expands both or neither, and our link expands 0x25c820 at 0x262ba0's release site where retail calls it, so the
+// rank the actor index needs comes only with both. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 3 r371 (reduced-image screen with 0x262ba0, control 404, and its six matched neighbours, MATCH each run):
+// five forms of 0x262ba0's sampling flags (listed in its note) 25 here in every form. The allocator trace of 0x262ba0
+// gives EBX to the update flag in the loop and EDI to the walk index, which retail reloads from its stack slot at most
+// uses, so the whole actor index never holds one register there. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 2 r214 (reduced-image screens with 0x262ba0, 0x263210, 0x264210, 0x2641c0 and 0x25c820; 25 here in every
+// form): in 0x262ba0, the walk through 0x26be00/0x26be30 reading the iterator's index at each use 443 (1616 B); that
+// with 0x2641c0's noinline declaration dropped 497 (1680 B; 0x264210 then expands it, 114); the walk with `update`
+// declared ahead of `sample` 442; with `sampled_one` declared after the walk starts 443; with the two closing target
+// tests on one lookup 463 (1596 B: retail looks the target up twice). On the walk the allocator ranks the loop's index
+// value (17 references over the whole loop) first for EBX, while the actor index's weight falls below zero over the
+// loop blocks that do not use it, so it stays a stack argument. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 2 r215 (reduced-image screen; control 25; 0x262ba0's file is on this round's avoid list, so only caller
+// forms). Listing of 0x262ba0 against retail re-read: retail takes the index in EAX and keeps it in EBX for the whole
+// body because its two per-node sampling flags are stack bytes set with immediates and its saved state is a stack word,
+// where ours gives EBX to the update flag. Forms here: a named copy of the index used by every call 25; the two flag
+// tests written `!= false` 25; the second actor pointer declared at the top beside the first 25; the index's global
+// store ahead of the first lookup 25 (the four the same code); the non-swarm arm written first under `if (!actor[7])`
+// 40. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 12 r250 (reduced-image screen with 0x262ba0, control 404, and 0x2641c0, 0x264210 and 0x25c820, MATCH each
+// run): five forms of 0x262ba0's body (listed in its note) 25 here in every form; the index is still pushed for
+// 0x262ba0 where retail passes it in EAX. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r302 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680 and
+// 0x264b50, MATCH each run). Call census of 0x262ba0: retail 34 calls, ours 35; ours calls 0x2641c0 and 0x25c780 (the
+// release site's expanded 0x25c820) where retail calls 0x28fa60 (from the expanded 0x2641c0) and has no 0x25c780.
+// Forms in 0x262ba0: the node read as `byte *p` first with the typed node a cast of it 404; the prior state read ahead
+// of the next link 404; `sampled_one` typed `char` 404; the walk index `long const` 404; `sampled_one` declared ahead
+// of the actor lookup 404 (all five the same code); the listed `if (!0x2641c0(...)) sample = false;` re-measured 460
+// (1652 B). 25 here in every form; the index is still pushed. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r258 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x2641c0 and 0x264210, MATCH each
+// run): the one difference is still 0x262ba0's argument, pushed where retail passes it in EAX. Forms in 0x262ba0's
+// body: `sample` and `update` in separate declarations with `sample` first 404 (same code); `update` declared first
+// in the loop, ahead of the walk index, 402 (1620 B); the sampling arm as `sampled_one = update = sample = true;`
+// after the counter reset 405; the counter test written `*(short *)(actor + 0x50) <= *(short *)(p + 0xc)` 404 (same
+// code); the sampling block's test written `sample == true` 414 (1620 B). 25 here in every form. Body unchanged;
+// still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r222 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680,
+// 0x264b50, 0x264210, 0x2641c0 and 0x25c820, MATCH each run unless said; 25 here in every form). Forms in 0x262ba0:
+// the release pair through a plain file-local helper (no `__forceinline`) 404 (same code: 0x25c820 is still expanded
+// inside it); the same helper declared `inline` 404; that helper with 0x2641c0's noinline declaration dropped 509
+// (1696 B; 0x264210 then expands 0x2641c0, 114); retail's expanded walk (index and next in iterator cells, the index
+// copied once per node) 443 (1616 B). Lead, no gain: retail's release site sets the prop index up in EAX before it
+// pushes the actor, so 0x25c820's parameters read (actor, prop); declared that way with every call swapped, 0x25c820
+// and its four other callers still match and 0x262ba0 is the same code (404). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

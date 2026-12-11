@@ -563,6 +563,124 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (!moved)` 1508; separate `if (!moved)` nested `else` 1591; explicit `moved = false` in crossing 1509; `switch ((word)override_axis)`
 // 1509; `(dword)(long)override_axis <= 3` 1587; uninitialized `long request` `if/else` 0x28/0x27 1596; direct idle-arm
 // surface indexing 1510. Body unchanged.
+// M3 lane GA r118: 1509 -> 1424 (7140/7132 B, retail frame 0x1b0, 77/77 calls), no match, 0 lost, from these forms
+// together: the unit's action block read at each of the 6 action tests (retail re-reads it); the pending-animation
+// play/wait/flag tests as one if/else-if chain; the weave turning `v` in place with a saved copy restored when the
+// trace is blocked (gives retail's 0x1b0 frame and merges the four facing store tails); `facing.k = v.k` in each case;
+// the two pending-jump store groups written in place (the file's helper is not inlined: 79 calls against retail's 77);
+// `moved` declared before `switch (entry->type)` and tested after it; and a memcpy for the 16-byte jump record copy.
+// HELD by machine 3: no byte match, and most of these are match-only forms (moved declarations, restructured
+// conditions, an aggregate copy) or copies of a 2-caller helper at both sites; the patch is kept for a later round.
+// Next lead: keep the existing jump helper and find why it is not inlined. Body unchanged.
+// M3 lane GB r116 (16 compiled untried fast source trials + 1 inline-depth diag across 2 batches with 0x1f38c0,
+// 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100 MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77
+// calls, al=1223, mk=434; body unchanged): tested why `actor_path_jump_pending` stays out of line (`c=79`): plain
+// `static inline` with `point2f const *` (3 args, `point2f` copy), `vector3f const *`, chained assigns, and non-static
+// `inline` each score 1604 (`7116 B, c=79, mk=416`); dropping `real *jump` on the 4-arg signature ties 1509 (`7132 B,
+// c=79`); 2-distance `point2f const *` 1588 (`7132 B, c=79`); by-value `point2f` 1493 (`7132 B, c=79`, NOT kept: still
+// out of line and raises `al 1223 -> 1262, mk 434 -> 446`); diagnostic `#pragma inline_depth(255)` ties 1509 (`c=79`).
+// MSVC declines auto-inlining two cold sites in this 7132 B function without `__forceinline`. Making the existing
+// `point2f const *` `actor_path_jump_pending` `__forceinline` restores `77/77` calls and retail's integer `point2f`
+// stores at `1638` (`7196 B, mk=416`; + existing `vector3f_scale`/`vector3d_from_points3d`/`point_offset_along_vector`/
+// `vector3f_add` `1461` at `7192 B, mk=407`, NOT kept: +60 B off 7132 B and both parts regress alone; + `dot3f`/
+// `dot_product2d` `1486`, both `1490` at `7192 B`; + single `switch (override_axis)` + `rotate_vector_170d70` `1613` at
+// `7100 B`). Standalone clean helpers on HEAD (`c=79`): `function_e70b0` at all 6 action tests + line 804 `1651`
+// (`7176 B, c=84`), `rotate_vector_170d70` `1596` (`7116 B, mk=416`), existing vector helpers `1596` (`7116 B, mk=413`),
+// existing `dot3f`/`dot_product2d` `1591` (`7120 B`). Body unchanged at 1509.
+// M3 lane GC r54 (26 compiled untried fast trials across 3 batches checking all 5 matched peers 0x1f38c0, 0x1c83c0,
+// 0x1e2f50, 0x26c590 and 0x26d100 all MATCH throughout, plus 0x137fe0 MATCH in control, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls, al=703, mk=439; body unchanged): **solved why `actor_path_jump_pending`
+// stayed out of line (`c=79`):** removing the pointer-arithmetic byte casts from the `point2f const *` body (using
+// cast-free typed jump fields instead of `(real *)((byte *)actor + 0x470/0x474)`) lets plain `static inline
+// actor_path_jump_pending` auto-inline at both cold sites (`c=77/77`, no `__forceinline`): alone on HEAD 1639 (7196 B,
+// al=718, mk=413; same 1639 with chained assigns; passing a 16-byte record by pointer stays out of line at 1682,
+// 7236 B, fr=0x1c0, c=79). Other standalone HEAD trials (`c=79`): typed unit-action pointer read at all 6 action tests
+// 1508 (7132 B, al=693, mk=411); existing `vector3f_scale` throttle 1509 (7132 B, al=702, mk=415); `switch (axis)` with
+// per-case `k` 1717 (7004 B); 4-value enum switch 1711 (7008 B); cast-free `static inline` jump + `vector3f_assign`
+// facing 1637 (7080 B, c=77). Combining cast-free plain `static inline actor_path_jump_pending` (`c=77/77`) with the
+// GC r48 `moved`-outside-switch base (`normalize3d`, `rotate_direction`, block-first, `play`+`valid`, inline `||`
+// lined-up, `current->unknown5ac != NONE`, `0x27`/`0x28` ternary, `!function_210770`, `vector3f_add`, `vector3f_scale`,
+// 6-site unit-action pointer): with `memcpy` 16-byte jump copy 1420 (7136 B, al=377, mk=185; identical to `__forceinline`
+// jump 1420; + named `sin`/`cos` 1419; + `fi`/`fj` facing 1510 at al=364; + in-place weave 1555 at 7148 B; keeping old
+// cast-heavy `static inline` jump 1614 at 7064 B, c=79); with typed 16-byte struct jump copy 1417 at exact 7132/7132 B
+// (al=371, mk=183; reusing `throttle` in case 6 or reordering case 5 `request.point` 1447 each at 7132 B); replacing
+// per-case `facing.k` with existing `vector3f_assign` hits **1407** at exact 7132/7132 B (`c=77/77`, al=365, mk=176,
+// held as a patch). Ablations on the 1417/1407 base: dropping per-case `k` 1683 (7248 B), dropping block-first 1533
+// (7140 B, al=424, mk=224), dropping `moved` outside switch 1558 (7120 B, al=586, mk=311), dropping `play`+`valid` 1579
+// (7104 B, al=470, mk=254), dropping ternary+`current->unknown5ac` 1424 (7120 B, al=391, mk=194); clean non-match-only
+// subset alone 1450 (7192 B, +60 B off retail, al=687, mk=406), with `vector3f_assign` 1620 (7076 B), + `moved` outside
+// switch 1609 (7084 B, al=435, mk=229). Not kept without a byte match because the sub-1509 exact-length gain still
+// depends on match-only forms (block-first, `play`+`valid`, `moved` outside switch); next lead: put the real typed jump
+// struct on `s_actor_view` and resolve the facing switch bounds check / `0x1b0` frame gap without `__assume(0)`. Body
+// unchanged at 1509.
+// M3 lane 7 r290 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132/7132 B, +0x2, frame 0x1ac): `*reached = distance < radius` 1509, the jump helper's four values stored ahead of
+// its two flags 1509, and the facing test's dot product in natural operand order 1509 (all three the same code); the
+// closing jump flag stored right after the first copied value 1509 (the flag store follows the source; retail's
+// loads-ahead copy is still missing); the movement block's test through `actor` in place of a second lookup 1624
+// (7092 B). Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). The weapon placement buffer as 0xc4 bytes (the other callers' spelling) 1509 (same code); the
+// pending animation's facing dot through dot3f 1596 (7116 B); the turning dot through dot3f 1596 (7116 B); the weave's
+// sine and cosine through sinf/cosf 1596 (7116 B; the three are one phase: any added inline instance gives this code);
+// the weave's two element fields named where the test reads them and reused for the angle and period 1566 (7144 B,
+// first +0x13). Body unchanged.
+// M3 lane 3 r373 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, aligned 838, masked 369). The frame packer puts the weave's cosine in the angle's cell at the
+// bottom of the frame (it is stored after the angle's last read) where retail gives it a cell of its own. Forms: the
+// sine and cosine named in call order 1509; the turned copy declared just before the rotation 1509; the tick count
+// held as a short 1509; the cosine named and computed ahead of the sine 1503 (frame still 0x1ac; an evaluation order
+// picked by score, under the bar); the double-cast pair re-measured 1503; the weave turning the direction in place with
+// a saved copy restored when the trace is blocked, alone 1580 (7148 B: retail's 0x1b0 frame, aligned 771). Body
+// unchanged.
+// M3 lane AO r13 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Retail reads the axis (0x5d6) ahead of the override (0x454) after the 0x1e4a50 call and forms
+// the actor pointer with `lea` after reading the block index. Forms: the override declared ahead of the axis 1507
+// (declaration order, gain 2: NOT kept); throttle copied ahead of facing 1600 (7120 B); the block lookup after the axis
+// and override reads 1510; the radius initialised to 0.2 ahead of the block test 1636; threshold declared ahead of scale
+// 1510; the zero-length fallback copying `facing` 1592 (7120 B); the path entry declared ahead of `last` 1510; the input
+// copied by components 1681 (7116 B). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590, 0x26d100 and 0x1f50e0, MATCH each
+// run; control 1509 at 7132 B, aligned 838, register-masked 626). Reading: the move veto's unit test is the matched
+// 0x1f50e0 expanded in place. Written `else if (function_1f50e0(actor_index))` that block is retail's row for row
+// (`mov eax, [table + 0x44]; add eax, [saved offset]; mov eax, [eax + 0x18]; cmp eax, -1; je; push eax; call 0x110ab0`)
+// and the late 0x1f50e0 call stays a call as in retail, but alone it scores 1595 (7116 B, aligned 911): the weave
+// rotation's operand order, the closing tick compare (the stored tick moves to ESI and the actor index is loaded ahead
+// of the pushes) and the jump record's zero fill (the 0x466 read is hoisted above it) all move, and main has retail's
+// rows in the last two. So retail holds the expanded test and main's tail at once; what else in its source keeps the
+// tail is open. On the 0x1f50e0 call, none kept: normalize3d 1582 (7112 B, aligned 824; the head then matches up to
+// the action read but for the x87 load order); rotate_vector_170d70 for the weave 1509 (7132 B, aligned 885: a
+// positional tie, the rotation's rows are further off); both 1582; `(double)` on the weave's sin and cos 1591; the
+// pending animation's facing dot through dot3f 1519 (7120 B, aligned 888); the last point's target through
+// vector3f_add 1591 (7120 B); the action read through a state pointer at each of the six tests (no `action` local)
+// 1523 (7116 B); the last request as one call with `? 0x28 : 0x27` 1509 (7132 B, aligned 889: the rotation is main's
+// again, the tick compare and zero fill are not); the casts with vector3f_add 1587. With the state pointer: the casts
+// 1517, dot3f 1520, vector3f_add 1559 (7132 B), the one-call request 1520, the casts with vector3f_add 1555 (7132 B),
+// vector3f_add with the one-call request 1524. With normalize3d: the casts, dot3f, vector3f_add, the one-call request
+// or the casts with vector3f_add 1582 each (7112 B); vector3f_add with the one-call request 1506 (7116 B, aligned 831).
+// With the state pointer and normalize3d: 1510 (7112 B, aligned 840), the casts 1510, dot3f 1557, the one-call request
+// 1557, vector3f_add 1499 (7116 B, aligned 825, masked 633 against 626; NOT kept: 16 B off retail's length, the
+// masked count rises and no part gains alone), the same with the casts 1499, with the one-call request 1510, with
+// dot3f 1510, with both 1553 (7120 B). The state pointer, normalize3d and vector3f_add without the 0x1f50e0 call 1505
+// (7116 B, aligned 866). Body unchanged.
+// M3 lane 3 r375 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, first +0x2). Retail's override switch has no bounds check, and cases 1 to 3 jump into case 0's store tail
+// (k loaded there, then the three stores). Forms with every case storing k and an `__assume(0)` default: case 0 as
+// `facing = v;` 1698 (7028 B: no bounds check, but case 0 copies through integer registers and cases 2 and 3 jump into
+// case 1's tail, which holds i in XMM1 and j in XMM0 where retail's holds i in XMM0); the same switching on `axis`
+// 1699 (7028 B); the default ahead of case 0 1707 (7012 B); case 0 last 1708 (7012 B); case 0 as `facing = v;`
+// without the default 1701 (7024 B, the bounds check back). Body unchanged.
+// M3 lane 13 r222 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, aligned 837). Frame gap read off the packing order and a row-by-row offset map: retail loads
+// the weave's cosine once (a store and one load, kept in XMM5), so it packs among the two-reference values after the
+// 0x4b8430 out value it then shares a cell with, and the sine, which overlaps the angle, opens a new cell that the
+// round-trip flag and the 0x55bfd0 out value join; ours reloads the cosine (three references), packs it earlier and
+// puts it in the angle's cell at the frame's bottom, one cell short. Retail also sums the rotation's dot (i + k) + j.
+// Forms: rotate_vector_170d70 for the weave 1596 (7116 B, a new inline instance); K dead locals ahead of `turned`
+// (diagnostic) 1510 for K = 1, 1591-1592 at 7120 B for K = 2..7, frame 0x1ac every K, K = 5 giving retail's dot
+// order but still reloading the cosine; `direction` and the blocked test's record declared at the block's top 1509
+// (same code); `angle` declared ahead of `turned` 1509; `angle` and `ticks` ahead of `turned` 1509; sine and cosine
+// declared at the block's top and set just before the call 1509 (aligned 834). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -3515,6 +3515,99 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 399 (`2396 B`, identical with direct `arg_2` or `arg_2->flags3` in request cases); adding case 4 `facing`/`origin`
 // value copies (`651`/`653`, +28 B, same with swapped or stepwise case 2 dot), tail `facing` value copy (`447`), or
 // tail jump timer `short jt` (`459`, + case 4 `facing` `564`) all stay `act=edi`. Body unchanged.
+// M3 lane GD r54 (30 compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// on the exact 2396 B retail-shaped base without case 20 `goto` (`if (ac || d0) local_3 = false;` or `if (!ac && !d0)
+// { local_3 = true; break; } local_3 = false;`): `407` (`2396 B, 621/623, al=162, mk=54, act=edi`; with `hv+fset` `117`
+// at `2396 B, +0x5c, al=48, mk=26, act=ebx`, jumping to the shared epilogue instead of tail-duplicating `0x259c0a`;
+// on `hv+fset`, `vector2f local_6` ties `117`, `dot_product2d_stepwise` / inline 2D dot `344` at `617/623`). Wrapping
+// `local_2` flags in `s_byte_flags` inline methods / ptr helpers / `s_258cf0` methods, tail-only `local_2`, `arg_2` in
+// request cases, 2-caller `point_distance_squared3d`, outer `local_21`, `(s_cs_facing *)arg_2` in case 4/tail, and
+// nested case 5 `else` all tie `407` (`act=edi`); `length_sq3f` `616` (`al=186, mk=63`), `short local_30 = 1` `616`
+// (`2400 B`). On HEAD `399`: `s_byte_flags` flips `act=edi` (`631` at `2416 B`, splitting `or [mem], 0x20` into
+// load/or/store while snapping case 20's `length_sq3f` to `(dz^2+dy^2)+dx^2`); zero-`goto` case 2+20 ties `399`
+// (`al=157, mk=106`). Mirror actor-weight tests on the exact `goto` base: sub-object `actor` inline getters/setters
+// hit `483` (`2396 B, 618/618, al=125, mk=28, act=edi`, snapping case 4 verbatim; with `length_sq3f` `496`, `mk=33`;
+// with `break` `550`; without 1-caller helpers `618`); standalone `actor` getters `actor_pos` `346` (`mk=33`),
+// `actor_pos` + a named unit-index local `338` (`2396 B, 618/618, al=128, mk=32, act=edi`), larger `static inline` actor
+// helpers outline at `759..800` (`2212..2252 B`). Body unchanged at 399.
+// M3 lane GB r116 (33 compiled untried fast trials across 3 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx, al=329, mk=128;
+// body unchanged): on the zero-flag-local retail-shaped base (case 2 `41c/420` before aggregate copy + `local_3 = true;
+// break;`, case 4 `dot3f(&displacement, &local_2->field_c)`, `case 7/8 -> case 0` fallthrough, case 13 dropped, case 5
+// `!function_e70e0(arg_1) ? 0 : rate`, two-part slot-0x4c fill/finish helpers for case 6, held `ref_a`/`ref_b` + 5-arg
+// slot-0x7e helper for case 18, held `ref` for case 21, direct `dx/dy/dz` + `if (ac || d0) local_3 = false;` for
+// case 20; control `642` at `2368 B, +0x9, act=edi`), splitting scalar tail `actor` reads/stores to raise `actor` weight
+// without touching `local_2` stays `act=edi` (`+0x468/+0x46c` `626`, `+0x470/+0x474` `642`, `0x290` `634`, `0x6d4` `642`
+// `mk 119->110`, `0x468+0x290` `614` at `2396 B`, `0x468+0x290+0x6d4` `614`, `+ 0x458` 3-scalar `624`, `0x458` alone
+// `636`, all four pairs + `0x465 ? 1 : 0` `613`); with the 3-bit (`0x01`/`0x08`/`0x20` + `0x48`) slot-0x4c helper
+// (`642`, `mk=114`), adding single-load tail byte flag locals (`top_flags`, `jump_flags`, `set_flags = field_3 | 8`) +
+// `0x465 ? 1 : 0` without `horiz`/`vert` (`649` at `2360 B, mk=110`) and combining all three tail flag locals with the
+// three scalar `actor` pairs (`0x468`+`0x290`+`0x6d4`, `614` at `2396 B`) still stay `act=edi`. On HEAD `399` (`act=ebx`
+// throughout): `0x465 ? 1 : 0` (`399`, `2420 B, mk=124`), clean case 20 clear (`399`, same), case 18 selector-first
+// (`399`), case 2 `41c/420` before `vector3f_assign` (`401`), and all four non-regressing cleanups (`0x465 ? 1 : 0` +
+// clean case 20 + case 18 selector-first + `0x456` before `0x458`) `397` (`2420 B, mk=125`, -2 under keep bar);
+// `horiz`/`vert` + `set_flags` `445` (`2424 B`); case 5 `!e70e0` `489`, case 20 direct `return 1` / `goto` `484`/`468`,
+// case 7/8 fallthrough + case 5 + `0x465` (+ case 20 / `0x456` / case 18 selector / `dx/dy/dz`) `466..468` (`2404 B`);
+// dropping case 13 (`471`, `2400 B`) or `case 13: break;` (`471`) with case 7/8, case 5, `0x465`, scalar `0x468`, clean
+// case 20 and case 18 selector `471..486` (`2384..2404 B`). Body unchanged at 399.
+// M3 lane GD r58 (20 valid compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// on HEAD `399`: swapped `dot_product2d` args (`&local_0->unknown290` first), `byte` bitfield view on `field_2`/`field_3`,
+// and eliminating `local_5` in case 2 all tie `399` (same code); case 20 direct `dx/dy/dz` (`(dz*dz+dy*dy)+dx*dx`) `401`
+// (`2416 B, act=ebx`); `__forceinline` jump-publish helper taking `field_c.i/j` by value `430` (`2424 B, act=ebx`, plain
+// `inline` outlines `650` at `2360 B`); scalar case 2 `local_6.x/y` `503` (`2432 B`); `word` flags view at `+2` `531`
+// (`2448 B, act=ebx`, emits `mov cx, [edi+2]; test ch`); existing `byte_flags_set` `631` (`2416 B, act=edi`). On the
+// zero-`goto`, zero-`hv`, zero-`fset` clean retail-shaped base: `word` flags view at `+2` (`440`, `2404 B, +0x51`) and
+// `__forceinline` jump-publish helper (`411`, `2376 B, +0x51`, same `411` with `byte` bitfields) both flip `act=ebx`
+// without `fset` or request-case flag locals (plain `inline` outlines `681..711` at `2300..2328 B`); `byte` bitfields
+// alone and `byte_flags_set` stay `act=edi` (`651`/`651` at `2360 B`). On the held `87` lead with `hv` replaced by the
+// `__forceinline` jump-publish helper: without `fset` `375` (`act=edi`), with `fset` `326` (`2400 B, act=ebx`; scalar
+// `dir->x/y` `335` at `2416 B`). Body unchanged at 399.
+// M3 lane 7 r290 (fast with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). The command type named once (`short type = local_1->type;`) for the switch and
+// both `== 19` tests 544 (2432 B, +0x38: the kept type becomes a register value), as `long` 558 (2432 B); for the switch
+// only 399 (same code); case 1's state offset and the 0x25a130 argument spelled through `local_2` 399, case 1's only
+// 399 (both the same code). Body unchanged.
+// M3 lane 13 r218 (fast with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51, aligned 117 with registers masked): case 11's per-unit state block named as a
+// pointer (`local_10 + *(short *)(local_10 + 0x342)`, the form other unit readers use) 399, case 20's else arm with
+// the length on the left (`length_sq3f(&local_19) < b8`) and its vector declared after the point lookup 399, the
+// tail's 0x6d4 direction copied as a vector2f 399, case 20's loop locals declared together ahead of the lookup 399
+// (all four the same code); case 12's selector-2 arm with the clear test first (`if (!(field_2 & 8))`) 410. Body
+// unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Tail forms, all 399 (the same code): the 0x6d4 pair's local declared and then
+// assigned; that local declared at the top of the guarded block ahead of the index test; the second publish's 0x454
+// clear ahead of its 0x458 copy and 0x456 flag; the guarded index named once for its test and the call; the flag and
+// query test split into two nested ifs. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B). Case 6's two ORs into the flags byte as one `|= 0x69` 399 (same code: they are merged
+// already); case 7/8's one-use bool folded into its test 463 (2400 B); the state view declared ahead of the actor and
+// command lookups 399 (same code); the result short declared after the flag 399 (same code); the first publish
+// block's 0x456 flag stored after the 0x458 copy and the 0x454 short 400. Body unchanged.
+// M3 lane 2 r217 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Reading of the tail's first rows: the 0x6d4 pair and the first publish's
+// twelve-byte copy use the scratch registers one step behind retail's rotation (pair EAX/ECX for ECX/EDX, copy
+// EDX/ECX/EAX for EAX/EDX/ECX), although every row ahead of them in the tail is retail's. Forms: case 20's two arms
+// the other way round (`!unknownac` first) 497 (2424 B); case 20's last arm as `local_3 = unknownd1 != false` 466
+// (2420 B); the result flag as a `long` 563 (2444 B, first +0x4a); case 20 written ahead of case 14 470 (2400 B);
+// case 10 written last 504 (2432 B); the 0x6d4 pair copied member by member 463 (2420 B: the pair goes through XMM0,
+// and with its two integer temporaries gone the first publish's copy takes retail's EAX/EDX/ECX). The case 20 and
+// case order forms leave the pair on EAX/ECX, so the rotation is not set by the switch's last arm. Body unchanged.
+// M3 lane 8 r303 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Allocator order on main: the datum 227 (EBP), the actor 184 (EBX), the state 91
+// (EDI). Forms: the second publish's 0x456 flag stored ahead of its 0x458 copy (the first publish's order) 397 (2416 B;
+// a statement order, under the bar); case 14's request stored ahead of the state flag store (retail loads the request
+// global first there) 627 (2408 B, +0x9); case 2's turn facing as an aggregate copy with the second publish flag-first
+// 607 (2400 B), with case 14's request first 584 (2400 B), with both 584. Body unchanged.
+// M3 lane 1 r234 (fast screens with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each
+// run; control 399 at 2416/2396 B, +0x51). Retail's case 4 reads the facing from the state three times with no copy
+// (k, j, i sum) and case 6 stores the flags byte twice (`or 0x29`, store, `or 0x48`, store). Forms: case 4 through
+// dot3f on the state's facing (no copy) 611 (2400 B, first +0x9: the actor and state registers trade); case 4 through
+// dot3f on the copy 468 (2432 B); case 12's selector switch as an if / else-if chain 608 (first +0x9); case 5's rate as
+// an if/else (not inverted) 635 (first +0x9); the result zeroed at its declaration with the tail's store dropped 707
+// (2468 B, first +0x2). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -949,6 +949,74 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // 680/680/673/712/716/740 (`1271..1332 B, 29 calls`, stays out of line under `/Ob1`) and `__forceinline` (local or
 // by-ref `local_24`) 1384/1384 (`2320 B, 31 calls`, expands the surface getters inside). Body unchanged at 317; still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GD r57 (20 untried compiled fast trials across 2 batches with all 11 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH and 0 caveats each run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53/52 calls, al=165, mk=96; body unchanged): inlined
+// `local_27` with `local_11` read after `memset` (`314`, `1597 B, al=161, mk=94`, -3 under keep bar) or with typed
+// `dword (*)[3]` player scan (`314`, `al=162, mk=94`); named `ready` bool for `network_session_members_ready`, nested
+// `if`s on both `balance_teams_by_count` / `<= function_193400` checks, two-use pointer to `arg_0+0xa6c`, nested
+// `if (session_state_is_live(local_2))` on arm 1, `host_id_set` bool on arm 2, initialized `local_22 = 0`, `ok_a &&
+// local_2->function_058d20()` with `else if (!ok_a)`, and `wait_seconds` local ahead of `transition = false` + `kind3`
+// all tie `317` (identical code, 53 calls); `if (network_session_players_match(...)) { transition = true; ... }` `400`
+// (`1597 B, 53 calls`); early `return true;` on mode-14 exit only `417` (`1589/1589 B, 53 calls`); leaf-set `can_eval`
+// bool replacing `goto local_28` `432` (`1605 B, 51 calls, al=153, mk=85`, expands both `session_state_is_live` sites);
+// `kind3` call before `transition = false` alone `450` (`1554 B, 53 calls`); pairing `session_state_is_live` (or
+// `function_058d70`) with `function_058d20` on the opening `local_1` / `local_2` / both guards turns both `0x5b060`
+// and `0x5b080` into out-of-line calls (`521`/`514`/`553`/`514`/`502`/`514`, `1527`/`1492 B`, `55`/`56` calls). Body
+// unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GC r56 (14 untried compiled fast trials with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH and 0 caveats every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53 calls, al=165, mk=96; body unchanged): flipped player-count `<`,
+// nested state-0 `== 0` `if`, reversed state-0 `||`, positive `local_21 != 0x7fffffff && local_21 <= local_17` `if/else`,
+// `local_14.kind = 4` before `memset`, and `if`-wrapped 4th early exit all tie 317 (53 calls); flat `if (transition)`
+// readiness chain and splitting `local_21` alone from `else if` via `if (transition)` both 443 (`1566 B, 53 calls,
+// al=146, mk=81`, placing `kind3` in place); full `memset(&local_14, ...)` for kind 4 431; duplicating `function_71ff0`
+// into both `balance_teams` arms 328 (`1596 B`); commuted inlined `local_27` and inlined `local_27` + `kind = 4` before
+// `memset` both 314 (`al=162/163, mk=94/95`, -3 under keep bar); `local_3 = true` before both mode-12 and mode-6 calls
+// 333 (`1599 B`); calling `get_data_4a00` ahead of `function_192e60` 423 (`1568 B, 53 calls`, `0x5b080` still expanded).
+// Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 16 r254 (8 fast screens with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00,
+// 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every run; control 317 at 1597/1589 B, 53 calls, aligned 185;
+// body unchanged). Aim: a plain-source stand-in for the macro spelling in r214's three-part lead, and whether one
+// more level around the whole body explains the getter. V = the validation chain as `if / else if / else if` with a
+// bool set at its leaf and one `if (!ok) goto` behind it (r57's form: 432, 51 calls, both late live-state tests
+// expand); G = r226's folded test at the data getter (diagnostic); S = each start time in a named local ahead of its
+// clock read. V and G 437 (1564 B, 52 calls as retail, aligned 180); V, G and S 390 (1593 B, first +0x32, 52 calls,
+// aligned 118: the same residue as r214's lead, so the structured chain does what the macro spelling did, without it).
+// V with the whole type test under one more folded level (diagnostic) 516 (1511 B, 55 calls: the getter is called but
+// the late live-state tests and one more getter are calls too), so retail's body is not one level deeper as a whole:
+// only the data getter's site is, while the late tests sit behind fewer conditional exits than this body's four
+// `goto` exits give them (a conditional exit ahead of a site weighs on it like an enclosing test: r112's getter
+// behind the first missing-input exit was called for the same reason). The type test as a `switch` with a `default`
+// 317, with three more empty labels 317 (same code: labels do not weigh on the site). On V, G and S: the readiness
+// chain as six flat `if (transition)` steps 390 at retail's 1589 B (51 calls: 0x1934b0 expands at its flat site, where
+// retail calls it, so that step is nested in retail; aligned 118); only the deadline step split off the nest 406
+// (1572 B, 52 calls, aligned 106, the numbers of r214's named timeout bool); V with the flat chain alone 418 (1589 B,
+// 50 calls). Left on the 390 form as r214 listed: the progress pointer in EBX from its load on, the stored count
+// loaded ahead of it, and the zero register kept from the property clear to both missing-input tests. LEAD only (G
+// is a test that is always true). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 15 r213 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140,
+// 0x71480, 0x6d380 and 0x6d4c0, all MATCH each run; control 317 at 1597/1589 B, aligned 185): the balance result
+// declared `long` 383; the two flags in one declaration 317 and the three aggregates declared at function scope 317
+// (the same code each); the mode-3 test as `local_12 = arg_0->mode == 3;` 441 (1613 B); the identity arm first under
+// the negated 0x1934b0 test, team balancing in its else, 396 (1598 B). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 7 r293 (H2M_FAST with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; control 317 at
+// 1597/1589 B): the not-transition arm as one assignment `local_12 = session_state_is_live(local_2) &&
+// local_2->flag49e8;` 436 (1572 B); the member count named at the top of the transition arm and used in the count test
+// 406; the deadline test as `local_17 >= local_27` 318; the members-ready out value declared `long` 317 and the
+// maximum-players compare written call first 317 (the same code each). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site.
+// M3 lane 13 r223 (fast screen with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; control 317 at
+// 1597/1589 B). Reading of retail's listing: its two dead state stores are one slot (+0x20 before the two pops, +0x18
+// after them), so the earlier "two slots" reading does not hold; what differs at the top is the state's register (EAX,
+// because retail calls 0x5b080) and the entry pair (the state object in EBP and the owner in EBX, ours the reverse).
+// Forms: the data getter 0x5b080 testing the state through the header's live-state helper 317 (0x5b080 MATCH, still
+// expanded here); that getter calling the existing 0x58d70 for its state test 317 (both MATCH, still expanded here);
+// the two flags declared after the property value's clear 317; the player count read through a second named session
+// pointer at its four uses 317; the members-ready out value declared at the arm's scope 317 (the same code each). Body
+// unchanged; still BLOCKED-BY 0x5b080's expansion at this site (the getter's inline cost is taken after its own
+// callees are expanded, so a helper inside it does not move the decision).
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

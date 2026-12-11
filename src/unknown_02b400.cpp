@@ -234,8 +234,13 @@ void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_sc
 
 #define k_real_epsilon 0.0001f
 
+/* rounds a real up to a long, from its bits. `inline`: retail's callers get no register summary for this
+   function. 0x48ee0 reads the clamped size back from its stack home after the first call (`movss xmm0, [esp + 0xc]`
+   at 0x490f5) and takes the aspect from memory at both, and 0x184440 reloads its inverse spacing and both clamp
+   constants after each call (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers
+   across the calls. With it 0x48ee0 matches byte for byte. */
 // @retail 0x48e70
-long function_48e70(real value)
+inline long function_48e70(real value)
 {
 	long bits = *(long *)&value;
 	long exponent = (bits >> 23) & 255;
@@ -510,6 +515,80 @@ struct s_2fd90_projection
 // moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
 // (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
 // length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
+// M3 lane 14 r214 (h2m fast with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). A
+// forced-ranking search over 90 single decisions finds one gain: plane.j coloured XMM3 120 (retail's j XMM3, d XMM1;
+// ours j XMM1, d XMM3, the three rows tying at 146 and colouring by stamp, j first). Forms: the scaling written j then i 120;
+// as `plane.i *= reciprocal * scale` for both 122; plane.d's last product written plane first 122 (same code); the
+// bounds copied as four element assignments 324 (1300 B), interleaved with the half sizes 323. Lead (a statement
+// order, not kept): half_width computed before the bounds copy and half_height after it 110 at 1278 B (first +0x2c9,
+// aligned 85; the copy and half-size rows then match), 108 with the scaling written j then i, 110 with the plane-first
+// product; half_height before the copy and half_width after 115. On the 108 form a forced-ranking search over 40
+// decisions finds nothing lower: what is left is the j/d colours, retail's copy of the reciprocal out of the divide's
+// register (`divss xmm7, xmm0; movaps xmm0, xmm7`, scale then in XMM7) and the scaling's unshared reciprocal-times-scale
+// product (computed once per row in retail). Body unchanged.
+// M3 lane 2 r213 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122, aligned 93, register-masked 46). Retail
+// does not share the scaling's reciprocal-times-scale product between the rows (j row first; the reciprocal copied to
+// a second register for it), which also gives the scale its extra references. Forms: the rows j then i 120 (an order
+// move); with either row spelled scale first 120 (same code), i first with the j row spelled scale first 122 (same
+// code: commuted spellings are still shared); the two rows as a counted loop over the normal's array 119 ascending,
+// 121 descending, ascending with `*=` 119 (1279 B each, first +0x12: the product is then computed per row, but the
+// first cross product's operand sides flip); on the held half-size order (110), the descending loop 109 and the
+// ascending loop 107 (1279 B, +0x12, register-masked 33), its counter declared at the top or first 107 (same code),
+// a `short` counter 259 (1321 B). Diagnostic: 1-7 unused initialised locals at the top of the 107 form 109, 111,
+// 111, 129, 129, 109, 107, the +0x12 flip in each. Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a). Retail divides into
+// the 1.0 register and copies the reciprocal out to XMM0 (its own colour, ranked above the divide's temporary: one more
+// reference from the unshared second row product); ours keeps it in the divide's register. Forms: the scale stored
+// straight into plane.k and read from there by the rows and the d row 138 (1263 B, first +0x30), with the j row first
+// 138; the reciprocal written over plane.k (and read from it) 205 (frame 0x70); the far distance read from the view
+// at each use 198 (1264 B, +0x2); the inverse matrix read through the projection at each use (no pointer local) 126
+// (+0x30); the plane copied whole from the cutting plane and its normal rotated through a copied vector 372 (1324 B).
+// Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). The near
+// plane written as matched 0x168b40 writes the same transform (a position pointer, a distance local summed z, then d
+// times scale, then y, then plane-first x) 137 (aligned 118: the rows' colours move away from retail's); the same with no
+// position pointer 137; the position pointer alone on this body's sums 122 (same code); a distance local with this
+// body's operand order 137; the flip through the existing plane_negate_168b40 122 (same code); the scaling rows j
+// first as `plane.j * (reciprocal * scale)` 120 (still one shared product; an order move). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a,
+// aligned 76, masked 27). Allocator reading: the near-plane block's plane.i, j and k rank 146 and colour j, i, k by
+// their stamps (the else arm read backwards: d, k, i, j), plane.d ranks 134 and comes last; retail needs k (XMM0)
+// ahead of d (XMM1) ahead of i (XMM2) ahead of j (XMM3). Retail also keeps plane.d as the destination of each
+// addition (one register through the whole sum); ours adds the last two products into the product's register, which
+// cuts d's range to the last product. Forms: plane.d in four statements (the scaled distance first) 126 (every plane
+// row rises by the same amount); that with the else arm's zeroes chained j first 130; plane.d as one expression in
+// retail's order 137 (d then stays in one register as retail, but ranks 160 and takes XMM0 first; the j row's loads
+// move), the same with the last two products written plane first 137 (same code); the distance's last two products as
+// one `plane.d = plane.d + ...` statement 138; one expression with the else arm storing k first 138; the else arm
+// storing k first alone 123. Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B,
+// +0x28a). Retail's scaling rows: the reciprocal (XMM0) is the destination of the j row's `reciprocal * scale` and a
+// copy of it made earlier (XMM1) the destination of the i row's, so there are two reciprocal values and no shared
+// product. Forms: the inverse-transform pointer formed at the top 122; the plane declared at the top 122; the far
+// distance read at the top 309; the near test as `!view->near_distance` 122; the transform call given
+// `&projection->inverse` with the pointer formed after it 122 (the four 122s the same code). Diagnostics (one-use
+// copies, not kept): a second reciprocal local for the i row unshares the product (each row then multiplies a copy of
+// the scale by the reciprocal) 112 (1279 B: the near-plane block's operand order moves), declared beside the
+// reciprocal 112, with the i row first 110, after the near value 112, the copy used by the j row 112; the rows through
+// a new forceinline term helper j first 120, i first 122 (still shared); `1.0f / plane.k` written at every use (no
+// reciprocal local) 138, rows j first 138, only in the rows 137 (the reciprocal is then copied out of the divide's
+// register as in retail, but the product stays shared). Body unchanged.
+// M3 lane 8 r303 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a,
+// aligned 93). The two held statement-order and copy leads combine: half_width before the bounds copy and half_height
+// after it with a second reciprocal local (declared after the near value) for the i row 98 (1279 B, first +0x2c9,
+// aligned 112), with the j row first 100; on that, the else arm storing k ahead of the i/j zeroes 87 (aligned 83: the
+// near-plane block's colours come back to this body's, j and d still swapped). Retail computes `reciprocal * scale` per
+// row with the i row's reciprocal a register copy and the j row the reciprocal's last use; the copy local here is
+// coalesced, so the rows multiply a copy of the scale instead. Also on the 98 form: plane.d as one expression in
+// retail's order 95, with the else arm k first 91; the copy declared beside the reciprocal, just before the rows, or
+// used by the j row 98 each (same code); the else arm k, d, then the zeroes 87 (same code). On the half-size order
+// with the else arm k first: the rows as an ascending two-step loop 95 (+0x12, the first cross product's operands
+// flip), descending 98; the plain rows 111. Body unchanged (each lead form is match-only).
+// M3 lane 1 r234 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a).
+// Forms: the near-plane rows summed forward first (`forward.i * i + left.i * j + up.i * k`) 122 (same code); the
+// cutting plane's distance read into a local beside i, j and k 122 (same code); its normal copied into a vector local
+// first 355 (1313 B, first +0x3); the plane as four scalar locals 195 (1278 B, first +0x2: the frame grows to 0x78 and
+// the entry's loads move), declared k, d, i, j 195 (the same code). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1517,6 +1596,86 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (3499 B, the volume loop is the same code); the list form with the first scan form 864 (3507 B), with the second
 // 864, the global-count form with the first scan form 865. 0x38390 expands in every one and the state stays a stack
 // argument. Not kept: all are above 822.
+// M3 lane GA r118 (22 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all
+// MATCH unless noted, 0x36b50 242 on HEAD / 249 on ret-4 leads; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2,
+// ret 8; body unchanged): on HEAD (c=2, ret 8): equivalent `0x38390` spellings -- swapped parameter order (`volume,
+// point`) keeps `0x38390` MATCH and ties 822 (`c=2`), `vector3d_from_points3d`+`real radius` (`0x38390` 2) 822 (`c=2`),
+// hoisted `count`/`planes` (`0x38390` 23) 855 (`c=2`), and value-copied `plane3f plane` (`0x38390` 105) stops inlining
+// (`c=3`, 993 at 3318 B, `fr=0xcc, ret 8, zt=0`); clean HEAD forms (`structure` before `radius` + direct `g_4e0348`
+// volumes 871, `vector3f_scale`+`vector3f_add`+`point_offset_along_vector` 827, `vector3d_from_points3d`+`length_sq3f`
+// direct-global `for` 877, spawn `r * (hi - lo) + lo` 842 at `fr=0xd4`, `extent` radius + `point3f local` T1 + `m1->`
+// T2 854 at `856/856`) all stay `c=2, ret 8`. On the `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0,
+// zt=1`, match-only): pre-radius `structure` + direct `g_4e0348` volumes 806 (`3453 B, +0x26, 853/856`, same without
+// `volume_count` local and with `0x142570` `scale*x`/rows, matching all 4 unrolled volume iterations reg-for-reg);
+// dropping `structure` + `g_509418 * v + velocity` + `point3f local` T1 + `m1->` T2 + spawn `r * (hi - lo) + lo`
+// (`random_real_28580()`, eliminating spawn `fxch`/`fstp st(0)` and matching `R[403..434]` verbatim) 828 (`3439 B,
+// al=226, mk=92`, `extent` radius 900); lifetime split: separate `vector3f force`/`accel` 830, inline-normalize-style
+// `k = force.k * inv` (both arms or Arm 2 only, with `vector3f_scale`+`vector3f_add` inside both arms) 822 (`al=184,
+// mk=111`), and `x,z,y` without duplicated velocity update 841..842 all still tail-merge `vx`/`vz`; duplicating the full
+// velocity update with `x,z-grav,y` in Arm 2 stops tail-merging (`825`, `3517 B`, `867/856`). Body unchanged at 822.
+// M3 lane GB r116 (16 compiled untried fast source trials + 1 inline-depth diag across 2 batches with 0x38390,
+// 0x391f0, 0x28580 and 0x12de70 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at
+// 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): moving `function_38390` below `function_38450` in this file
+// ties `822` (`c=2`, same code, `0x38390` MATCH); `_mm_store_ss`/`_mm_rsqrt_ss` realigns the frame (`896`, `3517 B`;
+// + `if/else` inverse lifetime `915`), confirming inline asm `rsqrtss` for `particle_inverse_sqrt`; clean `if/else`
+// single-`inverse` lifetime (`random_real_range_28580(0.1f, 0.8f)` `fst`/`divss`/`fstp`) `873` (`3515 B`), asymmetric
+// per-arm `inv_a`/`inv_b` `848` each (`3499 B`, still tail-merges `vx`/`vz`); `for (j = start; j < start + count; ++j)`
+// alone `831` (`3483 B`), + single `if/else` exclusion `for/break` `845` (`3491 B, al=920, mk=595`); single `if/else`
+// exclusion `for/break` alone `841` (`3491 B, al=923`, same with `vector3d_from_points3d`+`length_sq3f` `841`, or
+// `else if (nearby_count > 0)` `841`); `for (k < nearby_count && !inside)` `840` (`3501 B`); clean bundle of all real
+// retail forms (`PIN` divisor, `for (j = start)`, `random_real_range_28580`/`random_real_28580`/`PIN`,
+// `point_offset_along_vector`, `/(0.2f*0.2f)`, single `if/else` exclusion) `897` (`3527 B, al=919, mk=577`, same with
+// `function_38390` moved below; + asymmetric lifetime `909` at `mk=557`), all keeping `0x38390` inlined (`c=2, ret 8`).
+// Adding `nearby_count > 0` to `if (!inside)` around `for/break` stops `0x38390` inlining without touching the volume
+// loop (`975` at `3321 B, fr=0xd0, ret 4, c=3, al=755, mk=547, 0x36b50 249`; match-only repeated guard). Diagnostic
+// `#pragma inline_depth(1)` around the function ties `822` (`c=2`). Body unchanged at 822.
+// M3 lane GC r54 (20 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580, 0x12de70 and
+// 0x259d0 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on HEAD (`c=2, ret 8`): cross-TU `function_259d0`+`function_x82e52f` 886
+// (`3519 B, mk=393`), `function_x82e52f` alone 875 (`3511 B`), `function_259d0` for spawn velocities too 904 (`3531 B`);
+// inline `1.0f / particle->lifetime` per component and single-if `/=` both tie 822 (`3483 B`); `real mass` local +
+// `/=` 850 and flipped `if (particle->lifetime <= 0.0001f)` 850 (`3499 B`); `reciprocal_normalize.h`
+// (`particle_direction_squared_2b`+`inverse_sqrt_2b96`+`scale_particle_vector_2b`) 827 (`3483 B, 858/856`, +
+// `scale_particle_vector_2b` lifetime 834, + outer `k` & `bool hit` 833); outer `k` & `bool hit` alone 827 (`3491 B`).
+// On `if (volume_count > 0)` lead (`zt=1`): with `if/else` exclusion `0x38390` still inlines (`c=2, fr=0xd8`, inline
+// `1.0f /` 1012, flipped `<=` 1015, single `/=` 963, `double life` 998, `function_259d0` 1012); with `if (!inside)`
+// (`c=3, ret 4, fr=0xd0`) `reciprocal_normalize.h` + `scale_particle_vector_2b` (both arms or asymmetric) 814 (`3423 B,
+// mk=152`, + `function_259d0` 815), `vector3f *` pointer alias around mid-arm lifetime store 830 (`3407 B`, still
+// hoists store and tail-merges `vx`/`vz`). Body unchanged at 822.
+// M3 lane 12 r247 (reduced-image screens with 0x38390 MATCH; control 822 at 3483/3483 B, +0x17; body unchanged):
+// the state parameter as `void *` with a `byte *` local cast from it, as the matched draw function 0x391f0 takes it,
+// 822 (same code); the parameters as (remaining, state, definition), the order retail's caller setup implies (EBX
+// set before XMM0), with the declaration and the one call changed together, 822 (same code), as (definition, state,
+// remaining) 821; the exclusion hit and the search loop as one if/else (`exclusion > 0 && within` sets the flag, the
+// search in the else arm, the three deltas computed ahead) 822 (same code); the maximum speed read ahead of the
+// magnitude 822 (same code); the search as `for (k = 0; !inside && k < nearby_count; ++k) inside = 0x38390(...)`
+// 844 (3470 B). Retail's call to 0x38390 passes the point in ESI and the volume in ECX; its vertex stays in ESI for
+// that call. All five keep 0x38390 expanded and the state on the stack.
+// M3 lane 16 r255 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B; still
+// expands 0x38390, the inliner calibration the notes above record): the admission count declared at the top beside
+// the volume count 848 (+0x9); the nearby-volume array declared at the top 822; the nearby append as a store and a
+// separate increment 822; the player count clamped by two ifs 822 (the three 822s the same code); the exclusion radius
+// read from the state at each use with no local 849 (3499 B). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B): the
+// player count as a `long` local 817 (not kept: under the bar, and retail keeps it a short, `cmp ax, 1` and `movsx ecx,
+// ax` ahead of the divide); the gather's volume centre through a named point pointer 821; the exclusion deltas from a
+// named vertex position pointer 822; the three jitter draws in their own named locals 822; the alpha test as
+// `distance < 0.04f` 822 (the last three the same code). The 0x38390 call still expands in every form. Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x38390, 0x391f0 and 0x2fd90; control 822 at 3483 B; 0x38390 still
+// expanded in every form). Retail's only calls here are 0x12de70, the float-to-integer helper and 0x38390, and its
+// jitter draws keep the doubling as `fadd st0, st0` on float constants. Forms: the velocity clamp's scale as one
+// product (`particle_inverse_sqrt(magnitude) * maximum`) 822; `active` declared at the top beside the nearby count 848;
+// the lifetime scaling as `vx *= inverse` (three) 822; the gather reading each volume through a named element pointer
+// used four times 821; the drift read from the definition at each of its three draws 832. Body unchanged.
+// M3 lane 8 r303 (reduced-image screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483 B, +0x17; 0x38390 still expanded in every form, the inliner calibration recorded above). Forms: the partition
+// start as `count * g_485600` 822 (same code); `inside` declared at the top of the live arm 822 (same code); the
+// particle pointer formed ahead of the vertex pointer 827; the age test as `!(particle->age < 0.0f)` 827; the tick
+// delta read into its local ahead of the age test (inside the loop) 846 (3499 B, +0x2). Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// 0x38390 still expanded in every form). Forms: the culling radius from the extent copy's three fields 821 (3468 B);
+// the gather's deltas from the camera copy 838; the exclusion deltas from the camera copy 823; the fade's ratio in a
+// local 822; the clamp test with the small-magnitude compare first 822. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

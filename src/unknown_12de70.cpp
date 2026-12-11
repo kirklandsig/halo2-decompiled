@@ -1080,6 +1080,65 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // local) 115 (293 B, +0x1); the tail's linked test through the getter 113 (289 B, +0x1); the release base's physical
 // object named in the arm 27; the time fix's physical object named once for the compare and the store 27; the busy
 // loop with its result in a `for` variable 27 (the 27s the same code). Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 2 r212 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27). Round 177's reading (the
+// arm uses the block twice) taken further: a second arm use that leaves no instruction of its own. On the each-use
+// loop with a tail block local (re-measured 51) the release base with an added term: the block's own index field
+// (round 177's diagnostic, wrong code) 41 at 272 B, the test's block in EDX and `mov esi, edx` in retail's place; the
+// pointer difference of two reads of the block field 18 at 266 B (the term folds, the test's block goes to EDX, but
+// the arm then loads ESI from the field again after the pool data, as round 85's form does); the index field times
+// zero 51; `(block == block ? 0 : 1)` 51; `(block ? 0 : 0)` 51; the group argument behind a comma expression that
+// reads the block first 51; the base through a new inline helper with an unread block parameter 51 (the five the same
+// code as the 51 form: each second read is gone before the arm's value is formed); the linked test as `linked &&
+// block` 53 (267 B); `__assume(block != NULL)` in the arm 65 (EDI/EBP swap). On main's tail: the pointer-difference
+// term 14 at 266 B (the same code as round 85's form), the index-field term 41 (272 B), and on main's loop local the
+// difference between the local and a fresh read of the field 46 (271 B, a real `sub`/`add` pair). So a folded second
+// read either vanishes early (one value, straight into ESI) or leaves a second load (two values, no copy); only a use
+// that is still an instruction makes the copy. Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 8 r297 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the loop's block
+// local assigned inside the linked test (`if ((local_1 = cache_block->block)->runtime_linked)`) 27; the same as a comma
+// expression in the test 27 (both the same code as main: the assignment's value and the local are one value); one
+// function-scope block variable assigned inside the loop's test and again inside the tail's test, the tail's pointer
+// through it, 51; the each-use loop with the arm as `if (!linked) continue;` and a tail block local 51; one
+// function-scope block variable for the loop's test and the tail with the release argument read from the field 51
+// (the three 51s are the listed EDI/EBP swap with the loop's block straight into ESI). Body unchanged; still
+// BLOCKED-BY 0x223e00.
+// M3 lane 4 r323 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27). Listing reading:
+// the two builds have the same 265 bytes because each has one 2-byte copy, retail's in the loop arm (`mov esi, edx`)
+// and ours in the tail (`mov ecx, edx`), where retail reads ECX once. Forms: the arm's group through a local two-view
+// overlay (geometry block and fixup group pointers sharing one cell) written from the field, the test on the field, 27
+// (same code: a scalar overlay folds like a cast, it is not a stored record); the arm's group through a pointer to
+// member of the cache block 27 (same code); the each-use loop with the tail's block bound as an object reference for
+// its test and pointer 51; the overlay form with a tail block local 51 (both the listed EDI/EBP swap); the arm also
+// guarded by the block local's resource count (a second real use) 49 (272 B: the local keeps ESI, no split). Body
+// unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 16 r255 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the whole
+// guarded body as a new file-local inline routine taking (cache block, index) 285 (59 B: kept out of line, a call);
+// that routine with the loop read at each use 285 (the same); the routine taking the index alone and looking the cache
+// block up itself 319 (28 B, a call); the busy loop alone as a new file-local inline routine taking (cache block, index)
+// 217 (128 B, a call); the each-use loop in that routine with a tail block local 219 (126 B, a call). The same five as
+// `__forceinline` routines: 27, 27, 27, 27 (the same code as main) and 51 (the listed EDI/EBP swap). A routine boundary
+// around the guard or the loop does not split the loop's block. Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 6 r308 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the time field
+// bound as `long &` in place of the field pointer 27; the root record cleared by an aggregate zero assignment 75 (252 B);
+// the guard written `cache_block->block != NULL` 27; the root record bound as a reference for its two stores 27; the
+// loop's block and the time pointer given role names (`block`, `time`) 27 (the 27s the same code). Body unchanged; still
+// BLOCKED-BY 0x223e00.
+// M3 lane 6 r309 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the time pointer and
+// its fix in a `{}` block of their own 27; the physical block, the time pointer and the fix all in one `{}` block 27; the
+// physical-block local `const` 27; the time pointer `const` 27; the time pointer taken straight from the getter with no
+// physical-block local 27 (all the same code: the loop's block still loads straight into ESI). Body unchanged; still
+// BLOCKED-BY 0x223e00.
+// M3 lane 13 r221 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the object's time
+// read once into a `long` for the time fix's compare and store 27; the loop's test through the block local and the
+// release call reading the field 27; the time fix as `--*local_0` 57 (first +0x23); the loop's block local declared
+// at the guard's top and assigned in the loop 27 (the 27s the same code); one block local for all four tail uses
+// (test, pointer, flag clear, index clear) 55 (first +0x9: the tail no longer re-reads the field after its stores).
+// Body unchanged; still BLOCKED-BY 0x223e00 (the arm's missing second use of the block).
+// M3 lane 5 r316 (reduced-image screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27), looking
+// for an argument value the loop's block is not merged with (what the held record copy gives): the release's group
+// passed as the address of the block's first member 27; as the address of the re-read field's first member 27;
+// through a `void *` cast 27; as `&local_1[0]` 27; as `&*local_1` 27 (all the same code: each folds back into the
+// block). Body unchanged; still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

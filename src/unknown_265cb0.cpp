@@ -2837,6 +2837,68 @@ real function_2683f0(long actor_index, long node_index, short type)
 // iterator's datum index named and used by both searches 82 (same code); the player's unit index read once ahead of
 // the player test and used in it 84; `visible` declared after the 0x25d810 lookup 101; the strongest-node comparison
 // with the actor's field first 83. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and the head's symbol count.
+// M3 lane 11 r223 (fast screen with the thirteen peers above, all MATCH each run; control 82, aligned 44 rows, 11 with
+// registers masked). The held lead rebuilt on this body (`inline` on 0x1c8180's definition, its call and
+// ai_player_index_get for the two searches, the always-inline declaration of object_get_forward, the vehicle
+// definition named) 17, with `forward` and `direction` zero-initialised 1 (only the head's base and index order). The
+// sort that orders that address has the shared slot offset as temporary 0x702 (weight 0xe040) above the reloaded
+// table pointer (0x8008), as recorded. Diagnostics on the one-row lead, each removed at once, on where the missing
+// symbols can come from: same-file `static inline` copies of 0x26be00/0x26be30, of 0x25d690/0x25d740 and of all four
+// in place of the cross-file ones 1 each (17 without the two initialisers: an expanded helper counts the same from
+// either file); 300 file-level variables, static or external, all read by another function ahead of this one 1 each;
+// 150 extra functions with a variable each ahead of this one 1; 160 comparison statements with no effect 1 (they
+// never reach the optimizer); twelve unused actor_get calls as bare statements 1; one constant-false `if` block
+// holding sixty calls 23 (first difference +0x638: the head's order becomes retail's and another row's window
+// opens, as with 80 unused locals). So the count is this function's own and compiled-out blocks under a
+// constant-false test do feed it: retail's body most likely carried such blocks, which no kept form can supply.
+// Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol count.
+// M3 lane GB r119 (12 untried compiled clean single-file fast trials with all 13 matched peers 0x26be00, 0x26be30,
+// 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150, 0x266540, 0x2662f0, 0x267180, 0x2672e0, 0x267700 and 0x267770
+// MATCH and 0 caveats every run; control 82 at 2880/2880 B, +0x5c, fr=0x80, al=26, mk=10; body unchanged): nested
+// `visible` guard, `approach < value`, and nested bonus increment check all tie 82 (same code); `threshold` before
+// `score` 87 (2880 B); direct `distance <= 3.5f` alone 185 (2882 B); two-use local for the greeting wait 215 (2880 B);
+// nested `if (view)` with `strongest` before `strongest_node` 240 (2880 B); compound `&&` loop conditions without
+// `break` in loop 2 (`365` at 2881 B) and loop 1 (`367` at 2880 B); aggregate `players` iterator init 377 (2884 B,
+// mk=9); `close` initialized from `< 8.0f` 600 (2894 B); calling `ai_player_get` at site 1 alone 835 (2651 B, fr=0x84,
+// stays out of line and drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol
+// count for +0x5c and the 16 dot3f rows.
+// M3 lane 15 r211 (fast screen with the thirteen peers above, all MATCH each run; control 82). Declaration and
+// statement orders not listed above: `very_close` declared ahead of `close` 400; `best_level` declared first 82 (same
+// code); the distance test ahead of the `established` and `retain` initialisers 97; `retain` declared after `visible`
+// 89; `facing` and `approach` as two declarations, `facing` first, 84. Body unchanged; still BLOCKED-BY 0x1c8180's file
+// flags and this function's own symbol count.
+// M3 lane 5 r311 (H2M_FAST with the seven peers 0x26be00 to 0x1c8150 above, all MATCH each run; control 82, aligned 44,
+// register-masked 10). Of the 82 rows, seven are branches to the tail one byte off and most of the rest are
+// relocation rows after that byte: the players loop's table pointer goes through ECX (six bytes) where retail loads
+// EAX (five), which also moves the loop pad. Forms: `player->player_index` at both greeting call arguments 504 (2846
+// B); the players iterator declared at the top 82 (same code); `entry` declared in the `while` condition 82 (same
+// code); `long level` 626; the hold counter's two increments as one `+= approach < 0.0f ? 2 : 1` 149; a `short`
+// counter in the slot search only 86 (2884 B). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this
+// function's own symbol count.
+// M3 lane 11 r227 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82). The players iterator's table pointer is a scratch temporary outside the colouring list, so
+// its ECX is the rotation step recorded above. Forms: both player searches comparing `players.datum_index ==` the
+// table entry 84 (the compares swap their operands); `threshold` computed first in the loop body 371; `unit_index`
+// read before the player test, the test on the local, 84 (EDI/EBP swap at the slot product); the slot-mismatch
+// `continue` after the unit lookup 603 (+0x2); the vehicle-type test as `==` arms wrapping the loop with the reset in
+// its `else` 82 (same code). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol
+// count.
+// M3 lane 7 r293 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH each
+// run; control 82). Forms on this body: the view's strength read once into a named local inside a view test 395; the
+// two close counts added as `+= close` and `+= very_close` 608 (2894 B). Round 284's lead (held as a patch) re-applied
+// without its positive-arm part, which this body already has: 18 (aligned 27, register-masked 0: only the head's `[eax
+// + ecx + 0x58]` and the dot rows' component order left); without the `inline` on 0x1c8180 635 (2847 B); with 108
+// unused initialised locals at the top a byte MATCH (2880 B), as round 284 found: the head row follows the function's
+// symbol count. Not kept: the locals and the forward vector's zero initialiser are dead stores, and the `inline` is
+// match-only. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and about four 64-symbol chunks of real source.
+// M3 lane 13 r223 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82). Forms: the game time read into a named local ahead of the greeting test 82 (same code); the
+// `close` test as one `if (near || (shared target ...)) close = true;` 556; an unused value read from the object and
+// the other actor at the top of the type-2 arm (diagnostic, removed at once) 82 (same code: a value nothing reads
+// adds nothing to the count the head row follows); the facing dot written `dot3f(&forward, &direction)` 82 (same
+// code); 0x26be00's two parameters swapped in its definition, its eight declarations and its thirteen calls 82
+// (same code here, and 0x26be00 still matches: the expanded helper's parameter order does not reach the head's
+// address sort). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

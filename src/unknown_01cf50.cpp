@@ -1413,7 +1413,7 @@ struct s_shader_program
 	real field_10;
 };
 
-dword const g_43f2b0[85] =
+extern dword const g_43f2b0[85] =
 {
 	0x00152078, 0x00000000, 0x0056e000, 0x7c2a1000, 0x2ca00000,
 	0x00000000, 0x0056e0aa, 0x7c021000, 0x23a00000, 0x00000000,
@@ -4364,7 +4364,7 @@ void __stdcall function_4d640(short index, long mode, bool setup)
 }
 
 // @retail 0x4d720
-void function_4d720(short index, long mode)
+void function_4d720(short index, long mode, bool texture_applied)
 {
     /* read from the stack: retail passes index there, and mode in edi */
     s_44940_entry *entry = &g_4ba138[*(short const volatile *)&index];

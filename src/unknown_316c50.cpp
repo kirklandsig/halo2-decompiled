@@ -3,7 +3,6 @@
 // pairs of words, members it tells about the member's shape, members it asks
 // for a description first and holds a reference to, and members it owns.
 #include "growable_array_2d91d0.h"
-#include "owner_317280.h"
 
 struct pair_316c50
 {
@@ -125,29 +124,4 @@ void class_316c50::function_316d60(member_316d60 *member)
 {
 	owned_members.append(member);
 	member->owner = this;
-}
-
-struct handle_pair_316dd0;
-struct pair_316110;
-
-class merger_316dd0
-{
-public:
-	void function_316dd0(handle_pair_316dd0 const *pair);
-};
-
-class cache_316110
-{
-public:
-	void function_316110(pair_316110 const *pair);
-};
-
-void second_base_317280::slot_1(void const *pair)
-{
-	((merger_316dd0 *)this)->function_316dd0((handle_pair_316dd0 const *)pair);
-}
-
-void second_base_317280::slot_2(void const *pair)
-{
-	((cache_316110 *)this)->function_316110((pair_316110 const *)pair);
 }
