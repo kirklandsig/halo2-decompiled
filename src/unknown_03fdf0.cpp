@@ -1,4 +1,5 @@
 #include "render_source_storage.h"
+#include "render_state_cache.h"
 #include "timed_effect.h"
 // @flags /O2 /arch:SSE /Gr
 #include "material_records_storage.h"
@@ -126,7 +127,9 @@ struct s_light_shape_ab
 
 extern s_cache_record_state g_4b6280;
 extern s_record_pool *g_4e030c;
+#if !GAME_BUILD
 extern dword g_4b843c;
+#endif
 extern long g_50943c, g_509440;
 extern long g_467130, g_4858b4;
 extern void *g_467134;

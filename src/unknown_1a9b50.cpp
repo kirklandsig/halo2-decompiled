@@ -1276,6 +1276,13 @@ extern point2f *g_468778;
 // actor EDI with a spill, frame 0x44). On it: the weight dot's arguments swapped 412; the 0.866 test written x then y,
 // vector first 412; the weight dot written out 412; the first dot's arguments swapped 412 (the same code each). Body
 // unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, MATCH each run; control
+// 280 at 1557 B). Retail tests field_12 a second time ahead of the 0x1a9e00 call, as ours does. Forms: the two closing
+// calls in one else arm (the second field_12 test gone) 296 at 1549 B (retail's length, but not retail's tail); the
+// second prediction's scale in its own local (local_12 not reused) 280 (same code); the far arm's length initialised to
+// zero at its declaration 399 (1569 B, first difference +0x2); the first arm's field_15 store after the two copy
+// components 279 (a gain of 1, under the bar); the 0x30bf0 limit test written positively with the goto in its else 280
+// (same code). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

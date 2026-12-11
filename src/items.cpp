@@ -1757,6 +1757,15 @@ struct s_item_flags_view_10b850
 // incomplete-type prototype, as 0xcf040's file passes it, does not stop the expansion (450). Forms on main's body: the
 // predicted position assigned per member 813; the ray assigned per member 813; both 813; the gravity flag spelled
 // `(bool)((... >> 2) & 1)` 813; the carrier add through vector3f_add_scaled 813 (the same code each). Body unchanged.
+// M3 lane 2 r222 (fast screens with 0x10b360, 0x109a00, 0x10d5f0, 0x10ca80 and 0x10b190, all MATCH; control 813).
+// Forms: 0x16a040's noinline declaration dropped, its body through vector3d_from_points3d and the ray here as a call
+// to it 896 (4059 B; 0x1c8df0 450 again, all seven of its calls expanded); the tick length through the existing
+// component_time_step() 813 (same code); the ray alone through vector3d_from_points3d 814; the predicted position
+// through point_offset_along_vector 861. Diagnostics, reverted at once: an /Ob1 flag on 0x1c8df0's own file leaves its
+// seven calls expanded (450), and so do helper expansions ahead of them (its three offset points through
+// point_offset_along_vector), so the inline choice follows the callee's file, not the caller's; 120 unused initialised
+// locals at the top 816 (frame still 0x154, the bools stay in registers, so the symbol count is not what keeps
+// retail's bools in stack bytes). Body unchanged; still BLOCKED-BY 0x1c8df0.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
