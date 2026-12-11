@@ -834,6 +834,21 @@ static inline long bungienet_user_voice_setting(short kind)
 // `mov ax,[ecx+0xe]; cmp ax,1` comes from an allocated kind, as in matched 0x8c790 and 0x194260. Besides the rejected
 // identical arms, no acceptable mechanism was identified by which a kind reference counts for allocation and then
 // leaves no instruction. Body unchanged.
+// Claude round 7 (2026-12-10; recorded the same way as round 6), on the late compare split. Measured: the plain forms'
+// folded kind compare is split into a load and a register compare after registers are chosen, then rejoined before
+// scheduling, its load still directly before the compare; a second rejoin after scheduling took back the byte test left
+// the same way. Of the word splits observed in a traced build of the whole game, only two kinds survived: those where
+// the compiler widened a narrow read of a global or stack slot into a load and a shift, and those in read-modify-write
+// stores. In the 127 traced matched functions with retail's adjacent word load and compare against a nonzero constant,
+// every word split was rejoined, so none of those pairs came from the split. Matched 0x29db90 loads `list->field_b4`
+// into a register for its first test although that test is its only use there: the value is shared with later reads of
+// the same field, which became memory operands. With the compare folded and retail's statement order the request took
+// EAX: in the plain form traced, no value live with it already held EAX, no preference (its own or another live
+// value's) favoured another register over EAX, and EAX was among its allowed registers; looking the controller up
+// before the setting gave ECX but put the controller code ahead of the compare (31).
+// Inferred, strongly supported but not established: in the compiler paths examined nothing can come between a word
+// split through a pointer and its compare before the rejoin, so the split cannot give retail's kind load, which comes
+// from an allocated kind as in matched 0x8c790 and 0x194260. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
