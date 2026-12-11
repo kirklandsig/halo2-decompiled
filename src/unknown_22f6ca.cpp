@@ -750,6 +750,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // every loop's result so 23; the model loop's bound read once into a `long model_count` ahead of its `for` 156 (424 B).
 // Re-measured: the text test nested flag first 26; the text and model bodies in the `continue` form 23, with the model
 // loop on its own `for` counter 23. Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf/0x22fa30/0x22fa7d, all MATCH each run;
+// control 23 at 416 B), aimed at the symbol order the helpers' definitions set: the model helper 0x22fa5b defined
+// below this function (its prototype left in its place) 23; the text helper 0x22f9bf so 23; both 23; the bitmap
+// helper 0x22fa30 so 23; 0x22fa7d so 23 (all five the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

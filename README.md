@@ -133,6 +133,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 | 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 | 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -342,7 +343,8 @@ Thank you to everyone who has contributed to this project so far:
   and camera code, including disabled drafts brought to compile and behave as
   retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
   (#2015), and the draft 0x1fbac0, which now builds in every configuration
-  with retail's signature (#2022).
+  with retail's signature (#2022), and of 0x10c880, the tag instances read
+  through one global at both lookups (#2028).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -393,7 +395,9 @@ Thank you to everyone who has contributed to this project so far:
   addresses (#1988); the postgame results object as one object in both
   builds (#2018); and in the game build the render-state cache's 20 entries
   in its one array (#2020) and the window manager's nine words as its fields
-  (#2024).
+  (#2024); and retail's store and load order in three matched functions,
+  0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
+  globals they use sit where retail's do.
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
   0xa5a60 (#1995), the last unmatched function in its file, and macOS
   support (through Wine) in both Xbox SDK build launchers (#1979).

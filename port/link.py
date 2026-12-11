@@ -46,11 +46,11 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 it leaves missing, or one grouped otherwise
                                 that it resolves (empty when they agree)
   port-resolved.tsv             names the game objects need that the port's
-                                own code (port/compat/*.c, port/platform/*.c
-                                and *.cpp, port/runtime/*.c and *.cpp,
-                                port/online/*.c and *.cpp, port/link/*.c
-                                and *.cpp; tests left out) defines; those
-                                objects join every link
+                                own code (every port/<folder>/*.c and
+                                *.cpp: the compiler layer, the platform
+                                layer, the runtimes and devices,
+                                port/online, port/link; tests left out)
+                                defines; those objects join every link
   shadows.tsv                   names a game object or the port's own code
                                 defines that the host's runtime also defines
                                 (in an executable an object's definition
@@ -122,7 +122,10 @@ function; the run stops at the first function the image still lacks (or,
 with --run-through, goes through each one whose argument bytes its name
 gives), or at a fault, and run.txt says which and where. A missing global
 reads as zero (--no-global-stand-ins leaves it at address 0, where its
-first use faults).
+first use faults). The run's console drives are a fresh run/root/ under
+the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
+another), so the start-up's files stay out of the user's data folder;
+run.txt ends with what the run left in each drive.
 """
 
 import argparse
@@ -279,10 +282,11 @@ def ensure_shims(probe):
             (shim / h).write_text("")
 
 
-PORT_SOURCE_GLOBS = ("port/compat/*.c", "port/platform/*.c", "port/platform/*.cpp",
-                     "port/runtime/*.c", "port/runtime/*.cpp",
-                     "port/online/*.c", "port/online/*.cpp",
-                     "port/link/*.c", "port/link/*.cpp")
+# Every folder of port/ (one level) is the port's own code: the compiler
+# layer, the platform layer, its runtimes and devices (port/runtime,
+# port/graphics, ...), port/online and port/link's start-up. A new folder
+# joins the link without a change here; tests are left out (is_port_test).
+PORT_SOURCE_GLOBS = ("port/*/*.c", "port/*/*.cpp")
 
 # The macro that turns on the online folder's native families (its README:
 # every file there, both sides); --online-native defines it.
@@ -367,6 +371,10 @@ def build_port_sources(args, compile_cmd, objdir):
             cmd = list(c_flags[folder])
         else:
             cmd = list(compile_cmd)
+        if src.endswith(".c"):
+            # --define reaches the port's C files as well as its C++ files (a
+            # switch such as port/online's native one must be on in both)
+            cmd += ["-D" + d for d in getattr(args, "define", ())]
         if getattr(args, "online_native", False) and src.startswith("port/online/"):
             cmd.append(ONLINE_NATIVE_DEFINE)
         cmd += ["-c", "-o", os.path.relpath(obj, ROOT), src]
@@ -1734,14 +1742,16 @@ INSTALL_ONE = """	movl	$174, %eax
 """
 
 
-def run_image(image, cwd, seconds, extra=()):
+def run_image(image, cwd, seconds, extra=(), env=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
-    was, and its stack), and it is killed if it is still going 10 s later."""
+    was, and its stack), and it is killed if it is still going 10 s later.
+    env: variables added to the run's environment."""
     try:
         proc = subprocess.Popen([str(image)] + list(extra), cwd=str(cwd), stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, env=ENV, stdin=subprocess.DEVNULL)
+                                stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
+                                stdin=subprocess.DEVNULL)
     except OSError as e:
         return None, "", str(e)
     timed_out = False
@@ -1756,6 +1766,34 @@ def run_image(image, cwd, seconds, extra=()):
             proc.kill()
             outs, errs = proc.communicate()
     return (None if timed_out else proc.returncode), outs.decode("latin-1"), errs.decode("latin-1")
+
+
+def drive_summary(proot):
+    """What a run left in each console drive's folder under its root (the
+    platform runtime's HALO2_PORT_ROOT/<letter>): files and nominal bytes,
+    'empty' for a drive the game made but found nothing in (the game's own
+    files, its maps on d:, are not part of the port), and a drive another
+    folder stands in for (HALO2_PORT_DRIVE_<LETTER>) named as such."""
+    parts = []
+    try:
+        letters = sorted(e.name for e in os.scandir(proot) if e.is_dir() and len(e.name) == 1)
+    except OSError:
+        return ""
+    for letter in letters:
+        if os.environ.get("HALO2_PORT_DRIVE_" + letter.upper()):
+            parts.append("%s: HALO2_PORT_DRIVE_%s" % (letter, letter.upper()))
+            continue
+        count = size = 0
+        for top, dirs, names in os.walk(os.path.join(proot, letter)):
+            for n in names:
+                try:
+                    size += os.lstat(os.path.join(top, n)).st_size
+                except OSError:
+                    pass
+                count += 1
+        parts.append("%s: %s" % (letter, "empty" if not count else "%d file%s, %s nominal" % (
+            count, "" if count == 1 else "s", "%.1f MB" % (size / 1e6) if size < 1e9 else "%.2f GB" % (size / 1e9))))
+    return ", ".join(parts)
 
 
 def asm_string(s):
@@ -2009,35 +2047,40 @@ def data_offsets(objs, names):
     return best
 
 
+GLOBAL_TRIES = 4        # game files tried for one global's size, in order
+
+
 def global_sizes(compile_cmd, out, items, jobs):
-    """{mangled: (bytes, how)} for [(mangled, qualified name, game file that
-    uses it)]: one unit per game file, which includes the file and declares
-    a char array of sizeof each name (access checks off, so a private static
-    member is measured too). A name sizeof refuses (an array declared
-    without a bound) is measured by its element (sizeof(name[0])): how is
-    'element'; one neither form measures is left out."""
+    """{mangled: (bytes, how, game file)} for [(mangled, qualified name,
+    [game files that use it, best first])]: one unit per game file, which
+    includes the file and declares a char array of sizeof each name (access
+    checks off, so a private static member is measured too). A name sizeof
+    refuses (an array declared without a bound) is measured by its element
+    (sizeof(name[0])): how is 'element'. A name neither form measures in
+    its first file (its type incomplete there) is tried in the next file
+    that uses it, up to GLOBAL_TRIES files; one no file measures is left
+    out. Units are globals/<file>.cpp (and .log, every attempt's errors)."""
     udir = out / "globals"
     if udir.exists():
         shutil.rmtree(udir)
     udir.mkdir(parents=True)
-    by_file = collections.defaultdict(list)
-    for mangled, q, src in items:
-        by_file[src].append((mangled, q))
+    quals = dict((m, q) for m, q, srcs in items)
+    cands = dict((m, list(srcs)[:GLOBAL_TRIES]) for m, q, srcs in items)
 
-    def one(src):
-        stem = stem_of(src)
+    def one(job):
+        src, names, k = job
+        stem = stem_of(src) + ("" if k == 0 else ".%d" % (k + 1))
         unit = udir / (stem + ".cpp")
         obj = udir / (stem + ".o")
-        forms = dict((m, "whole") for m, q in by_file[src])
-        qs = dict(by_file[src])
+        forms = dict((m, "whole") for m in names)
         logs = []                                   # every attempt's errors (a later one may pass)
         for attempt in range(3):
             lines, at = [], {}
             head = GLOBAL_UNIT_HEAD % (src, str(ROOT / src))
             base = head.count("\n") + 1
-            live = [m for m, q in by_file[src] if forms[m]]
+            live = [m for m in names if forms[m]]
             for k, m in enumerate(live):
-                expr = "(::%s)" % qs[m] if forms[m] == "whole" else "((::%s)[0])" % qs[m]
+                expr = "(::%s)" % quals[m] if forms[m] == "whole" else "((::%s)[0])" % quals[m]
                 lines.append('extern "C" { char port_link_size_%d[sizeof(%s)]; }  // %s' % (k, expr, m))
                 at[base + k] = m
             if not live:
@@ -2053,7 +2096,7 @@ def global_sizes(compile_cmd, out, items, jobs):
                 for name, t, size in read_symbols(obj):
                     if name.startswith("port_link_size_") and size:
                         m = live[int(name[len("port_link_size_"):])]
-                        sizes[m] = (size, forms[m])
+                        sizes[m] = (size, forms[m], src)
                 return sizes
             bad = set()
             for e in ERROR_RE.finditer(p.stderr):
@@ -2066,9 +2109,18 @@ def global_sizes(compile_cmd, out, items, jobs):
         return {}
 
     sizes = {}
-    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
-        for got in ex.map(one, sorted(by_file)):
-            sizes.update(got)
+    for k in range(GLOBAL_TRIES):
+        # each round, every name not yet measured goes to its next file (the
+        # units of round k > 0 are globals/<file>.<k+1>.cpp)
+        by_file = collections.defaultdict(list)
+        for m in sorted(cands):
+            if m not in sizes and len(cands[m]) > k:
+                by_file[cands[m][k]].append(m)
+        if not by_file:
+            break
+        with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
+            for got in ex.map(one, [(f, ms, k) for f, ms in sorted(by_file.items())]):
+                sizes.update(got)
     return sizes
 
 
@@ -2646,10 +2698,14 @@ def main():
                          "32-bit libraries and -no-pie (image-host.elf)")
     ap.add_argument("--game-build", action="store_true",
                     help="define GAME_BUILD=1, as tools/game_build.py compiles the whole game: the "
-                         "drafts that do not match yet in (port/probe.py's --game-build)")
+                         "drafts that do not match yet in (port/probe.py's --game-build; with clang "
+                         "the probe defines it by default, so this matters for GCC)")
+    ap.add_argument("--no-game-build", action="store_true",
+                    help="clang: leave GAME_BUILD out, as the checker's build does (port/probe.py's "
+                         "--no-game-build), to compare with the whole game's build")
     ap.add_argument("--define", action="append", default=[], metavar="NAME[=VALUE]",
-                    help="a macro added to the probe's command, for example GAME_BUILD=1 "
-                         "(repeatable; the probe itself defines none)")
+                    help="a macro added to the probe's command and to the port's own C files, for "
+                         "example PORT_ONLINE_NATIVE (repeatable)")
     ap.add_argument("--flag", action="append", default=[], metavar="FLAG",
                     help="a compiler flag added to the probe's command, to measure a "
                          "proposed one (repeatable; write --flag=-fno-rtti)")
@@ -2688,6 +2744,11 @@ def main():
     ap.add_argument("--no-rename", action="store_true",
                     help="link Microsoft-named objects as they are (to measure what the renamed link "
                          "fixes: GNU ld then makes '?f@a@@...' and '?f@b@@...' one symbol '?f')")
+    ap.add_argument("--port-root", metavar="DIR", default=None,
+                    help="with --run: the folder the run's console drives map to (the platform "
+                         "runtime's HALO2_PORT_ROOT; default: a fresh run/root under the tag's "
+                         "folder, so the start-up's files, cache partitions, saved games and "
+                         "preferences, stay out of the user's data folder)")
     ap.add_argument("--no-global-stand-ins", action="store_true",
                     help="leave the missing globals at address 0 in the run image (by default each "
                          "gets a zero-filled stand-in sized from its declaration: globals.tsv)")
@@ -2699,11 +2760,18 @@ def main():
         args.target = "msvc-elf" if "msvc-elf" in probe_attr(probe, "CLANG_TARGETS", {}) \
             else "i686-linux-gnu"
     ensure_shims(probe)
+    if args.game_build and args.no_game_build:
+        sys.exit("--game-build and --no-game-build exclude each other")
     syntax_cmd, flag_source = base_command(args, probe)
-    if args.game_build:
+    if args.no_game_build:
+        syntax_cmd = [c for c in syntax_cmd if c != "-DGAME_BUILD=1"]
+        flag_source += ", without GAME_BUILD (the checker's build)"
+    elif args.game_build:
         if "-DGAME_BUILD=1" not in syntax_cmd:
             syntax_cmd += ["-DGAME_BUILD=1"]
         flag_source += ", GAME_BUILD=1"
+    elif "-DGAME_BUILD=1" in syntax_cmd:
+        flag_source += ", GAME_BUILD=1 (the probe's default)"
     syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
     if args.flag:
         flag_source += ", with " + " ".join(args.flag)
@@ -2872,6 +2940,11 @@ def main():
                 say("link names: %s" % rename_note)
         else:
             linker = shutil.which("ld.lld") or shutil.which("ld")
+        # every object goes to the linkers as an object, the port's runtimes
+        # too, never as an archive: GNU ld takes an archive member only for a
+        # name still undefined when it reaches the archive, and never for a
+        # weak reference (the compiler layer's file opening reaches the
+        # platform runtime's path mapping by one, so paths.c must be linked)
         rsp = out / "objects.rsp"
         rsp.write_text("\n".join(os.path.relpath(o, ROOT) for o in link_objects) + "\n")
         if linker:
@@ -2913,7 +2986,9 @@ def main():
             drv = ["g++", "-m32"]
         else:
             drv = ["clang++", "--target=i686-linux-gnu"] + (["-fuse-ld=bfd"] if ms_names else [])
-        hcmd = drv + ["-no-pie", "-o", os.path.relpath(himage, ROOT), "@" + os.path.relpath(rsp, ROOT),
+        # -pthread: the port's runtimes start threads (the gamepad search, the
+        # graphics device's vertical blank); a no-op where the C library has them
+        hcmd = drv + ["-no-pie", "-pthread", "-o", os.path.relpath(himage, ROOT), "@" + os.path.relpath(rsp, ROOT),
                       "-Wl,--warn-unresolved-symbols", "-Wl,--no-demangle",
                       "-Wl,--allow-multiple-definition", "-Wl,--noinhibit-exec"]
         if himage.exists():
@@ -3215,25 +3290,55 @@ def main():
                 srcs = sorted(obj_src[o] for o in refs.get(n, ()) if o in obj_src and o not in port_objs
                               and obj_src[o].endswith(".cpp"))
                 data.append((n, d, q, ident, srcs))
-            sizes = global_sizes(compile_cmd, out, [(n, q, s[0]) for n, d, q, i, s in data if s], args.jobs)
+            # the files tried for each size: those whose objects use it, then
+            # built game files that declare it, then built game files that name
+            # it (a later one may see its type complete)
+            built_srcs = set(r["file"] for r in built)
+            texts = {}
+            tries = []
+            for n, d, q, ident, srcs in data:
+                more = sorted(set(x[0] for x in index.var_decls.get(ident, ())
+                                  if x[0] in built_srcs and x[0] not in srcs))
+                if len(srcs) + len(more) < GLOBAL_TRIES and srcs:
+                    word = re.compile(r"\b%s\b" % re.escape(ident))
+                    for f in sorted(built_srcs):
+                        if f in srcs or f in more:
+                            continue
+                        if f not in texts:
+                            try:
+                                texts[f] = (ROOT / f).read_text(errors="replace")
+                            except OSError:
+                                texts[f] = ""
+                        if word.search(texts[f]):
+                            more.append(f)
+                            if len(srcs) + len(more) >= GLOBAL_TRIES:
+                                break
+                if srcs:
+                    tries.append((n, q, srcs + more))
+            sizes = global_sizes(compile_cmd, out, tries, args.jobs)
             offsets = data_offsets([ROOT / o for n, d, q, i, s in data for o in refs.get(n, ())],
                                    [x[0] for x in data])
             for n, d, q, ident, srcs in data:
-                size, how = sizes.get(n, (None, None))
+                size, how, by = sizes.get(n, (None, None, None))
                 top = offsets.get(n)
                 if how == "whole":
                     nbytes, why = size, "sizeof"
+                    if srcs and by != srcs[0]:
+                        why = "sizeof in %s (incomplete in %s)" % (by, srcs[0])
                 elif how == "element":
                     nbytes = max(GLOBAL_FLOOR, ((top or 0) // size + 1) * size)
                     why = "array without a bound: element %d bytes, highest constant offset %s, " \
                         "at least %d" % (size, "%d" % top if top is not None else "none", GLOBAL_FLOOR)
                 else:
                     nbytes = max(GLOBAL_FLOOR, (top or 0) + 16)
+                    ntried = len(next((t[2] for t in tries if t[0] == n), ()))
                     why = "not measured (%s), highest constant offset %s, at least %d" % (
-                        "no game file uses it" if not srcs else "sizeof failed: globals/%s.log" %
-                        stem_of(srcs[0]), "%d" % top if top is not None else "none", GLOBAL_FLOOR)
+                        "no game file uses it" if not srcs else "sizeof failed in %d file%s: globals/%s.log%s" % (
+                            ntried, "" if ntried == 1 else "s", stem_of(srcs[0]),
+                            " and the next files' logs" if ntried > 1 else ""),
+                        "%d" % top if top is not None else "none", GLOBAL_FLOOR)
                 nbytes = (nbytes + 3) & ~3
-                at = index.visible_decl(ident, srcs[0], False) if srcs else ("", 0)
+                at = index.visible_decl(ident, by or srcs[0], False) if srcs else ("", 0)
                 if not at[1]:
                     site = index.declared_port.get(ident)
                     at = tuple(site.rsplit(":", 1)) if site else \
@@ -3301,12 +3406,20 @@ def main():
             if rdir.exists():
                 shutil.rmtree(rdir)
             rdir.mkdir()
+            # the console drives (the platform runtime's paths: HALO2_PORT_ROOT)
+            # go to a fresh folder of the run's own unless --port-root names one:
+            # the start-up makes its cache partitions, save buffers and
+            # preferences there (about 1.5 GB nominal, sparse)
+            proot = Path(args.port_root).resolve() if args.port_root else rdir / "root"
+            proot.mkdir(parents=True, exist_ok=True)
             t_run = time.time()
-            status, outs, errs = run_image(rimage, rdir, args.run)
-            (out / "run.log").write_text("%s (in %s), %.1f s, exit %s\n# standard output\n%s\n"
+            status, outs, errs = run_image(rimage, rdir, args.run, env={"HALO2_PORT_ROOT": str(proot)})
+            proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
+            (out / "run.log").write_text("%s (in %s, drives in %s), %.1f s, exit %s\n# standard output\n%s\n"
                                          "# standard error\n%s" % (
                                              os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT),
-                                             time.time() - t_run, status, outs[-20000:], errs[-20000:]))
+                                             proot_show, time.time() - t_run, status, outs[-20000:],
+                                             errs[-20000:]))
             syms = [(a, unlink.get(n, n)) for a, n in text_symbols(rimage)]
             sdem = demangle_all(sorted(set(n for _, n in syms)))
             sym_obj = {}
@@ -3378,6 +3491,10 @@ def main():
                 run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
             else:
                 run_note += "; the run ended with exit %s (run.log)" % status
+            drives = drive_summary(proot)
+            if drives:
+                run_note += "; the drives after the run (%s): %s" % (proot_show, drives)
+                run_lines.append(("drives", "", drives, proot_show, ""))
             with open(out / "run.txt", "w") as fo:
                 fo.write(run_note + "\n")
                 for r in run_lines:

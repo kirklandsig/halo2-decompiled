@@ -2201,6 +2201,11 @@ struct s_actor_looking_structure_view
 // dot named `alignment` with the weighted product `weight` 14 (the 14s keep both rotation operand swaps and turn the
 // tail's products); the loop's hit test written `!= 0` 4 (same code); re-measured, the structure global held in a view
 // pointer local for the count test and the pathfinding read 123 (928 B). Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, MATCH each run; control 4):
+// the loop score computed ahead of the loop's trace call, clamped and scaled after it, 238 (898 B); the pathfinding
+// pointer formed after the 0x210770 call 220 (first +0xb); a location pointer `&actor->location` named after the
+// 0x26c180 call for every location read 247 (898 B); the result flag declared after the pathfinding pointer 13 (first
+// +0x30); the clamp as `score > 0.6f ? score : 0.6f` 6. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
