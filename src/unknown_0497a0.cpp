@@ -1251,6 +1251,10 @@
 // special flag computed ahead of the shape pointers 701 (2643 B); the two zero stores of f2c/f3c written once after
 // both arms under `if (source->type != 1)` 709 (2674 B); the second switch with `case 1` written ahead of `default`
 // 536 (same code); the shape test written `type_low != 0` first 540 (2622 B). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536
+// at 2622 B, frame 0x54). Forms: `inv` declared after the special flag 664 (2624 B); the first switch as an if / else
+// on the mode 574; `w` initialised from the source vector at its declaration with no else arm 678; `w` declared first
+// 536 (same code); both maxima nested left first (`MAX(MAX(ca, cb), cc)`) 599. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
