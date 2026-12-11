@@ -3100,6 +3100,11 @@ void function_1f86a0(long actor_index);
 // ahead of the object store with the object stored through the selection 145 (865 B, first difference +0x51). The
 // missing rotating step still has to come from something between the waiting arm's seat block and the default arm that
 // leaves no instruction. Body unchanged.
+// M3 lane 16 r262 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: both arm
+// tests folded into the slot test (`waiting && 0x20` / `!waiting && !0x20`) 146 (862 B, +0x51); the waiting arm's seat
+// read through the actor fetched again by index 176 (874 B, +0xc); `result` declared first, ahead of the actor 10
+// (+0x7); the joint index declared at function scope beside `result` 3 (same code); the default arm first under a
+// negated slot test with the waiting arm as its else-if 34 (+0x16e). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
