@@ -8143,6 +8143,13 @@ public:
 // index named once for the three definition-match tests 501 (1785 B, 0x106030 still expanded at the slot loop);
 // `weapon_empty = empty && !loaded;` 495 (same code); the dual-wield flags as one mask test 505 (1799 B); the weapon's
 // definition index named once for its four compares 506 (1793 B); both names 502 (1785 B). Body unchanged.
+// M3 lane 5 r317 (H2M_FAST with 0x106030, 0x1008f0 and 0xcbd50, MATCH each run; control 495). The 4 lead rebuilt on
+// today's tree (with 0x106030's argument-only local): 4 at 1785 B, the same four address sums (retail adds the pool's
+// data pointer first, ours the shared offset temporary). Whether expression nodes ahead of the first sum move them
+// (they moved 0x4cbf0's key): the first pass's two zero tests as `!(a || b)` 4 (same code); its count test `>= 1` 6;
+// the second-hand bit as `(x & 0x800000) != 0` 4 (same code); `weapon_empty = empty && !loaded;` 503 (1801 B, the
+// helpers then change); the first pass as a `for` 563 (1849 B). The four sums follow symbols, not nodes. Body
+// unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

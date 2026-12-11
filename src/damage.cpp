@@ -6754,6 +6754,12 @@ struct s_damage_object_creation
 // retail's, the tag keeps a frame cell and the definition and node-count cells swap); that tag local with the 29 search
 // 231 (793 B); the first-mask local typed `word` and set from the parameter 170 (792 B); the select as
 // `if (i != node_count) first_node = i;` 215 (808 B). Body unchanged.
+// M3 lane 13 r222 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B,
+// aligned 24). On 29: the first-mask test as `m & (1 << i)` 29 (same code: `test edi, edx` stays); the search as a
+// for/break 248 (776 B, frame 0x13dc, the detached mask leaves its home for ESI); the first-mask local declared inside
+// the section loop 170 (792 B, the invariant read is hoisted after the guard but the registers rotate as on main); the
+// mask update `detached_nodes &= ~piece_nodes` after the 0xb7930 call 121 (812 B); the select as
+// `i == node_count ? first_node : i` 215 (808 B, first +0xb, the same code as the `if` form). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

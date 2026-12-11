@@ -1509,6 +1509,16 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // +0x100). Forms: the length local `real const` 456 (same code); the flip as `local_21 ^= !local_22;` 657 (3500 B) and
 // as `if (!local_22) local_21 ^= true;` 657 (3501 B); the copy of the input into local_5 made right after the 0x26c180
 // call 527; the listed closing `dot3f(&local_7, &local_9)` re-measured 456 (same code). Body unchanged.
+// M3 lane 1 r234 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219 each run; control 456 at
+// 3504/3499 B, +0x100). Retail's frame-velocity cross product loads the up axis first in five of its six products
+// (ours in four, at other places), and its closing dot loads the zero-vector copy first. Forms: the normalized input
+// declared ahead of the opening copies and assigned where it is 456 (same code); the up-axis pointer formed at the top
+// after the definition lookup 470 (the cross product's products then load the forward axis first in five of six: the
+// operand order follows where the up-axis fields first appear, not the spelling); the three frame-velocity dots
+// written velocity first k, j, i through a velocity pointer, as matched 0x29ab90 writes its dot, 641 (3500 B); the
+// velocity named once and passed to the three dot3f calls 487 (3503 B); the three steering differences as one vector
+// initialiser 696 (3499 B, first +0x60); re-measured: the frame velocity scaled in place through vector3f_scale 460.
+// Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

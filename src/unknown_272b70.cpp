@@ -2145,6 +2145,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // candidate loop walking one candidate pointer in the for's step 36; `best_seat_index == NONE || score > best_score`
 // (the same result, every score is above zero) 112 (856 B, +0x11). Still BLOCKED-BY contributor 0xe68c0's parameter
 // order. Body unchanged.
+// M3 lane 2 r220 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900 and 0x1a80e0, all MATCH each run;
+// control 32): `success` initialised false at its declaration 32; `success` declared with the best score at the top of
+// the candidate body 32; the seat score defaulted to 1.0 with one `else if` chain for the three bits 45; the candidate
+// distance through dot3f in place of length_sq3f 32; the admission's two tests as nested ifs 32 (the 32s the same code).
+// Body unchanged; the match still needs the held callee order (BLOCKED-BY contributor 0xe68c0).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

@@ -1134,6 +1134,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // at the guard's top and assigned in the loop 27 (the 27s the same code); one block local for all four tail uses
 // (test, pointer, flag clear, index clear) 55 (first +0x9: the tail no longer re-reads the field after its stores).
 // Body unchanged; still BLOCKED-BY 0x223e00 (the arm's missing second use of the block).
+// M3 lane 5 r316 (reduced-image screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27), looking
+// for an argument value the loop's block is not merged with (what the held record copy gives): the release's group
+// passed as the address of the block's first member 27; as the address of the re-read field's first member 27;
+// through a `void *` cast 27; as `&local_1[0]` 27; as `&*local_1` 27 (all the same code: each folds back into the
+// block). Body unchanged; still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
