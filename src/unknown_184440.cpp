@@ -169,7 +169,7 @@ __forceinline bool function_184448(long arg_0)
     return true;
 }
 
-// score 965 (was 965): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
+// score 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
 // the head's registers differ (retail: base in EDX, local_6 in ECX, arg_3 in EDI; ours: base in ECX, local_6 in
 // EBX, arg_3 in ESI) and the record and surface pointers' stack homes are exchanged.
 // MiniMax D (11-20): no new form, no lower score (965): the frame is still 0x11d4 against retail's 0x11cc, so every later slot sits
@@ -1008,6 +1008,17 @@ __forceinline bool function_184448(long arg_0)
 // (local_21) typed long 995 (4557 B); the table row (local_22) typed long 974; the worklist seed stored ahead of the
 // count's declaration 965 (masked 452; statement order); the cursors and the row long 982 (4605 B). Body unchanged;
 // still BLOCKED-BY 0x48e70.
+// M3 lane 13 r223 (fast screens with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run). 0x48e70's
+// definition now carries `inline` (with it 0x48ee0 matches byte for byte in the plain check), so this body reads 1014
+// at 4623 B where it read 965 at 4590 B: retail's reloads of the inverse spacing and both clamp constants after each
+// 0x48e70 call are now here, and aligned with branch targets and addresses masked 307 rows agree where 290 did (699
+// unmatched where 710), but the body is 33 bytes longer than retail's and every later row shifts, so the positional
+// count rises. The earlier lines' BLOCKED-BY 0x48e70 is lifted. Forms on today's state: the face plane through the
+// existing bsp3d_get_plane 1018 (4629 B); that with the axes read from the table at each use 1050 (4650 B); the axes
+// alone 1052 (4654 B); the per-face bounds declared at the face-loop top 1012 (4623 B; a moved declaration, not kept),
+// with the getter 1012 (4629 B), with the axes 1051, with both 1043 (4650 B); lane 11 r131's structural lead with the
+// getter (held as a patch; match-only forms) 900 at retail's 4590 B, where it read 952 without the keyword. Body
+// unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

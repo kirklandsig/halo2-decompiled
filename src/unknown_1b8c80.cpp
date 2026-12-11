@@ -3079,6 +3079,15 @@ void function_1f86a0(long actor_index);
 // nothing below 3. Forms: the default test written `(selection->flags & 0x20) == 0` 3; the head's unit pointer `*const`
 // 3; the waiting test written `(selection->flags & 0x20) != 0` 3; the waiting arm's seat in a named `short` stored on
 // the next line 3 (all the same code). Body unchanged.
+// M3 lane 13 r223 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: the
+// fallback element creation in a file-local inline taking the actor and the slot 3; the iterator set-up in a
+// file-local inline taking the actor, the type and the iterator 3; the selection flags through a byte bit-field
+// overlay with the default arm's `|= 0x29` as three bit sets after the far radius 3, those sets placed where retail's
+// load, `or` and store sit (after the object store, the near radius and the far radius) 3, in the order 5, 3, 0 there
+// 3, and with the arm's tests and the bit-6 copy through the bit-fields as well 3 (the same code each); bit 5 set
+// ahead of the object store with the object stored through the selection 145 (865 B, first difference +0x51). The
+// missing rotating step still has to come from something between the waiting arm's seat block and the default arm that
+// leaves no instruction. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
