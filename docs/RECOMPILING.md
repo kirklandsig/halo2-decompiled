@@ -25,8 +25,10 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-11)
 
-`python tools/game_build.py` on `main` at `d16935fe1` (batch r1434, after #2014
-and #2018; every number is the same as after batch 581, #2011):
+`python tools/game_build.py` on `main` at `3643999f3` (batch r1439, after #2020,
+#2022 and #2024). The named globals go from 2752 to 2732 because the
+render-state cache and the window manager are now one object each; every
+other number is the same as after batch 581, #2011:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -34,8 +36,8 @@ and #2018; every number is the same as after batch 581, #2011):
 | Link with the stub files | links | links | links | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2752 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2752 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -72,10 +74,16 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2752 named `g_` globals in the game image, 2649 hold retail's starting
+Of the 2732 named `g_` globals in the game image, 2629 hold retail's starting
 value, 93 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-11, after batch
-581, #2011, and the same after #2014 and #2018). Batch 581's Claude lane 11 round 229 reaches 22 retail addresses through
+differ, and 7 are zero where retail's value is not (2026-12-11, batch r1439).
+The render-state cache's 20 entries (#2020) and the window manager's nine
+words (#2024) are now parts of their objects instead of separate globals, and
+Codex lane P's round 737 places nine retail tables as retail stores them. So
+the named globals go from 2752 to 2732, the bytes that hold retail's starting
+values go from 432677 to 437601, and the 3 that differ and the 7 zero ones are
+the same as before. After batch 581, #2011 (the same after #2014 and #2018),
+2649 of 2752 held retail's starting value. Batch 581's Claude lane 11 round 229 reaches 22 retail addresses through
 the objects that hold them (cast table slots, a count kept beside its table,
 an asynchronous task's field, the reset storage, the arena, and widget, HUD
 and video player views) instead of separate globals, so the named globals go
@@ -226,7 +234,8 @@ game build adds globals of its own, such as the static initializer in #1917.
   retail's base addresses, and names the hopper and saved-game file names
   and the pointers to them at retail's addresses (batch 562, #1969): the
   comparison covers 16 more globals and 4 more pointers verify, so 20 more
-  globals hold retail's values.
+  globals hold retail's values. Round 737 places nine retail tables as
+  retail stores them, so nine more globals hold retail's values.
 - **Claude lanes on the game build.** From 2026-12-10 machine 3's Claude lanes
   1, 7 and 11 work on game-build gaps. Lane 7 round 294 (batch 580, #2008)
   reaches ten retail addresses through the one object retail keeps there.
@@ -316,7 +325,19 @@ game build adds globals of its own, such as the static initializer in #1917.
     tables `0x45aea8` and `0x45ae38` have them (#1966). That brought eight
     functions into the image (46 to 38), among them `0x2c55c4`, the last one
     with no known caller.
-  - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
+  - @andrewnakas: `0x2902b0` builds in every configuration (#1814), and the
+    drafts `0x2b5d0` (#2015) and `0x1fbac0` (#2022) match. `0x1fbac0` builds
+    in every configuration with retail's signature, and the link walk enters
+    its call cycle there.
+  - @Scarlet-Noble: retail's virtual tables for the game engine event
+    (#1983), `c_helper_b` (#1986) and the juggernaut engine (#1985), the
+    actor behaviour handler objects at retail's addresses (#1988), the
+    postgame results object at `0x510cb0` as one object in both builds
+    (#2018), the render-state cache at `0x4b81fc` with its 20 entries in its
+    one array (#2020), the window manager at `0x54d598` with its nine
+    words as its fields (#2024), and retail's store and load order in three
+    matched functions, `0x40e90` (#2025), `0x33980` (#2026) and `0x1c810`
+    (#2029), so that more of the globals they use sit where retail's do.
 
 ### Drafts in the game image
 
@@ -324,9 +345,9 @@ Since #1802, `tools/game_build.py` defines `GAME_BUILD=1` and the checker does
 not. A draft that compiles but does not match yet can go behind
 `#if GAME_BUILD`, with its stub in `src/stubs/` behind `#if !GAME_BUILD`. The
 game image then links the draft's code, and the match count is unchanged.
-Four unmatched drafts are in the image this way: `0x2b5d0`, `0x1fbac0`,
-`0xb7430` and `0x195a40` (#1871). Three earlier ones (`0x289e0`, `0xb8540`
-and `0x2902b0`) have matched since. So the counts above say which symbols the
+Two unmatched drafts are in the image this way: `0xb7430` and `0x195a40`
+(#1871). Five earlier ones have matched since: `0x289e0`, `0xb8540`,
+`0x2902b0`, `0x2b5d0` (#2015) and `0x1fbac0` (#2022). So the counts above say which symbols the
 image has, not that all the code behind them matches retail.
 
 ## What is needed now
@@ -371,15 +392,16 @@ Roughly in order of how much of the game each item brings into the image:
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land
    where retail's do. Codex lane P works on these; claim a whole object, not
-   single fields. The render-state cache at `0x4b81fc` is claimed on #9, and
-   the postgame results object at `0x510cb0` is one object in both builds
-   since #2018.
+   single fields. The postgame results object at `0x510cb0` is one object in
+   both builds since #2018, and the render-state cache at `0x4b81fc` (#2020)
+   and the window manager at `0x54d598` (#2024) are one object each in the
+   game build.
 4. **Functions with no known caller.** None are left. The five referenced
    from initialised data are in the image since #1909, and `0x2c55c4` came in
    with @Roasted-Codes' F2 work (#1966). Every function still left out is
    held out by a read-only table or by other functions left out.
-5. **The drafts.** `0x2b5d0`, `0x1fbac0`, `0xb7430` and `0x195a40` are in the
-   image unmatched. Matching them is ordinary decompiling work, and it makes
+5. **The drafts.** `0xb7430` and `0x195a40` are in the image unmatched
+   (`0x2b5d0` matched in #2015 and `0x1fbac0` in #2022). Matching them is ordinary decompiling work, and it makes
    the image's code retail's.
 6. **Storage objects without a retail address.** Matched code refers to 85
    storage objects that our source names by what they hold rather than by
@@ -508,12 +530,14 @@ The game and Havok call about 432 SDK functions directly:
 
 The port replaces these with native code: Vulkan for graphics, a native audio
 backend for DirectSound, and the host system for files, threads and input,
-with Xbox Live and voice stubbed at first. The port will live in a `port/`
-folder in this repository. It does not change the decompiled game source,
-which stays byte-matched to retail.
+with Xbox Live and voice stubbed at first. The port lives in the
+[`port/`](../port/README.md) folder of this repository. It does not change the
+decompiled game source, which stays byte-matched to retail.
 
-A first measure of the distance to another compiler, taken on 2026-12-07:
-GCC in 32-bit mode, told to accept Microsoft's language extensions, with
+A first measure of the distance to another compiler, taken on 2026-12-07 on
+a copy of the source with Microsoft's inline assembly blocks emptied out
+(GCC cannot read them): GCC in 32-bit mode, told to accept Microsoft's
+language extensions, with
 Microsoft's calling-convention and declaration keywords defined away and
 Microsoft's wide-character and `double` alignment rules. That checks syntax
 and types only, not code generation.
@@ -545,3 +569,66 @@ Apart from the platform layer:
   so under GCC it grows by 4 bytes and the lobby screen's size checks fail.
   The port needs a 4-byte form for those callbacks, or a compiler that
   follows Microsoft's layout.
+
+### The `port/` folder (2026-12-11)
+
+The port's layers are in [`port/`](../port/README.md), each folder with a
+README:
+
+- `port/compat/` is the compiler layer: what another compiler needs to read
+  the source the way Microsoft's compiler does (keywords, `__declspec` forms,
+  the SSE vector type and its intrinsics, and the few C library calls the
+  source uses under Microsoft's names). Its `msvc_runtime.c` holds the
+  functions clang's code calls by itself (the stack probe, the 64-bit
+  division helpers, `operator new` and `delete`) and the C library's print
+  functions with Microsoft's rules.
+- `port/platform/` is the platform layer: the console's system services
+  (files, threads, memory, input, settings), graphics, sound, networking,
+  Xbox Live and voice, declared the way the game uses them. Every name in it
+  is one the game's source already uses, and its layouts and constants come
+  from the game's own matched functions, named beside each field. Nothing in
+  it comes from the console SDK's headers or documentation.
+- `port/runtime/` is native code behind the system services: the clock,
+  threads and waits, files, memory, the console's settings, saved games and
+  input, with a gamepad backend on the host's input devices.
+- `port/online/` answers every networking, Xbox Live and voice call the way
+  a console with no network cable would, and replaces those answers with
+  native networking one family at a time.
+- `port/probe.py` compiles every game source file for syntax and types
+  against these headers and groups the failures by their first error.
+- `port/link.py` compiles every file the probe accepts to an object, links
+  the objects with the port's own code into one image, lists every name the
+  image still lacks, and can run it (`port/link/start.cpp` is the port's
+  `main`).
+
+| Compiler | Game source files that compile (of 1,824) |
+| --- | --- |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,822 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,818 |
+| GCC 13, the source as it is | 337 |
+| GCC 13, Microsoft's assembly blocks removed first | 1,814 |
+
+The port will use clang with Microsoft's layout. It reads the game's
+assembly blocks, its jumps past initialisations and its other Microsoft forms
+as they are, and it keeps every class at the console build's size, so the
+game's own size and offset checks hold. On the host's layout a pointer to a
+member function takes 8 bytes, and four files fail their size checks for
+it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
+rewriting them would change matched source, which the port does not do.
+
+The two files clang does not take are questions about the game source
+itself: three `inline` declarations after their functions' definitions
+(`src/unknown_12a1b0.cpp`, lines 2466 to 2468), and a `FILE *` compared with
+0 by `>` (`src/unknown_2d7aa0.cpp`, lines 27 and 59). They hold 17 of the
+names the port's image lacks, among them the controllers the sound start-up
+needs.
+
+With clang and Microsoft's layout, the 1,822 objects link into one 9 MB image
+on the Linux host, with the host's C library. Every file that compiles also
+produces code. Linked without the host's libraries, the image lacks 310
+names: 162 are platform calls with no native code yet (most of them graphics
+and sound), 120 are supplied by the host's C and C++ libraries when they are
+linked in, 17 are in the two files above, and the rest are small. Run,
+it starts and stops where the graphics device would be created, the next
+layer to write. These are the link's numbers of 2026-12-11; `port/README.md`
+and `port/link/README.md` keep them current.

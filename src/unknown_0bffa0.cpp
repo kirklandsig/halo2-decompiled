@@ -379,11 +379,11 @@ long function_c38e0(short name_index)
 }
 
 
-static real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
-static real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
-static real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+extern real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
+extern real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
+extern real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 static __forceinline real light_distance_fade_ab(s_light_ab *light, long index, real range, real const *table)
 {
@@ -1630,6 +1630,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // position 306; the four sphere projections as a plain counted loop over the face's corners 528 (2810 B); the cone
 // arm's matrix scale stored first 328; the cone half extents as `0.5f * (extent * scale)` 600 (2777 B); the cone arm's
 // position copied ahead of the up negate 405 (2843 B). Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// Retail's cone arm writes through `entries` and stores it into the entry pointer's home (0xc2633), so the arm's
+// `entry = entries;` is retail's. Forms: the left normalize through the existing 0x30bf0 701 (2730 B; it stays a call);
+// the face table `long const` 290, the direction table `vector3f const` 290, the vertex table's negatives written
+// `0.0f - radius` 290 (same code each); the up negate written out per member (diagnostic) 602 (2780 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

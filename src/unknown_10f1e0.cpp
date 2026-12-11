@@ -2762,6 +2762,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // of the angles 677, the projection ahead of the matrix 677 (same code each); the third channel sampled by one call
 // with its weight chosen first (`real weight = 1.0f; if (...) weight = ...;`) 745 at retail's 3403 B; the overlay
 // counter typed short 677 (same code). Body unchanged; BLOCKED-BY 0xcd660.
+// M3 lane 16 r262 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B). Lead (a moved declaration, match-only): the definition's lookup declared right after the
+// unit, ahead of the state, graph and control 646 (first +0x4c): the entry's loads then come out in retail's order
+// row for row through the render-model lookup, and what is left there is the stack homes (retail's unit table offset
+// at +0x6c lives to the tail, where retail expands 0xcd660). Forms: the definition and the render-model lookups both
+// ahead of the state 819; the control pointer ahead of the graph 676, with the definition first 646 (same code as the
+// lead); the scratch channel declared ahead of the unit 686, with the definition first 684; the definition between
+// the state and the graph 650, between the graph and the control 677 (same code); the definition first with the
+// render model ahead of the control 646 (the lead's code). Body unchanged; BLOCKED-BY 0xcd660.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

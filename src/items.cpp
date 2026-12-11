@@ -734,32 +734,12 @@ void function_188180(long tag_index, long object_index, long index, long variant
 dword vector3d_compress(vector3f const *vector);
 long function_1895f0(s_sound_position const *position, real scale, long tag_index);
 
-// Roasted-Codes (draft #1576, released 2026-11-27; fast reduced-image checks from the same 39 baseline, 376 of 375
-// bytes): the extra byte is the register choice. Ours keeps the item in EBP and the cached tag instances in EBX, retail
-// has them the other way round (`mov ebp, [0x4e3b44]`, the item in EBX), so the definition-index load is
-// `mov eax, [ebp+0]` against retail's `mov eax, [ebx]`. Same code as now: the item bound ahead of the tags, an inline
-// definition accessor, the clamp as if/else-if, the sound record as an aggregate initialiser, an early reference to the
-// item's location. The tag instances read through the global at both lookups 120 at 360 B (the item takes EBX, but the
-// tag load repeats and the frame shrinks); no cached arrays 118 at 364 B; `direction` copied ahead of the lookups 57 at
-// 377 B; `kind` as a byte 80; `kind` assigned in explicit type-4 and else branches 107; the material in a local ahead of
-// the effect call 82 at 383 B; the location copied member by member 71 at 387 B. Also open: retail sets up the 0x188180
-// call with `kind` in EDX and the material in EDI. The permuter's only lower variant in 445 tries over two seeds (33)
-// swaps the two arguments of the 0x1201a0 call, which changes behaviour.
-// Roasted-Codes again (draft #1586, released 2026-11-27; body unchanged, 39): an earlier trial had already put the
-// headers and tags in a local record; this one, after #1582/#1583, adds the item and the definition, four typed pointer
-// fields in lookup dependency order, 61 at 376 B (first difference +2, against +9 now). Both images still load
-// `mov eax, [ebp+0]` at +36 where retail has `mov eax, [ebx]`; the tags/item and kind/material registers do not change,
-// only the stack homes and frame operands move (frame 0x3c -> 0x48). Stopped on the failed allocation prediction.
-// score 18 (was 23): naming other_definition instead of byte other_kind fixes all six eax/ecx swaps in the 0x188180 setup.
-// Bounded register tie: tags/item swap (EBX/EBP -> 376/375 B) and other_definition reusing EBX instead of EAX; permuter
-// (--fast --anneal --depth 4, 23 tries) and decl/clamp/init/ITEM_GET A/Bs left tags/item unchanged.
 // @retail 0x10c880
 void function_10c880(long item_index, s_item_impact const *impact, vector3f const *velocity, point3f const *point)
 {
 	s_item_header *headers = (s_item_header *)g_4e0300->data;
-	s_tag_instance *tags = g_4e3b44;
 	s_item *item = headers[item_index & 0xffff].item;
-	s_item_impact_definition *definition = (s_item_impact_definition *)tags[item->definition_index & 0xffff].bytes;
+	s_item_impact_definition *definition = (s_item_impact_definition *)g_4e3b44[item->definition_index & 0xffff].bytes;
 	vector3f direction = *velocity;
 	real scale = function_1201a0(&direction, g_4687bc) * (1.0f / 3.0f);
 	scale = scale < 0.0f ? 0.0f : (scale > 1.0f ? 1.0f : scale);
@@ -769,7 +749,7 @@ void function_10c880(long item_index, s_item_impact const *impact, vector3f cons
 		long kind = definition->kind;
 		if (impact->type == 4)
 		{
-			s_item_impact_definition *other_definition = (s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes;
+			s_item_impact_definition *other_definition = (s_item_impact_definition *)g_4e3b44[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes;
 			kind = definition->kind > other_definition->kind ? other_definition->kind : definition->kind;
 		}
 		function_188180(effect_index, item_index, kind + 10, kind, impact->material,
@@ -1757,6 +1737,15 @@ struct s_item_flags_view_10b850
 // incomplete-type prototype, as 0xcf040's file passes it, does not stop the expansion (450). Forms on main's body: the
 // predicted position assigned per member 813; the ray assigned per member 813; both 813; the gravity flag spelled
 // `(bool)((... >> 2) & 1)` 813; the carrier add through vector3f_add_scaled 813 (the same code each). Body unchanged.
+// M3 lane 2 r222 (fast screens with 0x10b360, 0x109a00, 0x10d5f0, 0x10ca80 and 0x10b190, all MATCH; control 813).
+// Forms: 0x16a040's noinline declaration dropped, its body through vector3d_from_points3d and the ray here as a call
+// to it 896 (4059 B; 0x1c8df0 450 again, all seven of its calls expanded); the tick length through the existing
+// component_time_step() 813 (same code); the ray alone through vector3d_from_points3d 814; the predicted position
+// through point_offset_along_vector 861. Diagnostics, reverted at once: an /Ob1 flag on 0x1c8df0's own file leaves its
+// seven calls expanded (450), and so do helper expansions ahead of them (its three offset points through
+// point_offset_along_vector), so the inline choice follows the callee's file, not the caller's; 120 unused initialised
+// locals at the top 816 (frame still 0x154, the bools stay in registers, so the symbol count is not what keeps
+// retail's bools in stack bytes). Body unchanged; still BLOCKED-BY 0x1c8df0.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
