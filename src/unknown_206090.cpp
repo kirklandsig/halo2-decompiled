@@ -1566,6 +1566,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // well 1510 (6335 B, masked 882); the normaliser squaring its argument directly while the magnitude-only sites keep
 // the copy 1449 (6150 B, frame 0x5b4, masked 819); that with the named normal copy 1331 (6223 B, frame 0x5c4, masked
 // 884); the magnitude helper's squares summed i, j, k 1292 (masked 872). Body unchanged.
+// M3 lane 5 r319 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B, frame 0x5cc, aligned 1313, register-masked 877). A compile-only frame listing shows the magnitude
+// helper's input copy homed once per expanded site (five 12-byte cells), about retail's missing 0x40. Forms: the
+// object pointer defined ahead of the definition pointer 1291 (same code); the two velocity outputs declared ahead of
+// the component 1291 (same code); the component fetched after the velocity call 1362; the magnitude helper reading
+// its argument through a `vector3f const &` (no copy) 1647 (5996 B, frame 0x590, masked 821); that with the
+// conditional-copy normalise through normalize_inline 1586 (6012 B, frame 0x590, masked 794); that with the first
+// projection's normalise through normalize_inline 1647 (5996 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
