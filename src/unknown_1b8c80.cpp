@@ -3202,9 +3202,12 @@ long __stdcall function_1ba090(long actor_index, s_slot *slot)
         result = joint_index;
         goto done;
 failed:
+        result = joint_index;
         if (joint_index != NONE)
+        {
             function_26ee40((s_joint_behavior_state *)slot);
-        result = NONE;
+            result = NONE;
+        }
     }
 done:
     return result;
