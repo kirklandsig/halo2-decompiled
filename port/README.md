@@ -47,7 +47,7 @@ same layout in ELF objects) for a Linux build. The flags, and why:
 | `-Wno-error=address-of-temporary` | Microsoft's compiler lets the game take the address of a temporary (2 files). |
 | `-Wno-c++11-narrowing` | The game switches on an `HRESULT` with cases written as unsigned constants (`case 0x8007000e:`, `unknown_0b3d30.cpp`). C++98, the console compiler's language, converts them to the switch's type; clang's C++11 rejects that as narrowing unless told not to. |
 | link with `-no-pie` (msvc-elf) | Code for Microsoft's targets is not position-independent. |
-| `-DGAME_BUILD=1` (the probe's `--game-build`) | The port builds the whole game, as `tools/game_build.py` does: drafts that do not match yet are in, the checker's stand-ins for them out. The same files compile either way; the objects then define 3 more game functions. |
+| `-DGAME_BUILD=1` (the probe's default with clang; `--no-game-build` leaves it out) | The port builds the whole game, as `tools/game_build.py` does: drafts that do not match yet are in, the checker's stand-ins for them out, and the few globals and class members whose form differs between the two builds (`globals.cpp`, `unknown_081f80.cpp`, `unknown_30e4b0.cpp`, `include/game_results_object.h`) as the whole game has them. The same files compile either way; the objects then define the drafts other files call, and the AI start-up finds the behaviour handler data it needs (`actor_behavior.cpp`, port/link's run). `port/link.py` takes its command from the probe, so it gets the define too. |
 
 GCC cannot be the port's compiler: it cannot parse Microsoft's `__asm`
 blocks (149 source files and 10 headers have them; the float-to-integer
@@ -98,13 +98,34 @@ ABI):
   (`PORT_MICROSOFT` in `port_crt.h`): `rand`, `memcpy` and `fopen` (see
   "The host's C library" below);
 - what clang's code for Microsoft's ABI calls by itself: `_chkstk` (the
-  stack probe of a frame over 4 KB, keeping the register arguments),
-  `_alldiv` and `_aulldiv` (64-bit signed and unsigned division, which
-  that code calls instead of dividing inline: a standard call, the
-  dividend and divisor on the stack, the quotient in EDX:EAX; two game
-  files divide 64-bit values, and no other such helper is called at -O0,
-  -O1 or -O2), `_purecall`, and `operator new`/`delete` and their array
-  forms under Microsoft's names (null on failure, as on the console).
+  stack probe of a frame over 4 KB, keeping the register arguments), the
+  four 64-bit division helpers (below), `_purecall`, and `operator
+  new`/`delete` and their array forms under Microsoft's names (null on
+  failure, as on the console).
+
+**The 64-bit helpers.** On a 32-bit target clang's code for Microsoft's ABI
+divides a 64-bit integer by calling a helper under Microsoft's name:
+`_alldiv` and `_aulldiv` (signed and unsigned quotient), `_allrem` and
+`_aullrem` (signed and unsigned remainder). Each is a standard call: the
+dividend and then the divisor on the stack, 8 bytes each, taken off by the
+helper (`ret 16`), the result in EDX:EAX; the quotient is rounded toward
+zero and the remainder has the dividend's sign. Everything else clang does
+inline at -O0, -O1 and -O2 alike (measured with clang 18, with and without
+SSE and the fastcall default): multiplication, the shifts, conversions to
+and from float and double, a quotient and remainder of the same operands
+(one division, then a multiply and subtract), a division or remainder by a
+power of two, and an unsigned one by some small constants (3 and 10 are
+inline, 1000 is not; a signed one by 3 or 10 calls the helper). So
+Microsoft's other helpers, which its own compiler calls for those operations
+and which the console image's library holds (the function list names
+`__allmul`, `__allshl`, `__allshr`, `__aullshr` and `__aulldvrm` beside the
+four), are never needed and not defined. The runtime defines all four for an
+ELF host (a Windows build takes them from Microsoft's library); a zero
+divisor stops the program with the host's divide error. Of the game's
+objects, `unknown_223b60.cpp` calls `_alldiv` and `unknown_0805e0.cpp`
+`_aulldiv` (at -O0 and -O1); no game file calls a remainder helper today,
+nor do the stubs in `src/stubs/` or the two files clang cannot read yet
+(answered in a scratch copy). The runtime test calls all four.
 
 **Printed floats, Microsoft's way.** `%e`, `%f` and `%g` follow
 Microsoft's C library of the console's compiler generation (before its 2015
@@ -217,6 +238,44 @@ and the last bits of the other 18 math functions (`acos`, `asin`, `atan`,
 `atan2`, `cos`, `cosf`, `exp`, `exp2`, `expf`, `log`, `log10`, `logf`,
 `pow`, `powf`, `sin`, `sinf`, `tan`, `tanf`).
 
+## Linking
+
+Every link puts the objects first, the game's and the port's own (this
+runtime, the platform runtime, port/online), and the libraries after them,
+with the port's runtimes as objects, not archives. `port/link.py` does so,
+and a Windows link must keep that order:
+
+- **On a Linux host** GNU ld takes an archive member only for a name still
+  undefined when it reaches the archive, and never for a weak reference:
+  the runtime's `port_fopen` reaches the platform's `port_host_path` only
+  when `paths.c` is linked as an object. Every name the runtime defines is
+  then taken from it, never from a library; none of them is in this host's
+  C library today (port/link's `shadows.tsv` is empty), and the order keeps
+  it so on a host whose library has one.
+- **On Windows** Microsoft's C library has its own definitions of names the
+  runtime defines for the game, and three behave differently from the
+  console's: `_vsnprintf` and `_vsnwprintf` print floats by the library's
+  2015 rules ("Printed floats, Microsoft's way" above), and `operator new`
+  (and its array form) throws `std::bad_alloc` on failure where the
+  console's returns null, which the game tests for (`-fcheck-new`).
+  Microsoft's linker takes every object it is given and searches the
+  libraries only for names still undefined, so the runtime's definitions win
+  when the runtime goes in as objects; as a library it must come before the
+  C library. The link map (`/MAP`; `/VERBOSE` says where each name came
+  from) should show these names from the runtime. A C library member that is
+  pulled in for another name and also defines one of them gives a duplicate
+  definition error, not a silent choice. The runtime builds `_chkstk` (ELF
+  assembler directives) and the 64-bit helpers for an ELF host only; on
+  Windows they come from Microsoft's library, as can the case-blind
+  compares. Its `_control87` is documented to set the SSE unit as well as
+  the x87 unit on x86, where the runtime's sets only the x87 unit and leaves
+  the SSE unit to the game's own `_mm_setcsr`; take the runtime's if the two
+  must not differ. Checked only as far as this host allows: the runtime
+  compiles to a COFF object for `i686-pc-windows-msvc` (the host's C headers
+  standing in for Windows's) and defines there the names the game's COFF
+  objects call (`__vsnprintf`, `??2@YAPAXI@Z`, ...); no Windows link has
+  been tried.
+
 ## Running the probe
 
 From any checkout, with GCC and clang:
@@ -239,24 +298,28 @@ Options: `--tag` (log folder under `build/port/`, default `probe`), `--jobs`
 `src/*.cpp`), `--compiler gcc|clang`, `--target msvc|msvc-elf|linux` (clang
 only), `--std` (default gnu++98 for GCC, gnu++11 for clang), `--cc
 cdecl|fastcall` (default fastcall for clang; GCC has no fastcall default),
-`--game-build` (define `GAME_BUILD=1`, as the whole game's build does),
-`--strip-asm` (GCC: preprocess, drop Microsoft-style `__asm` statements, then
-compile; shows what else a file needs), `--host-headers` (clang msvc
-targets: search the host's headers after port/compat), `--compare TAG` (files
-that passed in an earlier run and fail now, and the reverse), `--list` (every
-failing file with its first error), `--compat DIR` (try a changed copy of
-the compiler layer), `--platform DIR` (try a changed copy of the platform
-layer), `--platform-from REF ...` (the platform layer as these branches or
-commits have it, a later one's header replacing an earlier one's of the
-same name), `--objects` (compile to object code and list the
-external names the objects need, in `undefined.txt`: the port's runtime, the
-host's C library, compiler support, the console's libraries, the platform
-layer's own `port_` names and game files that do not compile yet, and any
-console library function that files call under two calling conventions,
-which no single file shows), `--runtime` (build and run the runtime test
-in this mode, then the float print check; the msvc target makes COFF
-objects, so use msvc-elf here), `--print-cases N` (the print check's random
-cases, default 20,000; 0 skips it).
+`--game-build` (define `GAME_BUILD=1` with GCC too; clang, the port's
+compiler, defines it by default, as the whole game's build does),
+`--no-game-build` (clang: leave it out, as the checker's build does),
+`--strip-asm` (GCC: preprocess, drop Microsoft-style `__asm` statements,
+then compile; shows what else a file needs), `--host-headers` (clang msvc
+targets: search the host's headers after port/compat), `--compare TAG`
+(files that passed in an earlier run and fail now, and the reverse),
+`--list` (every failing file with its first error), `--compat DIR` (try a
+changed copy of the compiler layer), `--platform DIR` (try a changed copy of
+the platform layer), `--platform-from REF ...` (the platform layer as these
+branches or commits have it, a later one's header replacing an earlier one's
+of the same name), `--objects` (compile to object code, at `--opt`, and list
+the external names the objects need, in `undefined.txt`: the port's runtime,
+the host's C library, compiler support, the console's libraries, the
+platform layer's own `port_` names and game files that do not compile yet,
+and any console library function that files call under two calling
+conventions, which no single file shows), `--opt 0|1|2` (with `--objects` or
+`--runtime`, the optimisation level; default 1, and `port/link.py` builds
+the game at 0), `--runtime` (build and run the runtime test in this mode,
+then the float print check; the msvc target makes COFF objects, so use
+msvc-elf here), `--print-cases N` (the print check's random cases, default
+20,000; 0 skips it).
 
 It writes one log per file to `build/port/<tag>/`, plus `results.json` and
 `summary.txt`, and prints the files that compile and the failing files grouped
@@ -278,6 +341,9 @@ The GCC command for one file is:
 
 The clang command is the flags in the table above with `-fsyntax-only`, the
 same include path, and for the linux target `-fshort-wchar -malign-double`.
+`port/link.py` takes its compile command from the probe (`command()`), so
+it follows these defaults; a script that passes its own settings turns the
+whole game's build off with `no_game_build`.
 
 ## Current numbers (2026-12-11, 1,824 files)
 
@@ -294,21 +360,28 @@ networking from the other; integration):
 | clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,563 | **1,822**, all to object code |
 | clang 18, `i686-linux-gnu` (the host's layout) | 1,562 | 1,818 |
 
-With the stand-ins, 256 to 259 of the remaining files fail first on the
-platform layer in every mode. With the platform lanes' headers, clang's
-2 are the two game-source questions below (`unknown_2d7aa0.cpp`,
-`unknown_12a1b0.cpp`); nothing fails on the platform layer. GCC adds its
-own: the asm blocks, the explicit constructor calls, `wchar_t`, `ui64` and
-the member-pointer size (see the next section), and clang's linux target
-the member-pointer size.
+The clang rows are with the whole game's build (`GAME_BUILD=1`, the
+default); without it exactly the same files compile in every mode. With the
+stand-ins, 256 to 259 of the remaining files fail first on the platform
+layer in every mode. With the platform lanes' headers, clang's 2 are the two
+game-source questions below (`unknown_2d7aa0.cpp`, `unknown_12a1b0.cpp`);
+nothing fails on the platform layer. GCC adds its own: the asm blocks, the
+explicit constructor calls, `wchar_t`, `ui64` and the member-pointer size
+(see the next section), and clang's linux target the member-pointer size.
 
-The object survey of the integration (msvc-elf) finds every name clang's
-code calls by itself in the runtime, and no console library function
-called under two conventions. The runtime test passes all 80
-checks, and all 20,000 random float prints agree with the model, built
-with GCC, with clang for the linux target, and with clang for msvc-elf
-with the fastcall default (game-style objects in Microsoft's layout,
-linked with the host's C library).
+The object survey of the integration (msvc-elf, at -O1 and at -O0) finds
+every name clang's code calls by itself in the runtime (`_chkstk`,
+`_alldiv`, `_aulldiv`, `_purecall`, Microsoft's `operator new` and
+`delete`), and no console library function called under two conventions. The
+whole game's build defines four more drafts and one more global than the
+checker's (the drafts `function_195a40`, `function_1fbac0`, `function_2b5d0`
+and `function_b7430` that other files call, and `g_444ae0`), and calls one
+more system service, `XMemFreeDefault` (the game's own `XMemFree` is then an
+ordinary function; the platform runtime defines it). The runtime test passes
+all 85 checks, and all 20,000 random float prints agree with the model,
+built with GCC, with clang for the linux target, and with clang for msvc-elf
+with the fastcall default (game-style objects in Microsoft's layout, linked
+with the host's C library).
 
 ## What each compiler does with Microsoft's rules
 
@@ -383,7 +456,11 @@ compiler here accepts.
   `log`, `log10` and the float functions do not change. Rounded to float,
   as the game keeps nearly all of them, no result of the 18 changes.
   Recorded, not changed: a wrapper that sets 64-bit precision around those
-  five calls would give back the host's own accuracy in double.
+  five calls would give back the host's own accuracy in double. `exp2` is
+  not the game's own call: from -O1 on clang turns `pow(2.0, x)` into
+  `exp2(x)` (`unknown_050690.cpp:595`, `unknown_192b90.cpp:63`; at -O0 the
+  objects call `pow`), and on this host the two give the same double for all
+  of 200,000 random arguments from -64 to 64, under either precision.
 
 ## Rules
 

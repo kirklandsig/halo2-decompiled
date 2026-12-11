@@ -15,21 +15,26 @@
      and fopen (the console's drive paths, through the platform layer's
      mapping when it is linked).
    - What clang's code for the msvc targets calls by itself: _chkstk (the
-     stack probe of a frame over 4 KB), _alldiv and _aulldiv (64-bit
-     division), _purecall (a call through a pure virtual function's slot)
-     and the C++ allocation functions under Microsoft's names.
-     port/probe.py --objects lists them.
+     stack probe of a frame over 4 KB), _alldiv, _aulldiv, _allrem and
+     _aullrem (64-bit division and remainder), _purecall (a call through a
+     pure virtual function's slot) and the C++ allocation functions under
+     Microsoft's names. port/probe.py --objects lists them.
 
    It is host code: compile it for the host's own 32-bit ABI (clang
    --target=i686-linux-gnu, or gcc -m32 for a GCC build, which leaves out
-   the Microsoft-named C++ functions), not with the game's flags or headers. Every
-   function is a plain cdecl C function, which the game's objects call the
-   same way whichever target they were built for (va_list is a plain pointer
-   on 32-bit x86 in both), except _chkstk and the two division helpers,
-   which follow the conventions clang's code calls them with. A Windows build uses Microsoft's C library,
-   which has all of these; but today's library prints floats by its 2015
-   rules (exact digits, inf and nan), so a Windows build that must print as
-   the console does needs this file's _vsnprintf and _vsnwprintf too. */
+   the Microsoft-named C++ functions), not with the game's flags or
+   headers. Every function is a plain cdecl C function, which the game's
+   objects call the same way whichever target they were built for (va_list
+   is a plain pointer on 32-bit x86 in both), except _chkstk and the four
+   64-bit helpers, which follow the conventions clang's code calls them
+   with and are built for an ELF host only.
+
+   A Windows build uses Microsoft's C library, which has all of these
+   names; but today's library prints floats by its 2015 rules (exact
+   digits, inf and nan) and its operator new throws on failure, so a
+   Windows build that must behave as the console does needs this file's
+   _vsnprintf, _vsnwprintf and allocation functions too, linked as objects
+   ahead of the C library (port/README.md, "Linking"). */
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -962,13 +967,22 @@ int _vsnwprintf(port_wchar *buffer, size_t count, const port_wchar *format, va_l
 /* ------------------------------------------------------------------------
    Compiler support for the msvc targets.
 
+   Only for an ELF host (the msvc-elf objects): a Windows build takes
+   _chkstk and the 64-bit helpers from Microsoft's C library, which has
+   them under the names clang's COFF code calls (one more leading
+   underscore than the labels below), and _chkstk's assembler uses ELF
+   directives. _purecall and the allocation functions after this part are
+   built for every host: on Windows the game must get this file's
+   operator new, which returns null on failure (port/README.md,
+   "Linking").
+
    _chkstk: clang calls it at the start of a function whose frame is over 4
    KB, with the frame's size in EAX, before the function has saved anything
    (ECX and EDX may still hold its register arguments). It touches every
    page of the new frame from the top down, so the stack grows a page at a
    time, then lowers ESP by the size itself and returns; it keeps every
    register but EAX. */
-#if defined(__i386__)
+#if defined(__i386__) && defined(__ELF__)
 __asm__(
 	".text\n"
 	".globl _chkstk\n"
@@ -992,19 +1006,34 @@ __asm__(
 	".size _chkstk, . - _chkstk\n");
 #endif
 
-/* _alldiv and _aulldiv: 64-bit signed and unsigned division, which clang's
-   code for the msvc targets calls instead of dividing inline (two game files
-   divide 64-bit values; no other 64-bit helper is called at -O0, -O1 or
-   -O2). The caller pushes the dividend and then the divisor, each 8 bytes,
-   the helper takes them off the stack itself (a standard call, ret 16) and
-   returns the quotient in EDX:EAX, rounded toward zero. The host's compiler
-   does the division (its own helper). */
-#if defined(__i386__)
+/* The 64-bit division helpers. clang's code for the msvc targets divides
+   a 64-bit integer by calling one of four helpers, named as Microsoft's
+   compiler names its own: _alldiv and _aulldiv (signed and unsigned
+   quotient), _allrem and _aullrem (signed and unsigned remainder). Every
+   other 64-bit operation (multiplication, the shifts, conversion to and
+   from float and double, a quotient and remainder taken together) it does
+   inline, at -O0, -O1 and -O2 alike, so Microsoft's _allmul, _allshl,
+   _allshr, _aullshr and _aulldvrm are never called and are not defined
+   here (port/probe.py --objects would list them).
+
+   Each takes its dividend and then its divisor on the stack, 8 bytes each,
+   takes them off itself (a standard call, ret 16) and returns its result
+   in EDX:EAX. The quotient is rounded toward zero and the remainder has
+   the dividend's sign, as C has them for 64-bit integers on both
+   compilers (-7 % 3 is -1, 7 % -3 is 1). The host's compiler does the
+   arithmetic (with its own helpers). A zero divisor stops the program
+   with the host's divide error (SIGFPE on Linux). */
+#if defined(__i386__) && defined(__ELF__)
 long long __attribute__((stdcall)) port_alldiv(long long dividend, long long divisor)
 	__asm__("_alldiv");
 unsigned long long __attribute__((stdcall)) port_aulldiv(unsigned long long dividend,
                                                          unsigned long long divisor)
 	__asm__("_aulldiv");
+long long __attribute__((stdcall)) port_allrem(long long dividend, long long divisor)
+	__asm__("_allrem");
+unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long dividend,
+                                                         unsigned long long divisor)
+	__asm__("_aullrem");
 
 long long __attribute__((stdcall)) port_alldiv(long long dividend, long long divisor)
 {
@@ -1015,6 +1044,17 @@ unsigned long long __attribute__((stdcall)) port_aulldiv(unsigned long long divi
                                                          unsigned long long divisor)
 {
 	return dividend / divisor;
+}
+
+long long __attribute__((stdcall)) port_allrem(long long dividend, long long divisor)
+{
+	return dividend % divisor;
+}
+
+unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long dividend,
+                                                         unsigned long long divisor)
+{
+	return dividend % divisor;
 }
 #endif
 

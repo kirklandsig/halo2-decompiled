@@ -283,9 +283,9 @@ int main()
 		delete[] array;
 		delete object;
 	}
-	/* 64-bit division, which clang's code for the msvc targets leaves to
-	   _alldiv and _aulldiv (two game files divide 64-bit values); volatile
-	   so that no compiler works the quotients out itself */
+	/* 64-bit division and remainder, which clang's code for the msvc
+	   targets leaves to _alldiv, _aulldiv, _allrem and _aullrem; volatile
+	   so that no compiler works the results out itself */
 	{
 		volatile __int64 negative = -7000000000LL, big = 0x123456789ABCDEF0LL;
 		volatile __int64 three = 3, minus_three = -3, two = 2, minus_nine = -9;
@@ -309,6 +309,27 @@ int main()
 				right++;
 		}
 		CHECK(right == 100);
+		/* the remainder has the dividend's sign, and quotient times divisor
+		   plus remainder gives the dividend back */
+		volatile __int64 seven = 7, minus_seven = -7;
+		CHECK(minus_seven % three == -1 && seven % minus_three == 1);
+		CHECK(minus_seven % minus_three == -1 && seven % three == 1);
+		CHECK(negative % three == -1 && big % wide_divisor == big - 0x12345678LL * 0x100000001LL);
+		CHECK(all_ones % ten == 5 && unsigned_big % unsigned_wide_divisor ==
+		      unsigned_big - 0x12345678ULL * 0x100000001ULL);
+		int whole = 0;
+		for (long divisor = -50; divisor <= 50; divisor++) {
+			if (!divisor)
+				continue;
+			volatile __int64 d = divisor;
+			volatile unsigned __int64 ud = (unsigned __int64)(divisor < 0 ? -divisor : divisor);
+			__int64 r = negative % d, q = negative / d;
+			unsigned __int64 ur = unsigned_big % ud, uq = unsigned_big / ud;
+			if (q * divisor + r == negative && r <= 0 && -r < (divisor < 0 ? -divisor : divisor) &&
+			    uq * ud + ur == unsigned_big && ur < ud)
+				whole++;
+		}
+		CHECK(whole == 100);
 	}
 
 	/* the standard calls, __cdecl under any default */

@@ -25,6 +25,11 @@ with the runtime and the host's C library, and runs it; then it prints
 random floats in random formats through the runtime and compares each with
 a model of Microsoft's rules for printing them (--print-cases).
 
+With clang, the port's compiler, every file is compiled with GAME_BUILD=1,
+as the whole game's build has it (--no-game-build leaves it out); GCC's
+command is the coordinator's probe command, without it (--game-build adds
+it).
+
 Kinds of first error:
   platform layer   a type, call, constant or header of the console's
                    libraries (system services, Xbox Live, networking, sound,
@@ -483,11 +488,23 @@ def with_std(flags, std):
     return [("-std=" + std) if f.startswith("-std=") else f for f in flags]
 
 
+def game_build(args):
+    """Whether a file is compiled with GAME_BUILD=1, as tools/game_build.py
+    compiles the whole game: drafts that do not match yet in, the checker's
+    stand-ins for them out, and the few globals and class members whose
+    form differs between the two builds (globals.cpp, unknown_30e4b0.cpp,
+    include/game_results_object.h) as the whole game has them. The port
+    builds the whole game, so clang, the port's compiler, defines it unless
+    told not to (--no-game-build, or no_game_build in the settings another
+    script passes to command()); GCC's command stays the coordinator's
+    probe command and defines it only with --game-build."""
+    if getattr(args, "game_build", False):
+        return True
+    return args.compiler == "clang" and not getattr(args, "no_game_build", False)
+
+
 def command(args, src, out_dir):
-    # --game-build: the whole game's build, as tools/game_build.py compiles
-    # it (GAME_BUILD=1: drafts that do not match yet in, the checker's
-    # stand-ins for them out)
-    defines = ["-DGAME_BUILD=1"] if getattr(args, "game_build", False) else []
+    defines = ["-DGAME_BUILD=1"] if game_build(args) else []
     if args.compiler == "gcc":
         return ["g++"] + with_std(GCC_FLAGS, args.std) + defines + includes(args) + [src]
     extra = list(defines)
@@ -517,10 +534,10 @@ def run_one(args, src, out_dir):
     env = dict(os.environ, LC_ALL="C", LANG="C")
     cmd = command(args, src, out_dir)
     if args.objects:
-        # object code instead of a syntax check, at a low optimisation level
+        # object code instead of a syntax check, at the --opt level
         obj = out_dir / "obj" / (stem + ".o")
         cmd = [c for c in cmd if c != "-fsyntax-only"]
-        cmd = cmd[:-1] + ["-O1", "-c", "-o", str(obj), cmd[-1]]
+        cmd = cmd[:-1] + ["-O" + args.opt, "-c", "-o", str(obj), cmd[-1]]
     if args.strip_asm:
         pre = [c for c in cmd if c not in ("-fsyntax-only",)]
         pre = [c for c in pre if not c.startswith("-fmax-errors") and not c.startswith("-ferror-limit")]
@@ -600,7 +617,7 @@ def symbol_survey(args, out_dir):
               "game C++ functions this run did not compile": []}
     # names the compiler itself calls on the msvc targets (stack probes,
     # 64-bit division, the floating-point marker, pure virtual calls, ...)
-    support_re = re.compile(r"^(_?_chkstk|__?alloca_probe|_all(div|rem|mul|shl|shr)|_aull(div|rem|shr)|"
+    support_re = re.compile(r"^(_?_chkstk|__?alloca_probe|_?_all(div|rem|mul|shl|shr|dvrm)|_?_aull(div|rem|shr|dvrm)|"
                             r"_fltused|_purecall|__CxxFrameHandler\d*|__security_\w+|_tls_\w+|"
                             r"__tls_\w+|___?(div|mod|udiv|umod)di3|__x86\.\w+|_ftol\w*|__ftol\w*|"
                             r"_GLOBAL_OFFSET_TABLE_|\?\?_7type_info@@6B@|_Init_thread_\w+|atexit|"
@@ -887,7 +904,7 @@ def run_runtime_test(args):
         link_cmd = ["clang++", "--target=i686-linux-gnu", "-no-pie"]
     game = [c for c in game if c != "-fsyntax-only" and not c.startswith("-fmax-errors")
             and not c.startswith("-ferror-limit")]
-    game = game[:-1] + ["-O1", "-c", game[-1]]
+    game = game[:-1] + ["-O" + args.opt, "-c", game[-1]]
     runtime_obj = str(out_dir / "msvc_runtime.o")
     test_obj = str(out_dir / "msvc_runtime_test.o")
     exe = str(out_dir / "msvc_runtime_test")
@@ -970,17 +987,23 @@ def main():
                          "used in place of port/platform: the platform lanes' work together, "
                          "before it is merged")
     ap.add_argument("--game-build", action="store_true",
-                    help="define GAME_BUILD=1, as tools/game_build.py compiles the whole game: "
-                         "drafts that do not match yet in, the checker's stand-ins for them out "
-                         "(the port builds the whole game)")
+                    help="define GAME_BUILD=1 with GCC too (clang, the port's compiler, "
+                         "defines it by default: the port builds the whole game, as "
+                         "tools/game_build.py does, with drafts that do not match yet in and "
+                         "the checker's stand-ins for them out)")
+    ap.add_argument("--no-game-build", action="store_true",
+                    help="clang: leave GAME_BUILD undefined, as the checker's build has it")
     ap.add_argument("--keep-ii", action="store_true", help="with --strip-asm, keep the stripped files")
     ap.add_argument("--compare", metavar="TAG",
                     help="list files that passed in an earlier run's results but fail now")
     ap.add_argument("--list", action="store_true", help="list every failing file with its first error")
     ap.add_argument("--objects", action="store_true",
-                    help="compile to object code (-O1) in build/port/<tag>/obj instead of a "
-                         "syntax check, and list the external names the objects need that no "
+                    help="compile to object code (at --opt) in build/port/<tag>/obj instead of "
+                         "a syntax check, and list the external names the objects need that no "
                          "game object defines (undefined.txt)")
+    ap.add_argument("--opt", choices=("0", "1", "2"), default="1",
+                    help="with --objects or --runtime: the optimisation level, -O0 to -O2 "
+                         "(default: 1; port/link.py builds the game at 0)")
     ap.add_argument("--runtime", action="store_true",
                     help="instead of the probe: build port/compat/msvc_runtime_test.cpp as a game "
                          "file in this mode, link it with the port's runtime and the host's C "
@@ -995,6 +1018,8 @@ def main():
         args.std = "gnu++11"
     if args.cc is None:
         args.cc = "fastcall" if args.compiler == "clang" else "cdecl"
+    if args.game_build and args.no_game_build:
+        sys.exit("--game-build and --no-game-build do not go together")
     if args.cc == "fastcall" and args.compiler != "clang":
         sys.exit("--cc fastcall needs --compiler clang: GCC has no option that makes "
                  "__fastcall the default")
@@ -1033,7 +1058,8 @@ def main():
     mode = args.compiler + ("" if args.compiler == "gcc" else " " + args.target) + \
         (" " + args.std if args.std else "") + " " + args.cc + \
         (" host headers" if args.host_dirs else "") + (" --strip-asm" if args.strip_asm else "") + \
-        (" GAME_BUILD=1" if args.game_build else "") + \
+        (" GAME_BUILD=1" if game_build(args) else "") + \
+        (" -O" + args.opt if args.objects else "") + \
         (" platform from " + " ".join(args.platform_from) if args.platform_from else
          " platform " + args.platform if args.platform != "port/platform" else "")
     lines = platform_notes + \
