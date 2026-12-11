@@ -2684,6 +2684,12 @@ real game_time_get_seconds(void);
 // direct `257`, `mk=16`; `rot_vfirst_out` `257`, `mk=35`; inline `to_target` `328`, `fr=0x2c`; retail-order inline cross
 // `329`, `+0x51`); 1-stmt `speed` `280..290` (`mk=14` with `distance = PIN` + pointer helper, `279` inline `sin/cos`,
 // `280` `if/else if` drift clamp or `function_x84d9e8`). Body unchanged at 332.
+// M3 lane 13 r224 (H2M_FAST with 0xf86f0, 0xf8db0, 0xfa580 and 0xfbd40 MATCH and 0xf8eb0 982 each run; control 332 at
+// 1463 B, first difference +0x4). The projectile speed taken ahead of the lead test and both tests joined in one
+// `&&` 349 (1463 B); the wander amount starting at zero with the last else dropped 356 (1466 B); the drift cosine
+// taken ahead of the sine 331 (1463 B; a statement order, under the bar); the wander's pitch cosine leading the yaw
+// terms in the first two components 332 (1463 B); the wander's second clock (salt times 7) computed ahead of the
+// first 330 (1463 B; a statement order, under the bar). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
