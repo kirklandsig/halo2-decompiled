@@ -631,6 +631,15 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // collision-immunity bit read straight from its bitfield, without TEST_FIELD_BIT, 849; the mass loop's rigid body in a
 // named local 822 (same code); the object-type test joined with the object test in one `&&` early return 822 (same
 // code). Body unchanged.
+// M3 lane 16 r264 (H2M_FAST with the same eleven callees, MATCH each run; control 822 at 3659 B). On the held
+// declaration-order lead (counts zeroed after the constructor, speed ahead of the damageable flag, mass total beside
+// them, the immovable flag set by an `if` with the other flag's `true` ahead of it: 825 at 3707 B, aligned 167,
+// register-masked 34, the four causes lane 1 r228 lists): the damage records built by a real default constructor
+// (0x1da540 as the record's constructor, the array declared plainly, no explicit iterator call) 825 (the same code,
+// the iterator call still lands on 0x20670); the object index read from the component at every use, no local, 1036
+// (3691 B, masked 94); only the force entry's source index read from the component 1024 (masked 80); the type test
+// through an inline type getter returning `long` 825 (same code); the force block's impulse as its own copy beside
+// the fixed copy (impulse first, bonus added to both copies) 833 (masked 62). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
