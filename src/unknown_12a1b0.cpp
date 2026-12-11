@@ -4229,6 +4229,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // keeps its own store, no merged store and reload), `alternate` inside the definition guard 654 (2488 B, aligned rows
 // 697 of 767), that with the short-counted gain clear and the creation arm's `if (index == NONE) result = false;`
 // (r104's lead) 585 (2500 B, aligned 700). Body unchanged.
+// M3 lane 13 r226 (reduced-image screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B). Forms: the last two flag bits passed as `(flags & 2) != 0` and `(flags & 4) != 0` 495;
+// the gain total declared ahead of the scale 496; both gain loops as `for` loops over the one index 495; the resume
+// test nested (`if (flags & 0x10) { if (state == 0) ... }`) 495; the shared-source test with `!= 0` on the
+// definition bit 495 (each the same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -8387,6 +8387,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // ahead of the other matrices or after them 1020 each (same code: the name does not move it); with `boosting` typed
 // bool 1096 (5062 B, frame 0xfc); that with pitch read through `vehicle->forward` and `speed` declared after the
 // velocity rows 978 (5062 B, frame 0xfc). Body unchanged.
+// M3 lane 13 r226 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8). Retail reloads the vehicle index from its argument slot at every call
+// after 0xf44a0 and keeps the scaled offset in EDI (spilled, reloaded twice); ours keeps the index in EDI to 0xf4250.
+// Forms: the boost as one conditional initialiser 948 (same code); the tick count's increment ahead of the 0xf44a0
+// call 969; the dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948 (same code); the target rows as `speed * forward->i`
+// 948 (same code); the forward pointer declared at the top beside the vehicle 1157. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
