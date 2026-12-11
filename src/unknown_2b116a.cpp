@@ -1,4 +1,7 @@
 #include <string.h>
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "material_records_storage.h"
 #include "visibility_storage.h"
 #include "unknown_11c920.h"
@@ -716,7 +719,9 @@ void __stdcall function_2acab4(long a, long user_flags, long string_handle, bool
 void function_120d50(bool volatile *done, bool idle);
 long __stdcall function_2b186e(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
+#if !GAME_BUILD
 extern bool g_54e7cc;
+#endif
 
 // @retail 0x2b14dc
 c_campaign_options_list::c_campaign_options_list(word user_flags) :
@@ -6125,7 +6130,9 @@ void c_widget_45adf0::v4(long frame)
 }
 
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 // @retail 0x2b0328
 void c_class_2b01eb::v3()
