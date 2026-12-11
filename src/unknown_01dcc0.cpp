@@ -1009,6 +1009,15 @@ long g_55e6c0;
 // clamp (diagnostic) 33; on the lead, the packing accumulated from the width term (`packed = width - 1; packed |= ...`)
 // 29 (same code); a redundant `if (levels > 0)` around the level loop 160 (511 B); `if (entry->element_count > 0)`
 // around it 36 (484 B); the select as `-(long)linear & packed` 125 (492 B; 0x1dc40 9). Body unchanged.
+// M3 lane 16 r258 (reduced-image screen with 0x1dc40, MATCH each run; control 29; r122's lead re-measured 31 with the
+// header pointer formed after the flag store, 29 ahead of it). Allocator view of the select-first form (38, 483 B, its
+// top block retail's): there the height's piece holds three references (store, packing, the format call's push) at 48
+// and takes EAX ahead of the clamp (36, EDX), so the select moves to EBX; on the lead the clamp carries no EAX score at
+// all, so EAX has to be taken over its range by something ranked above it. Forms: on the select-first form the format
+// call given the stored height field 38 (same code); on the lead the levels store after the flag store 29 (same code),
+// after the header word 35; the clamp as `long levels = 0; if (count >= 0) levels = count > 4 ? 4 : count;` 43; as
+// `count >= 0 ? (count > 4 ? 4 : count) : 0` 32. A forced-ranking search over 16 builds on the select-first form found
+// nothing below 38. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

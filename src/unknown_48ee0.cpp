@@ -14,7 +14,8 @@
 void function_1cf50(void);
 void function_01ddd0(long index, dword width, dword height);
 long function_48e70(real value);
-extern byte g_485a47;
+/* byte +0x183 of the reset storage (0x485a47, include/reset_storage.h; verified at 0x4914b) */
+#define g_485a47 (g_reset_storage.unknown_485a45[2])
 extern real g_4c9798[36];
 
 // MiniMax E (11-20): no new form, no lower score (174): the mode bit still loads the flags into EDX where retail shifts

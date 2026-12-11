@@ -1525,6 +1525,12 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // forward copy 123; the byte pointer for the previous-up read 43 (1262 B, aligned 24: the else arm's stores are then
 // retail's and only the two products' registers and the second product's schedule remain, the same 43 as the listed
 // else-arm forward pointer; match-only). Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B). Declaration placement on main's body, to move the function's
+// own local numbering ahead of the products: `right` declared at the function's top after `advance` 45, as its first
+// local 45; `direction` declared ahead of previous_up 45; the else arm's cosine declared at the top 45; the tail's
+// delay bound as one conditional expression 45 (same code each). The existing include/vector_angles.h helper in the
+// else arm re-measured 156 (1264 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
