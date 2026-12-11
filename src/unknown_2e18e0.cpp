@@ -16,6 +16,10 @@
 #include "sweep_quantize_2e1090.h"
 #include "motion_step_319f70.h"
 
+extern __declspec(align(16)) const float g_4125c0[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
+extern __declspec(align(16)) const float g_4125d0[4] = {65532.0f, 65532.0f, 65532.0f, 65532.0f};
+extern __declspec(align(16)) const float g_4125e0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
 #define ARRAY_2E1850(name, T) 	struct name 	{ 		T *data; 		long size; 		unsigned long capacity_and_flags; 		name() : data(0), size(0), capacity_and_flags(0x80000000) {} 		~name() 		{ 			if ((capacity_and_flags & 0x80000000) == 0) 			{ 				g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); 			} 		} 	};
 
 #define STACK_ARRAY_2E1850(name, base, T) 	struct name : base 	{ 		T *stack_block; 		long stack_capacity; 		name(long capacity); 		~name(); 	};
