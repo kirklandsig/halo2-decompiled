@@ -1,3 +1,5 @@
+
+#include "counted_shape_collection.h"
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "normalize3d.h"
@@ -8,6 +10,8 @@
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
 #include "shape_2de750.h"
+#include "tag_shape_tree.h"
+#include "physics_part_tables.h"
 
 struct c_transformed_point
 {
@@ -647,57 +651,24 @@ short *function_1ee410(const s_lookup_source *source, short *result)
     return result;
 }
 
-struct s_count_entry
-{
-	dword unknown0;
-	dword flags;
-};
-
-struct s_count_owner
-{
-	byte unknown00[0x28];
-	long count;
-	s_count_entry *entries;
-};
-
-
-struct c_count_interface
-{
-	byte unknown04[8];
-	s_count_owner *owner;
-	byte field_10[0x30 - 0x10];
-	long shape_value;
-
-	virtual void v0() {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual void v5() {}
-	virtual void get_bounds(const __m128 *matrix, real expansion, __m128 *output);
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual long get_count();
-	virtual long test_count();
-	virtual long next_index(dword index);
-	virtual c_vertex_shape *make_shape(long index, void *storage);
-	__declspec(noinline) c_vertex_shape *make_transformed_shape(long index, long user_data, void *storage,
-		const transform4x3f *matrix);
-};
-
 void __cdecl function_1ce210(const __m128 *matrix, const __m128 *extent,
 	const __m128 *center, real expansion, __m128 *output);
 
+inline void function_1ce210(__m128 const *matrix, __m128 const *extent,
+	__m128 const *center, real expansion, bounds_2fbcc0 *output)
+{
+	function_1ce210(matrix, extent, center, expansion, &output->lower);
+}
+
 // @retail 0x1ef040
-void c_count_interface::get_bounds(const __m128 *matrix, real expansion, __m128 *output)
+void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, bounds_2fbcc0 *output) const
 {
 	function_1ce210(matrix, (const __m128 *)(field_10 + 0x10),
 		(const __m128 *)field_10, expansion, output);
 }
 
 // @retail 0x1ee470
-long c_count_interface::get_count()
+long c_count_interface::child_count()
 {
 	long result = 0;
 	s_count_owner *o = owner;
@@ -716,13 +687,13 @@ long c_count_interface::get_count()
 }
 
 // @retail 0x1ee490
-long c_count_interface::test_count()
+long c_count_interface::first_key() const
 {
 	return get_count() > 0 ? 0 : -1;
 }
 
 // @retail 0x1ee4a0
-long c_count_interface::next_index(dword index)
+dword c_count_interface::next_key(dword index) const
 {
 	if (index != NONE && index < (dword)(get_count() - 1))
 		return index + 1;
@@ -730,7 +701,7 @@ long c_count_interface::next_index(dword index)
 }
 
 // @retail 0x1ee4d0
-c_vertex_shape *c_count_interface::make_shape(long index, void *storage)
+void const *c_count_interface::make_shape(dword index, void *storage) const
 {
 	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, shape_value, index, 0, NULL);
 }
@@ -1074,6 +1045,9 @@ struct c_child_transform : c_havok_reference_counted
  long field_c;
  c_query_transform transform;
  c_child_transform(c_havok_reference_counted *child);
+ float function_2de8e0(__m128 const &direction) const;
+ answer_2de9e0 function_2de9e0(ray_2de9e0 const *ray, hit_2de9e0 *hit) const;
+ void function_2deb20(ray_2de9e0 const *ray, description_2deb20 const *description, void *collector) const;
 };
 
 // @retail 0x1ef070
@@ -1134,7 +1108,7 @@ void function_181f80(s_havok_transform *transform, const transform4x3f *matrix);
 c_a *surface_empty_shape(void *storage);
 
 // @retail 0x1ef950
-void *c_shape_global_owner::make_shape(dword key, void *storage)
+void const *c_shape_global_owner::make_shape(dword key, void *storage) const
 {
  if (function_1ef3e0(this, key))
  {
@@ -1163,4 +1137,44 @@ void *c_shape_global_owner::make_shape(dword key, void *storage)
   else return function_1ef070(key, storage);
  }
  return surface_empty_shape(storage);
+}
+
+void c_part_c::get_first_vertex(__m128 *out) const
+{
+	((c_vertex_shape *)this)->c_vertex_shape::get_first_vertex(out);
+}
+
+void c_1ea9b0::query_sphere(__m128 const *sphere, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_sphere(sphere, keys);
+}
+
+void c_1ea9b0::query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+}
+
+void c_1ea9b0::query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+}
+
+typedef char assert_part_child_storage[
+	(offsetof(c_child_transform, field_c) == offsetof(c_part_b, owner)) ? 1 : -1];
+typedef char assert_part_matrix_storage[
+	(offsetof(c_child_transform, transform) == offsetof(c_part_b, transform)) ? 1 : -1];
+
+float c_part_b::reach(__m128 const &direction) const
+{
+	return ((c_child_transform const *)this)->function_2de8e0(direction);
+}
+
+answer_2de9e0 c_part_b::cast_ray(ray_2de9e0 const *ray, hit_2de9e0 *hit) const
+{
+	return ((c_child_transform const *)this)->function_2de9e0(ray, hit);
+}
+
+void c_part_b::collect_hit(ray_2de9e0 const *ray, description_2deb20 const *body, void *collector) const
+{
+	((c_child_transform const *)this)->function_2deb20(ray, body, collector);
 }

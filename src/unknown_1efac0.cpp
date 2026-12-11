@@ -3,6 +3,8 @@
 #include "globals.h"
 #include "unknown_1efac0.h"
 #include "unknown_1c3b70.h"
+#include "word_holder_2df1f0.h"
+#include "shape_contact_listener.h"
 
 // @flags /O2 /Gr
 
@@ -22,11 +24,14 @@ struct c_d : c_shape_user_base
 		// This concrete class owns a fixed twelve-byte tag-0x22 allocation.
 		g_480118->allocate((long)block, 0xc, 0x22);
 	}
-	virtual void *v3() { return 0; }
+	virtual void *v3() { return ((class_2df1f0 *)this)->function_2df1f0(); }
 	virtual long v5();
-	virtual void v6() {}
+	// Trivial folded default; canonical 0x2dae30 is marked in src/unknown_2dae10.cpp.
+	virtual void v6(long, long, long) {}
 	virtual real v7(long);
 	virtual void v8(byte *, long, long);
+	virtual void slot_9(long a, long b, long c) { c_d::v6(a, b, c); }
+	virtual void slot_10(long a, long b, long c) { c_d::v6(a, b, c); }
 };
 
 // @retail 0x1efaf0 deleting
@@ -653,7 +658,7 @@ long function_1ef810(long index)
 
 /* the key after the given one: the next surface, instance or object choice */
 // @retail 0x1ef6d0
-dword c_shape_global_owner::next_key(dword key)
+dword c_shape_global_owner::next_key(dword key) const
 {
  s_surface_list *world = (s_surface_list *)g_4e0340;
  long count = world->count;
@@ -757,3 +762,8 @@ struct s_lookup_ray_result
 
 void function_141590(const transform4x3f *matrix, transform4x3f *inverse);
 bool __stdcall function_1de6d0(s_1de6d0 *query, long root, real start, real end);
+
+void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
+{
+	((c_d *)this)->c_d::v8(answer, ray, hit);
+}

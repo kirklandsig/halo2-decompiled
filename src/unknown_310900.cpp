@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): replacing the world's listener object
 // (a new default one when none is given), and refreshing what points at it.
-#include "reference_counted_2d88a0.h"
+#include "query_filter_30d1b0.h"
 
 bool __cdecl function_279740(long value);
 
@@ -10,40 +10,6 @@ class c_2dfbf0;
 struct s_30cb70
 {
 	byte field_0;
-};
-
-class listener_a_30d1b0
-{
-public:
-	virtual void slot_0() {}
-};
-
-class listener_b_30d1b0
-{
-public:
-	virtual void slot_0() {}
-};
-
-class listener_c_30d1b0
-{
-public:
-	virtual void slot_0() {}
-};
-
-class listener_d_30d1b0
-{
-public:
-	virtual void slot_0() {}
-};
-
-// the listener object (constructor 0x30d1b0)
-class listeners_30d1b0 : public referenced_2d88a0, public listener_a_30d1b0, public listener_b_30d1b0,
-	public listener_c_30d1b0, public listener_d_30d1b0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x22)
-
-	listeners_30d1b0();
 };
 
 class deletable_310900

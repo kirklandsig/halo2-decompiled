@@ -249,6 +249,9 @@ s_slot_child g_46fa50[5] =
 	{0x26, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+long g_46fab4 = 0xffc;
+
+// retail sets mask at start-up (0x377c20) from the constant at 0x46fab4
 s_slot_handler_1 g_47e5a8 =
 {
 	{
@@ -258,7 +261,11 @@ s_slot_handler_1 g_47e5a8 =
 	},
 	function_1b5e00, 5, g_46fa50
 };
+static c_slot_mask_initializer initialize_mask_47e5a8(g_47e5a8.head.mask, g_46fab4);
 
+long g_46fab8 = 0x47f;
+
+// retail sets mask at start-up (0x377c30) from the constant at 0x46fab8
 s_slot_handler_2 g_47e5f8 =
 {
 	{
@@ -268,6 +275,7 @@ s_slot_handler_2 g_47e5f8 =
 	},
 	(t_slot_proc)function_1b5f30, 0, function_1b5fe0
 };
+static c_slot_mask_initializer initialize_mask_47e5f8(g_47e5f8.head.mask, g_46fab8);
 
 // @retail 0x1b5f30
 bool __stdcall function_1b5f30(long actor_index, s_slot *slot)

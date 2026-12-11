@@ -646,7 +646,6 @@ bool __stdcall function_118510(long arg_0, void const *arg_1, bool *arg_2)
     return local_4;
 }
 
-bool (__stdcall *g_468594)(long, void const *, bool *) = function_118510;
 
 
 
@@ -762,7 +761,6 @@ void __stdcall function_118b80(long arg_0)
     }
 }
 
-void (__stdcall *g_4685ac)(long) = function_118b80;
 
 
 struct s_biped_ground_collision;
@@ -1087,4 +1085,43 @@ bool __stdcall function_118700(long arg_0)
     return local_4;
 }
 
-bool (__stdcall *g_4685a8)(long) = function_118700;
+/* the creature object type's definition (retail 0x468568): its callbacks
+   and its type list (object, then creature) */
+struct s_creature_type_definition_view
+{
+	char const *name;
+	long group_tag;
+	short datum_size;
+	short unknown0a;
+	short unknown0c;
+	short unknown0e;
+	void *functions[29];
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
+};
+
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+extern s_creature_type_definition_view g_468568;
+
+s_creature_type_definition_view g_468568 =
+{
+	"creature",
+	'crea',
+	0x208,
+	0x368,
+	0x370,
+	0x34,
+	{
+		NULL, NULL, NULL, NULL,
+		NULL, NULL, NULL, (void *)function_118510,
+		NULL, NULL, NULL, NULL,
+		(void *)function_118700, (void *)function_118b80, NULL, NULL,
+		NULL, NULL, NULL, NULL,
+		NULL, NULL, NULL, NULL,
+		NULL, NULL, NULL, NULL,
+		(void *)function_72c70
+	},
+	{ &g_4678e8, &g_468568 }
+};

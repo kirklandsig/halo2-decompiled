@@ -4,6 +4,7 @@
 // sphere's centre, kept under an id its owner hands out once, or passed on;
 // and the pair reported when the centre is closer to the segment than the sum
 // of their radii. Each is bracketed by two marks in the timing stream.
+#include "sphere_capsule_pair.h"
 #include "pair_collector_2f09b0.h"
 #include "timer_mark_2ebc80.h"
 #include "growable_array_2d91d0.h"
@@ -136,29 +137,15 @@ struct results_2f0100
 	kept_contacts_2f0100 *contacts;
 };
 
-class contact_owner_2f0100
-{
-public:
-	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, kept_contact_2f0100 *contact) { return 0; }
-	virtual void release_id(unsigned short id) {}
-};
 
-class class_2f0100
-{
-public:
-	char unknown0[8];
-	contact_owner_2f0100 *owner;
-	unsigned short id;
 
-	void function_2f0100(void const *a, void const *b, void const *input, void *collector);
-};
+
 
 // the contact of a sphere with a capsule, kept while they are within the
 // tolerance; when the centre lies on the segment, the normal is one at right
 // angles to it
 // @retail 0x2f0100
-void class_2f0100::function_2f0100(void const *a_, void const *b_, void const *input_, void *collector)
+void indexed_2f00a0::process_contacts(void const *a_, void const *b_, void const *input_, hit_collector_2f88a0 *collector)
 {
 	timer_add_2ebc80("TtSphereCapsule");
 	body_2f09b0 const *a = (body_2f09b0 const *)a_;
@@ -332,14 +319,10 @@ __forceinline void sphere_capsule_contact_2f0450(void const *a_, void const *b_,
 	timer_add_2ebc80("Et");
 }
 
-class class_2f0450
-{
-public:
-	void function_2f0450(void const *a, void const *b, void const *input, void *collector);
-};
+
 
 // @retail 0x2f0450
-void class_2f0450::function_2f0450(void const *a, void const *b, void const *input, void *collector)
+void indexed_2f00a0::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	sphere_capsule_contact_2f0450(a, b, input, collector);
 }

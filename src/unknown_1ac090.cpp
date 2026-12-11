@@ -665,6 +665,9 @@ void __stdcall function_1ada70(long actor_index, s_slot *slot)
 }
 /* ---- the handlers ---- */
 
+long g_46f3c4 = 0xffc;
+
+// retail sets mask at start-up (0x377a20) from the constant at 0x46f3c4
 s_slot_handler_2 g_47dbe8 =
 {
 	{
@@ -674,7 +677,9 @@ s_slot_handler_2 g_47dbe8 =
 	},
 	(t_slot_proc)function_1ac300, function_1ac360, function_1ac380
 };
+static c_slot_mask_initializer initialize_mask_47dbe8(g_47dbe8.head.mask, g_46f3c4);
 
+// retail sets mask at start-up (0x377a30) from the constant at 0x46f3c4
 s_slot_handler_2 g_47dc38 =
 {
 	{
@@ -684,7 +689,11 @@ s_slot_handler_2 g_47dc38 =
 	},
 	(t_slot_proc)function_1acda0, function_1acfd0, function_1ad130
 };
+static c_slot_mask_initializer initialize_mask_47dc38(g_47dc38.head.mask, g_46f3c4);
 
+long g_46f3c8 = 0xbfc;
+
+// retail sets mask at start-up (0x377a40) from the constant at 0x46f3c8
 s_slot_handler_2 g_47dc88 =
 {
 	{
@@ -694,6 +703,7 @@ s_slot_handler_2 g_47dc88 =
 	},
 	(t_slot_proc)function_1ad6a0, 0, function_1ada70
 };
+static c_slot_mask_initializer initialize_mask_47dc88(g_47dc88.head.mask, g_46f3c8);
 
 
 void function_b9fc0(long arg_0, vector3f *arg_1, vector3f *arg_2);
@@ -729,8 +739,8 @@ bool __stdcall function_1ad6a0(long arg_0, s_slot *arg_1)
 				local_5.unknown008 = local_6 * 0.5f;
 				local_5.unknown00c = local_6;
 				local_5.unknown010 = local_6 + 10.0f;
-				local_10 = function_2605d0(arg_0, &local_5, (long)&local_7,
-					(long)&local_8, local_4, &local_9);
+				local_10 = function_2605d0(arg_0, &local_5, &local_7,
+					&local_8, local_4, &local_9);
 				local_10 = function_2626b0(arg_0, local_10, local_8, local_4, local_9, true);
 			}
 			s_reference local_11 = g_470fa0;
@@ -1062,8 +1072,8 @@ bool __stdcall function_1acb50(long arg_0, s_slot *arg_1)
 
 	long local_12;
 	bool local_13;
-	s_reference local_14 = function_2605d0(arg_0, &local_8, (long)&local_7.field_00,
-		(long)&local_12, local_10, &local_13);
+	s_reference local_14 = function_2605d0(arg_0, &local_8, (s_261d20_entry *)&local_7.field_00,
+		&local_12, local_10, &local_13);
 	s_reference local_15 = g_470fa0;
 	if (*(long *)&local_14 == *(long *)&local_15)
 	{

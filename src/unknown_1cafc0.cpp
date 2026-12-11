@@ -377,7 +377,7 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_typ
 {
 	bool result = false;
 
-	if (graph_tag_index != NONE)
+	if (has_graph())
 	{
 		if (channel_flags & 0x10)
 		{
@@ -601,7 +601,7 @@ struct s_transition_set
 	long transition_set;
 };
 
-s_transition_set const g_46fbf8[4] =
+s_transition_set g_46fbf8[4] =
 {
 	{ 0xa000014, 0xa000521 },
 	{ 0x9000015, 0x9000522 },
@@ -771,269 +771,7 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 	}
 }
 
-// MiniMax H (11-19): no new form, no lower score (210): the two id slots are still the other way round (retail keeps the transition id at frame+0x14 and the animation id at frame+0x18) and the blend-query byte is still computed after the 0xe6800 call where retail computes it before; the forms that align more instructions all raise the positional score.
-// MiniMax H (11-18): no new form, no lower score (210): the two id slots are still the other way round (retail keeps
-// the transition id at frame+0x14/0x16 with its stores in the block and the animation id at frame+0x18/0x1a with its
-// stores at the entry), the blend-query byte is still computed after the 0xe6800 call where retail computes it before,
-// and the set() call's fourth argument still differs; the 0xe6800 call's body is in another file.
-// MiniMax E (11-17): no new form, no lower score (210): the two id slots are still swapped (retail keeps the animation id at frame+0x18/0x1a with its -1 stores at the entry and the transition id at frame+0x14/0x16 with its stores in the block); four declaration and scope orderings measured at 210 or 211, and moving the transition id to function scope gives retail's slots but leaves its constructor at the entry (353).
-// MiniMax E (11-15): no form kept. The permuter's best variant (195, same in both images) swaps the first and
-// fourth arguments of the transition channel's set() call, which would put the animation set name into the
-// channel's graph tag index instead of the state's graph tag index that retail loads from [edi+0x68] at
-// 0x1cd312 and passes at 0x1cd324, and it adds a local that holds only a constant; both are on the reverted
-// list, so the original call stands. Still differs: the two id slots are swapped (retail keeps the transition id
-// at frame+0x04/0x06 with its -1 stores in the block and the animation id at frame+0x08/0x0a with its -1 stores
-// at the entry), the blend-query byte's residency, and the set() call's fourth argument (retail keeps the set
-// name in ebp, ours reloads it from a stack slot).
-// MiniMax h (11-04): no lower score; a block around the lookup leaves the id homes swapped (retail animation id 0x18, transition id 0x14).
-// MiniMax S (11-16): no new form, no lower score (210); the permuter's only lower form swaps the first and fourth arguments of the channels[2].set call, which retail does not do (retail passes the state's graph tag in ecx and the set name in ebp), so it is not kept; passing the set parameter instead of names.set measures 223, the third parameter 221, and naming the third and fourth parameters the other way round 214.
-// MiniMax B (11-18): no new form, no lower score (210): the transition id still sits at frame+0x08 where retail keeps it at frame+0x04 with its stores in the block; hoisting it to function scope in either order (357 and 359), an aggregate of the two ids (368) and a two-element array (361) all score worse because the hoist changes the register allocation, and the blend byte's residency across the 0xe6800 call follows that callee's file.
-// score 210 (was 210): Frame 0x38 and result/prior-loop bytes agree; the two id slots are swapped: retail keeps the
-// transition id at frame+0x04/0x06 with its -1 stores at the block entry and the animation id at frame+0x08/0x0a
-// with its -1 stores at the function entry, ours is the reverse. Moving the transition id to function scope gives
-// retail's slots but leaves its constructor at the entry (353); re-initialising it in the block adds the
-// block-entry stores but the entry constructor stays (353); no C++ scoping gives both. Blend-query lifetime
-// (retail keeps the blend byte in memory across 0xe6800) and the result/loop byte homes also differ.
-// Earlier 210 (was 210): Frame 0x38 and result/prior-loop bytes agree; ID homes and blend-query lifetime still differ.
-// Round 15: inline channel query 210; early success with separate name comparisons 256; separate comparisons
-// with late success 265; bitwise separate comparisons 256; inline transition-find 210 (callee still matched);
-// fraction clamp workspace 287; signed-byte result 210; primary-ID lexical rename 210. Original body restored.
-// Shared loop query/getter 251/251; shared query with byte result 249, signed-byte/long loop
-// 251/337; getter with byte result 249; shared query with signed-byte result/both bytes 249/249.
-// Two-point gains dropped.
-// frame 0x38 agrees; ID slots, result/loop byte homes,
-// blend reloads and the frame clamp differ. Success after setup 251; loop
-// Frame 0x38 agrees; identifier/result/loop homes and protected query lifetime remain.
-// Success after setup 251; loop
-// state width 283; channel state width 314; name aggregate 322; flag mask 353
-// (six match losses). On 251: logical channel 287; logical offset 248 (gain
-// three, dropped); loop expression 345; success after query 274; before
-// overlay 255; previous-loop home name 251.
-// Byte result 249 (gain two, dropped); entry third ID 306; two-channel clear loop 251; masked blend bit 311; byte combined state 251.
-// Transition ID name 251; blend-first join 327; failed result from flag 354;
-// frame-position snapshot 297; reversed bitwise loop result 251; previous-loop
-// lifetime first 254; false result after channel observation 286 (fast).
-// Word result 255; word previous loop 334; word combined state 312; reused selected set 251; found record at lookup 251; byte result plus logical offset 269 (fast).
-// Full-width return 255; signed-byte previous loop 251; primary ID at lookup 339; names initialized at
-// lookup 443; aggregate names on late-success form 320 (fast).
-// This round: channel result producer 248; channel result late false 286; channel result byte 271;
-// channel result word 260; channel result long 259; channel result changed width 291; channel result
-// previous byte 248; channel result carrier pair 291; channel producer logical offset 293; channel
-// producer logical queries 327.
-// Frame 0x38 agrees; ID/Boolean homes and blend call lifetime remain. Byte result 249 (gain two, dropped); entry third ID 306; two-channel clear loop 251; masked blend bit 311; byte combined state 251.
-// ID/result/loop homes, blend reloads and frame clamp remain.
-// Frame 0x38 agrees; ID/Boolean homes and blend lifetime remain. Word result 255; word previous loop 334; word combined state 312; reused selected set 251; found record at lookup 251; byte result plus logical offset 269 (fast).
-// Frame 0x38 agrees; identifier/result/loop homes and protected query lifetime remain.
-// Optional blend-ID initialization 289; transition-set lookup scope 251; both 289; channel-state
-// initialization 251; positive channel flag 254; reversed independent clears 251;
-// state/flag/clear combination 254; native ID/set/state combination 289.
-// First logical blend 311; query-first logical blend 310; both logical 318; staged channel
-// admission 248 (gain three, dropped); logical staged 315; named readiness 254;
-// logical named readiness 312; lookup-owned work 251.
-// Round 167: Three separate name-change predicates on the late-success body, logical/bitwise joins:
-// bool 260/254, byte 260/254, short 280/272, long 277/267.
-// All three comparisons precede the original four name stores; original combined predicate restored.
-// Round 194: Native output-record field/aggregate/logical/aggregate-logical pointer forms
-// 250/222/254/252; references 250/222/254/252; declared member 255 (plain 255).
-// Declared member with repeated field pointer/reference 222/222; field pointer kept (plain 222, 1139/1133).
-// Round 375: Native optional transition construction, mutable/const 341/341; with native
-// optional overlay 338/338; uniform three-ID role names on those graphs 341/341/338/338.
-// Frame 0x38 retained; all eight forms restored.
-// Complete lookup/admission/transition/channel result chain, branch/derived fallback:
-// bool 371/354, byte 377/342, short 391/339, long 390/312. All shrink frame to 0x34 versus
-// retail 0x38. Original late-success body, identifier lifetimes and protected queries restored.
-// Round 337: complementary prior-loop bool/byte/short/long 325/325/315/331;
-// negative combined state 282; both negative bool/byte 343/343;
-// both negative with complete De Morgan producer 327. Original states and body restored.
-// Round 199: Destination-record pointer at four earlier boundaries 222 each; full ID role names,
-// swapped record declarations and selected-set lifetime 222 each. Byte result with early pointer
-// 210 (plain 210); byte result with original pointer lifetime 210. Original pointer lifetime retained.
-// On the byte-result/native-record graph, eight primary/offset/overlay ID-name families
-// each 210; identifier homes and protected blend-query lifetime remain. Original names restored.
-// Round 204: repeated native channel receivers primary/transition/overlay 210/269/403;
-// primary-transition/primary-overlay/transition-overlay/all 269/403/369/369;
-// all receivers before result storage 369. Identifier homes and blend-query lifetime remain.
-// Round 187: primary ID at lookup 342; transition ID at entry 357; both 304;
-// overlay ID at entry 267; with primary at lookup 332; with transition at entry 347;
-// all three scope changes 333; entry primary/overlay/transition order 349. Restored.
-// Input-record field orders 0-2-1-3/3-0-1-2/3-2-1-0/1-2-3-0/2-3-0-1/0-3-2-1/
-// 2-1-0-3/1-0-3-2 give 212/213/215/216/213/212/215/216 (mode/class/type/set = 0/1/2/3).
-// Complete publication schedules do not recover the identifier homes; original order restored.
-// Round 143: the blend flag's 0x6e update after the 0x200 test (retail threads that test straight to
-// one shared clear) 337 (1110 bytes); blend declared before the transition ID 211; the animation ID
-// declared first 210; transition_set declared with the blend ID 213; frame position read into a
-// local before the frame-count test 287 (1133 bytes).
-// Round 212: success byte before/after the prior-loop result 274/275; before offset-valid
-// query/before loop-flag publication 271/271; the same four with byte combined loop state
-// 274/275/271/271. Original late success, identifiers and protected query restored.
-// Round 62: retail keeps the transition ID in memory and the resolved set in EBP, ours caches the
-// transition ID's index in BP. Success stored before the channel queries 274; member NONE test
-// on the transition ID 210 (identical); resolved set named after the lookup, first/last 210/210
-// (identical); blend declared first 211; graph test before the transition test 272.
-// Round 64 (aligned counts in brackets, baseline [106]): retail keeps blend and the unflagged byte in
-// the [esp+0x50] slot (stored after every `&=`, reloaded after the 0xe6800 call), as if &blend escaped
-// in transition_find; a `bool *const *` read of transition_find's blend parameter (0x1ccda0 still
-// matches) 298 [110] moves the primary ID to retail's slot. Three name-change bools tested with `||`
-// after the store 265 [53]; with result true right after channel_start 256 [53]; plus bool result 249
-// [51] (362 instructions as retail; left: blend memory traffic, the cold `state_flags & 4` block after
-// the epilogue, the fraction pin's load order); the same with the gotos replaced by `if (!result &&
-// (state_flags & 4)) result = true; if (result) {...}` 249 [51] (identical code); `result ||` test 295;
-// bool result with early success 269 [105]; three bools with bool result 295 [65]; all with the
-// captured blend 261 [65].
-// Lane 10 r13: retail holds the set (its register argument) in EBP from the lookup to the
-// transition channel, reloaded from the names.set slot, and keeps the transition ID in memory; ours
-// caches the transition ID's index in BP instead. Animation ID renamed to sort last 210 (identical
-// layout); the set parameter at the three later uses 277 (retail's ID slots and memory transition ID,
-// 1133 bytes, but the set moves to the stack and every argument slot shifts); only at
-// transition_find 309; only at transition_lookup/the transition channel 223/223 (set stacked);
-// a set local copied after the lookup 210 (identical, read back from names.set).
-// Round 228: entry declaration scopes for fraction/resolved set/combined state,
-// seven subsets 210/210/210/210/210/210/210; all three with entry blend default 266. All restored.
-// Round 202: End found-name/primary-ID lookup workspace before name publication, with
-// byte/bool/short/long result: 210/222/226/227 for either bool or byte prior-loop truth.
-// Original workspace, byte result, loop truth and all constructors restored.
-// Round P208: native library name-record publication 210; with aggregate input 318;
-// with logical change join 244; with both 320; the same four with forced existing
-// clear helper 210/318/244/320. Original record publication, identifiers and helper restored.
-// Existing primary lookup/transition lookup/channel-start inline declarations,
-// their three pairs, all three, and all three kept out of line: 210 each.
-// Original declaration contracts, identifier homes and complete body restored.
-// Round 383: existing variant helper ordinary/forced/noinline/inline-noinline
-// contracts 210/338/210/210; offset helper counterparts 210/654/210/210.
-// Original class declarations and complete body restored.
-// Round 170: Failure-owned false result, byte/bool/short/long, with bool then byte prior-loop truth
-// 357/337/346/344/357/337/346/344. Original entry false, constructors and protected queries restored.
-// Native word flag-bit publication at entry/transition/disabled joins 210/318/318/210/210/318/318/210;
-// native completion return contracts 222/222/206/206; reused transition-availability bool/byte/short/long 273/273/264/266;
-// original word operations, availability observations and Boolean interface restored.
-// Round 263: previous-record/validity inline/noinline declarations singly and all four pairs
-// 210/210/210/210/210/210/210/210. Original constructors, provider declarations and protected query restored.
-// Round 185: Prior-name record initialization/assignment/library copies, eager/logical joins,
-// 271/257 in each pair; overlap-safe copy 265/272. Eager copies recover identifier homes but regress
-// overall. Original names, identifier scopes, queries, publication and complete body restored.
-// Round 268: Phase-preservation predicate once at phase/entry, bool/byte/short/long:
-// 321/321/316/334/345/345/332/349. Original body restored.
-// Round 218: Complete final name-change result byte/short/long/dword 210/249/250/250; all-equal
-// bool/byte/short/long 210/210/249/250. Identifier homes and protected-query blend residency
-// remain; original eager change producer restored.
-// Round 197: Existing validity provider at prior/phase/publication masks 1..7 gives
-// 251/209/329/245/286/243/313; all with native-byte prior-loop truth 313.
-// The one-point phase gain is rejected; original predicates and body restored.
-// DL204: conditional blend/loop preservation 328/322/309/368; native three-long name-prefix
-// comparison alone/with blend updates 338/349/361/386. All original executable forms restored.
-// Round 459: Unsigned state/channel/both flag domains 210/210/210; uniform phase mask with
-// original/state/channel/both domains 337/337/337/337; all with retained phase predicate 315. All
-// executable trial forms restored.
-// Round 262: Existing library lower/upper selection at fraction only 318/318;
-// phase only 323/323; all four phase/fraction order combinations 337 each.
-// Original conditional clamps, identifier scopes, byte result and all query contracts restored.
-// Walk (b6F, 11-06, fast build 210 before and after; comments only): compared with retail statement by statement, no
-// behaviour difference found. Checked: prior-loop truth from the channel-0 graph entry flag (0x1cd0ba-0x1cd0e0);
-// lookup argument order and the id/found/names slots (0x1cd114); transition_find argument order and the blend mask by
-// flags&1, e6800 and state_flags>>10 (0x1cd162-0x1cd1b9); the 0x200 path clearing unknown6e (0x1cd1c1); the early
-// exit when no transition id and blend (0x1cd1c5); the fraction chain, 0.0001/0.0/1.0 constants confirmed in the XBE
-// (0x1cd1d8-0x1cd272); the blend-id lookup only without 0x100 (0x1cd28b-0x1cd2a6); channel_start arguments
-// (0x1cd2cd); transition channel set(0x15, ..., 3) and frame 0 (0x1cd324-0x1cd331); loop flag copy (0x1cd336);
-// offset compute guarded by the combined unflagged byte (0x1cd34f); frame placement guarded by 0x20/0x40 and
-// fraction > 0 (0x1cd36f-0x1cd3a3); flags 0x10 (0x1cd3b0/0x1cd3b6); blend channel set(0x3c0, ..., 0) and
-// unknown80 = 0 (0x1cd3e2-0x1cd3ee); flags &= ~1 (0x1cd3f6); name compare before the store, request guard and
-// the three loop clears (0x1cd3fa-0x1cd4b9); state_flags & 4 fallback (0x1cd4ce). No hand-expanded helper bodies
-// (channel_loop_clear, channel_valid, PIN are used), no in-body pragma, no new include, helper or double local.
-// MiniMax D (11-17): no new form, no lower score (210): the frame of 0x38 still agrees, but retail keeps the
-// transition id at [esp+0x14] and the animation id at [esp+0x18] while ours has the two the other way round
-// (declaring the transition id first at the top was screened before and gave 342-344), and retail keeps the
-// blend byte in memory across the 0xe6800 call while ours keeps it in a register, because the build knows
-// that callee's clobbers; that callee's file is not this lane's to edit.
-// MiniMax I (11-17): no new form, no lower score (210): the only difference left is the order of the two ids in
-// the frame - this build puts the animation id at esp+0x14 and the transition id at esp+0x18, retail puts the
-// transition id at esp+0x14 and the animation id at esp+0x18 - while both ids' -1 stores, the lookup's out-parameter
-// and the blend id's home agree; declaring the transition id at the function scope measures 357 (the fraction then
-// takes esp+0x14), with the same re-init 250, and the transition id declared after the animation id measures 250.
-// M3 lane 8 r183 (fast with the nine callers, 0x1ccda0 and 0x1cc3f0, control 210): transition_find's blend output as `bool &`
-// (declaration, definition and call; 0x1ccda0 still matched) 210; the transition id read through a const reference at the
-// channel test 210; the 0x200 test with its arms swapped 214 (1133 B); the fraction declared where first set 210; the
-// transition set declared at its initialisation 210. Diagnostic: the channel test's id use dropped 337 (1116 B): the id
-// then stays in memory, but the id slots stay swapped and the set still does not take EBP. All restored.
-// Completed transition ID copied at admission, before clear or after start 210/210/210.
-// Completed primary ID copied at lookup return alone or with those transition
-// copies 210/210/210/210. Primary copy before clear with transition copy at
-// admission 210. All leave the ID slots and blend lifetime where they were.
-// Lookup inputs from the set, mode, weapon fields or all name fields 210/210/210/210;
-// resolved set or resolved mode and set at lookup return 210/210; complete record lookup with
-// early resolved set 210; early set under split lookup admission 210. NOT kept: all forms
-// tie with the primary and transition ID homes exchanged.
-// M3 lane 1 r122 (fast with 0x1ccda0, 0x1cccd0, 0x1ccae0, 0x10f430, 0x1cb410; aligned counts in brackets, the kept body
-// [103]; nothing kept: every form below is closer when aligned and further by position). The set parameter refreshed
-// from names.set in the block and used at the three later places 210 (same code); the channel byte held in the blend
-// variable 210 (same code); both 210; the set parameter at the three later uses re-measured 277 [99] (1133 bytes;
-// callers 0x10f430 80, 0x10fd40 13, 0x119650 8, 0x118510 2, 0x1ccae0 2). Lead A (round 64's form rebuilt): bool
-// result, `result = true;` as the first statement after channel_start, `if (!result && (state_flags & 4)) result =
-// true; if (result) {...}` and three name-change bools joined with `||` after the store 249 [51] (1140 bytes, first
-// +0xb1: the two id homes, the memory transition id and the set in EBP are then retail's); A with the request's three
-// arguments read through stored_names (retail reads `[eax]`, `[edi+0x78]`, `[edi+0x74]`) 249 [47]; A2 with the
-// transition channel in a pointer local declared between the id test and the graph test (`if (id != NONE) { channel =
-// &channels[2]; if (graph != NONE && channel->set(...))`, three uses) 282 [35] (1142 bytes: the channel byte is then
-// memory-resident with retail's `and byte ptr [esp+0x50], al` and `lea ebx, [edi+0x40]` sits where retail has it); the
-// pointer declared inside the two-test block instead 282 [48] with the frame position local; the frame position in a
-// local declared after the frame count 261 [59] (retail's single load and in-place pin, but position and count
-// exchange XMM0/XMM1), declared before it 269 [62] (1153 bytes, loaded ahead of the call), with the pointer 206 [50]
-// (1155 bytes; positional accident, not kept). The store through a forced inline helper called on the success path and
-// on the flag-4 path 560/547 (two copies, not merged); the same helper not forced 442/448 (out of line); the flag-4
-// block written after the return and reached by goto (diagnostic) 249 [47], the same code as A2: the build lays that
-// block ahead of the store whatever the text order, where retail has it after the epilogue jumping back; an early
-// `return result` form without gotos 272 [112]. Diagnostics, reverted at once: the blend query's callee swapped for an
-// undefined extern 253 [33]: the blend byte then goes through memory around that call but in EBX, not retail's
-// load/store at every `&=`; the blend byte's address also passed to an undefined extern 331 [96] (frame 0x3c). Left on
-// A2 [35]: the blend byte is never register-resident in retail (stored before the 0xe6800 call, reloaded after it and
-// at the join, state_flags reloaded into EBX right after that call, one shared `and byte ptr [edi+0x6e], 0xfe`), the
-// frame position's single load, the flag-4 block's place, and a scratch-register rotation at the 0x1cccd0 and 0x1cb410
-// calls. BLOCKED-BY 0xe6800 for the blend byte only if retail built that callee as opaque; not shown.
-// M3 lane 15 r104 (fast with 0x1ccda0, which stays MATCH, and 0x1cc3f0 348; control 210, all restored): the animation id
-// renamed to sort after the transition id 210 (same code; a re-measure of lane 10 r13's form); the blend flag reused for
-// the unflagged state (retail's [esp+0x50] holds both) 210 (same code: ours still keeps it in DL); `result = true;` first
-// in the channel_start success block (retail's `mov byte ptr [esp + 0x54], 1` there) 274 (1139 B); a named pointer to
-// channels[2] declared after the unflagged state and used for its set, frame and unflagged calls 237 (1133 B as retail,
-// first +0xa9: both id slots and the transition id's memory compares as retail; left: names.set not cached in EBP and
-// the blend flag kept in DL across 0xe6800); on that, a resolved-set local for the three later set uses 237 (same code);
-// on that, transition_find's blend parameter read through its address (diagnostic) 285 (1136 B; the transition id
-// moves to [esp+0x4c]).
-// M3 lane 13 r120 (fast with 0x1ccda0/0x1cccd0/0x1ccae0/0x1cb410, plus 0x10ee20 and 0xe6800 where the definition of
-// 0xe6800 was touched; control 210, body unchanged): HELD (needs the owner's OK), build/r120/held-1cd070.patch: MATCH
-// in the plain check and in a full check (12233 matched, nothing lost; 0xe6800, 0x10ee20 and the callers 0x10f430,
-// 0x10fd40, 0x119650, 0x118510, 0x1ccae0 still match) with `inline` on the definition of 0xe6800 (a contributor's
-// function: retail expands that body once inside 0x10ee20 and calls it there and here, so it is a header inline in
-// retail; with it this caller no longer keeps the blend byte in EDX across that call) and this body: bool result with
-// `result = true;` first in the channel_start block; the unknown6e update written once after the 0x200 block (`if
-// (blend) |= 1; else &= ~1;`, which keeps the blend byte in memory with retail's load/and/store at each `&=`);
-// `real frame_position = channels[0].frame_position;` declared after the frame count and pinned in place
-// (`frame_position = PIN(frame_position, 0.0f, frame_count); fraction = frame_position / frame_count;`: position in
-// XMM0, count in XMM1); the transition channel and the blend channel started through the existing channel_start
-// (flags 0x15 and 0x3c0) in place of its body written out (retail's `lea ebx, [edi + 0x40]` before the graph test and
-// the id copied without a rotation step); the tail as `if (!result) { if (state_flags & 4) result = true; } else {
-// flags &= ~1; } if (result) {...} return result;` (the flag block then sits after the return and jumps back to the
-// store); the store as three bools (`mode_changed`, `class_changed`, `type_changed`) around `stored_names = names;`
-// joined with `||`, the request reading stored_names. Without the 0xe6800 change that body is 305 (1118 B, first
-// +0xb1: the blend byte stays in DL with no stores), so it is not kept here.
-// Steps on the way, each with the 0xe6800 change unless noted: lead A rebuilt without it 249 (1140 B); with it 253;
-// + shared unknown6e update 244 (without it 276); + the channel pointer between the id and graph tests 248; + frame
-// position local declared after the count 106 (after a short count 243); tail as `result = result || (state_flags &
-// 4)` or an early `return result` 260 (the frame changes), `if (!result) result = (state_flags & 4) != 0;` 346,
-// `if (result || (state_flags & 4)) { result = true; ...}` 202, nested `if (!result) { if (state_flags & 4) ...}`
-// with the flag clear left in the block 106, a second flag for the store 106; the flag clear in the else-arm 19; arms
-// the other way round (`if (result) flags &= ~1; else if (state_flags & 4) ...`) 87; a two-use last-frame helper
-// 261/276; the position pinned in place 2; second frame-count read through an animation pointer local, a count
-// local or with the product swapped 19 each (same code); a named `state_flags & 0x20` local 4; a named variant id
-// 168; `state_flags & 0x60` at the second test 360; the fraction test first 10; channel_start for the transition
-// channel alone MATCH, for the blend channel alone 2, both MATCH; on the match: one changed bool with `||` 301, byte
-// result 21, the frame count through an animation pointer local MATCH (not needed).
-// In-tree forms without the 0xe6800 change (64 subsets of the six changes on main's body, then 16 result/tail/store
-// combinations): every subset is above 210 except bool result + the else-arm tail + three bools 168 (1139 B) and
-// the same with byte result 184; those two need the flag clear moved to the else-arm and three one-use bools (with
-// the clear left in the block 249/256, with one bool 272-279), so neither is kept without the match.
-// #1605 (11-27): with `inline` on 0xb6760's definition (see 0x166d75) the link expands the channel-2 test below
-// (150); retail calls it there. A `result &&` guard ahead of that call (lane 14 r134's held bool) keeps the call out
-// of line as retail and matches, but `result` is always true there (an always-true test retail does not show), so it
-// is not kept: this function's match was traded for 0x166d75 and 0x106790 (11-28).
+// MATCH (was 150): the admission test is a named bool; with it 0xb6760 stays out of line at its call here, as in retail.
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags)
 {
@@ -1078,7 +816,8 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 		{
 			unknown6e &= ~1;
 		}
-		if (transition_id.index != NONE || !blend)
+		bool admitted = transition_id.index != NONE || !blend;
+		if (admitted)
 		{
 			fraction = 0.0f;
 			if (((state_flags & 0x20) || (state_flags & 0x40)) && channel_valid(&channels[0]))
@@ -1427,7 +1166,7 @@ inline bool s_animation_state::channel_play(c_animation_channel *channel, c_type
 {
 	bool result = false;
 
-	if (graph_tag_index != NONE)
+	if (has_graph())
 	{
 		result = channel_start(channel, animation_id, NONE, NONE, NONE, NONE, channel_flags);
 	}
@@ -1475,12 +1214,9 @@ bool s_animation_state::blend_counters_update()
 void s_animation_state::sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused5, long unused6, long node_count)
 {
-	long const *local_0 = &unused1;
-	long const *local_1 = &unused5;
-	long const *local_2 = &unused6;
 	if (g_46fbf5 && channel_valid(&channels[2]))
 	{
-		channels[2].sample(weight, node_mask, node_count, transforms);
+		channels[2].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 		if (node_count > 0 && (!node_mask || (node_mask[0] & 1)))
 		{
 			translation_apply((real_orientation_1ce110 *)transforms, weight);
@@ -1488,18 +1224,18 @@ void s_animation_state::sample(long unused1, real weight, dword const *node_mask
 	}
 	else if (g_46fbf4 && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
 	{
-		channels[1].sample(weight, node_mask, node_count, transforms);
+		channels[1].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 	}
 	else if (g_46fbf4 && channel_valid(&channels[1]) && !(0.0001f >= unknown80 || unknown80 >= 0.9999f))
 	{
 		real fraction = blend_fraction_get();
 
-		channels[0].sample(weight, node_mask, node_count, transforms);
-		channels[1].sample(fraction * weight, node_mask, node_count, transforms);
+		channels[0].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
+		channels[1].sample((void const *)unused1, fraction * weight, node_mask, node_count, transforms, unused5, unused6);
 	}
 	else
 	{
-		channels[0].sample(weight, node_mask, node_count, transforms);
+		channels[0].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 	}
 }
 
@@ -1827,7 +1563,7 @@ s_animation const *function_1cba80(s_animation_state *state, long weapon_class, 
 }
 
 /* the next item and animation index to try when a set has none at an index */
-short const g_46fc18[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
+short g_46fc18[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
 short const g_4454a0[4] = { 1, 3, 0, 2 };
 
 // @retail 0x1cbb50

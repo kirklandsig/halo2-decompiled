@@ -21,6 +21,7 @@
 #include "unknown_19b516.h"
 #include "unknown_234c64.h"
 #include "unknown_2312b4.h"
+#include "postgame_statistics_storage.h"
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 long function_75870(void);
@@ -63,35 +64,6 @@ struct s_name_request
 
 void __stdcall function_148893(s_name_request *request, long flag);
 
-/* a player of the statistics (0x114 bytes) */
-struct s_postgame_player
-{
-	s_postgame_player();
-	word name[0x20];
-	word team_name[0x10];
-	long value60;
-	long value64;
-	long value68;
-	long value6c;
-	short value70;
-	short value72;
-	bool value74;
-	byte unknown75[3];
-	long value78;
-	long medal_count;
-	dword medals;
-	long count;
-	long value;
-	long value2;
-	/* the kills of each player */
-	long values[0x10];
-	dword valued0[4];
-	word texte0[0x10];
-	s_id_triplet id;
-	long value10c;
-	long value110;
-};
-
 struct s_player_ref
 {
 	byte unknown00[4];
@@ -107,7 +79,6 @@ s_postgame_player::s_postgame_player()
 	texte0[0] = 0;
 }
 
-s_postgame_player g_55caf0[16];
 long g_51ec08;
 /* the count of the first tab's rows */
 long g_51ec0c;
@@ -118,15 +89,14 @@ class c_postgame_statistics_list : public c_class_1474e8
 public:
 	c_postgame_statistics_list(bool value8a0, long count, long value8a8, word user_flags);
 
-	/* folded with c_widget::v2 (unknown_19b516.cpp) */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_widget::v3 (unknown_19b516.cpp) */
+	/* folded with c_matchmaking_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 0x10; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 	virtual bool v21(c_class_1a2c81 *item);
-	/* fills the item with the row (pure in retail; the stand-ins construct
-	   the class) */
-	virtual void fill_row(c_class_1a2c81 *item, long row) {}
+	/* fills the item with the row (pure in retail) */
+	virtual void fill_row(c_class_1a2c81 *item, long row) = 0;
 	virtual void handle_item(s_controller_reference **controller, long *item);
 
 	void show_row(long row, c_class_1a2c81 *item);
@@ -190,7 +160,8 @@ public:
 };
 
 /* the tabs: a press is the base widget's (slot 10 is folded), and they cannot
-   be created on their own (slot 26 is folded) */
+   be created on their own (slot 26: this tab's get_load_proc is the marked one,
+   and the other five declare the same body, which the link folds onto it) */
 class c_postgame_statistics_screen_4593c0 : public c_class_1473c9
 {
 public:
@@ -198,7 +169,7 @@ public:
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc();
 
 	c_postgame_statistics_list_459750 list;
 };
@@ -274,8 +245,7 @@ public:
 	virtual void v17();
 	virtual void v18(void *parameters);
 	virtual void v23(void *window);
-	/* folded with c_screen_4596e0's (unknown_23068b.cpp) */
-	virtual screen_load_proc get_load_proc() { return function_23334f; }
+	virtual screen_load_proc get_load_proc();
 
 	bool handle_back(s_widget_event *event);
 
@@ -299,6 +269,13 @@ public:
 
 /* the game engine of the game the statistics are for */
 long g_50224c;
+
+/* the tabs cannot be created on their own: their create function makes no screen */
+// @retail 0x232d48
+screen_load_proc c_postgame_statistics_screen_4593c0::get_load_proc()
+{
+	return function_2312af;
+}
 
 // @retail 0x23381b
 void c_postgame_statistics_screen_4593c0::v18(void *parameters)
@@ -540,17 +517,6 @@ void c_postgame_statistics_screen_459890::v18(void *parameters)
 	}
 }
 
-/* a player of the first tab (0x84 bytes) */
-struct s_postgame_team
-{
-	s_postgame_team();
-	word name[0x20];
-	word score[0x10];
-	short unknown60;
-	short color_index;
-	word place[0x10];
-};
-
 // @retail 0x232d67
 s_postgame_team::s_postgame_team()
 {
@@ -559,13 +525,17 @@ s_postgame_team::s_postgame_team()
 	place[0] = 0;
 }
 
-s_postgame_team g_55dc30[16];
 
 bool function_15dea0();
 bool function_15eaf0();
 void function_1990b0(long *devices, long *device_count, long *entry_count, long *entries);
 long game_results_get_game_type();
-void function_19eae0(long team, word *buffer);
+struct s_event_name_buffer
+{
+	word text[0x100];
+	void function_19ea60(long player_index);
+	void function_19eae0(long team);
+};
 void unicode_string_copy(word *destination, word const *source, long maximum_count);
 long game_results_get_team_score(long index);
 void function_159130(long value, word *text);
@@ -598,17 +568,18 @@ void function_232d77()
 		g_51ec08 = player_count;
 		g_51ec0c = team_count;
 		g_50224c = game_results_get_game_type();
-		word name[0x100], score[0x100], place[0x100];
+		s_event_name_buffer name;
+		word score[0x100], place[0x100];
 		if (teams)
 		{
 			for (long i = 0; i < team_count; i++)
 			{
 				long team = team_indices[i];
-				name[0] = 0;
+				name.text[0] = 0;
 				score[0] = 0;
 				place[0] = 0;
-				function_19eae0(team, name);
-				unicode_string_copy(g_55dc30[i].name, name, 0x20);
+				name.function_19eae0(team);
+				unicode_string_copy(g_55dc30[i].name, name.text, 0x20);
 				function_159130(game_results_get_team_score(team), score);
 				unicode_string_copy(g_55dc30[i].score, score, 0x10);
 				g_55dc30[i].unknown60 = (short)game_results_get_team_standing(team);
@@ -798,7 +769,7 @@ void function_233fd5(c_postgame_statistics_list *list, long row, c_class_1a2c81 
 	}
 }
 
-// @retail 0x233dcd
+// @retail 0x233dcd abstract
 c_postgame_statistics_list::c_postgame_statistics_list(bool value8a0, long count, long value8a8, word user_flags) :
 	c_class_1474e8(user_flags),
 	handler(this, (list_item_method)&c_postgame_statistics_list::handle_item),
@@ -1429,6 +1400,13 @@ c_class_1473c9 *__stdcall function_233395(s_screen_parameters *parameters)
 		screen->function_147f6d(parameters);
 	}
 	return screen;
+}
+
+/* the screen's create function */
+// @retail 0x232d4e
+screen_load_proc c_postgame_statistics_screen::get_load_proc()
+{
+	return function_23334f;
 }
 
 // @retail 0x2333dd

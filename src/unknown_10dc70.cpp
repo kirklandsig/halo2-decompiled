@@ -8,8 +8,12 @@
 #include <math.h>
 #include <string.h>
 
-real g_547648;
-real g_54764c;
+extern real const g_45df64;
+
+// retail sets this at start-up (0x376d30) from the constant at 0x45df64
+real g_547648 = g_45df64;
+// retail sets this at start-up (0x376d50) from the constant at 0x45df64
+real g_54764c = g_45df64;
 
 struct s_tag_data_1e8
 {

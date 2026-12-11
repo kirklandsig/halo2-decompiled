@@ -89,6 +89,11 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // pushes five stack arguments (&allocator 0x1996c2, 0x24f880, 0x24f850, level 0x1996d7, compressed_size 0x1996df); ours
 // pushes all eight in the stub's stdcall form (+1 byte, 408 vs 407). No form tried: a register convention cannot be
 // declared for 0x2cb510 (library code, an @stub). No code edit, so callers 0x86800 and 0xb3ed0 are unaffected.
+// slickwarren (12-05, #1842): with the compressor (0x2cb510) and its end routine (0x2cbbf0) both built from source under
+// LTCG, this function matches with no edit here (51 -> 0, nothing lost); 0x2cb510 alone is not enough (it then also takes
+// the destination size in ESI, and this function gets worse). Within this file there is no route: a stub is compiled
+// without /GL, so its callers use a standard convention, and none of the compiler's four conventions passes an argument
+// in EAX. Library bodies stay out of scope, so this stays BLOCKED-BY 0x2cb510.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

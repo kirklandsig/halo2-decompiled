@@ -2,6 +2,7 @@
 // Havok (third-party physics library): two spheres reported as a pair when
 // their centres are closer than the sum of their radii, as a method and as a
 // free function, each bracketed by two marks in the timing stream.
+#include "sphere_pair_2ef970.h"
 #include "timer_mark_2ebc80.h"
 #include <xmmintrin.h>
 #include "agent_table_2e5d50.h"
@@ -32,11 +33,7 @@ public:
 	virtual void add_pair(body_2efc80 const *a, body_2efc80 const *b) {}
 };
 
-class sphere_pair_2efc80
-{
-public:
-	void function_2efc80(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector);
-};
+
 
 // whether two spheres overlap: the squared distance of their centres against
 // the squared sum of their radii
@@ -51,7 +48,7 @@ __forceinline bool overlap_2efc80(body_2efc80 const *a, body_2efc80 const *b)
 }
 
 // @retail 0x2efc80
-void sphere_pair_2efc80::function_2efc80(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector)
+void indexed_2ef970::get_penetrations(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector)
 {
 	timer_add_2ebc80("TtSphereSphere");
 	if (overlap_2efc80(a, b))

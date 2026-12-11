@@ -9,7 +9,13 @@
 
 /* the request that receives the message of the day: its flags (bit 1: there
    is a message) and its kind */
-s_pending_message_header g_479780;
+struct s_4672bc;
+extern s_4672bc g_4672bc;
+s_pending_message_header g_479780 =
+{
+	(dword)&g_4672bc, 0, 0, 4, 0, 0, NONE,
+	{NONE, NONE, 0}, NONE, 0, 0
+};
 char const *g_4672b8 = "message_of_the_day.dat";
 
 static inline void function_x454397(s_type_acf665 *reference)

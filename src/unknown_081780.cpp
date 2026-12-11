@@ -10,6 +10,12 @@
 #include "unknown_12b400.h"
 #include "unknown_0820f0.h"
 #include "data_array.h"
+#include "unknown_08ad30.h"
+#include "unknown_08b110.h"
+#include "network_streams.h"
+#include "unknown_075870.h"
+#include "unknown_1a1940.h"
+#include "network_lifecycle.h"
 #include <new>
 #include <string.h>
 
@@ -28,7 +34,6 @@ struct s_flagged
 	bool field29;
 };
 
-extern byte g_5291a0[4];
 extern s_a0c4_object *g_4d87e8;
 extern s_flagged *g_4d87f0;
 extern s_flagged *g_4d87ec;
@@ -46,28 +51,44 @@ long g_4cf764;
 long g_4d87f4;
 
 /* tables passed to the allocator's library base */
-/* placeholders: retail fills these three tables with data not recovered yet; 0x81780 only passes
-   their addresses, so their contents do not affect its code */
-dword g_46e490[0x80];
-dword g_46e690[0x44];
-dword g_46e7a0[4];
+dword g_46e490[0x80] =
+{
+	4, 0, 0x20, 0x200, 8, 0, 0x20, 0x200,
+	12, 0, 0x40, 0x200, 0x10, 0, 0x40, 0x200,
+	0x14, 0, 0x40, 0x200, 0x18, 0, 0x200, 0x200,
+	0x1c, 0, 0x200, 0x200, 0x20, 0, 0x200, 0x200,
+	0x28, 0, 0x200, 0x200, 0x30, 0, 0x200, 0x200,
+	0x38, 0, 0x200, 0x200, 0x40, 0, 0x400, 0x400,
+	0x50, 0, 0x400, 0x400, 0x60, 0, 0x400, 0x400,
+	0x70, 0, 0x400, 0x400, 0x80, 0, 0x800, 0x800,
+	0xa0, 0, 0x800, 0x800, 0xc0, 0, 0x800, 0x800,
+	0xe0, 0, 0x800, 0x800, 0x100, 0, 0x1000, 0x1000,
+	0x140, 0, 0x1000, 0x1000, 0x180, 0, 0x1000, 0x1000,
+	0x1c0, 0, 0x1000, 0x1000, 0x200, 0, 0x1000, 0x1000,
+	0x240, 0, 0x2000, 0x2000, 0x280, 0, 0x1000, 0x1000,
+	0x2c0, 0, 0x1000, 0x1000, 0x300, 0, 0x1000, 0x1000,
+	0x340, 0, 0x2000, 0x2000, 0x380, 0, 0x2000, 0x2000,
+	0x3c0, 0, 0x1000, 0x1000, 0, 0, 0, 0
+};
+dword g_46e690[0x44] =
+{
+	0x400, 0, 0x2000, 0x2000, 0x800, 0, 0x2000, 0x2000,
+	0xc00, 0, 0x2000, 0x2000, 0x1000, 0, 0x10000, 0x10000,
+	0x1400, 0, 0x10000, 0x10000, 0x1800, 0, 0x10000, 0x10000,
+	0x1c00, 0, 0x10000, 0x10000, 0x2000, 0, 0x10000, 0x10000,
+	0x2400, 0, 0x10000, 0x10000, 0x2800, 0, 0x10000, 0x10000,
+	0x3000, 0, 0x10000, 0x10000, 0x4000, 0, 0x10000, 0x10000,
+	0x5400, 0, 0x10000, 0x10000, 0x8000, 0, 0x10000, 0x10000,
+	0x10000, 0, 0x10000, 0x10000, 0x10000, 0, 0x10000, 0x10000,
+	0, 0, 0, 0
+};
+dword g_46e7a0[4] = { 1, 4, 16, 64 };
 
 struct s_network_observer;
 void network_observer_recreate_connections(s_network_observer *observer);
 
 /* a window over sequence numbers, as the streams keep it */
-struct s_stream_window_storage
-{
-	bool valid;
-	long capacity;
-	long newest;
-	long oldest;
-	long size;
-	long head;
-	long count;
-};
-
-static __forceinline void stream_window_construct(s_stream_window_storage *window, long capacity)
+static __forceinline void stream_window_construct(s_sequence_window *window, long capacity)
 {
 	window->head = 0;
 	window->count = 0;
@@ -76,11 +97,9 @@ static __forceinline void stream_window_construct(s_stream_window_storage *windo
 }
 
 /* the reliable stream (0x97c bytes, vtable 0x450dd8; src/network_streams.cpp) */
-class c_reliable_stream_storage
+class c_reliable_stream_storage : public c_network_reliable_stream
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_reliable_stream_storage()
 	{
 		m_acknowledgement_window.size = 0x80;
@@ -90,21 +109,12 @@ public:
 		m_active = false;
 		m_owner = 0;
 	}
-
-	bool m_active;
-	bool m_unknown05;
-	long m_owner;
-	s_stream_window_storage m_acknowledgement_window;
-	s_stream_window_storage m_message_window;
-	byte m_unknown44[0x97c - 0x44];
 };
 
 /* the unreliable stream (0x2850 bytes, vtable 0x450db8; src/network_streams.cpp) */
-class c_unreliable_stream_storage
+class c_unreliable_stream_storage : public c_network_unreliable_stream
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_unreliable_stream_storage()
 	{
 		m_message_window.size = 0x200;
@@ -115,77 +125,43 @@ public:
 		m_owner = 0;
 		m_unknown0c = 0;
 	}
-
-	bool m_active;
-	bool m_unknown05;
-	long m_owner;
-	void *m_unknown0c;
-	s_stream_window_storage m_message_window;
-	byte m_messages[0x1800];
-	s_stream_window_storage m_fragment_window;
-	byte m_fragments[0x1000];
-	long m_message_bytes;
-	long m_fragment_bytes;
 };
 
 /* the two dispatchers of the 0xa0c4 byte object at g_4d87e8 (vtables
    0x450d60 and 0x450cb8) */
-class c_dispatcher_450d60_storage
+class c_dispatcher_450d60_storage : public c_entry_table
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_dispatcher_450d60_storage()
 	{
-		m_unknown04 = 0;
-		m_unknown08 = 0;
-		m_unknown0c = 0;
-		m_unknown10 = 0;
+		initialized = false;
+		unknown08 = 0;
+		unknown0c = 0;
+		handlers = 0;
 	}
-
-	byte m_unknown04;
-	long m_unknown08;
-	long m_unknown0c;
-	long m_unknown10;
 };
 
-class c_dispatcher_450cb8_storage
+class c_dispatcher_450cb8_storage : public c_vtable_450cb8
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_dispatcher_450cb8_storage()
 	{
-		m_unknown04 = 0;
-		m_unknown08 = 0;
-		m_unknown0c = 0;
-		m_handlers = 0;
-		m_datums = 0;
+		unknown04[0] = 0;
+		*(long *)&unknown04[4] = 0;
+		*(long *)&unknown04[8] = 0;
+		handlers = 0;
+		datums = 0;
 	}
-
-	byte m_unknown04;
-	long m_unknown08;
-	long m_unknown0c;
-	void *m_handlers;
-	void *m_datums;
 };
 
 struct s_a0c4_storage
 {
 	byte unknown00[0x2098];
 	c_dispatcher_450d60_storage first;
-	byte unknown20ac[0xa0ac - 0x20ac];
 	c_dispatcher_450cb8_storage second;
 };
 
-/* library bases, not decompiled (src/stubs/memory.cpp) */
-class c_library_329d20
-{
-public:
-	c_library_329d20();
-	virtual void v0() {}
-};
-
+/* library base, not decompiled (src/stubs/memory.cpp) */
 class c_library_32a850
 {
 public:
@@ -193,30 +169,6 @@ public:
 	virtual void v0() {}
 
 	byte unknown04[0x30];
-};
-
-/* the page heap over g_4d87fc (vtable 0x454970): a 0x1000 byte header, then
-   the pages */
-class c_network_page_heap : public c_library_329d20
-{
-public:
-	virtual void v0() {}
-
-	__forceinline c_network_page_heap(long size, long *counter)
-	{
-		m_begin = (byte *)this + 0x1000;
-		m_end = (byte *)this + size;
-		m_counter = counter;
-		memset(m_pages, 0, sizeof(m_pages));
-		m_page_count = size / 0x1000 - 1;
-		*m_counter = 0;
-	}
-
-	byte *m_begin;
-	byte *m_end;
-	long m_page_count;
-	dword m_pages[0x3fb];
-	long *m_counter;
 };
 
 /* the allocator over the page heap (vtable 0x454980) */
@@ -241,7 +193,7 @@ struct s_allocator_holder
 
 	__forceinline s_allocator_holder(void *memory, long size)
 	{
-		allocator = new c_network_page_allocator(new (memory) c_network_page_heap(size, &blocks));
+		allocator = new c_network_page_allocator(new (memory) c_page_heap(size, &blocks));
 		count = 0;
 		unknown08 = 0;
 	}
@@ -372,5 +324,5 @@ void __stdcall function_81780(long stage)
 	network_memory_track(g_4d87fc, g_4d87f4);
 	g_4d87f8 = (s_allocator_globals *)new s_allocator_holder(g_4d87fc, g_4d87f4);
 
-	network_observer_recreate_connections((s_network_observer *)g_5291a0);
+	network_observer_recreate_connections(&g_528000.observer);
 }

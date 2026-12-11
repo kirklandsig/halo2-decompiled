@@ -2,7 +2,7 @@
 // Havok (third-party physics library): adding an object to the world by its
 // class: an entity, a phantom, an action, a constraint, or the last kind,
 // passed on with a yes.
-#include "unknown_1cec30.h"
+#include "world_3101c0.h"
 
 // whether a class (one of the static class objects) is in an object's chain
 // of classes (src/unknown_2d9710.cpp)
@@ -34,10 +34,7 @@ public:
 };
 
 // the static class objects
-struct object_480608
-{
-	long unknown0;
-};
+struct object_480608;
 
 struct object_480af0
 {
@@ -70,11 +67,13 @@ class c_contact_query_world
 {
 public:
 	void *add(void *volume);
+	void *add(dword address) { return add((void *)address); }
 };
 
 struct s_1d1541
 {
 	void *function_30d2b0(void *arg_0);
+	void *function_30d2b0(dword address) { return function_30d2b0((void *)address); }
 };
 
 class joint_30e3b0;
@@ -95,20 +94,8 @@ struct s_30cb70
 	s_30cb70(s_30cb70 const &other) : field_0(other.field_0) {}
 };
 
-class c_3101c0
-{
-public:
-	void function_310900(c_2dfbf0 *arg_0, s_30cb70 arg_1);
-};
-
-class world_3109b0
-{
-public:
-	void function_3109b0(void *object);
-};
-
 // @retail 0x3109b0
-void world_3109b0::function_3109b0(void *object)
+void c_3101c0::v4(dword object)
 {
 	class_2d9710_owner *owner = (class_2d9710_owner *)object;
 	if (((class_2d9710_link const *)&g_480608)->is_in(owner).value)

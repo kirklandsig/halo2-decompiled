@@ -13,6 +13,16 @@ static inline real dot_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->i + a->j * b->j;
 }
 
+/* a . b summed one component at a time: the i product is added first, where the one-expression
+   dot_product2d adds the j product first (0x1f9e70's velocity dot and 0x29ab90's turn dot) */
+static inline real dot_product2d_stepwise(vector2f const *a, vector2f const *b)
+{
+	real dot = a->i * b->i;
+
+	dot += a->j * b->j;
+	return dot;
+}
+
 /* the z component of a x b (positive when b lies counterclockwise of a) */
 static inline real cross_product2d(vector2f const *a, vector2f const *b)
 {

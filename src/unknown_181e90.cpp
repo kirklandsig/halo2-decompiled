@@ -8,7 +8,10 @@
 #include <xmmintrin.h>
 
 /* the smallest allowed ratio (set at run time) */
-real g_54e870;
+extern real const g_45df78;
+
+// retail sets this at start-up (0x377750) from the constant at 0x45df78
+real g_54e870 = g_45df78;
 
 // @retail 0x181e90
 bool function_181e90(real numerator, real denominator)

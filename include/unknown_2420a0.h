@@ -7,6 +7,7 @@
 
 #include "unknown_11c920.h"
 #include "unknown_0259d0.h"
+#include "unknown_1523c0.h"
 
 struct s_long_triple
 {
@@ -64,5 +65,41 @@ struct s_slot_table
 };
 
 extern s_slot_table *g_51ec80;
+
+/* the game engine class whose vtable is at 0x459d18 (its object is at 0x47f788) */
+class c_game_engine_markers : public c_game_engine
+{
+public:
+	virtual long v22();
+	virtual bool v23();
+	virtual bool v26(long index);
+	virtual void v28(long player_index);
+	virtual void v34();
+	virtual void v35(long arg_0);
+	virtual void v36(long arg_0);
+	virtual void v37(long player_index);
+	virtual bool v38(long player_index, long object_index);
+	virtual void v39(long player_index, long unit_index);
+	virtual void v40();
+	virtual real v41(long player_index);
+	virtual long v42(long object_index);
+	virtual void v43(long object_index);
+	virtual void v45(long object_index, long unit_index);
+	virtual void v46(long object_index, long unit_index);
+	virtual long v47(long ticks, bool a, bool b);
+	virtual long v48();
+	virtual void v0(long killer, long victim, bool suicide, long);
+	virtual long v1(long killer, long victim, bool suicide);
+	virtual bool v3(long player_index, long query);
+	virtual bool v4(long value);
+	virtual bool v5(long player_index, long type);
+	virtual void v6(long value);
+	virtual long v7(long player_index, byte *flag);
+	virtual long v9() { return 1; }
+	virtual void v10();
+	virtual void v14(long, s_stats *update);
+	virtual void v15(dword *flags, long, long update);
+	virtual bool v16(dword flags, long, long update);
+};
 
 #endif

@@ -20,7 +20,7 @@ public:
  virtual void function_278370(s_278371 *arg_0);
  virtual void function_1c2691(void *arg_0) {}
  virtual void function_1c2692(void *arg_0) {}
- virtual void function_a9ef0(void *arg_0);
+ virtual void function_a9ef0(void *arg_0) {}
 };
 int __cdecl function_2d8780();
 int __cdecl function_2d7f00();

@@ -3,7 +3,7 @@
 // take in a shape's box: half the box's diagonal plus the distance from the
 // sphere's centre to the box's centre.
 #include <xmmintrin.h>
-#include "derived_311920.h"
+#include "sphere_motion.h"
 
 // the identity transform: three unit axes and a zero position
 static __declspec(align(16)) const float g_identity_461ea0[16] = {
@@ -84,6 +84,6 @@ void bounded_shape_3117b0::function_3117b0()
 // builds the object on the one 0x3114d0 builds, with its own sixteen words
 // cleared by their constructors
 // @retail 0x311890
-class_311890::class_311890(void const *a, void const *b) : class_3114d0(a, b)
+class_311890::class_311890(void const *a, void const *b) : c_motion_dispatch(a, b)
 {
 }

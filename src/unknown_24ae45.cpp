@@ -3,6 +3,9 @@
    and its list (vtable 0x459f58) */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <string.h>
 #include "unknown_24b5bc.h"
 #include "unknown_19b510.h"
@@ -18,7 +21,9 @@ bool __stdcall function_24b407(long controller_index);
 /* unknown_22376b.cpp: never returns */
 void function_2238f4(long page, dword context, dword parameter1, dword parameter2);
 
+#if !GAME_BUILD
 extern bool g_54d5a0;
+#endif
 
 /* a gamertag the list shows (0x74 bytes) */
 struct s_gamertag_datum
@@ -38,6 +43,10 @@ public:
 
 	/* fills the list with the gamertags to choose from */
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

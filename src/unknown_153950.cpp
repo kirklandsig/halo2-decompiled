@@ -10,6 +10,7 @@
 #include "vector_angles.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "axis_rotation.h"
 
 /* the result of the speed effects: the type, the amount and the shake */
 struct s_speed_result
@@ -24,7 +25,7 @@ short g_468cec[7] = { 0, 1, 2, 3, 4, 5, 6 };
 
 real function_17ca10(real x, short curve);
 real function_30bf0(vector3f *v);
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 
 static __forceinline bool local_player_present(long index)
 {
@@ -343,7 +344,7 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 	{
 		vector3f axis;
 
-		random_unit_vector(&axis, &random->seed);
+		random_unit_vector(&random->seed, &axis);
 
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
@@ -377,14 +378,13 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 	{
 		vector3f v;
 
-		random_unit_vector(&v, &random->seed);
+		random_unit_vector(&random->seed, &v);
 		matrix->position.x = v.i * distance;
 		matrix->position.y = v.j * distance;
 		matrix->position.z = v.k * distance;
 	}
 }
 
-void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_170d70.cpp */
 union vector2f;
 real function_11cc90(vector2f const *a, vector2f const *b); /* src/unknown_11cc90.cpp */
 
@@ -408,7 +408,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 	slot->flags |= 1;
 }
 
-// score 2 (was 13): one product is left: the inlined rotation's projection dot multiplies v.i by axis.i where
+// Matches retail: the inlined rotation (rotate_vector_170d70) dots axis by v. The notes below are history.
 // retail multiplies axis.i by v.i. M3 lane 2 r161 (h2m fast with 0x170d70 and 0x11cc90, plain check agrees): the
 // dot, clamp, clamped arc-cosine and sign test are matched 0x11cc90's body, and with the update test written in the
 // `if` itself (no one-use bool) the link-time inliner expands the existing 0x11cc90 at this site as retail does; with
@@ -460,7 +460,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // src/unknown_170d70.cpp, not to this file.
 // Lane 8 r134 (held, coordinator): MATCH with a one-caller copy of rotate_vector_170d70 whose j and k rows add
 // projection * axis before vector * cosine (rotate_slot_vector); a same-behaviour twin picked for this caller, not kept
-// (twin ruling); build/held/lane8-r134-154df0-twin.patch. Kept only through the shared helper (one text for every caller).
+// (twin ruling); held as a patch. Kept only through the shared helper (one text for every caller).
 // MiniMax G (11-12): no new form, no lower score (13): the j and k rows of the inlined rotation still differ and follow the shared rotate_vector_170d70 text in src/unknown_170d70.cpp, which this lane may not edit; a copy of that helper written for this caller is a same-behaviour twin and was not kept.
 // Earlier note at 13 (was 13): only the j and k rows of the inlined rotation differ: retail adds
 // projection * axis + vector * cosine (u.j loaded before the u.i store), ours the other way round
@@ -649,6 +649,82 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // the slot copy 222, using it for the cross and rotation 250. Writing the activation bitfield
 // alone 2, with those four heading forms 193/226/222/250. Shared rotation retaining vector k
 // with scalar heading stores 69, with the zero-pitch helper 187. The projection's i load still differs.
+// With the slot heading, publishing the perpendicular after normalization scored 302, rotating in
+// its workspace and scaling into the slot 299, copying the normalized slot vector before rotating 86,
+// and publishing after scaling 275. With a constructed heading the same four forms scored 318, 304,
+// 231 and 334. The in-place rotation still differs only in the load and multiply for the i projection.
+// Shared horizontal flatten/normalize operation 14, shared unit-length predicate 60, both 68.
+// Returning horizontal directions by value 356, writing through an output parameter with the
+// view in place 14 or separate 283, consuming returned pointers 395, returning validity 314.
+// The in-place and output forms retain the reversed i product and change the unit-test loads.
+// Native planar values for both angle inputs 21, also 21 after rejecting invalid axes separately.
+// Sampling a real bounds interval 116. Publishing a record with converted duration 179, using its
+// stored interval for the amplitude draw 137. Reusing the facing workspace as the axis 219, the
+// incoming workspace as the perpendicular 293, both 311, both with planar angle values 303,
+// both with converted bounds 258. The planar forms change the angle inputs at +0x13e.
+// The vertical/heading frame builder for the perpendicular scored 160, rotating in its frame 355.
+// Yaw-transform heading 191, used for both later axis reads 207. Building the spin transform and
+// applying it inline or with the matrix-vector call scored 230/157. Normalized random draws for
+// amplitude or both intervals 135/135. A vertical-axis transform for the heading 333, for both
+// turns 475. The angle-taking emission rotation scored 115. Planar
+// normalization of the incoming, facing, or both directions scored 339/309/379.
+// Two draws on a local seed scored 132 whether published together or after each draw,
+// or 199 when committed with the slot. An explicit equal-priority test scored 272.
+// Rejecting a lower-priority shorter request first scored 2 with the same reversed
+// projection product, separate tied-priority exits 272. Signed unit-error bands
+// scored 418, measuring absolute error at each normalization 64. Rejecting an
+// invalid incoming projection before view setup scored 265, or 414 with signed bands.
+// M3 lane 16 r212 (fast screen with 0x170d70 and 0x11cc90, both MATCH each run; control 2). Reading of the last product:
+// `forward` is the slot's first member, so the rotation's axis.i is a load through the `slot` parameter itself, whose
+// operand rank is fixed; v.i is a load through a late address temporary for the slot's vector whose rank follows the
+// count of symbols created ahead of it. The two ranks tie here and the tie keeps the helper's text order (v first);
+// retail ranks axis.i higher. Dead initialised locals (diagnostic) move only v's rank, and give the same code at the
+// top, before or after the forward stores and after the draws: 1 6, 5 23, 6 19, 7 19 (5 to 7 put axis.i first but
+// flip the dot's sum order or the j/k rows' term order, whose cosine/projection products follow the same count). A
+// node-count shift (float parentheses or `x * 1.0f` no-ops, 1 to 3, on the update test, the duration or the priority
+// store) crossed with 0 to 7 dead locals scores 37 to 64 in every cell, so no uniform count fixes it: v's temporary
+// would have to move alone. Forms: a vector3f pointer to the slot's vector for the rotate and scale calls (or the cross,
+// normalize, rotate and scale) declared at the top, the block, the draws, the cross or the rotate 234/230, 269/277,
+// 69/98, 19/42, 19; a pointer to the slot's forward for the rotate (or the cross and rotate) at the same places 14 (55);
+// sine and cosine named ahead of the rotate 16; the timer read at each use 10; the duration unnamed 10; both 20.
+// Second pass: the inlined helper's parameters are numbered last to first, so v and the cosine move together under
+// any count change; a cosine named in this function ranks low and puts the j and k rows' projection term first as
+// retail does. Named call results move v's rank two steps for the first and one for each further one, removals one
+// back, and a fourth net added symbol renumbers the late temporaries (the projection then sits too close to the named
+// cosine for the j and k rows). With sine and cosine named, 0-7 dead locals (diagnostic) 16/16/23/13/19/15/21/21 (13:
+// dot and row i retail's, rows j and k flipped by that renumbering); only the cosine named 30/31/31/40/33/39/41/35.
+// All 64 combinations of the rotation's sine and cosine named, the facing cosine and sine named, the timer read at each
+// use and the duration unnamed: best 4 (the rotation's sine and one facing value named: the dot's i term and the k
+// cross's first product left), then 6. The input copy as `{ direction->i, direction->j, 0.0f }` adds two symbols.
+// So with a named cosine retail's ranks need a net three fewer symbols than this body (four removals), not more.
+// M3 lane 11 r192 (fast screen with 0x170d70 and 0x11cc90, both MATCH each run; control 2). Rank reading: the dot's i
+// product is an exact tie (v.i through the rotation's vector argument and axis.i through the slot parameter weigh the
+// same), so the helper's text order (v first) stands; dead locals move only v.i's weight (one step each), and its j and
+// k products are not ties. A vector pointer local (`&slot->vector`) for the rotate call only 4, for the scale only 30,
+// for the cross only 8, for the normalize only 6, for the cross and the normalize 8 (each moves v.i's weight up one
+// or two steps, the wrong way). Body unchanged.
+// The sampled roll as an equatorial direction after normalization or at the draw scored 137/152.
+// Reusing the incoming or view direction for it scored 136/135, with the heading also in those
+// workspaces 261/238. A planar roll at rotation or at the draw scored 87/148,
+// and both azimuths as planar directions scored 155. The i projection still differs.
+// Building the cross in the slot over the heading or the vertical scored 150/146,
+// publishing the heading from that slot first 190. A local heading or vertical crossed
+// in place and copied before normalization scored 170/160, copied after it 339/330,
+// rotated there before scaling into the slot 287/276. Reusing the view workspace for
+// the vertical cross scored 329. The projection still exchanges the i operands.
+// M3 lane 15 r172 (fast screen with 0x170d70 and 0x11cc90, MATCH each run; control 2): retail's caller (0x153d10) sets
+// up direction, slot, bounds and index last to first, so the declared order, and with it the slot's weight, is
+// retail's. The rotate through the shared header rotation helper 69; through the existing cross-file forceinline
+// rotation that dots through dot3f 2 (the same tie; it needs that helper's file in the fast image, else it stays a call,
+// 343 at 883 B); the view angles bound by const reference 264 (1084 B); the view pointer const 2; `vector3f v, w;` 2;
+// the timer and the angle as const locals 2/2 (the 2s the same code). Body unchanged.
+// One angle for the signed heading and roll scored 18, one floating tick count for the old and
+// replacement durations 6, both 28. The tick-count form loads heading.i first in the projection
+// but evaluates that term before the other two. An installed bounds pointer scored 67, following
+// the bounds parameter to the installed record 14, or 64/32 with both values reused. Naming the
+// roll cosine with the shared angle scored 34, with both values reused 40. Native timer reuse
+// scored 2. The tick-to-seconds call at the tied-priority test scored 2, at entry 41, also 2/41
+// with native timer reuse. The 2s retain the exchanged first-component load and multiply.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

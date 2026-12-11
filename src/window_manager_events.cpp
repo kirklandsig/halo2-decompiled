@@ -1,4 +1,7 @@
 #include "filter_storage.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 // @flags /O1 /Oi /Gr
 /* WINDOW_MANAGER_EVENTS.CPP: the window manager's queries of its channels
    and their dialogs, its handlers of the users' events (one per game mode,
@@ -382,10 +385,9 @@ bool window_manager_main_menu_focused(void)
 }
 
 /* the window manager's clock, in milliseconds */
+#if !GAME_BUILD
 extern dword g_54d5b8;
-/* the window manager's clock (+0x1264) when the main menu was last focused
-   (set by unknown_147f6d.cpp) */
-dword g_54e7fc;
+#endif
 
 /* whether the main menu has been left for 200 milliseconds */
 // @retail 0x14a250

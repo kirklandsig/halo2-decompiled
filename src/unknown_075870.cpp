@@ -70,12 +70,10 @@ struct s_link_connection_owner
 };
 
 // @retail 0x75910
-long link_connection_owner_active(s_link_connection *connection)
+bool link_connection_owner_active(s_link_connection *connection)
 {
 	s_link_connection_owner *owner = (s_link_connection_owner *)connection->callback;
-	if (owner && owner->active)
-		return 1;
-	return 0;
+	return owner && owner->active;
 }
 
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_type_99af70 *address);
@@ -1064,7 +1062,7 @@ real network_observer_rate_above(s_network_observer *observer, real minimum, boo
 /* sets the observer up: its link, its configuration and its owners and
    channels cleared */
 // @retail 0x75970
-bool network_observer_initialize(s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration, void *link, void *unknown0c)
+bool network_observer_initialize(s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration, void *unknown0c, void *link)
 {
 	observer->unknown04 = unknown04;
 	observer->unknown0c = unknown0c;

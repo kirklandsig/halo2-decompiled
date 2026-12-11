@@ -15,6 +15,8 @@ inline void lane_b_release_entity(void *entity)
 	}
 }
 
+// slot 3 of 0x415360: the constraint kind's singleton
+// @retail 0x319290
 void *lane_a_constraint::v3() { return &g_480b90; }
 
 // @retail 0x31bac0

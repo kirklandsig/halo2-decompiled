@@ -25,6 +25,8 @@ public:
 	~c_session_joining_screen();
 
 	virtual void v3();
+	/* folded with function_2523b7 (unknown_250155.cpp) */
+	virtual bool v10(s_widget_event *event) { return true; }
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };

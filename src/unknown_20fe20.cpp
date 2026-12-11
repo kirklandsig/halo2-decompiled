@@ -9,6 +9,7 @@
 #include "object_iterator.h"
 #include "unknown_1428b0.h"
 #include "unknown_20fe20.h"
+#include "particle_direction_cells.h"
 #include "unknown_20f1a3.h"
 #include "unknown_11cc90.h"
 #include "vector_angles.h"
@@ -663,7 +664,7 @@ short function_210310(long object_index, long a)
 	return result;
 }
 // @retail 0x2108a0
-short function_2108a0(long index)
+inline short function_2108a0(long index)
 {
 	short result = NONE;
 	s_unknown_4e0348 *globals = (s_unknown_4e0348 *)g_4e0348;
@@ -711,9 +712,10 @@ short function_2108a0(long index)
 	return result;
 }
 /* ---- the axis permutation tables ---- */
-extern short const g_440bb8[4][3] =
+extern short const g_440bb8[6][3] =
 {
-	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 }, { 1, 2, 0 }
+	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 },
+	{ 1, 2, 0 }, { 1, 0, 2 }, { 0, 1, 2 }
 };
 
 // @retail 0x210d10
@@ -940,17 +942,6 @@ void function_210f00(void)
 
 /* ---- the particle direction cells and the noise table (0x4f93bc) ---- */
 
-struct s_cell
-{
-	byte active;
-	byte unknown01[3];
-	real value4;
-	real value8;
-	real valuec;
-	real interpolation;
-	vector3f direction;
-};
-
 struct s_cell_source
 {
 	byte unknown00[0x50];
@@ -975,19 +966,7 @@ struct s_cell_globals
 	s_cell_source *sources;
 };
 
-/* the cells' noise table, the cells themselves and the tick that drives the
-   noise, held together */
-struct s_cell_field_globals
-{
-	vector3f noise[24][8];
-	short cell_count;
-	s_cell cells[32];
-	long tick;
-};
-
-typedef char check_cell_field_globals_size[sizeof(s_cell_field_globals) == 0xd08 ? 1 : -1];
-
-s_cell_field_globals g_4f93bc;
+#define g_4f93bc (g_4f93b8.cell_field)
 
 void function_211fd0(vector3f *out, real const *position, real scale, real time);
 
@@ -1944,7 +1923,7 @@ real function_20e190(long object_index)
 }
 
 
-long const g_4458f0[12] =
+extern long const g_4458f0[12] =
 {
     0, 0x0900077e, 0x05000768, 0x0e00002a, 0x0d00002b, 0x05000769,
     0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f

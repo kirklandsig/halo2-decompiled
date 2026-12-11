@@ -46,17 +46,10 @@ short g_5092f0[8];
 void function_2bd960();
 bool function_2be880(long player_index, s_polygon_2be *polygon);
 
-class c_game_engine_45c878 : public c_game_engine
-{
-public:
-	virtual bool v23();
-	virtual bool v25();
-	virtual void v28(long);
-	virtual void v35(long);
-	virtual void v36(long);
-	virtual void v40();
-	virtual void v37(long);
-};
+/* the engine object (0x47fc88; the engine pointer array at 0x475af0 points at it) */
+c_game_engine_45c878 g_47fc88;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_475af8 = &g_47fc88;
 
 static inline s_player_2bd0 *player_get_2bd0(long player_index)
 {

@@ -79,7 +79,9 @@ struct s_timed_effect_globals
 	real unknown178;
 	real unknown17c;
 	real unknown180[4];
-	byte unknown190[0x1ac - 0x190];
+	real unknown190;
+	real unknown194;
+	byte unknown198[0x1ac - 0x198];
 	byte unknown1ac;
 	byte unknown1ad[3];
 	dword unknown1b0;

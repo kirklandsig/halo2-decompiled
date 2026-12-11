@@ -133,6 +133,9 @@ s_slot_child g_46f670[5] =
 	{2, 1, NONE, {0}, 0, 0, 0},
 };
 
+long g_46f6d4 = 0x1c03;
+
+// retail sets mask at start-up (0x377b20) from the constant at 0x46f6d4
 s_slot_handler_1 g_47e030 =
 {
 	{
@@ -142,6 +145,7 @@ s_slot_handler_1 g_47e030 =
 	},
 	function_1a79e0, 5, g_46f670
 };
+static c_slot_mask_initializer initialize_mask_47e030(g_47e030.head.mask, g_46f6d4);
 
 bool function_262590(long actor_index, s_reference reference, bool unknown);
 bool function_262890(long actor_index, s_reference reference);
@@ -212,7 +216,7 @@ bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
             } selected;
             if (state->unknown00)
             {
-                selected.reference = function_2605d0(actor_index, &request, 0, (long)&other_index, scratch, &unknown);
+                selected.reference = function_2605d0(actor_index, &request, 0, &other_index, scratch, &unknown);
                 if (!unknown)
                 {
                     if (!REFERENCE_EQUAL(state->reference, g_470fa0) &&

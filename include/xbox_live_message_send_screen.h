@@ -54,6 +54,8 @@ public:
 
 	/* makes the message block */
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	/* folded with c_squad_privacy_setting_list's */
 	virtual long get_item_count() { return 3; }
 	virtual void v20(c_class_1a2c81 *widget, long index);

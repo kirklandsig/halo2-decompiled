@@ -10,6 +10,7 @@
 #include "screen_widgets.h"
 #include "unknown_19b516.h"
 #include "online_message_entries.h"
+#include <stddef.h>
 
 /* a screen request as the channels keep and build them: the parameters,
    with field_c cleared on construction */
@@ -217,10 +218,10 @@ struct s_window_manager_1248
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. function_148262 maps a channel and an index to one
    of them. The profile being edited (g_54e5d0, at +0x1038) is defined on its
-   own, as are 0x54d5a0 (value08), 0x54e49c (mf04), 0x54e7cc (m1234) and
-   0x54e7fc (m1264), and the other files read them by those names; 0x1476c7
-   clears them through these members, since retail keeps those stores in order
-   with the stores to the rest of the object. */
+   own, as are 0x54d5a0 (value08) and 0x54e7cc (m1234), and
+   the other files read them by those names; 0x1476c7 clears them through these
+   members, since retail keeps those stores in order with the stores to the
+   rest of the object. */
 class c_window_manager
 {
 public:
@@ -240,7 +241,7 @@ public:
 	byte unknown11[0x14 - 0x11];
 	color3f color14;
 	long m20;
-	byte unknown24[0x28 - 0x24];
+	dword last_input_time;
 	long m28;
 	c_window_channel_45997c default_window;
 	c_window_channel_234e33 windows_5[5];
@@ -261,7 +262,11 @@ public:
 	byte unknowne88[0xe94 - 0xe88];
 	s_window_manager_e94 me94;
 	long mf04;
-	byte mf08[0x130];
+	union
+	{
+		s_game_variant edited_variant;
+		byte mf08[0x130];
+	};
 	/* the profile being edited (g_54e5d0) */
 	s_profile_edit profile_edit;
 	bool m1220;
@@ -277,14 +282,38 @@ public:
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_1248 main_menu_music;
 	byte unknown125c[0x1264 - 0x125c];
-	/* g_54e7fc */
+	/* window manager time when the main menu was last focused */
 	dword m1264;
 };
 
+typedef char assert_window_manager_input_time[(offsetof(c_window_manager, last_input_time) == 0x24) ? 1 : -1];
+typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, m1264) == 0x1264) ? 1 : -1];
+typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
+
 extern c_window_manager g_54d598;
+#define g_54d5bc (g_54d598.last_input_time)
+
+/* The nine words below are fields of the window manager at 0x54d598 in retail. In the game build they are these
+   fields, so readers and writers share them; the check build keeps them as separate globals, named for their retail
+   addresses: folding them in moves its data and costs matches. */
+#if GAME_BUILD
+#define g_54d5a0 (g_54d598.value08)
+#define g_54d5a8 (g_54d598.shell_mode)
+#define g_54d5ac (g_54d598.color14.red)
+#define g_54d5b0 (g_54d598.color14.green)
+#define g_54d5b4 (g_54d598.color14.blue)
+#define g_54d5b8 (*(dword *)&g_54d598.m20)
+#define g_54e5d0 (g_54d598.profile_edit)
+#define g_54e7cc (g_54d598.m1234)
+#define g_54e7f8 (*(bool *)&g_54d598.unknown125c[4])
+#endif
+#define g_54e7fc (g_54d598.m1264)
+
 /* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
    fields: stores to them may alias other stores, as retail orders them
    (0x2c4ea0) */
+#define g_54e49c (g_54d598.mf04)
+#define g_54e4a0 (g_54d598.edited_variant)
 #define g_54e7b8 (g_54d598.m1220)
 #define g_54e7bc (g_54d598.m1224)
 #define g_54e7c0 (g_54d598.m1228)

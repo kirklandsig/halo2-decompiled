@@ -9,6 +9,8 @@
 #include "unknown_xa19f52.h"
 #include <string.h>
 
+c_turret_entity_definition g_479848;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
@@ -1278,20 +1280,295 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // expressions apart without the movzx): signed 42 with the second store and 77 (160 B) without, unsigned 42 and 77 (the
 // wide mask folds to the plain one and is shared); a 64-bit `% 0x10000` with the store 90 (195 B, real code); the index
 // through a short widened again with the store 8 (same code). Body and 0xbb780 unchanged.
+// Creating and publishing before validation 75, returning a validated handle 75, returning
+// validity with the handle in the entity or a separate output 75/75. Creating and attaching
+// together 143, forced inline 75. Publishing and attaching the returned handle 75, returning
+// the validated header 75, filtering the virtual result before attachment 75, validating
+// through the published field 67. Publishing through a handle output and returning validity,
+// the accepted handle, or corrected-field validity 71/75/71, validating the raw result into
+// the output 71. The 176-byte forms still save EBP across both virtual calls.
+// Single publication with the dispatch object accessor 77. Salted/absolute pool validation
+// before the attachment helper 51/47, sharing the checked header for association 68/57.
+// Salted dispatch header plus dispatch object access 84, absolute dispatch header plus
+// attachment helper 47. Carrying the resolved object through association 78/63, admitting
+// NONE through the salted reader 90. The unchecked pool-stride reader for the flag, object,
+// both through one header, or dispatch flag plus fixed-stride object scored 48/49/79/48.
+// Its runtime stride multiply survives where retail scales the index by the header size.
+// Single handle publication and the association helper with the update mask cleared
+// on failure, carried past attachment, or cleared by a compound rejection scored
+// 75 each. Selecting an accepted entity for both calls scored 52. The all-type
+// object lookup with an immediate, uncancelled or carried update scored 72 each.
+// The existing entity-update method with a carried mask, accepted entity or
+// uncancelled mask scored 71/53/71. None recovered the second header lookup.
+// M3 lane 14 r180 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): retail's shape (no second
+// store, plain index) as one exit with `goto done` from the NONE test and the flagged arm 75 (160 B); the value call
+// through the sibling `c_object_type_definition::v23(entity, value, e, f)` called directly 32 (179 B: its NONE retest of
+// the entity's field stays); this body flattened the same way with `goto done` 33; this body with `return true` after
+// the value call, `return false` at the end and no result local 66; the index declared ahead of `value` 8 (same code).
+// Body unchanged.
+// Merging the clear and reverse-link store using branch-selected destinations, a selected
+// pointer, or a conditional lvalue scored 70/70/70. Selecting the identity source
+// scored 49, carrying the reverse link or selecting its destination at the join
+// 66/77, resolving the reverse link or both destination and identity 72/49.
+// M3 lane 11 r194 (H2M_FAST with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the second store made
+// conditional (`if (entity->object_index != object_index) entity->object_index = object_index;`) with the plain index 77
+// (160 B: the forwarded compare folds before the lookups are merged); the object read indexed `((dword)object_index << 16)
+// >> 16` with the second store kept 42 (folds to the mask and is shared); the field-read form (call result stored into the
+// entity, every read through the field, store and attach through 0xbb780) with early returns and no result local 69 (the
+// index is recomputed from EAX, the data pointer still shared in EDX); that form with the out value passed as `&d` 76
+// (first +0x0); that form with the store and the NONE test in one condition 67 (same code). Body unchanged.
+// Resolving the header, flag address, nonempty header, or header array before publishing the
+// handle scored 73/80/78/70 with the association call, or 77/80/78/70 with the base entity
+// method and dispatch. All changed the entry saves before the virtual creation call.
+// Carrying the admitted pool or header array into association scored 37/71. Acquiring either for a
+// created handle and discarding it on rejection scored 70/74, or 64/69 when publishing the filtered
+// handle once. Guarding the optional update with the pool or array scored 37/71, returning on a missing
+// pool 66. The pool form reloads its data but keeps the scaled index and tests the pool for NULL.
+// M3 lane 5 r276 (fast screens with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, re-measured 77 at 160 B). On R: `do {} while (false);` at the top of the unflagged arm 77,
+// ahead of the header test 77 (an empty block ends no reach); the deleted test bound to `bool const &` 64 (176 B: the
+// flag is built with shr/and and stored to the stack, f in EBP); the table's data field bound as `void *const &` for
+// both lookups 78 (160 B); the masked index bound as `long const &` for both lookups 77 (160 B). Body unchanged.
+// Reconstructing the accepted handle from its validated slot after initial publication scored 74,
+// at publication 87, with a single full-handle test 89, or with rejection clearing the slot 87.
+// Carrying the admitted generation to publication scored 93, testing it after publication 107,
+// and retaining it after initial publication 86. Joining the high half and slot before a single
+// publication scored 68 at 191 bytes. The second mask and the repeated entity store still differ.
+// M3 lane 16 r222 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, matched throughout; control 8). Lane 5 r236's lead measured:
+// the field-read form with a compiler barrier between the header test and the 0xbb780 call 69 (the barrier also re-reads the
+// entity's index from memory, where retail takes it from EAX). On retail's shape (no second store, plain index): the object
+// read masked with an unsigned constant 77, the table's data read through a const-qualified access at the object read 77;
+// that access on the field-read form 82 (157 B); the entity's first field named ahead of the object lookup 77 (160 B); the
+// header test through a bit-field member 77 (160 B). That bit-field test on main's body 8 (same code). Body unchanged.
+// Returning the full handle with the flag byte, header, flag address, header array or pool for
+// association scored 82/44/46/75/45. Returning the array or pool with the absolute slot for
+// validation and associating with the original handle scored 52/41. Returning the pool and full
+// handle for validation and passing the original handle to 0xbb780 scored 0 at 176 bytes.
+// Not kept: that lookup is a second, file-local accessor for the object header beside OBJECT_HEADER (a pool-and-handle
+// pair made only for this function), and in the full link it also costs 0x24cf66 (two frame loads
+// exchange order).
+// Writing a changed creation handle before validation scored 73 through the return value
+// or 60 through the entity. Writing only a changed accepted handle scored 60/65 through
+// those two paths. Clearing only a different rejected binding scored 64, guarding both
+// accepted and rejected writes 68. Filtering then publishing a change scored 65/64.
+// Guarding the reverse link scored 68, guarding both endpoints 57, using the base link
+// method with a changed forward/reverse link 76/58. All saved EBP at entry.
+// The accepted lookup still repeats the handle store and zero-extends the slot.
+// Getting the slot from the checked header's position scored 97 for association,
+// 101 for a single accepted publication, 113 for a shared slot join and 83 for
+// publishing the recovered key while dispatching the original. Intersecting the
+// requested state with the creation output in its slot at admission or creation
+// scored 63/65, in a separate mask at admission or notification 74/73. Checking
+// consumed bits scored 64, cancelling rejected updates 64 and carrying the
+// accepted subset of the incoming request 72.
+// M3 lane 8 r271 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). The attach through the
+// existing 0xbb780 (retail inlines its body here: the object read masks with `and`) on this body, second store kept, 42;
+// retail's flow with 0xbb780 and the header read through a file-local (pool, index) inline 77 (160 B: an inline's
+// parameter copies are merged like the macro's); the flagged clear as its own test with 0xbb780 under a retest of the
+// field 53 (177 B, the retest stays); the header test on the stored field with 0xbb780 on the local 77; the flagged arm
+// clearing and returning false, 0xbb780 after it 75 (160 B). Body unchanged.
+// Selecting the entity identity address for attachment, filtered handle publication
+// or the success result scored 75/83/79. Selecting the forward object field for
+// the same roles scored 69/74/56. Carrying the forward field to the optional update
+// before or after dispatch scored 34/34 at retail length. Both merged the header
+// lookups. Selecting it only for pending state scored 72, and using it for success 44.
+// M3 lane 2 r190 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the object read and
+// attach through the existing 0xbb780 with no second store 77 (160 B: its inlined body shares the header address),
+// with the second store 42 (re-measured); the header test as `switch (flags & 0x10)` (case 0 attach, default clear)
+// with the second store and word index 33, with neither 75 (160 B), through 0xbb780 75, the flagged case first 77;
+// the header test as `(flags >> 4) & 1` with neither 77 (160 B). Body unchanged.
+// Scope-exit rollback released before or after attachment scored 77/77. Publishing on
+// construction scored 51, ending the scope before attachment 84. Registering rejection
+// for cleanup scored 77, deferring successful association to scope exit 72.
+// Keeping the created handle and remaining state together locally, returning the pair,
+// or filling it through an output scored 67/68/67. Returning the admitted pair,
+// the attached result with remaining state, or acceptance with an output pair scored
+// 116/165/108, and 76/65/67 with the stages forced inline.
+// The full flag byte or NONE tested for presence first scored 66, deletion first 62.
+// The rejected bit or NONE scored 70, publishing from the optional flags 70.
+// Distinguishing a rejected byte by the original handle scored 62, with deletion as
+// the missing default 64, or by the nonnegative byte range 61. A separate missing bit
+// with cleanup by deletion or presence scored 75/70. An early failure exit scored 69,
+// a byte-output reader with a deletion default or presence first 88/75. The deletion-
+// first forms recovered the data-pointer reload and second AND but kept a missing-value join.
+// M3 lane 5 r288 (fast screens with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, 77 at 160 B; F = the field-read form with the store and attach through 0xbb780, 67 at
+// 176 B). Reading of the entry: `value = d` is a load of `d` stored back to `d`'s own incoming slot, which is what an
+// expanded by-value parameter with its address taken leaves, so the body may be an inline taking the six arguments by
+// value. Forms: the whole body as a file-local inline taking the type and the six arguments by value, `&d` given to the
+// creation call, on R 198 (43 B: it stays a call), `__forceinline` 77 (160 B, R's code); the same on F 198 / 67 (F's
+// code: the parameter copies fold before the lookups are merged); the first store written at the head of both arms of
+// the NONE test (no store ahead of it) 68 (179 B); F with the clear arm first 67 (same code); F with the owner value
+// named ahead of the 0xbb780 call 67 (same code). Body unchanged.
+// M3 lane 13 r194 (fast screen with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, all MATCH; control 8; body unchanged).
+// Tested whether retail's second lookup comes from a store between the lookups that the compiler removes late. It
+// removes none: the second store as `entity->object_index = entity->object_index;` 42 (176 B, the store kept); the
+// field-read form with that self-store ahead of the attach through 0xbb780 45 (179 B: all retail's but the 3-byte
+// store and `this`/entity in EDI/ESI swapped), without the self-store 67, with the attach written out 46;
+// `entity->field0 = entity->field0;` in place of the second store 77 (160 B: removed early, the lookups merge); the
+// field-read form with a first link store ahead of 0xbb780 76 (185 B), with the base type's own v21 called ahead of
+// it 74 (183 B), with `field_d4 = NONE` ahead of it 71 (187 B); the local form with the first link store 51
+// (183 B), with the qualified v21 56 (181 B). Retail keeps calls to an empty function elsewhere (0x175f40 has
+// callers), so a call that vanished is unlikely too.
+// M3 lane 4 r307 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the second
+// store moved after the link store 69 (176 B: the lookups merge again); `result = true` ahead of the second store 76
+// (182 B); the entity's first field named in a `long link` before the link store 8 (same code); the link store and
+// attach through the existing 0xbb780 called with `(word)object_index` 45 (179 B); the value call on the local
+// instead of the entity's field 42 (176 B). Body unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the entity's
+// index stored only where each path settles it (NONE in the NONE arm, the index in the valid arm after the flag test,
+// no store ahead of the NONE test) 79 (187 B), that with the plain index for the object read 75 (184 B); this body with
+// the plain index 42, with an unsigned `(dword)` index 42 (merged with the flag test's like the plain one); the flagged
+// arm first with the test not negated 33. Body unchanged.
+// M3 lane 1 r210 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, 77 at 160 B). Diagnostics: 64, 150 or 300 dead initialised locals at the top of R 77 each
+// (the lookups still merge, so the merge does not follow the symbol count), 150 on this body 8; global optimisation
+// switched off for the function on R 96 (204 B), on this body 114 (frame pointer, every value in memory: not
+// informative). Forms: `result = true` after the value call 32; the entity's first field read into a local ahead of
+// the creation call and stored from it 58 (181 B); the header test through a named header pointer 8 (same code); the
+// flagged arm first, clearing the field and returning false, the attach after it 64. Body unchanged.
+// M3 lane 7 r274 (fast screen with 0xbb780, 0x108e10 and 0xa5b10 MATCH each run; control 8). Left: the second index
+// store and the `movzx` object-read index; without them the two header lookups merge. Colouring reading: on main no
+// parameter takes a register (EBP stays free, so the header test borrows it in a push/pop window as retail); without
+// the second store the merged header address frees a register and `f` takes EBP (priority 19), or `e` when `f` is read
+// late. Forms: no second store with the object read through the entity's stored field 77 (160 B); the second store
+// after the object's field write 72; no second store with a named header pointer for the flag test 77 (160 B); no
+// second store with the object read through a `long const &` to the index 77 and with the flag test through it 77
+// (both 160 B: the reference does not keep the lookups apart). Body unchanged.
+// M3 lane 1 r213 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Forms: the object read
+// indexed by `(dword)object_index % 0x10000` 42 (folded to the mask and merged); the value call after the arms as `if
+// (result && value)` 52 (177 B: `f` takes EBP and the table global is loaded twice), that on retail's shape (no second
+// store, plain index) 77 (160 B); the object read through `entity->object_index` after the second store 42, with the
+// attach call on the field too 46. Allocator reading on retail's shape: the header address is one candidate over both
+// blocks (24, ECX) and the table data another (30); ranking either last in a forced compile leaves the code unchanged,
+// and the data in EBP gives 51 with the address still merged, so a merged address is never recomputed: retail's two
+// lookups were already separate before allocation. Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Retail's second lookup
+// and attach are 0xbb780's body (index in EAX, `mov ebx, eax` ahead of the attach), inlined. Join forms, the flagged
+// arm's NONE store ahead of a join: the creation result stored to the entity, the field cleared when flagged, then `if
+// (entity->object_index != NONE)` around the attach block with the field read at each use 61 (176 B: the two lookups
+// are formed apart as retail's, but the join stays as a reload and re-test of the field); that with the write and attach
+// through 0xbb780 67; with the index local for the first test and the header 61; the result set in the unflagged arm,
+// the field cleared in the other and `if (result)` around the attach block 72 (the constant join is threaded before the
+// lookups are compared, so they merge); that with the object read and attach on the field 75. Body unchanged.
+// M3 lane 2 r205 (reduced-image screen with 0xa5b10, 0xa5b40, 0xa5b80, 0x108e10 and 0xbb780, MATCH throughout; control 8;
+// R = retail's shape, no second store and a plain index, 77 at 160 B). Reading: the table global is loaded after the NONE
+// test and kept, the data pointer and the masked index are formed again, which is what the matched 0x10fa80 shows at
+// a join one of whose paths skipped the lookup. Forms on R: a NONE test of the entity's stored index ahead of the header
+// flag in one `&&` test inside the local's NONE block (the object block then joins a path without the lookup) 75, that
+// with the flag indexed through the stored index 75 (160 B each: the stored value is forwarded and the test folded
+// before the lookups are compared); the object read through a table-pointer local declared in the unflagged arm 77,
+// that with the stored index 77, with the attach on the stored index too 82 (157 B); one table-pointer local for the
+// flag test and one for the object read, both declared in the NONE block, 77 (a one-use copy of the table pointer is
+// propagated and the header address shared; 0xd1540's copies each have two reads). Body unchanged.
+// M3 lane 5 r301 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape,
+// no second store, plain index, 77 at 160 B). Retail's 0x108e10 takes its index in EBX, so the `mov ebx, eax` ahead of the
+// attach is only its argument. Diagnostics on whether the flag test's lookup stays apart when it is a different
+// expression: the flag read as a one-bit bitfield of a flags-byte view on R 77 and on this body 8 (same code); the flag
+// read through a four-byte view of the header (identifier, flags, type) on R 77; the flag read as byte 2 of the record
+// through a byte pointer (`data[(index & 0xffff) * 12 + 2]`) on R 77; so the compiler merges both lookups whatever the
+// spelling, and retail's second lookup needs both its data load and its masked index to come from other values. Form:
+// a named header pointer used for the flag test and the object read, no second store, 77 (160 B). Body unchanged.
+// M3 lane 2 r207 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Index widths on
+// the two lookups: no second store with the header test on `(word)object_index` and the plain object read 72, both
+// `(word)` 84 (155 B), the header test on `(short)object_index` 72; the second store kept with both lookups `(word)` 48;
+// the second store kept with the object read on `(word)entity->object_index` 18. Body unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Forms: no
+// second store, the index re-read from the entity after the header test 77 (160 B); the second store kept with the
+// object store and attach through the existing 0xbb780 42 (the scaled index shared, `shl ecx, 2`); the object read
+// indexed `(short)object_index` 8 (same code); the entity store only in the valid arm of one `&&` test with NONE in its
+// else 66 (the data reloads, the scaled index stays shared); the second store kept with the object read through
+// `entity->object_index` 42. Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Forms on
+// retail's shape (no second store, plain index): the creation result stored to the entity and the index read back
+// from it 77 (160 B); the header flags read into a named byte ahead of their test 77 (160 B); the NONE test on the
+// stored field 77 (160 B). On this body: the header test on the entity's stored index 8 (same code); the object read
+// through the header macro's object member on the plain index 42. Body unchanged.
+// M3 lane 7 r286 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's
+// shape, no second store, plain index, 77 at 160 B; R with the link store and attach through the existing 0xbb780 77,
+// the same code). Reading: retail's two lookups stay apart when the first one's table pointer and index reach it
+// through a by-value copy, which the compiler only sees through after it has compared the lookups. Held lead, a byte
+// MATCH in the screen and in the listed fast and plain checks (0x24cf66, 0x185be0 and 0x1c4590 unchanged there):
+// an unnamed two-member local (table pointer, index) set from the table global and the index local and
+// copied by value into a second one, the flag test read through the copy, the link store and attach through 0xbb780
+// on the index local, no second store. Not kept: the copy exists only so that the compiler does not merge the two
+// lookups, the kind of form the review holds. What each half does: the table pointer alone through a copied
+// one-member local 42 (the data pointer reloads as retail's, the scaled index stays shared); the index alone 77
+// (160 B); both members set but read without the copy 42; the pair as the data-array header's three-member iterator
+// record 87 (191 B: the copy is emitted); the table-pointer form with the attach on the entity's stored index 42.
+// Other forms: the header record read by value into a local ahead of the flag test, on R 99 (200 B: the 12-byte copy
+// is emitted), with 0xbb780 99. Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8), on this body: the
+// header test written `(flags & 0x10) == 0` 8; `result` declared ahead of `value` 8; `object_index` declared bare at the
+// top and assigned from the creation call 8 (the three the same code); the attach call on the entity's stored field 21;
+// `result = true` between the link store and the attach call 76 (182 B). Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's
+// shape, no second store, plain index): R with the index local reset to NONE in the flagged arm and the attach block
+// under a second `if (object_index != NONE)` 75 (160 B: the join is threaded early and the lookups merge); R with the
+// flagged arm as an early return 75 (160 B); the rejection bit in a named bool tested for the clear arm and again for
+// the attach arm 72 (the bool is kept in a stack byte); on this body without the second store (object read still on
+// `(word)object_index`) 71; `result` declared after the creation call 34. Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's
+// shape, no second store, plain index, 77 at 160 B). Looking for a join ahead of the object read that is threaded only
+// after the lookups are compared: on R the attach index taken through a ternary on the header flag (NONE or the index)
+// and tested 77; on R a repeated `entity->object_index == NONE` test guarding a store of the index ahead of the object
+// read 77 (both threaded early, the lookups shared); R with the field store and attach through the existing 0xbb780 on the
+// entity's stored index 77; R with the header flag read by pointer arithmetic on the table 77; on this body `if (value !=
+// 0)` 8 (same code). Body unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8), on this body:
+// the body as a file-local forceinline taking the type and the arguments by value, `&d` given to the creation call
+// (no `value` local), 8 (same code); the NONE test on the entity's stored field 8 (same code); the second store moved
+// ahead of the header test 70 (the frame and the register homes change); the header test on `(word)object_index` and
+// the object read on the plain index, second store kept, 14; the creation result stored to the entity first and the
+// index read back from the field 8 (same code). Body unchanged.
+// M3 lane 7 r288 (reduced-image screen with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8).
+// Allocator reading: on this body the second store ends the data load's reuse (the pool global survives it, the
+// table's data field does not), and the header test's data load is a scratch temporary that finds EAX, ECX and EDX busy
+// and takes EBP inside a push/pop. On R (one store, plain index, 77) a forced-ranking search over 25 single decisions
+// found no match (best 51; its first difference is at +0x5, and the shared data load is not an allocator decision).
+// Forms on this body: the entity's index preset to NONE ahead of the NONE test, the creation result stored only in the
+// accepted arm 10 (178 B); the object read on `(long)(word)object_index` 8 (same code); the header test on the word
+// index too 48; the second store moved after the object's field store 69; the second store kept and the field store
+// and attach through the existing 0xbb780 42. Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8; R =
+// retail's shape, no second store, plain index, rebuilt 77 at 160 B). Retail loads the table global once but reads the
+// table's data pointer and forms the masked, scaled index once for the header test and again for the object read.
+// Forms on R, each 77 with R's code (one address still serves both lookups): the header test's data pointer read as an
+// integer (`*(dword *)&table->data`) with the offset added as integers; the object read so with the header test
+// through the macro; both lookups so; the integer header test with its index read from the entity's stored field (the
+// field read is forwarded first); the header flags read as a 16-bit value at +2 (narrowed back to the byte test).
+// Body unchanged.
+// DigitalEpidemic (2026-12-09; fast screens with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8;
+// R = retail's shape, no second store, plain index). The header test reading the table's data pointer through a
+// volatile view (`*(byte *volatile *)&g_4e0300->data`) gives retail's second data load for the object read without the
+// second store. On R 42 (the scaled index is formed once, `shl ecx, 2`, and shared by both lookups); R with the object
+// read through 0xbb780 42; the volatile view in both lookups 42; the object read on `(dword)object_index` 42 (the index
+// still shared in each). The volatile header test with the object read on `(word)object_index` 39 (176 B, 39 in the
+// full image too): the data loads line up with retail's, and the next divergence is the object read's index,
+// `movzx ecx, ax` where retail has `mov ecx, eax; and ecx, 0xffff`. The shorter form shifts the listing, so later rows
+// are flagged though the sequence lines up again; whether it accounts for every difference is open. In a 10-try fast
+// permuter run from that form, the best variant scored 37 and was rejected because it swapped v31's arguments (a
+// virtual call). Body unchanged.
+// DigitalEpidemic follow-up: publish the handle once and use the existing 0xbb780 for
+// association. Reduced control 67 (both masks emitted, one data load). A named absolute
+// slot for validation also scored 67 with identical code. Reading the pointer member via
+// *(byte *volatile *)&g_4e0300->data matched all 176 bytes in the reduced and plain checks.
+// The volatile pool view also matched all 176 bytes and is used below.
+// Publishes the new object index, rejects flagged headers, and attaches the simulation entity.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
     long value = d;
     bool result = false;
-    long object_index = v29(b, info, &value, e, f);
-    entity->object_index = object_index;
-    if (object_index != NONE)
+    entity->object_index = v29(b, info, &value, e, f);
+    if (entity->object_index != NONE)
     {
-        if (!(OBJECT_HEADER(object_index)->flags & 0x10))
+        // Retail reloads the pool's data pointer after the header flag check.
+        // This volatile read prevents the compiler from reusing the first load.
+        if (!(((s_object_header *)((s_record_pool volatile *)g_4e0300)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
-            entity->object_index = object_index;
-            OBJECT((word)object_index)->field_d4 = entity->field0;
-            object_dispatch_attach_simulation_entity(object_index);
+            extern void function_bb780(long object_index, long value);
+            function_bb780(entity->object_index, entity->field0);
             result = true;
             if (value)
             {
@@ -1458,7 +1735,10 @@ public:
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
+	virtual long v0() { return 11; }
+	virtual void v36(long a, long b, long c, long d) {}
 };
+c_generic_type g_479810;
 
 // @retail 0xa0690
 const char *c_generic_type::v1()
@@ -2024,8 +2304,10 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  return result;
 }
 
+/* by address this sits among the device type's functions (0xa40a0-0xa4410); retail's item, weapon,
+   projectile and device tables all hold it, so it is the item type's and the other three inherit it */
 // @retail 0xa4170
-bool c_device_type::v13(long a, s_entity_info *info, s_bitstream *stream)
+bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
  c_object_type_definition const *volatile definition = this;
  bool valid = function_a6810(info, stream);

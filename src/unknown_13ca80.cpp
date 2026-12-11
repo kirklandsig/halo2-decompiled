@@ -48,7 +48,7 @@ void function_13ca80(void)
 		g_5093e0->unknown180[2] = 1.0f;
 		g_5093e0->unknown180[3] = 1.0f;
 		g_5093e0->unknown3f8 = 1.0f;
-		*(real *)g_5093e0->unknown190 = 0.0f;
+		g_5093e0->unknown190 = 0.0f;
 	}
 	*g_50934c = false;
 	memset((byte *)g_510c6c + 4, 0, 4 * sizeof(long));

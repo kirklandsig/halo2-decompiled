@@ -172,7 +172,7 @@ byte *__stdcall function_3dc90(long object_index)
 }
 
 // @retail 0x3e420
-void function_3e420(long tag, long object_index, signed char *output, byte level)
+void function_3e420(long object_index, long tag, signed char *output, byte level)
 {
     (void)&level;
     signed char *current = NULL;
@@ -254,3 +254,4 @@ extern s_unknown_78 *g_510c6c;
 long function_155760(long player_index);
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum, s_first_person_model *models);
 long g_4b72c0;
+

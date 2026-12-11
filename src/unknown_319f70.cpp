@@ -3,10 +3,10 @@
 // kept, the position moved by the linear velocity, the rotation turned by the
 // angular velocity (the angle turned kept in the old position's last lane)
 // and normalized, and the transform rebuilt from them.
-#include "motion_step_319f70.h"
+#include "sphere_motion.h"
 
 // @retail 0x319f70
-void motion_319f70::function_319f70(float const *step)
+void class_311890::integrate(lane_a_motion_step const *step)
 {
 	step_319f70(step);
 }

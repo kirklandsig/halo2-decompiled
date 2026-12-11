@@ -15,8 +15,7 @@ struct s_matrix_workspace
 extern s_matrix_workspace g_487b18;
 
 /* the handle of `bytes` (rounded up to dwords) of the frame's render memory, or
-   NONE when it is full (src/unknown_03f2b0.cpp, which defines g_487b18, still
-   has its own copy of this helper) */
+   NONE when it is full */
 static inline long render_memory_allocate(long bytes)
 {
     long result = NONE;
@@ -31,6 +30,12 @@ static inline long render_memory_allocate(long bytes)
         g_487b18.size = size;
     }
     return result;
+}
+
+/* whether `handle` names a piece of the frame's render memory */
+static inline bool render_memory_handle_valid(long handle)
+{
+    return handle != NONE && (handle & 0x80000000) == 0;
 }
 
 #endif

@@ -305,6 +305,7 @@ struct s_particle_system_datum
 
 	void set_location(s_location const *location);
 	struct s_effect_particle_system_definition *function_1751d0();
+	void function_175a80(dword color_a, dword color_b, bool multiplied, bool tinted);
 };
 
 /* the particle locations (g_51ec8c, 0x34 bytes each) */
@@ -407,8 +408,11 @@ public:
 
 c_type_4e7709 *function_137bd0(long tag_index);
 
-extern c_type_4e7709 g_479868;
-extern c_type_4e7709 g_479874;
+class c_particle_interface;
+class c_particle_model_interface;
+
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
 
 /* the particle system object for a tag's group, pointed at the tag (null for
    other groups); function_137bd0 is its out-of-line copy */
@@ -419,10 +423,10 @@ inline c_type_4e7709 *particle_object_for_tag(long tag_index)
 	switch (TAG_GROUP(tag_index))
 	{
 	case 'prt3':
-		result = &g_479868;
+		result = (c_type_4e7709 *)&g_479868;
 		break;
 	case 'PRTM':
-		result = &g_479874;
+		result = (c_type_4e7709 *)&g_479874;
 		break;
 	}
 	if (result)
@@ -445,7 +449,6 @@ void __stdcall function_174180(long particle_system_index);
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 long function_173fd0(struct s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index);
-void function_175a80(dword color_a, dword color_b, s_particle_system_datum *particle_system, bool multiplied, bool tinted);
 void function_175270(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4);
 
 /* effects (src/unknown_175bd0.cpp) */

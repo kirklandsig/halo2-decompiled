@@ -33,21 +33,5 @@ struct s_visibility_sphere_query;
 struct transform4x3f;
 
 
-// @stub 0x14b60
-void __stdcall function_14b60(dword, dword, real, byte) {}
-
-
 struct s_view_camera;
 struct s_view_source;
-
-
-
-// @stub 0x3bd00
-bool __stdcall function_3bd00(real, dword) { return true; }
-
-struct s_depth_parameters_13450;
-// @stub 0x13450
-bool function_13450(s_depth_parameters_13450 const *parameters) { return false; }
-
-// @stub 0x289e0
-bool function_289e0() { return false; }

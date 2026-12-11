@@ -1,0 +1,38 @@
+#ifndef MOTION_DISPATCH_H
+#define MOTION_DISPATCH_H
+#include "derived_311920.h"
+
+struct matrix_319df0
+{
+	__m128 rows[3];
+
+	void set_diagonal_one()
+	{
+		rows[0].m128_f32[0] = 1.0f;
+		rows[1].m128_f32[1] = 1.0f;
+		rows[2].m128_f32[2] = 1.0f;
+	}
+};
+
+struct lane_a_motion_step { float delta_time; };
+struct lane_a_motion_output
+{
+	unsigned char kind;
+	unsigned char metadata[11];
+	union { unsigned char enabled; char flag_c; };
+	union
+	{
+		__m128 rows[7];
+		struct
+		{
+			__m128 linear_velocity;
+			__m128 angular_velocity;
+			__m128 inverse_inertia;
+			__m128 centre;
+			matrix_319df0 axes;
+		};
+	};
+	float &component(long row, long lane) { return rows[row].m128_f32[lane]; }
+};
+
+#endif

@@ -104,4 +104,40 @@ static __forceinline void scaled_difference3f(real const *first, real const *sec
         result[component] = (second[component] - first[component]) * scale;
 }
 
+/* the rotation of an angle about a unit axis, from the angle's sine and cosine
+   (shared by 0x22850 and 0x171d90; 0x1544e0 writes the same body out) */
+static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
+{
+	vector3f squares;
+	squares.i = axis->i * axis->i;
+	squares.j = axis->j * axis->j;
+	squares.k = axis->k * axis->k;
+	vector3f sine_axis;
+	sine_axis.i = axis->i * sine;
+	sine_axis.j = axis->j * sine;
+	sine_axis.k = axis->k * sine;
+	matrix->forward.i = (1.0f - squares.i) * cosine + squares.i;
+	real t = 1.0f - cosine;
+	real tij = (t * axis->i) * axis->j;
+	matrix->left.i = tij - sine_axis.k;
+	matrix->forward.j = tij + sine_axis.k;
+	matrix->left.j = (1.0f - squares.j) * cosine + squares.j;
+	real tk = t * axis->k;
+	real tki = tk * axis->i;
+	matrix->up.i = tki + sine_axis.j;
+	matrix->forward.k = tki - sine_axis.j;
+	matrix->up.k = (1.0f - squares.k) * cosine + squares.k;
+	real tkj = tk * axis->j;
+	matrix->up.j = tkj - sine_axis.i;
+	matrix->left.k = tkj + sine_axis.i;
+}
+
+/* result = point + vector * t (shared by 0x1a83e0 and 0x2e540) */
+static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
+{
+	result->x = vector->i * t + point->x;
+	result->y = vector->j * t + point->y;
+	result->z = vector->k * t + point->z;
+}
+
 #endif

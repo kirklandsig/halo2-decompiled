@@ -393,13 +393,47 @@ void function_155b60(long unit_index)
     }
 }
 
-dword g_47fca0[4][8] =
+struct s_camera_axis_defaults
 {
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0, 0, 0, 0, 0x3f800000, 0, 0, 0 }
+    long indices[3];
+    real scale;
+    real initial_value;
+    real minimum;
+    real maximum;
+    bool enabled;
 };
+typedef char assert_camera_axis_defaults_size[(sizeof(s_camera_axis_defaults) == 0x20) ? 1 : -1];
+
+extern real const g_4408a4, g_4409d4, g_44aed4;
+s_camera_axis_defaults g_47fc90[4] = { { { 5, 4, -1 }, 0.15f } };
+
+/* The first axis's indices and scale are in the image. Startup fills the rest. */
+struct c_camera_axis_defaults_initializer
+{
+    c_camera_axis_defaults_initializer()
+    {
+        g_47fc90[1].indices[0] = 6;
+        g_47fc90[1].indices[1] = 7;
+        g_47fc90[2].indices[0] = 1;
+        g_47fc90[3].indices[0] = 3;
+        g_47fc90[3].indices[1] = 2;
+        for (long i = 1; i < 4; i++)
+        {
+            g_47fc90[i].indices[2] = -1;
+            g_47fc90[i].scale = g_4408a4;
+        }
+        for (long i = 0; i < 4; i++)
+        {
+            g_47fc90[i].minimum = g_4409d4;
+            g_47fc90[i].maximum = g_44aed4;
+            g_47fc90[i].enabled = i != 1;
+        }
+    }
+};
+static c_camera_axis_defaults_initializer initialize_camera_axis_defaults;
+
+/* The camera reads the initial value at +0x10 with an eight-word stride. */
+#define g_47fca0 ((dword const (*)[8])&g_47fc90[0].initial_value)
 
 struct s_camera_slot_155380
 {

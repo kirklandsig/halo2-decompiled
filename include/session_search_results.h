@@ -56,4 +56,26 @@ typedef char assert_0b35e0_entry_kind[(offsetof(s_0b35e0_entry, description.kind
 void session_search_result_initialize(s_online_match_session_info const *match, s_0b35e0_entry *entry);
 s_0b35e0_entry *session_search_results_get(long index);
 
+class c_data_allocator;
+
+/* the session search globals block at 0x4d8f04 (0x18 bytes) */
+struct s_network_search_globals
+{
+	long active_count;
+	bool online;
+	byte unknown05[3];
+	long session_capacity;
+	c_data_allocator *allocator;
+	long entry_count;
+	s_0b35e0_entry *sessions;
+};
+typedef char assert_network_search_globals_size[(sizeof(s_network_search_globals) == 0x18) ? 1 : -1];
+extern s_network_search_globals g_4d8f04_globals;
+#define g_4d8f04 (g_4d8f04_globals.active_count)
+#define g_4d8f08 (g_4d8f04_globals.online)
+#define g_4d8f0c (g_4d8f04_globals.session_capacity)
+#define g_4d8f10 (g_4d8f04_globals.allocator)
+#define g_4d8f14 (g_4d8f04_globals.entry_count)
+#define g_4d8f18 (g_4d8f04_globals.sessions)
+
 #endif

@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11045 retail functions now match byte for
+Decompilation is under way, and 11175 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11045 of 11326 game functions (2353587 of 2786206 bytes, 84.47%)
-matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
-matched 12513 of 17654 functions in scope (2640705 of 3904218 bytes, 67.64%)
+matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+matched 12644 of 17654 functions in scope (2794841 of 3904218 bytes, 71.59%)
 ```
 
 Matched code so far includes:
@@ -84,12 +84,68 @@ Matched code so far includes:
 - the game's data arrays, object lists and hash tables;
 - geometry, quaternion and matrix maths;
 - input, file paths, localized strings, random numbers and game state;
-- most of the Havok physics library's functions, from collision agents and
+- all of the Havok physics library's functions, from collision agents and
   constraints to ragdolls and file streams.
 
 Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
+
+The whole-game build is tracked too. On 2026-12-11 every object compiles and
+the game links with the stub files; 17 functions with source are not
+reachable yet, and 10 of 2732 named globals are not at retail's starting value
+yet (7 of them are the physics library's license data, left out on purpose).
+There are fewer named globals than the 2752 before because the render-state
+cache and the window manager are now one object each. The table is under [Recompiling](#recompiling).
+
+## Recompiling
+
+Matching every function is half of the finish line. The other half is a game
+that builds from this source alone, linked with the SDK's libraries for the
+console or with native replacements for a PC port. `tools/game_build.py`
+compiles every file and links the game. Its progress, measured on `main`:
+
+| Measured | Objects that compile | Links with the stub files | Symbols unresolved without the stubs | Functions with source not reachable yet | Named globals not at retail's starting value yet |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-02 | all 1883 | yes | 36 | 2357 | 186 of 1560 |
+| 2026-12-04 | all 1884 | yes | 25 | 994 | 147 of 2499 |
+| 2026-12-06 | all 1885 | yes | 17 | 104 | 85 of 2534 |
+| 2026-12-07, after #1936 | all 1886 | yes | 17 | 102 | 12 of 2563 |
+| 2026-12-07, after #1941 | all 1886 | yes | 17 | 94 | 12 of 2558 |
+| 2026-12-07, after #1942 | all 1886 | yes | 17 | 79 | 12 of 2573 |
+| 2026-12-07, after #1943 and #1945 | all 1886 | yes | 17 | 62 | 12 of 2573 |
+| 2026-12-07, after #1947 | all 1886 | yes | 17 | 59 | 11 of 2573 |
+| 2026-12-07, after #1949 | all 1886 | yes | 17 | 55 | 11 of 2573 |
+| 2026-12-07, after #1951 and #1953 | all 1886 | yes | 17 | 50 | 11 of 2573 |
+| 2026-12-08, after #1956 | all 1887 | yes | 17 | 46 | 11 of 2704 |
+| 2026-12-08, after #1963 | all 1887 | yes | 17 | 46 | 11 of 2740 |
+| 2026-12-08, after #1966 | all 1887 | yes | 17 | 38 | 11 of 2740 |
+| 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
+| 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
+| 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
+| 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
+| 2026-12-09, after #1986 and #1988 | all 1887 | yes | 17 | 35 | 11 of 2778 |
+| 2026-12-09, after #1981 and #1990 | all 1887 | yes | 17 | 32 | 11 of 2783 |
+| 2026-12-09, after #1992 | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-09, after #1979 and #1985 | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
+| 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+
+The goal is 0 in the last three columns, apart from library code: the 17
+symbols still unresolved are all library code, which the console build takes
+from the SDK and the native port replaces. A global counts as not at retail's
+value when its starting bytes differ from retail's or it is zero where
+retail's is not; 93 more match except for a pointer that is not verified
+yet, and a check by content finds every one of their pointers right since
+#1985. Since 2026-12-07 the comparison stops at the end of each
+global's declared type and leaves out 13 references to other objects' fields;
+the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
+the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
+the plan for a native port.
 
 ## The target
 
@@ -135,36 +191,62 @@ So the work runs in stages:
    matches, it gets names from what the code does, structs for the data it
    reads, and a source file named after its subsystem, without changing a byte
    of the build.
-5. **Havok (in progress, alongside 3).** The physics library is decompiled the
-   same way. It was a prebuilt library compiled without LTCG, so it matches
-   with plain per-file flags; see
+5. **Havok (done).** The physics library was decompiled the same way, and
+   all 1436 of its functions match. It was a prebuilt library compiled
+   without LTCG, so it matched with plain per-file flags; see
    [docs/DECOMPILING.md](docs/DECOMPILING.md#havok).
-6. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
-   SDK, Bink and the other libraries replaced.
+6. **Whole-game build (in progress, alongside 3).** The matched source,
+   linked on its own, makes the complete game: every call, table and
+   starting value comes from this repository.
+   [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
+7. **Native port (started).** The game and Havok code from stages 3 and 5,
+   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
+   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
+   game files, and the objects link into one image that lacks no platform
+   name. The image starts, runs the whole graphics start-up on a headless
+   graphics device, and stops at the sound start-up, in one of the two game
+   files the port's compiler does not take yet
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
 
 ## Build and check
 
 1. Install the Python dependencies: `pip install -r requirements-dev.txt`.
 2. Point the tools at your local files. The retail XBE from your own copy
    goes at `orig/default.xbe` (or set `RETAIL_XBE`), and the development
-   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR`); see
-   [Requirements](#requirements). Both folders are git-ignored and must never
-   be committed. In Git Bash, also run `export MSYS_NO_PATHCONV=1`, which
-   stops Git Bash rewriting the `/`-style arguments (such as `/O2`) that the
-   compiler takes. To read the XBE out of a disc image of your own copy:
+   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR` to its absolute
+   path). See [Requirements](#requirements). Both folders are git-ignored
+   and must never be committed.
+
+   To read the XBE out of a disc image of your own copy, run
 
    ```
    python tools/xiso_extract.py "Halo 2.iso" orig default.xbe
    ```
-3. The inventory, `config/functions.csv`, is already committed, so you don't
+
+3. Set up your platform for the checker.
+
+   - **Windows (Git Bash).** Run `export MSYS_NO_PATHCONV=1` to stop Git Bash
+     rewriting the `/`-style arguments (such as `/O2`) that the compiler takes.
+   - **Linux.** The checker runs under Wine.
+   - **macOS (Apple Silicon).** The checker was tested on macOS 27.0.1 with
+     the Intel build of [Wine Devel 11.23](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23).
+     This build requires Rosetta and runs the 32-bit XDK tools. Put `wine` on
+     `PATH` in the shell you use for the build. If the Wine Devel app is in
+     `/Applications`, run these commands.
+
+     ```
+     export PATH="/Applications/Wine Devel.app/Contents/Resources/wine/bin:$PATH"
+     wine --version
+     ```
+4. The inventory, `config/functions.csv`, is already committed, so you don't
    need to regenerate it. Its `name` column holds only library functions'
    names, from their signatures in the SDK libraries; its `object` column is
    empty. See [PROVENANCE.md](PROVENANCE.md).
-4. Run `python tools/check.py`. It builds the whole game as one LTCG image,
+5. Run `python tools/check.py`. It builds the whole game as one LTCG image,
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
    `config/functions.csv`. It exits 1 while any function differs.
-5. Pick work with `python tools/ready.py`, following
+6. Pick work with `python tools/ready.py`, following
    [docs/DECOMPILING.md](docs/DECOMPILING.md). `--claims` takes a saved copy
    of the [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
    table so the list skips ranges someone already has.
@@ -179,6 +261,7 @@ So the work runs in stages:
 | `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
+| `tools/game_build.py` | Compiles every source and links them as one program, the way the game itself is built, and reports what a whole-game build still lacks: sources that fail to compile and symbols nothing defines. `--stubs` also links `src/stubs/`. Needs the SDK. |
 | `tools/ready.py` | Lists the functions that are ready to decompile next. `--claims` drops addresses from a saved copy of the Active claims table; `--owner third:havok` lists Havok functions instead of the game's. |
 | `tools/open_work.py` | Lists work a contributor can claim (source files with functions left, and functions ready to write) outside every person's claim, with the claim line to use. Takes a saved copy of issue #9. |
 | `tools/permute.py` | Searches variants of a source function for ones that turn a near-miss into a match. |
@@ -198,15 +281,20 @@ ready-made prompt for AI coding agents.
    pinned [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
    issue lists claims; the maintainers' automated lanes make way for
    contributors), and open a draft pull request saying what you are taking.
-   `python tools/open_work.py` lists what is open.
+   `python tools/open_work.py` lists what is open. Each person holds at most
+   two claims at a time.
 3. Decompile, run `python tools/check.py`, and push as functions match.
    [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions and
    the compiler's quirks.
 
-Havok functions are open too, and a gentler start than the game's: no
-whole-program optimisation, so they match with plain per-file flags.
-`python tools/ready.py --owner third:havok` lists the ready ones; claim a
-range the same way.
+Havok is finished: all 1436 of its functions match. The game functions
+still open are mostly the harder ones; read a function's source notes first,
+since they record what earlier attempts measured.
+
+The whole-game build is open work too: retail's tables, starting values and
+shared objects, claimed the same way.
+[docs/RECOMPILING.md](docs/RECOMPILING.md#what-is-needed-now) lists what it
+still needs.
 
 Not ready to write code? Analysis helps too: several contributors have
 mapped a function or a subsystem in a `docs/` note that the next person then
@@ -229,8 +317,11 @@ Thank you to everyone who has contributed to this project so far:
   and big score cuts in dozens of near misses; much of the tooling (the
   permuter's mutations, `masked.py`, the near-miss report, claim-aware
   `ready.py`, the ByteMatch report (then decomp.dev) and the hardening of the disc and XBE
-  readers); and analysis documents for the object core, weapons, surface
-  lighting, Havok, the Xbox Live logon and more.
+  readers); analysis documents for the object core, weapons, surface
+  lighting, Havok, the Xbox Live logon and more; and, for the whole-game
+  build, the UI lists' and widgets' classes brought to retail's, the object
+  and item type definitions at retail's full size, the behaviour slot
+  handlers' start-up masks, the Havok service registrations and more.
 - [@BirchWoodGod](https://github.com/BirchWoodGod): matched ranges all over
   the game, from units and bipeds to network voice, team balancing, map paths,
   animation channels and lights, analysis of the network channel and session
@@ -252,7 +343,10 @@ Thank you to everyone who has contributed to this project so far:
   tables and the DSOUND, XNET and D3D section tails out of the function list;
   and dozens of fixes checked against retail in the render state, sound, AI
   and camera code, including disabled drafts brought to compile and behave as
-  retail.
+  retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
+  (#2015), and the draft 0x1fbac0, which now builds in every configuration
+  with retail's signature (#2022), and of 0x10c880, the tag instances read
+  through one global at both lookups (#2028).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -281,12 +375,41 @@ Thank you to everyone who has contributed to this project so far:
   projectiles, dead units' players, recent damage fading and attached light
   volumes; and retail names for the script enum tables, the Live error strings
   and the current map global.
+- [@NiceLikeTryce](https://github.com/NiceLikeTryce): much of the whole-game
+  build: the complete 911-entry script function table, which alone made 894
+  functions reachable; dozens of retail data, callback, handler and class
+  tables and start-up values; and link gaps closed. Also matches such as the
+  bitmap rendering pass (0x2548f0), retail behaviour restored in the
+  rendering, sound and session code, big score cuts in 0x508d0, and tests for
+  the tools.
+- [@ultragi-st](https://github.com/ultragi-st): matches across the game
+  (0xa9f70, 0x274e70, 0x2e540, 0x1eb00, 0x40890, 0x2902b0, 0xd9110, 0x127010,
+  0x8d9f0 and 0x289e0) and big score cuts in near misses such as 0x1fc7e0,
+  0x1ec690 and 0x2284c0.
+- [@kierzo89](https://github.com/kierzo89): repairs to the retail
+  differential tests, and recorded checks of the team-balancing code.
+- [slickwarren](https://github.com/slickwarren): notes on what still differs
+  in 0x1995a0.
+- [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
+  differs in 0x185be0, and for the whole-game build retail's virtual tables
+  for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
+  engine (#1985), and the actor behaviour handler objects at retail's
+  addresses (#1988); the postgame results object as one object in both
+  builds (#2018); and in the game build the render-state cache's 20 entries
+  in its one array (#2020) and the window manager's nine words as its fields
+  (#2024); and retail's store and load order in three matched functions,
+  0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
+  globals they use sit where retail's do.
+- [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
+  0xa5a60 (#1995), the last unmatched function in its file, and macOS
+  support (through Wine) in both Xbox SDK build launchers (#1979).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
 [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
 table. Much of the maintainer's own decompilation runs in automated lanes
-driven by **Claude** (Anthropic) and **Codex** (OpenAI): AI coding agents that
+driven by **Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google):
+AI coding agents that
 write and tune the source under the same checks and provenance rules as
 everyone else, with each batch reviewed before it lands. Many contributors use
 the same tools. The techniques in [docs/DECOMPILING.md](docs/DECOMPILING.md)

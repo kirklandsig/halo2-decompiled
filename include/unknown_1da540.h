@@ -21,7 +21,8 @@ struct s_collision_damage_entry
 	long instance_index;
 	long material_index;
 	long surface_index;
-
-	s_collision_damage_entry();
 };
+
+/* an entry's construction: marks +0x7c unset (NONE) */
+void *__fastcall function_1da540(void *entry);
 #endif

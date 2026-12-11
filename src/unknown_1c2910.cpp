@@ -1,12 +1,12 @@
 #include "unknown_11c920.h"
 #include "globals.h"
-#include "unknown_1efac0.h"
+#include "shape_collection_2fbcc0.h"
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
 #include <new>
 // @flags /O2 /arch:SSE /Gr
 
-struct s_1c2910 : c_a
+struct s_1c2910 : container_2fbcc0
 {
  long field_8;
  s_1c2910() { unknown06 = 1; field_8 = 0; }
@@ -14,6 +14,10 @@ struct s_1c2910 : c_a
 class c_1c2910 : public s_1c2910
 {
 public:
+ virtual long first_key() const { unsupported_query(); }
+ virtual dword next_key(dword) const { unsupported_query(); }
+ virtual void const *make_shape(dword, void *) const { unsupported_query(); }
+
  static void operator delete(void *arg_0)
  {
   g_480118->allocate((long)arg_0, ((c_1c2910 *)arg_0)->flags, 0x22);
@@ -53,7 +57,7 @@ void function_1c2910()
   local_0->flags = 0xc;
   local_0 = new (local_0) c_1c2910;
   c_shape_library_base_a *local_1 = (c_shape_library_base_a *)local_2->function_1d7390(0x14, 0x22);
-  local_1->allocation_size = 0x14;
+  local_1->flags = 0x14;
   local_1 = new (local_1) c_shape_library_base_a((c_havok_reference_counted *)local_0, function_1c2911());
   g_4f55b0 = (c_havok_reference_counted *)local_1;
   havok_reference_remove((c_havok_reference_counted *)local_0);

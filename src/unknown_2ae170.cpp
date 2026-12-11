@@ -12,6 +12,10 @@
 #include "unknown_2ae170.h"
 #include "unknown_21e230.h"
 
+// retail .rdata 0x44f70c, 0x44f710
+extern s_decibels const g_44f70c = 0.0f;
+extern s_decibels const g_44f710 = -64.0f;
+
 /* the sound globals (unknown_01e930.h), viewed for their DirectSound object */
 struct s_sound_globals_view
 {
@@ -56,6 +60,9 @@ public:
 	virtual void chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long unused);
 	virtual bool can_submit(s_sound_stream *stream, bool submitted);
 };
+
+c_wma_codec g_47f0d0;
+c_pcm_codec g_47f0f0;
 
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *data);
 
@@ -659,8 +666,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 				sound_mixbins_add(mixbins, mixbin08, offset);
 				break;
 			case 1:
-				sound_mixbins_add(mixbins, mixbin08, s_decibels(offset) += m_settings.gain);
-				sound_mixbins_add(mixbins, mixbin08, s_decibels(offset) += m_settings.gain);
+				sound_mixbins_add(mixbins, mixbin08, m_settings.gain + offset);
+				sound_mixbins_add(mixbins, mixbin08, m_settings.gain + offset);
 				break;
 			}
 		}
@@ -670,8 +677,9 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 			s_decibels offset = parameters->level_offset + level;
 			if (m_settings.level00 > -64.0f)
 			{
-				sound_mixbins_add(mixbins, 0, parameters->gain0c + (m_settings.level00 + (send_level + level)));
-				sound_mixbins_add(mixbins, 1, parameters->gain10 + (m_settings.level00 + (send_level + level)));
+				s_decibels const &front_level = m_settings.level00;
+				sound_mixbins_add(mixbins, 0, parameters->gain0c + (front_level + (send_level + level)));
+				sound_mixbins_add(mixbins, 1, parameters->gain10 + (front_level + (send_level + level)));
 			}
 			if (rear && m_settings.level04 > -64.0f)
 			{
@@ -711,8 +719,9 @@ void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters
 	}
 	if (rear && m_settings.level0c > -64.0f)
 	{
-		sound_stream_append_mixbin(mixbins, rear_left, parameters->gain0c + (m_settings.level0c + (send_level + level)));
-		sound_stream_append_mixbin(mixbins, rear_right, parameters->gain10 + (m_settings.level0c + (send_level + level)));
+		s_decibels const &rear_level = m_settings.level0c;
+		sound_stream_append_mixbin(mixbins, rear_left, parameters->gain0c + (rear_level + (send_level + level)));
+		sound_stream_append_mixbin(mixbins, rear_right, parameters->gain10 + (rear_level + (send_level + level)));
 	}
 	switch (mode)
 	{

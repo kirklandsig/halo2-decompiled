@@ -20,18 +20,8 @@ void function_067eb0(void)
 
 #include <string.h>
 #include "unknown_067e10.h"
+#include "network_lifecycle.h"
 
-struct s_simulation_definition_registry
-{
-	long entity_count;
-	void *entities[32];
-	long event_count;
-	void *events[32];
-};
-
-c_class_6a600 g_544b20;
-s_simulation_world_owner g_545d40;
-s_simulation_definition_registry g_546974;
 
 void __stdcall function_82240(s_simulation_definition_registry *registry,
 	long *entity_count, long *event_count);
@@ -42,9 +32,9 @@ void __stdcall function_82240(s_simulation_definition_registry *registry,
 // @retail 0x67e30
 void function_67e30(void)
 {
-	*(s_simulation_definition_registry **)&g_4cf784 = &g_546974;
-	*(c_class_6a600 **)&g_4cf77c = &g_544b20;
-	*(s_simulation_world_owner **)&g_4cf780 = &g_545d40;
+	*(s_simulation_definition_registry **)&g_4cf784 = &g_528000.registry;
+	*(c_class_6a600 **)&g_4cf77c = &g_528000.world;
+	*(s_simulation_world_owner **)&g_4cf780 = (s_simulation_world_owner *)&g_528000.watcher;
 	s_simulation_definition_registry *registry = *(s_simulation_definition_registry *const *)&g_4cf784;
 	registry->entity_count = NONE;
 	memset(registry->entities, 0, sizeof(registry->entities));

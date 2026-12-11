@@ -106,9 +106,9 @@ public:
 	virtual long v3();
 	virtual long v4();
 	virtual long v5() { return 0; }
-	virtual bool v6(long a) { return false; }
+	virtual bool v6(long a) { return true; }
 	virtual bool v7(long a) { return false; }
-	virtual bool v8(long a, long b) { return false; }
+	virtual bool v8(long a, long b) { return true; }
 	virtual void v9(long a, long b, long *size);
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, long b, long *size);
@@ -117,7 +117,7 @@ public:
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
 	virtual bool v16(s_float_holder *a, s_float_holder *b, long c);
-	virtual bool v17(long a, long b, long c) { return false; }
+	virtual bool v17(long a, long b, long c) { return true; }
 	virtual void v18(s_entity_slot *entity, long b, short *slot);
 	virtual bool v19(long a, short *b, long c, long d);
 	virtual bool v20(s_entity_slot *entity, long b, long c, long d);
@@ -125,7 +125,7 @@ public:
 	virtual bool v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f);
 	virtual bool v23(s_entity_slot *entity, long b, long c, long d);
 	virtual bool v24(s_entity_slot *entity);
-	virtual bool v25(long a) { return false; }
+	virtual bool v25(long a) { return true; }
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
@@ -136,12 +136,12 @@ public:
 	virtual long v0();
 	virtual const char *v1();
 	virtual long v2();
-	virtual long v3() { return 0; }
-	virtual long v4() { return 0; }
-	virtual long v5() { return 0; }
-	virtual bool v6(long a) { return false; }
+	virtual long v3() { return 2; }
+	virtual long v4() { return 1; }
+	virtual long v5() { return 1; }
+	virtual bool v6(long a) { return true; }
 	virtual bool v7(long a) { return false; }
-	virtual bool v8(long a, long b) { return false; }
+	virtual bool v8(long a, long b) { return true; }
 	virtual void v9(long a, long b, long *size);
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, long b, long *size);
@@ -149,8 +149,8 @@ public:
 	virtual bool v13(long a, void *data, s_bitstream *stream);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
-	virtual bool v16(long a, long b, long c) { return false; }
-	virtual bool v17(long a, long b, long c) { return false; }
+	virtual bool v16(long a, long b, long c) { return true; }
+	virtual bool v17(long a, long b, long c) { return true; }
 	virtual void v18(s_entity_slot *entity, long b, short *slot);
 	virtual bool v19(long a, long b, long c, long *d);
 	virtual bool v20(s_entity_slot *entity, dword *flags, long c, dword *mask);

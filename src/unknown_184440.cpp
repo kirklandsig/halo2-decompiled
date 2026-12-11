@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "floor_to_long.h"
 #include "effects.h"
 #include "sound_sources.h"
 #include <float.h>
@@ -109,9 +110,7 @@ bool function_23a220(point2f const *arg_0, short volatile arg_1, point2f const *
 
 __forceinline real function_184441(vector3f const *arg_0, point3f const *arg_1)
 {
-    vector3f const *local_0 = arg_0;
-    point3f const *local_1 = arg_1;
-    return local_0->k * local_1->z + local_0->j * local_1->y + local_0->i * local_1->x;
+    return arg_0->k * arg_1->z + arg_0->j * arg_1->y + arg_0->i * arg_1->x;
 }
 __forceinline real function_184442(vector3f *arg_0)
 {
@@ -128,20 +127,7 @@ __forceinline real function_184443(real arg_0, real arg_1, real arg_2)
 {
     return arg_0 < arg_1 ? arg_1 : (arg_0 > arg_2 ? arg_2 : arg_0);
 }
-__forceinline long function_184444(real arg_0)
-{
-    __asm
-    {
-        movss xmm0, arg_0
-        cvttss2si eax, xmm0
-        cvtsi2ss xmm1, eax
-        cmpneqss xmm1, xmm0
-        cmpltss xmm0, g_45dbd8
-        andps xmm0, xmm1
-        movmskps ecx, xmm0
-        sub eax, ecx
-    }
-}
+
 __forceinline void function_184445(transform4x3f const *arg_0, point3f *arg_1)
 {
     point3f local_0 = *arg_1;
@@ -168,20 +154,22 @@ __forceinline real function_184447(void)
     return (real)random_next(&g_4e7408->seed) * 1.5259021893143654e-05f * 1.5f - 0.75f;
 }
 
-extern c_type_4e7709 g_479868;
-extern c_type_4e7709 g_479874;
+class c_particle_interface;
+class c_particle_model_interface;
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
 
 __forceinline bool function_184448(long arg_0)
 {
     dword local_0 = *(dword *)((byte *)g_4e3b44 + (short)arg_0 * 0x10);
     if (local_0 != 0x5052544d && local_0 != 0x70727433)
         return false;
-    c_type_4e7709 &local_1 = local_0 == 0x5052544d ? g_479874 : g_479868;
+    c_type_4e7709 &local_1 = *(local_0 == 0x5052544d ? (c_type_4e7709 *)&g_479874 : (c_type_4e7709 *)&g_479868);
     local_1.initialize(arg_0);
     return true;
 }
 
-// score 965 (was 965): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
+// score 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
 // the head's registers differ (retail: base in EDX, local_6 in ECX, arg_3 in EDI; ours: base in ECX, local_6 in
 // EBX, arg_3 in ESI) and the record and surface pointers' stack homes are exchanged.
 // MiniMax D (11-20): no new form, no lower score (965): the frame is still 0x11d4 against retail's 0x11cc, so every later slot sits
@@ -641,6 +629,411 @@ __forceinline bool function_184448(long arg_0)
 // expression 972; the worklist append as a store and a separate increment 965 (the same code); the start face's
 // plane offset written `d - (dot)` 959 (4592 B; six lower at another length, not kept). Body unchanged; still
 // BLOCKED-BY 0x48e70.
+// Gathering world bounds with each transformed vertex, just after the edge ring, before
+// the projection scan, or after it gives 1027/1006/975/991. A coordinate loop at the same
+// four points gives 991/997/974/979. All retain the 0x11d4 frame against retail's 0x11cc.
+// M3 lane 12 r209 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Home trials
+// on the frame: the axes read from g_440b94 at each use re-measured 974 (4595 B, frame 0x11cc); on it the start point
+// declared at the face-loop top beside the plane 974, the sample point declared once ahead of the row loop 974, the
+// face plane declared at function scope 974 (same code each: block scope does not move these homes); on this body the
+// face plane at function scope 965 (same code) and the per-face projected bounds pair declared at function scope and
+// set by four statements 969 (4595 B). Still BLOCKED-BY 0x48e70 (its file is another lane's this round).
+// M3 lane 12 r211 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965):
+// the no-record arm clearing the record pointer first 965 and the three absolute plane components taken k, j, i 965
+// (same code each); the scenario global read at each use instead of its pointer local 978; the material table global
+// read at both uses 978; the material index as a long 973. Still BLOCKED-BY 0x48e70.
+// M3 lane 14 r181 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965, aligned 938,
+// masked 454): the start face's group index typed short 967 (4573 B); the record pointer typed as its transform, the list
+// index read from the record element 965 (same code); the plane side named as a bool ahead of the axis index 983; the
+// worklist scan as a file-local inline helper returning on a hit (retail's scan jumps past the admission on a hit with no
+// index == count test) 964 (aligned 1022; one point, not kept); the edge side as a bool with the far face read right after
+// it 1012 (4618 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r273 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). The side
+// vector through the existing cross3f (plane normal, edge) 970 (4601 B), through cross3f_staged 970 (4601 B); the
+// two by-value copies of the edge and side vectors dropped (the dots and the projection loop reading the vectors
+// themselves) 1062 (4477 B), with cross3f as well 1061 (4461 B); the plane flip's normal through the existing
+// vector3f_negate_ab 965 (same code); the effect definition through the TAG_GET macro 965 (same code). 0x48e70's file is
+// another lane's this round. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r292 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// Retail draws each random cell offset as fmul 1/65535, fmul 1.5, fsub 0.75 (the two products kept apart), where
+// this file's helper folds them into one constant. Forms: the helper rounding through a named real 984 (4573 B); the
+// offset through the header's function_x82e52f times 1.5 minus 0.75, either operand order, 965 (same code, still
+// folded); through the existing inline range function 0x259d0 with bounds -0.75/0.75 975 (retail's x87 sequence, but
+// the column add folds into fiadd); that with the two offsets named ahead of the two scaled sums 993, with retail's
+// frame 0x11cc, the first difference at +0x1d and the material count loaded into EBX as retail (a lead: the named
+// offsets are one-use locals); /Op on the file (diagnostic) 1151 (4657 B); the two offsets as one point2f drawn x then y
+// (retail's float homes +0x120/+0x124 are adjacent) 983 (4591 B, frame 0x11d4). Kept, 965 (same code): the upper cell
+// bounds floored through the shared floor_to_long_inline in place of this file's identical inline-asm copy.
+// M3 lane 1 r199 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Head forms:
+// local_9's NULL declaration ahead of local_7 961 (retail's length, first +0x7; a moved declaration, so match-only, and
+// the head's registers are unchanged); local_7 typed short (its field's type) 967 (4573 B); that with the moved NULL 967
+// (4573 B); local_4 and local_6 each typed as const pointers 965 (same code each). Body unchanged; still BLOCKED-BY
+// 0x48e70.
+// M3 lane 3 r347 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965): local_8 bound
+// by a const reference to its field 963 (two lower, a steering form, not kept); the zero-spacing arm's four bounds
+// cleared by four statements 965 (same code); the zero-spacing test first (`== 0.0f` arm, then the scaled arm) 976
+// (4595 B); the vertex loop through a `point3f const *` element pointer 984 (4573 B); the edge-plane bounds pair set by
+// four statements in place of its initialiser 969 (4595 B); the record pointer cleared at its declaration re-measured
+// 966. 0x48e70's file is in another lane's hands this round. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r272 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965; 0x48e70's file is
+// on this round's avoid list). The worklist count and cursor typed short with the casts dropped 969 (4595 B); the
+// zero-spacing arm's chained clear as four statements 965 (same code); the sample point's copy declared after the two
+// random offsets 966; the world bounds declared with a three-pair initialiser where the clearing loop stood 960 (a moved
+// declaration, five lower, not kept); the containment test wrapping the sample body in place of its `continue` 965 (same
+// code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r305 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965; 0x48e70's file is
+// on this round's avoid list). Reading of the tail: retail holds the effect record in ESI and the particle-system index in
+// EBX through the system loop and reads the event pointer from its parameter home at each use there, where this build
+// holds the record in EBX and the event pointer in ESI with the index in memory; in the sample loop retail's column index
+// is in ESI and the four cell bounds stay in their word homes. Forms: the second arm's scale written field first
+// (`field * factor`, retail's load order there) 965 and the first arm likewise 965 (same code each); both powers through
+// powf 984 (4573 B); the scan's two projections through this file's dot helper 977; the start face's plane offset
+// through that helper (`dot - d`) 965 (other code: the three products then run z, y, x as retail's, with the x product
+// loading the point where retail copies the normal); the per-face projected bounds as two named pairs 965 (other code,
+// homes move, frame still 0x11d4). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r195 (fast screen with the callers 0x9cca0/0x184060/0x184250, 0x14a300 and 0x48e70 in the image, all MATCH
+// each run; control 965). New form: the face plane through the existing bsp3d_get_plane (0x14a300, inlined here by the
+// link-time build; retail's `movsx edx, word ptr [ebx + esi*8]`, `and eax, 0x7fff`, `test dh, dh` is that function's
+// long index parameter given the face's short) in place of the flip block written out: alone 987 (4590 B); with the
+// axes read from g_440b94 at each use 967 (4591 B, frame 0x11cc as retail, first difference +0x1c: the record pointer
+// is then memory-only as retail's, with the immediate NULL store, the material count is loaded into a register ahead
+// of its compare and the face-loop top is retail's instruction for instruction but for registers); with the plane
+// transform on three scalars 999 (4547 B); with the per-face bounds declared at the face-loop top 983; axes and
+// scalars 1003 (4559 B); axes and bounds 973 (4591 B). Lane 11 r131's structural lead rebuilt on the current file (the
+// upper bounds through floor_to_long_inline): 952 (4524 B, frame 0x11c4), and 900 with lane 16 r176's callee
+// diagnostic (4590 B, 991 instructions against retail's 994); on both, the getter in place of the lead's plane word
+// read into a long is the same code (952 / 900), so the lead no longer needs that block written out. On the lead with
+// the getter: the else arm in main's order (record first) 957 / 905; and with the diagnostic: the per-face bounds set
+// by a two-pass loop first in the face iteration 913, after the face pointer 913, by four statements 900 (same code),
+// the worklist seed stored ahead of its count 900 (other code), the loop with the seed order 913; without the
+// diagnostic the loop with the seed order 1020 (4532 B). None lowers 965 on this body, and the lead's other parts are
+// match-only forms. Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane 4 r308 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// 0x48e70 already matches with its stack convention (`ret 4`), so neither the `standard` marker nor a flags move is
+// sanctioned for it; head forms instead: the material lookup without the NONE test (`local_8 >= 0` alone) 1001 (4557 B);
+// the material table global read in place with no local 969 (4595 B); the whole lookup as one conditional expression
+// 967; the world-bounds loop counter short 1003 (4570 B); the record pointer and the surface list chosen by two
+// conditional initialisers off arg_0 and the record 998 (4608 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 12 r231 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, 0x14a300 and 0x48e70, all MATCH each run;
+// control 965). The particle-system loop counter typed short with its cast dropped 1013 (4543 B); the random cell
+// offset through the existing range function 0x259d0 (bounds -0.75/0.75) with each scaled sum written offset first 975
+// (retail's x87 sequence for the offset, but the column add still folds into fiadd from the column's long home, where
+// retail holds that long in ESI and adds with cvtsi2ss/addss after storing the offset); that with the axes read from
+// g_440b94 at each use 1034 (4635 B); the system loop without its element pointer (the element indexed at each use) 989
+// (4608 B); the projected sample point set by two statements 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r198 (fast screen with the callers 0x9cca0/0x184060/0x184250, 0x14a300 and 0x48e70 in the image, all MATCH
+// each run; control 965 at 4590 B, 579 aligned rows; 0x48e70's file is on this round's avoid list). The getter with the
+// axes read from g_440b94 at each use re-measured 967 (4591 B, frame 0x11cc, 544 aligned rows). New combinations on it:
+// with the per-face bounds declared at the face-loop top and the plane transform on three scalars 971 (4559 B, frame
+// 0x11c4, 521 aligned rows: the four bounds stores then sit ahead of the flip test and the transform reads the flipped
+// components from their registers as retail's, but its first row sums up, left, forward where retail sums forward, up,
+// left); that with the plane side named as a bool ahead of the table index (retail's `mov dl, 1` / `xor dl, dl` /
+// `movzx edx, dl` / `lea ecx, [edx + edi*2]`) 965 (4563 B, 515 aligned rows; a tie on another body with a one-use
+// local and two homes fewer than retail, not kept); that with the table index typed long 968; with the start face
+// through an element pointer 965 (same code as the bool form); with the else arm setting the list ahead of the
+// record 965 (other code in that arm, same count); the bool alone on the getter-and-axes form 986 (4595 B). Body
+// unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 1 r212 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70/0x48ee0, all MATCH each run but
+// 0x48ee0; control 965, 0x48ee0 155). 0x48e70 is this machine's now, so the legal spelling of lane 16 r176's callee
+// diagnostic was measured: `inline` on 0x48e70's own definition with lane 7 r224's structural lead (A and C) rebuilt on
+// today's file 900 (4590 B, masked aligned 217; the same 900 as the same-file noinline copy, which no longer gives 822
+// here), 0x48ee0 156; the lead without either 952 (4524 B). On that 900 form: the worklist cursor declared and zeroed
+// ahead of the world-bounds loop 900 (aligned 683, other code); the start face's group read through an element pointer
+// 903; the per-face bounds as four statements in member order 900 (same code); as a two-pass loop 913. Retail keeps the
+// two bounds constants from the world-bounds stores live into the first face iteration (reloaded only on the back edge),
+// where every form here loads them again at the loop top. Body unchanged; `inline` on 0x48e70 is a match-only lead.
+// M3 lane GA r78 (18 fast trials across two batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH;
+// control 965 at 4590/4590 B): `particle_object_for_tag` from effects.h 986 (`4573 B`); `do/while` worklist loop 965
+// (`4573 B`); `do/while` + `local_14 = 0` + aggregate `local_3[3]` + aggregate `local_33[2]` at the top of the `do` loop
+// 976 (`4590 B`: reproduces retail's exact `FLT_MAX`/`-FLT_MAX` carryover from the world-bounds stores into the first
+// face iteration with reload only on the back edge); with direct `g_440b94` axes (`frame 0x11cc`, `+0x1c`) 986, plus
+// `bsp3d_get_plane` 978, with aggregate `local_33[2]` right after `local_16` (`4590 B`, `frame 0x11cc`, exact
+// `[esp+0xa0..0xac]` stores before `jns`) 974, as a `for` loop 992 (`4573 B`); `do/while` + four-statement `local_33` at
+// loop top / before flip 983/983; 4-scalar plane transform without `local_0` copy 1021 (`4529 B`, `frame 0x11c4`, all
+// four stores at end); plane transform via temp `plane3f` 981; 3-scalar point transform 1021 (`4523 B`); `if/else` clamp
+// 1000 (`4560 B`); 3-use vertex element pointer in edge loop 977; sound midpoint `0.5f * (lo + hi)` 965; combined
+// `bsp3d_get_plane`/`particle_object_for_tag`/`do/while`/4-scalar plane/axes 1007 (`4546 B`), with aggregate `local_3`
+// 995 (`4550 B`), plus `function_259d0` sample offsets and early force lookup 1021 (`4533 B`). Body unchanged; still
+// BLOCKED-BY 0x48e70.
+// M3 lane GD r15 (40 untried fast trials across 3 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70 MATCH
+// each run, 0x48ee0 155 or 156 under `inline` on 0x48e70; control 965 at 4590/4590 B, fr=0x11d4). Structural discovery:
+// retail's unreferenced +0xf4/+0x104 dwords beside [+0xe8..+0xf0] and [+0xf8..+0x100] -- and the sample loop reading
+// those slots instead of `local_29`/`local_30` -- are two 16-byte `plane3f` locals (`u_plane`, `v_plane`, set from
+// `local_29`/`local_30` and `function_184441`, read by both the bounds loop and the sample loop), supplying the exact
+// 8 missing frame bytes on the structural lead (`fr=0x11cc`) and recovering retail's full entry register assignment
+// (`EDI` start face, `EDX` scenario, `ECX` surface list, memory-only `local_5`, `ESI`/`EBX` material lookup).
+// Individual/real-callee trials on main (no 0x48e70 edit): `function_188690` (outlined `call`) 1014 (4544 B), with
+// axes/`bsp3d_get_plane`/`do/while` carryover 1009 (fr=0x11cc, +0x23); `function_120850` (noinline) 1074;
+// `function_137bd0` (outlined) 996; `shape_transform_point` (`scale * x`) 1021; all real callees 1153; `box3f`/`box2f`
+// carryover 1074; `plane3f u_plane, v_plane` alone on main 980 (`fr=0x11dc`), sample reading `local_55`/`local_56` 973.
+// Match-only leads (held as patches): unified structural form with `plane3f u_plane, v_plane` + `bsp3d_get_plane` +
+// `shape_transform_point` + 3-scalar plane + float normalizer + `short_rectangle2d` + `do/while` carryover + direct
+// `g_440b94` axes + `bool local_29` + `long` counters + `found` flag reaches 934 (`4572 B`, `fr=0x11c4`, `al=470`,
+// `mk=363`) without touching 0x48e70 (clean ablation without one-use locals/moved decls/reorders: 971..1006, `fr=0x11cc`,
+// `+0x1c/+0x23`, `mk=313`), and with `inline` on 0x48e70 (0x48ee0 156) reaches 877 (`4590/4590 B`, `fr=0x11cc`, `+0x23`,
+// `al=406`, `mk=259`, exact entry/world-bounds/carryover through instruction 74; `box3f`/`box2f` ties 904, `global_material_get`
+// 898, `else_list_first` 899, `particle_object_for_tag` 941, `function_259d0` 890/904). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r285 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70 MATCH, each run; control 965):
+// 0x48e70 built in a file of its own flags plus /GL- (a flags diagnostic, restored) 989 (4607 B, masked 457 -> 443) with
+// 0x48ee0 144 -> 134 (first +0xe9 -> +0x29); the plane transform helper reading three scalars (no 12-byte copy) 999
+// (4541 B, frame 0x11cc as retail's, first +0x1d, masked 431); the two projected vectors as 16-byte planes carrying their
+// offsets, the sample loop on them 967 (frame 0x11dc); both 1003 (4552 B, frame 0x11d4); the dot helper without its two
+// one-use pointer renames 965 (kept: a cleanup at the same count, masked 457 -> 453); that with both 1003; that with the
+// three-scalar helper 978 (4557 B). With 0x48e70 opaque to its callers the masked count falls 14 and 0x48ee0 gains 10,
+// which reads as retail's 0x48e70 carrying no link-time register summary; a flags move waits for a byte match. Still
+// BLOCKED-BY 0x48e70.
+// M3 lane 16 r242 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x14a300, all MATCH each run; control 965,
+// aligned 938, masked 457). Retail fills the per-face bounds pair at the top of each face pass, ahead of the plane copy;
+// on main's body (no other change) that pair declared right after the face-record pointer 977, at the top of the loop
+// body 977, after the worklist read 977 (4590 B each). The worklist's first entry stored ahead of the count's
+// initialiser 965 (masked 452); the material table pointer read at the head beside the other globals 962 (positional,
+// a declaration moved past code, under the bar), with the worklist order 962, with the bounds pair after the face
+// record 974. Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane GC r20 (18 untried fast trials with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180,
+// 0x175430, 0x188dd0, 0x1895f0 and 0x23a220, all MATCH each run; control 965 at 4590/4590 B, +0x7, fr=0x11d4,
+// ins=1000/994, al=710, mk=278; body unchanged): `function_184448` as `if/else if` interface pointer (no ternary ref)
+// 960 (al=711, mk=279); sound midpoint `lo + hi` with location before velocity 963 (al=709, mk=278); both together
+// 958 (under the keep bar of 8, al=710, mk=279); world bounds aggregate initializer alone 960 (al=730, mk=282), with
+// `if/else if` 978, plus sound order 978; interleaved sample u-add before v-draw 1002 (fr=0x11cc, +0x1d, 4555 B,
+// al=709, mk=287); sample `(rand + idx) * spacing` 965, `spacing * (idx + rand)` 965, force mul order (`field_c *
+// falloff`, `dir * falloff`) 965 (same code each); zero-spacing else in retail's store order 965; inline `if/else`
+// force clamps 975; worklist duplicate scan with `bool found` and `break` 970 (994/994 ins, mk=276); swapped `local_15
+// != arg_3` origin branch 966; origin plane dot via existing `function_184441` 984; `plane3f u_plane, v_plane` with
+// interleaved sample add 1008 (mk=274); clean combo (`u_plane`/`v_plane` + interleave + direct `g_440b94` axes +
+// `do/while` carryover + `if/else if` particle init) 975 (mk=254), plus 3-scalar plane transform and force mul order
+// 1017 (fr=0x11cc, +0x1c, 4558 B, al=695, mk=231). Still BLOCKED-BY 0x48e70.
+// M3 lane 15 r203 (reduced-image screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run, and 0x48e70
+// MATCH in the control; control 965): the particle system's spawn result tested `!= NONE` with the cell loops nested
+// under it in place of its `continue` 965 (same code); the zero-spacing arm as `else if (local_15 == arg_3)` with the
+// `continue` in a last else 965 (same code); the spacing read as one conditional initialiser 972; the world-bounds
+// loop through a bounds element pointer 965 (4573 B, other code); the system guard split into the NONE test and the
+// rest, two `continue`s 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 3 r363 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH unless said; control 965,
+// aligned 938, masked 744). Head reading: retail holds the region table pointer in EDX, the surface record in ECX (home
+// +0xe4), the start face in EDI and the record pointer only in memory (+0x98, zeroed on the NONE arm); ours ECX, EBX,
+// ESI and EDI. Forms: the NONE test as `arg_0 != NONE` with the arms swapped 986 (and 0x9cca0 and 0x184060 drop to 15
+// each); the record pointer initialised NULL where declared, the NONE arm setting only the surface record, 966; the
+// material lookup as one three-part test through the global with no table local 978 (aligned 1019); the table local
+// read ahead of the result pointer with one three-part test 962 (a moved declaration); the second table read through
+// the global instead of the head's local 965 (aligned 943). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 6 r299 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH; control 965). 0x48e70's
+// file is again another lane's this round. Forms: the record and surface pointers declared ahead of the region table
+// local 965; each world-bounds row setting the far limit first 965; the enable test written `== false` 965; the
+// material table pointer and the result row read as const 965; the effect definition index named once for its NONE
+// test and the definition lookup 965 (the same code each). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GD r31 (24 untried fast trials across 2 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70,
+// 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run; control 965 at 4590/4590 B,
+// fr=0x11d4, +0x7, ins=1000/994, al=917, mk=612; body unchanged): `point_offset_along_vector` on both sample steps
+// 964 (4591 B, al=900, mk=598, one point under keep bar), on origin projection only 1009 (4553 B), on both 1005
+// (4557 B); `plane_distance_to_point` at origin projection 965 (al=920, mk=610), + origin `point_offset_along_vector`
+// 1009; `function_x82e52f` in `function_184447` 965; plain-float `function_184442` early return 966 (4590 B, al=897,
+// mk=588) / scale arm first 990 (4563 B, al=886, mk=564); `vector3f_add_scaled` on both forces 986 (4563 B); shared
+// inline force helper 1053 (4661 B, fr=0x11e4); inline `bounds_include` helper for all five bounds 987 (4557 B,
+// 994/994 ins); direct surface indexing (`local_6->field_2c[local_15]`) 985 (4595 B, al=908, mk=585), direct plane
+// indexing 1000 (4605 B), both 1006 (4611 B, al=877); `function_184448` `if/else if` with NULL guard 986 (4573 B),
+// + direct surface index 976, + plain-float normalize + sound `lo + hi` 988, + sample `point_offset_along_vector`
+// 983, + else arm `local_6` before `local_5` 975, + both 974 (al=893, mk=593), + plain-float normalize 980 (al=873,
+// mk=570), + `d - dot` 995 (with else+poav 984), + `bool found` worklist scan 975 (al=892, mk=593). Body unchanged;
+// still BLOCKED-BY 0x48e70.
+// M3 lane GC r30 (134 untried fast trials across 11 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70,
+// 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH unless noted; control 965 at 4590/4590 B,
+// +0x7, fr=0x11d4, ins=1000/994, al=803, mk=263; body unchanged). Isolated clean forms on HEAD (no 0x48e70 edit):
+// `function_259d0` sample offsets 975 (`mk=266`), + sample `point_offset_along_vector` 972 (`mk=263`), interleaved 992
+// (`fr=0x11cc, +0x1d`); `cross3f` / `cross3f_staged` 970 (`mk=256`); `vector3f_negate_ab` 965; `normalize_inline` 982
+// (`mk=244`); plain-float `k*k+j*j+i*i` normalize with `j*=inv, k*=inv` 966 (`mk=251`), scale arm first 990 (`mk=242`);
+// early velocity+force lookup before `vector3d_from_points3d` 981 (`mk=248`); 2-stmt falloff clamp 975; `powf` 984;
+// `vector3f_add_scaled` on Force 1 only 972 / Force 2 only 985; `plane3f u_plane, v_plane` + `plane_distance_to_point`
+// + sample `point_offset_along_vector` 979 (`mk=245`); clean HEAD bundles 976 (`mk=221`) / 1101 (`mk=200`); on GC r20's
+// 958 lead: + sample `point_offset_along_vector` 964, + `vector3f_negate_ab` 964, + plain-float normalize 960 (`mk=245`,
+// under keep bar), + `cross3f` 981, + `function_259d0` 981. Retail structural breakdown (single-file without 0x48e70 edit
+// reaches `fr=0x11cc, +0x23, al=580, mk=56` at 984 / 4537 B; restored diagnostic `inline` on 0x48e70 keeps 0x48e70 MATCH
+// and improves 0x48ee0 144 -> 136): combining `bsp3d_get_plane` + 3-scalar point/plane transforms + direct `g_440b94`
+// axes + `long` edge/vertex/axis indices + `bool` edge-side + hoisted neighbor lookup + `point3f *vertex` + `box2f`
+// face bounds after face lookup + `cross3f` + `plane3f u_plane, v_plane` + `function_184441` bounds dot on `point3f *p`
+// + `switch` in `function_184448` + `short_rectangle2d` (`short` cell loops, `bottom/right/top/left` zeroing) +
+// `point2f` `function_259d0` jitter + `point_offset_along_vector` samples + early velocity/force lookup + single-return
+// plain-float `function_184442` (`local_0 = 0.0f` on epsilon branch, eliminating the extra 4-byte slot to hit exact
+// `fr=0x11cc` and align all 90 stack slots) reaches 614 (`4590/4590 B, +0x23, al=446, mk=57`; held as a patch), and with
+// `vector3f_add_scaled` on Force 1 + worklist init order (`local_14=0` before `local_3`, `local_0[0]` before `local_13`)
+// reaches `al=382, mk=38` (`930, 4574 B, +0x23`, 508/524 exact addr-normalized verbatim instructions in the second half
+// `470..994`; held as a patch; `+=` plane transform matches all 45 transform instructions up to the 6-register `xmm0..xmm5`
+// shift from `xorps xmm0` vs retail `xorps xmm2`). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r293 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run, and 0x48ee0;
+// control 965, 0x48ee0 144). `inline` on 0x48e70's definition alone on main's body 1014 (4623 B), 0x48ee0 136. Lane GC
+// r30's 614 lead re-measured with it 614 (351 aligned rows). On that lead: the per-face bounds by one aggregate
+// initialiser 614 (same code); the four bounds statements first in the face pass 615, the aggregate there 615, the
+// bounds between the worklist read and the face pointer 614 (same code); the start face through an element pointer
+// 620; the plane fetched ahead of the bounds 616 (zero is then created at the top of the pass as retail's, but in XMM0
+// and with the four stores behind the flip arms' join). Retail creates zero in XMM2 at the top of the pass with both
+// limits still live in XMM0/XMM1 and stores the bounds ahead of the flip branch; the lead creates it in XMM0 after two
+// of the stores, which is the whole XMM0..XMM5 shift of the flip and transform rows. Body unchanged; still BLOCKED-BY
+// 0x48e70 (`inline` on it is a match-only lead).
+// M3 lane GD r39 (93 fast trials across 7 batches: 30 single-file + 63 with restored `inline` on 0x48e70; all 11 peers
+// 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 MATCH
+// every run; control 965 at 4590/4590 B, +0x7, fr=0x11d4, al=803, mk=263; body unchanged). Clean single-file edits
+// directly on HEAD (no moved `local_33`, no 0x48e70 edit): `local_53 * field_c/field_0` passed directly into
+// `vector3f_add_scaled` on both forces 980 (4590 B, fr=0x11d4, second-half zero in xmm7), + inlined sample
+// `point_offset_along_vector` 997 (4563 B, fr=0x11cc), + scale-arm-first plain-float normalize 997 (4551 B). Single-file
+// structural bundles (with `do/while` carryover and moved `box2f`, not kept: shrink 37..52 B below retail's 4590 B):
+// `do/while` carryover 909 (4542 B, fr=0x11cc, +0x23), + scale-arm-first plain-float normalize 869 (4540 B, mk=119),
+// + `box2f` after `bsp3d_get_plane` 870 (stores move past `jns` join while 0.0f still takes xmm0), `box3f` + inlined
+// sample `point_offset_along_vector` 855 (4550 B, al=509), `std_ab` cross + `plane_distance_to_point` 867 / 875 / 877
+// (4538..4553 B, al=486, mk=94, second-half zero in xmm7), `cross3f` + `f1/f2` expr 925 (4537 B). With restored
+// diagnostic `inline` on 0x48e70 (held as patches): passing `local_53 * local_52->field_c` and
+// `local_53 * local_52->field_0` directly into `vector3f_add_scaled` (dropping `local_53 *= ...`) + inlining
+// `((real)local_44 + jitter.x) * local_38` into `point_offset_along_vector` (dropping `local_46`/`local_47`) +
+// scale-arm-first single-return plain-float `function_184442` + `bottom/right/top/left` zeroing locks all 8 second-half
+// XMM regs (`0.0f` in xmm7, `local_51.i` in xmm3 across Force 1 -> Force 2 and reloaded into xmm3 after Force 2 `pow`)
+// to 511/524 verbatim instructions in lines 470..994 (`h2=13`); `3scalar_pe_d` (`+=` on `arg_1->i/j/k`) matches all 34
+// plane-transform `i/j/k` instructions; standard `a->j*b->k - a->k*b->j` cross moves `local_17.i` into retail's xmm4;
+// `dot3f` for `u_plane.d`/`v_plane.d` + `plane_distance_to_point` in the bounds loop matches retail's `(k*z+j*y)+x*i`
+// order (`mk=52` across 994 insns at 869 / 4574 B, `al=273, h2=16`). Best match-only leads with restored `inline` on
+// 0x48e70: `std_ab` + inline origin + `plane_distance_to_point` bounds + `f1/f2` expr + `poav` samples 398 (4590/4590 B,
+// fr=0x11cc, +0x23, al=256, h1=230, h2=26, mk=91; with `point_offset_along_vector` origin + `f1/f2` `vector3f_add_scaled`
+// 494 at 4575 B, mk=78; `f1/f2` `vector3f_add_scaled` 550); `std_ab` + `dot3f` + `plane_distance_to_point` origin/bounds
+// + `f1/f2` expr 769 (4590/4590 B, fr=0x11cc, +0x2b, al=246, h1=233, h2=13, mk=62; with dot helper 770 at al=244, h2=15;
+// with swapped `local_15 != arg_3` 871 at h2=12). Remaining blockers on the leads: head ECX/EDX swap (`local_4`/`local_6`)
+// + unfolded `lea eax, [eax+edi*8]; movsx eax, word ptr [eax+6]` at 0x1844b1 (pointer renames and `s_184440 const &`
+// leave both unchanged: 869, mk=52), and first-half XMM 5-clique coloring (`0.0f` in xmm0 vs retail xmm2; `k,j,i` plane
+// locals, `box2f` at loop top and 6-stmt `local_3` all keep xmm0: 862..870). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 6 r302 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run; control 965).
+// On main's body, head forms: the worklist's first entry stored ahead of the count's initialiser 965; the global record
+// view read ahead of the enable test 970; the material pool pointer declared in the outer block 962; the material
+// lookup as one test with the pool global read at both uses 978; the worklist count and cursor as `short` without
+// casts 969 (4595 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r214 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH unless noted, and
+// 0x48ee0 144; control 965 at 4590 B, first +0x7). On main's body, head forms: the NONE arm written `local_5 = NULL;`
+// ahead of the default record 965 (same code); `local_5` initialised NULL at its declaration with a one-statement NONE
+// arm 966; the record test inverted (`arg_0 != NONE` arm first) 986 (0x9cca0 and 0x184060 lost in the screen); the
+// material's tag index read once into a named long for its NONE test and the lookup 965 (the head's scratch registers
+// rotate, same count); the start face through an element pointer ahead of its plane index 965 (same code); the bounds
+// reset as a do/while 985 (4570 B). None lower. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GA r112 (35 untried fast trials + 1 lead repro; fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300,
+// 0x48e70, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0, 0x23a220 all MATCH each run, and 0x48ee0 144 -> 136 when
+// 0x48e70 is inline; control 965 at 4590 B, +0x7). On main's body (12 untried): 6 explicit world-bounds assignments
+// 960 (4590 B, -5 under keep bar); byte-offset start face, point-first origin, `<` bounds, ternary bounds, named
+// force-product locals and `a*b - a*b` cross each 965; `local_38 > 0.0f` 969; `short` worklist `while` 969; sound
+// midpoint loop 984 (4573 B); inline force products 987; nested positive particle guards 991. On restored `inline`
+// `0x48e70` diagnostic lead (repro 931 at 4609 B, fr=0x11cc, +0x23; 23 untried): `cross3f` 670 (4593 B); inline origin
+// + `dot3f` plane `d` 756 (4590/4590 B, fr=0x11cc, al=280; with late `local_4` 788); `d - dot3f` origin 845 (4621 B,
+// fr=0x11d4: dropping one `0.0f` use moves `0.0f` from xmm0 straight to xmm4, confirming 5-clique live-range priority
+// causes xmm0 vs retail xmm2); inline-mul forces 921; `!(n <= 0.0f)` side 923 (4590 B); unary flip 925; inline origin
+// 929 (al=268, mk=119); `dot3f` plane `d` 929 (h2=22); late `local_4` 930 (h1=267, h2=23); `k,j,i,d` / `d,i,j,k` flip
+// orders 930 / 936; tag-block helper, `local_6`-first, `hi`-first `box2f` and `box2f` helper each 931; `y`-first and
+// top 4-stmt `box2f` each 932; no `local_4` 933; `k,j,i` plane transform 946; 2-pass `box2f` loop 982. None unfolded
+// `lea eax, [eax+edi*8]` at 0x1844b1 or colored `0.0f` in xmm2. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GD r51 (22 untried compiled fast trials + 1 lead769 repro across 2 batches with 0x9cca0, 0x184060, 0x184250,
+// 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run, and 0x48ee0
+// 144 or 136 under restored `inline` on 0x48e70; control 965 at 4590/4590 B, +0x7, fr=0x11d4; body and 0x48e70
+// unchanged): clean single-file trials on HEAD (no 0x48e70 edit): `bsp3d_get_surface` byte-offset helper 965 (same
+// code); `plane_from_point_normal` + `plane_distance_to_point` bounds 978 (4590 B, fr=0x11dc); `+=` 3-scalar plane
+// transform 977 (4557 B, fr=0x11cc, +0x1d); `plane3f` + `dot3f` + `plane_distance_to_point` bounds 984 (4573 B,
+// fr=0x11dc); `switch` in `function_184448` 986 (4573 B); `switch` + inlined sample `point_offset_along_vector` 1000
+// (4555 B, fr=0x11cc); single-return plain-float `function_184442` 1002 (4542 B, fr=0x11cc). On GD r39's match-only
+// `lead769` (repro 769 at 4590 B, +0x2b, al=239, mk=63 with restored `inline` 0x48e70): `plane_from_point_normal`
+// helper (`out->n = *n; out->d = dot3f(&out->n, pt)`) reaches 329 (4590/4590 B, fr=0x11cc, +0x23, al=229, mk=69,
+// h1=219, h2=19, locking 379 consecutive bounds+sample instructions verbatim; single-file without 0x48e70 edit 798 at
+// 4552/4590 B, fr=0x11cc, al=287, mk=99; held as a patch); on that 329 lead: returning `plane3f *` 329 and Force 2
+// `field_0 * local_53` 329 (same code each); inline origin 374 (4590 B, al=245); `cross3f` 859 (4573 B, al=267,
+// mk=56); `dot3f(n, pt)` 867 (4590 B, al=357). Also on `lead769`: `bsp3d_get_surface`, unary `-` origin, and inline
+// `-plane_distance_to_point` arg each tie 769; 3-arg plane transform 782; `k,j,i,d` plane statement order 788; bounds
+// loop without `point3f *p` 788; `!(n <= 0.0f)` side 890; `get_surface_material` helper 1043 (4525 B). Body unchanged;
+// still BLOCKED-BY 0x48e70.
+// M3 lane GD r56 (24 untried compiled fast trials across 2 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300,
+// 0x48e70, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run, and 0x48ee0 144 or 136
+// under restored `inline` on 0x48e70; control 965 at 4590/4590 B, +0x7, fr=0x11d4; body and 0x48e70 unchanged): clean
+// single-file trials on HEAD (6, no 0x48e70 edit): swapped Force 1/2 multiply operand orders, worklist seed ahead of
+// world-bounds loop, and sound midpoint `0.5f * (lo + hi)` all tie 965 (4590 B); 4-statement `local_33` init 969
+// (4595 B, al=829, mk=424); `else` `inst` local 974 (4573 B); edge-loop `bool` + hoisted neighbor + vertex ptr 990
+// (4615 B, al=796, mk=417). On GD r51's match-only `329` lead with restored `inline` on 0x48e70 (18): pointer-add
+// start surface, 4-statement `box2f`, file-local 2D or 2D+3D bounds-invalidation helpers, and `const` `local_4`/
+// `local_6`/`local_16` pointers all tie 329 (4590 B, fr=0x11cc, al=229, mk=69); `box2f` first inside `do` 330
+// (al=240, mk=69); `materials` local ahead of start surface 347 (al=244, mk=82); `box2f` after plane transform 385
+// (al=274, mk=76); Force 2 direct `dir * scale` (with `f2_s` local or `local_53 *=`) 777 (4590 B, +0x2b, al=241,
+// mk=87), both Force 1/2 direct 761 (al=304); no outer `local_4` 779 (al=245); `const zero = 0.0f` inside or before
+// `do` 818 (al=242); inline plane flip (no `bsp3d_get_plane`) 930 (al=262); `real_bounds local_33[2]` 2-iter loop 964
+// (+0x2b, al=255); `box2f` moved to bounds loop 976 (4590 B, al=282, mk=67: snaps `xorps` to line 75 ahead of `movsx`
+// while keeping `xmm0`, confirming `0.0f`'s `xmm0` vs `xmm2` coloring causes the delay past `0xa0`/`0xa8`); swapped
+// `arg_0 != NONE` 978 (4573 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GD r59 (48 untried compiled fast trials across 3 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300,
+// 0x48e70, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run, and 0x48ee0 144 or 136
+// under restored `inline` on 0x48e70; control 965 at 4590/4590 B, +0x7, fr=0x11d4; body and 0x48e70 unchanged):
+// Clean single-file trials on HEAD (9, no 0x48e70 edit): two-use start-surface pointer replacing `local_7` at head and
+// edge loop 957 (4590 B, al=841, not kept: spills pointer and reloads in edge loop, worse alignment); direct
+// `local_6->field_2c[arg_3].field_6` at both uses 997 (4608 B, fr=0x11cc); two-use start-surface pointer at head only
+// 974 (4573 B), + dropping `local_22`/`local_23`/`local_24` with a two-caller 2D-projection helper 976 (4590 B,
+// fr=0x11cc, al=751); projection helper alone 983 (4590 B, fr=0x11cc, al=732); template tag-block `operator[]` 1077
+// (4672 B); inline material-element helper 978 (4590 B); `cross3f_staged` + left-product scaled-add helper 976 (4592 B);
+// combined structural lead without `inline` on 0x48e70 776 (4553/4590 B, fr=0x11cc, al=267, mk=94, not kept: 37 B short).
+// On GD r51's match-only `329` lead with restored diagnostic `inline` on 0x48e70 (39 trials; held as a patch):
+// dropping `local_22` (`g_440b94[local_21 * 2 + positive]` directly) snaps the head `ECX`/`EDX` assignment and every
+// integer register in the outer `do` loop and vertex preheader to retail verbatim (`off=+0x6e`, `al=190`, `sc=739` from
+// 1-line shift); adding a two-caller 2D-projection helper (evaluating both coordinates before storing) locks all 50
+// vertex-projection instructions verbatim (`al=191, mk=59`, `sc=778`); adding a two-use start-surface pointer at the head
+// (`local_7` and `local_8` both reading `field_6` through `&local_6->field_2c[arg_3]`) reproduces retail's unfolded
+// `lea eax, [eax + edi*8]` at 0x1844b1 and locks all 76 entry/head instructions verbatim through `+0x168`; adding
+// `local_53 *= local_52->field_0` on Force 2 + `plane_distance_to_point` distance local before `0.0f - dist` (or 3-arg
+// `function_184446` with `d` local) reaches `4590/4590 B, fr=0x11cc, off=+0x168, al=178, mk=45` (`sc=676` from one
+// alignment `nop` shift at the particle-system loop; 508/514 second-half instructions verbatim; single-expr
+// `function_184446` `al=186, mk=49`). Other 329-lead trials: start-surface pointer at head+edge 823 (`lea` unfolded,
+// pointer spilled), direct head+edge 652, tag-block `operator[]` 1070, cross-file `point2f_set` 979, `short local_7`
+// 484, `local_6` declared first / function-scope `plane3f`+`box2f` / `plane3f` before `box2f` / swapped cross /
+// left-product scaled-add all tie 329, inline material-element helper 778, `cross3f_staged` 859 (`mk=56`), `plane.i * x`
+// origin 779, `k,j,i` plane capture / unary origin / hi-lo `box2f` 686/686/683, `fabs` `k,j,i` 699, `if` positive 841,
+// `vector3f` plane copy 957, mid `box2f` 725, swapped `local_15 != arg_3` 688, inline origin 683/707, hi-lo world
+// bounds 690, `function_184441` on `u`/`v` planes 681, both Force 1/2 `*=` 684. Only the first-half XMM 5-clique
+// (`0.0f` in `xmm0` vs retail `xmm2`) and `inline` on 0x48e70 remain. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r310 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430,
+// 0x188dd0, 0x1895f0 and 0x23a220, MATCH each run; control 965, aligned 938): the axis pair through a pointer to its
+// g_440b94 row 974; the axes at each use with the lookup table pointer declared ahead of the index test 971 (4595 B);
+// the worklist cursor's increment in the for header 957 (positional only: aligned 938 -> 969; not kept); the bounds
+// tests written value-first 965 (same code); local_27 bumped after the neighbour append 964 (aligned 997); the edge
+// walk ending on local_16->field_2 with no copy 978; the append test with its NONE test first 971; the other edge side
+// as `1 - local_29` 969 (4573 B); the projected lo tests ahead of the hi tests 965; the append's two face-field tests
+// swapped 965; the world-bounds updates ahead of the projected ones 984 (4573 B). Still BLOCKED-BY 0x48e70. Body
+// unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430,
+// 0x188dd0, 0x1895f0 and 0x23a220, MATCH each run; control 965, aligned 938 / masked 455): the material table read
+// through its global at both uses (no local_10) 978; the world-bounds initialisation walking a bounds pointer 1000
+// (4570 B); the local_52 record taken once ahead of the worklist 986; the particle location set ahead of the
+// cell-size read 985 (4605 B); the effect index in a local for its NONE test and lookup 965 (other code, aligned 943).
+// Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 4 r326 (H2M_FAST with 0x9cca0, 0x184060, 0x184250 and 0x48e70, all MATCH each run; control 965, aligned
+// 938, masked 454). `inline` on 0x48e70's definition alone 1014 (4623 B; 0x48ee0 then 136). Lane GD r59's saved lead
+// with that `inline` 676 at 4590 B (aligned 183, masked 45), without it 773 (4553 B); left on it: the plane-flip
+// block's register clique (retail: zero in XMM2 at the loop top, plane i/j/k/d in XMM4/1/0/3), the u/v plane block's
+// XMM schedule, one loop pad and one constant-load order. The plane j/k values (priority 318) rank below the fabs
+// block's (332 to 400); a forced-ranking search over 10 decisions (best 669) and over j's priority alone (677) found
+// no single decision. Forms: the edge cursors (local_25/local_26) typed long 970 (4573 B); the dominant axis
+// (local_21) typed long 995 (4557 B); the table row (local_22) typed long 974; the worklist seed stored ahead of the
+// count's declaration 965 (masked 452; statement order); the cursors and the row long 982 (4605 B). Body unchanged;
+// still BLOCKED-BY 0x48e70.
+// M3 lane 2 r220 (fast screen with 0x9cca0, 0x184060, 0x184250 and 0x48e70, all MATCH each run; control 965): the sample's
+// 2D point (local_48) set by two member statements 965; the zero-velocity copy (local_51) taken at the top of the
+// sample body, ahead of the sample point 967; the four empty-cell bounds cleared by four statements 965; the sound's
+// compressed forward set ahead of its position 965; the falloff record pointer (local_52) declared ahead of the velocity
+// copy 969 (4595 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r223 (fast screens with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run). 0x48e70's
+// definition now carries `inline` (with it 0x48ee0 matches byte for byte in the plain check), so this body reads 1014
+// at 4623 B where it read 965 at 4590 B: retail's reloads of the inverse spacing and both clamp constants after each
+// 0x48e70 call are now here, and aligned with branch targets and addresses masked 307 rows agree where 290 did (699
+// unmatched where 710), but the body is 33 bytes longer than retail's and every later row shifts, so the positional
+// count rises. The earlier lines' BLOCKED-BY 0x48e70 is lifted. Forms on today's state: the face plane through the
+// existing bsp3d_get_plane 1018 (4629 B); that with the axes read from the table at each use 1050 (4650 B); the axes
+// alone 1052 (4654 B); the per-face bounds declared at the face-loop top 1012 (4623 B; a moved declaration, not kept),
+// with the getter 1012 (4629 B), with the axes 1051, with both 1043 (4650 B); lane 11 r131's structural lead with the
+// getter (held as a patch; match-only forms) 900 at retail's 4590 B, where it read 952 without the keyword. Body
+// unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0x9cca0, 0x184060, 0x48e70 and 0x48ee0, all MATCH each run; control 1014 at 4623 B).
+// Per-call segments against retail: head to the first call 561 instructions where retail has 546, the cell block
+// between the two 0x48e70 calls and the inside test 136 where retail has 147, the next block 97 where retail has 88.
+// Retail stores the four face bounds at the top of each face iteration: the face bounds declared there (constant
+// initialiser) 1012 at three placements (ahead of or after the cursor read, after the plane local; stores aligned,
+// under the bar); the in-plane axis through the existing cross3f (normal, edge) 1025 (4635 B); the start face's plane
+// distance through the existing plane_distance_to_point 1014 (same code); that distance named in a local before its
+// negation 989 (4607 B; a one-use call result, match-only: lead), also with the bounds at the loop top 989; the axis
+// pair typed long 1037 (4643 B); the foot point through the existing point_offset_along_vector 1034 (4647 B), with the
+// distance helper 1034, both in one call 1028. Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
@@ -784,8 +1177,8 @@ void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, lo
                 real local_43 = 1.0f / local_38;
                 local_39 = (short)function_48e70(function_184443(local_43 * local_33[0].lo, -1000.0f, 1000.0f));
                 local_40 = (short)function_48e70(function_184443(local_43 * local_33[1].lo, -1000.0f, 1000.0f));
-                local_41 = (short)function_184444(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
-                local_42 = (short)function_184444(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
+                local_41 = (short)floor_to_long_inline(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
+                local_42 = (short)floor_to_long_inline(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
             }
             else
             {

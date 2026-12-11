@@ -4,6 +4,7 @@
 // the accumulated value by the reciprocal scales, and returns the response
 // reversed.
 #include <xmmintrin.h>
+#include "axis_sweep_2e1090.h"
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -177,4 +178,9 @@ void __cdecl function_2e02d0(entry_2e0250 *entries, int low, int high, order_2e0
 	{
 		function_2e02d0(entries, i, high, context);
 	}
+}
+
+void class_2e1090::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
+{
+	((solver_2e0120 *)this)->function_2e0120(offset, applied, clamped);
 }

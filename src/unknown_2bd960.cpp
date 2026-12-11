@@ -110,7 +110,8 @@ struct s_stats_b
 
 s_state_2bd *g_51ecc8;
 s_state_2bf *g_51eccc;
-point3f *g_468710;
+/* white's rgb (0x468710, to 0x4409e4): the colour constants at 0x4409e0 are in globals.cpp */
+point3f *g_468710 = (point3f *)&g_4409e0.red;
 
 /* callees */
 
@@ -124,104 +125,32 @@ void function_15b930(long player_index, bool by_team, long counter, long delta);
 void function_1a0180(long tag_index, long string_handle, word *buffer);
 int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
 
-class c_game_engine_a : public c_game_engine
+class c_game_engine_45c948 : public c_game_engine
 {
 public:
-	virtual void v0(long, long, bool, long);
+	virtual long v22() { return 8; }
+	virtual long v9() { return 4; }
 	virtual void v2(long, long);
 	virtual bool v5(long, long);
+	virtual bool v23();
 	virtual bool v25();
+	virtual void v28(long);
 	virtual void v32(long);
+	virtual void v34();
+	virtual void v36(long);
 	virtual bool v38(long, long);
 	virtual void v40();
 	virtual void v43(long);
-};
-
-class c_game_engine_b : public c_game_engine
-{
-public:
-	virtual bool v5(long, long);
+	virtual void v14(long, s_stats *);
+	virtual void v15(dword *, long, long);
+	virtual bool v16(dword, long, long);
 	virtual long v20(long, long, long, long, long);
-};
-
-/* The complete retail table at 0x45c948 has its own slot numbering.
-   The legacy classes above retain their existing shared-layout overrides. */
-class c_game_engine_45c948
-{
-public:
-	virtual long v0() { return NONE; }
-	virtual bool v1();
-	virtual void v2() {  }
-	virtual bool v3() { return true; }
-	virtual bool v4(long) { return true; }
-	virtual void v5(long) {  }
-	virtual void v6(long);
-	virtual void v7(long) {  }
-	virtual void v8(long) {  }
-	virtual void v9(long, long) {  }
-	virtual void v10(long) {  }
-	virtual void v11() {  }
-	virtual void v12();
-	virtual void v13(long) {  }
-	virtual void v14(long);
-	virtual void v15(long) {  }
-	virtual bool v16(long, long) { return true; }
-	virtual void v17(long, long) {  }
-	virtual void v18() {  }
-	virtual real v19(long) { return 0.0f; }
-	virtual long v20(long) { return 0; }
-	virtual void v21(long) {  }
-	virtual void v22(long) {  }
-	virtual void v23(long, long) {  }
-	virtual void v24(long, long) {  }
-	virtual long v25(long, long, long) { return 0; }
-	virtual long v26() { return NONE; }
-	virtual bool v27(short, short) { return false; }
-	virtual void v28(long) {  }
-	virtual void v29() {  }
-	virtual void v30(long, long, bool, long) {  }
-	virtual long v31(long, long, long) { return 0; }
-	virtual void v32(long player_index, long list_pointer);
-	virtual bool v33(long, long) { return true; }
-	virtual bool v34(long) { return false; }
-	virtual bool v35(long, long) { return false; }
-	virtual void v36(long) {  }
-	virtual long v37(long, byte *) { return 0; }
-	virtual bool v38(long) { return false; }
-	virtual long v39() { return 0; }
-	virtual void v40() {  }
-	virtual void v41(s_engine_settings *) {  }
-	virtual void v42(byte, dword *, s_engine_settings *) {  }
-	virtual bool v43(byte, s_engine_settings *) { return false; }
-	virtual void v44(long, s_stats *) {  }
-	virtual void v45(long, long *, long) {  }
-	virtual bool v46(long, long) { return false; }
-	virtual void v47(long, long, real *) {  }
-	virtual bool v48(long, long, long, long) { return false; }
-	virtual bool v49(short, dword, long, s_player_update *) { return false; }
-	virtual long v50(long, long, long, long, long) { return 0; }
 };
 
 // Retail stores this engine object at 0x47fc8c.
 c_game_engine_45c948 g_47fc8c;
-
-/* slots 14 and 15 of the first, slot 14 of the second: wrappers that run on
-   the peer object (see unknown_2bcdd0.cpp) */
-class c_engine_peer_a : public c_engine_peer
-{
-public:
-	virtual void q0(long, s_stats_a *);
-	virtual void q1(dword *, long, s_settings_2bd *);
-	virtual bool q2(dword, long, s_settings_2bd *);
-};
-
-class c_engine_peer_b : public c_engine_peer
-{
-public:
-	virtual void q0(long, s_stats_b *);
-	virtual void q1(dword *, long, s_settings_2c0 *);
-	virtual bool q2(dword, long, s_settings_2c0 *);
-};
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_475afc = &g_47fc8c;
 
 // @retail 0x2bd960
 void function_2bd960()
@@ -235,7 +164,7 @@ void function_2bd960()
 }
 
 // @retail 0x2bd9d0
-bool c_game_engine_a::v5(long a, long b)
+bool c_game_engine_45c878::v5(long a, long b)
 {
 	s_player_2bd *player = (s_player_2bd *)(g_4e8c24->data + (a & 0xffff) * 0x21c);
 	bool result = false;
@@ -255,7 +184,7 @@ bool c_game_engine_a::v5(long a, long b)
 }
 
 // @retail 0x2bda60
-void c_game_engine_a::v0(long player_index, long other_player_index, bool flag, long)
+void c_game_engine_45c878::v0(long player_index, long other_player_index, bool flag, long)
 {
 	if (((s_player_2bd *)(g_4e8c24->data + (other_player_index & 0xffff) * 0x21c))->s1b8 > 0 &&
 		!flag && player_index != NONE && player_index != other_player_index)
@@ -269,20 +198,23 @@ void c_game_engine_a::v0(long player_index, long other_player_index, bool flag, 
 	}
 }
 // @retail 0x2bdb40
-void c_engine_peer_a::q0(long, s_stats_a *stats)
+void c_game_engine_45c878::v14(long, s_stats *stats_)
 {
+	s_stats_a *stats = (s_stats_a *)stats_;
+
 	memset(stats, 0, sizeof(s_stats_a));
-	p41((s_stats *)stats);
+	((c_engine_peer *)this)->p41((s_stats *)stats);
 }
 
 // @retail 0x2bdb80
-void c_engine_peer_a::q1(dword *value, long, s_settings_2bd *settings)
+void c_game_engine_45c878::v15(dword *value, long, long settings_)
 {
+	s_settings_2bd *settings = (s_settings_2bd *)settings_;
 	long result = 0;
 	dword m = *value & 0x1f;
 
 	if (m)
-		p42(m, &result, (long)settings);
+		((c_engine_peer *)this)->p42(m, &result, (long)settings);
 	s_state_2bd *state = g_51ecc8;
 	if (*value & 0x20)
 	{
@@ -305,13 +237,14 @@ void c_engine_peer_a::q1(dword *value, long, s_settings_2bd *settings)
 
 
 // @retail 0x2bdc00
-bool c_engine_peer_a::q2(dword a, long, s_settings_2bd *settings)
+bool c_game_engine_45c878::v16(dword a, long, long settings_)
 {
+	s_settings_2bd *settings = (s_settings_2bd *)settings_;
 	dword m = a & 0x1f;
 	bool result = true;
 
 	if (m)
-		result = p43(m, (long)settings) != 0;
+		result = ((c_engine_peer *)this)->p43(m, (long)settings) != 0;
 	s_state_2bd *state = g_51ecc8;
 	if (a & 0x20)
 	{
@@ -911,7 +844,7 @@ bool function_2be880(long player_index, s_polygon_2be *polygon)
 }
 
 // @retail 0x2bf310
-bool c_game_engine_45c948::v1()
+bool c_game_engine_45c948::v23()
 {
 	s_state_2bf *state = (s_state_2bf *)((byte *)g_4e9ae8 + 0xfc);
 
@@ -1000,7 +933,7 @@ static inline void territory_drop_team_item_2bf(long team)
 
 /* releases every territory that is held */
 // @retail 0x2bf3d0
-bool c_game_engine_a::v25()
+bool c_game_engine_45c948::v25()
 {
 	for (long i = 0; i < (short)g_51eccc->w114; i++)
 	{
@@ -1018,7 +951,7 @@ bool c_game_engine_a::v25()
 
 /* releases the territories the team holds */
 // @retail 0x2bf4e0
-void c_game_engine_a::v32(long team)
+void c_game_engine_45c948::v32(long team)
 {
 	if (g_4e6948->mode != 4)
 	{
@@ -1072,7 +1005,7 @@ static __forceinline void point_list_add_2bf(s_point_list_2bf *list, point3f pos
 /* adds the markers of the territories that the player or the player's team
    holds to the list */
 // @retail 0x2bf740
-void c_game_engine_45c948::v32(long player_index, long list_pointer)
+void c_game_engine_45c948::v2(long player_index, long list_pointer)
 {
 	s_point_list_2bf *list = (s_point_list_2bf *)list_pointer;
 	s_state_2bf *state = g_51eccc;
@@ -1112,7 +1045,7 @@ PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, 
 }
 
 // @retail 0x2bf5b0
-void c_game_engine_45c948::v12()
+void c_game_engine_45c948::v34()
 {
 	s_state_2bf *state = g_51eccc;
 	s_palette_source_globals *globals = g_4e0350;
@@ -1148,7 +1081,7 @@ void c_game_engine_45c948::v12()
 /* retail fills this event field by field, as the other engines' event
    senders do, not through the shared initializer */
 // @retail 0x2bf480
-void c_game_engine_45c948::v6(long a)
+void c_game_engine_45c948::v28(long a)
 {
 	s_event event;
 
@@ -1278,7 +1211,7 @@ void territories_update_players()
 	}
 }
 // @retail 0x2bfbe0
-bool c_game_engine_a::v38(long player_index, long object_index)
+bool c_game_engine_45c948::v38(long player_index, long object_index)
 {
 	bool result = true;
 	s_object_header_2bf *header = &((s_object_header_2bf *)g_4e0300->data)[object_index & 0xffff];
@@ -1293,7 +1226,7 @@ bool c_game_engine_a::v38(long player_index, long object_index)
 	return result;
 }
 // @retail 0x2c02e0
-bool c_game_engine_b::v5(long a, long b)
+bool c_game_engine_45c948::v5(long a, long b)
 {
 	return c_game_engine::v5(a, b);
 }
@@ -1319,7 +1252,7 @@ inline void scenario_get_string(long string_handle, word *buffer)
 
 /* writes the name of the event's territory for the #territory_name token */
 // @retail 0x2c02f0
-long c_game_engine_b::v20(long token, long token_length, long event_pointer, long destination_pointer, long remaining)
+long c_game_engine_45c948::v20(long token, long token_length, long event_pointer, long destination_pointer, long remaining)
 {
 	s_event *event = (s_event *)event_pointer;
 	word *destination = (word *)destination_pointer;
@@ -1367,23 +1300,26 @@ long c_game_engine_b::v20(long token, long token_length, long event_pointer, lon
 	return result;
 }
 // @retail 0x2c0410
-void c_engine_peer_b::q0(long, s_stats_b *stats)
+void c_game_engine_45c948::v14(long, s_stats *stats_)
 {
+	s_stats_b *stats = (s_stats_b *)stats_;
+
 	memset(stats, 0, sizeof(s_stats_b));
 	memset(stats->b, 0xff, sizeof(stats->b));
-	p41((s_stats *)stats);
+	((c_engine_peer *)this)->p41(stats_);
 }
 
 /* copies the territories' holders and the entries the mask selects into
    the settings, and returns the mask of what changed */
 // @retail 0x2c0450
-void c_engine_peer_b::q1(dword *value, long unused, s_settings_2c0 *settings)
+void c_game_engine_45c948::v15(dword *value, long unused, long settings_)
 {
+	s_settings_2c0 *settings = (s_settings_2c0 *)settings_;
 	long result = 0;
 	dword m = *value & 0x1f;
 
 	if (m)
-		p42(m, &result, (long)settings);
+		((c_engine_peer *)this)->p42(m, &result, settings_);
 	s_state_2bf *state = g_51eccc;
 	if (*value & 0x20)
 	{
@@ -1690,7 +1626,7 @@ void territories_update_holders()
 }
 
 // @retail 0x2c0230
-void c_game_engine_a::v40()
+void c_game_engine_45c948::v40()
 {
 	if (g_4e6948->mode != 4 && !g_4e6948->flag1128)
 	{
@@ -1722,7 +1658,7 @@ struct s_spawn_influence_list;
 void function_23ba10(long type, point3f const *point, s_spawn_influence_list *list);
 
 // @retail 0x2bdb00
-void c_game_engine_a::v2(long unused, long list_pointer)
+void c_game_engine_45c878::v2(long unused, long list_pointer)
 {
 	long count = ((s_polygon_2be *)g_51ecc8)->count;
 
@@ -1736,7 +1672,7 @@ void c_game_engine_a::v2(long unused, long list_pointer)
 }
 
 // @retail 0x2c0400
-void c_game_engine_a::v43(long object_index)
+void c_game_engine_45c948::v43(long object_index)
 {
 	territory_update_item_colors(object_index);
 }
@@ -1767,7 +1703,7 @@ void territory_marker_color(long player_index, long territory, s_color_bits *col
 }
 
 // @retail 0x2bf960
-void c_game_engine_45c948::v14(long local_player)
+void c_game_engine_45c948::v36(long local_player)
 {
 	long player_index = NONE;
 	if (local_player != NONE)
@@ -1855,14 +1791,15 @@ static inline byte *territory_player_from_slot(s_record_pool *data, long index)
 }
 
 // @retail 0x2c05f0
-bool c_engine_peer_b::q2(dword mask, long unused, s_settings_2c0 *settings)
+bool c_game_engine_45c948::v16(dword mask, long unused, long settings_)
 {
+	s_settings_2c0 *settings = (s_settings_2c0 *)settings_;
 	dword base_mask = mask & 0x1f;
 	bool result = true;
 
 	if (base_mask)
 	{
-		result = p43(base_mask, (long)settings) != 0;
+		result = ((c_engine_peer *)this)->p43(base_mask, settings_) != 0;
 	}
 	s_state_2bf *state = g_51eccc;
 	if (mask & 0x20)
@@ -1902,7 +1839,7 @@ bool c_engine_peer_b::q2(dword mask, long unused, s_settings_2c0 *settings)
 #include "flexible_surface_calls.h"
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill_2be)(long, void *, long, long, long, void *, s_sort_record *);
-void function_41490(short group, long tag, short kind, real distance, t_record_fill_2be fill,
+void function_41490(short group, long tag, long kind, real distance, t_record_fill_2be fill,
     dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
 void __stdcall function_2be5d0(long, long, long, long, long, long, void *);
 

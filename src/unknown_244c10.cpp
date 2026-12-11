@@ -60,6 +60,8 @@ void c_244c10::function_244c10(s_244c10 const *arg_0, void const *arg_1)
 
 #include "unknown_244980.h"
 
+typedef c_marker_collection c_marker_object;
+
 struct s_244980_ray
 {
     hkVector4 first;
@@ -129,7 +131,7 @@ bool function_244980(long cluster_index, point3f const *point, vector3f const *v
         end.y = point->y + vector->j;
         end.z = point->z + vector->k;
         reference.flags = 0;
-        query.allocation_size = 0;
+        query.flags = 0;
         ray.first.m_quad.m128_f32[0] = point->x;
         ray.first.m_quad.m128_f32[1] = point->y;
         ray.first.m_quad.m128_f32[2] = point->z;

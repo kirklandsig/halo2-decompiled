@@ -298,6 +298,9 @@ s_slot_child g_46f390[1] =
 	{2, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+long g_46f3a4 = 0x1ffc;
+
+// retail sets mask at start-up (0x3779a0) from the constant at 0x46f3a4
 s_slot_handler_1 g_47d980 =
 {
 	{
@@ -307,12 +310,21 @@ s_slot_handler_1 g_47d980 =
 	},
 	function_1a83b0, 1, g_46f390
 };
+static c_slot_mask_initializer initialize_mask_47d980(g_47d980.head.mask, g_46f3a4);
 
+long g_46f3a8 = 0x7fe;
+
+// retail sets mask at start-up (0x3779b0) from the constant at 0x46f3a8
 s_slot_handler_0 g_47d9cc =
 {
 	0x2f, 0, 0, -2, 0, function_1a8c30
 };
 
+static c_slot_mask_initializer initialize_mask_47d9cc(g_47d9cc.mask, g_46f3a8);
+
+long g_46f3ac = 0x7fe;
+
+// retail sets mask at start-up (0x3779c0) from the constant at 0x46f3ac
 s_slot_handler_2 g_47d9e0 =
 {
 	{
@@ -322,7 +334,11 @@ s_slot_handler_2 g_47d9e0 =
 	},
 	(t_slot_proc)function_1a9400, 0, function_1a94b0
 };
+static c_slot_mask_initializer initialize_mask_47d9e0(g_47d9e0.head.mask, g_46f3ac);
 
+long g_46f3b0 = 0xbfe;
+
+// retail sets mask at start-up (0x3779d0) from the constant at 0x46f3b0
 s_slot_handler_2 g_47da30 =
 {
 	{
@@ -332,6 +348,7 @@ s_slot_handler_2 g_47da30 =
 	},
 	(t_slot_proc)slot_start_true, 0, function_1a9760
 };
+static c_slot_mask_initializer initialize_mask_47da30(g_47da30.head.mask, g_46f3b0);
 
 #include "props.h"
 #include "unknown_26c380.h"
@@ -448,10 +465,14 @@ short __stdcall function_1aea20(long arg_0, s_slot *arg_1)
     return local_0;
 }
 
+long g_46f438 = 0x780;
+
+// retail sets mask at start-up (0x377ac0) from the constant at 0x46f438
 s_slot_handler_0 g_47de0c =
 {
     0x2e, 0, 0, -2, 0, function_1aea20
 };
+static c_slot_mask_initializer initialize_mask_47de0c(g_47de0c.mask, g_46f438);
 
 
 struct s_1a8a10

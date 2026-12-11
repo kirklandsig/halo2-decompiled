@@ -14,13 +14,20 @@ struct element_30b3a0
 	long field_4;
 };
 
-struct elements_30b3a0
+// The shape owner returns this array's eight-byte entries with tag 0x12.
+class class_30d130
 {
+public:
 	element_30b3a0 *data;
 	long size;
-	long capacity_and_flags;
+	union { long capacity_and_flags; unsigned long capacity; };
 
-	elements_30b3a0() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	class_30d130() : data(0), size(0), capacity(0x80000000) {}
+	void release();
+};
+
+struct elements_30b3a0 : public class_30d130
+{
 	~elements_30b3a0()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
@@ -31,16 +38,19 @@ struct elements_30b3a0
 	}
 };
 
-// three words, the last a value given when built
-struct handle_30b3a0
+// Four broad-phase words, including the type and the query filter value.
+struct filter_info_30b480
 {
-	long field_0;
-	long field_4;
-	long value;
+	long field_1c;
+	long field_20;
+	long type;
+	long filter;
 
-	handle_30b3a0(long value_) : field_0(0), value(value_)
+	__forceinline filter_info_30b480() : field_1c(0), field_20(0), type(2), filter(0) {}
+	explicit filter_info_30b480(long value) : field_1c(0), type(value)
 	{
-		field_4 = 0;
+		field_20 = 0;
+		filter = 0;
 	}
 };
 
@@ -49,13 +59,13 @@ struct handle_30b3a0
 struct collidable_30b3a0
 {
 	body_30b3a0 body;
-	handle_30b3a0 handle;
-	long field_1c;
+	filter_info_30b480 info;
 	void *owner;
 	elements_30b3a0 elements;
 
+	__forceinline collidable_30b3a0() : body(0), owner(0) {}
 	collidable_30b3a0(referenced_2d88a0 *shape, long value)
-		: body(shape), handle(value), field_1c(0), owner(0)
+		: body(shape), info(value), owner(0)
 	{
 	}
 };
@@ -67,10 +77,14 @@ public:
 	// the rest set by 0x3124c0
 	class_30b3a0(description_312430 const *description);
 
+	// A query volume starts with an empty shape owner and its broad-phase type.
+	__forceinline class_30b3a0() : field_8(0) {}
+
 	long field_8;
 	collidable_30b3a0 collidable;
 
 	virtual ~class_30b3a0();
+	virtual void *v3();
 };
 
 #endif

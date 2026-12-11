@@ -15,7 +15,9 @@
 #include <math.h>
 #include "unknown_11cc90.h"
 #include "bit_vector.h"
+#include "unknown_1e1f20.h"
 #include "object_tag_definitions.h"
+#include "reciprocal_normalize.h"
 
 /* the unit (a view of the object data) */
 struct s_unit_animation_object
@@ -114,7 +116,9 @@ struct s_unit_animation_definition
 
 struct s_unit_animation_model
 {
-	byte unknown00[0x14];
+	byte unknown00[4];
+	long render_model_tag_index;
+	byte unknown08[0x14 - 8];
 	long graph_tag_index;
 };
 
@@ -227,24 +231,49 @@ s_unit_matrix_callbacks g_467a20 = { function_112dc0 };
 
 void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void function_141ce0(real yaw, real pitch, real roll, transform4x3f *out);
+vector2f *function_11df30(vector2f *angles, vector3f const *v);
+
+/* function_142700's body, which retail expands here (its own file is built /Ob1) */
+PRIVATE inline point3f *transform_inverse_point_112e20(transform4x3f const *matrix, point3f const *point, point3f *out)
+{
+	if (matrix->scale != 0.0f)
+	{
+		real x = point->x - matrix->position.x;
+		real y = point->y - matrix->position.y;
+		real z = point->z - matrix->position.z;
+		if (matrix->scale != 1.0f)
+		{
+			real inverse = 1.0f / matrix->scale;
+			x = inverse * x;
+			y = inverse * y;
+			z = inverse * z;
+		}
+		out->x = matrix->forward.k * z + matrix->forward.j * y + matrix->forward.i * x;
+		out->y = matrix->left.k * z + matrix->left.j * y + matrix->left.i * x;
+		out->z = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
+	}
+	else
+	{
+		out->x = 0.0f;
+		out->y = 0.0f;
+		out->z = 0.0f;
+	}
+	return out;
+}
 
 PRIVATE __forceinline real angle_radians_112e20(real degrees)
 {
 	return degrees * 0.017453292f;
 }
 
-PRIVATE __forceinline real function_112e21(real arg_0)
-{
-    real local_0;
-    __asm
-    {
-        rsqrtss xmm0, arg_0
-        movss local_0, xmm0
-    }
-    return local_0;
-}
 
-// score 64 (was 133): the frame, the offset's arithmetic and the direction's registers (i, j, k
+/* turns a node transform toward a target point, within yaw and pitch limits */
+// Matched (was 64): M3 lane 5 r278 re-measured GA22's form on current main: the direction filled through a file-local
+// copy of function_142700's body (retail expands it here; its own file is built /Ob1, so a call stays a call),
+// normalised by the existing normalize_particle_direction_2b and turned into the angle pair by the existing
+// function_11df30, function_112e21's asm gone. Byte match with 0x24cf66, 0x185be0 and 0x1c4590 still matching. Earlier
+// notes:
+// Earlier 64 (was 133): the frame, the offset's arithmetic and the direction's registers (i, j, k
 // in xmm3, xmm1, xmm2) now match. Retail clears and stores the direction in i, j, k order (ours
 // j, k, i), and its normalisation scales j and k in place where ours copies the factor first
 // (3 bytes longer), so every later address is shifted. Tried: relative.i = inverse * relative.i
@@ -291,6 +320,34 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // is a plain local); the angle pair through function_11df30 on a vector2f view 64; both 64; both with the transform as a
 // call to function_142700 347 (417 B: its /Ob1 file keeps it a call, caller 0x1132f0 52). BLOCKED-BY 0x142700 (retail
 // expands it here). Body unchanged.
+// M3 lane 3 r333 (fast with 0x1132f0, 0x11df30, 0x142a60, 0x141ce0, 0x1420f0; control 64): the zero branch as
+// `direction.i = direction.j = direction.k = 0.0f;` 82, as `direction.k = direction.j = direction.i = 0.0f;` 91; the
+// inverse initialised at its declaration 64; the existing inverse_sqrt_2b96 (include/reciprocal_normalize.h) in place
+// of this file's rsqrtss copy 64 (same code); the squared length through dot3f 64. BLOCKED-BY 0x142700 as above.
+// M3 lane 5 r271 (reduced-image screens with 0x1132f0, 0x11df30, 0x142a60, 0x141ce0 and 0x1420f0, MATCH each run;
+// control 64, aligned 9): the zero branch through the existing vector3f_assign 91 (aligned 39); the direction
+// zero-initialised at its declaration with no else arm 166 (654 B); the normalisation test as `squared > 0.0f` 68 at
+// retail's 627 B (comiss/jbe where retail has ucomiss/lahf/jnp: retail tests inequality); the squared length summed
+// i, j, k 64 (same code); the scale factor declared at the top ahead of the direction 64 (same code). Retail multiplies
+// i into a copy of the factor and j and k in place, the operand order the inlined 0x142700 body leaves; 0x142700's file
+// is held by another lane this round, so still BLOCKED-BY 0x142700. Body unchanged.
+// M3 lane 13 r183 (fast with 0x1132f0, MATCH each run; control 64). A forced-ranking search: the three direction
+// components have identical per-block priority (98) and colour by creation order, which follows the zero branch's
+// statement order, so retail's i, j, k clearing gives the wrong registers; on that order one ranking step (i one below
+// j and k) is worth 91 -> 58 (first difference +0x196), and on main's body no single decision improves 64. Forms: 0x142700
+// called with a `__forceinline` declaration in this file 344 (420 B, still a call: its /Ob1 file decides); the zero
+// branch i, j, k with the products through the existing scale_particle_vector_2b 91, with the existing
+// normalize_particle_direction_2b 91; the zero branch through the existing real_point3d_set 91, with the normaliser 91.
+// Retail's mixed products (i factor-first into a copy, j and k in place) are scale_particle_vector_2b's written order,
+// which survives only through a pointer the compiler does not resolve to the local (0x142700 expanded across files).
+// Still BLOCKED-BY 0x142700. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x1132f0 MATCH; control 64). Reading: after the join retail stores the direction to
+// its frame in i, j, k order and ours in the zero branch's statement order (j, k, i), while the registers follow
+// candidate creation; in retail both come from the expanded 0x142700 writing through its out pointer. Forms: the
+// zero branch as `memset(&direction, 0, sizeof(direction))` 124 (653 B); the direction declared at the top of the
+// function 64 (same code); both 124; the zero branch i, j, k with the angle pair through the existing 0x11df30 on a
+// vector2f view 91, with the existing normalize_particle_direction_2b as well 91. 0x142700's file is held by another
+// lane this round, so still BLOCKED-BY 0x142700 (retail expands it here). Body unchanged.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -300,43 +357,10 @@ void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f
 	transform4x3f frame;
 	function_1420f0(&frame, &matrix->position, &orientation->forward, &orientation->up);
 	vector3f direction;
-	if (frame.scale != 0.0f)
-	{
-		real x = target->x - frame.position.x;
-		real y = target->y - frame.position.y;
-		real z = target->z - frame.position.z;
-		if (frame.scale != 1.0f)
-		{
-			real inverse = 1.0f / frame.scale;
-			x = inverse * x;
-			y = inverse * y;
-			z = inverse * z;
-		}
-		// summed k, j, i as retail does
-		direction.i = frame.forward.k * z + frame.forward.j * y + frame.forward.i * x;
-		direction.j = frame.left.k * z + frame.left.j * y + frame.left.i * x;
-		direction.k = frame.up.k * z + frame.up.j * y + frame.up.i * x;
-	}
-	else
-	{
-		// cleared j, k, i: the order that gives retail's registers
-		direction.j = 0.0f;
-		direction.k = 0.0f;
-		direction.i = 0.0f;
-	}
-	real squared = direction.k * direction.k + direction.j * direction.j + direction.i * direction.i;
-	if (squared != 0.0f)
-	{
-		real inverse;
-		inverse = function_112e21(squared);
-		direction.i *= inverse;
-		direction.j *= inverse;
-		direction.k *= inverse;
-	}
+	transform_inverse_point_112e20(&frame, target, (point3f *)&direction);
+	normalize_particle_direction_2b(&direction);
 	s_view_angles angles;
-	angles.yaw = (real)atan2(direction.j, direction.i);
-	// the planar length stays on the x87 stack: fsqrt and fpatan see it unrounded
-	angles.pitch = (real)atan2(direction.k, sqrt(direction.j * direction.j + direction.i * direction.i));
+	function_11df30((vector2f *)&angles, &direction);
 	if (0.0f - yaw_limit > angles.yaw)
 		angles.yaw = 0.0f - yaw_limit;
 	else if (angles.yaw > yaw_limit)
@@ -1616,389 +1640,35 @@ bool function_1112f0(long unit_index)
 bool function_c70b0(long unit_index);
 long function_cbd50(long unit_index, short weapon_index);
 
-// score 164 (was 164):
-// MiniMax C (11-16): no new form, no lower score (164): the entry lookup and the two slot reads still fold the index into the address where retail holds index times twelve in edx and the pool's data in ebp, the three flag bytes still sit at +0x0e/+0x0f where retail has them at +0x11/+0x12/+0x13, and the prologue still pushes three registers against retail's four.
-// MiniMax I (11-16): no new form, no lower score (164): the entry lookup and the two slot reads still fold the
-// index into the address where retail holds index times twelve in EDX and the pool's data in EBP (four pushes
-// against our three), and the three flag bytes still sit at +0x0e/+0x0f where retail has them at
-// +0x11/+0x12/+0x13; the if-form for the depletion queries scores 330, and the permuter (two tries on the full
-// image, since the reduced image cannot score this function) comes back to the same 164.
-// MiniMax E (11-15): no new form, no lower score (164): the two depletion queries still merge into one lookup where retail re-derives the second one, and retail's depleted flag still lives in bl with a third stack slot.
-// MiniMax B (11-12): no new form, no lower score (164); the permuter (57 tries, run with the 0xcbd50 context
-// because retail inlines that callee) finds nothing better than the baseline, and retail keeps the pool data
-// pointer in EBP, the unit index in ECX and the depleted flag in BL where ours keeps the data pointer in EDI
-// and pushes ESI and EDI.
-// MiniMax H (11-13): no new form, no lower score (164); retail holds index times twelve in EDX and adds it to the pool data in EBP, while this build folds the index into the address expression, and the two stack slots are a dword apart.
-// MiniMax R (11-15): no new form, no lower score (164): re-measured at retail's 1286 bytes; the entry
-// lookup and the two slot reads still keep the index folded into the address where retail holds index times
-// twelve in EDX and the pool's data in EBP, the prologue still pushes three registers where retail pushes
-// four, and the three flag bytes still sit at +0x0e/+0x0f and the overlay word at +0x10 where retail has the
-// flags at +0x11/+0x12/+0x13 and the overlay in the dead argument slot at +0x14, so the body stands.
-// MiniMax R (11-16): no new form, no lower score (164): the entry lookup still folds the index into the address where retail holds the index times twelve in EDX and the pool's data in EBP, and the prologue still pushes three registers against retail's four.
-// MiniMax I (11-14): no new form, no lower score (164): the entry lookup and the two slot reads keep the index
-// folded into the address where retail holds index times twelve in EDX and the pool's data in EBP (four pushes
-// against our three), and the three flag bytes sit at +0x0e/+0x0f and the overlay word at +0x10 where retail has
-// the flags at +0x11/+0x12/+0x13 and the overlay in the dead argument slot at +0x14.
-// MiniMax B (11-11): no new form, no lower score (164); the body is unchanged, and the forms listed above are exhausted.
-// MiniMax H (11-11): no new form, no lower score (164); retail keeps index*12 as a value and re-reads the unit and
-// the pool's data for the second depletion query, and writes the first depletion with setle; the permuter (600 s) found nothing.
-// retail keeps index*12 as a value, re-reads the unit (and the pool's data for the second query)
-// for both depletion queries, writes the first depletion with setle and returns the result byte unnormalised.
-// MiniMax S (11-09): no new form, no lower score (164); retail keeps index*12 as a value and re-reads
-// the unit through that offset for both depletion queries, and writes the first depletion with setle.
-// MiniMax H (11-06): the index masked in a local of its own gives 322, the unit pointer dropped in favour of
-// the macro at every use gives 344 and the volatile cast on the argument read dropped gives 271; the slot
-// argument taken from the unit local gives 164, the same code as retail's re-derived read.
-// MiniMax H (11-06): the pool pointer, the header array and index*12 as a byte offset in locals reproduce
-// retail's entry shape (headers in EBP, index*12 in EDX, the pool re-read for the second query) but the index
-// still lands in EAX and the pool in EDX, 377; the score stays 164.
-// MiniMax R (11-04): the case list with 0xb000061 (170), the split depletion queries (330) and a bool
-// result (194) all lose against 164; splitting only the first query (328) and the retail-shaped second
-// query that clears the flag on a positive value (330) lose too, though the latter reaches setle; no
-// new form, no lower score.
-// MiniMax R (10-31): no new form, no lower score.
-// MiniMax I (11-08): no new form, no lower score (164): retail keeps the pool pointer in EAX and its data
-// in EBP, re-reads the unit pointer for both depletion queries and writes the first depletion with setle;
-// ours keeps the unit in EAX and builds the result with a branch.
-// this round found no gain - retail keeps index*12 as a value (lea/shl) and re-reads
-// Earlier (164, was 164): this round found no gain - retail keeps index*12 as a value (lea/shl) and re-reads
-// the unit through that offset for both depletion queries, and it writes the first depletion with setle;
-// the byte-offset entry with re-derived queries gives 325 and the if-form depletion gives 330.
-// this round found no gain - retail keeps the pool pointer in EAX and the data in
-// EBP, materialises index*12 and rematerialises the unit pointer for the first query, while ours keeps
-// the unit in EAX, folds index*3 with a scale of 4 and builds the result with a branch instead of setle;
-// the byte-offset header, a pool local, re-read queries and retail-shaped flag joins all score the same or worse.
-// frame eight agrees; entry pool/state registers, signed-count joins and result
-// Round 141: retail returns the result byte unnormalised (a bool) and keeps the depletion in BL with the
-// interruptibility in memory; round 75's first-sets/second-clears depletion 330, with a bool result
-// 361 (1243 bytes, aligned 132 -> 102: retail's setle and second test, but depleted in memory and
-// interruptible in BL, no unit re-read), with interruptible/depleted/result declaration orders 362/363;
-// controlling read first 164; name before overlay 164.
-// normalization differ. Retail keeps the pool global in EAX and its data in EBP from entry, the state
-// in EDI, re-reads the unit pointer for both held-weapon queries (the second through a fresh data load)
-// and keeps the depletion's initial false in a stack byte (+0x12) beside the result (+0x11) and the
-// interruptibility (+0x13); 0x1103a0 shows the same pattern.
-// Tried: direct parameter plus word/native interruptibility 376/378, second depletion 337 (plain:
-// thirteen caller matches lost), native result 382, held helper inline 358; second predicate 194; native
-// interruptible 341; status names 347; size policy 602; overlay-first exits 415; conditional first 336,
-// with native interruptible 335; original-unit slot reads 194; early interruptibility 316; guarded second
-// count 338; byte result 164; unsigned identifiers 218; byte interruptible 164; signed-byte depletion 164;
-// state-first receiver 164; direct interruptibility 348; query result first 332; signed-byte result 322;
-// short result 355; entry held outputs 322; state-switch default 370; branch-local status defaults 253;
-// entry byte result 164; valid first count 328; guarded second clear 328; state identifier before
-// overlay 164; shared held query at both/first/second sites 164 each; signed-byte/native helper slot
-// 169/327; helper result selection 363, with byte/native slot 357/348; native first/second/both slots
-// 164 each; native first/second/both counts 164 each; combined native fields 164; existing
-// channel-state member 164; complete first/second/both depletion selections 314/357/357; rejection
-// predicates first/second/both 164 each; canonical true return 205, with selections 355; explicit name
-// default/definite result 354/354; native/unsigned-word/signed-word result 381/377/377; separate overlay
-// byte 183; natural overlay exits 302; definite result plus overlay exits 475; first/second/both query
-// scopes 164 each; state/channel/both identifier lexical homes 164 each, with first/both scopes 164/164;
-// on the success-byte graph short/long depletion 200/173, short/long interruptibility 304/172, paired
-// 309/201/304/174; complementary depletion bool/byte/short/long 335/335/346/345; complementary
-// interruptibility bool/byte/short/long 240/240/245/245; direct native control/state/unit receivers
-// 164/165/344, control+state 165, unit+control 344, unit+state 367, all 367, plus direct controlling
-// field 367. Round 75: the existing 0xcbd50 in place of a hand-written copy 164 (identical code; kept,
-// also in 0x1103a0); depletion as `if (first != NONE) depleted = ...; if (second != NONE && count > 0)
-// depleted = false;` 330 (frame four), with a byte depleted 330; without the parameter's volatile
-// re-read at the 0xc70b0 call 322; depletion through an inline helper writing a pointer 330.
-// Round 80: bool result 194 (head unchanged; the exits lose the normalisation but still lack retail's
-// ebp pop); second query as `if (second != NONE && count > 0) depleted = false;` 345 (all four registers
-// at entry, but frame four, depletion in memory, interruptibility in BL, unit kept live); with the
-// overlay read at its switch 331; with cached-unit slot arguments 345; with short slot locals 345.
-// Retail's unit reload at each query (`mov ecx, ebp; mov ecx, [ecx + edx + 8]`) occurs in only one
-// other retail function (0x100130, unmatched). Original body restored.
-// Round 162: pool/data receivers 378/345; shared word unit slot 368; pool/data plus word
-// slot 400/368; data plus dword slot 350; pool plus long slot 390; data with native result
-// 329. Original lookup observations, status graph and argument handling restored.
-// Round 402: native unsigned first/second/controlling handle domains, seven subsets,
-// all 164; all handles with both unsigned identifier domains 188. Original signed
-// domains and body restored; pool/state allocation, count joins and byte normalization remain.
-// Round 81: an object-headers local (the pool's data) for the unit and both depletion checks with a
-// bool result 334 (1273 bytes; headers EBP, state EDI and name ESI as in retail, aligned 86 -> 58, but
-// retail keeps the pool pointer in EAX for a fresh data load in the second query, which shifts the entry
-// one instruction), with a byte result 339, with the flag set through an inline pointer helper 334, with
-// a ternary depletion and both slot reads through the headers 340, with both slot reads through the unit
-// 329. Retail re-reads the unit in both queries and the data in the second: loads are not reused there.
-// Round 83: one depletion helper for 0x110ab0 and 0x1103a0, static inline (kept out of line) 419, forceinline
-// 334 (frame four); the depletion flag renamed to sort between the other two 164; interruptible declared
-// before depleted 165; result declared after the two flags 165.
-// Round 85: `unit_index = *unit_reference;` at entry (0x1130f0's form) with a plain 0xc70b0 argument
-// 271; an object-headers local with if-form depletion and bool/byte result 336/325, with a byte depletion
-// 336; the headers local with the `&&` depletion, bool result and byte depletion 334.
-// Round 210: Boolean success with depletion/interruptibility bool-short, bool-long, short-bool,
-// short-short, short-long, long-bool, long-short and long-long 315/187/209/314/208/189/315/188.
-// Native pairs reserve frame twelve and 1269 bytes; entry pool/state allocation and count joins
-// remain. Original byte success, canonical statuses, signed counts, queries and argument handling
-// restored.
-// Round 243: Complete success/depletion/interruptibility status enums, subsets
-// 1..7 381/173/386/172/403/174/384; all with entry success constant 384. Original byte
-// result, Boolean statuses, queries, parameter observation and complete body restored.
-// Round 45 (lane 14, fast): the three flags declared before the unit lookup 164, after the overlay/name reads
-// with the controlling field tested directly 164, between the name and controlling reads 164, before the
-// overlay/name reads 164, between the unit and control/state lookups 164 (all same code). Retail stores all three
-// flags' zeroes at entry and re-derives the unit inside both inlined 0xcbd50 queries.
-// Round 273: Complete complementary permission bool/byte/long/dword at the original
-// phase 281/281/277/277; entry bool/byte/short/dword 281/281/290/277. Original byte
-// result, status graph and argument observation restored. Two other reduced links
-// produced no comparison and are excluded; pool/state/count/return differences remain.
-// Round 297: existing generic header accessor at entry/paired slots/paired
-// counts, all seven subsets, 164 each; complete header graph with the existing
-// typed paired-slot accessor 164. Original body and includes restored; early
-// pool/state allocation, signed-count materialization and byte normalization remain.
-// Round 454: Nullable held-object lookups first/second/both, conditional and branch-produced
-// pointers 328/321/344/328/321/344; both with native success 320/320. Original queries, canonical
-// statuses, own-parameter observation, case sets and entire executable body restored; pool/state
-// allocation and count joins remain.
-// Round 305: plain two-slot traversal, long/short/word/byte index with original
-// conjunction or guarded second publication 472/451/424/462/424/462/423/462.
-// Original paired queries, signed-count domains, argument observation and body restored.
-// AC460: Canonical permission assigned by status tests in primary dispatch, byte/bool/short/long
-// 164/194/377/381; both dispatches 164/194/377/381. Original expression producers, byte result,
-// unconditional queries, signed observations, parameter handling and complete body restored.
-// Round 77 (m3 lane 12, fast; difflib-aligned counts in brackets, control 164 [132, registers masked 49]):
-// if-form depletion (`if (first != NONE) depleted = count <= 0; if (second != NONE && count > 0) depleted =
-// false;`) 330 [132]; with an object-headers local for the unit and both weapon lookups 325 [116]; with a bool
-// result too 336 (1259 bytes) [92, masked 30]; the first query's slot read through the headers 340 [101];
-// headers local for the two weapon lookups only, unit from the entry lookup, bool result 349 (1257 bytes)
-// [83, masked 25]. The last reproduces retail's frame, pushes, EBP headers, ESI name, EDI state, the flag slots
-// and the first query's re-derived unit (`mov eax, ebp; mov ecx, [ecx + eax + 8]`); left: retail loads the
-// controlling field into EBX before its compare and reads the name before the state pointer, keeps depleted in
-// BL (initial false reloaded from +2) with interruptible in memory where ours swaps them, and re-derives the
-// unit from a fresh pool data load in the second query (29 bytes). Original body restored.
-// Round 531: One shared held-object handle, controlled/entry scope, byte/bool result and guarded second
-// clear 164/164/194/194/328/328/336/336. Original queries and complete body restored; pool/state
-// ownership and count joins remain.
-// N331: Read-only native unit/control/state receiver subsets 1..7 and complete
-// read-only identifiers 164/164/164/164/164/164/164/164. Original receivers, byte
-// result and complete body restored; pool/SETLE/default homes and normalization remain.
-// Round 62 (m3 lane 10): result/depleted/interruptible names in all six sort orders 164 each, on the
-// if-form depletion 330 each; if-form with the second clear nested/`depleted &&`-guarded/as a ternary
-// 330/325/330; `if (first != NONE)` first with the `&&` second 328. Original body restored.
-// Round 82 (m3 lane 12, fast): if-form first depletion with `depleted = depleted && count <= 0` under
-// `if (second != NONE)` 349 (1301 B); interruptibility as `(flags & 0x10) != 0` 348 (1321 B); overlay and
-// name read at their switches 381 (1232 B); both held lookups first, then one `&&` depletion 352 (1319 B);
-// both held queries through `*unit_reference` 164 (same code). Original body restored.
-// Round 39 (m3 lane 18, fast): a headers local for the entry unit and the first slot read, the second
-// query on the global, 349 (1302 B); with both weapon-object lookups through it 349; plus the if-form
-// depletion 325 (frame four, the three flags at retail's +0x11..+0x13, unit not re-derived, data in EDI);
-// with the controlling field tested directly 325; with the overlay read at its switch 346 (1264 B).
-// Round 209 (m3 lane 3, fast; masked = difflib count over the listing with branch targets masked, baseline
-// 85): the pool's data as a headers local at entry used for both weapon-object counts, if-form depletion and
-// a bool result 349 [65] (round 77's form: the first query then re-derives the unit through the headers
-// copy as retail does); the headers local scoped to the controlled block 341 [72]; the depletion written
-// through a pointer to it 349 (identical code: the address is resolved before allocation, so it is not
-// what reloads the data in retail's second query); interruptible declared before depleted 351 [57]
-// (depleted then in BL and interruptible in memory, as in retail; left: no memory home for depleted's
-// initial false, retail's controlling field in EBX, the second query's fresh data load, result slot);
-// the controlling field tested directly 351 (same code); with a byte result 322 [65].
-// AC508: Joint false-default ownership in first conditional/valid-handle assignment and
-// second conditional/depleted-valid assignment, bool then byte status: 357/327/349/322 twice.
-// NOT kept: no exact default/SETLE producer match. Original complete body restored; pool/state
-// ownership, signed-count joins and byte normalization remain.
-// N352: Actual unit/control/state record-reference families 1..7 and complete
-// read-only bindings: 164 each. NOT kept: pool/state/SETLE/result homes and
-// byte normalization remain; original receivers, scalar argument read and body restored.
-// Y580: Actual unit-header element in mutable/readonly pointer/reference forms,
-// at entry/controlled scope: 347/347/347/347/344/344/344/344. NOT kept: all regress
-// and lengthen to 1300/1299 versus 1286; original lookup observations and body restored.
-// Native pool/displacement ownership, SETLE/default homes and byte normalization remain.
-// P345: Joint false-default chain, success/depletion/interruptibility-owned defaults,
-// byte then bool success: 164/165/165/164/194/193/195/194. NOT kept: no byte match;
-// original complete body restored; pool/displacement, SETLE/default homes and normalization remain.
-// P350: Shared negative depletion/base expressions, bool/byte/short/long, direct/branch producers:
-// 397/397/424/424/404/404/434/434. NOT kept: all regress and lengthen; original status graph and body restored.
-// N389: Paired held-presence bool/byte/short/long with conjunction/guarded count stores:
-// 164/330/164/330/164/330/164/330. NOT kept: pool/SETLE/default/result homes remain;
-// original predicates, queries and complete body restored.
-// Round 93 (m3 lane 9, fast with all six queue functions): 0x1103a0's if-form depletion with a plain 0xc70b0
-// argument (no parameter address) 324 (1287 B); if-form with byte depleted/interruptible 330 (1292 B); if-form
-// with the interruptibility test first in the controlling block 330 (1292 B), plus the plain argument 327
-// (1279 B); if-form, plain argument and bool result 367 (1238 B).
-// Round 69 (m3 lane 13, fast; aligned/masked difflib counts in brackets, control [132/49]): a headers local (the pool's
-// data) in the controlled block for both weapon-object reads with the if-form depletion 326 (1292 B) [100/61]: the flags
-// take retail's +0x11..+0x13 slots and entry stores and the first query re-derives the unit through the data, but
-// depleted stays in memory; the headers local at entry (unit read through it) 325 (1286 B, retail's length, EBP data
-// from entry) [120/64], with interruptible declared before depleted 324 (only the entry store order moves), with the
-// controlling field tested directly 325 (same code), with the first depletion as an expression 328 (1293 B) [118/60].
-// On these forms the overlay keeps EBX for the whole body and depleted has no register; retail spills the overlay and
-// splits depleted (memory home for the initial false, BL from the first query on) because EAX (pool) and EDX (index*12)
-// stay live for the second query's fresh data load, which none of these forms reproduce. On the headers-at-entry form:
-// the controlling read before the overlay and name reads 325; the second weapon object through the pool macro 325.
-// Round 163 (m3 lane 5, fast): a headers local in the controlling block for both weapon-object reads with if-form
-// depletion and a bool result 341 (1269 bytes, frame 4, all three flags in memory, overlay keeps EBX); if-form
-// depletion with a bool result and the macro reads, flags declared in the six orders result/depleted/interruptible
-// 361, r/i/d 362, i/d/r 363, d/i/r 362, d/r/i 361, i/r/d 363 (1241 to 1243 bytes, frame 4). Retail has the unit in
-// ECX up to the three flag stores and derives it again right after them (`mov ecx, ebp; mov ecx, [ecx + edx + 8]`),
-// so the re-derivation is not register pressure; the data pointer is copied from EBP there and re-read from the pool
-// for the second query. The seven scores above re-measure rounds 141 and 209. New, the queries through inline
-// functions with by-value parameters (0x113980's lead): the unit lookup as an inline function at both slot reads 164
-// (same code); the weapon count as an inline function of the weapon index 164 (same code); a slot wrapper
-// `(unit_index, slot offset)` doing its own unit lookup and the 0xcbd50 call 363 (1317 bytes), with the count
-// function 363; slot wrapper with if-form depletion and a bool result 342 (1268 bytes, frame 8), plus the count
-// function 342; count function alone with if-form and bool 361 (1243, frame 4); slot wrapper, count function,
-// if-form and byte result 316 (1291, frame 8). In the wrapper forms 0xcbd50 stays out of line, and that call
-// between the queries gives retail's second-query shape (the data re-read from the pool, the unit through the
-// kept index*12, overlay spilled at +0x14): retail's second query looks like one compiled after a memory kill
-// that the first query does not see.
-// M3 lane 13 r72 (fast; brackets: aligned count with registers and stack offsets masked, control 164 [33]). Retail's
-// second query reloads the pool's data through the pool pointer kept in EAX from entry and re-reads the unit, while
-// both weapon-object reads use the entry's data in EBP; the first query copies EBP. Re-measured with the if-form
-// depletion (earlier rounds' forms, scores agree): headers local at entry for the unit and both weapon objects, bool
-// result 336 (1259 B) [26], byte result 325 (1286 B) [37], with the `&&` depletion 334 (1273 B) [26]; headers for the
-// weapon objects only 349 (1257 B) [20]; the depletion written through a pointer local 349 (same code). New, each
-// judged by whether a second `[pool + 0x44]` load appears after the first query (none did): result/interruptible/
-// depleted declaration order on the entry-headers form 335; that form without the parameter's re-read 362 (1232 B)
-// [33]; on the weapon-headers form: the depletion flag made memory-resident (diagnostic, reverted) 334 [23]; both
-// handles in a two-element local array filled before the tests 330 (1278 B) [34]; both lookups ahead of both tests
-// 330 (same code); the handles returned through an out-parameter inline getter 364 (1239 B: 0xcbd50 then stays out
-// of line, and only then is the data reloaded, after the call); the second slot read as a byte-offset expression
-// 349, the first 349, both 349 (same code as the macro). So neither a store to the flag nor another spelling of the
-// lookup stops the sharing; only a real call between the queries did. NOT kept: body below unchanged.
-// M3 lane 1 r88 (fast with 0xcbd50, 0xc70b0 and 0x1103a0, which stays 453): a headers local (the pool's data) for the
-// two weapon-object reads only, combined with the result type and depletion form: in the controlled block with a bool
-// result and the `&&` depletion 326 (1280 B); at entry with the byte result and the if-form depletion 326 (1280 B); at
-// entry with the byte result and the `&&` depletion 351 (1309 B); re-measured in the controlled block with a bool result
-// and the if-form 341 (1269 B) and at entry with a bool result and the if-form 349 (1257 B). Re-measured: the plain
-// parameter at the 0xc70b0 call (no `unit_reference`, no volatile read) 322. New: that with a bool result 372 (1236 B);
-// the interruptibility test spelled `state->channels[0].unknown14 & 0x10` as 0x1103a0 does 164 (same code).
-// M3 lane 9 r105 (fast; "masked" = aligned count with registers and stack offsets ignored, control 164 masked 49): a
-// grid of depletion (`&&` / if-form: first sets with `<= 0`, second clears on `> 0`) x an object-headers local (none /
-// in the controlling block for the two weapon-object lookups / at entry for the unit and both lookups) x byte/bool
-// result x slot reads (macro / entry unit): 24 forms 164-361, none below 164 (the bool result 194/1262, if-form 330/1292,
-// if-form with bool 361/1243, entry headers 334/1273, 339 and 325/1286 cells re-measure listed forms); best masked the `&&` depletion with the
-// block headers local and a bool result 326 (masked 23). The headers taken at entry for the weapon lookups only (unit
-// by the macro) with the if-form and bool result 349 (masked 25; round 77's form, re-measured), other cells 323-351; on it the three flags in all six declaration orders
-// 341-351, interruptible declared before depleted 351 (1255 bytes, masked 18: depleted then takes BL with retail's
-// setle and interruptible goes to memory, as retail; left: retail loads the controlling field into EBX before the
-// flag stores, stores all three zeroes to memory and reloads depleted's false from +0x12 at both joins, and re-reads
-// the pool's data in the second query); with the controlling field tested directly 351 (same code); with a byte
-// result 322 (masked 40).
-// Round 153 (m3 lane 8, fast with 0xcbd50 and 0xc70b0): the controlling block as a forceinline helper writing the two
-// flags through `bool *` out-parameters 164 (same code: the pointers resolve before allocation, no memory kill between the
-// queries); the 0xc70b0 test negated with the switch in its then-arm and `result = true` in the else 325 (1295 B); a bool
-// result with byte depletion/interruptibility 194 (1262 B, as the bool result alone); the overlay field read at its switch
-// (no overlay local) 172 (1287 B); the controlling field tested directly 164 (same code). The helper and the direct test were
-// measured before only on other bases (the one-flag pointer helper 334, the direct test 351); both re-measured on this body.
-// Round 87 (m3 lane 11, fast): the two slot reads through slot_handler.h's object_get view 164 (same code, round 297's
-// accessor re-measured); result set from 0xc70b0's return with the switches under `if (!result)` 332 (re-measure). New: the
-// interruptibility test between the two queries 362 (1314 B); the second query as `if (second != NONE) depleted &= count
-// <= 0;` 343 (1299 B); the 0xc70b0 test negated, switches first, `else result = true` 325 (1295 B). On lane 9 r105's
-// entry-headers/if-form/bool-result/interruptible-first base (re-built: 351 at 1255 B): `controlling` read before the
-// overlay and name 351 (same code); the second clear as `depleted &=` under `if (second != NONE)` 350 (1256 B).
-// Round 172 (m3 lane 5, fast; aligned/masked counts in brackets, control [85/33]): a pool copy `objects` at entry for
-// the entry unit and both slot reads (0xcbd50 keeps its own lookup) 362 (1315 B) [75/40]; at entry for the entry unit
-// and both weapon-object reads 351 (1309 B) [67/42]; declared in the controlling block for both slot reads and both
-// weapon-object reads 349 (1303 B) [69/32], the slot reads only 355 (1311 B) [60/31], the weapon-object reads only
-// 331 (1292 B) [87/36]; at entry for everything 378 (round 162's pool receivers). See 0x152660's note for the
-// copy/global load-sharing observation.
-// Round 77 (m3 lane 15, fast with the five queue functions; brackets: aligned/masked difflib counts, control [132/49]):
-// the queries through the existing unit_get_current_weapon and `function_cbd50(unit_index,
-// unit_weapon_view_get(unit_index)->next_weapon_index)` 164 (same code); the depletion pair in a plain static helper
-// writing through `bool *` 396 (it stays out of line); the entry lookup as a pool local, a header byte pointer and an
-// index*12 byte offset 164 (same code); those existing helpers on the if-form depletion 330 (same code as the if-form);
-// re-measured: the 0xc70b0 argument without the volatile 271 (MiniMax H), the three flags as one local array 194
-// (scalar-replaced, round 209's record). A pool copy `objects` for the entry unit and both weapon-object lookups with
-// the if-form: the first query written out over the copy (the current-weapon helper's body) 328 (1293 B) [79/47]: EBP
-// data, the pool and index*12 kept, the second query's fresh `[pool + 0x44]` load and the +0x11..+0x13 flag homes as in
-// retail, but the first query reuses the entry's unit; the same with a byte-offset entry or a forceinline header-array
-// helper 328 (same code); with the first query back on 0xcbd50 326 (1280 B) [105/47] (lane 1 r88's cell): the first
-// query is then retail's exact code (the data copied from EBP, the unit re-derived), but the second query merges with
-// it, also with its slot read through unit_weapon_view_get (same code). Both queries through a non-inline `(unit_index,
-// hand)` helper in another file 330 (LTCG inlines and merges it). The header array as a named local inside 0xcbd50's
-// own lookup (contributor file, measured and restored) changes nothing. Retail's second query needs a lookup that none
-// of these spellings give. Body unchanged.
-// P496: Signed first/second count expression parts and serial slot workspace in seven subsets, then shared count storage:
-// 314/327/164/327/314/327/327/327. NOT kept: no exact native storage/producer recovery; pool/state, first signed-count materialization and result normalization remain.
-// Original complete executable body restored.
-// M3 lane 15 r86 (fast with 0x1103a0/0x112070/0x10ff40/0x111650/0xcbd50/0xc70b0, all unchanged). Base: a pool copy `objects`
-// for the entry unit and both weapon-object reads, the if-form depletion and a bool result 349 (1257 B; lane 9 r105's cell,
-// re-measured; with the byte result 326, round 77's). New on it: the second seat read from the entry `unit` 348 (1258 B); the
-// first seat read through the copy 329 (1276 B, register-masked 31 against this body's 70), with the byte result 336 (1299 B);
-// both seat reads through the copy 353 (1319 B); the first query through the existing unit_get_current_weapon 349 (different
-// code), plus the second as `function_cbd50(unit_index, unit_weapon_view_get(unit_index)->next_weapon_index)` 349; the second
-// seat read through the copy 348. Same code: the second query's index through `*unit_reference` (349); the first seat read
-// through the copy as a byte offset (329). Diagnostic (removed): both queries through a new `(unit_index, hand)` function in
-// another file 349. Finding: with the first seat read through the copy, 0xcbd50's own lookup for the first query sits inside
-// its NONE test, and the second query then reloads `[pool + 0x44]` and re-derives the unit from the pool kept since entry,
-// which is retail's second query; whenever the first query's lookup on the global is unconditional, the second merges with
-// it. Retail has both: the first query re-derived unconditionally and the second fresh. Body unchanged.
-// MiniMax S (11-14): no lower score (164): the depletion queries keep the && form - the if-form for both queries
-// gives 330 and the conditional-clear form 345 - and retail's depleted flag in bl with a third stack slot is not
-// reproduced by any of the four spellings tried here.
-// P533: Guard-owned first signed-count comparison bool/byte/short/long, then second:
-// 328/328/328/328/327/327/327/327. NOT kept: no exact SETLE/default recovery;
-// original complete body restored, pool/state/count joins and return normalization remain.
-// P577: Scalar memcpy at controlling/control displacement/state displacement/overlay/name
-// 334/320/164/164/164; first/second/both signed counts 314/327/327.
-// NOT kept: no native pool/index, SETLE/default-home or return equality; original
-// queries, argument handling, observations and complete executable body restored.
-// M3 lane 14 r103 (fast with 0x1103a0/0xcbd50/0x10ff40/0x111650; none kept): a header-array local for the entry unit and
-// both weapon-object reads 339 (1296 B: four pushes, EBP data and a materialised index*12 as in retail, but the first
-// query reuses the entry's unit); the depletion pair as a forceinline helper shared with 0x1103a0 (first seat sets,
-// second clears, `bool` local returned) 334 (1293 B: retail's setle / `jle; xor bl, bl` depletion code, but frame 4 with
-// the overlay in EBP; 0x1103a0 445 -> 434), with the header-array local too 334 (same code), with a bool result 364
-// (1240 B), with interruptible declared before depleted 335.
-// b8F (11-17) walk against retail, fast build on r836: no behaviour difference found, score stays 164. Retail's tree
-// for the state switch (0x110bb6-0x110e5a) and the overlay switch (0x110e67-0x110f9f) was emulated over every case
-// constant and its neighbours: the state switch picks interruptible (0x110c06) for 39 values and depleted (0x110e5c)
-// for 17, the overlay switch 3 (0x110f47) and 16 (0x110fa1), all equal to the lists here. Also equal: the entry
-// reads (control word +0x33e, overlay +0xa4, state +0x12a, name +0x7c, controlling +0x13c; 0x110ab3-0x110af0), the
-// three zero stores (0x110b00-0x110b05), the first query setting depleted from `count <= 0` (setle, 0x110b48) and
-// keeping the initial false when the slot is NONE (0x110b4d), the second query clearing it on `count > 0`
-// (0x110b8a-0x110b8c), the state flag 0x10 at +0x14 (0x110b8e), c70b0 on the unmasked stack argument
-// (0x110b9f-0x110ba3) with its true result skipping the state switch (0x110bac), and the overlay switch running
-// after either path. The raw +0x14 test now reads `state->channels[0].unknown14` as 0x1103a0 does (same code, 164).
-// New: a `byte` return type drops the final setne but loses the epilogue shape, 194 (1262 B). Retail's reloads (the
-// unit at 0x110b10 after the flag stores, the pool data at 0x110b51 before the second query) look like memory kills
-// by stores to memory-resident flags.
-// M3 lane 4 r268 (fast): the three flags volatile (diagnostic, removed) 363, depleted alone volatile 394: the queries
-// still reuse the entry's unit, so stores to memory-resident flags are not what makes retail re-derive the unit and
-// re-read the pool's data. A depletion helper shared with 0x1103a0 (first held weapon sets, a loaded second clears, an
-// empty hand keeps the value): writing through `bool *` 396 (1208 B; 0x1103a0 580, with its depleted as bool 597),
-// taking and returning the current value 426 (0x1103a0 573); the second clear as `depleted &= ...` 363 (1317 B); the
-// second query as a named `loaded` bool cleared into depleted 374. Body unchanged.
-// M3 lane 3 r325 (fast with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132; body unchanged): retail sets
-// the first query's depletion in BL (`setle bl`) and stores nothing between the two queries, yet the second query
-// re-reads the pool's data through the kept pool pointer (`mov eax, [eax + 0x44]`) and re-derives the unit, so the
-// re-reads are loads the optimizer never merged, not loads killed by a store. Diagnostic (not keepable, it changes the
-// contributor's 0xcbd50): the pool's data read through a by-value one-pointer accessor in 0xcbd50's unit lookup 366
-// (1319 B) with aligned 132 -> 88: the prologue's four pushes, the data in EBP and the flag bytes at +0x12/+0x13 become
-// retail's and each query re-derives the unit, but the slot read still uses the entry unit, the pool global itself is
-// loaded again and 0xcbd50 scores 8; the accessor at this function's slot reads too 384 (aligned 120). 0x1103a0's note
-// has the store diagnostics that reproduce both queries there.
-// Natural forms re-measured with aligned counts (al, body 132): the depletion as 0x1103a0 writes it (first query sets,
-// a loaded second clears) 330 (1292 B, al 132); a bool result 194 (1262 B, al 121); both 361 (1243 B, al 102); the
-// set/clear form with the pool's data in a headers local for the entry unit and both weapon lookups 325 at retail's 1286 B
-// (al 116), that with the bool result 336 (1259 B, al 92). Every one raises the positional count.
-// M3 lane 16 r208 (fast screen; control 164): the state name read at its switch (no `name` local) 362 (1250 B, first
-// +0x0); `state` declared ahead of `control` 164; the name switch and the overlay switch each with the depleted group
-// listed first 164 each; the second seat byte read through the entry `unit` (the first still through the lookup) 164
-// (the 164s the same code). Body unchanged.
+// whether the unit's current animation state and overlay let it be interrupted now (the state name and the
+// overlay against fixed sets; the interruptibility and weapon-depletion flags when the unit is controlled). Each
+// hand query looks the unit up again through its own copy of the object pool, as retail does.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
-	// Retail keeps this argument on the stack.
-	long const *unit_reference = &unit_index;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	long overlay = control->channel_9c.unknown08;
 	long name = state->unknown7c;
+	long overlay = control->channel_9c.unknown08;
 	long controlling = unit->field_13c;
-	byte result = false;
+	bool result = false;
 	bool depleted = false;
 	bool interruptible = false;
 	if (controlling != NONE)
 	{
-		long first = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x212));
-		depleted = first != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
-		long second = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x213));
-		depleted = depleted && (second == NONE || *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) <= 0);
+		s_record_pool *first_objects = g_4e0300;
+		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
+		if (first != NONE)
+			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
+		s_record_pool *second_objects = g_4e0300;
+		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
+		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
+			depleted = false;
 		if (state->channels[0].unknown14 & 0x10)
 			interruptible = true;
 	}
-	if (function_c70b0(*(long const volatile *)unit_reference))
+	if (function_c70b0(unit_index))
 		result = true;
 	else
 	{
@@ -2096,368 +1766,31 @@ bool __stdcall function_110ab0(long unit_index)
 }
 
 
-// score 445 (was 445): earlier 445 (was 453): retail keeps the result byte in the first argument's dead slot and re-derives the unit in both seat
-// MiniMax C (11-16): no new form, no lower score (445): the frame is still eight bytes against retail's 0xc and the pool's global and data are still loaded into eax and edx where retail keeps them in ecx and esi; tried the interruptible and the depleted flags as longs (495 and 457) and the result as a long (550), and none of them reaches retail's frame.
-// MiniMax I (11-16): no new form, no lower score (445): our frame is still 8 bytes against retail's 0xc and the
-// pool's global and data are still loaded into EAX and EDX where retail keeps them in ECX and ESI, so every stack
-// home sits one dword below retail's; the frame cannot be widened without a local the body never reads.
-// MiniMax S (11-14): no new form, no lower score (445): retail's frame is 0xc against our 8, it keeps the pool pointer in ECX and the pool data in ESI where ours loads the global into EAX and the data into EDX, it forms the control pointer as base+offset where ours stores the bare offset, and it writes the true default at the entry where ours starts from the switch; declaring the two flags before the pointers gives 446 and dropping the switch's default arm gives 489, so neither spelling reaches retail's frame.
-// MiniMax G (11-12): no new form, no lower score (445): the frame is still 0x8 against retail's 0xc — retail keeps the result byte in
-// the first argument's dead slot, the two flag bytes at the frame bottom and the control and controlling words above them, and it writes
-// the true default at the entry; declaring the two flags before the pointers gives 446, and the entry default with the switch's default
-// arm dropped gives 489, so neither spelling reaches retail's frame.
-// MiniMax H (11-13): no new form, no lower score (445); retail's frame is 0xc with four pushes against our 8 with two, it keeps the globals pointer in ECX and the pool data in ESI where ours loads them into EAX and EDX, and it holds index times twelve in EDX where ours folds the index into the address.
-// MiniMax A (11-14): no new form, no lower score (445): retail keeps the pool pointer in ECX and the pool data
-// in ESI, writes the true default at the entry and re-derives the unit in both seat queries, while this build
-// loads the global into EAX and the data into EDX, so the frame's slots stay one dword off retail's.
-// MiniMax R (11-15): no new form, no lower score (445): re-measured at retail's 1793 bytes; the frame's
-// slots still sit at retail's offsets one dword off, retail still keeps its frame pointer and the early
-// pointer where ours does not, and our frame is still eight bytes against retail's 0xc, so the body stands.
-// MiniMax R (11-16): no new form, no lower score (445): the body is retail's 1793 bytes; retail keeps the object table and the mode index in EBP and ESI where ours uses EAX and EDX, and our two flag bytes sit at +0x1c where retail has them at +0x12 and +0x13.
-// m3 lane 5 r185 (fast with 0x10ff40/0x111650, controls 12/557): the definition without `__stdcall` 445 (same code: LTCG
-// keeps the stack convention from the body); the 0xc7070 result held in a named bool 445 (same code); depleted typed char
-// 445 (same code); the 0x600008d group as `interruptible || requested == 0xc000043 || requested == 0xd000042` 445 (other
-// code, same count); depleted typed short 469 (1809 B).
-// MiniMax E (11-11): no new form, no lower score (445); the frame's slots sit at retail's offsets one dword off
-// and retail keeps its frame pointer and the early pointer where ours does not.
-// MiniMax S (11-11): no new form, no lower score (445); retail's frame is 0xc against our 8, it keeps the pool pointer in ECX and the pool data in ESI where ours loads the global into EAX and the data into EDX, it forms the control pointer as base+offset where ours stores the bare offset, and it writes the true default at the entry where ours starts from the switch; the entry default is the known lead but it costs the matched caller 0x10ff40 its score.
-// MiniMax C (11-11): no new form, no lower score (445); `requested` still takes edi and the unit pointer is kept where retail keeps the pool data in esi and the index times twelve in edx.
-// queries (rounds 85, 149 and 93 below).
-// MiniMax R (11-04): no new form, no lower score.
-// MiniMax R (10-31): no new form, no lower score.
-// MiniMax H (11-06): the result initialised to true at the declaration gives 450, the same code as the
-// uninitialised one; a second 900 s permuter search (seed 7) found no better form either.
-// MiniMax H (11-06): the permuter's 300 s search found no better form (reduced 467, full 447, both the
-// baseline); the frame word and the requested-in-EDI lifetime still differ.
-// b4D walk (11-06, statement by statement against retail 0x1103a0-0x110aa0, with an emulation of retail's
-// state-switch compare tree over every case constant of both files): no logic difference. The state switch
-// (all 12 groups: interruptible, `requested == 0x600008c ? true : interruptible`, depleted, 0x600008c's
-// requested set, the 0x600008d/e + 0xc000043 + 0xd000042 group, allow, false, default true), the
-// 0xa000010 jump table, the depletion pair (first `<= 0` sets, second `> 0` clears, via the inlined
-// function_cbd50 slot test) and both 11-value requested sets of the overlay switch (overlay 0xb0 bit 4 /
-// depleted) all agree. Changes: `result = interruptible; if (requested == 0x600008c) result = true;`
-// (value set then overridden) is now the ternary, 453 (1793 B, was 450 at 1789 B); the raw +0x14/+0xb0
-// flag tests use the named `channels[0].unknown14` / `channel_9c.unknown14`, same code. Tried:
-// `bool result = true;` with the default arm dropped 483 (1785 B).
-// earlier 453 (was 450): this round found no gain - retail keeps the result byte in the first argument's dead
-// slot (round 85's `bool result = true;` with no default arm is the spelling that lands it there) and holds
-// index*12 in EDX so the unit is re-derived for the query; ours keeps the unit in a register.
-// Earlier: this round found no gain - retail keeps the pool pointer live in ECX and the data in
-// ESI, rematerialises the unit pointer for the query, reloads the data from the pool and writes the
-// depletion with setle into the flag slot, while ours keeps the unit in a register and initialises the
-// result byte differently; the retail-shaped query joins score 330 or worse.
-// Earlier: Frame eight versus twelve, requested/state ownership and result joins remain.
-// Earlier 453 (was 478): frame 8 versus 12 and requested/state registers still differ.
-// Predicate names 478; byte result 538; byte depleted/overlay 453; global optimization off 1195;
-// merged interruptible cases 473; byte depleted alone 458; byte overlay alone 477; merged cases with bytes 456.
-// Earlier 451 (was 451): frame 8 versus 12 and requested/state homes remain.
-// Byte-context word/native interruptible 456/453; named channel words 453;
-// size policy 827; common requested override 754 (unchanged fast preview 453).
-// Second depletion accumulation 468; bitwise depletion 482.
-// Earlier 452 (was 451): Frame 8 versus 12 and requested/state homes remain; default first 451, overlay depletion cases first 451, opposite predicate arms 470, first/second count scalars 451/451.
-// Earlier 430 (was 453): Frame 8 versus 12 and requested/state homes remain; requested success override 430 (plain); signed-byte result 506; initialized result/unit scope 451/451; early byte overlay 533; paired allow override 434; three override groups 454.
-// Frame 8 versus 12 and requested/state homes remain;
-// byte result 506; byte interruptibility 453; separate overlay result 508;
-// direct inner membership 486; held-index names 451 (fast control 451). Opening body retained.
-// Explicit true initialization / isolated two-request override / both 450/470/470;
-// overlay-time control alone/with true initialization/with override/with both 513/513/530/530; entry result with both 530.
-// Frame 8 versus 12, requested/state carriers and result joins remain.
-// frame 8 versus 12 and requested/state registers still differ.
-// frame 8 versus 12 and requested/state homes remain.
-// Frame 8 versus 12 and requested/state homes remain; default first 451, overlay depletion cases first 451, opposite predicate arms 470, first/second count scalars 451/451.
-// Frame 8 versus 12 and requested/state homes remain; requested success override 430 (plain); signed-byte result 506; initialized result/unit scope 451/451; early byte overlay 533; paired allow override 434; three override groups 454.
-// Byte return with byte result 482; byte return alone 450; byte return/result with Boolean overlay 482;
-// with controlling field at use 482; with separate final overlay byte 482. Original Boolean interface retained.
-// Native signed count/slot/both fields 450/450/450; read-only receivers alone/with count/with slots/with both
-// 450 each; typed read-only inputs plus native result 554. Original record and body restored.
-// Round 222: retained slot-owner 450; controlling field at both uses 450; Boolean depletion/overlay/both 482/466/482; both with retained owner/entry result 482/482; pointer-home names 450.
-// Round 224: First/second/both query scopes and branch-entry output declarations 450/450/450/450;
-// branch-owned status defaults alone/with first/second/both scopes 485/485/485/485. Frame eight versus
-// twelve and requested/state/result homes remain.
-// Round 226: Shared held-query conditional/rejection returns 450/450; native signed-byte slot 451;
-// byte slot with conditional/rejection returns 451/451; ordinary inline conditional/rejection
-// returns 450/450, with byte conditional result 451. Frame/request/state homes remain.
-// Round 241: Complete complementary permission bool/byte/short/long 572/572/616/609;
-// with complementary base interruptibility 593/593/632/619. Original body restored;
-// frame eight versus twelve and requested/state/result homes remain.
-// Round 220: Shared eleven-request overlay membership bool/byte/short/long through logical OR
-// 641/641/633/637; conditional-result counterparts 627/627/619/623. Original body restored.
-// Round 30: Complete depletion complement bool/byte/short/long 450/450/466/477; with late overlay
-// complement 458/458/445/477. The short pair recovers frame twelve but gains only five (dropped).
-// On that frame: true result here/at entry 445/445; entry byte/signed byte 548/548; live entry true
-// default bool/byte/short/long 511/563/559/548. All statuses, defaults and lifetimes restored.
-// Round 168: Complete unsigned key/controlling/held-handle domains in seven subsets
-// 451/450/450/451/451/450/451; all with unsigned unit 451. Original signed domains restored.
-// Round 34: Native mutable/readonly object-header bases, with repeated/retained unit-slot
-// lookup inputs 487/487/487/487; the same four with complete short depletion/overlay
-// complements 504/504/504/504. Original pool observations, statuses and body restored.
-// Native pool bases recover frame twelve at 487; the paired short graph reserves sixteen.
-// On the native pool graph, default success bool/entry-bool/byte/entry-byte
-// 474/474/514/514. Original result defaults and lifetimes restored.
-// Round 169: whole primary result groups 0x400076c/0x500000a/0x50000c3/0x600008c/
-// 0x600008d/0x60000cc/0x700005c moved first, and the false group after the first
-// interruptibility group: eight forms 450 each. Original dispatch order and body restored.
-// Round 389: Plain two-held-slot traversal with long/short/word/byte indices, slot-first
-// validity joins 470/494/494/523; shared validity-first joins 470/494/494/491 (fast control
-// 450). Original paired queries and complete body restored; frame eight and state homes remain.
-// Round 174: transposed overlay/request dispatch with bool/byte/short/long
-// permission 663/725/829/792; first/second/both overlay defaults before inner
-// dispatch 497/478/581; both with byte permission 545. Original graph restored;
-// frame eight versus twelve and requested/state/result homes remain.
-// Round 81: an object-headers local for the unit and both depletion checks 446, but the unit index then
-// travels in ECX (ret 8, retail ret 0xc) and both callers lose (0x10ff40 44 -> 157, 0x111650 666 -> 673);
-// with a bool depletion 480; with the slot reads through the unit 487; the headers local for the two
-// checks only, after/before the unit read, 480/480; with the unit index read once through its address
-// 474 (callers unchanged); that address read alone 450.
-// Round 83: depletion/interruptible declared before the unit lookup 450 (same code); that with `result = true`
-// at its declaration and no state-switch default 483; interruptible before depleted 463; the overlay flag
-// declared with the others 493; the 0xc7070 test inverted 473.
-// Round 85: retail's state default reads a true byte kept in the unit index's dead slot (`bool result =
-// true;` with no default arm): that with one read of the unit index through its address 474 (1793 bytes,
-// callers unchanged, frame still 8), plus an object-headers local 478; with a short depletion 506, short
-// depletion and overlay 510, both with the headers local 495; the depletion written through a forceinline
-// `byte *` helper 474 (same code).
-// Round 209: Base-permission observation before both read-only held queries, bool/byte/short/long
-// 451/451/471/473; with the early overlay observation 506/495/512/504. Short/long overlay forms
-// recover frame twelve but regress to 1833/1825 bytes. Overlay moves were exact-match-only.
-// Original observations, paired queries, results, dispatch and complete body restored.
-// Round 243: Reused long/word/dword header ordinal and long byte offset,
-// at entry 491/469/491/489 and within controlled admission 495/461/495/476.
-// Original pool observations and body restored; frame/state/request/result homes remain.
-// Round 115 (lane 7, fast): slot bytes read through the unit local 450 (same code); the first depletion as one
-// assignment 481; `bool result = true;` without the default arm re-measured 483 (the unit index then arrives in
-// EDI); `controlling` read before the control/state pointers 444 (1793 bytes, a gain of 6 only), with bool
-// depleted/byte interruptible/flags declared in reverse/bool overlay 470/472/461/453; state before control 450.
-// Retail 0x110ab0 re-reads g_4e0300->data for the second slot block the same way with no store in between.
-// Round 273: Reused two-request primary membership bool/byte/short/long before the
-// predicate call 497/497/474/472; inside dispatch 482/482/478/482. Original request
-// comparisons, case results and complete body restored; frame eight versus twelve remains.
-// AC460: Live true permission with complete conditional failure stores for base status,
-// depletion and conditional-request families, seven subsets, then all at entry:
-// 487/491/499/483/475/499/511/511. Entry unit EDI/ret 8 and both caller scores regress;
-// executable differences also rise. Original result graph, defaults and body restored.
-// Round 297: finite depleted/base/overlay status domains, masks 1..7,
-// 481/488/488/430/485/492/492; full finite result domain 695. Overlay-only
-// 430 confirmed plain at 1793 bytes, but code differences remain 424; decoded
-// trailing-table differences fall 22 to 6. Table/extent-only gain rejected; all
-// original statuses, body and types restored. Frame eight versus twelve remains.
-// Round 305: selected real header pointer/value, mutable/readonly at entry
-// 497/497/512/512 and in the held-query admission 476/476/491/491. Original live
-// pool observations, statuses and dispatch restored; frame and state/request homes remain.
-// Round 531: Existing object-header accessor at entry/paired slots/paired counts, seven subsets
-// 450/450/450/450/450/450/450; full accessor graph with read-only receivers 450. Original body and
-// includes restored; frame eight versus twelve and header/state/request homes remain.
-// N331: Nullable first/second/both held-object receivers, conditional/branch producers,
-// 441/441/471/441/441/471; paired Boolean depletion 457/457. NOT kept: raw 441
-// raises code differences 424 -> 431, adds null guards absent from retail, and only
-// improves trailing data. Frame remains eight versus twelve. Original body restored.
-// Round 62 (m3 lane 10): depleted/interruptible/overlay names in six sort orders 450 each; the
-// 0x600008d group as a nested requested switch 519; `requested != 0x400000c || allow` 468; the 0xc7070
-// test inverted with the switch first 473; first depletion as `first != NONE && count <= 0` 481.
-// Round 82 (m3 lane 12, fast): bool depleted 482 (1773 B); bool overlay interruptibility 466 (1785 B);
-// `result = requested == 0x600008c || interruptible;` 477 (1773 B); overlay test re-reading the controlling
-// field 450 (same code); first depletion as `first != NONE && count <= 0` 481 (1777 B). Original body restored.
-// Round 39 (m3 lane 18, fast): overlay flag computed inside the controlled block 519 (1749 B); case
-// 0x600008c as `result = interruptible;` then an inner switch with no default 451; the state name read
-// into a local at entry 530 (1865 B); the overlay read into a local at entry 464 (1793 B, but the unit
-// index then arrives in EDI); a headers local for the unit, first slot and both weapon lookups 476.
-// Round 209 (m3 lane 3, fast; masked = difflib count with branch targets masked, baseline 217): retail
-// also keeps the result in DL (`mov al, dl` at the exits) and re-reads `requested` from its stack slot at
-// every use, where ours holds `requested` in EDI and builds the result in AL. Tried: the pool's data as a
-// headers local for both weapon counts with the parameter kept on the stack as in 0x110ab0 (address local
-// plus the volatile read at the 0xc7070 call; a volatile diagnostic, not keepable) 454 (1793 B, masked 212;
-// the first query then re-derives the unit; callers unchanged); that with `bool result = true;` and no
-// state-switch default 480 (1801 B); that
-// with interruptible declared before depleted 456; the headers local with `controlling` read before the
-// control/state pointers 482 (unit index in ECX, ret 8; 0x10ff40 157, 0x111650 673); `result` declared
-// first 450 (same code). A local record holding the three flags (diagnostic on 0x110ab0) is scalar-replaced
-// with no memory home, so retail's flag homes are not an aggregate's.
-// Y561: Complete uninitialized result short/word/long/dword at original
-// declaration 574/574/554/554; before lookups 574/574/554/554. NOT kept:
-// all regress and grow away from retail; original Boolean result/body restored.
-// N352: Actual unit/control/state record-reference families 1..7 and complete
-// read-only bindings: 450 each. NOT kept: frame stays eight versus twelve,
-// with 424 code differences; original pointer receivers and full body restored.
-// P327: Complete base/depletion/overlay true-false result producers, masks 1/2/4/3/5/6/7,
-// then all with result at entry: 465/430/450/465/465/430/465/465. NOT kept: 430
-// still has 424 code differences; only table/extent improves. Original full body restored.
-// Y599: Terminal first/second/both overlay decisions return directly, original/Boolean
-// overlay, then both with Boolean depletion: 450/560/560/466/567/567/575/581. NOT kept:
-// no verified native frame/result-join gain; original full body restored.
-// Best code prefix stays 424 differences; all frames remain eight versus twelve.
-// DH372: First/second held-query presence bool/byte/short/long: 450 each.
-// NOT kept: ties, 424 code/22 tail differences and frame eight versus twelve.
-// Original body and queries restored; state/request/result homes remain.
-// P350: Allow parameter byte/signed-byte/short/word/long/dword, then unsigned request
-// with bool/byte allow: 441/441/441/441/441/441/451/444. NOT kept: 430/433 code
-// differences versus 424; apparent gain is table/extent only. Original Boolean contract restored.
-// N389: Actual base query owns the result or the true-default producer, bool/byte/short/long:
-// 450/495/574/554/490/477/540/514. NOT kept: missing frame word and state/request/result
-// homes remain; original query, permission graph and full body restored.
-// Round 93 (m3 lane 9, fast with all six queue functions): 0x110ab0's `&&` depletion 512 (1829 B), with a bool
-// depleted 490 (1817 B); the state name read into a local at entry for the first switch 530 (1865 B); the
-// overlay identifier read into a local at entry for the second switch 464 at 1793 B, but the unit index then
-// arrives in EDI (0x10ff40 218, 0x111650 686); name and overlay at entry plus the `&&` depletion 594 (1905 B).
-// Round 163 (m3 lane 6, fast with 0x10ff40/0x111650, controls 12/621): retail keeps depleted at +0x12 and
-// interruptible's home at +0x13 (reloaded into BL around the seat lookups, which use BX), the true result in the
-// unit index's slot, `requested` never in a register, state in EDI and g_4e0300 in ECX for the second lookup's
-// reload of ->data; ours holds `requested` in EDI and state in ESI. `requested` read through a const pointer to it
-// 453 (same code); `controlling` read first with `bool result = true;` and no default arm 483 (1785 B, unit index
-// in EDI, callers 217/655), that with `requested` through the pointer 483; depleted, interruptible and the overlay
-// flag as char 448 (1801 B), interruptible alone as char 448 (the whole gain; a type picked by score, five points),
-// the overlay flag alone as char 453; the overlay identifier read into a local before its flag 461 (1789 B);
-// interruptible assigned directly (`= (... & 0x10) != 0`) 445 plain (1793 B, callers unchanged; state moves to EDI as
-// retail, but the flag becomes `mov bl, [edi + 0x14]; shr; and` where retail has `test; je; mov bl, 1`, aligned 343 ->
-// 351: not kept); the overlay flag initialized directly 453; the second depletion test as nested ifs 453; the 0x600008c
-// and 0x400000c ternaries as if/else 453 each; the interruptible test ahead of the two lookups 453. All restored.
-// Round 149 (m3 lane 8, fast; callers 0x10ff40/0x111650 in the same run): retail stores the `true` default in the unit
-// index's dead slot at entry and reloads it at the joins (0x11053a/0x11053e); the 0x400076c group's true and the 0x700005c
-// group's non-0x400000c result jump there, the 0x600008d group and the inner 0x600008c switch store an immediate 1. Every
-// form with `bool result = true;` makes our first pass load the unit index into EDI, so it becomes a register argument
-// (0x10ff40 12 -> 217). Re-measured `bool result = true;` with no default arm 483 (1785 bytes); on it: state before
-// control 483, the result declared first 483 (same code); an object-headers local for both weapon lookups 489 (1809 bytes,
-// 0x10ff40 154), that also for the unit 472 (1793 bytes, 0x10ff40 154, 0x111650 596); the 0x400076c and 0x700005c arms as
-// `if (requested != 0x600008c) result = interruptible;` / `if (requested == 0x400000c) result = allow;` 519 (1749 bytes).
-// Round 168 (m3 lane 5, fast, callers 0x10ff40/0x111650 checked in each): kept `interruptible = (state->channels[0].
-// unknown14 & 0x10) != 0;` in place of the false-then-if flag (round 163's listed 445; it drops a flag set inside a
-// test): 445 at 1793 bytes, callers 12/566 unchanged, state then in EDI and the index in EBP as retail; left: ours
-// gives ESI to `requested` and keeps the unit pointer, where retail keeps the pool data in ESI and index*12 in EDX
-// and reloads the unit for the seat reads (the second from g_4e0300 again). The slot lookups through the existing
-// unit_get_current_weapon/unit_weapon_view_get (include/unknown_1e1f20.h) 453 (same code: LTCG merges the unit load
-// across views). Re-measured: `bool result = true;` with the 0x400076c/0x700005c if-arms and no default 519 (1749 B;
-// retail's default reloads that byte, `jne 0x11053e`), index in EDI, 0x10ff40 217; the direct overlay flag on 445
-// 445, alone 453; a headers local for the unit and both weapon lookups on 445 445 (1789 B; data ESI and the seat
-// reload as retail, but the index arrives in ECX: 0x10ff40 154, 0x111650 596). On 445: the headers local for the
-// entry unit only 445; for the unit and both seat reads 478 (callers 154/596); for the seat reads and the weapon
-// lookups 504 (154/596); the seat bytes read through the `unit` local 445 (round 115's listed form); the flag as a
-// `? true : false` ternary 445; the flag as `(bool)((state->channels[0].unknown14 >> 4) & 1)` 452.
-// Round 93 (m3 lane 10, fast with 0x10ff40/0x111650, unchanged unless given; al = difflib count of aligned lines, base
-// 351): the first slot byte through `unit` with the second re-derived (0x82b70's mixed form) 445 (same code); the
-// 0x600008d group as `(requested == 0xc000043 || requested == 0xd000042) ? true : interruptible` 505 (1749 B), as an
-// if/else 505 (same code); `control` declared at the overlay section 507 (1749 B; unit index in ECX, 0x10ff40 154,
-// 0x111650 596); the weapon counts through slot_handler.h's object_get 445 (same code). Lead, exact-only (it needs one
-// read of the unit index through its address, as 0x1130f0 does): `bool result = true;` with the 0x400076c/0x700005c
-// groups as `if (requested != 0x600008c) result = interruptible;` / `if (requested == 0x400000c) result = allow;` and no
-// default 471 (1805 B, al 214: frame 0xc and the true byte in the unit index's home as retail, callers unchanged); with
-// the 0x600008d group as that if/else 486 (1769 B, al 203); with a bool depleted 498 (1757 B, al 199); with the
-// interruptible flag as the if-form 539. Left there: every first-switch arm stores to the true byte's slot, where retail
-// keeps the result in DL and reloads the slot only on the default edge; `requested` takes EDI (retail: memory, ECX per
-// region) because retail re-derives the unit in both seat queries (index*12 kept in EDX, the pool data in ESI).
-// Round 77 (m3 lane 15, fast with 0x10ff40/0x111650): `result = true;` before the state switch with the default arm
-// dropped 506 (1833 B); `bool result = true;` declared just before the 0xc7070 test, no default arm, 474 (1781 B; the
-// unit index becomes a register argument in ESI: 0x10ff40 208, 0x111650 638); a pool copy for the entry lookup only 445
-// (same code, round 168's re-measured); the pool copy for the entry and both weapon-object lookups 482 (1805 B: frame
-// 0xc, the data in ESI and the first query re-derived through a copy of ESI as in retail, but the unit index arrives in
-// ECX: callers 154/596); for the two weapon-object lookups only 454 (1797 B, callers 154/596); `result = interruptible
-// || requested == 0x600008c` 468 (1789 B). Body unchanged.
-// P443: Shared controlling truth, complete first depletion producer, independent held outcomes,
-// state/control accessors at all uses, native-use primary/overlay keys and named base query:
-// 474/464/500/534/521/445/445/445. NOT kept: no native frame/result repair; original complete body and macros restored.
-// P445: Actual allow receiver, shared overlay-policy dispatch, existing field-test macro,
-// declared set-field view, overlay-channel receiver, single/two-request local producers and immutable controlling handle:
-// 445/644/445/445/445/445/445/445. NOT kept: no eligible native-shape gain or byte equality; original complete body restored.
-// P447: First/second signed slot arguments; first/second count decisions; overlay/allow admissions; primary and paired-overlay inner request case order:
-// 445/445/445/445/445/445/445/445. NOT kept: no eligible native-shape gain or byte equality; original complete body restored.
-// P461: Complementary controlling-absence outcome bool/char/signed-char/byte
-// 474 each, short/word 451/451, long/dword 467/467. NOT kept: frame stays eight
-// versus twelve and every score regresses; original handle, queries and full body restored.
-// P489: Standard linear search for primary-seven, paired-two and shared overlay-eleven request sets, seven
-// subsets, then binary search over the same complete sets: 493/471/683/520/723/674/739/770. NOT kept: No
-// native instruction/frame equality. Original sets, switch/defaults, signed counts, status domains, field
-// observations, query/provider tuples, Boolean interface and complete body restored. No decoded table-tail-
-// only gain retained.
-// P496: Serial held handle/slot/count workspaces in seven subsets, then all at entry:
-// 445/445/445/445/445/445/445/445. NOT kept: no exact native storage/producer recovery; frame eight versus twelve and pool/state/request/result homes remain.
-// Original complete executable body restored.
-// P507: Entry-read control/state displacements, short/long separately and paired, then complete
-// use-site address formation: 507/521/445/445/507/521/520/520. NOT kept: no native frame or
-// result-home recovery; original observations, pointers and complete body restored.
-// P532: Incoming-permission ownership for whole/primary/overlay/input-seeded outcomes,
-// positive then complementary: 577/516/445/492/642/551/599/663. NOT kept: no native
-// frame/default-byte/result-join equality; original complete body and Boolean interface restored.
-// P577: Actual scalar memcpy at controlling/control displacement/state displacement/both
-// displacements 445/446/446/485; first/second/both signed counts 445/445/445;
-// base-channel flag word 448. NOT kept: no native frame/default/result-home
-// equality; original queries, observations and complete executable body restored.
-// M3 lane 14 r103 (fast with 0x110ab0/0xcbd50/0x10ff40/0x111650; none kept): the depletion pair as a forceinline helper
-// shared with 0x110ab0 (first seat sets, second clears, `bool` local returned) 434 (1793 B; 0x110ab0 164 -> 334, so not
-// kept; the same as a one-caller helper is match-only), with the header-array local at entry too 434 (same code), with
-// the interruptible test as `if (... & 0x10) interruptible = true;` 463 (1805 B), with `bool result = true;` and no
-// state-switch default 491 (1837 B), with depleted typed bool 472 (1777 B); the helper in the && form for both
-// functions 484 (1817 B; 0x110ab0 164, same code).
-// GA22 (19 fast trials with 0x10ff40/0x111650/0x110ab0 + 6 matched peers, control 445 at 1793/1793 B, +0x2, fr=8, al=347, mk=394, body unchanged):
-// bool depleted + bool overlay_interruptible 475 (1777 B); + 0x600008d if/else 532 (1729 B; ternary 532; + if-interruptible 539);
-// second seat object_get 445 (same code). With bool depleted + bool overlay_interruptible + bool result = true + no state default +
-// `if (requested != 0x600008c) result = interruptible;` + `if (requested == 0x400000c) result = allow;` + 0x600008d if/else:
-// 497 (1761 B, +0x3, exact fr=0xc, al=195, mk=156, callers unchanged: 0x10ff40 12, 0x111650 557, 0x110ab0 164 -- no unit_ref/volatile needed).
-// On that fr=0xc base (all keeping fr=0xc, +0x3 and callers unchanged): original 0x600008d || 459 (exact 1793/1793 B, ins=473/475, al=209, mk=170);
-// `if (requested != 0xc000043 && requested != 0xd000042) result = interruptible;` 460 (1793/1793 B, ins=472/475);
-// ternary 0x400076c/0x700005c arms 475 (1785 B, al=201, mk=139); byte depleted 489; byte overlay_interruptible 498;
-// headers reload2 515; headers in if 522; decl reorder + inline overlay_interruptible 534.
-// Changing interruptible to `if (... & 0x10) interruptible = true;` drops back to fr=8 and regresses 0x10ff40 to 217 (567; unit_ref/volatile
-// diag forms keep callers unchanged at 563/524/550/550, fr=8). Still blocked by requested taking EDI instead of staying in [esp+0x24]
-// (pushing result from DL into [esp+0x20]) and the overlay switch staying at the end instead of joining mid-switch at 0x11053a.
-// M3 lane 4 r268 (fast): interruptible as `if (... & 0x10) interruptible = true;` 453; 0x110ab0's && depletion 484,
-// with that if-form 514; bool depleted with the if-form 477; interruptible declared before depleted 469; the shared
-// depletion helpers measured with 0x110ab0 (its note) 580/597/573. Body unchanged.
-// M3 lane 3 r325 (fast with 0x10ff40/0x111650/0x110ab0, controls 12/557/164; al = aligned count, base 351): why the
-// headers-local forms lose the stack convention: with the pool's data in a local for the entry unit and both weapon
-// lookups, the unit index's candidate ranks below it and takes ECX (its preference from the 0xc7070 call) because ECX is
-// free; retail holds the pool global's pointer value in ECX from the entry to the second seat query (`mov ecx, [ecx +
-// 0x44]` there), which leaves the index EBP and the stack. So the convention follows the second query's real re-read.
-// What gives that re-read (diagnostic, not keepable): one store through a heap pointer ahead of each query, on the
-// headers local, reproduces both retail queries exactly (the pool's data read again through the kept pool pointer, the
-// unit re-derived, BX for the slot, index*12 kept in EDX, the weapon lookups through the headers local): 514 at 1837 B
-// with the two extra stores; the store ahead of the second query only 499 (1825 B), without the headers local 496
-// (1833 B, callers unchanged). So retail's stores to the flag bytes count as stores through an unresolved pointer when
-// loads are merged; its first re-read is then forwarded from ESI (`mov eax, esi`), the second is after a join.
-// Not the cause (same code as the body unless given): the depletion written through a pointer local or a reference
-// local to it; through a forceinline helper holding both queries and writing through `byte *` (with and without the
-// headers passed in); the flag's address passed to an out-of-line call at the end, alone and with interruptible's; the
-// two flags as members of a local record, direct and through a pointer to it. The flag's address stored in a global
-// (truly escaped) 471, on the headers local 475 (1817 B): the second query then re-derives the unit, but through the
-// headers local, with no re-read of the pool's data. The two flags as a two-byte local array 472 (1801 B, al 335: the
-// first stays in memory, the unit is still shared). A static or inline (not forced) out-pointer helper is called, not
-// expanded: both queries 589 (1677 B), with the headers passed 560 (1701 B), the whole controlled block with both flags
-// 483 (1777 B). Re-measured: the entry-true result with if-arms and no default 470 (1805 B, al 219), with bool
-// depleted/overlay flags 459 (1793 B, al 212); the headers local alone 445 (1789 B, al 335, 0x10ff40 154), with the
-// entry-true form 504 (1761 B, al 331).
-// Second diagnostic (not keepable: it changes 0xcbd50, a contributor's function, and uses a made-up one-pointer record):
-// with nothing stored between the two queries in 0x110ab0 (its depletion is set in BL), the re-reads are not a kill but
-// reads the optimizer does not merge. The pool's data read through a by-value one-pointer accessor inside 0xcbd50's
-// unit lookup: 0x110ab0 366 at 1319 B but aligned 132 -> 88 (four pushes, the data in EBP, the flag homes at +0x12/
-// +0x13 as retail, each query re-deriving the unit), this function 504 (al 340), 0xcbd50 itself 8 (its registers
-// rotate). The same accessor at this function's two slot reads only 505 (1833 B: the slot read re-derives, the helper's
-// weapon read still shares the entry unit); in both places 500, 0x110ab0 384 (al 120). Retail's one re-derived unit per
-// query serves both the slot read and the helper's weapon read, and it keeps the pool global's pointer value in a
-// register across both, so the unmerged read is of the pool's data only and is shared by caller and helper.
-// The two flags as members of a local object with the two queries in a forceinline member function writing the
-// depletion 445 (same code; with the headers passed 445 at 1789 B as the headers local alone); the same member function
-// not forced is called, not expanded, 560 (1701 B).
-// M3 lane 16 r208 (fast screen with 0x10ff40 (12) and 0x111650 (557); control 445): `state` declared ahead of
-// `control` 445 and `bool result;` declared first 445 (same code each); both seat queries through a new forceinline
-// (unit index, hand) helper over 0xcbd50 445 (same code: the expanded helper's lookups still merge with the entry's);
-// `interruptible` without an initialiser, set false in an else arm of the controlling test 464 (1789 B; 0x10ff40 217);
-// the 0x400076c group as `requested == 0x600008c || interruptible` 475 (1773 B). Body unchanged.
+// whether a requested animation may replace the unit's current one (the state name and the overlay against fixed
+// sets of requests). Each hand query looks the unit up again through its own copy of the object pool, as retail
+// does, and both flags start from one cleared value.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
+	s_record_pool *first_objects = g_4e0300;
+	s_record_pool *second_objects = g_4e0300;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	long controlling = unit->field_13c;
-	bool result;
-	byte depleted = false;
-	bool interruptible = false;
-	if (controlling != NONE)
+	bool result = true;
+	byte cleared = false;
+	bool depleted = cleared;
+	bool interruptible = cleared;
+	if (unit->field_13c != NONE)
 	{
-		long first = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x212));
+		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
 		if (first != NONE)
 			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
-		long second = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x213));
+		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
 		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
 			depleted = false;
-		interruptible = (state->channels[0].unknown14 & 0x10) != 0;
+		if (state->channels[0].unknown14 & 0x10)
+			interruptible = true;
 	}
 	if (function_0c7070(unit_index))
 		result = interruptible;
@@ -2490,7 +1823,8 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0xe00002a:
 		case 0xe0000c3:
 		case 0x1000006c:
-			result = requested == 0x600008c ? true : interruptible;
+			if (requested != 0x600008c)
+				result = interruptible;
 			break;
 		case 0x500000a:
 		case 0x5000024:
@@ -2529,7 +1863,7 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0x600008e:
 		case 0xc000043:
 		case 0xd000042:
-			result = requested == 0xc000043 || requested == 0xd000042 || interruptible;
+			result = requested == 0xc000043 || requested == 0xd000042 ? true : interruptible;
 			break;
 		case 0x60000cc:
 		case 0x60000cd:
@@ -2548,7 +1882,8 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0x800061e:
 		case 0x900000e:
 		case 0xa00000f:
-			result = requested == 0x400000c ? allow : true;
+			if (requested == 0x400000c)
+				result = allow;
 			break;
 		case 0x800001c:
 		case 0xa00001d:
@@ -2558,13 +1893,10 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0xf00003a:
 			result = false;
 			break;
-		default:
-			result = true;
-			break;
 		}
 	}
-	byte overlay_interruptible = false;
-	if (controlling != NONE && (control->channel_9c.unknown14 & 0x10))
+	bool overlay_interruptible = false;
+	if (unit->field_13c != NONE && (control->channel_9c.unknown14 & 0x10))
 		overlay_interruptible = true;
 	switch (control->channel_9c.unknown08)
 	{
@@ -2638,6 +1970,9 @@ bool unit_animation_control_channel_playing(long object_index);
 void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
 vector2f *function_11df30(vector2f *angles, vector3f const *v);
 
+bool function_cd660(long unit_index);
+PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0);
+
 PRIVATE __forceinline void bounds_112070(s_aiming_screen const *screen, real *bounds)
 {
 	bounds[0] = 0.0f - screen->right_frame_count * screen->right_yaw_per_frame;
@@ -2646,13 +1981,12 @@ PRIVATE __forceinline void bounds_112070(s_aiming_screen const *screen, real *bo
 	bounds[3] = screen->up_frame_count * screen->up_pitch_per_frame;
 }
 
-PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *forward,
-	vector3f const *side, vector3f const *up, vector3f *result)
+PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f const *v, vector3f *result)
 {
 	vector3f input_direction = *v;
-	result->i = forward->k * input_direction.k + forward->j * input_direction.j + forward->i * input_direction.i;
-	result->j = side->k * input_direction.k + side->j * input_direction.j + side->i * input_direction.i;
-	result->k = up->k * input_direction.k + up->j * input_direction.j + up->i * input_direction.i;
+	result->i = matrix->forward.k * input_direction.k + matrix->forward.j * input_direction.j + matrix->forward.i * input_direction.i;
+	result->j = matrix->left.k * input_direction.k + matrix->left.j * input_direction.j + matrix->left.i * input_direction.i;
+	result->k = matrix->up.k * input_direction.k + matrix->up.j * input_direction.j + matrix->up.i * input_direction.i;
 }
 
 // MiniMax C (11-16): no new form, no lower score (776): the first difference is still the frame - 0xcc against retail's 0xd4 - so every stack home sits eight bytes below retail's; the unit and the state are still in the opposite registers and the first angle conversion is still expanded here where retail calls out of line.
@@ -2679,7 +2013,7 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // retail's 0xd4, the first angle expansion still differs and retail's prologue still holds the lookup chain
 // ours does not have, so the body stands.
 // MiniMax R (11-16): no new form, no lower score (776): the body is 15 bytes longer than retail's 3403 and the frame is 0xd4 against retail's 0xcc, so every slot sits eight bytes off; retail's first angle is expanded out of line where ours computes it in place.
-// score 776 (was 776): frame 0xcc versus 0xd4 and first angle expansion remain; retail calls channel_play
+// score 646 (was 739): frame 0xd8 versus 0xd4 and first angle expansion remain; retail calls channel_play
 // MiniMax D (11-11): no new form, no lower score (776); the frame is still 0xcc against retail's 0xd4, and
 // retail's prologue still holds the lookup chain ours does not have: the unit's definition index, then the
 // definition's model tag at +0x38, then that tag's bytes, then +4 and one more tag, all stored into a frame
@@ -3000,6 +2334,443 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // decide which calls stay out of line. Diagnostic: the body as a forceinline helper taking the model-tag chain as
 // an extra parameter whose address is taken (the wrapper computing the chain) 776 (same code: the expanded
 // parameter's home and the chain are still dropped). Body unchanged.
+// M3 lane 3 r332 (fast; control 776, aligned 587): retail reads the definition index before the state and stores the
+// tag bytes of the definition's +0x38 tag's +4 tag into the slot the overlay loop's id reuses later, never reading
+// it (a dead chain); the overlay loop's channel_play is expanded here under the same enclosing tests where retail
+// calls it, which reads as the inliner's limit rather than a call-site shape. Entry orders: definition, state, graph,
+// control 781; state, definition, graph, control 781; state, control, definition, graph 781; definition, state,
+// control, graph 781 (aligned 586 each); the channel declared ahead of the pointers 787 (aligned 608). Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with 0x10ff40, 0x1103a0 and 0x111650; control 776): retail's entry chain (definition +0x38
+// model, its +4 tag, that tag's bytes) stored to the slot the overlay loop's id reuses, read as a pointer local whose
+// address is taken by a no-code statement (diagnostic, not keepable) 776: the store is still dropped and the frame
+// stays 0xcc. With it, the overlay ratio as the product then `ratio += 0.5f` 847 (3414 B); the ratio two-step with the
+// overlay loop as a `for` copying the id inside the index test 893 (3333 B), with the entry chain too 893; the entry
+// chain with the projection reading its input in place 860 (3430 B). Body unchanged.
+// M3 lane 15 r171 (fast with 0x111590 MATCH; control 776). Reading: retail's frame has three unreferenced areas (4 bytes at
+// +0x28 and +0x70, 12 bytes at +0x98 after the up vector), which look like homes whose references all went to
+// registers (retail's first projection reads the unit's +0x168 vector straight into XMM0-XMM2); the final seat test
+// is laid out with the else arm first here (the else arm jumps into the then arm's shared sample tail) where retail
+// lays the then arm first and jumps from it into the else arm's tail. Forms: the projection helper's input read into
+// three named reals 879 (3360 B, frame 0xc8, both 0x11df30 still calls); the overlay id `const` 776 (same code); the
+// 0x10c flags as one conditional initialiser 788 (3388 B); the overlay play test as `fabs(ratio - 0.5f) >= 0.0001f`
+// 829 (3420 B); the first aiming activity as one `&&` expression with the state test 850 (3417 B).
+// M3 lane 13 r183 (fast, call lists named through the reduced image's map; masked as above, control 288): the overlay
+// play test as nested ifs (the channel_play call under its own `if`) 776 (same code); a `for` loop with that nested
+// test 869 (3363 B: the first 0x11df30 then expands as in retail, the loop's channel_play still expands); the blend
+// products computed inside the both-screens arm 847 (3391 B, masked 269); the 0x114 id copied before its combined test
+// 851 (3425 B); the seat weight as a ternary argument 770 (3414 B, below the gate: the ternary is stored to a temporary
+// and pushed, not retail's two push arms). Diagnostics, not keepable: the loop's channel_play through an out-of-line
+// wrapper 840 (3406 B; the first 0x11df30 is still a call, so its expansion is not an inline-budget effect of the
+// loop's); that wrapper with the `for` loop gives retail's call list (874, 3351 B) but the first projection then
+// computes in x87; on it the projection input read as three reals k, j, i 843 (3389 B, masked 248), plus the ratio
+// two-step and the conditional `active` clear 863 (3376 B, masked 235). Lead: retail keeps the loop's channel_play out
+// of line while expanding the first 0x11df30; no allowed form found keeps the loop's call out of line. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x111590 MATCH; control 776, aligned 587, register-masked 288): the first 0x11df30
+// call through a one-caller `__forceinline` wrapper (diagnostic) 869 (3363 B: that call then expands as in retail, but
+// the frame shrinks to 0xc8); retail's entry chain (the definition's model tag, its +4 tag, that tag's bytes) as a
+// local with an `__assume` that it is non-null (diagnostic) 776 (same code: the store is still dropped); the aiming
+// block (bit-10 test through the second slot update) as a plain `inline` helper 2878 (1370 B, the helper stays out
+// of line), as `__forceinline` 1051 (3574 B: every nested channel_play and both 0x11df30 calls are then expanded, so
+// a `__forceinline` helper cannot hold retail's call list); the five base-channel samples as a plain `inline` helper
+// 1209 (3038 B, out of line), as `__forceinline` 776 (same code). Body unchanged.
+// The final sample uses animation_10c when either weapon slot is empty and animation_110 when both are occupied.
+// Guarded exits give 772 in either branch order, a common start result 772, a default-false result 784. The variable
+// start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
+// the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
+// Every form retains the 0xcc frame and the first angle conversion call.
+// Reject a neutral raw overlay ratio before bounding it, before or after channel setup 839/839. Skip neutral
+// ratios only in the unit interval, or use loop exits before bounding or after setup 877/889/889. Finish the
+// two screen weights before sampling 863; let the second sample reject its own small weight 839; promote
+// the remaining weight then test both 853; set both endpoints explicitly 776. Separate the converted and
+// relative angle pairs 776, carry the yaw and pitch differences as scalars 761, or use the shared 2-D
+// difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
+// retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
+// but still expand overlay setup. All twelve retain four setup calls against retail's five.
+// AO r10 (fast with the file's 44 other markers, the matched ones MATCH; control 776). Retail tests the 0x9c and 0xbc
+// channels through a channel pointer that then becomes the sample call's `this`, but the 0xdc channel by direct field
+// compares. Forms: the two definition bit tests as mask tests 838 (3409 B); the file's channel test helper at the 0x9c
+// and 0xbc tests only 823 (3414 B); the screen bounds called once on `screen_a ? screen_a : screen_b` 887 (3345 B:
+// retail keeps both expanded copies).
+// M3 lane 1 r207 (H2M_FAST with 0x111590 and 0x10f890, MATCH each run; control 776, aligned 587, register-masked 288):
+// the overlay id tested through a file-local inline taking it by `c_type_709360 const &` (one caller, so the copy's
+// address is taken before inlining) 776, the same helper `__forceinline` 776 (both aligned 578: the loop's dead id
+// store does not come back); diagnostic, reverted at once: retail's dead entry chain (the definition's +0x38 tag, its
+// +4 tag, that tag's bytes) held in a volatile local 876 (3454 B; the store appears in a cell of its own, the frame
+// stays 0xcc, and a volatile local is not keepable); the single-slot arm of the final seat test ending in `return;`
+// 776 (same code); the two-slot arm written first, ending in `return;` 776 (same code: the arm order there is not a
+// source-order effect). Reading: 0x107000 (matched, the same callback for another object type) keeps the same dead
+// render-model store with a volatile local; retail's 12 unreferenced bytes at +0x88 sit where the first projection's
+// output would be homed if its 0x11df30 call were expanded. Body unchanged.
+// M3 lane GD r5 (40 fast trials across 4 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 all MATCH and 0x111650
+// unchanged at 557; control 776, fr 0xcc, !! 761, al 587, mk 288): KEPT 755 (fr 0xc8, 3389/3403 B, !! 741, al 468,
+// mk 213): two-arm if/else for channel_dc.sample (matching retail's two push arms, removing the weight local), existing
+// state->channel_play replacing the four hand-expanded animation_104/108/10c/110 channel.set calls, and wa/wb computed
+// inside if (screen_a && screen_b) where they are used. Other trials: existing channel_start_out_of_line at final
+// animation_10c 776 (mk 257), + do/for inner id + 2-step ratio 856/893 (for inlines first 0x11df30, 2 fpatan), + blend
+// after play 769 (3403 B); plain static/inline outer wrapper 4136/4200 (kept out of line); dot3f in project_112070 776;
+// all four / early two / late two channel_play alone 775/776/775 (mk 249/284/253); all four + for/do inner id 894/843;
+// all four + wa/wb inside both-screens 847 (al 520, mk 230); seat2 + wa/wb inside without all4 channel_play 755 (al 475,
+// mk 252); with existing function_111651 on channel_9c/channel_bc (or all three) 761 (al 466, mk 211; + active=false if
+// 848, + nested animation_114 id 830, + both 843, + in-place project_112070 839 at al 409, + whole angles copy 869, +
+// 2-step ratio 855, + full retail bundle 857 at al 325, mk 180; without seat2 763); overlay channel_start directly 776.
+// M3 lane 8 r277 (fast screens with 0x10f890, 0x111590, 0x1130f0, 0x113410 MATCH and 0x111650 557; control 755, aligned
+// 468). Call lists: retail calls channel_play out of line at every flags-0 site (overlay default, overlay loop, both
+// aiming channels, the 0x114 channel) and expands it at the 0x400/0x800 sites; at the final animation_10c start (variable
+// flags) it expands channel_play but calls channel_start; ours expands the overlay loop's site and both levels at the
+// final start, and calls the first angle conversion that retail expands. Forms: the activity clear as retail's
+// `if ((... == 0x700005c || ... == 0x700005d) && !finished) active = false;` re-measured on this body 842 (3380 B); the
+// projection output as a separate vector in each of its two blocks 767 (3380 B); both 852 (3371 B); the 0x114 id read
+// from the control at both uses (no `id` local) 809 (3403 B); the two screen lookups as ternary initialisers re-measured
+// 859 (3377 B). Body unchanged.
+// M3 lane 3 r355 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 755, aligned 468,
+// register-masked 213). Names and declaration order of the aiming block's same-size locals (machine 1's tip that
+// slots of one size sort by name): `side` as `left` 755, `projected` as `direction` 755, the two angle pairs as
+// `aiming_angles` and `relative_angles` 755, the three unit vectors as `unit_forward`, `unit_up` and `unit_left` 755,
+// the four vectors declared one per line in the order forward, up, projected, side 755 (the same code each: the
+// frame stays 0xc8). Body unchanged.
+// M3 lane GD r11 (23 compiled fast trials across 2 batches + full check with 0x10f890, 0x111590, 0x1130f0, 0x113410
+// all MATCH and 0x111650 unchanged at 557; control 755 at 3389/3403 B, +0x2, fr=0xc8, 42/41 calls, !! 741, al=380, mk=211).
+// Structural reading: retail's unreferenced 4 bytes at +0x70 and 12 bytes at +0x98 bracketing forward (+0x74), side
+// (+0x80) and up (+0x8c) are a `transform4x3f` (`scale` + `forward/left/up` + `position`, matching `function_1420f0`/
+// `function_1427f0` in this file). KEPT 755 -> 739 (-16 fast and full check, 0 lost against HEAD; 3404/3403 B, fr=0xd8,
+// !! 738, al=378, mk=208, 849/849 insns): replacing `forward, up, side` with `transform4x3f matrix` and passing `&matrix`
+// to existing `project_112070` (5-arg `project_112070` also 739, `al=380, mk=211`; `+ matrix.scale = 1.f` 739;
+// `+ definition` after unit 745; `+ function_111651` on 9c/bc 761; `+ separate projected` 737 at fr=0xd4, +0x23,
+// al=388, mk=218, match-only). With `project_112070` reading `v->i/j/k` into three scalars (body of `function_1427f0`,
+// no `input_direction` stack copy), `transform4x3f matrix` recovers retail's exact `fr=0xd4` and prologue through
+// `+0x23` (`[esp+0x6c]`, `+0x74`, `+0x80`, `+0x8c`, `+0x3c..+0x44` all exact): alone 857 (`3355 B`, `al=364, mk=191`),
+// `+ scale != 1.f` 913 (`+ scale = 1.f` after b9fc0 857), `+ aggregate angles` 889 (`al=256, mk=178`), `+ for` overlay
+// loop 805 (`3390/3403 B, fr=0xd4, +0x23, 41/41 calls, 2 fpatan, al=339, mk=173`, held as a patch), `+ inner overlay id`
+// 897 (`+ for` 796, `fr=0xd0, 41/41 calls, 2 fpatan`); reading `v->k/j/i` directly without scalars 845 (`+ for` 900 at
+// `fr=0xcc`, `+ aggregate angles` 916 at `al=301`, `+ full retail bundle` 917 at `al=271, mk=201`, `+ function_111651 +
+// active if` 912); final dual-wield arms swapped (`!= NONE && != NONE` first) 755 (same code on main and 857 on `t4x3`).
+// M3 lane 11 r212 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739, aligned 457,
+// 210 with registers and stack offsets masked). The score pairs instructions by position, so retail's dead entry chain
+// (about ten instructions ours lacks) shifts every later line; aligned counts are the measure until it exists. This
+// build factors the overlay ratio `x * 0.5f + 0.5f` into `(x + 1.0f) * 0.5f`, where retail multiplies then adds with one
+// 0.5 register and keeps its zero in XMM1, so both clamp arms share one store. Forms: the ratio as the product then
+// `ratio += 0.5f` 834 (3403 B, aligned 445: the ratio block is retail's instruction for instruction); the ratio as
+// `(x + 1.0f) * 0.5f` 739 (same code); the projection input as three reals re-measured 857 (frame 0xd4, aligned 421);
+// with the overlay loop as a `for` 805 (aligned 359: retail's call counts, the first 0x11df30 expanded); with the
+// two-step ratio as well 830 (aligned 344, masked 173); on that, the play test as `fabs(ratio - 0.5f) >= 0.0001f` 806
+// and the NONE id skipped by `continue` 830. Diagnostic: one more test ahead of the loop's channel_play on the 830 form
+// makes that site a call as in retail (793, the first 0x11df30 still expanded), so the loop site is one halving too
+// hot. Lead: that form plus one retail-plausible halving at the loop site, with the dead chain still missing.
+// M3 lane 4 r313 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// 849/849 instructions, aligned 336, masked 122). Our frame map is retail's +4 from +0x28 up; retail stores the dead
+// render-model chain (the definition's +0x38 tag, that tag's +4 tag, then its bytes) at +0x20. Forms: the zero angles
+// copied as one aggregate from the global 834 (3403 B, aligned 358); the overlay ratio as the product then `+= 0.5f`
+// with a ternary clamp 834 (aligned 331, masked 119); both 845 (3389 B); the overlay loop as a `for` with the two-step
+// ratio 874 (3345 B, first difference +0x23: frame 0xd4, the entry exact to there; aligned 305); with the aggregate
+// angles copy as well 897 (3334 B). Diagnostic (restored): the chain fetched through a file-local `__forceinline`
+// helper's out-parameter, the local never read, 739 (same code: the store is dropped). Body unchanged.
+// M3 lane 15 r200 (H2M_FAST; control 739 at 3404 B). Retail's 4-byte cells are ours plus one: the dead render-model
+// store at +0x20 (the cell the overlay id and the 0x114 weight spill reuse later), the definition at +0x24, an
+// unreferenced cell at +0x28 and the unit at +0x2c, where ours has the definition at +0x20, an unreferenced +0x24, the
+// unit at +0x28 and a separate cell at +0x3c for the overlay id and the weight. Forms: the overlay ratio through a
+// file-local `(b - a) * t + a` lerp called with (0.5, 1, x) 739 (same code: the sum is still factored to (x + 1) * 0.5
+// after inlining); the render-model chain held in an anonymous one-pointer aggregate in an entry block 739, in a
+// class-type local with a constructor 739 (the store is dropped in both); the graph through the state's graph_get() 739
+// (same code). Diagnostic, restored at once: the chain in a volatile local in an entry block 751 (3440 B: its own cell
+// at +0x34 and the definition re-read, not the shared +0x20 cell). Body unchanged.
+// M3 lane GB r82 (22 compiled fast trials across 2 batches + plain full-LTCG confirmation over all 45 markers in
+// this file and the three layout flippers, all 41 matched peers + 0x185be0/0x1c4590/0x24cf66 MATCH, 0x110ab0 164,
+// 0x1103a0 445, 0x111650 557; control 739 at 3404/3403 B, fr=0xd8, al=378, mk=208): LEAD 683, HELD at machine 3 review (an equivalent rewrite of the test that stands in for the inlined predicate; body stays at 739) (-56 pts, exact
+// 3403/3403 B, al=279, mk=144, 0 lost): writing the final dual-wield test as `((slot0 != NONE && slot1 != NONE) ==
+// false)` (matching retail's `cmp +0x212; je single; cmp +0x213; jne dual; single; dual` at 0x112c6e..0x112db8, where
+// retail inlines the negated dual-wielding predicate and lays the entire 104-instruction tail single-arm first). Also
+// tried: existing `function_cd660(unit_index)` 775 (3374 B, fr=0xd4, +0x23, al=282, mk=146: stays a call from its /Ob1
+// file); `!(slot0 != NONE && slot1 != NONE)` 739 (folds back to dual-first); `== 0`, `!(bool)(...)`, `bool` local, and
+// flag-set dual-wielding all 683 (same code, `if (dual)` dual-first 739); nested dual-arm ifs 739; nested outer guard
+// 739; `cross3f(&matrix.up, &matrix.forward, &matrix.left)` 791 (3434 B); existing `function_1427f0` 1165 (3065 B,
+// fr=0xd4, out of line from its /Ob1 file); on 739: nested `animation_114` id 817, `active = false` if 821, sibling
+// `for` + 2-step ratio + ternary clamp 874 (fr=0xd4, 2 fpatan). On 683: scalar `project_112070` 861 (fr=0xd4, al=261,
+// mk=123), + `for` loop 807 (fr=0xd4, 41 calls, 2 fpatan, al=236, mk=105), nested `animation_114` id 811, `active` if
+// 830, 2-step ratio 832, `for` alone 896; full retail bundle (683 + scalar projection + `for` + 2-step ratio + aggregate
+// angles + `active` if + nested `animation_114` id) 862 (3365 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=105, mk=69).
+// M3 lane 3 r362 (fast screen; control 739 at 3404 B). Call map: retail expands the first 0x11df30 and calls the
+// overlay loop's channel_play; main does the reverse. The overlay loop as `for (long i = 0; i < 3; i++)` 884 (3349 B,
+// frame 0xd4; the first 0x11df30 then expands as retail's, 41 calls) and as a `while` 739 (same code as main). What keeps
+// the loop's channel_play expanded is its literal 0 flags argument: on the `for` form, the flags through a local set to
+// 0 just before the call (match-only: a local that only holds a constant) makes it a call, 819 (3339 B), with every
+// call retail's but the dual-wield tail order; with the held `== false` tail test as well the 41 calls are retail's
+// in order, 821 (3334 B). One more test ahead of that call instead 879. The tail's flags local declared at function scope
+// and passed in the loop (a moved declaration, match-only) 725 at 3420 B on main's do-while (the loop's expansion then
+// calls 0x1cb410 instead of 0x1c6470; still expanded), 917 on the `for` form. Body unchanged.
+// M3 lane GD r25 (19 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0 and 0x113410 all
+// MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, 42/41 calls, 0/2 fpatan, al=584, mk=208; body unchanged):
+// `c_animation_channel *ch` on `channel_9c`/`channel_bc` (or all three with `channel_dc`) 761 (exact 3403/3403 B,
+// al=583, mk=207: reproduces retail's exact `cmp word ptr [eax+6], bx` on 9c/bc and `[ebp+0xe2]` on dc); 2-iter loop
+// over 9c/bc 889 (3371 B, fr=0xd4, 40 calls, 2 fpatan); existing `cross3f_staged(&matrix.up, &matrix.forward,
+// &matrix.left)` from `vector_products.h` 874 (3453 B, fr=0xe0, mk=199: matches retail's cross-product schedule); `ch` +
+// `cross3f_staged` 862 (3429 B, mk=191); overlay loop `for (short i)` / `for (byte i)` 884/884 (3349 B, fr=0xd4, +0x23,
+// 41 calls, 2 fpatan), `short i` do-while 739, pointer-stepped `for` 874 (3359 B, fr=0xd4, 2 fpatan), `for (short i)` +
+// 2-step ratio + `>= 0.0001f` 886 (3347 B, 2 fpatan); `real const half = 0.5f` (3 uses) 739 (same code);
+// `s_unit_animation_slot *` locals for slots 4/3/0 745; separate `tail_unit` local 739 (+ `ch` 761); overlay default
+// using `control` directly 858 (3373 B); tail reusing `unit` 836 (3387 B, fr=0xd0). Adding `ch` + `cross3f_staged` to
+// the retail bundle (`scalar project_112070` + `for` + 2-step ratio + aggregate angles + `active = false` if + nested
+// `animation_114` id) gives 827 (3403 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=351, mk=120), and with the held
+// dual-wield tail test drops masked diffs to 46 across all 849 instructions (826 at 3392 B, al=253, mk=46; without
+// `cross3f_staged` 858, mk=68), leaving 0 masked diffs across the entire second half (0x11268a..0x112db8) and only the
+// dead entry render-model store, the overlay loop's `channel_play` expansion and 7 first-projection scheduler lines.
+// M3 lane 7 r282 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739, aligned
+// 378, masked 208). Retail's +0x20 store of the render-model chain is never read: the later +0x20 references are the
+// overlay id and the weight spill, each after its own store, and no call receives that address. Forms: the overlay
+// ratio as `0.5f + x * 0.5f` 739 (same code, still factored); as `(real)(x * 0.5f) + 0.5f` 834 (3403 B, the two-step
+// form's code); the definition looked up right after the unit 745; the default angles as a braced initialiser 739; a
+// separate activity flag for the 0x114 block 739 (same code each). Body unchanged.
+// M3 lane GB r89 (18 compiled untried fast trials + 2 unread-parameter diagnostics with 0x10f890, 0x111590, 0x1130f0
+// and 0x113410 all MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, al=630, mk=281; body unchanged): on main,
+// nested outer bit-11/graph ifs 739, `!(slot0 != NONE) || !(slot1 != NONE)` 739, `channel_dc` pointer local 739 (same
+// code each), `wa >= 0.0001f` first in both-screens 734 (-5, under keep bar, 3408 B, al=650, mk=306), explicit `else
+// NULL` screen lookups 836 (3392 B, fr=0xd4), `for` loop with two `continue`s / two-if clamp / outer `long i` 874 / 874
+// / 884 (fr=0xd4, 41 calls, 2 fpatan), `angles` aggregate + `cross3f_staged` 860 (3442 B, fr=0xe0), `function_111651`
+// on 9c/bc 761 (3403 B), scalar `project_112070` with `x * forward.i` 857 (3355 B, fr=0xd4). On the retail bundle
+// (clean / with held dual-wield tail): `z,y,x` `x * forward.i` with two `continue`s 828 (3403 B, al=359, mk=138) / 827
+// (3391 B, al=262, mk=54; same 827 with standard `for`, two-if clamp + nested outer ifs, or nested play + reversed
+// `fabs`; `x,y,z` `x * forward.i` 826, al=261, mk=60; pre-inc pointer loop + mask overlay 841). Diagnostics (reverted
+// immediately, `0x1c6f60`/`0x1c7100`/`0x1c7200` MATCH): adding an unread `void const *` parameter to
+// `c_animation_channel::sample` (`0x1c6f60`, like `0x2c3030`) and passing the definition's `+0x38` -> `+4` tag bytes
+// reproduces retail's exact entry chain and dead `[esp+0x20]` spill (shared later with overlay `id` and `weight`): on
+// main 724 (3440 B), and on the retail bundle **624** (3424 B, `fr=0xd4`, **first +0x2b4**, `al=230`, **`mk=36`**,
+// 0 masked diffs across instructions 0..255 and 388..848 — leaving only the overlay loop's `channel_play` expansion and
+// the first-projection scheduler). Body unchanged.
+// M3 lane 3 r365 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// masked aligned 206). The overlay-flag clear moved ahead of the 0x104/0x108 plays 739 (same code); the overlay loop's
+// play through a file-local `__forceinline` wrapper (the call one inline level deeper) 739 (same code: the loop's
+// channel_play still expands), with the loop as a `for` 877 (3347 B; 0x1c6470 called five times against retail's
+// four); the per-overlay body (ratio, clamp, play test, sample) as a file-local `__forceinline` helper 739 (same code),
+// with the `for` loop 884 (3349 B). So the loop site's expansion is not an inline-level ordering effect. Body unchanged.
+// M3 lane GD r35 (53 compiled fast trials across 5 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and 0xb6760 all
+// MATCH each run + plain full-LTCG confirmation over all 45 file functions, 0xb6760, all 3 layout flippers and both
+// fragiles; control 739 at 3404/3403 B, +0x2, fr=0xd8, 42/41 calls, 0/2 fpatan, al=457, mk=210): HELD 739 -> 484
+// (-255, exact 3403/3403 B, first +0x23, fr=0xd4, 41/41 calls, 2/2 fpatan, al=200, mk=125, aligning 372 consecutive
+// insns 381..752 1-to-1 with retail; 0 lost in plain and full checks): calling existing cross-TU `inline`
+// `function_0b6760` on `channel_9c`/`channel_bc`/`channel_dc` (reproducing retail's `cmp word ptr [eax+6], bx` on 9c/bc
+// and `[ebp+0xe2]` on dc), existing `cross3f(&matrix.up, &matrix.forward, &matrix.left)` (`include/vector_products.h`),
+// scalar `x/y/z` in `project_112070` (recovering retail's `fr=0xd4`), `for (long i = 0; i < 3; i++)` with two-step ratio
+// (`* 0.5f; ratio += 0.5f;`, expanding the first `0x11df30`), aggregate `angles` copy from `g_4687c4`, `if (...) active =
+// false;`, and nested `animation_114` `id` test. Single-ingredient ablations on 484 all regress `al`/`mk` (no `0xb6760`
+// 829 al=222 mk=146; no `cross3f` 853 al=238 mk=144; no two-step ratio 815 al=211 mk=129; no aggregate angles 819 al=283
+// mk=139; no `active = false` if 756 al=202 mk=127; no nested `animation_114` id 636 al=238 mk=136; `while` 860 al=287
+// mk=157). Other untried trials: on HEAD: plain `inline` scalar `project_112070` 857 (`fr=0xd4`), with `scale != 1.0f`
+// 1161 (out of line), `function_1420f0`-style `left` + `position` 826 (`fr=0xe4`), ternary/two-if clamp 739/739, mask
+// overlay bit 832, `for` + two-step + ternary 874, `for (i != 3)` 884, `function_0b6760` on 2/3/4 sites 761/761/699
+// (4th site out of line, 43 calls), `channel_start` at the four 0x400/0x800 sites 739 (+ `0xb6760` x4 699). On the 484
+// bundle: `function_0b6760` x2/x4 484/503, `function_111651` x2 484, plain `inline` `project_112070` 484, ternary clamp
+// 484, `*(point2f *)&angles = *g_4687c4` 484, `continue`s / nested play 484/484, `active` before `second`/`first` 484/484
+// (al=198 mk=123), `cross3f_staged` 827, staged ijk cross 853, `channel_start` x4 826, `z,y,x` `project_112070` 495
+// (mk=116), `def` first 491, `wa >= 0.0001f` 523, `fabs >= 0.0001f` 817, direct `v->k/j/i` 917 (`fr=0xcc`), two-statement
+// row accumulation in `project_112070` (`k*z + j*y; += x*i;`) drops both extra `left.k` reloads after `0x1daf30` to
+// `al=171, mk=98` (842 positional from 1-insn shift, `z,y,x` 842 `al=182 mk=98`).
+// HELD by machine 3: the bundle mixes real forms (function_0b6760 on three channels, cross3f, the for loop) with
+// match-only ones (scalar x/y/z, the two-step ratio, the aggregate angles copy, the `active = false` if, the nested
+// id test); body unchanged until a byte match or a real-forms-only measure.
+// M3 lane GB r96 (17 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, al=457, mk=210; body unchanged): real-forms-only
+// measure (`function_0b6760` x3 + `cross3f` + `for`) 879 (`3358/3403 B`, `fr=0xd4`, `+0x23`, `41/41` calls, `2/2` fpatan,
+// `al=446`, `mk=221`; pairwise `0b6760+cross3f` 858, `0b6760+for` 879, `cross3f+for` 878; `0b6760` x4 879 `mk=230`). On
+// that real-forms base: `project_112070` returning `vector3f *` directly into `function_11df30` 879 (on HEAD 739), scalar
+// `project_112070` 840 (`3419 B`, `al=333`, `mk=159`), sibling two-step ratio + `PIN_126660` 873 (`al=431`, `mk=213`; with
+// scalar `project_112070` 834, `al=318`, `mk=151`; without `id` local 883, `fr=0xd0`), nested outer ifs 879, `for (i <= 2)`
+// 879, `(bool)((control->flags >> 1) & 1)` 879, typed `s_unit_definition` (`unit.flags`) 879 (on HEAD 739); on HEAD, direct
+// `state->graph_tag_index != NONE && state->channel_start(...)` at final `animation_10c` 781 (`3372 B`, `al=454`, `mk=202`).
+// M3 lane 3 r367 (fast screens with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// aligned 457, masked 210). The channel sampler (0x1c6f60) given an unread first parameter, the render model, at every
+// call (NULL at the other callers, the state's own unused argument in its sampler): 751 (3440 B; the entry chain appears
+// but takes a cell of its own at +0x34, frame still 0xd8) and 0x16760c then drops out of its match (142); the render model
+// passed only before the overlay block, NULL in the tail, 751. `active` as one `&&` expression 818 (3403 B); the overlay
+// ratio through the existing PIN_126660 macro 739 (still factored); the projection helper reading its input through a
+// const reference in place of the copy 845 (3428 B: the frame becomes retail's 0xd4, aligned 437). Body unchanged.
+// M3 lane GB r100 (16 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 226, mk 120; body unchanged): named
+// admission bools `non_center`, `has_id` and `has_overlay` do not add an inliner halving to the overlay loop's
+// `channel_play` (still expanded: on HEAD 739/739, on real-forms `0xb6760 x3 + cross3f + for` 879/879/879, on GD r35
+// 484 base 484); `can_animate` bool on real-forms 854 (3403 B, still expanded); `matrix3x3` instead of `transform4x3f`
+// shrinks frame by 0x10 (on HEAD 751 at fr 0xc8, on real-forms 896 at fr 0xc4, confirming retail's 52-byte `matrix`);
+// `c_animation_channel channels[2]` 728 (3403 B, NOT kept: emits vector constructor iterator `??_H` instead of retail's
+// two direct `0x1c62f0` calls); nested `fabs(ratio - 0.5f) >= 0.0001f` on HEAD 809 (3406 B); plain `static inline`
+// overlay helper outlines on real-forms (1003, 3232 B) and on 484 (1074, 3165 B), and whole-body `static inline`
+// tail-jumps (4247, 5 B); on real-forms, `channel_start` x4 879 and loop-local `overlay_channel` 858 (3391 B, still
+// expanded). Body unchanged at 739.
+// M3 lane GC r41 (27 compiled untried fast trials + 1 repro across 2 batches with 0x10f890, 0x111590, 0x1130f0,
+// 0x113410 and 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 457, mk 387; body
+// unchanged): on HEAD, `id` copied inside `control->overlays[i].index != NONE` with `transform4x3f` gives 847 (3387 B,
+// +0x23, fr 0xd4, al 429, 42 calls, 0 fpatan; `channel_play` still expanded in loop) and with `for` 897 (3332 B, fr
+// 0xd0, 41 calls, 2 fpatan); `project_112070` `if (v == result)` alias guard 849 (fr 0xe0); `function_0b6760` x4 +
+// `cross3f`/`cross3f_staged` 852/875; direct `channel.set` at the 4 constant-flag sites ties 739 (+ final `10c`
+// `channel_start` 781); non-Yoda `wa/wb < 0.0001f` ties 739; `a, b` ahead of `weight`/`blend` 740; `control->flags & 2`
+// 832 (3403 B). On real-forms (`0xb6760` x3 + `cross3f` + `for`, control 879): `id` inside `if` / `continue` 852/852
+// (fr 0xd0), `project_112070` const-ref 837 (fr 0xcc) / alias guard 881 (fr 0xd8), `for (dword i)` ties 879, `short`
+// `while` 858 (fr 0xd8, 0 fpatan), `channel.set` x4 + `channel_start` 898 (fr 0xd4), nested `animation_114` `id` alone
+// 880 (al 419), aggregate `*(point2f *)&angles = *g_4687c4` alone 888. On `GD r35` 484 base (repro 484, al 200, mk
+// 142): final `10c` `channel_start` alone 532 (3367 B, 841/849 insns, al 191, mk 126; + 4-site `channel.set` 873 at
+// 3358 B, 840/849 insns, al 161, mk 132; 4-site `channel.set` alone 514), `id` inside `if` 857 (fr 0xd0), two-if clamp
+// + nested `!(fabs < 0.0001f)` and non-Yoda `wa/wb` tie 484, `a, b` ahead 494, nested `fabs >= 0.0001f` 817 (3403 B).
+// Body unchanged at 739.
+// M3 lane GD r46 (21 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 378, mk 208; body unchanged): outer/inner
+// splits separating entry lookups (unit/state/graph/control/definition, unit-only, or with the definition->model->
+// render-model lookup) into a static or plain inline callee all stay out of line (4136 at 116 B, 4200 at 52 B, 4134
+// at 118 B; real-forms entry split 4136 at 116 B), while `__forceinline` ties 739; splitting the middle `!(bit 11)`
+// block (static/inline) or aiming `!(bit 10)` block also stays out of line (3310 at 927 B / 2891 at 1358 B). On HEAD:
+// inline `pin_real` clamp, `bounds_112070` with unary minus, separate two-branch inline bounds, `project_112070` taking
+// `matrix3x3 const *` (`&matrix.rotation`), inline seat-offset helper, nested `if (screen_a) { if (screen_b) ... }`,
+// and flat `if (wa < 0.0001f) ... else if (wb < 0.0001f)` all tie 739; merged-pointer inline bounds 887 (3340 B, fr
+// 0xdc); inline `overlay_ratio` helper 834 (3403 B, al 366, mk 203); ternary `screen_a`/`screen_b` 836 (3392 B, +0x23,
+// fr 0xd4). On real-forms (`0xb6760` x3 + `cross3f` + `for`): `pin_real` + two-step ratio 873 (3354 B, fr 0xd4, 41
+// calls, 2 fpatan); `overlay_ratio` + `matrix3x3` projection 880 (3356 B, fr 0xd4). Body unchanged at 739.
+// M3 lane 15 r209 (H2M_FAST with 0x1c6f60, 0x1cd590, 0x107000, 0xbd970, 0xbdb60, 0x10ec00, 0x10e530, 0x166d75,
+// 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control 739, aligned 457, masked 210).
+// KEPT 739 -> 677 (3405 B; 646 with the definition moved, see below), three parts. (1) The channel sampler takes the
+// render model and two more arguments it does not read; the state's sampler forwards its own three unread
+// arguments to it, the object callbacks pass the render model they look up, and the vibration samplers pass the
+// render model their caller gives them. That is retail's dead entry chain here (now exact through +0x4c but for the
+// homes), and it let 0x107000, 0x1cd590, 0x10ec00 and 0x10e530 drop the dead locals that stood in for it and still
+// match. The entry order unit, definition, state, graph, control gives retail's load order (720); main's order
+// with the chain 751, definition after control 724, the chain ahead of the state 851, graph before definition 750;
+// the parameter first or last, one parameter or three: the same code. (2) The tail's slot test is the existing
+// dual-wield predicate, called (665 alone; retail expands it, its file here is built /Ob1, and the call lays the
+// single-slot arm first as retail does). (3) The control's three channels are tested through the file's channel
+// test (retail's `cmp word ptr [eax + 6]` on 0x9c and 0xbc; with the predicate 646, without it 697; the local
+// channel's test through it as well 649, 0xb6760 in its place the same code).
+// Other real forms on the 720 body: `for` loop 692; existing cross3f 792; cross3f + `for` 680 (3403 B); channel test
+// + `for` 677; channel test + cross3f 769; all three 669; all three with the projection input through a const
+// reference 706, read in place 706, as three reals 662. With the predicate call: + `for` 724; + cross3f 735;
+// + cross3f + `for` 711; + channel test + `for` 708; + channel test + cross3f 712; all four 701.
+// Frame reading (one traced compile): the render model's home has one counted reference and joins the cell of the
+// overlay loop's id, the blend and the 0x114 weight, as in retail; our frame is 4 bytes longer because the second
+// projection's 12-byte input copy joins the unit's cell (8 bytes in retail), and retail's shared cell sorts below
+// the definition's, which needs the 0x114 id stored there too (two more references).
+// Lead, match-only parts not kept: on the 720 body the GD r35 bundle (0xb6760 x3, cross3f, three-real projection,
+// `for`, two-step ratio, aggregate angles, `active = false` if, nested 0x114 id) is 605 (3422 B, first +0x2b4,
+// aligned 142, masked 84) and with the held `== false` tail test 617 (3417 B, aligned 39, masked 16): everything is
+// then retail's but the overlay loop's channel_play (expanded here, called in retail: 14 B), the `active` clear one
+// row early, the first projection's product order (retail multiplies the k and j terms first) and one x87 load pair
+// inside the expanded 0x11df30. Ablations on 605: no channel helper 662; main's projection copy 645; do-while 635;
+// one-step ratio 639; member angles copy 627; hand-written cross 599 (3403 B); `&=` activity 635; main's 0x114
+// test 615. BLOCKED-BY the inliner's site limit at the overlay loop (calibration, r212 and r332 above).
+// HELD by machine 3 (12-08): the definition declared ahead of the state is a moved declaration (match-only), so
+// the body keeps main's entry order; the chain, the predicate call and the channel test there measure 677.
+// The render model's lookup is one expression, as 0x10f1e0's graph lookup spells it: with the model's tag bytes
+// named in a pointer that is read once the code is the same (646), so the pointer is not kept.
+// M3 lane GA r114 (26 compiled untried fast trials across 2 batches on the 677 base with 0x10f890, 0x111590,
+// 0x1130f0, 0x113410, 0xb6760 and 0xcd660 all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// 43 calls, 0 fpatan, al=295, mk=200; body unchanged): on 677, scalar project_112070 xyz/zyx 728/729 (fr=0xd0),
+// in-place project_112070 696 (fr=0xd0), dot3f in-place/copy 703/677, basis_dot_xzy 714, for loop 746 (fr=0xd0,
+// 42 calls, 2 fpatan; same 746 with two-if clamp or nested play), cross3f 750 (fr=0xdc), cross3f_staged 742,
+// PIN ratio 677, nested animation_114 id 684, aggregate angles 711, function_111651 all 4 sites 677, swapped
+// function_cd660 arms 674, typed s_unit_definition 677, for+2-step+scalar zyx 682, for+cross3f+2-step+scalar xyz
+// 672 (al=210, mk=85), for+cross3f+in-place 757, for+cross3f+2-step (copy) 723, PIN+for+2-step 736, full bundle
+// on 677 676 (3403 B, fr=0xd0, al=99, mk=57). Match-only leads on 677 (NOT kept): two-step ratio alone 656
+// (3403/3403 B, fr=0xd4, al=282, mk=192), active = false if alone 669 (3403 B), both together 647 (3392 B,
+// al=273, mk=183). Still BLOCKED-BY overlay-loop channel_play inlining and /Ob1 0xcd660. Body unchanged at 677.
+// M3 lane GD r53 (14 untried compiled fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660
+// all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4; body unchanged): single-expr `0.5f + x * 0.5f`,
+// `0.5f * x + 0.5f`, two-`if` clamp on `do/while` (alone and with `0.5f + x * 0.5f`), ternary PIN clamp, `while (i < 3)`
+// overlay loop, nested `screen_a`/`screen_b`, and flat `wa`/`wb` `else if` all tie 677 (same code); `ratio > 1.0f` first
+// 682 (3403 B); `v`-first in-place `project_112070` 696 (3418 B, fr=0xd0); tail ternary `flags` 687 (3375 B); overlay
+// pointer locals 688 (3406 B); `channels[2]` array 668 (3371 B, calls=42, vector_constructor_iterator vs retail's two
+// ctor calls: NOT kept: moves length away from retail); unparenthesized `-right_frame_count * ...` in `bounds_112070`
+// 602 (3375 B: NOT kept: emits integer `neg` instead of retail's `xorps/subss` and moves 28 B away from retail).
+// M3 lane 12 r245 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, +0x24). Call map re-read: retail calls channel_play at the default overlay, the overlay loop,
+// the two aiming channels and the 0x114 id, and expands it at 0x104, 0x108 and both 0x10c/0x110 tails; ours differs
+// only at the overlay loop (expanded). Forms: the default overlay's 0x208 weight named once for its test and its
+// sample 749 (3417 B, +0x2); the two aiming ids read from the control at each use (no copies) 740 (3351 B); the
+// seat weight assigned inside its test 838 (3430 B); the overlay ratio read by index from the 0x288 array 677; the
+// 0x60 clear written as two masks or-ed 677 (the 677s the same code). Body unchanged.
+// M3 lane GC r52 (16 untried compiled fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410,
+// 0xb6760 and 0xcd660 all MATCH and 0 caveats each run; control 677 at 3405/3403 B, +0x24, fr=0xd4, al=293, mk=143;
+// body unchanged): on 677, existing `state->has_graph()` + `c_type_709360::valid()` ties 677 (`al=291, mk=146`);
+// `fabs >= 0.0001f` 684 (`3407 B`); `for` + nested `fabs >= 0.0001f` 744 (`3352 B, fr=0xd0, 2 fpatan`); `for (++i)`
+// + ternary clamp 746 (`3350 B, 2 fpatan`); `point2f angles = *g_4687c4` 711 (`3361 B`); two-statement row sum in
+// `project_112070` (`k*z + j*y; += x*i;`) 730 (`3353 B, fr=0xd0, mk=124`); `point2f` angles + two-statement
+// `project_112070` + `cross3f` 626 (`3362/3403 B, fr=0xd0, al=123, mk=76`, NOT kept: moves frame and length away from
+// retail and each part regresses alone); `state->channel_start` at all 5 non-zero/tail sites 679 (`3403/3403 B`; +
+// `for` 753); a file-local inline base-channel helper stays out of line at 1282 (`2969 B`). Diagnostic (reverted):
+// `state->has_graph()` inside the `for` overlay loop keeps `channel_play` out of line (not CSE-dropped) at 768
+// (`3315 B`) and 623 (`3403 B`) on the match-pursuit bundle. On lane 15 r209's entry-order + `cross3f` + `for` +
+// two-step ratio + `point2f` angles + `if` active clear + nested `animation_114` bundle, two-statement
+// `project_112070` gives 637 (`3389 B, fr=0xd0, al=46, mk=20`), moving `bool active = false` ahead of `first`/`second`
+// fixes the early active clear (`al=44, mk=18`), and `x,y,z` scalar order reaches `al=37, mk=18` (single-expression
+// `x`-first third term 635 at `3403 B, al=73, mk=36`), leaving only the overlay-loop `channel_play` expansion, 12
+// first-projection schedule rows, and the `/Ob1` `0xcd660` call across all 849 instructions. Body unchanged at 677.
+// M3 lane GB r117 (15 compiled untried fast trials + 1 inline-depth diagnostic with 0x10f890, 0x111590, 0x1130f0,
+// 0x113410, 0xb6760 and 0xcd660 all MATCH and 0 caveats each run; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// c=43, fp=0, al=420, mk=91; body unchanged): on 677, `state->has_graph()` + `valid()` + `for` 749 (`3348 B, fr=0xd0,
+// c=42, fp=2`), 3-statement `+=` `project_112070` (`x,y,z` / `z,y,x` 730 at `3353 B, fr=0xd0, mk=81`; direct `v->k/j/i`
+// 702 at `3422 B`), single `channel_dc.sample` via `weight = 1.0f` 745 (`3403 B, fr=0xd8`), `for` with `continue`s 746
+// (`3350 B`), nested outer/overlay guards + `for` 746 (`3350 B`), sibling two-step `ratio` + ternary clamp + `has_graph`
+// + `valid` + `for` 735 (`3344 B`), real-forms `has_graph` + `valid` + `cross3f` + `for` + 3-statement `project_112070`
+// 700 (`3415 B, mk=53`), and `x`-on-left single-expr `project_112070` + `cross3f` + `for` 695 (`3409 B, mk=47`). On the
+// held entry-order + `cross3f` + `for` + 2-step + aggregate `angles` + `if` active + nested `animation_114` bundle:
+// 3-statement `project_112070` + `has_graph`/`valid` 630/634 (`3403 B, mk=26/24`), single-expr `x`-on-left 635 (`3403 B,
+// mk=23`), and both 2-statement `z,y,x` `project_112070` and 3-statement `x,y,z` + nested guards reach 637 (`3389 B,
+// fr=0xd0, mk=12`), eliminating 11/12 first-projection schedule rows and leaving only the overlay-loop `channel_play`
+// expansion, one `up.i * x` row, and `/Ob1` `0xcd660`. Diag `#pragma inline_depth(1)` ties 677. Body unchanged at 677.
+// M3 lane 13 r217 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, register-masked aligned rows 143): the projection helper's input copy declared const 677 (same code);
+// the first aiming activity as one `&&` expression in place of the `&=` step 674 (3404 B); the two screen lookups as
+// ternary initialisers 685 (3403 B); a separate activity flag for the 0x114 block 677; the default overlay's +0x36 test
+// read through `control` 778 (3373 B); the `&&` activity with the separate flag 674; the bounds fallback as a plain else
+// (its screen_b test is implied by the enclosing test) 653 at 3403 B, NOT kept: retail tests screen_b there (`test edi,
+// edi` before the second copy) and the masked aligned rows rise 143 -> 161, so the gain is only the length; the second
+// projection into its own vector 696, with the `&&` activity 695 (3392 B). Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Diagnostic, reverted: an inline-depth
+// limit of zero around the overlay loop's play statement alone 685 (3390 B): the loop's channel_play is then called as
+// in retail, but the first 0x11df30 stays a call (retail expands it), so the two decisions are independent. Real forms,
+// each new as a set on 677: `for` overlay loop + the projection input as three named reals 701 (3388 B, 257/164/76);
+// existing cross3f + three reals 699 (3403 B, 290/175/71); `for` + cross3f + three reals 695 (3409 B, 235/125/50);
+// that with the first activity as one `&&` expression 689 (3408 B, 235/125/50); that with the 0x114 id copied before its
+// own test, nested under the seat/vehicle test (retail loads 0x114 then tests its index) 696 (3413 B, 202/123/48).
+// Every listed site still differs only where earlier notes say. Body unchanged; still BLOCKED-BY the overlay loop's
+// inline decision (calibration) and the /Ob1 0xcd660 expansion retail shows.
+// M3 lane 2 r215 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, fast check 677). Aligned listing re-read: the sites that differ are the ones listed above (entry
+// load order, the overlay ratio factored to (x + 1) * 0.5 where retail multiplies then adds, the loop's channel_play
+// expanded here, the first angle conversion called here, the first activity cleared by an if in retail, the 0x114 id
+// loaded before its test, 0xcd660 called here) plus the argument setup of the two aiming channel_play calls (retail
+// loads the state between the two pushes of the first call). New forms: one, two and three redundant paren pairs
+// around the cross product's first term 677 each (same code: no operand-order phase here); the projection helper's
+// last row with its j and i terms grouped 677 (same code); the tail's play flags as a conditional initialiser in
+// place of the zero-then-if 687 (3375 B: the tail play then stays a call, away from retail, which expands it); the
+// first activity as `active = active && !(...)` 674 (3404 B, the `&&` form's code, under the bar). Body unchanged;
+// still BLOCKED-BY the overlay loop's inline decision and the /Ob1 0xcd660 expansion retail shows.
+// M3 lane 12 r250 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B). Frame reading: the unit's table offset (index times 12) is retail's +0x6c home and is read
+// again at the tail, where retail expands the dual-wield predicate and looks the unit up through it; ours calls the
+// predicate, so the offset dies at the default overlay's +0x36 test and shares the low +0x1c home with the overlay
+// counter and the default overlay id, which moves the definition, graph and render-model homes as well. Forms: the
+// overlay id bound by `c_type_709360 const &` 708 (3385 B); the id declared once ahead of the loop and assigned in it
+// 677 (same code); the overlay weights through a `real const *` formed ahead of the loop 682; the control pointer
+// declared ahead of the graph 676 (a moved declaration, under the bar); the scratch channel declared at its first use
+// 838 (as listed). Body unchanged; still BLOCKED-BY the overlay loop's inline decision and 0xcd660's expansion.
+// M3 lane 1 r232 (fast screens; control 677 at 3405/3403 B, +0x24): retail's 0xd4 frame keeps the unit's table offset
+// in its own cell to the tail, where retail expands the dual-wield predicate 0xcd660; ours calls it (its file is /Ob1),
+// so the offset dies early and shares a cell, and the projection input goes through a stack copy where retail loads it
+// into XMM registers. Forms: `inline` on 0xcd660's one definition (diagnostic) 730 (3430 B; the predicate expands here
+// but 0xe8de0 171, 0x101690 58, 0x11b710 191 and 0x168470 37 lose their matches); the projection helper reading the
+// input's k, j, i in place 696 (3418 B, frame 0xd0); that with the `inline` 707 (3446 B, frame 0xd4); the projection
+// input read into three named reals 729 (3353 B, frame 0xd0); that with the `inline` 684 (3381 B, frame 0xd4; the input
+// is then loaded into registers as retail, with its products' operand roles swapped; lead only). Body unchanged;
+// BLOCKED-BY 0xcd660.
+// M3 lane 5 r317 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, frame 0xd4). Forms: the default overlay's +0x36 test read through the existing `control`
+// local in place of the second unit lookup 778 (3373 B); the aiming block's matrix and projection declared ahead
+// of the angles 677, the projection ahead of the matrix 677 (same code each); the third channel sampled by one call
+// with its weight chosen first (`real weight = 1.0f; if (...) weight = ...;`) 745 at retail's 3403 B; the overlay
+// counter typed short 677 (same code). Body unchanged; BLOCKED-BY 0xcd660.
+// M3 lane 16 r262 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B). Lead (a moved declaration, match-only): the definition's lookup declared right after the
+// unit, ahead of the state, graph and control 646 (first +0x4c): the entry's loads then come out in retail's order
+// row for row through the render-model lookup, and what is left there is the stack homes (retail's unit table offset
+// at +0x6c lives to the tail, where retail expands 0xcd660). Forms: the definition and the render-model lookups both
+// ahead of the state 819; the control pointer ahead of the graph 676, with the definition first 646 (same code as the
+// lead); the scratch channel declared ahead of the unit 686, with the definition first 684; the definition between
+// the state and the graph 650, between the graph and the control 677 (same code); the definition first with the
+// render model ahead of the control 646 (the lead's code). Body unchanged; BLOCKED-BY 0xcd660.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3009,25 +2780,25 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 	s_graph_tag *graph = GRAPH_GET(state->graph_tag_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_unit_animation_definition *definition = (s_unit_animation_definition *)TAG_BYTES(unit->definition_index);
+	void const *render_model =
+		TAG_BYTES(((s_unit_animation_model *)TAG_BYTES(definition->model_tag_index))->render_model_tag_index);
 	c_animation_channel channel;
-	if (control->channel_9c.graph_tag_index != NONE && control->channel_9c.animation_id.index != NONE)
-		control->channel_9c.sample(1.0f, node_mask, node_count, transforms);
-	if (control->channel_bc.graph_tag_index != NONE && control->channel_bc.animation_id.index != NONE)
-		control->channel_bc.sample(1.0f, node_mask, node_count, transforms);
-	if (control->channel_dc.graph_tag_index != NONE && control->channel_dc.animation_id.index != NONE)
+	if (function_111651(&control->channel_9c))
+		control->channel_9c.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+	if (function_111651(&control->channel_bc))
+		control->channel_bc.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+	if (function_111651(&control->channel_dc))
 	{
 		s_unit_seat_definition *seat = function_c8fc0(unit_index);
-		real weight = 1.0f;
 		if (unit_animation_control_channel_playing(unit_index) && seat && *(real *)((byte *)seat + 0x1c) > 0.0f)
-			weight = *(real *)((byte *)seat + 0x1c);
-		control->channel_dc.sample(weight, node_mask, node_count, transforms);
+			control->channel_dc.sample(render_model, *(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms, 0, unit_index);
+		else
+			control->channel_dc.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	}
-	if (control->animation_104.index != NONE && state->graph_tag_index != NONE &&
-		channel.set(state->graph_tag_index, 0x400, control->animation_104, NONE, NONE, NONE, NONE))
-		channel.sample(1.0f, node_mask, node_count, transforms);
-	if (control->animation_108.index != NONE && state->graph_tag_index != NONE &&
-		channel.set(state->graph_tag_index, 0x800, control->animation_108, NONE, NONE, NONE, NONE))
-		channel.sample(1.0f, node_mask, node_count, transforms);
+	if (control->animation_104.index != NONE && state->channel_play(&channel, control->animation_104, 0x400))
+		channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+	if (control->animation_108.index != NONE && state->channel_play(&channel, control->animation_108, 0x800))
+		channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	control->flags &= ~0x60;
 	if (!(bool)((definition->flags >> 11) & 1) && state->graph_tag_index != NONE)
 	{
@@ -3036,7 +2807,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 		{
 			c_type_709360 id = state->overlay_default_get();
 			if (id.index != NONE && state->channel_play(&channel, id, 0))
-				channel.sample(*(real *)((byte *)unit + 0x208), node_mask, node_count, transforms);
+				channel.sample(render_model, *(real *)((byte *)unit + 0x208), node_mask, node_count, transforms, 0, unit_index);
 		}
 		if (state->unknown7c != 0xe0000c2)
 		{
@@ -3062,11 +2833,12 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 				vector2f angles;
 				angles.i = g_4687c4->x;
 				angles.j = g_4687c4->y;
-				vector3f forward, up, side, projected;
-				function_b9fc0(unit_index, &forward, &up);
-				side.i = forward.k * up.j - up.k * forward.j;
-				side.j = up.k * forward.i - forward.k * up.i;
-				side.k = forward.j * up.i - up.j * forward.i;
+				transform4x3f matrix;
+				vector3f projected;
+				function_b9fc0(unit_index, &matrix.forward, &matrix.up);
+				matrix.left.i = matrix.forward.k * matrix.up.j - matrix.up.k * matrix.forward.j;
+				matrix.left.j = matrix.up.k * matrix.forward.i - matrix.forward.k * matrix.up.i;
+				matrix.left.k = matrix.forward.j * matrix.up.i - matrix.up.j * matrix.forward.i;
 				c_type_709360 first = control->animation_fc;
 				c_type_709360 second = control->animation_100;
 				bool active = false;
@@ -3080,7 +2852,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 						screen_b = (s_aiming_screen const *)function_1daf30(graph, second);
 					if (screen_a || screen_b)
 					{
-						project_112070((vector3f *)((byte *)unit + 0x168), &forward, &side, &up, &projected);
+						project_112070(&matrix, (vector3f *)((byte *)unit + 0x168), &projected);
 						function_11df30(&angles, &projected);
 						control->flags |= 0x20;
 						if (screen_a) bounds_112070(screen_a, (real *)control->unknown04);
@@ -3092,8 +2864,6 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 						{
 							real weight = function_1d9370((s_1d9240 *)&control->slots[4]);
 							real blend = function_1d9370((s_1d9240 *)&control->slots[2]);
-							real wa = (1.0f - blend) * weight;
-							real wb = blend * weight;
 							c_animation_channel a, b;
 							state->channel_play(&a, first, 0);
 							state->channel_play(&b, second, 0);
@@ -3101,6 +2871,8 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 							{
 								if (screen_a && screen_b)
 								{
+									real wa = (1.0f - blend) * weight;
+									real wb = blend * weight;
 									if (0.0001f > wa) wb = 1.0f;
 									else
 									{
@@ -3133,7 +2905,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 						s_aiming_screen const *screen = (s_aiming_screen const *)function_1daf30(graph, id);
 						if (screen)
 						{
-							project_112070((vector3f *)((byte *)unit + 0x18c), &forward, &side, &up, &projected);
+							project_112070(&matrix, (vector3f *)((byte *)unit + 0x18c), &projected);
 							vector2f relative;
 							function_11df30(&relative, &projected);
 							control->flags |= 0x40;
@@ -3155,8 +2927,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 			}
 		}
 	}
-	unit = UNIT_ANIMATION_OBJECT(unit_index);
-	if (*(char *)((byte *)unit + 0x212) == NONE || *(char *)((byte *)unit + 0x213) == NONE)
+	if (!function_cd660(unit_index))
 	{
 		if (control->animation_10c.index != NONE)
 		{
@@ -3164,21 +2935,17 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 			if (control->slots[0].unknown1 && function_1d9370((s_1d9240 *)&control->slots[0]) < 0.0001f)
 				flags = 0x400;
 			if (state->channel_play(&channel, control->animation_10c, flags))
-				channel.sample(1.0f, node_mask, node_count, transforms);
+				channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 		}
 	}
 	else
 	{
-		if (control->animation_10c.index != NONE && state->graph_tag_index != NONE &&
-			channel.set(state->graph_tag_index, 0x400, control->animation_10c, NONE, NONE, NONE, NONE))
-			channel.sample(1.0f, node_mask, node_count, transforms);
-		if (control->animation_110.index != NONE && state->graph_tag_index != NONE &&
-			channel.set(state->graph_tag_index, 0x800, control->animation_110, NONE, NONE, NONE, NONE))
-			channel.sample(1.0f, node_mask, node_count, transforms);
+		if (control->animation_10c.index != NONE && state->channel_play(&channel, control->animation_10c, 0x400))
+			channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+		if (control->animation_110.index != NONE && state->channel_play(&channel, control->animation_110, 0x800))
+			channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	}
 }
-
-bool function_cd660(long unit_index);
 
 // @retail 0x1130f0
 void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *nodes)
@@ -3237,266 +3004,41 @@ struct s_request_114b60
 
 __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 
-// score 16 (was 16): only the callee-saved roles differ (ours index ebx,
-// NONE ebp, request priority esi; retail esi, ebx, ebp). Tried: the default
-// extra fill as a shared inline helper 16; other parameter orders 16; the
-// 0x114520 result in a named bool returned once 95; the fallback test joined
-// to the 0x114520 test 22; a success flag set after the fallback block 96.
-// Round 32: the definition index as its own local (priority then a register argument, frame
-// 0x38) 46; entry_index reassigned in place of the index local 16; request priority as long 16;
-// request priority declared before the index 16; NONE-first comparisons 16.
-// Round 15: `priority = NONE;` before the fallback test 23; entry_index reassigned with the request
-// priority declared first 16; the index from a ternary with one NONE test 16; the request record
-// declared at function scope 16; the fallback test un-nested (a second plain NONE test) 16.
-// Round 105: const priority capture 16; combined declarations 16; const final index 16; priority input through its
-// own address 16; chained default NONE stores 16; output NONE between fallback and the common guard 22;
-// entry/priority stores swapped 16; definition stored first 17. Original body restored.
-// Round 135: the 26 combinations of two or more of: request priority declared first, entry_index
-// reassigned, request priority as long, second NONE test un-nested, request record at function scope:
-// 16 each. Extra NONE stores, diagnostic: 54, 59, 66 (251, 256, 261 bytes) with the roles unchanged, so
-// the NONE register is whatever the index and the priority leave free.
-// Round 199: retail's calls set EAX (entry) before EDX (fallback), so the declared order stands. An early
-// `if (!0x114520) return false;` with the request block flat 98 (215 bytes); request priority captured after the
-// fallback block 85 (252 bytes); the request record zero-initialised with `= {0}` 65 (248 bytes); the index
-// declared then assigned after the priority 16; the index from an if/else on entry_index 16.
-// Round 54 (m3 lane 15; one-link harness with src/unknown_1130a0.cpp and src/unknown_20ba00.cpp, same roles, 22 for the check's
-// 16): the colouring order is the cause: the heaviest value takes EBX, the next ESI, the last EBP, and retail colours NONE first,
-// ours index, priority, NONE. Diagnostics with extra volatile NONE stores in the request block: 2 no change, 4 NONE ESI and
-// priority EBP, 8 retail's exact roles (index ESI, NONE EBX, priority EBP). Two more priority stores swap index and priority.
-// Overwritten NONE stores do not count; removing the copy, the memset or the test of extra moves the roles but not to retail's.
-// Real (fast): request setup through a forceinline helper 16; extra fill through one 16; both 16; entry_index tested and reassigned
-// then index declared 16; index from a ternary 16; index set in both arms of a test of entry_index 16; entry store first 16;
-// comparisons against `(short)NONE` 16; output cleared ahead of the fallback test 23; extra copied by struct assignment 16, through
-// a typed pointer 16; memmove 51; memcpy with a literal size 16. Harness (22 base): the call and return in both arms 41, the call in
-// both arms 41, the else as a fall-through 41, inverted arms 32; implied NONE tests in five places 22 to 28 (threaded, roles
-// unchanged); `!= false` 22, `== true` 24, a named bool 22; an empty `do {} while (false);` at all 16 statement boundaries 22;
-// every spelling of each NONE use (-1, typed casts, 0xffffffff) 22, word forms 83 to 88, a long index 31; index defaulting to NONE then set in
-// both arms 22; 72 combinations of an extra local, `!= NULL`, declaration order, memset spelling and priority casts keep our roles, with a
-// one-exit result 91 (224 bytes; index ESI, priority EBP, NONE EAX).
-// A 600 s permuter run (52 tries) none below 16.
-// Round 69 (m3 lane 14, fast): the fallback lookup assigned inside the NONE test's condition 16 (same code); the sound
-// index stored before the delay 23, first after the memset 24; the definition index stored after the delay 44; the
-// output written through a `long &` reference to the priority parameter 16 (same code).
-// Round 69 (m3 lane 13, fast): the fallback result in its own short local copied to the index after its NONE test 17;
-// the extra arms inverted (defaults under `!extra` first) 29; the request value-initialised (`= s_request_114b60()`)
-// for the memset 105 (272 bytes, temporary plus copy); the default arm's NONE stores chained 16 (same code); the index
-// from an if/else on entry_index with extra copied as an aggregate 16; the request cleared before the 0x114520 query 83
-// (254 bytes); the extra filled before the common fields 85 (228 bytes).
-// Round 99 (m3 lane 12, fast): a short priority parameter with a separate `long definition_index = NONE` out
-// value (the out value would then reuse the priority's home, as retail's early priority load suggests) 46 (LTCG then
-// passes the priority and entry in registers, frame 0x38); the sound index stored after the extra block 71 (223 bytes);
-// the submit call written in both extra arms 48 (238 bytes); the 0x114520 test as `== true` 18; the entry-first
-// forwarding function defined above this one 16 (same code).
-// Round 163 (m3 lane 5, fast): the default fill wrapped in `do { } while (false)` 16 (same code); in a one-trip
-// counted loop 16 (same code, the loop is gone before allocation); the fallback lookup joined with `||` around the
-// whole body with one `return false` 16 (same code); request priority declared first re-measured 16 (its load only
-// follows its register's push); request priority captured after the fallback block re-measured 85 (252 bytes).
-// Diagnostic: the default fill inside a real loop on a run-time count 62 (256 bytes), roles unchanged, so the loop
-// depth of the constant's uses does not raise its rank. Plain: the siblings' request idiom (0x1147e0, 0x114710:
-// the three extra defaults stored unconditionally after the sound index) followed by `if (extra) memcpy` 73 (221
-// bytes: the defaults stay unconditional, roles unchanged).
-// Round 91 (m3 lane 11, fast): the delay computed into a local ahead of the clear 45; the delay stored first after the
-// clear 44. Ours colours the NONE constant last (lighter than the index and the priority despite seven uses), so
-// ours treats it as a rematerialisable constant where retail weighs it as a variable; no natural form found that
-// gives a NONE-valued variable (a constant-only local is a reverted form). Every other statement, test and type
-// form above is listed.
-// Round 237 (m3 lane 3, fast): the out value cleared at the top, after or before the index copy, 23/23 (it is stored to
-// the parameter's slot at once: an address-taken parameter is not kept in a register, and the roles stay); the sibling
-// 0x1147e0's order (out value cleared, the fallback lookup without an early return, then `index != NONE && 0x114520`)
-// 23, with the clear after the lookup 22, with the lookup as one conditional expression 22 (the implied test threads
-// away, roles unchanged). Diagnostics (each drops or adds real work) for the colouring order, which is index, request
-// priority, NONE by weight, the first taking EBX, the second ESI, the third EBP: without the request's priority store
-// the priority falls to third (index EBX, NONE ESI, priority EBP, loaded first as in retail) 63; without the entry
-// store the index stays in AX and NONE takes ESI 84; without both NONE takes EBX 88; two more NONE stores 38 (no
-// change of roles), four more 72 (NONE second). So NONE sits just under the priority here and would need the weight of
-// about eight more stores to pass the index, as retail's order (NONE, index, priority) needs.
-// Round 197 (m3 lane 4, fast): the out value in its own `long definition_index = NONE` local with the priority
-// parameter kept long and read once 46 (the convention and frame change; six matched callers move); the default extra
-// fill as a force-inline helper taking the marker and object values as parameters, called with NONE, NONE 16 (same
-// code); the request priority captured first and the index from `entry_index != NONE ? entry_index : 0x20ba00` with one
-// NONE test 16; a pointer to the request's extra part for the copy and the three default stores 16; the request filled by
-// aggregate initialisation in place of the memset and the four stores 101 (277 bytes).
-// M3 lane 2 r86 (fast): the out value in its own `long definition_index = NONE` local (0x1147e0's form) with the priority
-// read straight at both uses 46 (entry in ECX, priority in EAX, frame 0x38); that local with `(void)&priority` 46 (same:
-// the empty address-take is gone before the convention is fixed); that local with the priority read once through a
-// `long const *` to it 16 (main's exact code: the out local takes the priority's dead home, the roles stay); the fallback
-// lookup assigned inside the NONE test's condition with one return 16; the entry parameter filled by a ternary and used
-// as the index 16. Diagnostics: 1 to 7 unused locals 16 each, the index renamed to sort after request_priority 16 (the
-// roles follow neither the symbol count nor the names).
-// Round 129 (m3 lane 12, fast): the fallback lookup in its own named `short fallback` tested and then copied into the
-// index 17, with request priority captured first 17; the index chosen into a named value then copied to the index
-// with one NONE test after 16; entry_index reassigned from the named fallback and copied to the index 17, with the
-// priority captured after the fallback block 85 (252 bytes). The roles stay index EBX, NONE EBP, priority ESI.
-// Round 110 (m3 lane 1, fast): the default fill storing the flags first 17; combinations the list has only singly: the
-// request record at function scope with the extra arms inverted 29; entry_index reassigned with 0x1147e0's order (the
-// lookup without an early return, then `entry_index != NONE && 0x114520`) 22; the request priority as long with the
-// default fill storing the object index first 16; the index set by `if (entry_index != NONE) index = entry_index; else
-// if ((index = lookup) == NONE) return false;` 16. Retail's ranks (NONE 6 uses, then the index, then the priority) are a
-// plain variable's; ours discounts the constant, so the lead is still a NONE-valued variable in Bungie's code.
-// Round 169 (m3 lane 7, fast): entry_index tested in place of the index copy 16 (same code); the index declared bare
-// and set by `if (entry_index != NONE) index = entry_index; else { lookup; NONE test }` 16; a result flag for the request
-// path only 96 (223 B); a result flag for both failures (the lookup un-nested, `index != NONE && 0x114520`) 57 (249 B:
-// index ESI and priority EBP as retail, the result's zero takes EBX and NONE falls to EAX, so retail's NONE ranks like a
-// function-long variable, not a discounted constant); the extra pointer as a typed local named at entry 16 (copy-propagated).
-// Round 134 (m3 lane 12, fast; combinations the list has only singly): request priority as long with entry_index
-// reassigned as the index 16; the request record at function scope with the default fill storing the flags first 17;
-// the index from a ternary with one NONE test and request priority as long 16; the default arm first (`if (!extra)`)
-// with the sound index stored before the delay 36; the default fill storing the object index first 16. Roles unchanged.
-// M3 lane 2 r152 (H2M_FAST): the allocator's ledger: the index ranks 48, the request priority 33 and the NONE constant 14,
-// which earns weight only from its four stores (B3 5, B4 5, the default arm 4: its two compares cost nothing), so it
-// colours last; a forced-ranking search finds one byte match, NONE moved to the top, and no single other decision (index
-// in ESI 12, index or request priority one rank down 12). Forms: the index as `short &` bound to entry_index 40 (248 B);
-// the 0x114520 result in a bool read through a `bool const &` 16; the fallback result bound to a `short const &` and
-// copied after its test 17; the request reached through a `s_request_114b60 *const` passed to memset and 0x114680 16; the
-// out value through a `long &definition_index` bound to the priority parameter 16. Re-measured: the request priority and
-// the out clear ahead of the fallback block 23, the extra arms inverted 29, entry_index reassigned 16.
-// M3 lane 5 r249 (H2M_FAST; control 16). Allocator ledger re-read: index 48 (B1 16, B2 12, B3 10, B4 10), request
-// priority 33, NONE 14 (its compares cost nothing, its stores 1 each); a forced-ranking search finds the index one rank
-// down or the request priority one rank up at 12 each, none at 0. Forms: the fallback result written back to entry_index
-// and the index declared after the fallback block 16 (same code); the default object index copied from the marker just
-// stored 16 (folded); the sound index stored first after the clear 24; the request priority declared first with the
-// default object index stored ahead of the marker 16; the lookup un-nested (`entry_index` reassigned, then `entry_index !=
-// NONE && 0x114520`, the index declared in the request block) 22.
-// M3 lane 11 r173 (H2M_FAST; control 16). The allocator's ledger costs a reference to the NONE constant at half a
-// variable's (its stores 1, its compares 0) where the index's and the request priority's cost 2, so with retail's
-// references it cannot pass the index (14 against 48); costed as a variable (its load and compares at 2 as well) it
-// would reach about 66 and colour first, the one decision the forced-ranking search's match needs. No local spelling
-// keeps it a variable: a `long` local holding NONE 16, bound through a `long const &` 16, assigned through a `long &`
-// 16, read through a pointer 16, given a second NONE definition in the fallback block 16 (each propagated, same
-// code). Forms: the sound index store written in both extra arms 16 (same code: merged after allocation; NONE then
-// has seven references but falls to 9, the arms' blocks being light), at the end of both arms 71 (223 B); the out
-// value's NONE store written in both arms of the fallback test 16 (same code), with the sound index in both extra
-// arms as well 90 (260 B); the definition and sound index stores in both extra arms 69 (254 B).
-// M3 lane 6 r252 (fast screen with 0x114520, 0x114680, 0x20ba00 and 0x1145f0; control 16). Colouring re-read: the
-// index (48) is coloured first and sees ESI scored 1 against EBX 0 (the extra pointer, whose block range overlaps it,
-// wants ESI), so it takes EBX and the request priority takes ESI; retail's roles need the NONE constant coloured ahead
-// of the index (it scores 14: its two compares cost nothing, its stores 1 each in blocks of 5, 5 and 2 values). Forms:
-// the out value in its own local defined after the priority is read through the priority's own address (the local
-// takes the priority's home, frame 0x34) 16; the lookup un-nested with an if/else result 22; the request call's
-// failure as an early return 98 (215 B); the request zeroed by `= {}` 16; the extra copied by aggregate assignment
-// 16. All restored.
-// M3 lane 12 r198 (h2m fast with 0x114520 and 0x20ba00; control 16): the default fill through an
-// `s_request_extra_114b60 &` member reference 16 (same code); the request cleared ahead of the 0x114520 query with
-// the out value written straight into its definition field 82; the index from a file-local inline returning the
-// entry or the fallback lookup, one NONE test after it, 18; the request priority by implicit conversion 16 and the
-// extra test as `!= NULL` 16 (same code each). Re-measured, still 16: the index ternary, the extra by aggregate
-// assignment, the request through a `*const` pointer, the out value through a `long &`. Ledger re-read: index 48,
-// request priority 33, entry_index 32, NONE 14 (B1 holds 8 candidates, its NONE compare costs nothing).
-// M3 lane 6 r255 (fast screen; control 16). Ledger arithmetic: costed as a variable (compares and stores at 2 like the
-// index's) NONE would total 16 + 6 + 10 + 10 + 8 = 50 against the index's 48, colour first into EBX, and leave ESI to
-// the index and EBP to the request priority, which is retail's whole head; so retail's -1 was not yet a constant when
-// registers were chosen. Forms: every invalid value in the body read from one file-scope `static long const` 16; the
-// out value cleared by a four-byte memset with 0xff 16; the default marker and object index copied from the request's
-// just-stored sound index 16 (each folded back to the constant before allocation); the separate declaration's
-// `__declspec(noinline)` dropped (diagnostic) 16; the default arm as an early `if (!extra) { ...; return true; }` ahead
-// of the copy 54 (234 B). Diagnostic: a never-written file global (plain or static) holding NONE read at every use
-// 84 (253 B: the link keeps it a memory load). All restored.
-// M3 lane 2 r164 (fast screen with 0x114520 and 0x20ba00; control 16): the index typed `word` 80 (250 B: the NONE compares
-// become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
-// declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
-// restored.
-// M3 lane 14 r169 (h2m fast with 0x114520 and 0x20ba00; control 16): the fallback lookup tested as `index == NONE && (index =
-// ...) == NONE` 16 (same code); no request-priority local (`(short)priority` at the query and the store) with the out value
-// in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
-// ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
-// ahead of the delay 23. All restored.
-// M3 lane 15 r161 (h2m fast with 0x114520 and 0x20ba00; control 16), each a forced-inline helper used here only
-// (diagnostics, not keepable): the out value's NONE store and the 0x114520 query inside a helper taking the out
-// pointer 16; the extra arms (aggregate copy or the three defaults) inside a helper taking the source pointer 16; both
-// helpers 16; the fill helper with memcpy from a `void const *` 16; the index as `entry_index != NONE ? entry_index :
-// lookup` declared after the request priority, one NONE test 16 (all the same code: the roles stay). Restored.
-// M3 lane 6 r260 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Colouring order: the index
-// (48) lists ESI at score 1 (the extra pointer needs ESI in the block of the index's last use), EBX at 0 and EBP at
-// 200, so it takes EBX; the request priority (33) then takes ESI and NONE (14) is left EBP. Retail's roles follow
-// from one change of order only, NONE ahead of both: NONE takes EBX, the index ESI (1 against EBP's 200) and the
-// priority EBP. Forms: the submit call written in both extra arms with the `return true` after them, in both arms,
-// in the copy arm only or in the default arm only 48 each (238 B, the roles unchanged, so the call's EBX argument
-// does not keep the index out of EBX). Diagnostics (restored at once): every NONE read from a local filled by a
-// one-line function of another file given NONE (inlined at link time) 16, the same code, so a constant argument
-// of a link-time-inlined body is still a constant when registers are chosen; the delay as a plain cast in place
-// of the x87 store helper 78 (231 B) and no delay at all 118 (197 B), the roles unchanged in both, so the helper's
-// x87 block is not what ranks the three. Ledger, block by block: NONE earns its store cost 1 times the candidates
-// referenced in the block (5 for the out value's store, 5 for the sound index, 2 + 2 in the default arm) and nothing
-// for its two compares, so 14; at a variable's cost 2, compares included, the same six references give 16 + 6 + 10 +
-// 10 + 8 = 50 against the index's 48. More diagnostics: every NONE read from a `long` local assigned NONE on two
-// paths (an initialiser plus `if (extra) none = NONE;`, or both arms of an if/else) 16 and 16, the same code (equal
-// constants reaching from two definitions are still folded); from a plain `long` local 16 (listed).
-// M3 lane 15 r162 (h2m fast with 0x114520 and 0x20ba00; control 16): the result-flag form (the lookup un-nested,
-// `index != NONE && 0x114520`, one `return result`) rebuilt 57 (249 B; index ESI and request priority EBP as retail, but
-// the zero constant, which the result's false, the NULL argument and the flags store share, takes EBX and NONE stays an
-// immediate); on it the result declared first 57, between the index and the priority 57, after a priority declared
-// first 57 (the same code each); `result = true` set ahead of the 0x114680 call 64 (233 B). Body unchanged.
-// M3 lane 2 r170 (fast screen with 0x114520 and 0x20ba00; control 16). Ledger re-read: NONE 14 (the out store 5, the
-// sound index 5, the default arm 4; both compares 0), the index 48, the request priority 33 (entry block 16, query
-// block 10, request block 10, minus 3 over the fallback block). Forms: the default arm as an aggregate-initialised
-// local record copied by assignment 57 (frame 0x50); every parameter but the priority `const` 16 (same code); the
-// default arm storing the flags first, then `object_index = marker = NONE` 17; the copy taking `extra ? extra :
-// &defaults` from a function-local static const record 108 (213 B); the request priority stored last, after the sound
-// index, 23. Re-measured: the default arm as an early `if (extra == NULL)` block with its own call and return 54
-// (234 B). Body unchanged.
-// M3 lane 15 r165 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, matched; control 16; the reduced image shows 0x114680
-// at 7 when it is listed, with the control as well, so it was left out of the screen). Ledger re-read: NONE's two
-// compares add 0 in the entry block (8 candidates) and the fallback block (3), its stores 5 + 5 + 4; the index 16 + 12 +
-// 10 + 10. Forms aimed at a NONE that is not yet a literal when registers are chosen: every NONE read from the members
-// of a file-scope `static const` default-extra record 16; the default arm alone filled member by member from that
-// record 16; every NONE read from an element of a file-scope const table 16 (the three the same code: const record
-// members and table elements fold as early as a literal); the default arm as an aggregate copy of that record 107
-// (213 B). Diagnostic (reverted at once): a favour-size optimize pragma around the function 135 (184 B: a frame
-// pointer and `or dword ptr [..], -1`), so the function was not built for size and the constant's low weight is the
-// speed model's. Body unchanged.
-// M3 lane 2 r171 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). New reading: retail's roles
-// follow from the NONE constant being limited to EBX in a block where the index and the request priority are live, not
-// from NONE being costed as a variable. Diagnostic (reverted at once): one `char` NONE store into an unused request byte
-// ahead of the sound index gives retail's roles and every other instruction of the function (41 at 250 B, first
-// difference +0x20, only the extra 4-byte store): the constant then needs a byte register, EBX is its last register, the
-// index scores EBX +400 against ESI +1 and takes ESI, the request priority scores EBX +400 against EBP +200 (the unit
-// index's last register) and takes EBP, and NONE gets EBX. The same store in the default arm 38 (251 B, roles ours: the
-// index and the priority are dead there); a byte-sized zero store in the request block 50 (251 B: index ESI but priority
-// EBX, a zero's penalty being under EBP's 200); a byte-sized 1 there 54. Forms looking for a byte-sized -1 reference that
-// leaves no instruction: a byte NONE store overwritten by the sound index's dword store 16, the same on the out value 16,
-// a 16-bit one 16 (each removed before allocation); 0x114520 given a trailing unread `char` parameter with both callers
-// passing NONE 16, 0x20ba00 so 16 (a constant for an unread parameter is gone before allocation; the callees and
-// 0x1147e0 stay matched); the sound index as a short and two chars each NONE 47 (255 B, three stores, roles retail's);
-// the sound index filled by a four-byte memset with 0xff 16; a byte-sized NONE compare of the index with identical arms
-// 16 (folded first; a barred form anyway); the entry test as `(byte)index == 0xff && index == NONE` 80 (251 B); the
-// query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
-// tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
-// Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
+/* The request's definition is a local of its own; the priority argument is kept in a register from entry, so the
+   local takes the argument's stack home. */
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
-	short index = entry_index;
-	short request_priority = (short)priority;
-	if (index == NONE)
+	bool result = false;
+	if (entry_index == NONE)
+		entry_index = function_20ba00(fallback_index);
+	if (entry_index != NONE)
 	{
-		index = function_20ba00(fallback_index);
-		if (index == NONE)
-			return false;
-	}
-	priority = NONE;
-	if (function_114520(unit_index, index, request_priority, NULL, &priority))
-	{
-		s_request_114b60 request;
-		memset(&request, 0, sizeof(request));
-		request.priority = request_priority;
-		request.entry_index = index;
-		request.definition_index = priority;
-		request.delay = duration_ticks_1145f0(0.25f);
-		request.sound_index = NONE;
-		if (extra)
+		long definition_index = NONE;
+		if (function_114520(unit_index, entry_index, (short)priority, NULL, &definition_index))
 		{
-			memcpy(&request.extra, extra, sizeof(request.extra));
+			s_request_114b60 request;
+			memset(&request, 0, sizeof(request));
+			request.priority = (short)priority;
+			request.entry_index = entry_index;
+			request.definition_index = definition_index;
+			request.delay = duration_ticks_1145f0(0.25f);
+			request.sound_index = NONE;
+			if (extra)
+			{
+				memcpy(&request.extra, extra, sizeof(request.extra));
+			}
+			else
+			{
+				request.extra.marker = NONE;
+				request.extra.object_index = NONE;
+				request.extra.flags = 0;
+			}
+			function_114680(unit_index, &request);
+			result = true;
 		}
-		else
-		{
-			request.extra.marker = NONE;
-			request.extra.object_index = NONE;
-			request.extra.flags = 0;
-		}
-		function_114680(unit_index, &request);
-		return true;
 	}
-	return false;
+	return result;
 }
 
 /* the same request with the entry first, for callers written in that order */
@@ -3893,7 +3435,7 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // forced expansion 702/702/698/699. Original pointer helper, calls and body restored.
 // frame 0x80 agrees; ours passes the request pointer in EAX (ret 4) where retail
 // keeps both arguments on the stack (ret 8) and reloads the request pointer three times; retail keeps the
-// control pointer in ESI early, the force flag in a byte at +0x11 and the force result in a byte at +0x1b,
+// control pointer in ESI early, the `force` flag in a byte at +0x11 and the force result in a byte at +0x1b,
 // inlines every channel-validity test (ours calls it at the three 0x700005c checks) and passes the raw
 // channel words to 0xe6a20 (`movzx`), whose contributor-owned definition takes bools: BLOCKED-BY 0xe6a20.
 // Round 55: retail never enregisters the request pointer and copies the request bools at +8/+9 as plain
@@ -4057,6 +3599,262 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // (2579 B). Left: frame 0x80 (local_30's flag byte), the 0xe6a20 word arguments (BLOCKED-BY 0xe6a20), the bit owner's
 // lea, local_28's position, NONE in ESI for the request guard and the weapon loop, and the unit index in EBX with
 // control re-read across the channel blocks.
+// M3 lane 3 r332 (fast; control 557, aligned 204, masked 78): retail keeps the flags test of the inlined
+// channel_update (`cmp [state + 0x68]`, `test byte [state + 0x6c], 1`) inside each channel block where ours folds it
+// into the block's own guard. The three guards as `!TEST_FIELD_BIT(local_2->flags & 1)` bring that test back in all
+// three blocks 634 (2591 B, aligned 200, masked 74; a cast that steers, not kept: a lead); `(local_2->flags & 1) == 0`
+// 557 (same code); one guard around the three blocks 609 (2559 B); validity computed first with the decision byte
+// cleared beside the change flag and set by an `if` 704 (2603 B), with the TEST_FIELD_BIT guards 729 (2621 B).
+// Body unchanged.
+// M3 lane 11 r191 (plain checks with 0xe6a20; control 557, aligned 204, masked 78). HELD (needs the owner's OK):
+// 0xe6a20 (a contributor's function) taking `long active, long keep` (its stack reference typed to match, 0xe6a20
+// stays MATCH) and the three sites passing the channel's +0x14/+0x16 words whole through a `word` local and a `word`
+// cast: 447 at 2537 B (aligned 175, masked 56; each site's `movzx` pair is then retail's), held as a patch; on it the
+// clear test as `((local_5 == 0x7000101 && local_2->unknown7c == 0x400000c) || local_5 == 0x400000c)` 444 (2524 B,
+// aligned 170, masked 51), local_28 computed ahead of local_29 710, and the decision in retail's shape (local_28
+// first, local_29 and local_30 cleared together, local_30 set by `if (local_6 || !local_28)`) 659 (frame 0x80, first
+// +0x28, aligned 145, masked 80: local_4 then stays in ESI where retail keeps it in its slot). On main's body: the three
+// channel pointers declared ahead of the first channel block 617 (2578 B, aligned 284). Allocator reading: in the
+// channel blocks the control pointer's tail range (priority 3) takes EBX and the unit index is split into four ranges,
+// where retail holds the unit index in EBX from the periodic block on and re-reads the control pointer. Body unchanged.
+// M3 lane 15 r171 (fast with 0x111590 MATCH; control 557). A stack-reference map of retail's listing puts the decision
+// byte alone at +0x1b (bytes at +0x11..+0x13, the dword at +0x14, +0x18..+0x1a padding), so retail's one extra 1-byte
+// home is the whole 4-byte frame difference; in this body the decision folds into the branches and owns no home.
+// Forms: local_30 declared (not initialised) with the other flags at the top 557; local_28 declared there 557 (same code
+// each); local_29's false initialiser moved up there 622 (2580 B); local_28 folded into local_30's expression 623
+// (2563 B); local_9 declared ahead of local_8 557 (same code).
+// M3 lane 13 r183 (fast; control 557, masked 78): the clear test as `(local_5 == 0x7000101 ? local_2->unknown7c :
+// local_5) == 0x400000c` 626 (2557 B, masked 76); as an if/else with the clear written in each arm 624 (2562 B, masked
+// 74); local_28 and local_30 computed ahead of local_29 687 (2579 B, masked 133); the 0x9c block's flags read once into
+// a `word` under a nested test 557 (same code); the three active_flags locals typed `word` 557 (same code). Reading:
+// retail re-forms the bit owner's address after the void 0x1c7380 call where ours keeps it in EDI (the callee-side
+// reload pattern seen at other callers of void buffer fillers), and in the channel blocks the unit index (split into
+// ranges, the longest at priority -4) loses EBX to the control pointer's tail range (priority 3). Body unchanged.
+// M3 lane 5 r278 (fast with 0x111650; control 557). 0xe6b00 now matches and takes the unit index in EBX as retail, so
+// it no longer blocks this function. Forms: the three channel blocks without their channel pointer locals (the
+// address at each use) 778 (2722 B); the decision as a flag cleared and then set by `if (local_6 || !local_28)` 527
+// (2579 B: frame 0x80 and every stack home are then retail's; a flag set in a test, a lead, not kept); that with
+// local_28 computed first and the flag cleared beside local_29 704 (2603 B: local_4 then lives in ESI where retail
+// keeps it in its slot); that flag form with the threaded clear test `((local_5 == 0x7000101 && unknown7c ==
+// 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
+// `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
+// unchanged.
+// Four weapon slots through the existing accessor 624, through a typed begin/end 617, indexed on the animation
+// object 557, its member range with a saved handle 617. Mask lookup and rank in their own scope 557; missing-bit
+// fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
+// frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
+// the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
+// GB r67 (27 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH; control 557,
+// aligned 208, masked 185): decision as `bool local_30 = false; local_30 |= local_6 || !local_28;` 554 (2579 B,
+// aligned 188, masked 164; promotes to a 4-byte slot, -3 under keep bar); decision via `if (local_6 || !local_28)
+// local_30 = true;` (match-only lead) + renamed byte/dword slots + channel-9c check inside its guard + word flags +
+// threaded clear 597 (2568 B, frame 0x80, aligned 108, masked 71: all 18 stack homes match retail). Other forms:
+// channel-9c check moved inside its guard alone 572 (2575 B, aligned 201, masked 179), threaded clear alone 629
+// (2560 B), decision `local_6 | !local_28` or `(bool)(...)` 604, ternary or early-init/or-self 557, early `|=` 731,
+// validity-first `|` 696 / plain 691, merged l28/l29 742, renamed slots / typed request / local_16-local_15 swap /
+// weapon_short / channel-9c word flags all 557, channel-9c long flags 598, `oreq` + channel-9c inside 621 (aligned
+// 180, masked 152), control declared after state 558, re-fetched control in channel blocks 714, weapon pointer loop
+// 612, `local_10 |=` in the three channel blocks 651. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GD r9 (24 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0/0x10ff40/0xcbd50
+// all MATCH; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): inlining `local_6 || !local_28` (or `!local_28
+// || local_6`, or `bool local_28 = !function_111651(...)` with `|| local_6 || local_28`) directly in the `if` recovers
+// retail's `fr=0x80` and all 18 stack homes (`+0x28`) without a flag-set-in-test, but the 3-way `||` moves the 0x10f430
+// arm after the periodic block: 608 (2593 B), `!local_28 || local_6` 608 (2593 B), negated `local_28` 618 (2598 B),
+// `local_28` first 613/612/690, with threaded clear 613, with channel-9c active check inside 622/610, with `dword
+// flags_9c` 620/608/615 (al 195-208). On main's fr=0x7c base: `dword flags_9c = local_34->flags` + channel-9c active
+// check inside 572 (2573 B, al 147, mk 94); `word flags_9c` nested without bool cast 578 (al 148, mk 103); `(flags &
+// 0x4002) != 0x4002` 555 (-2, under bar); nested `if (!(local_2->flags & 1))` chain across the 3 channel blocks 616
+// (with 9c inside 616, with `|=` 608); `byte local_30 = 0; local_30 |= ...` 554 (-3, under bar); `local_30 = local_6`
+// early + `|= !local_28` 604; `!local_28 || local_6` 623; `0x7000101` compared first in local_29 556 (-1); `|=` +
+// threaded clear 626; `base_channel` pointer local for `&local_2->channels[0]` 557 (same code). Still BLOCKED-BY
+// 0xe6a20 (contributor-owned). Body unchanged.
+// M3 lane 8 r280 (fast screen; control 557, aligned 170 / register-masked 140 by a difflib count over the listing):
+// local_29 as one direct `||` expression 555 (2575 B; under the bar); that with local_28 and local_30 written into the
+// `if` 618; local_28 computed ahead of local_29 742 (2510 B); the three `(bool)` casts on shifted bit tests dropped
+// 533 (2581 B) but aligned 171 / masked 142 (the 0x9c block loses retail's `shr ecx, 0xe; test cl, 1`; each cast
+// alone 557/557/622, pairs 618/616/624: numbering noise, not kept). Lead (a flag set in a test, match-only): the
+// direct local_29 with the decision byte cleared up front and set by `if (local_6 || !local_28)` 519 at retail's
+// 2577 B (aligned 88, masked 55). Diagnostic on that lead with the held 0xe6a20 change (`long active, long keep`, the
+// three sites passing the +0x14 word and a `(word)` +0x16, 0xe6a20 MATCH): 350 at 2545 B (aligned 66, masked 47; the
+// first block is then retail's to +0x1cb), held as a patch; left there: retail tests channel 0 before local_29 and
+// clears both flags from one zero (that order 659 at 2568 B: local_4 then lives in ESI), the clear test's branch
+// shape (ours materialises it with `sete`), NONE hoisted into ESI ahead of the periodic test, the resource request's
+// two field reads in the other order, and the tail's registers (retail holds the unit index in EBX and re-reads the
+// control pointer at each channel block). Body unchanged.
+// M3 lane 8 r282 (H2M_FAST with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 MATCH each run;
+// control 557, aligned 208). Tried whether the name-change tests and the restart decision were small inline
+// routines of their own: local_29's two tests through one `requested != playing && requested != 0x7000101`
+// helper 557 (same code); the decision as a helper taking local_6 and the channel 623 (2563 B, aligned 201), the
+// same with the name helper too 623, both helpers with the decision computed first 771 (2480 B, aligned 362);
+// the decision as a helper taking local_6 and local_28 557 (same code). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 14 r205 (fast screen with 0x113910 and 0x1103a0; control 557, 208 rows aligned with stack offsets masked).
+// Beyond the frame shift the aligned rows are the decision block, the 0xe6a20 word arguments, the bit owner's address
+// re-formed after the 0x1c7380 call, NONE in ESI and the unit index in EBX in the tail, and the request call's register
+// arguments (ours loads +0x74 then +0x78, retail +0x78 first, as the matched 0x1cd070 does). Forms: `local_14` declared
+// ahead of `local_13` 557 (same code); the periodic test as `== 0` 557 (same code); the periodic resource guard with
+// the flags test first 557 (aligned 211); the 0x113910 result computed after the two request reads 674; the 0xc000043
+// case's flag as one direct expression 615 (2575 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 16 r241 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557, 2573/2577 B).
+// Retail re-tests the state's frozen bit inside each expanded channel update although the block's own guard has just
+// tested it; ours folds that test away. On the held 0xe6a20 change (lane 8 r280's 350): the three channel guards
+// through the existing field-bit test macro 328 (2563 B); plus the threaded clear test `(local_5 == 0x7000101 &&
+// unknown7c == 0x400000c) || local_5 == 0x400000c` 318 (2558 B; held as a patch, needs 0xe6a20's owner); on 318,
+// local_28 computed first 637, retail's decision shape (local_28 first, local_29 and local_30 cleared together, both
+// set by ifs) 644. On main: the guard forms with the threaded test 607 (2578 B); the decision byte lead re-measured
+// 519 (2577 B, match-only flag); that lead with the guard forms and threaded test 592. Rank order: the entry lookup's
+// index product (depth 3) sorts above the pool-data load (depth 2), giving `[edx + edi + 8]` where retail has
+// `[edi + edx + 8]`. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 15 r202 (fast screen; control 557, aligned count with stack offsets, globals and call targets masked 121):
+// the periodic request's three names through `stored_names` (mode, weapon_class, weapon_type: matched 0x1cd070's
+// spelling) 557 (same code; the +0x74/+0x78 loads keep our order); every unknown70/74/78/7c read through
+// `stored_names` 557 (same code); the bit owner named once for 0x10eea0 and 0x10ee70 557 (same code; its address
+// stays in EDI where retail forms it again after the 0x1c7380 call); `bool local_28;` declared at the top 557 (same
+// code); local_29 and local_30 declared at the top and assigned in place 622 (2580 B). Still BLOCKED-BY 0xe6a20.
+// Body unchanged.
+// M3 lane GC r21 (15 compiled untried fast trials with 0xe6a20, 0xe6b00, 0x113910, 0x111590, 0x10ff40, 0x1cb5b0 and
+// 0x1cd070 all MATCH each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, off=310, mk=92; header and body restored):
+// main's `local_30 = local_6 || !local_28` coalesces `local_30` into `local_6`'s dead `+0x11` slot, whereas initializing
+// `local_30 = false` ahead of `local_6`'s read overlaps their live ranges and recovers retail's `fr=0x80` and all 18
+// stack homes (`+0x28`, exact `+0x3c`/`+0x48` for `local_9`/`local_8`). Multi-if `local_30` accumulation (`if (local_29
+// && ...) local_30 = true; if (local_30)`): with `local_30 = local_6 || !local_28` 557 (same code) / `local_28` first 691
+// / direct `local_29` 555; with `local_30 = false; if (local_6 || !local_28) local_30 = true;` 526 (2578 B, +0x28,
+// fr=0x80, al=150, mk=88; NOT kept: flag set in test, match-only) / `local_28` first 704 / separate `local_6` and
+// `!local_28` ifs 615 / + ch9c inside + nested clear `if` 598 (2567 B, off=131, mk=73); nested clear `if` alone 629;
+// `byte local_8` + `dword local_9` 612; `local_6 || !local_28` first in `if` 676; `local_30` first in `if` 617. Real
+// 1-bit `flag0 : 1` union on `s_animation_state::flags` tested via `!TEST_FIELD_BIT(local_2->flag0)` at the 3 channel
+// guards restores retail's re-tested `test byte ptr [ebp+0x6c], 1` inside all three inlined `channel_update` calls
+// without a cast: alone 634 (2591 B, mk=87), + ch9c inside 637 (off=138, mk=78), all 5 guards 637, + multi-if `local_30`
+// + nested clear `if` 591 (2585 B, fr=0x80, +0x28, off=127, mk=69). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GC r23 (11 untried fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH
+// each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): reusing `local_6` via `if (!local_28) local_6 =
+// true;` 636 (2557 B, al=301, mk=101) or `local_6 |= !local_28;` 602 (2573 B, al=273, mk=119); explicit `else { if
+// (!((++g_55e70c ^ arg_0) & 0xf)) ... }` 557 (same code); `do { if (local_2->flags & 1) break; ... } while (0);` over
+// the 3 channel blocks (shared frozen exit, ch9c check inside) 1330 (3096 B, fr=0x80, +0x28: loop inlining bonus expands
+// deeper calls); `short local_17` (pelvis node index) 614 (2575 B); `short local_20` (bit count) 557 (same code);
+// `word channel_flags` at channel 0 614 (2576 B); nested `if (frame_count > 1)` in channel 0 557 (same code); named
+// `effective_action` in the clear check 626 (2557 B); `dword flags_9c` nested in channel_9c (active check outside) 598
+// (2571 B); tail calls stored into `bool a`/`bool b` before `local_10 | a | b` 562 (2575 B). Retail's `cmp [ebp], -1;
+// je 0x111c7a` jump-threads straight to `xor cl, cl` (channel-0 validity false), confirming `local_28` originally sat
+// ahead of `local_29`, though that order still moves `local_4` into ESI. Still BLOCKED-BY 0xe6a20 (contributor-owned).
+// Body unchanged.
+// M3 lane 11 r219 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557): local_29 as one
+// direct expression 555 (2575 B, under the keep bar); the decision's `local_6 || !local_28` written in the test 608
+// (2593 B), with the direct local_29 622 (2605 B); the direct local_29 with local_28 computed first 742 (2510 B); the
+// channel-0 test folded into local_30 612 (2576 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GB r93 (12 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0 and 0x1cd070, all MATCH each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316,
+// mk=106; body unchanged): `dword channel_flags`, `local_30 = false;` ahead of `local_29` then `local_30 = local_6 ||
+// !local_28` (DSE'd back into `local_6`'s slot), `short`/`long` `!= 4` weapon loops, and split `g_55e70c++;` periodic
+// guard all tie 557 (same code); merged `(channel_flags & 0x4000)` guard 624 (`2561 B`, `mk=140`); `local_28` first
+// with `local_30 = false` + `=` 691 (`2581 B`, `fr=0x7c`) and `|=` (plain / direct `local_29`) 731/737 (`fr=0x7c`);
+// `!(unknown6e & 1)` first + threaded clear 629 (`2560 B`); nested `word flags_9c` + `(bool)((flags_9c >> 14) & 1)`
+// with `channel_9c` active check inside `if (function_111651)` 572 (`2575 B`, `al=149`, `mk=96`); single reused
+// `c_animation_channel *channel` across all three blocks with active check inside 572 (`2575 B`, `al=149`, `mk=96`).
+// Still BLOCKED-BY contributor `0xe6a20`'s bool parameters. Body unchanged.
+// M3 lane 11 r220 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557). Frame reading:
+// local_30 (3 references, all from the decision on) packs into local_6's byte, whose last reference is the read in the
+// decision, giving 0x7c; retail clears it with local_29 from one zero and sets it by an `if`, so it lives across
+// local_6's read and gets a byte of its own (+0x1b, frame 0x80). Forms: `!local_28 || local_6` 623 (2563 B); `local_28
+// ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
+// unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
+// (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GB r101 (29 untried compiled fast trials across 3 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
+// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070 and 0xb6760 all MATCH each run; control 557 at
+// 2573/2577 B, +0x0, fr 0x7c, al 85, mk 45; headers and body restored): post-inline `function_0b6760` inlines cleanly
+// at all 6 tail channel sites (557, c 47) and all 3 channel-0 sites (557, c 47) while staying out of line at the 3
+// 0x700005c sites (all 12: 627, c 50; + ch9c inside 624; + threaded clear 627; + local_28 first 686); `function_e70b0`
+// for the action-state read inlines cleanly to the same code (557, c 47). `bool local_30 = (local_29 && ...) ||
+// local_6 || !local_28; if (local_30)` recovers fr 0x80 and all 18 stack homes (+0x28, 2576/2577 B, 582, al 86, mk 50)
+// without a flag set in a test and without flipping the 0x10f430/periodic blocks (whereas `can_interrupt` flips them:
+// 608, + local_28 first 613; ternary `local_30` on 557: 558). Swapping `active_flags` ahead of `local_35`/`local_37`
+// with `channel_9c`'s active check moved inside `if (function_111651(local_34))` fixes `channel_bc`'s control spill
+// and load order (571, al 77, mk 38; ablations: swap alone 597, al 84, mk 44; ch9c inside alone 572, al 79, mk 40;
+// + threaded clear 629, al 75, mk 36; + `word flags_9c` 571). Adding `flag14 : 1` on `c_animation_channel` ties 557
+// (with swap+ch9c 571). Pure real-forms bundle (swap + ch9c inside + threaded clear + `s_animation_state::flag0 : 1`
+// on the 3 channel guards + `flag14 : 1`) reaches al 73, mk 34 (603 at 2578 B, + `word flags_9c` 603); on the fr 0x80
+// `local_30` form: alone + swap+ch9c 582 (al 78, mk 43), + threaded 604 (al 77, mk 42, same with `e70b0`+`0b6760`x9),
+// + direct `local_29` 593 (2577 B), + `flag0 : 1`+`flag14 : 1` 595 (2582 B, fr 0x80, +0x28, al 71, mk 36; + direct
+// `local_29` 611; + `local_28` first 688; without threaded 592; + `word flags_9c` 595). Still BLOCKED-BY contributor
+// 0xe6a20. Body unchanged.
+// M3 lane GA r107 (25 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
+// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 all MATCH each run; control
+// 557 at 2573/2577 B, +0x0, fr 0x7c, al 316, mk 106; headers and body restored): `s_record_pool *objects = g_4e0300;`
+// at the entry lookup fixes retail's `[edi + edx + 8]` base/index order at both 0x111676 and 0x11174e (555, al 314,
+// mk 106, -2 under keep bar / one-use local; reused at 2/3/5 lookups 557/691/689; commuted `index + base` and `* 12`
+// byte stride 557/557). `bool local_30 = !function_111651(&local_2->channels[0]); if ((local_29 && ...) || local_6 ||
+// local_30)` recovers fr 0x80, +0x28, and retail's exact 0x1ce180 setup (`ecx=+0x70, edx=+0x78, ecx=+0x74`), but flips
+// the 0x10f430/periodic blocks (618, 2598 B; negated `if` 618; negated `if` with `local_28` 608, 2593 B). Other forms:
+// `local_30 = !local_28; local_30 = local_6 || local_30;` 557 (coalesces back to fr 0x7c); combined `local_30` with
+// inlined ch0 validity 651 (2541 B); shared `byte cleared = false` + bitwise `|` 619 (2579 B); existing
+// `c_animation_channel::flag0`/`flag1` bitfields 557 (with direct `local_29` + `active_flags` swap + `channel_9c`
+// inside 568, al 149, mk 88); `channel_is_active` inline helper + `channel_9c` inside 572 (al 148, mk 95); inline
+// `s_animation_state::resources_request_current()` 557; `(bool)((local_1->flags >> 7) & 1)` alone 557 (with
+// `active_flags` swap + `channel_9c` inside 571, al 145, mk 72; + `objects` x2 571; + `s_animation_state::flag0 : 1`
+// 635, al 141, mk 68); `long *weapons` indexed loop 612 (2565 B); `local_28` first with `override_mode` local,
+// `objects` x2, or `function_0b6760` on the 9 inlined sites all 691 (2581 B: `local_4` takes ESI via the `je 0x111c7a`
+// live-range merge); `objects` x2 + combined `local_30` 582 (2576 B, fr 0x80, +0x28, al 307). Still BLOCKED-BY
+// contributor 0xe6a20. Body unchanged.
+// M3 lane GC r48 (18 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00,
+// 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 MATCH unless noted; control 557 at
+// 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106; body unchanged): `local_29` initialized from first compare + second `if`
+// 558 (`al=314`); `local_30 = local_6; if (!local_28) local_30 = true;` 624 (`2564 B, fr=0x7c, al=259`, with init
+// `local_29` 625); `local_28` first + init `local_29` 754 (`0xdd360` DIFF); `s_animation_names req_names =
+// local_2->stored_names` copy 629 (`2596 B, fr=0x80, +0x28`); explicit `+0x70`/`+0x78`/`+0x74` locals before
+// `resources_request`, commuted `(arg_0 ^ ++g_55e70c)`, `local_1->flags &= ~0x80`, and 3-caller `__forceinline`
+// `channel_is_playing` helper all tie 557 (same code); `active_flags` ahead of `local_13`/`local_14` in channel 0 557
+// (`al=362`); re-fetching `UNIT_ANIMATION_CONTROL(local_0)` in `channel_bc` only (`696`), `channel_9c`+`channel_bc`
+// (`694`), or dropping top-level `local_1` completely (`622`, `fr=0x78`) all break caller `0xdd360`; shared 2-caller
+// `__forceinline` overlay helper for `channel_9c`+`channel_bc` with outer `!(local_2->flags & 1)` guard hits 571
+// (`2573 B, al=145, mk=72`, all 12 peers `MATCH`; with inner guard 584 at `mk=80`, + direct `||` `local_29` 568, +
+// `fr=0x80` combined `local_30` 582 at `2576 B, +0x28, al=136, mk=88`, plain `inline` stays out of line at 1010). Still
+// BLOCKED-BY contributor 0xe6a20. Body unchanged.
+// M3 lane GD r57 (14 untried compiled fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 all MATCH each run; control 557 at 2573/2577 B, +0x0,
+// fr=0x7c, 703/703 insns, 47/47 calls, al=116, mk=74; body unchanged): `bool local_30 = local_29 && (local_7 ||
+// function_1103a0(...)); if (local_30 || local_6 || !local_28)` recovers `fr=0x80` and `+0x28` without a flag set in a
+// test (`608` at `2593 B`, `al=176, mk=145`; `!local_28 || local_6` `608`; `local_28` before `local_29` `613` at
+// `2584 B`); `local_30 = local_6 || !function_111651(&local_2->channels[0])` before `local_29` `771` (`2480 B, fr=0x7c`);
+// existing `s_animation_state::has_graph()` (flat or nested), `(bool)(((dword)local_34->flags >> 14) & 1)`, two-use
+// `override` local for `+0x2c`, two-use request locals for `arg_1[0]`/`arg_1[1]`, and `!(local_15 == 0x7000101 &&
+// local_16 == 0x7000101)` all tie `557` (same code); nested `word` flags + `(dword)` shift 14 + `active_flags` swap +
+// `channel_9c` active check inside `571` (`2573 B, al=105, mk=64`); `!(bool)(local_2->flags & 1)` on the 3 channel
+// guards restores all 3 inner frozen-bit tests without a header edit (`634`, `2591 B, al=112, mk=70`); re-fetching
+// `UNIT_ANIMATION_CONTROL(local_0)` in `channel_dc` only / all 3 channel blocks `629` (`2585 B`) / `637` (`2591 B`,
+// `0xdd360` MATCH). Still BLOCKED-BY contributor 0xe6a20. Body unchanged.
+// M3 lane GC r56 (14 untried compiled fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 all MATCH every run; control 557 at 2573/2577 B, +0x0,
+// fr=0x7c, 703/703 insns, al=116, mk=74; body unchanged): nesting the three tail `!(local_2->flags & 1)` guards so the
+// first `jne` jumps straight to the tail exit 616 (`2565 B, al=125, mk=74`; with `channel_9c` active check inside 616
+// at `al=122, mk=71`; with `!(bool)(local_2->flags & 1)` 619 at exact `2577/2577 B, al=120, mk=69`; with `fr=0x80`
+// combined `local_30` 591 at `2569 B, +0x28, fr=0x80`; with direct `||` `local_29` 614); `c_animation_channel *ch0`
+// local (channel-0 block only or across all sites), direct `local_0->parent_index` dropping `local_25`, and `word
+// active_flags` at all three `0xe6a20` sites all tie 557 (identical code); `local_29` with `0x7000101` compared first
+// 556 (`al=127, mk=87`); `local_29` via bitwise `|=` 619 (`2578 B`); split `if`/`else if` clear test 624 (`2562 B`);
+// `long *weapons` pointer loop 612 (`2565 B`); dropping `local_24` in case `0xc000043` 570 (`2565 B`). Still
+// BLOCKED-BY contributor 0xe6a20. Body unchanged.
+// M3 lane 5 r311 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, aligned 204, register-masked
+// 78). A stack-slot count of both listings puts retail's extra cell at the decision byte (+0x1b, three references).
+// Re-measured: the decision as a cleared flag set by `if (local_6 || !local_28)` 526 (2578 B, frame 0x80, aligned
+// 116, masked 74; match-only lead), with local_28 first 704, local_28 first with the direct decision 691. Forms:
+// local_28 first with the flag set by `if (local_6) ... else if (!local_28)` 693 (2580 B); a `short` counter in the
+// periodic weapon loop 557 (same code); the three channel blocks' `local_10 = true` tests as `local_10 |= ...` 651
+// (2603 B); the state's still-running test that way 656 (2605 B); both 696 (2633 B). Still BLOCKED-BY contributor
+// 0xe6a20. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40,
+// 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360, all MATCH unless noted; control 557 at 2573/2577 B, +0x0). With stack
+// offsets masked, the first real rows are the 0xe6a20 call's word arguments (retail passes both channel words whole
+// with `movzx`), which put ours four rows behind; the channel-flag arm after it is the same code shifted. Forms:
+// channel 0's active word read from the field at each use 558; `local_5 != local_14` named once for the 0xe5840
+// argument and `local_6` 638 (2591 B); the `channel_dc` block reading the channel through `local_1` at each use 646
+// (2604 B); the pelvis lookup reading the definition through `local_0` 725 (2537 B; caller 0xdd360 16); case
+// 0xc000043's two flag stores state first 557. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 3 r378 (fast screens; control 557 at 2573/2577 B). Retail forms the bit owner's address afresh after the
+// 0x1c7380 call and keeps the unit index in EBX for the tail, where the allocator gives EBX to
+// the control pointer's tail range (priority 3) and splits the unit index (its longest tail piece -4). Forms: the
+// decision as `!(!local_6 && local_28)` 557 (same code); the 0xdc channel's flag7 read as a plain bit-field 625
+// (2568 B); the 0xe5840 argument's two tests in the other order 614 (2579 B); the transform and point locals declared
+// ahead of the bit count 557; the point declared ahead of the transform 557 (same code each). Still BLOCKED-BY 0xe6a20.
+// Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
@@ -4383,7 +4181,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // still first 205 (the animation then needs a home and the frame grows to 682 bytes), and the lookup
 // written as a ternary with the flags before it 207 (681 bytes) are all worse than the kept 12.
 // MiniMax R (11-16): no new form, no lower score (12): the animation still takes a four-byte home at +0x14, so the set, control and mode homes sit four bytes above retail's, and the two flag bytes are still cleared after the lookup's branch where retail clears them before it (retail +0x11, then +0x10).
-// score 12 (was 12): earlier 12 (was 44): earlier BLOCKED-BY 0xe70b0 (its return type) for the frame 0x3c versus 0x38, lifted in lane 16 r97. Measured from
+// score 0 (was 12): matches retail (m3 lane 16 r232, the last paragraph of this note). Earlier header: score 12 (was 12): earlier 12 (was 44): earlier BLOCKED-BY 0xe70b0 (its return type) for the frame 0x3c versus 0x38, lifted in lane 16 r97. Measured from
 // MiniMax b (11-06): no new form, no lower score; the action short's four-byte slot is the whole frame
 // difference, and it can only be a two-byte compiler temporary if 0xe70b0 returns its two-byte result
 // through a hidden pointer in EAX, as retail's 0xe70b0 does (its definition is in src/unknown_0a76b0.cpp
@@ -4509,7 +4307,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // comparisons 60 each; set-scoped scalar 44; set-scoped second-short output 39, with the
 // predicate declarations swapped 39. Original executable body restored.
 // Round 65 (m3 lane 1, plain): overlay initialised to NULL at its declaration 46; `*flag = false` after the
-// three table reads 65; the action short in the innermost else block 44 (same code); the force flag in the
+// three table reads 65; the action short in the innermost else block 44 (same code); the `force` flag in the
 // set block 46, with the action short there too 46. The 0xe70b0 two-byte return still waits on held files.
 // Round 209 (m3 lane 3, fast with all six queue functions; a fast check of this address alone builds it
 // differently, 204-218 for any edit): still BLOCKED-BY 0xe70b0 (its file was held again). Tried: the
@@ -4523,7 +4321,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // action and overlay declared before the flags with force before result 44.
 // Round 69 (m3 lane 13, plain; --fast still builds any edit at 687 bytes): still BLOCKED-BY 0xe70b0 (its file avoided
 // again). The state looked up before control and definition 55; definition declared before control 52; control declared
-// after state 52; the action short declared before the two flags 44; the force flag declared before the result 44;
+// after state 52; the action short declared before the two flags 44; the `force` flag declared before the result 44;
 // the `type < 3` test after the state test 84; the set passed directly with no selected-set local 120.
 // M3 lane 16 r97: kept 44 -> 12 (plain): 0xe70b0 now returns its two-byte action state by value (a record with a
 // converting constructor), so the action is the call's temporary, the frame is retail's 0x38 and the BLOCKED-BY is
@@ -4604,6 +4402,95 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // Roasted-Codes (#1598, 11-28): definition, and separately control, bound as a const reference to the pointer
 // (`* const &`) with the rest unchanged: 12 each at 668 B, the same code (only two constant-pool operands move); no
 // combined form tried, and the homes of definition and control stay swapped.
+// M3 lane 3 r333 (fast, ten-address set: 0xc98a0 and the seven callees MATCH, 0x1103a0 445; control 12): the frame view
+// shows definition and control with 3 references each (the store, two loads); the packer breaks the tie by who reaches
+// the count first, and definition's third (the soft-ping read) comes before control's third (the flag-7 set), so
+// definition gets the lower home. Retail's order needs one more control reference or a later definition one. A
+// forced-ranking search over the scheduler (40 of 1584) found nothing. Definition and control both bound `* const &`
+// 12; the flags cleared ahead of the lookup's branch, the overlay flag first 205 (682 B); both by one chained store there
+// 205; with both const bindings 205; with definition declared before control 205. In those early forms the two
+// clears lift the entry block's candidate count from 21 to 23, so control (entry cost 6) ranks 64 and takes EBX from
+// the animation, which retail keeps in EBX.
+// M3 lane 5 r271 (reduced-image screens with 0xc98a0 and the seven callees, MATCH each run, 0x1103a0 445; control 12,
+// aligned 10). Frame view on main: definition and control have 3 references each and definition reaches its third (the
+// soft-ping read) first, so it gets the lower home; retail has the same three references to each home, so its order
+// does not come from these counts alone. Allocator reading of the early-clear forms: the two clears add two candidates
+// to the entry block, and the lookup (84 on main, 92 there) then finds only the animation's register free and takes it
+// (main: EAX), so the animation is split. Forms: the overlay flag and the result cleared right after the lookup read,
+// the overlay flag first 205 (682 B); at the function's top 205; that with control formed after the lookup read 202;
+// the animation's NONE ahead of `*flag = false` with the clears after the lookup read 203; the animation's NONE ahead
+// of the lookup read 203 (all 682 B); the lookup table read at each use with no lookup local 12 (same code), that with
+// the clears early 182 (688 B). Body unchanged.
+// The definition and control homes remain exchanged and the decision bytes clear after the lookup.
+// Admitted set 193, clearing the rejected set 165, preselected soft key 201, soft key from table
+// slot 225, remap by original slot 217, remap the slot before lookup 225, selected table record
+// 197, separate probe key and playback slot 222, admitted set with soft key 202, optional overlay
+// owner 208, selected channel against overlay 210, selected channel against base 31, unit timing
+// subrecord 208, subrecord with overlay owner 206.
+// The control and definition homes still exchange, and the decision bytes clear after the lookup.
+// Optional hard limit 177, timed base channel 12, optional soft limit 100, timed overlay channel
+// 215, validated frame-position field 101, playback mask at probe 209, mask from probe success
+// 208, mask from lookup ordinal 214, mask and key resolved together 209, provisional key from
+// lookup 190, provisional key with decisions initialized first 200, absent key from failed arm
+// 174, absent key with decisions initialized first 174, optional key cell at lookup only 226,
+// optional key cell with decisions initialized first 226.
+// Definition and control homes still exchange, and the decision bytes clear after the lookup.
+// Independent probe result 12, overlay decision from missing set 179, presence from slot/key 248/242,
+// common output/result reset 205, three-way reset 205, positive/negative playback guard 105/105.
+// Missing key on unsupported remap 12, separate probe/playback keys 197, dispatch key snapshot 12,
+// early clears with split/dispatch keys 219/205, overlay until base admission 212, early clears
+// with missing-key remap 205, four-name request at dispatch 12. Current overlay checked before
+// destination selection 208, nullable current overlay 218, current set compared to requested
+// set/key 197/31, key comparison with early clears 207, four-name request from entry 36,
+// base-first dispatch with alternate overlay guard 121. Saved tag index resolved after the unit
+// blocks 22, with early clears 205, at both time checks 165, after the request table reads 178.
+// Using the seat-query result after an idle action scored 66, with a shared header slot 215,
+// with the scaled displacement 239. Clearing both decisions before lookup scored 211/228/239.
+// Discarding the occupied seat's mode scored 12, an optional mode cell 97, an optional seat
+// field 87, reading the mode cell on admission 193. With early clears these scored 203/212/210/192.
+// The two timing-field addresses captured at entry, one limit reselected for overlay, or one
+// limit selected at each channel scored 12 each, or 203 each with early clears. At 12 the
+// definition and control homes remain exchanged and the clears still follow the key lookup.
+// M3 lane 3 r340 (fast screens list the eight retail callees 0xc8fc0, 0xe4050, 0xe70b0, 0x10f430, 0x1103a0, 0x1c6390,
+// 0x1cbb50 and 0x1cbcb0: with them the reduced image builds this body at 668 B and 12, as the full check; without them
+// 687 B and 217). Why the flag clears cannot move: retail clears both flags in the entry block, and so does any form
+// that initialises them ahead of the lookup, but the entry block then references two more candidates, which lifts the
+// control pointer (three references there) above the animation (one there), 64 against 57, so the control takes EBX
+// and the animation spills (682 B). A forced compile with that one ranking reversed gives 8 at 668 B (only the
+// definition and control homes and the order of the two clears left). Forms on the early clears: the two flags
+// declared ahead of the lookup 204; that with the control offset read into a named short first 204; with the definition
+// declared ahead of the control 204; the flags declared first, ahead of the flag store 204, ahead of the unit 204; as a
+// two-element bool array 206 (the elements still count as candidates); the `force` flag declared first 205; the selected
+// set copy dropped (`set` tested and passed directly) 190, with the `force` flag first 191; the last `goto done` (a jump
+// to the next statement) dropped 204; the flag7 set written as `flags |= 0x80` 12 (same code), 204 with the early clears,
+// 205 with the `force` flag first (the set still counts two control references). Body unchanged.
+// The definition and control still exchange homes, and the two decision clears follow the lookup.
+// Carrying the signed control, state or both unit offsets scored 178/171, 220/197, 233/216
+// with late/early clears. Selecting the probe copy source at lookup or base admission gave
+// 200/222 or 197/191, and selecting its scratch receiver 224/224 or 205/201.
+// Reading and publishing the control flag word from entry, from overlay admission, or as the
+// playback recipient scored 202/202, 204/204, 229/229. Reusing the probe source
+// as the overlay channel, retiring it on base acceptance or dispatching by set, gave 166/161
+// or 191/185. Reusing the scratch receiver instead gave 193/189 or 201/197.
+// With early clears, using the base channel directly for timing and copying scored 158/193
+// on retirement/set dispatch, or 167 when selected at the probe. The corresponding
+// scratch receiver forms scored 158/213/179.
+// M3 lane 16 r232 (fast screen with its nine callers and callees, each matched but 0x1103a0; control 12): MATCH, plain
+// check with every function of this file, 0xc98a0 and the callees. Two changes, both needed. (1) The set reset written
+// in each rename arm (`animation = 0x600008b; set = NONE;` / `animation = 0x600008d; set = NONE;`, the `else goto done`
+// as before) instead of once after the chain: 12 -> 6 at 668 B, and the definition and control homes become retail's
+// (the reset written first in each arm 6, same code). (2) `bool force_overlay = false; bool result = false;` declared
+// ahead of `long animation = NONE;`, retail's clear order ahead of the lookup branch: 6 -> 0. Without (1) that
+// declaration order is 205 (682 B). On (1): the flags between `animation = NONE` and the lookup test 192 (the control
+// pointer loses EBX to the animation as in retail, but the second colouring pass then cuts the entry block off from
+// every memory value's range: the control pointer's entry piece ends at its store, and its later piece takes EBP from
+// the set); the force flag alone early 191, the result alone early 190; the flags first with the animation as a
+// conditional expression 208 (681 B); the flags in the other order where main had them 6 (same code); the flags
+// declared ahead of the `*flag = false` store 0 as well (not the kept spelling). Earlier this round, on main's body:
+// both flags memory-resident (diagnostics, reverted at once) cleared early force first 111 (670 B), late 116, early
+// result first 112; the early clears with the unit index, the flag pointer, the two out pointers (0xc98a0 then 29) or
+// the side and value read through their own addresses 203 each (same code as the early form), those reads on main's
+// form 12 (same code).
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
@@ -4616,10 +4503,10 @@ bool function_10ff40(long unit_index, long type, short side, short value,
     long set = g_440918[type];
     long mode = g_440938[type];
     long lookup = g_4408f8[type];
+    bool force_overlay = false;
+    bool result = false;
     long animation = NONE;
     if (lookup != NONE) animation = g_46fc30[lookup];
-    bool result = false;
-    bool force_overlay = false;
     c_animation_channel *overlay;
     if (set != NONE)
     {
@@ -4646,10 +4533,18 @@ bool function_10ff40(long unit_index, long type, short side, short value,
         }
         if (force_overlay)
         {
-            if (animation == 0x600008c) animation = 0x600008b;
-            else if (animation == 0x600008e) animation = 0x600008d;
-            else goto done;
-            set = NONE;
+            if (animation == 0x600008c)
+            {
+                animation = 0x600008b;
+                set = NONE;
+            }
+            else if (animation == 0x600008e)
+            {
+                animation = 0x600008d;
+                set = NONE;
+            }
+            else
+                goto done;
         }
     }
     if (set == NONE)

@@ -10,7 +10,8 @@ externals allowed: what the left-out sources define stays unresolved.
 
 tools/check.py --fast also takes in the sources that define the functions a
 checked function calls by name (named_units): retail's calls column leaves out
-what retail inlined. FullBuild reads the last full build (build/halo2.map and
+what retail inlined. The names are read from the function's body, its marked
+callees' bodies and the same-source helpers those call (named_bodies). FullBuild reads the last full build (build/halo2.map and
 build/halo2.exe), whose code --fast compares a reduced image's with, to say
 when the reduced image builds a function differently. find_body finds a
 marked function's body in its source (tools/permute.py rewrites it).
@@ -248,6 +249,60 @@ def bodies(marked, root):
         except ValueError:
             continue
         out.append(text[start:end])
+    return out
+
+
+DEFINITION = re.compile(r'^[^\n;{}()#]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{', re.M)
+STATEMENTS = {'if', 'while', 'for', 'switch', 'catch', 'return', 'sizeof', 'do', 'else'}
+
+
+def defined_bodies(text):
+    """The name of each function a source defines (marked or not) and the
+    text between its braces, by name."""
+    found = {}
+    for m in DEFINITION.finditer(text):
+        if m.group(1) in STATEMENTS:
+            continue
+        try:
+            close = match_brace(text, m.end() - 1)
+        except ValueError:
+            continue
+        found.setdefault(m.group(1), []).append(text[m.end():close])
+    return found
+
+
+def named_bodies(targets, markers, rows, root):
+    """The bodies whose names named_units reads for the targets: each target's
+    own body, the bodies of its callees in retail that a source marks, and,
+    for all of them, the bodies of the functions of the same source that they
+    call by name, followed through those functions in turn. Link-time code
+    generation fits a target's code to how its callees are built, and what a
+    callee or a static inline helper inlines from another source is named in
+    that callee's or helper's body, not in the target's."""
+    where = {m.retail: m for m in markers if not m.stub}
+    chosen = {m.retail: m for m in targets}
+    for m in targets:
+        for call in rows.get(m.retail, {}).get('calls', '').split():
+            callee = where.get(int(call, 16))
+            if callee is not None:
+                chosen.setdefault(callee.retail, callee)
+    texts, defined, out = {}, {}, []
+    for m in chosen.values():
+        if m.path not in texts:
+            texts[m.path] = build._read(os.path.join(root, *m.path.split('/')))
+            defined[m.path] = defined_bodies(texts[m.path])
+        try:
+            start, end = find_body(texts[m.path], m.retail)
+        except ValueError:
+            continue
+        todo, seen = [texts[m.path][start:end]], set()
+        while todo:
+            body = todo.pop()
+            out.append(body)
+            for name in set(CALLED.findall(body)) - seen:
+                if name in defined[m.path]:
+                    seen.add(name)
+                    todo.extend(defined[m.path][name])
     return out
 
 

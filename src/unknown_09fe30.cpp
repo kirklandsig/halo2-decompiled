@@ -3,6 +3,8 @@
 #include "globals.h"
 #include "unknown_0a58d0.h"
 
+c_vehicle_type g_479814;
+
 // @flags /O2 /arch:SSE /Gr
 
 /* the vehicle type (vtable at 0x4520f0) and the base-class methods whose

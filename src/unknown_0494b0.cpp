@@ -1,8 +1,10 @@
 // @flags /O2 /Op /arch:SSE /Gr
 #include "render_source_storage.h"
+#include "render_state_cache.h"
 /* UNKNOWN_0494B0.CPP: rasterizer render state helpers */
 
 #include "unknown_11c920.h"
+#include "reset_storage.h"
 #include "camera_storage.h"
 #include <xtl.h>
 #include "sampler_state.h"
@@ -13,19 +15,30 @@ PRIVATE bool test_bit(dword flags, long bit)
 	return (flags >> bit) & 1;
 }
 
+extern dword g_4b81fc[];
+#define g_4b8464 (g_4b81fc[D3DRS_MULTISAMPLEMODE])
+#define g_4b846c (g_4b81fc[D3DRS_SHADOWFUNC])
+
+#if !GAME_BUILD
 dword g_4b8344;
 dword g_4b8340;
-dword g_4b8464;
 dword g_4b8450;
-dword g_4b846c;
 dword g_4b8448;
 dword g_4b8308;
+#endif
 dword g_5093b4;
-byte g_47fe84;
+byte g_47fe84 = 1;
+#if !GAME_BUILD
 dword g_4b8348;
+#endif
 long g_4c1a14;
 byte g_509416;
-bool g_4aeb48;
+/* the cache-flush request flag: byte +0x27038 of the arena g_487b10 (src/unknown_023540.cpp), inside the 0x20 bytes
+   after its field_2701c that its own code never names (retail's 0x35aa0 reads and clears 0x4aeb48 = 0x487b10 +
+   0x27038, verified at 0x35ac4 and 0x35ad0) */
+struct s_487b10_arena;
+extern s_487b10_arena g_487b10;
+#define g_4aeb48 (*(bool *)((byte *)&g_487b10 + 0x27038))
 extern long g_4858b8;
 void function_14bc0(short index, short element, bool use_depth);
 
@@ -44,7 +57,9 @@ void function_35aa0(void)
     D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
 }
 
+#if !GAME_BUILD
 dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
+#endif
 dword const g_4506b8[12] = {32774,32774,32774,32774,32779,32775,32776,32774,32774,32774,0xffffffff,0xffffffff};
 dword const g_4506e8[12] = {771,0,768,1,1,1,1,771,32770,32769,0xffffffff,0xffffffff};
 dword const g_450718[12] = {770,774,774,1,1,1,1,1,32769,32770,0xffffffff,0xffffffff};
@@ -78,16 +93,35 @@ void function_48010(real const *color)
 #pragma auto_inline(on)
 
 
+#if !GAME_BUILD
 dword g_4b8334;
 dword g_4b8330;
+#endif
 
 
 real g_4c9798[36];
-byte g_4b5144;
-dword g_4b50c4;
-dword g_4b50d8;
-dword g_4b5130;
-dword g_4b5134;
+/* fields of entry 9 of the 0x98-byte entries at 0x4b4b58 (src/unknown_01dcc0.cpp), which retail's 0x494b0
+   writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
+struct s_unknown_01dcc0
+{
+    byte unknown00[4];
+    long sub_header[5];
+    long elements[4][6];
+    long element_count;
+    byte unknown7c[4];
+    long width, height;
+    void *data;
+    byte unknown8c[8];
+    bool flag94;
+    byte flag95;
+    byte unknown96[2];
+};
+extern s_unknown_01dcc0 g_4b4b58[39];
+#define g_4b5144 (*(byte *)&g_4b4b58[9].flag94)
+#define g_4b50c4 (*(dword *)&g_4b4b58[9].sub_header[4])
+#define g_4b50d8 (*(dword *)&g_4b4b58[9].elements[0][4])
+#define g_4b5130 (*(dword *)&g_4b4b58[9].width)
+#define g_4b5134 (*(dword *)&g_4b4b58[9].height)
 
 PRIVATE real normalize(real value, real lower, real upper)
 {
@@ -242,6 +276,6 @@ bool function_47fd0(long tag, short stage, short index, byte flags)
     return result;
 }
 
-real g_485a34, g_485a40;
-byte g_485a47;
-real g_485a0c[8];
+/* byte +0x183 of the reset storage (0x485a47, include/reset_storage.h), in the bytes after unknown_485a44 that its
+   own code does not name; 0x48ee0 stores its mode there (verified at 0x4914b) */
+#define g_485a47 (g_reset_storage.unknown_485a45[2])

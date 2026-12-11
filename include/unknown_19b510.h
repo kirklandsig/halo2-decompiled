@@ -41,6 +41,10 @@ public:
 	/* a press of B, back or start is the dialog's */
 	virtual bool v10(s_widget_event *event);
 
+	// The abstract dialog lays out its children; its concrete screen supplies the load procedure.
+	virtual void v18(void *parameters) { c_class_1a2c81::v1(); }
+	virtual screen_load_proc get_load_proc() = 0;
+
 	void set_dialog(long dialog_id, bool unused);
 
 	long dialog_id;

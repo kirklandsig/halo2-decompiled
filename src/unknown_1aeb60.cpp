@@ -432,6 +432,9 @@ s_slot_child g_46f440[27] =
 	{0x5, 1, NONE, {0}, 0.0f, 0, 0},
 };
 
+long g_46f65c = 0x1ffc;
+
+// retail sets mask at start-up (0x377ad0) from the constant at 0x46f65c
 s_slot_handler_1 g_47de20 =
 {
 	{
@@ -441,7 +444,11 @@ s_slot_handler_1 g_47de20 =
 	},
 	function_1aec30, 27, g_46f440
 };
+static c_slot_mask_initializer initialize_mask_47de20(g_47de20.head.mask, g_46f65c);
 
+long g_46f660 = 0x17f8;
+
+// retail sets mask at start-up (0x377ae0) from the constant at 0x46f660
 s_slot_handler_2 g_47de70 =
 {
 	{
@@ -451,6 +458,7 @@ s_slot_handler_2 g_47de70 =
 	},
 	(t_slot_proc)function_1af810, function_1afb30, function_1afcf0
 };
+static c_slot_mask_initializer initialize_mask_47de70(g_47de70.head.mask, g_46f660);
 
 struct s_bsp3d;
 extern s_bsp3d *g_4e033c;

@@ -149,17 +149,8 @@ struct moving_shape_2daf70
 // the pair kept for later, for shapes that may move on their own: notes which
 // sides move, starts the search state again when that changes, and queries
 // the pair without keeping a separating direction meanwhile
-class moving_pair_2daf70 : public convex_pair_2ee2e0
-{
-public:
-	long moving;
-
-	found_2ee610 function_2daf70(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out);
-	void function_2db2b0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out);
-};
-
 // @retail 0x2daf70
-found_2ee610 moving_pair_2daf70::function_2daf70(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, kept_contact_2ee610 *out)
+found_2ee610 convex_pair_2dae40::find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, kept_contact_2ee610 *out)
 {
 	input_2daf70 const *input = (input_2daf70 const *)input_;
 	found_2ee610 changed(false);
@@ -239,7 +230,7 @@ query:
 
 // the same for a query that brings the pair's kept contact points up to date
 // @retail 0x2db2b0
-void moving_pair_2daf70::function_2db2b0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
+void convex_pair_2dae40::process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
 {
 	input_2daf70 const *input = (input_2daf70 const *)input_;
 	timer_add_2ebc80("TtConvexSweep");

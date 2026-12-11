@@ -49,6 +49,9 @@ void __stdcall function_1b06f0(long actor_index, s_slot *slot, bool active)
 		state->reference = g_470fa0;
 }
 
+long g_46f664 = 0xfff;
+
+// retail sets mask at start-up (0x377af0) from the constant at 0x46f664
 s_slot_handler_2 g_47dec0 =
 {
 	{
@@ -58,6 +61,7 @@ s_slot_handler_2 g_47dec0 =
 	},
 	(t_slot_proc)function_1aff10, function_1b0020, actor_behavior_3a_update48
 };
+static c_slot_mask_initializer initialize_mask_47dec0(g_47dec0.head.mask, g_46f664);
 
 /* Whether the actor has arrived at its reference and is free of a waiting prop. */
 // @retail 0x1b02a0
@@ -175,7 +179,7 @@ void function_1b0540(long actor_index, s_follow_search_state *state)
 	s_261d20_entry entry;
 	long other_index;
 	bool unknown;
-	state->reference = function_2605d0(actor_index, &request, (long)&entry, (long)&other_index, scratch, &unknown);
+	state->reference = function_2605d0(actor_index, &request, &entry, &other_index, scratch, &unknown);
 	state->reference = function_2626b0(actor_index, state->reference, other_index, scratch, unknown, false);
 	state->flag8 = !REFERENCE_EQUAL(state->reference, g_470fa0) && !unknown;
 	state->flag3 = false;

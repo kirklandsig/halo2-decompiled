@@ -4,7 +4,7 @@
 // for removal, the bodies' groups the step kept and the world's other counted
 // objects are let go, the owned helpers are freed, and then the arrays.
 #include "unknown_1cec30.h"
-#include "unknown_1efac0.h"
+#include "world_3101c0.h"
 #include "growable_array_2d91d0.h"
 
 bool __cdecl function_279740(long value);
@@ -31,13 +31,6 @@ public:
 	void remove(void *volume);
 };
 
-// the deleting destructor, first in the vtable
-class deletable_310a70
-{
-public:
-	virtual void destroy(unsigned int flags) = 0;
-};
-
 // drops a reference; the last one deletes the object unless the game keeps it
 inline void release_310a70(referenced_2d88a0 *counted)
 {
@@ -57,102 +50,8 @@ inline void release_310a70(referenced_2d88a0 *counted)
 
 #include "slot_table_372a40.h"
 
-// the step's settings: a block of its own and itself, both with tag 0x1a
-struct settings_310a70
-{
-	char unknown0[0xc];
-	void *block;
-};
-
-#define ARRAY_310A70(name, type) \
-	struct name \
-	{ \
-		type *data; \
-		long size; \
-		unsigned long capacity_and_flags; \
-		name() : data(0), size(0), capacity_and_flags(0x80000000) {} \
-		~name() \
-		{ \
-			if ((capacity_and_flags & 0x80000000) == 0) \
-			{ \
-				type *block = data; \
-				g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(type), 0x12); \
-			} \
-		} \
-	};
-
-struct pair_310a70
-{
-	long first;
-	long second;
-};
-
-ARRAY_310A70(groups_310a70, c_havok_body_group *)
-ARRAY_310A70(pairs_310a70, pair_310a70)
-ARRAY_310A70(pointers_310a70, void *)
-ARRAY_310A70(counted_310a70, referenced_2d88a0 *)
-
-// a counted object that may hold a switch to turn off when it goes
-class switched_310a70 : public referenced_2d88a0
-{
-public:
-	virtual ~switched_310a70()
-	{
-		if (memory_size & 0x8000)
-		{
-			memory_size &= 0x7fff;
-			// the same object as the library's c_a, whose virtual retail calls directly
-			((c_a *)(void *)this)->c_a::v2(false);
-		}
-	}
-};
-
-class class_310a70 : public switched_310a70
-{
-public:
-	REFERENCED_NEW_2D88A0(0x2a)
-	virtual ~class_310a70();
-
-	groups_310a70 active_groups;
-	groups_310a70 inactive_groups;
-	// operations waiting for the world to unlock
-	pairs_310a70 pending;
-	c_havok_body_group *fixed_group;
-	char unknown30[8];
-	hkEntity *fixed_body;
-	pointers_310a70 array_3c;
-	pointers_310a70 array_48;
-	pointers_310a70 array_54;
-	pointers_310a70 array_60;
-	pointers_310a70 array_6c;
-	pointers_310a70 array_78;
-	pointers_310a70 array_84;
-	pointers_310a70 array_90;
-	pointers_310a70 array_9c;
-	pointers_310a70 array_a8;
-	pointers_310a70 array_b4;
-	char unknownc0[4];
-	referenced_2d88a0 *counted_c4;
-	referenced_2d88a0 *counted_c8;
-	settings_310a70 *settings;
-	referenced_2d88a0 *counted_d0;
-	char unknownd4[0xf0 - 0xd4];
-	counted_310a70 waiting;
-	pointers_310a70 array_fc;
-	pointers_310a70 array_108;
-	counted_310a70 released;
-	pointers_310a70 volumes;
-	bool locked;
-	char unknown12d[0x138 - 0x12d];
-	helper_3728b0 *helper;
-	deletable_310a70 *owned_13c;
-	char unknown140[0x250 - 0x140];
-	referenced_2d88a0 *counted_250;
-	deletable_310a70 *owned_254;
-};
-
 // @retail 0x310a70
-class_310a70::~class_310a70()
+c_3101c0::~c_3101c0()
 {
 	if (pending.size > 0)
 	{

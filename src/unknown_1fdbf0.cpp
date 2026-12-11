@@ -320,7 +320,7 @@ vector3f *function_11d000(vector3f const *v, vector3f *out);
 
 // @retail 0x1fddd0
 bool function_1fddd0(long actor_index, point3f const *origin, vector3f *direction,
-    long *out_index, real *arg_c9241c, long *out_object)
+    real *out_speed, real *arg_c9241c, long *out_object)
 {
     byte *actor = (byte *)actor_moving_get(actor_index);
     long object_index = NONE;
@@ -340,8 +340,8 @@ bool function_1fddd0(long actor_index, point3f const *origin, vector3f *directio
         if (actor[0x7a8])
         {
             *direction = *(vector3f *)(actor + 0x7b0);
-            if (out_index)
-                *out_index = *(long *)(actor + 0x7ac);
+            if (out_speed)
+                *out_speed = *(real *)(actor + 0x7ac);
         }
         else
         {

@@ -5,6 +5,7 @@
 
 #include "unknown_11c920.h"
 #include <math.h>
+#include "unknown_21e230.h"
 
 static inline long decibels_pin_bits(real decibels)
 {
@@ -111,7 +112,7 @@ long function_219650(long curve, real lower, real upper, real t)
 }
 
 /* silence, in decibels */
-real g_44a0b4 = -64.0f;
+extern s_decibels const g_44a0b4 = -64.0f;
 
 /* a gain in decibels from silence (-64 dB) to the gain, along a curve.
    Retail keeps all three arguments on the stack, and this body keeps them
@@ -120,5 +121,5 @@ real g_44a0b4 = -64.0f;
 long __stdcall function_2197b0(long curve, real gain, real scale)
 {
 	scale = PIN(scale, 0.0f, 1.0f);
-	return function_219650(curve, g_44a0b4, gain, scale);
+	return function_219650(curve, g_44a0b4.value, gain, scale);
 }

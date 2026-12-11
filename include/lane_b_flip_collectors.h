@@ -8,6 +8,7 @@
 #include <xmmintrin.h>
 
 struct body_2ea940;
+struct body_2f09b0;
 
 // a point found between two bodies: its position (w = distance), its normal
 // (pointing from the second body to the first) and the two bodies
@@ -30,8 +31,12 @@ public:
 	lane_b_cd_body_pair_collector() : early_out(false) {}
 	virtual ~lane_b_cd_body_pair_collector() {}
 	virtual void add(body_2ea940 const *a, body_2ea940 const *b) = 0;
+	void add_pair(body_2f09b0 const *a, body_2f09b0 const *b)
+	{
+		add((body_2ea940 const *)a, (body_2ea940 const *)b);
+	}
 
-	bool early_out;
+	union { bool early_out; bool field_4; };
 };
 
 // collects points found between two bodies (retail table 0x453b70)
@@ -54,6 +59,8 @@ class lane_b_flip_body_pair_collector : public lane_b_cd_body_pair_collector
 {
 public:
 	lane_b_flip_body_pair_collector(lane_b_cd_body_pair_collector *collector_) : collector(collector_) {}
+	lane_b_flip_body_pair_collector(void *collector_) : collector((lane_b_cd_body_pair_collector *)collector_) {}
+	lane_b_flip_body_pair_collector(long collector_) : collector((lane_b_cd_body_pair_collector *)collector_) {}
 	virtual void add(body_2ea940 const *a, body_2ea940 const *b);
 
 	lane_b_cd_body_pair_collector *collector;
@@ -64,6 +71,7 @@ class lane_b_flip_point_collector : public lane_b_cd_point_collector
 {
 public:
 	lane_b_flip_point_collector(lane_b_cd_point_collector *collector_) : collector(collector_) {}
+	lane_b_flip_point_collector(void *collector_) : collector((lane_b_cd_point_collector *)collector_) {}
 	virtual void add(lane_b_cd_point const *point);
 
 	lane_b_cd_point_collector *collector;
@@ -75,6 +83,14 @@ class lane_b_flip_cast_collector : public lane_b_cd_point_collector
 public:
 	lane_b_flip_cast_collector(__m128 const &direction_, lane_b_cd_point_collector *collector_)
 		: direction(direction_), collector(collector_)
+	{
+	}
+	lane_b_flip_cast_collector(__m128 const &direction_, void *collector_)
+		: direction(direction_), collector((lane_b_cd_point_collector *)collector_)
+	{
+	}
+	lane_b_flip_cast_collector(__m128 const &direction_, long collector_)
+		: direction(direction_), collector((lane_b_cd_point_collector *)collector_)
 	{
 	}
 	virtual void add(lane_b_cd_point const *point);

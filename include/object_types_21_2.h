@@ -10,10 +10,17 @@
 #include "unknown_0a58d0.h"
 #include "event_definitions.h"
 
-/* the item type (vtable 0x451f68) */
+/* the item type (vtable 0x451f68). Retail's weapon, projectile and device
+   tables keep many of its slots (a0430, a2380, a4170, a3d60, a04b0, a02a0
+   and the small constants), so those three derive from it. */
 class c_item_type : public c_object_type_definition
 {
 public:
+	virtual long v0() { return 10; }
+	virtual long v4() { return 11; }
+	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
+	virtual bool v28(long index) { return true; }
+	virtual bool v33() { return true; }
 	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
 	virtual bool v19(long a, long info, long c, s_entity_data *data);
 	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
@@ -32,9 +39,10 @@ public:
 };
 
 /* the projectile type (vtable part of 0x4521b4, slots 23..58) */
-class c_projectile_type : public c_object_type_definition
+class c_projectile_type : public c_item_type
 {
 public:
+	virtual bool v28(long index) { return false; }
 	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
 	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
 	virtual void v31(long a, long b, long c, long d);
@@ -54,9 +62,11 @@ public:
 };
 
 /* the weapon type (vtable part of 0x4524d8, slots 36..71) */
-class c_weapon_type : public c_object_type_definition
+class c_weapon_type : public c_item_type
 {
 public:
+	virtual long v0() { return 14; }
+	virtual long v4() { return 14; }
 	virtual bool v19(long a, long info, long c, s_entity_data *data);
 	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
 	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
@@ -74,12 +84,15 @@ public:
 };
 
 /* the device type (vtable 0x452848) */
-class c_device_type : public c_object_type_definition
+class c_device_type : public c_item_type
 {
 public:
+	virtual long v0() { return 16; }
+	virtual long v4() { return 12; }
+	virtual bool v33() { return false; }
+	virtual void v35(long a, s_entity_data *data, long *block) {}
 	virtual bool v19(long a, long info, long c, s_entity_data *data);
 	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
-	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
 	virtual bool v16(long a, long b, long c);
 	virtual void v31(long a, long b, long c, long d);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);

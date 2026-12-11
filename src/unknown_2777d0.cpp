@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 #include "unknown_11c920.h"
 #include "globals.h"
-#include "havok_reference.h"
+#include "overlap_callback_2784c0.h"
 #include "unknown_1cec30.h"
 #include "object_list.h"
 #include "slot_handler.h"
@@ -25,20 +25,6 @@ public:
 	virtual void slot2(hkEntity *entity) { }
 };
 
-class c_interface_2777f0
-{
-public:
-	virtual ~c_interface_2777f0();
-	virtual void slot1() { }
-	virtual void slot2(s_278a70_event *event) { }
-	virtual void slot3() { }
-	virtual void slot4(void *context) {}
-	virtual void slot5() { }
-	virtual long slot6() { return 0; }
-	long unknown04;
-	c_library_30c470 *library;
-};
-
 class c_interface_278b40
 {
 public:
@@ -53,10 +39,7 @@ c_interface_2777d0::~c_interface_2777d0()
 }
 
 // @retail 0x277800 deleting c_interface_2777f0
-// @retail 0x2777f0
-c_interface_2777f0::~c_interface_2777f0()
-{
-}
+// @retail 0x2777f0 destructor c_interface_2777f0
 
 // @retail 0x278b40 deleting
 c_interface_278b40::~c_interface_278b40()
@@ -319,26 +302,15 @@ struct s_278a70_event
 	s_278a70_body *body;
 };
 
-class c_callback_2789b0 : public c_havok_reference_counted, public c_interface_2777f0
-{
-public:
-	virtual void slot2(s_278a70_event *event);
-	virtual void slot4(void *context);
-	static void operator delete(void *block)
-	{
-		g_480118->allocate((long)block, ((c_callback_2789b0 *)block)->allocation_size, 0x10);
-	}
-};
-
 // @retail 0x278ae0
-void c_callback_2789b0::slot4(void *context)
+void c_2784c0::slot4(void *context)
 {
 	library->detach(static_cast<c_interface_2777f0 *>(this));
 	havok_reference_remove(this);
 }
 
 // @retail 0x278a70
-void c_callback_2789b0::slot2(s_278a70_event *event)
+void c_2784c0::slot2(s_278a70_event *event)
 {
 	if (event->body->type == 1)
 	{

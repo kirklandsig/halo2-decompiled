@@ -1702,11 +1702,6 @@ PRIVATE __forceinline real component_acceleration_scale(real target, real accele
 	return result;
 }
 
-PRIVATE __forceinline real component_time_step()
-{
-	return g_510c54->rate;
-}
-
 /* one tick of a component's speed toward a target position: the acceleration (scaled by a power of the distance
    and, when asked, divided by the mass) is applied until the stopping distance is reached, after which the speed
    follows sqrt(2 a d); returns the change in speed pinned to one tick's acceleration and stores |velocity / limit|
@@ -1792,7 +1787,7 @@ void function_1d2070(hkEntity const *entity, s_havok_component *component, long 
 					s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
 					s_component_collision_model *physics = (s_component_collision_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
 					s_component_collision_rule *rule = &physics->rules[physics->shapes[shape_index].rule_index];
-					array->data[i] = array->data[--array->size];
+					array->remove_at(i);
 					if (rule->flags & 0x01000000)
 					{
 						s_component_collision_header *header = &((s_component_collision_header *)g_4e0300->data)[other_object_index & 0xffff];
@@ -3254,4 +3249,167 @@ void function_1d6ca0(s_havok_component *arg_0)
  byte *local_0 = ((s_1d56a0 *)g_4e0300->data)[arg_0->object_index & 0xffff].field_8;
  function_1d6d00(arg_0, g_4e3b44[*(long *)local_0 & 0xffff].bytes + 0xd4,
   local_0 + 0x17c, 0xf, 0xf, 0, local_0[0x17c] == 3);
+}
+
+#include "unknown_1d5120.h"
+#include "object_queries.h"
+#include "unknown_11cc90.h"
+
+extern hkWorld *g_51e9a4;
+struct s_vehicle_ray;
+bool __stdcall function_168f40(long arg_0, s_vehicle_ray const *arg_1, long arg_2, long arg_3);
+class c_bounded_query_world
+{
+public:
+	bool function_182800(s_vehicle_ray *arg_0, long arg_1);
+};
+void function_1d43d0(s_havok_component *arg_0, transform4x3f const *arg_1, transform4x3f *arg_2);
+void function_11bed0(s_location *arg_0, point3f const *arg_1);
+
+class c_contact_shape_view
+{
+public:
+ virtual void slot0() = 0;
+ virtual void slot1() = 0;
+ virtual void slot2() = 0;
+ virtual void slot3() = 0;
+ virtual void slot4() = 0;
+ virtual long type() = 0;
+ long unknown04;
+ long metadata;
+};
+struct s_1d48f0
+{
+ point3f field_0;
+ vector3f field_c;
+ real field_18;
+ vector3f field_1c;
+};
+const dword g_455978[81] = {
+ 0x0, 0x0, 0x0, 0x3f800000, 0x0, 0x0, 0x0, 0x0, 0x3f800000,
+ 0x3f3504f3, 0x0, 0x3f3504f3, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a,
+ 0x3f3504f3, 0x3f3504f3, 0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0x0, 0x3f3504f3, 0x3f3504f3,
+ 0x0, 0xbf3504f3, 0x3f3504f3, 0xbf800000, 0x0, 0x0, 0x0, 0x3f800000, 0x0,
+ 0x0, 0xbf800000, 0x0, 0xbf3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0x3f3504f3, 0x0,
+ 0xbf3504f3, 0x0, 0x3f3504f3, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0x3f13cd3a,
+ 0x0, 0x0, 0xbf800000, 0x3f3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x0, 0xbf3504f3,
+ 0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a,
+ 0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
+};
+/* looks for a free spot for the component's shape around arg_3: up to 27 directions (the first 18 without arg_8),
+   each blended outward by arg_6 and placed at radius arg_7, with a ray from the spot and an optional bounds test;
+   the found spot goes to arg_11 and arg_5. It sits beside component_body_release because retail expands that
+   release's range test for the transform volume here, as 0x1d01c0 does. This file's /Ob1 is what retail shows:
+   only `inline` functions are expanded, so the release's range test is inline while 0x11bed0 (`call 0x11bed0` at
+   +0x717) and the second release's 0x279740 (`call 0x279740` at +0x7d1) stay calls */
+// @retail 0x1d48f0
+bool s_havok_component::function_1d48f0(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
+ vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
+ point3f const *arg_9, long arg_10)
+{
+ c_contact_query_bounds_volume *local_1 = NULL;
+ long local_2 = NONE;
+ _control87(0x9001f, 0x8001f);
+ _mm_setcsr(_mm_getcsr() | 0x1f80);
+ if (arg_9)
+ {
+  c_contact_query_bounds_info local_3;
+  real local_4 = arg_7 + 0.001f;
+  local_3.lower.set(arg_3->x - local_4, arg_3->y - local_4, arg_3->z - local_4);
+  local_3.upper.set(arg_3->x + local_4, arg_3->y + local_4, arg_3->z + local_4);
+  if (local_3.lower(0) + 0.001f > arg_9->x) local_3.lower(0) = arg_9->x - 0.001f;
+  if (arg_9->x > local_3.upper(0) - 0.001f) local_3.upper(0) = arg_9->x + 0.001f;
+  if (local_3.lower(1) + 0.001f > arg_9->y) local_3.lower(1) = arg_9->y - 0.001f;
+  if (arg_9->y > local_3.upper(1) - 0.001f) local_3.upper(1) = arg_9->y + 0.001f;
+  if (local_3.lower(2) + 0.001f > arg_9->z) local_3.lower(2) = arg_9->z - 0.001f;
+  if (arg_9->z > local_3.upper(2) - 0.001f) local_3.upper(2) = arg_9->z + 0.001f;
+  local_3.filter = ((object_index + 1) << 16) | arg_2;
+  local_1 = new c_contact_query_bounds_volume(&local_3);
+  ((c_contact_query_world *)g_51e9a4)->add(local_1);
+  if (arg_10 != NONE) local_2 = havok_object_get(arg_10)->havok_component_index;
+ }
+ bool local_0 = false;
+ long local_6 = 27 - (arg_8 ? 0 : 9); /* the table's 27 directions, or the first 18 */
+ hkTransform local_7;
+ c_contact_query_transform_volume *local_8;
+ {
+  c_contact_query_transform_info local_9;
+  hkRigidBody *local_10 = havok_component_rigid_body_get(arg_1, this);
+  c_contact_shape_view *local_11 = *(c_contact_shape_view **)((byte *)local_10 + 0xc);
+  if (local_11->type() == 0x17) local_11 = *(c_contact_shape_view **)((byte *)local_11 + 0x30);
+  local_7.set(local_10->m_motion->m_transform);
+  local_9.shape = local_11;
+  local_9.transform.set(local_7);
+  local_9.filter = ((object_index + 1) << 16) | arg_2;
+  local_8 = new c_contact_query_transform_volume(&local_9);
+ }
+ ((c_contact_query_world *)g_51e9a4)->add(local_8);
+ c_contact_presence local_12;
+ for (long local_13 = 0; local_13 < local_6; ++local_13)
+ {
+  vector3f local_14 = ((vector3f const *)g_455978)[local_13];
+  if (arg_6 > 0.0f)
+  {
+   vector3f local_15 = ((vector3f const *)g_455978)[local_13];
+   local_15.k = 0.0f;
+   if (normalize3d(&local_15) == 0.0f) continue;
+   vector3f radial;
+   vector3f_scale(&local_15, arg_6, &radial);
+   real local_18 = (arg_7 - arg_6) / arg_7;
+   vector3f_scale(&local_14, local_18, &local_14);
+   local_14.i += radial.i;
+   local_14.j += radial.j;
+   local_14.k += radial.k;
+  }
+  arg_11->x = local_14.i * arg_7 + arg_3->x;
+  arg_11->y = local_14.j * arg_7 + arg_3->y;
+  arg_11->z = local_14.k * arg_7 + arg_3->z;
+  local_7.m_translation.set(arg_11->x, arg_11->y, arg_11->z);
+  local_12.found = false;
+  ((hkRigidBody *)local_8)->pose_write(local_7);
+  ((c_contact_query_dispatch *)local_8)->query(&local_12);
+  if (local_12.found) continue;
+  point3f local_19 = *arg_11;
+  local_19.x += arg_4->i;
+  local_19.y += arg_4->j;
+  local_19.z += arg_4->k;
+  long ignored_object_index = object_index;
+  if (function_168f40(0x1480040d, (s_vehicle_ray const *)&local_19, ignored_object_index, NONE)) continue;
+  if (local_1)
+  {
+   s_1d48f0 local_20;
+   local_20.field_0 = *arg_9;
+   vector3d_from_points3d(&local_20.field_0, &local_19, &local_20.field_c);
+   if (((c_bounded_query_world *)local_1)->function_182800((s_vehicle_ray *)&local_20, local_2) && !local_0) continue;
+  }
+  transform4x3f local_21;
+  transform4x3f local_22;
+  local_21.scale = 1.0f;
+  local_21.forward.i = local_7.m_rotation.m_col0(0);
+  local_21.forward.j = local_7.m_rotation.m_col0(1);
+  local_21.forward.k = local_7.m_rotation.m_col0(2);
+  local_21.left.i = local_7.m_rotation.m_col1(0);
+  local_21.left.j = local_7.m_rotation.m_col1(1);
+  local_21.left.k = local_7.m_rotation.m_col1(2);
+  local_21.up.i = local_7.m_rotation.m_col2(0);
+  local_21.up.j = local_7.m_rotation.m_col2(1);
+  local_21.up.k = local_7.m_rotation.m_col2(2);
+  real_point3d_set(&local_21.position, local_7.m_translation(0), local_7.m_translation(1), local_7.m_translation(2));
+  function_1d43d0(this, &local_21, &local_22);
+  *arg_11 = local_22.position;
+  function_11bed0(arg_5, arg_11);
+  local_0 = arg_5->cluster_index != NONE;
+  if (local_0) break;
+ }
+ ((c_contact_query_world *)g_51e9a4)->remove(local_8);
+ component_body_release((c_havok_reference_counted *)local_8);
+ if (local_1)
+ {
+  ((c_contact_query_world *)g_51e9a4)->remove(local_1);
+  havok_reference_remove((c_havok_reference_counted *)local_1);
+ }
+ _mm_setcsr(_mm_getcsr() & 0xffffffc0);
+ _clearfp();
+ _control87(0x9001f, 0xfffff);
+ return local_0;
 }

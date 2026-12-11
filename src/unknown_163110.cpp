@@ -259,7 +259,10 @@ struct s_bounds3d
 	real x0, x1, y0, y1, z0, z1;
 };
 
-s_bounds3d *g_4687e0;
+/* retail's points at the zero bounds at 0x5476cc, named g_5476cc (a box2f in
+   src/unknown_170d70.cpp) */
+extern box2f g_5476cc;
+s_bounds3d *g_4687e0 = (s_bounds3d *)&g_5476cc;
 
 static void transform_point(const transform4x3f *matrix, const point3f *point, point3f *out)
 {
@@ -412,7 +415,7 @@ PRIVATE inline real plane_error_163db0(s_plane const *plane, point3f const *poin
 }
 
 // @retail 0x163db0
-bool function_163db0(s_camera_163db0 const *camera, box2f const *rectangle, long identifier, s_frustum_1648d0 *result)
+bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const *rectangle, s_frustum_1648d0 *result)
 {
 	bool valid = false;
 	if (rectangle->x1 > rectangle->x0 && rectangle->y1 > rectangle->y0)
@@ -745,9 +748,9 @@ bool function_1652e0(s_view *view, real margin, const point3f *points, long poin
 /* the colors of the connection bars: the frame, then good, fair and poor */
 struct s_33a0b_default;
 extern s_33a0b_default *g_4686d4;
-color4f *g_4686d8;
-color4f *g_4686dc;
-color4f *g_4686e8;
+color4f *g_4686d8 = (color4f *)&g_440a10;
+color4f *g_4686dc = (color4f *)&g_440a20;
+color4f *g_4686e8 = (color4f *)&g_440a50;
 
 void function_36880(s_short_rectangle const *rectangle, color4f const *color);
 

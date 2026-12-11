@@ -2,6 +2,7 @@
 #include "unknown_11c920.h"
 #include "unknown_0259d0.h"
 #include "bit_vector.h"
+#include "unknown_21e230.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -75,46 +76,104 @@ long function_2197f0(real gain);
 long __stdcall function_18ae50(long a, long b, real const *values);
 typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
 #include "array_sort.h"
-extern real g_44a0b4;
-
-static inline void portal_path_set_bit(dword *bits, long index)
-{
-	dword *word = &bits[index >> 5];
-	*word |= 1 << (index & 31);
-}
 
 static inline real portal_path_pin(real value)
 {
 	return 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
 }
 
-__forceinline real portal_path_linear_gain(real decibels)
+/* The gain of a sound along a portal path. Retail expands its gain functions at both uses below; the helpers here
+   follow the out-of-line copies: 0x2195f0 (linear gain), 0x12aff0 (fraction), 0x219650 (curve) and 0x2197b0 (scale). */
+__forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 {
-	long bits;
-	if (decibels < g_44a0b4)
-		bits = 0xc2800000;
-	else if (decibels > 0.0f)
-		bits = 0;
+	s_decibels result;
+
+	if (decibels.value < -64.0f)
+		result = s_decibels(0xc2800000ul);
+	else if (decibels.value > 0.0f)
+		result = s_decibels(0ul);
 	else
-		bits = *(long *)&decibels;
-	real scaled = *(real *)&bits * 0.05f;
+		result = decibels;
+	return result;
+}
+
+__forceinline real portal_path_linear_gain(s_decibels decibels)
+{
+	s_decibels pinned = portal_path_decibels_pin(decibels);
+	real scaled = pinned.value * 0.05f;
+
 	return (real)exp(scaled * 2.3025851f);
 }
 
+__forceinline real portal_path_fraction(real a, real b, real c, bool flag)
+{
+	real t;
+
+	if (!(0.0001f > fabs(a - b)))
+		t = (c - a) / (b - a);
+	else
+		t = (a > c) == flag ? 0.0f : 1.0f;
+	return portal_path_pin(t);
+}
+
+__forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real t)
+{
+	long result = *(long *)&upper;
+
+	switch (curve)
+	{
+	case 0:
+	{
+		real decibels = (upper.value - lower.value) * t + lower.value;
+
+		result = *(long *)&decibels;
+		break;
+	}
+	case 2:
+	{
+		real lower_gain = portal_path_linear_gain(lower);
+		real upper_gain = portal_path_linear_gain(upper);
+		real fraction;
+
+		if (upper_gain > lower_gain)
+			fraction = (real)sqrt(t);
+		else
+			fraction = 1.0f - (real)sqrt(1.0f - t);
+		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		break;
+	}
+	case 1:
+	{
+		real lower_gain = portal_path_linear_gain(lower);
+		real upper_gain = portal_path_linear_gain(upper);
+
+		result = function_2197f0((upper_gain - lower_gain) * t + lower_gain);
+		break;
+	}
+	case 3:
+	{
+		real lower_gain = portal_path_linear_gain(lower);
+		real upper_gain = portal_path_linear_gain(upper);
+		real fraction = t * t * 3.0f - t * t * t * 2.0f;
+
+		fraction = portal_path_pin(fraction);
+		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		break;
+	}
+	}
+	return result;
+}
+
+__forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real scale)
+{
+	scale = portal_path_pin(scale);
+	return portal_path_curve_gain(curve, s_decibels(0xc2800000ul), gain, scale);
+}
+
+/* silent at the range, full at no distance */
 __forceinline long portal_path_gain(real distance, real range)
 {
-	range = range > 0.001f ? range : 0.001f;
-	real t;
-	if (fabs(range) < 0.0001f)
-		t = distance < range ? 1.0f : 0.0f;
-	else
-		t = portal_path_pin((distance - range) / (0.0f - range));
-	t = portal_path_pin(t);
-	real lower = portal_path_linear_gain(-64.0f);
-	real upper = portal_path_linear_gain(0.0f);
-	real fraction = t * t * 3.0f - t * t * t * 2.0f;
-	fraction = portal_path_pin(fraction);
-	return function_2197f0((upper - lower) * fraction + lower);
+	return portal_path_scaled_gain(3, s_decibels(0ul), portal_path_fraction(range, 0.0f, distance, false));
 }
 
 // score 287 (was 287): The 0x428 frame agrees. The starting-cluster register and both BSP base reloads still differ.
@@ -349,34 +408,105 @@ __forceinline long portal_path_gain(real distance, real range)
 // limit as `count > 64 ? 64 : count` 287; the distance as the travel plus the disk distance added in a second statement
 // 287; the seed's sound index named once for the four seed stores 360; the fill loop's reset ahead of its order store
 // 290; both range tests written with the limit on the right 287. Still BLOCKED-BY 0x14b240's write summary.
+// Selecting the endpoint by a conditional value, separate arms, an advanced endpoint pointer,
+// or a first-endpoint default scored 326, 358, 356 and 357. All four give the starting cluster
+// EBP and move the first difference to +0x28, where the cluster-table load still differs.
+// Prefilling distances, sort ordinals, or both scored 642, 686 and 662. Filling missing
+// distances and sort ordinals in separate passes after the walk scored 337.
+// M3 lane GB r45 (plain confirmed with 0x18dc90, 0x18ae80, 0x18bb80 and callees; 0x18ae80 stays 837, all 6 matched peers stay MATCH):
+// HELD, not kept: 287 -> 156 (1365/1364 B, +0x16) with 2-caller long-bits portal_path_decibels_pin (0x2195f0 idiom) + `!(fabs(range) < 0.0001f)` +
+// sound element range clamp at the call site + `for (long i = 0, limit = ...)` + indexed `indices[i]` + if/else gain stores
+// which align the decibel-gain and output-loop tail with retail. Walk-loop BSP base reloads and cluster EBX remain open.
+// Review (machine 3): see 0x18dc90's r45 note; the body stays as it was.
+// M3 lane 2 r175 (fast screens with 0x18dc90, 0x14b240, 0x249d60 and 0x18ae50; control 287, twin 280): `inline` on
+// 0x14b240's one definition (it hides a callee's summary from its callers) 353 (1369 B), twin 325, and its matched
+// callers 0x12e960, 0x18ab70 and 0x222150 fall to 113, 193 and 34, so retail's callers know more of 0x14b240 than that
+// leaves (restored). Diagnostic, not a form: 0x14b240's subtraction through a reference-bound local (round 110's
+// may-write state) gives this body 370 (1353 B; the walk's table reloads become retail's), the twin 369, 0x18ae80 913,
+// its three matched callers staying matched. Forms: the valid words cleared by two stores 363 (1355 B); as `= {0, 0}`
+// with no memset 363 (1355 B); the sorter declared with the other locals, no block 287 (same code); the output loop
+// reading `order[i]` at each use 338 (1378 B). Still BLOCKED-BY 0x14b240's write summary.
+// M3 lane 7 r253 (fast screens with 0x18dc90 (280 throughout), 0x14b240, 0x249d60 and 0x18ae50; control 287, 166 rows
+// differing when aligned): the walk's sound test written `cluster->sound_index != other->sound_index` 287 (same code);
+// the nearest test with the NONE test first 292; the portal index as `encoded & 0x7fff` without the short cast 287
+// (same code); the path list read through the table at each use (no `paths` pointer) 358 (first +0x28); the distance
+// written travel first 287 (same code). Still BLOCKED-BY 0x14b240's write summary.
+// M3 lane 7 r256 (fast screens with 0x18dc90 (280 throughout), 0x14b240, 0x249d60, 0x18ae50 and 0x222150; control 287):
+// the output loop's index stores as `indices[i] = ...` 296 (1354 B); the output limit as an assignment and an
+// `if (limit > 64)` clamp 287 (same code); the starting-cluster pointer declared after the arrays 287 (same code); the
+// walk's validity test through the existing bit_vector_test 309. Diagnostic: 0x14b240's height accumulated through a
+// `real &` bound to it breaks 0x14b240 itself (22) and its matched callers 0x12e960, 0x18ab70 and 0x222150, so that
+// form is not retail's; a scratch link where the callee builds its offset through out-of-line helpers from another file
+// (inlined at link time) still leaves its caller hoisting the table load, so the summary does not come from those.
+// Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 14 r187 (fast screens with 0x18dc90, 0x14b240, 0x249d60 and 0x18ae50; control 287, twin 280): the gain helper's two
+// decibel constants built from their bits as `s_decibels(0xc2800000ul)` / `s_decibels(0ul)` (its header included, the
+// helper reading `.value`) 307 (1359 B, frame 0x424), twin 308; the helper taking the range by const reference and
+// clamping into a local 291 (1371 B), twin 284; the clamp at the call sites reading the field twice 291 / 284; here the
+// clamp through an element pointer local (the twin at its call site) 290 (1367 B) / 284; one function-scope counter for
+// the three loops 291; the seed and found bits through the existing bit_vector_set 287 (same code); the portal index
+// as a `short` 359 (1368 B). Reading: retail's gain block loads the range through the folded element address and only
+// then forms the element's address (`add eax, edi`, never used); ours forms the field's address when the field goes by
+// reference or is read twice, and the element's address ahead of the load with a pointer local. Still BLOCKED-BY
+// 0x14b240's write summary. Body unchanged.
+// M3 lane 13 r188, byte match (with 0x18dc90; kept 12-03 in a set measured together, whose full check loses only the
+// layout flipper 0x24cf66, an accepted loss, and gains 0x41640; 0x18ae80 rises 837 -> 913). The form, all of it needed:
+// 0x14b240's in-plane subtraction through `vector3f &planar = offset;` (callers then reload the table bases) and
+// 0x222150 without its volatile reads; in both twins the bit vector cleared ahead of the cluster lookup, the seed's
+// portal stored before its distance, `short encoded` with `short portal_index = (short)(encoded & 0x7fff)` and the
+// side as `((dword)encoded >> 15) & 1`, the portal's two flags tested separately (`!(portal->flags & 8) &&
+// !(portal->flags & 0x20)`: with one `& 0x28` test the walk's first block references one more value, the widened
+// portal index outranks the cluster pointer 134 to 124 and takes EBP; 250 here and 21 in the twin with the single
+// test, 4 and 4 with the two), the output limit in the loop's for-init, indexed `indices[i]` stores, and the gain as
+// an if/else through a record pointer clamping the range to 0.001. Left at 4 by then: the four portal/cluster output
+// stores as [iv + delta]; the gain pointer's induction value is numbered just below a 2048 wrap of the temporaries'
+// numbers and the deltas just above it. The gain written as retail expands its out-of-line functions (0x12aff0's
+// fraction with its flag, 0x2197b0's pin of the scale, 0x219650's curve switch on s_decibels with curve 3, 0x2195f0's
+// linear gain) supplies those numbers: MATCH here and in 0x18dc90, plain and full. Steps: the walk's bit tests and
+// sets through bit_vector_test/bit_vector_set (same code); the sort without its scope (same code); the seed in main's
+// order 1; the limit declared before the loop 208; `*indices++` 227; the gain as one ternary 243; a single `& 0x28`
+// test 250; the gain as a single helper (pin in the arm, main's order) 48, its arms swapped 159; the fraction's
+// degenerate arm as `value < lower ? 1.0f : 0.0f` 7, as `value >= lower ? 0.0f : 1.0f` 6.
+// M3 lane 16 r232, measured on a base before batch 464 landed this form (both twins now match on main): lane 13's r188
+// form, applied as it stood to that tree, is a byte match here and in 0x18dc90 in the fast screen and the plain check
+// (0x14b240, 0x249d60 and 0x222150 MATCH, 0x41640 gained, 0x18ae80 837 -> 913 as in r188), and the image again loses
+// only the layout flipper 0x24cf66 (2: two stack reloads swapped at +0x3bd). Count map of the three flippers
+// (diagnostic, reverted at once): with k empty, called, file-local inline functions added to this file on main, k = 0
+// is clean, 1 to 9 lose 0x24cf66, 10 loses 0x1c4590 instead, 12 loses both, 14 and 16 are clean, 20 loses 0x185be0,
+// 24 and 32 are clean; 0x41640 matches for k = 2 to 14 and reads 4 otherwise. So the flippers follow the number of
+// functions the image instantiates, not this code. This form together with 0x41040's held form stands at 9 on that
+// scale (measured: one or two more functions lose 0x1c4590, three or four lose both, with five or six everything is
+// clean and both twins, 0x41040 and 0x41640 match, seven is clean with 0x41640 at 4, eight loses 0x185be0). The two
+// forms land clean on a tree whose image carries five or six more instantiated functions than today's, or none of
+// their own nine. Two existing accessors used in 0x1e2a90 (already instantiated elsewhere) did not move the scale.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
-	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
 	dword valid[2];
 	real distances[64];
 	long nearest_portals[64];
 	long order[64];
 	long nearest_clusters[64];
-	real nearest_distance = FLT_MAX;
 	memset(valid, 0, sizeof(valid));
+	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
+	real nearest_distance = FLT_MAX;
 	if (cluster->sound_index != NONE)
 	{
 		nearest_clusters[cluster->sound_index] = cluster_index;
-		distances[cluster->sound_index] = 0.0f;
 		nearest_portals[cluster->sound_index] = NONE;
-		portal_path_set_bit(valid, cluster->sound_index);
+		distances[cluster->sound_index] = 0.0f;
+		bit_vector_set(valid, cluster->sound_index, true);
 	}
 	s_portal_path_list *paths = &bsp->sound_paths[cluster->sound_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
 		short encoded = paths->portals[i];
-		long portal_index = (short)(encoded & 0x7fff);
+		short portal_index = (short)(encoded & 0x7fff);
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
-		long other_index = portal->clusters[(encoded >> 15) & 1];
+		long other_index = portal->clusters[((dword)encoded >> 15) & 1];
 		s_portal_path_cluster *other = &bsp->clusters[other_index];
-		if (!(portal->flags & 0x28) && other->sound_index != cluster->sound_index)
+		if (!(portal->flags & 8) && !(portal->flags & 0x20) && other->sound_index != cluster->sound_index)
 		{
 			real travel = function_249d60((s_structure_bsp_view *)bsp, cluster_index, other_index);
 			real distance = function_14b240((s_14b240_owner *)bsp, (s_bsp3d_disk *)portal, point) + travel;
@@ -391,14 +521,14 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 				real limit = sound ? sound->range : maximum_range;
 				if (limit >= travel)
 				{
-					if (valid[other->sound_index >> 5] & (1 << (other->sound_index & 31)))
+					if (bit_vector_test(valid, other->sound_index))
 						limit = distances[other->sound_index];
 					if (limit >= distance)
 					{
 						distances[other->sound_index] = distance;
 						nearest_clusters[other->sound_index] = other_index;
 						nearest_portals[other->sound_index] = portal_index;
-						portal_path_set_bit(valid, other->sound_index);
+						bit_vector_set(valid, other->sound_index, true);
 					}
 				}
 			}
@@ -410,21 +540,26 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 		if (!bit_vector_test(valid, i))
 			distances[i] = FLT_MAX;
 	}
-	{
-		c_array_sorter sorter;
-		sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
-	}
+	c_array_sorter sorter;
+	sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
 	if (count)
 		*count = 0;
-	long limit = bsp->sound_count < 64 ? bsp->sound_count : 64;
-	for (long i = 0; i < limit; i++)
+	for (long i = 0, limit = bsp->sound_count < 64 ? bsp->sound_count : 64; i < limit; i++)
 	{
 		long index = order[i];
 		if (bit_vector_test(valid, index))
 		{
-			*indices++ = index;
+			indices[i] = index;
 			if (gains)
-				gains[i] = index != NONE ? portal_path_gain(distances[index], bsp->sounds[index].range) : 0xc2800000;
+			{
+				if (index != NONE)
+				{
+					s_portal_path_sound *sound = &bsp->sounds[index];
+					gains[i] = portal_path_gain(distances[index], sound->range > 0.001f ? sound->range : 0.001f);
+				}
+				else
+					gains[i] = 0xc2800000;
+			}
 			if (portals)
 				portals[i] = nearest_portals[index];
 			if (clusters)
@@ -436,7 +571,7 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 		{
 			if (count)
 				break;
-			*indices++ = NONE;
+			indices[i] = NONE;
 			if (gains)
 				gains[i] = 0xc2800000;
 			if (portals)
@@ -447,9 +582,9 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 	}
 }
 
-// score 280 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): Frame 0x42c versus 0x428. The starting cluster is in EBX and both
+// score 280 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): The 0x428 frame agrees. The starting cluster is in EBX and both
 // BSP table bases stay live through the walk. (Earlier header: 305, was 315.)
-// The 0x42c frame, starting cluster in EBX and cached BSP table bases still differ.
+// Before the sorter change the frame was 0x42c, with the same cluster register and cached BSP table bases.
 // Earlier comparisons were 315 and 354. Advancing the required index at the row latch brought the
 // entry frame to 0x42c.
 // Advancing the required index at the row latch brings the entry frame to 0x42c.
@@ -844,34 +979,88 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // Post-distance destination pointer alone or with the starting field 320/363. Both field
 // references 317. Both fields recover the initial EBP cluster but grow to 1378 bytes.
 // Selecting the two physical cluster slots by sign with a conditional or two arms 353/352.
+// Decide both endpoints before writing, source first or destination first: two predicates
+// 377/347, source slot and destination predicate 313/344, source predicate and destination
+// slot 349/367, two slots 334/364. With only the destination slot pending, source update
+// before/after selection 346/367. The 346 form gets EBP, the 0x428 frame and 1363 bytes,
+// but still saves the cluster-table base and differs at +0x28.
+// M3 lane GB r45 (fast control 280; 59 trials across batches 1-7; plain confirmed with 0x18d730, 0x18ae80, 0x18bb80 and callees;
+// 0x18ae80 stays 837, all 6 matched peers stay MATCH): HELD, not kept: 280 -> 148 (1364/1363 B, +0x16; twin 287 -> 156): 2-caller long-bits
+// portal_path_decibels_pin(-64.0f) (0x2195f0 idiom) + `!(fabs(range) < 0.0001f)` + environment element range clamp at the
+// call site + `for (long i = 0, limit = ...)` + indexed `indices[i]` + if/else gain stores match retail's `lea` element address,
+// hoisted zero, `decibels_pin` tail and gain-based output-loop topology (102/120 tail insns identical). Adding unknown_21e230.h
+// (s_decibels) gave 147/155 but pulling <xtl.h> into this TU flipped 0x41640, 0xc2d00 and 0x24cf66 in full check, so the lead
+// uses the long-bits form with no header change. Also tried: linear_gain(long) with -64.0f 308, flip eps alone 285, indices[i] alone
+// 291, inline ternary bound 288, compound loop bounds 301/316, function_2197b0(3, 0.0f, t) 485 (out-of-line call), long-bits pin +
+// output loop without call-site clamp 254 (twin 307), g_44a0b4 in pin 253 (hoists g_44a0b4 into xmm7), `fabs(range) >= 0.0001f` /
+// `> 0.0001f` 255 (`fxch` / reg shift), `long i` inside `for` 285. Still left: walk-loop starting cluster in EBX and cached BSP
+// table bases (0x14b240 write summary).
+// Review (machine 3): the long-bits pin is fed constant bit patterns and reads its parameter back through a float
+// cast, which steers the code, and the other forms are match-only (the for-init declaration, indexed stores, the if/else
+// respelling, a one-use element pointer, the inverted range test, the clamp moved to the call sites). Bodies unchanged.
+// M3 lane 11 r190 (H2M_FAST with 0x18d730 (287), 0x14b240, 0x249d60, 0x222150 (MATCH) and 0x18ae80; control 280): the
+// range limit read from the element alone (no NULL test on its address) 369 (1333 B: retail keeps the test); the
+// environment pointer const 280, the path list pointer const 280 (same code each); the order store after the
+// validity test in the sort-prep loop 283; the output limit as an assignment and an `if (limit > 2)` clamp 280 (same
+// code). Still BLOCKED-BY 0x14b240's write summary for the walk; body unchanged.
+// M3 lane 3 r335 (H2M_FAST with 0x18d730 (287), 0x14b240, 0x249d60 and 0x222150 (MATCH); control 280): the path list
+// formed right after the valid clear 355; nearest_distance declared first 280 (same code); the fill loop's order store
+// after the distance reset 283; the count clear ahead of the sort call 316 (1378 B); the sorter declared at the top 280
+// (same code). The may-write form on 0x249d60 instead of 0x14b240 (0x18ae80 does not call it) was not tried: 0x249d60
+// has six more callers that would read memory again after it. Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 1 r193 (fast screens with 0x18d730, 0x14b240, 0x249d60 and 0x222150; control 280): the seed block through a
+// named `short` copy of the start cluster's environment index 333; the walk's range bound renamed (it shadowed the output
+// loop's `limit`) 280 and the output bound renamed 280 (same code each); in both twins the side bit as `((dword)encoded
+// >> 15) & 1` 281 (twin 308), as `(encoded & 0x8000) != 0` 281 (twin 308), the start cluster as `bsp->clusters +
+// cluster_index` 280 (same code). Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x18d730, 0x14b240, 0x249d60, 0x222150 and 0x18ae80; control 280). Colouring on
+// main (own words): the destination cluster 250 takes ESI, the widened portal index 210 EDI, the portal 144 EBP (EBX
+// carries a penalty for it), and the start cluster 130 gets the EBX left over; retail has the portal in EDI, the index
+// in EBX and the start cluster in EBP. Forms: the valid bits cleared by one chained assignment 365 (1350 B); the start
+// cluster's environment index in a named `long` for the seed block 333; the portal index as a `short` 353; the side
+// as `encoded < 0` 353; the flag and environment tests split, the second as a `continue` 280 (same code). Body unchanged.
+// M3 lane 3 r342 (H2M_FAST with 0x18d730 (287), 0x14b240, 0x249d60 and 0x222150 (MATCH); control 280, 126 rows unmatched
+// when the listings are aligned, 57 with registers and offsets masked). Reading: retail reads the packed portal entry
+// sign-extended and takes the side bit with `shr 15; and 1`, and the portal index is sign-extended again from its masked
+// 16 bits (`and 0x7fff; movsx`); this build zero-extends and drops both. Forms: the packed entry as a `long` 282 (masked
+// 56, a `sar`); that with the side bit through a `dword` shift 281 (masked 55, retail's `shr; and`); with the portal
+// index also a `short` 353 (aligned 121, masked 55: the walk head is then retail's but for registers); the portal index
+// without its `short` cast 280 and the distance sum spelled travel first 280 (the same code each). Still BLOCKED-BY
+// 0x14b240's write summary (the table bases cached across the walk). Body unchanged.
+// M3 lane 13 r188, byte match: see 0x18d730's note (the same form for both twins, kept 12-03 in that set; the full
+// check loses only the layout flipper 0x24cf66, an accepted loss). On the way: the two flag tests with the single-test body 4 (from
+// 21), then the side bit or the clamped range named 4 -> MATCH before the gain functions were expanded as retail.
+// M3 lane 16 r232, measured before batch 464 landed this form (it now matches on main): see 0x18d730's note. The r188 form
+// re-measured on that tree is a byte match in both twins, fast screen and plain check; the image loses only the flipper
+// 0x24cf66; that note has the count map of the three flippers. Body as on main.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
-	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
 	dword valid[2];
 	real distances[64];
 	long nearest_portals[64];
 	long order[64];
 	long nearest_clusters[64];
-	real nearest_distance = FLT_MAX;
 	memset(valid, 0, sizeof(valid));
+	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
+	real nearest_distance = FLT_MAX;
 	if (cluster->environment_index != NONE)
 	{
 		nearest_clusters[cluster->environment_index] = cluster_index;
-		distances[cluster->environment_index] = 0.0f;
 		nearest_portals[cluster->environment_index] = NONE;
-		portal_path_set_bit(valid, cluster->environment_index);
+		distances[cluster->environment_index] = 0.0f;
+		bit_vector_set(valid, cluster->environment_index, true);
 	}
 	s_portal_path_list *paths = &bsp->environment_paths[cluster->environment_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
 		short encoded = paths->portals[i];
-		long portal_index = (short)(encoded & 0x7fff);
+		short portal_index = (short)(encoded & 0x7fff);
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
-		long other_index = portal->clusters[(encoded >> 15) & 1];
+		long other_index = portal->clusters[((dword)encoded >> 15) & 1];
 		s_portal_path_cluster *other = &bsp->clusters[other_index];
-		if (!(portal->flags & 0x28) && other->environment_index != cluster->environment_index)
+		if (!(portal->flags & 8) && !(portal->flags & 0x20) && other->environment_index != cluster->environment_index)
 		{
 			real travel = function_249d60((s_structure_bsp_view *)bsp, cluster_index, other_index);
 			real distance = function_14b240((s_14b240_owner *)bsp, (s_bsp3d_disk *)portal, point) + travel;
@@ -893,7 +1082,7 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 						distances[other->environment_index] = distance;
 						nearest_clusters[other->environment_index] = other_index;
 						nearest_portals[other->environment_index] = portal_index;
-						portal_path_set_bit(valid, other->environment_index);
+						bit_vector_set(valid, other->environment_index, true);
 					}
 				}
 			}
@@ -909,15 +1098,22 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
 	if (count)
 		*count = 0;
-	long limit = bsp->environment_count < 2 ? bsp->environment_count : 2;
-	for (long i = 0; i < limit; i++)
+	for (long i = 0, limit = bsp->environment_count < 2 ? bsp->environment_count : 2; i < limit; i++)
 	{
 		long index = order[i];
 		if (bit_vector_test(valid, index))
 		{
-			*indices = index;
+			indices[i] = index;
 			if (gains)
-				gains[i] = index != NONE ? portal_path_gain(distances[index], bsp->environments[index].range) : 0xc2800000;
+			{
+				if (index != NONE)
+				{
+					s_portal_path_environment *environment = &bsp->environments[index];
+					gains[i] = portal_path_gain(distances[index], environment->range > 0.001f ? environment->range : 0.001f);
+				}
+				else
+					gains[i] = 0xc2800000;
+			}
 			if (portals)
 				portals[i] = nearest_portals[index];
 			if (clusters)
@@ -929,7 +1125,7 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 		{
 			if (count)
 				break;
-			*indices = NONE;
+			indices[i] = NONE;
 			if (gains)
 				gains[i] = 0xc2800000;
 			if (portals)
@@ -937,6 +1133,5 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 			if (clusters)
 				clusters[i] = NONE;
 		}
-		++indices;
 	}
 }

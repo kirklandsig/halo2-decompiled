@@ -8,6 +8,7 @@ public:
 	unsigned short memory_size;
 	unsigned short reference_count;
 	c_sized_reference_a9ef0() { reference_count = 1; }
+	explicit c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference) {}
 	virtual ~c_sized_reference_a9ef0() {}
 	static void __cdecl operator delete(void *object)
 	{

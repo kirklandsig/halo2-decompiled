@@ -1,13 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): returns a constant.
 
-struct class_31a860
-{
-    long function_31a860();
-};
+#include "motion_31ad80.h"
 
 // @retail 0x31a860
-long class_31a860::function_31a860()
+long class_31a870::kind()
 {
     return 5;
 }

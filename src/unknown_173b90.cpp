@@ -46,7 +46,7 @@ color3f *unpack_color3f(dword pixel, color3f *color);
 dword __cdecl pack_color3f(const color3f *color);
 
 /* the last time particle systems ran out */
-long g_47ff88;
+long g_47ff88 = -1000;
 void effect_remove_event_slot(long effect_index, long value);
 void function_1753f0(s_particle_system_datum *particle_system);
 bool function_174a30(s_particle_system_datum *particle_system, real dt);
@@ -1190,7 +1190,7 @@ void function_175270(s_particle_system_datum *particle_system, s_particle_system
    retail takes the product's pack argument before the half tint's (`mov ecx, eax; push ecx` there) and ends the
    untinted path at the half tint's own epilogue. */
 // @retail 0x175a80
-void function_175a80(dword color_a, dword color_b, s_particle_system_datum *particle_system, bool multiplied, bool tinted)
+void s_particle_system_datum::function_175a80(dword color_a, dword color_b, bool multiplied, bool tinted)
 {
 	color3f color;
 	color3f other;
@@ -1210,14 +1210,14 @@ void function_175a80(dword color_a, dword color_b, s_particle_system_datum *part
 		color.red *= other.red;
 		color.green *= other.green;
 		color.blue *= other.blue;
-		particle_system->color = pack_color3f(&color);
+		this->color = pack_color3f(&color);
 	}
 	else
 	{
-		particle_system->color = color_a;
+		this->color = color_a;
 	}
 	if (!multiplied && tinted)
-		particle_system->color = pack_color3f(&color);
+		this->color = pack_color3f(&color);
 }
 
 extern vector3f *g_4687bc;
@@ -1317,7 +1317,7 @@ bool function_174a30(s_particle_system_datum *particle_system, real dt)
 			spawn.location_index = child->location_index;
 			s_effect_particle_system_definition *child_definition = child->function_1751d0();
 			c_type_4e7709 *child_tag = particle_object_for_tag(child_definition->tag_index);
-			function_175a80(color, 0xffffffff, child, child_tag->multiplied(), child_tag->tinted());
+			child->function_175a80(color, 0xffffffff, child_tag->multiplied(), child_tag->tinted());
 			function_175270(child, &spawn, &matrix, false);
 		}
 		if (!function_174a30(child, dt))
@@ -1350,7 +1350,7 @@ typedef void (__stdcall *t_1e4e0_callback)(void *);
 bool function_1e4e0(long, point3f const *, t_1e4e0_callback, void const *);
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void function_40e30(short, long, real, long, short, dword, dword, t_record_fill, dword, void *);
+void function_40e30(short, long, real, long, long, dword, dword, t_record_fill, dword, void *);
 
 // MiniMax S (11-06): the permuter's 41 rewrites all score 135 or worse on the reduced image; no new form, no lower score.
 // MATCH (was 108): lane 9 r99: the loop reads the request's location field at every use (typed as a location
@@ -1579,7 +1579,7 @@ void __stdcall function_174420(long system_index, bool view_pass, bool camera_re
                         if (render_flags & ~0x8000)
                         {
                             s_effect_particle_system_definition *record_definition = system->function_1751d0();
-                            function_40e30(0, record_definition->tag_index, 0.0f, 5, (word)NONE, NONE, 0,
+                            function_40e30(0, record_definition->tag_index, 0.0f, 5, NONE, NONE, 0,
                                 (t_record_fill)function_173cb0, (dword)function_173d80, (void *)system_index);
                         }
                     }

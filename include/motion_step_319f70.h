@@ -119,17 +119,4 @@ inline vector4_319f70 &as_vector_319f70(__m128 &v)
 		as_vector_319f70(field_70)(3) = 1.0f; \
 	}
 
-// a motion that keeps its velocities 0x20 bytes after the transform
-class motion_319f70 : public class_3114d0
-{
-public:
-	char unknownc0[0xe0 - 0xc0];
-	__m128 saved_40;
-	__m128 saved_50;
-
-	void function_319f70(float const *step);
-
-	MOTION_STEP_319F70
-};
-
 #endif

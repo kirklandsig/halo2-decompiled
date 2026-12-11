@@ -8,7 +8,7 @@
 #include "vector_products.h"
 
 real g_5476c8;
-vector3f *g_4687bc;
+vector3f *g_4687bc = (vector3f *)&g_440b60.up;
 
 real function_30bf0(vector3f *v);
 vector3f *function_11d000(vector3f const *v, vector3f *out);

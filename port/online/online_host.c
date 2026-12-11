@@ -1,0 +1,496 @@
+/* port: the host side of the port's native networking (see online_host.h):
+   the game's socket calls carried out on the host's POSIX sockets, with
+   the port's header in front of each datagram; the port's network
+   settings (the host address, from the environment or the host's
+   interfaces, and the port base); and the host's random source for keys.
+   Host code, built for the host's own 32-bit ABI (build_test.py's
+   RUNTIME_CC); online_native.cpp is its only caller.
+
+   What the game's callers need from it (named in online_native.cpp):
+   - a socket that is waiting (a non-blocking read with nothing there, or a
+     connection still being made) fails with the reason WOULD_BLOCK; the
+     game then tries again later or waits for the connection;
+   - no route to the peer is UNREACHABLE; every other failure is OTHER;
+   - a connection attempt that failed shows in a wait's error set, and one
+     that worked in its write set;
+   - writing to a connection the peer has closed fails; it never stops the
+     program (the host would otherwise send a signal).
+
+   Built only when PORT_ONLINE_NATIVE is defined; otherwise the object is
+   empty and the offline stand-ins answer every call. */
+
+#ifdef PORT_ONLINE_NATIVE
+
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/uio.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "online_host.h"
+
+/* ---- the last failure, per thread ---- */
+
+static __thread int port_net_reason;
+static __thread int port_net_detail;
+
+static int port_net_record(int reason, int detail)
+{
+	port_net_reason = reason;
+	port_net_detail = detail ? detail : EINVAL;
+	return -1;
+}
+
+/* the reason for the host's error number */
+static int port_net_failed(void)
+{
+	int detail = errno;
+	switch (detail)
+	{
+	case EAGAIN:
+#if EWOULDBLOCK != EAGAIN
+	case EWOULDBLOCK:
+#endif
+	case EINPROGRESS:
+	case EALREADY:
+	case EINTR:
+		return port_net_record(PORT_NET_ERROR_WOULD_BLOCK, detail);
+	case EHOSTUNREACH:
+	case ENETUNREACH:
+		return port_net_record(PORT_NET_ERROR_UNREACHABLE, detail);
+	default:
+		return port_net_record(PORT_NET_ERROR_OTHER, detail);
+	}
+}
+
+int PORT_NET_CALL port_net_last_reason(void) { return port_net_reason; }
+int PORT_NET_CALL port_net_last_detail(void) { return port_net_detail; }
+int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, EINVAL); }
+
+void PORT_NET_CALL port_net_set_last(int reason, int detail)
+{
+	port_net_reason = reason;
+	port_net_detail = detail;
+}
+
+/* ---- addresses ---- */
+
+union port_net_host_address
+{
+	struct sockaddr any;
+	struct sockaddr_in ipv4;
+	struct sockaddr_in6 ipv6;
+	struct sockaddr_storage storage;
+};
+
+/* the host's address for a plain one; 0 for a family it cannot take */
+static socklen_t port_net_to_host(const struct port_net_address *address, union port_net_host_address *host)
+{
+	memset(host, 0, sizeof(*host));
+	if (!address)
+		return 0;
+	if (address->family == PORT_NET_FAMILY_IPV4)
+	{
+		host->ipv4.sin_family = AF_INET;
+		memcpy(&host->ipv4.sin_port, address->port, 2);
+		memcpy(&host->ipv4.sin_addr, address->address, 4);
+		return sizeof(host->ipv4);
+	}
+	if (address->family == PORT_NET_FAMILY_IPV6)
+	{
+		host->ipv6.sin6_family = AF_INET6;
+		memcpy(&host->ipv6.sin6_port, address->port, 2);
+		memcpy(&host->ipv6.sin6_addr, address->address, 16);
+		host->ipv6.sin6_flowinfo = address->flow;
+		host->ipv6.sin6_scope_id = address->scope;
+		return sizeof(host->ipv6);
+	}
+	return 0;
+}
+
+static int port_net_from_host(const union port_net_host_address *host, struct port_net_address *address)
+{
+	memset(address, 0, sizeof(*address));
+	if (host->any.sa_family == AF_INET)
+	{
+		address->family = PORT_NET_FAMILY_IPV4;
+		memcpy(address->port, &host->ipv4.sin_port, 2);
+		memcpy(address->address, &host->ipv4.sin_addr, 4);
+		return 0;
+	}
+	if (host->any.sa_family == AF_INET6)
+	{
+		address->family = PORT_NET_FAMILY_IPV6;
+		memcpy(address->port, &host->ipv6.sin6_port, 2);
+		memcpy(address->address, &host->ipv6.sin6_addr, 16);
+		address->flow = host->ipv6.sin6_flowinfo;
+		address->scope = host->ipv6.sin6_scope_id;
+		return 0;
+	}
+	return -1;
+}
+
+/* ---- sockets ---- */
+
+int PORT_NET_CALL port_net_socket(int family, int kind)
+{
+	int host_family, host_type;
+	int s;
+	if (family == PORT_NET_FAMILY_IPV4)
+		host_family = AF_INET;
+	else if (family == PORT_NET_FAMILY_IPV6)
+		host_family = AF_INET6;
+	else
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (kind == PORT_NET_DATAGRAM)
+		host_type = SOCK_DGRAM;
+	else if (kind == PORT_NET_STREAM)
+		host_type = SOCK_STREAM;
+	else
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+#ifdef SOCK_CLOEXEC
+	host_type |= SOCK_CLOEXEC;
+#endif
+	s = socket(host_family, host_type, 0);
+	return s < 0 ? port_net_failed() : s;
+}
+
+int PORT_NET_CALL port_net_close(int s)
+{
+	return close(s) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
+{
+	union port_net_host_address host;
+	socklen_t length = port_net_to_host(address, &host);
+	if (!length)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return bind(s, &host.any, length) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address)
+{
+	union port_net_host_address host;
+	socklen_t length = port_net_to_host(address, &host);
+	if (!length)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return connect(s, &host.any, length) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_send(int s, const void *buffer, int length)
+{
+	ssize_t sent;
+	if (length < 0)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	sent = send(s, buffer, (size_t)length, MSG_NOSIGNAL);
+	return sent < 0 ? port_net_failed() : (int)sent;
+}
+
+int PORT_NET_CALL port_net_receive(int s, void *buffer, int length)
+{
+	ssize_t read;
+	if (length < 0)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	read = recv(s, buffer, (size_t)length, 0);
+	return read < 0 ? port_net_failed() : (int)read;
+}
+
+/* a datagram is the header and the game's bytes, gathered and scattered
+   in one call each, so neither is copied */
+int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
+	int length, const struct port_net_address *to)
+{
+	union port_net_host_address host;
+	socklen_t host_length = port_net_to_host(to, &host);
+	struct iovec parts[2];
+	struct msghdr message;
+	ssize_t sent;
+	if (!host_length || !frame || length < 0 || (length && !buffer))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	parts[0].iov_base = (void *)frame;
+	parts[0].iov_len = PORT_NET_FRAME_SIZE;
+	parts[1].iov_base = (void *)buffer;
+	parts[1].iov_len = (size_t)length;
+	memset(&message, 0, sizeof(message));
+	message.msg_name = &host.any;
+	message.msg_namelen = host_length;
+	message.msg_iov = parts;
+	message.msg_iovlen = 2;
+	sent = sendmsg(s, &message, MSG_NOSIGNAL);
+	if (sent < 0)
+		return port_net_failed();
+	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
+}
+
+int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, void *buffer,
+	int length, struct port_net_address *from)
+{
+	union port_net_host_address host;
+	struct iovec parts[2];
+	struct msghdr message;
+	ssize_t read;
+	if (!frame || length < 0 || (length && !buffer))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	memset(&host, 0, sizeof(host));
+	parts[0].iov_base = frame;
+	parts[0].iov_len = PORT_NET_FRAME_SIZE;
+	parts[1].iov_base = buffer;
+	parts[1].iov_len = (size_t)length;
+	memset(&message, 0, sizeof(message));
+	message.msg_name = &host.any;
+	message.msg_namelen = sizeof(host);
+	message.msg_iov = parts;
+	message.msg_iovlen = 2;
+	read = recvmsg(s, &message, 0);
+	if (read < 0)
+		return port_net_failed();
+	if (from && port_net_from_host(&host, from))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (read < PORT_NET_FRAME_SIZE)
+	{
+		memset(frame, 0, PORT_NET_FRAME_SIZE);
+		return 0;
+	}
+	read -= PORT_NET_FRAME_SIZE;
+	return read > length ? length : (int)read;
+}
+
+static int port_net_host_option(int option)
+{
+	switch (option)
+	{
+	case PORT_NET_OPTION_REUSE_ADDRESS: return SO_REUSEADDR;
+	case PORT_NET_OPTION_BROADCAST: return SO_BROADCAST;
+	case PORT_NET_OPTION_SEND_BUFFER: return SO_SNDBUF;
+	case PORT_NET_OPTION_RECEIVE_BUFFER: return SO_RCVBUF;
+	default: return -1;
+	}
+}
+
+int PORT_NET_CALL port_net_set_option(int s, int option, int value)
+{
+	int name = port_net_host_option(option);
+	if (name < 0)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return setsockopt(s, SOL_SOCKET, name, &value, sizeof(value)) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_get_option(int s, int option, int *value)
+{
+	int name = port_net_host_option(option);
+	socklen_t length = sizeof(*value);
+	if (name < 0 || !value)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	*value = 0;
+	return getsockopt(s, SOL_SOCKET, name, value, &length) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_shutdown(int s)
+{
+	return shutdown(s, SHUT_RDWR) ? port_net_failed() : 0;
+}
+
+int PORT_NET_CALL port_net_set_nonblocking(int s, int on)
+{
+	int flags = fcntl(s, F_GETFL, 0);
+	if (flags < 0)
+		return port_net_failed();
+	flags = on ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK);
+	return fcntl(s, F_SETFL, flags) ? port_net_failed() : 0;
+}
+
+/* ---- waiting ---- */
+
+/* the most sockets one wait takes: three sets of 64 (xtl_net.h) */
+#define PORT_NET_WAIT_MAX (3 * 64)
+
+int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned char *wanted,
+	unsigned char *ready, int milliseconds)
+{
+	struct pollfd polls[PORT_NET_WAIT_MAX];
+	int i, found = 0, result;
+	if (count < 0 || count > PORT_NET_WAIT_MAX)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	for (i = 0; i < count; i++)
+	{
+		polls[i].fd = sockets[i];
+		polls[i].events = (short)(((wanted[i] & PORT_NET_READ) ? POLLIN : 0) |
+			((wanted[i] & PORT_NET_WRITE) ? POLLOUT : 0));
+		polls[i].revents = 0;
+		ready[i] = 0;
+	}
+	do
+		result = poll(polls, (nfds_t)count, milliseconds);
+	while (result < 0 && errno == EINTR);
+	if (result < 0)
+		return port_net_failed();
+	for (i = 0; i < count; i++)
+	{
+		short events = polls[i].revents;
+		int pending = 0;
+		socklen_t length = sizeof(pending);
+		if (events & POLLNVAL)
+			return port_net_record(PORT_NET_ERROR_OTHER, EBADF);
+		/* a connection attempt that failed: the host reports it as an
+		   error (and as writable); the game wants it in the error set only */
+		if ((events & POLLERR) || ((wanted[i] & PORT_NET_ERROR) && (events & POLLOUT) &&
+			getsockopt(sockets[i], SOL_SOCKET, SO_ERROR, &pending, &length) == 0 && pending))
+		{
+			if (wanted[i] & PORT_NET_ERROR)
+				ready[i] |= PORT_NET_ERROR;
+		}
+		else if ((wanted[i] & PORT_NET_WRITE) && (events & POLLOUT))
+			ready[i] |= PORT_NET_WRITE;
+		if ((wanted[i] & PORT_NET_READ) && (events & (POLLIN | POLLHUP)))
+			ready[i] |= PORT_NET_READ;
+		found += ready[i] != 0;
+	}
+	return found;
+}
+
+/* ---- the port's network settings ---- */
+
+static int port_net_settings_read;        /* 0: read them at the next call */
+static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set */
+static int port_net_address_found;
+static unsigned char port_net_address_bytes[4];
+static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
+static struct timespec port_net_scanned;
+
+/* the first IPv4 interface that is up and running and is not the loopback
+   one; 0 when found */
+static int port_net_scan(unsigned char *address)
+{
+	struct ifaddrs *list, *entry;
+	int found = -1;
+	if (getifaddrs(&list))
+		return -1;
+	for (entry = list; entry && found; entry = entry->ifa_next)
+	{
+		const unsigned int wanted = IFF_UP | IFF_RUNNING;
+		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+			continue;
+		if ((entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
+			continue;
+		memcpy(address, &((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, 4);
+		found = 0;
+	}
+	freeifaddrs(list);
+	return found;
+}
+
+static void port_net_read_settings(void)
+{
+	const char *text = getenv("PORT_ONLINE_ADDRESS");
+	const char *base = getenv("PORT_ONLINE_PORT_BASE");
+	port_net_base = PORT_NET_PORT_BASE_DEFAULT;
+	if (base && *base)
+	{
+		char *end;
+		unsigned long value = strtoul(base, &end, 10);
+		if (!*end && value <= 0xffff)
+			port_net_base = (unsigned int)value;
+	}
+	port_net_address_given = text && *text;
+	port_net_address_found = 0;
+	if (port_net_address_given)
+	{
+		struct in_addr parsed;
+		if (strcmp(text, "off") && inet_pton(AF_INET, text, &parsed) == 1 && parsed.s_addr)
+		{
+			memcpy(port_net_address_bytes, &parsed, 4);
+			port_net_address_found = 1;
+		}
+	}
+	else
+	{
+		port_net_address_found = port_net_scan(port_net_address_bytes) == 0;
+		clock_gettime(CLOCK_MONOTONIC, &port_net_scanned);
+	}
+	port_net_settings_read = 1;
+}
+
+int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
+{
+	if (!port_net_settings_read)
+		port_net_read_settings();
+	else if (!port_net_address_given)
+	{
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if (now.tv_sec != port_net_scanned.tv_sec)
+		{
+			port_net_address_found = port_net_scan(port_net_address_bytes) == 0;
+			port_net_scanned = now;
+		}
+	}
+	if (base)
+		*base = port_net_base;
+	if (address)
+		memcpy(address, port_net_address_bytes, 4);
+	if (!port_net_address_found)
+	{
+		if (address)
+			memset(address, 0, 4);
+		return -1;
+	}
+	return 0;
+}
+
+void PORT_NET_CALL port_net_reload(void)
+{
+	port_net_settings_read = 0;
+}
+
+unsigned int PORT_NET_CALL port_net_milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
+}
+
+/* ---- random bytes ---- */
+
+int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
+{
+	unsigned char *bytes = (unsigned char *)buffer;
+	int source;
+	if (!count)
+		return 0;
+	source = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+	if (source < 0)
+		return -1;
+	while (count)
+	{
+		ssize_t read_count = read(source, bytes, count);
+		if (read_count < 0 && errno == EINTR)
+			continue;
+		if (read_count <= 0)
+		{
+			close(source);
+			return -1;
+		}
+		bytes += read_count;
+		count -= (unsigned int)read_count;
+	}
+	close(source);
+	return 0;
+}
+
+#else
+
+/* an empty file is not valid C; the port stays offline */
+typedef int port_online_host_offline;
+
+#endif

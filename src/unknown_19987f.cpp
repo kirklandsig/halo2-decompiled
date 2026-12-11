@@ -4,6 +4,9 @@
    (lane H) */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "data_array.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -420,7 +423,9 @@ struct s_presence_scenario_view
 	short type;
 };
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 bool network_session_manager_session_unready(void);
 long function_19a161(void);
 bool function_19a0c5(void);
@@ -897,9 +902,7 @@ bool function_19a179(long player_index)
 }
 
 /* the voice/peer list (unknown_0b35e0.cpp) and its state */
-struct s_0b35e0_entry;
-s_0b35e0_entry *session_search_results_get(long index);
-extern long g_4d8f14;
+#include "session_search_results.h"
 
 s_peer_list_globals g_4ee4c4;
 
@@ -2357,7 +2360,9 @@ void function_19a942(void)
 long function_1910d9(void);
 s_record_pool *function_19c670();
 void function_148d42(long value);
+#if !GAME_BUILD
 bool g_54e7cc;
+#endif
 
 /* picks the campaign map to play: the signed in profile's, at least the
    first one (0x69), and makes it the session's */

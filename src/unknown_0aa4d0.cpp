@@ -248,10 +248,10 @@ real function_abac0(real *relevance_out, s_creation_request const *request, s_up
 	return result;
 }
 
-real g_4ced0c = 0.0f;
-real g_4ced10 = 0.0f;
-real g_4ced14 = 0.0f;
-real g_4ced18 = 0.0f;
+#define g_4ced0c (g_network_configuration.realccc)
+#define g_4ced10 (g_network_configuration.realcd0)
+#define g_4ced14 (g_network_configuration.realcd4)
+#define g_4ced18 (g_network_configuration.realcd8)
 
 static inline real z_relevance_normalize(vector3f *v)
 {

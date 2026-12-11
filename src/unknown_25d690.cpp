@@ -4,6 +4,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "hud_messages.h"
 #include "props.h"
 #include "unknown_26b230.h"
 #include "unknown_1e46c0.h"
@@ -34,26 +35,43 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-s_actor_type_definition g_471010 = {"flood carrier", 0, NONE};
-s_actor_type_definition g_471018 = {"crew", 0, NONE};
-s_actor_type_definition g_471020 = {"elite", 0, NONE};
-s_actor_type_definition g_471028 = {"engineer", 0, NONE};
-s_actor_type_definition g_471030 = {"flood", 0, NONE};
-s_actor_type_definition g_471038 = {"grunt", 0, 0};
-s_actor_type_definition g_471040 = {"hunter", 0, NONE};
-s_actor_type_definition g_471048 = {"infection", 1, NONE};
-s_actor_type_definition g_471050 = {"jackal", 0, NONE};
-s_actor_type_definition g_471058 = {"marine", 0, NONE};
-s_actor_type_definition g_471060 = {"mounted_weapon", 0, NONE};
-s_actor_type_definition g_471068 = {"prophet", 0, NONE};
-s_actor_type_definition g_471070 = {"bugger", 0, NONE};
-s_actor_type_definition g_471078 = {"sentinel", 0, NONE};
+extern char const g_456554[] = "brute";
+s_actor_type_definition g_471008 = {g_456554, 0, 17};
+extern char const g_45a71c[] = "flood carrier";
+s_actor_type_definition g_471010 = {g_45a71c, 0, NONE};
+extern char const g_456598[] = "crew";
+s_actor_type_definition g_471018 = {g_456598, 0, NONE};
+extern char const g_455ca8[] = "elite";
+s_actor_type_definition g_471020 = {g_455ca8, 0, NONE};
+extern char const g_4565b4[] = "engineer";
+s_actor_type_definition g_471028 = {g_4565b4, 0, NONE};
+extern char const g_455b5c[] = "flood";
+s_actor_type_definition g_471030 = {g_455b5c, 0, NONE};
+extern char const g_455ccc[] = "grunt";
+s_actor_type_definition g_471038 = {g_455ccc, 0, 0};
+extern char const g_4565c0[] = "hunter";
+s_actor_type_definition g_471040 = {g_4565c0, 0, NONE};
+extern char const g_45a710[] = "infection";
+s_actor_type_definition g_471048 = {g_45a710, 1, NONE};
+extern char const g_455ca0[] = "jackal";
+s_actor_type_definition g_471050 = {g_455ca0, 0, NONE};
+extern char const g_4565a0[] = "marine";
+s_actor_type_definition g_471058 = {g_4565a0, 0, NONE};
+extern char const g_45655c[] = "mounted_weapon";
+s_actor_type_definition g_471060 = {g_45655c, 0, NONE};
+extern char const g_455b40[] = "prophet";
+s_actor_type_definition g_471068 = {g_455b40, 0, NONE};
+extern char const g_45654c[] = "bugger";
+s_actor_type_definition g_471070 = {g_45654c, 0, NONE};
+extern char const g_455b50[] = "sentinel";
+s_actor_type_definition g_471078 = {g_455b50, 0, NONE};
 s_actor_type_definition g_471080 = {"juggernaut", 0, NONE};
 
-s_actor_type_definition *g_471088[16] =
+s_actor_type_definition *g_471088[] =
 {
 	&g_471020, &g_471050, &g_471038, &g_471040, &g_471028, &g_471020, &g_471058, &g_471058,
-	&g_471018, &g_471030, &g_471048, &g_471010, &g_471078, &g_471078, &g_471038, &g_471060
+	&g_471018, &g_471030, &g_471048, &g_471010, &g_471078, &g_471078, &g_471038, &g_471060,
+	&g_471008, &g_471068, &g_471070, &g_471080
 };
 
 bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
@@ -1164,7 +1182,7 @@ real function_259a0(dword *seed);
 
 struct s_object;
 s_object *function_badc0(long arg_0, dword arg_1);
-bool g_4f55ea;
+#define g_4f55ea (g_4f55dc[14])
 struct s_perception_origin_view;
 struct s_object_motion_view;
 short function_263ed0(long actor_index, s_perception_origin_view const *origin, point3f const *point,

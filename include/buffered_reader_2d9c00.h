@@ -7,17 +7,7 @@
 class buffered_2d9c00 : public reader_2d9c80
 {
 public:
-	static void *operator new(unsigned int size)
-	{
-		buffered_2d9c00 *object = (buffered_2d9c00 *)g_memory_2d88a0->allocate_block(size, 0x15);
-		object->memory_size = (unsigned short)size;
-		return object;
-	}
-	static void __cdecl operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object,
-			((buffered_2d9c00 *)object)->memory_size, 0x15);
-	}
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
 	reader_2d9c80 *source;
 	char *buffer;
 	int position;
@@ -36,7 +26,7 @@ public:
 	virtual bool_2d9e00 seek_supported();
 	virtual long seek(long offset, long origin);
 	virtual long tell();
-	int refill();
+	int function_2d9850();
 };
 
 #include "service_streams_2d8780.h"

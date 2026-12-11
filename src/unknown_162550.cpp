@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_0259a0.h"
 #include "unknown_13927e.h"
+#include "network_voice_state.h"
 
 // @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
@@ -26,14 +27,16 @@ struct s_marker_player
 /* the constant colors (pointers to white, grey, black, red, blue, yellow) */
 extern point3f *g_468710;
 extern point3f *g_468718;
-color3f *g_468714;
-color3f *g_46871c;
-color3f *g_468724;
-color3f *g_46872c;
+color3f *g_468714 = (color3f *)&g_4409f0.red;
+color3f *g_46871c = (color3f *)&g_440a10.red;
+color3f *g_468724 = (color3f *)&g_440a30.red;
+color3f *g_46872c = (color3f *)&g_440a50.red;
 
-bool g_4c99b8;
-bool g_476fcc;
-long g_4c9888;
+/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+   include/network_voice.h) */
+class c_voice_xhv;
+extern c_voice_xhv g_476fc8;
+#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 extern long g_4ba04c;
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */

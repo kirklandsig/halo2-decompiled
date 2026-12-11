@@ -4,8 +4,13 @@
 #include "unknown_11c920.h"
 #include <string.h>
 
-/* the build version (game_state_lifecycle.cpp) */
-extern char g_450698[0x20];
+extern char const g_456968[] = "n:\\savegame%d.bin";
+
+extern char const g_457088[] = "n:\\sgf\\hdmu.map";
+extern wchar_t const g_457098[] = L": ";
+
+/* The game-state header also stores this version. */
+extern char const g_450698[] = "02.09.27.09809";
 
 struct s_compatible_version
 {
@@ -13,7 +18,7 @@ struct s_compatible_version
 	long unknown04;
 };
 
-s_compatible_version g_43e86c[1] =
+extern s_compatible_version const g_43e86c[1] =
 {
 	{ g_450698, 0x34000000 },
 };

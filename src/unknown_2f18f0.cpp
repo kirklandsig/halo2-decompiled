@@ -4,6 +4,7 @@
 #include "pair_agents_2eab70.h"
 #include "side_swap_collectors_2eb1d0.h"
 #include "swapped_query_2ed2a0.h"
+#include "triangle_terms_2f0e70.h"
 
 void __cdecl function_2fe830(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
@@ -40,10 +41,10 @@ void __cdecl function_2f1950(void const *a, void const *b, void const *input, vo
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back
 // @retail 0x2f1a50
-void class_2f1080::function_2f1a50(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+void swapped_triangle_terms_2f0e70::process_contacts(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
 {
 	int i = collector->hits->size;
-	function_2f1080(b, a, input, collector);
+	triangle_terms_2f0e70::process_contacts(b, a, input, collector);
 	for (; i < collector->hits->size; i++)
 	{
 		__m128 *normal = &collector->hits->data[i].normal;

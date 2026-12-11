@@ -3,6 +3,9 @@
    profile and a Live user */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <string.h>
 #include "unknown_24b5bc.h"
 #include "online_task_screen.h"
@@ -35,7 +38,7 @@ extern bool g_50944f;
 bool __stdcall function_24ba7d(long controller_index);
 
 /* the online task screen's (not decompiled yet) */
-long g_475338;
+long g_475338 = NONE;
 
 /* whether two strings are equal */
 // @retail 0x24b5bc
@@ -313,7 +316,9 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 #include "online_tasks.h"
 bool function_2bb04e(long task_index, bool *completion);
 void online_task_screen_finish(c_online_task_screen *screen);
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 dword g_51ec94;
 
 // @retail 0x24b869

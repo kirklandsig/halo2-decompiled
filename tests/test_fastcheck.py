@@ -211,6 +211,51 @@ def call(source, target):
     return bytes.fromhex('e8') + ((target - (source + 5)) & 0xFFFFFFFF).to_bytes(4, 'little')
 
 
+def test_loop_call_to_a_forwarder_is_a_difference_even_with_identical_displacement():
+    """The loop's global and its other calls relocate. Only the lookup goes to a forwarder."""
+    linkmap = """ Preferred load address is 00400000
+ 0001:00000000 00001100H .text                   CODE
+ 0002:00000000 00000004H .data                   DATA
+ 0001:00000000       _walk                      00401000 f   a.obj
+ 0001:00000040       _advance                   00401040 f   a.obj
+ 0001:00000060       _lookup                    00401060 f   a.obj
+ 0001:00000080       _select                    00401080 f   a.obj
+ 0001:00001000       _forward                   00402000 f   b.obj
+ 0002:00000000       _g_4e0300                  00403000     a.obj
+FIXUPS: 100a 9 9 fe5
+"""
+
+    def loop(base, field, advance, lookup, select):
+        return (b'\xa1' + field.to_bytes(4, 'little') + bytes.fromhex('85 c0 74 17')  # guard / done
+                + call(base + 9, advance) + bytes.fromhex('85 c0 74 0e')             # exhausted / done
+                + call(base + 18, lookup) + bytes.fromhex('85 c0 74 ee')            # miss / advance
+                + call(base + 27, select) + b'\xc3')
+
+    retail_code = loop(0x1000, 0x4e0300, 0x1800, 0x2000, 0x2800)
+
+    class LoopRetail(FieldRetail):
+        base = 0x1000
+
+        def read(self, va, size):
+            assert (va, size) == (0x1000, len(retail_code))
+            return retail_code
+
+    retail = LoopRetail()
+    markers = [build.Marked('src/a.cpp', va, name, 'void', []) for va, name in
+               [(0x1000, 'walk'), (0x1800, 'advance'), (0x2000, 'lookup'), (0x2800, 'select')]]
+    for lookup, status, first, score in [(0x401060, 'matched', None, 0), (0x402000, 'near', 19, 1)]:
+        code = loop(0x401000, 0x403000, 0x401040, lookup, 0x401080)
+        if lookup == 0x402000:
+            assert code[18:23] == retail_code[18:23]
+        ours = image(linkmap, {0x401000: code, 0x402000: call(0x402000, 0x401060) + b'\xc3'}, {0x401001})
+        identity = check.Identity(ours.linkmap, {}, markers)
+        targets = check.Targets(identity, ours.image, retail)
+        entry, _ = check.check_one(markers[0], {'size': len(code)}, ours, retail, identity, None, targets)
+        check.settle_statuses({'00001000': entry})
+        assert (entry['status'], entry['first_difference'], entry['score']) == (status, first, score)
+        assert entry['targets']['verified'] == 4 - score and entry['targets']['differs'] == score
+
+
 def caveat_images(callee_in_full=b'\x33\xc0\xc3'):
     """target calls callee, then calls something left out (the image base),
     then reads a global left out; the full build's callee is callee_in_full."""
@@ -300,6 +345,51 @@ def test_named_units_take_the_sources_of_what_a_body_uses_by_name():
 '''
     assert reduced.named_units([body], LinkMap(NAMED_MAP), SOURCES) == {
         'src/b.cpp', 'src/c.cpp', 'src/d.cpp', 'src/e.cpp'}
+
+
+def test_named_bodies_follow_marked_callees_and_same_source_helpers(tmp_path):
+    """What a static inline helper or a marked callee inlines from another
+    source is named in its body, not in the target's: named_bodies reads
+    those bodies too, and only helpers of the same source that are called."""
+    (tmp_path / 'src').mkdir()
+    (tmp_path / 'src' / 'a.cpp').write_text('''
+static inline void helper(long x)
+{
+    deep_helper(x);
+}
+
+static inline void deep_helper(long x)
+{
+    from_elsewhere(x);
+}
+
+static void unused(void)
+{
+    never_named();
+}
+
+// @retail 0x1000
+void f1000(void)
+{
+    if (ready())
+        helper(1);
+}
+''')
+    (tmp_path / 'src' / 'b.cpp').write_text('''
+// @retail 0x2000
+void f2000(void)
+{
+    callee_inlines_this();
+}
+''')
+    markers = [build.Marked('src/a.cpp', 0x1000, 'f1000', 'void', []),
+               build.Marked('src/b.cpp', 0x2000, 'f2000', 'void', [])]
+    rows = {0x1000: {'calls': '00002000'}, 0x2000: {'calls': ''}}
+    names = set()
+    for body in reduced.named_bodies(markers[:1], markers, rows, str(tmp_path)):
+        names |= set(reduced.CALLED.findall(body))
+    assert {'helper', 'deep_helper', 'from_elsewhere', 'callee_inlines_this'} <= names
+    assert 'never_named' not in names
 
 
 def test_fields_and_variables_named_like_functions_do_not_count():

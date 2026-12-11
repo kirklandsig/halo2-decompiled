@@ -5,6 +5,7 @@
    15, initialize) resets the times */
 
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "globals.h"
 #include "unknown_120d80.h"
 #include <xtl.h>
@@ -34,15 +35,15 @@ struct s_unknown_225700_slot
 };
 
 s_unknown_225700 g_502124;
-real g_510a0c;
-long g_510a10;
+#define g_510a0c (global_preferences_globals.current.decaying_level)
+#define g_510a10 (global_preferences_globals.current.decaying_count)
 
 /* the tuning values */
-dword g_4cf74c;
-dword g_4cf750;
-real g_4cf754;
-long g_4cf758;
-real g_4cf75c;
+#define g_4cf74c (g_network_configuration.value170c)
+#define g_4cf750 (g_network_configuration.value1710)
+#define g_4cf754 (g_network_configuration.real1714)
+#define g_4cf758 (g_network_configuration.value1718)
+#define g_4cf75c (g_network_configuration.real171c)
 
 void function_18fe9e(long gamepad_index);
 

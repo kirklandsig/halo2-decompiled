@@ -57,28 +57,61 @@ struct s_visibility_query_workspace
 };
 
 
-/* the geometry data of a visible entry; shared by 0x458d0, 0x45a80 and 0x44e90 */
-PRIVATE __forceinline byte *visible_entry_geometry(short index)
+/* the geometry data of a visible entry; shared by 0x458d0, 0x45a80, 0x41040 and 0x44e90 */
+PRIVATE __forceinline byte *visible_entry_geometry(long index)
 {
 	s_44940_entry *entry = &g_4ba138[index];
+	byte *data;
 	if (entry->tag != NONE)
 	{
 		byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
 		byte *sections = *(byte **)(definition + 0x28);
-		return *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
-	}
-	byte *structure = (byte *)g_4e0348;
-	byte *data;
-	if (!((byte)(entry->unknown00 >> 12) & 1))
-	{
-		byte *section = *(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0;
-		data = *(byte **)(section + 0x50);
+		data = *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
 	}
 	else
 	{
-		byte *instances = *(byte **)(structure + 0x144);
-		short definition_index = *(short *)(instances + ((entry->flags >> 18) & 0x7ff) * 0x58 + 0x34);
-		data = (byte *)*(dword const *)(*(byte **)(structure + 0x13c) + definition_index * 0xc8 + 0x50);
+		byte *structure = (byte *)g_4e0348;
+		if (!((byte)(entry->unknown00 >> 12) & 1))
+		{
+			byte *section = *(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0;
+			data = *(byte **)(section + 0x50);
+		}
+		else
+		{
+			byte *instances = *(byte **)(structure + 0x144);
+			short definition_index = *(short *)(instances + ((entry->flags >> 18) & 0x7ff) * 0x58 + 0x34);
+			data = (byte *)*(dword const *)(*(byte **)(structure + 0x13c) + definition_index * 0xc8 + 0x50);
+		}
+	}
+	return data;
+}
+
+/* the geometry of an entry, as one result; entry_flags is the entry's first word,
+   which every caller has already read; shared by 0x44c90, 0x45560 and 0x4d0b0 */
+PRIVATE __forceinline byte *visible_entry_geometry(s_44940_entry *entry, dword entry_flags)
+{
+	byte *data;
+	if (entry->tag != NONE)
+	{
+		byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
+		byte *sections = *(byte **)(definition + 0x28);
+		data = *(byte **)(sections + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
+	}
+	else
+	{
+		byte *structure = (byte *)g_4e0348;
+		if (!((byte)(entry_flags >> 12) & 1))
+		{
+			byte *section = *(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0;
+			data = *(byte **)(section + 0x50);
+		}
+		else
+		{
+			byte *instances = *(byte **)(structure + 0x144);
+			short index = *(short *)(instances + ((entry->flags >> 18) & 0x7ff) * 0x58 + 0x34);
+			byte *section = *(byte **)(structure + 0x13c) + index * 0xc8;
+			data = *(byte **)(section + 0x50);
+		}
 	}
 	return data;
 }

@@ -13,8 +13,7 @@ static __forceinline long real_to_long(real value);
 
 bool function_13ee20(word const *text, long font);
 extern color3f *g_468724;
-static color4f button_outline_color = { 1.0f, 0.0f, 0.0f, 1.0f };
-color4f *g_4686e0 = &button_outline_color;
+color4f const *g_4686e0 = &g_440a30;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);

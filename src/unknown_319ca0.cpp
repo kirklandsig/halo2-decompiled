@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "sphere_motion.h"
 // Havok (third-party physics library): a push at a point; accumulating a vector and setting
 // its w to one; and a step of a body's velocities: the accumulated push and
 // turn applied and cleared, gravity added, then both velocities damped.
@@ -16,38 +17,6 @@ inline float larger_319cd0(float a, float b)
 	return a > b ? a : b;
 }
 
-// a vector updated in place
-struct vector_319cd0
-{
-	__m128 value;
-
-	void add_product(__m128 const &a, __m128 const &b) { value = _mm_add_ps(value, _mm_mul_ps(a, b)); }
-	void scale(__m128 const &a) { value = _mm_mul_ps(a, value); }
-};
-
-class class_319ca0
-{
-public:
-	char unknown0[0x10];
-	float inverse_inertia;
-	float linear_damping;
-	float angular_damping;
-	char unknown1c[0x10];
-	float inverse_mass;
-	char unknown30[0x10];
-	vector_319cd0 linear_velocity;
-	vector_319cd0 angular_velocity;
-	char unknown60[0x10];
-	__m128 position;
-	char unknown80[0x40];
-	__m128 push;
-	__m128 sum;
-
-	void push_at(const __m128 &force, const __m128 &point);
-	void add(const __m128 &vector);
-	void function_319cd0(float const *step, __m128 const *gravity);
-};
-
 // the cross product of two vectors
 inline __m128 cross_319c20(__m128 const &a, __m128 const &b)
 {
@@ -58,21 +27,21 @@ inline __m128 cross_319c20(__m128 const &a, __m128 const &b)
 
 // a push at a point: the push, and the turn it gives about the position
 // @retail 0x319c20
-void class_319ca0::push_at(const __m128 &force, const __m128 &point)
+void class_311890::push_at(const __m128 &force, const __m128 &point)
 {
 	push = _mm_add_ps(push, force);
 	__m128 const &here = position;
 	add(cross_319c20(_mm_sub_ps(point, here), force));
 }
 // @retail 0x319ca0
-void class_319ca0::add(const __m128 &vector)
+void class_311890::add_torque(const __m128 &vector)
 {
 	sum = _mm_add_ps(sum, vector);
 	sum.m128_f32[3] = 1.0f;
 }
 
 // @retail 0x319cd0
-void class_319ca0::function_319cd0(float const *step, __m128 const *gravity)
+void class_311890::apply_accumulated(float const *step, __m128 const *gravity)
 {
 	float const t = *step;
 	linear_velocity.add_product(splat_319cd0(t * inverse_mass), push);
@@ -82,4 +51,20 @@ void class_319ca0::function_319cd0(float const *step, __m128 const *gravity)
 	angular_velocity.add_product(splat_319cd0(t * inverse_inertia), sum);
 	sum = _mm_setzero_ps();
 	angular_velocity.scale(splat_319cd0(larger_319cd0(0.0f, 1.0f - t * angular_damping)));
+}
+
+// A point force adds its torque directly, using the same operation as slot 28.
+inline void class_311890::add(__m128 const &vector)
+{
+	class_311890::add_torque(vector);
+}
+
+void class_311890::add_force(__m128 const &vector)
+{
+	((c_motion_solver_view *)this)->add(vector);
+}
+
+void *class_311890::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+{
+	return ((c_motion_solver_view *)this)->write_state(step, gravity, out);
 }

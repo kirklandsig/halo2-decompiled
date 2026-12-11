@@ -1,6 +1,13 @@
 // @flags /O2 /Gr
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "unknown_075870.h"
+#include "network_lifecycle.h"
+#if GAME_BUILD
+#include <new.h>
+#include "unknown_08ad30.h"
+#include "unknown_08b110.h"
+#endif
 
 struct s_a0c4_object
 {
@@ -16,9 +23,10 @@ struct s_flagged
 	bool field29;
 };
 
-byte g_5291a0[4];
+#if !GAME_BUILD
 byte g_450cb8[4];
 byte g_450d60[4];
+#endif
 s_a0c4_object *g_4d87e8;
 s_flagged *g_4d87f0;
 s_flagged *g_4d87ec;
@@ -38,12 +46,17 @@ void __stdcall function_78880(void *p);
 // @retail 0x81f80
 void function_81f80(void)
 {
-	function_78880(g_5291a0);
+	function_78880(&g_528000.observer);
 
 	if (g_4d87e8)
 	{
+#if GAME_BUILD
+		new (&g_4d87e8->vtable_a0ac) c_vtable_450cb8();
+		new (&g_4d87e8->vtable2098) c_entry_table();
+#else
 		g_4d87e8->vtable_a0ac = g_450cb8;
 		g_4d87e8->vtable2098 = g_450d60;
+#endif
 		g_4d87e8 = 0;
 	}
 	if (g_4d87f0)
@@ -122,37 +135,6 @@ long function_821c0(void **arg_f0f1ad, c_replication_view_storage **out_storage)
 	return index;
 }
 
-/* the simulation definition registry's two tables (layout as in
-   src/unknown_067eb0.cpp, whose 0x67e30 fills it through 0x82240) */
-struct s_simulation_definition_registry
-{
-	long entity_count;
-	void *entities[32];
-	long event_count;
-	void *events[32];
-};
-
-/* definition objects of the registry that have no type yet (placeholders) */
-struct s_definition_object_4797b0 { void *vtable; };
-s_definition_object_4797b0 g_4797b0;
-s_definition_object_4797b0 g_4797b4;
-s_definition_object_4797b0 g_4797b8;
-s_definition_object_4797b0 g_4797bc;
-s_definition_object_4797b0 g_4797c0;
-s_definition_object_4797b0 g_4797c4;
-s_definition_object_4797b0 g_4797d0;
-s_definition_object_4797b0 g_4797e0;
-s_definition_object_4797b0 g_4797e4;
-s_definition_object_4797b0 g_4797ec;
-s_definition_object_4797b0 g_4797f0;
-s_definition_object_4797b0 g_4797f4;
-s_definition_object_4797b0 g_4797f8;
-s_definition_object_4797b0 g_479808;
-s_definition_object_4797b0 g_479810;
-s_definition_object_4797b0 g_479814;
-s_definition_object_4797b0 g_479828;
-s_definition_object_4797b0 g_479834;
-s_definition_object_4797b0 g_479848;
 
 class c_game_engine_player_entity_definition;
 class c_game_engine_statborg_entity_definition;
@@ -178,6 +160,44 @@ class c_device_type;
 class c_device_touch_event;
 class c_game_engine_event;
 class c_game_engine_request_boot_player_event;
+class c_damage_aftermath_event_definition;
+class c_unit_type;
+class c_unit_enter_vehicle_event_definition;
+class c_unit_board_vehicle_event_definition;
+class c_unit_grenade_initiate_event_definition;
+class c_unit_grenade_release_event_definition;
+class c_unit_melee_initiate_event_definition;
+class c_unit_pickup_event_definition;
+class c_generic_type;
+class c_vehicle_type;
+class c_projectile_object_impact_effect_event;
+class c_weapon_reload_event;
+class c_turret_entity_definition;
+class c_slayer_globals_entity_definition;
+class c_ctf_globals_entity_definition;
+class c_oddball_globals_entity_definition;
+class c_king_globals_entity_definition;
+class c_territories_globals_entity_definition;
+class c_juggernaut_globals_entity_definition;
+extern c_slayer_globals_entity_definition g_4797b0;
+extern c_ctf_globals_entity_definition g_4797b4;
+extern c_oddball_globals_entity_definition g_4797b8;
+extern c_king_globals_entity_definition g_4797bc;
+extern c_territories_globals_entity_definition g_4797c0;
+extern c_juggernaut_globals_entity_definition g_4797c4;
+extern c_damage_aftermath_event_definition g_4797d0;
+extern c_unit_type g_4797e0;
+extern c_unit_enter_vehicle_event_definition g_4797e4;
+extern c_unit_board_vehicle_event_definition g_4797ec;
+extern c_unit_grenade_initiate_event_definition g_4797f0;
+extern c_unit_grenade_release_event_definition g_4797f4;
+extern c_unit_melee_initiate_event_definition g_4797f8;
+extern c_unit_pickup_event_definition g_479808;
+extern c_generic_type g_479810;
+extern c_vehicle_type g_479814;
+extern c_projectile_object_impact_effect_event g_479828;
+extern c_weapon_reload_event g_479834;
+extern c_turret_entity_definition g_479848;
 extern c_game_engine_player_entity_definition g_4797c8;
 extern c_game_engine_statborg_entity_definition g_4797cc;
 extern c_breakable_surface_group_entity_definition g_4797dc;
