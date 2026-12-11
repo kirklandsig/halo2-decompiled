@@ -124,20 +124,21 @@ WORD __stdcall htons(WORD value);
    only user. Its sets are a count followed by 64 sockets (0x104 bytes;
    FD_SET appends a socket that is not already there while the count is
    below 64), its time limit is two zero longs, and it passes 0 for the
-   first argument of select, which the console ignores. These console
-   forms are declared here whenever the port's own compiler layer is in use
-   (port/compat/msvc.h, guard PORT_MSVC_H): its C library headers read no
-   host header, so nothing else declares these names. Only under the
-   earlier seed layer, where a game file's <stdlib.h> is the host's and
-   already declares them through <sys/select.h>, are they the host's; a
-   native select must then compute the first argument itself. */
-#if !defined(PORT_MSVC_H) && defined(__has_include)
-#if __has_include(<sys/select.h>)
-#include <sys/select.h>
-#define PORT_HOST_SELECT 1
-#endif
-#endif
-#ifndef PORT_HOST_SELECT
+   first argument of select, which the console ignores.
+   Which form a build gets depends on the compiler layer's C library
+   headers, so this file includes <stdlib.h> (the layer's own when it has
+   one) and then looks for FD_SET. A layer whose <stdlib.h> is the host's
+   (the first port layer, and the earlier seed) brings the host's fd_set,
+   timeval, FD_SET and select along with it, through <sys/select.h>; those
+   are kept, since a second fd_set or timeval would collide with them, and
+   a native select must then compute the first argument itself. A layer
+   with its own C library headers declares none of these, and then the
+   console forms below are declared, with PORT_CONSOLE_SELECT defined so
+   that the port's implementation knows to define select and the set
+   test. */
+#include <stdlib.h>
+#ifndef FD_SET
+#define PORT_CONSOLE_SELECT 1
 typedef struct port_fd_set
 {
 	DWORD port_count;
@@ -273,7 +274,9 @@ int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADD
 int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid);
 int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result);
 int __stdcall XNetConnect(IN_ADDR address);
-/* the game maps 0, 1, 2 and 3 to its own states (function_07acf0 0x7acf0) */
+/* the game maps 0, 1, 2 and 3 to its own states (function_07acf0 0x7acf0);
+   only 2 lets a peer's connection request through (function_0785d0
+   0x785d0), so offline any other value will do */
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address);
 #ifdef __cplusplus
 }
