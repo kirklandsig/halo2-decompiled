@@ -334,8 +334,10 @@ game build adds globals of its own, such as the static initializer in #1917.
     actor behaviour handler objects at retail's addresses (#1988), the
     postgame results object at `0x510cb0` as one object in both builds
     (#2018), the render-state cache at `0x4b81fc` with its 20 entries in its
-    one array (#2020), and the window manager at `0x54d598` with its nine
-    words as its fields (#2024).
+    one array (#2020), the window manager at `0x54d598` with its nine
+    words as its fields (#2024), and retail's store and load order in three
+    matched functions, `0x40e90` (#2025), `0x33980` (#2026) and `0x1c810`
+    (#2029), so that more of the globals they use sit where retail's do.
 
 ### Drafts in the game image
 
