@@ -3640,6 +3640,12 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // no reference, 18 (the extension then follows the `jl` as a candidate live to the call, yet the size is loaded first
 // into a borrowed EBP: the fold needs the compare's left side made in an earlier block, not only a candidate). Body
 // unchanged.
+// M3 lane 1 r237 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH; control 63; lane 4
+// r290's lead rebuilt at 2, 245 B, +0x66). On the lead: the bound test in a by-value long-parameter inline returning
+// the short (`index < count ? (short)index : NONE`) under the char's sign test, as a conditional 48 (246 B) and as an
+// if/else 49 (245 B, +0x38); the bound test nested inside the sign test with a NONE start 94 (262 B); the same NONE
+// start with no else arm on the reference form 94 (262 B); the reference written as a cast in the compare 52 (249 B).
+// Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {

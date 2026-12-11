@@ -509,6 +509,13 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // grenade lookup 1105; the entry and tag-data pointers cleared in an else arm of the weapon test 1266 (5140 B); the
 // seat test's last bit read through `unit` instead of a second lookup 1263 (5088 B; retail looks the unit up again).
 // Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102; screened alone the reduced image builds this function differently, 1148 at 5172 B: list those peers).
+// 0x1fe0e0's table read through a file-local inline accessor (one more inline level in the callee; diagnostic) 1102,
+// still expanded here; an always-expand declaration of 0x1e4220 in this file 1102 (no expansion: the callee's file
+// decides across files); the 0x73b store as an if/else 1115; the 0x738 test as one unsigned compare 1126 (5100 B); the
+// target arm's two lookups declared first and assigned after 1102 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110. Body unchanged.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
