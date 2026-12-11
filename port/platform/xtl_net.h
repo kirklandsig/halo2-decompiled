@@ -17,7 +17,9 @@
    arguments look the same either way; they are __stdcall for uniformity.)
 
    Offline, the port's stand-ins must answer as the notes beside each
-   group say; read the callers named there before changing one. */
+   group say; read the callers named there before changing one. The
+   families done natively so far (port/online/online_native.cpp, built
+   with PORT_ONLINE_NATIVE) have a "Natively" note as well. */
 #ifndef PORT_XTL_NET_H
 #define PORT_XTL_NET_H
 
@@ -105,7 +107,18 @@ int __stdcall closesocket(long s);
    C++ linkage: a native implementation then cannot replace the host's.
    Offline: no socket is ever opened, because the transport never starts
    (see XNetGetEthernetLinkStatus below); if one is asked for, socket
-   returns -1 and the game drops that endpoint (function_b53e0 0xb53e0). */
+   returns -1 and the game drops that endpoint (function_b53e0 0xb53e0).
+   Natively: each is the host's socket call, and a socket is the host's
+   number for it. WSAStartup returns 0. A non-blocking call with nothing
+   to do yet, and a connection still being made, fail with
+   WSAEWOULDBLOCK (function_b4fa0, function_b5060: try again;
+   function_b51b0: wait for the connection); no route to the peer is
+   WSAEHOSTUNREACH (function_b5000, function_b5110); any other reason is
+   the host's own error number, which is neither. The game's three kinds
+   are taken (UDP, the voice-and-data kind as UDP, TCP), the four options
+   it reads or writes as one number at SOL_SOCKET, FIONBIO, flags of 0
+   and shutdown's 2; SO_LINGER (never used) and option 0x4001 (no host
+   counterpart; function_b51b0 ignores the result) fail. */
 long __stdcall socket(int family, int type, int protocol);
 int __stdcall bind(long s, const struct sockaddr *address, int length);
 int __stdcall connect(long s, const struct sockaddr *address, int length);
@@ -131,12 +144,18 @@ WORD __stdcall htons(WORD value);
    one) and then looks for FD_SET. A layer whose <stdlib.h> is the host's
    (the first port layer, and the earlier seed) brings the host's fd_set,
    timeval, FD_SET and select along with it, through <sys/select.h>; those
-   are kept, since a second fd_set or timeval would collide with them, and
-   a native select must then compute the first argument itself. A layer
-   with its own C library headers declares none of these, and then the
-   console forms below are declared, with PORT_CONSOLE_SELECT defined so
-   that the port's implementation knows to define select and the set
-   test. */
+   are kept, since a second fd_set or timeval would collide with them. A
+   layer with its own C library headers declares none of these, and then
+   the console forms below are declared, with PORT_CONSOLE_SELECT defined
+   so that the port's implementation knows to define select and the set
+   test.
+   With the host's sets, the game's call must not reach the host's select:
+   its first argument, 0, would tell the host to look at no socket, and the
+   host's error set reports urgent data, not the failed connection the
+   game looks for there. So the call is routed to port_select, which takes
+   the host's sets and answers as the console does (PORT_HOST_SELECT). The
+   game calls select in no other place (and names nothing else select with
+   an opening parenthesis after it). */
 #include <stdlib.h>
 #ifndef FD_SET
 #define PORT_CONSOLE_SELECT 1
@@ -162,6 +181,11 @@ int __stdcall port_fd_isset(long s, fd_set *set);
 	} while (0)
 #define FD_ISSET(s, set) port_fd_isset((long)(s), (set))
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
+#else
+#define PORT_HOST_SELECT 1
+int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
+#define select(ignored, read_set, write_set, error_set, timeout) \
+	port_select(ignored, read_set, write_set, error_set, timeout)
 #endif
 
 /* ---- the secure network layer ----------------------------------------- */
@@ -259,7 +283,19 @@ typedef struct port_xnet_startup_params
      reached: return nonzero (failure); transport_security_register_key
      0x7a920 and its callers then give up on that session. XNetCreateKey's
      result is not tested (transport_security_create_key 0x7a8a0), so on
-     failure it should still clear the identifier and key it was given. */
+     failure it should still clear the identifier and key it was given.
+
+   Natively, the keys and connections so far (the rest still answer
+   offline): the port has no secure layer, and a peer's address is its
+   own host address. XNetCreateKey fills the identifier and key from the
+   host's random source (transport_security_create_key then sets the
+   identifier's top bits). XNetRegisterKey keeps up to 8 keys (the count
+   function_8d840 asks for), counting a key registered twice, since two of
+   the game's registry entries may hold the same one; XNetUnregisterKey
+   releases one registration and fails for a key not registered (no
+   caller reads it). XNetConnect has nothing to set up and returns 0;
+   XNetGetConnectStatus returns 2, the state function_0785d0 needs to let
+   a peer's connection request through. */
 #ifdef __cplusplus
 extern "C" {
 #endif

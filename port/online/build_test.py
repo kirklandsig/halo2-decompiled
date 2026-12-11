@@ -2,7 +2,11 @@
 """port/online/build_test.py: build the offline stand-ins
 (online_offline.cpp) and their test (online_offline_test.cpp) as game files
 are built, link them with the host's C library, run the test, and list the
-names the stand-ins define.
+names the stand-ins define. With --native, build the native networking too
+(online_native.cpp as a game file, online_host.c as host code, all with
+PORT_ONLINE_NATIVE), and run both tests: the offline one checks that every
+family not yet native still answers offline, and online_native_test.cpp
+drives the native families on the loopback interface.
 
 The compile command is port/probe.py's command() (object code at -O1 in
 place of the syntax check), so the stand-ins see the same compiler layer and
@@ -17,12 +21,14 @@ Usage, from any directory:
     python3 port/online/build_test.py --compiler gcc      # GCC, the probe's own command
     python3 port/online/build_test.py --tree DIR          # port/probe.py and the layers of
                                                           #   another checkout (a scratch tree)
+    python3 port/online/build_test.py --native            # the native families as well
 
 What it writes under <tree>/build/port/<tag>/ (default tag: online-test):
-the two objects, the test program, build.log (every command and its output)
-and defined.txt (the external names online_offline.o defines, as the
-linker sees them). Exit status: 0 when every step succeeds and every check
-passes.
+the objects, the test programs, build.log (every command and its output)
+and defined.txt (the external names the game-side objects define, as the
+linker sees them: online_offline.o, and online_native.o with --native;
+native-defined.txt lists online_native.o's alone). Exit status: 0 when
+every step succeeds and every check passes.
 """
 import argparse
 import importlib.util
@@ -32,6 +38,18 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
+NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_test.cpp",
+                  "online_native_test.cpp")
+HOST_SOURCES = ("online_host.c", "online_native_test_host.c")
+NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
+
+# The command this folder's host code (the *.c files) is built with: the
+# host's own 32-bit ABI, and the stack realigned on entry, since the game's
+# code keeps it 4-byte aligned and the host's code may assume 16 (as the
+# port's runtime is built). Without PORT_ONLINE_NATIVE the files are empty.
+RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign",
+              "-Wall", "-Wextra"]
+GCC_HOST_CC = ["gcc", "-m32"] + RUNTIME_CC[2:]
 
 # The probe's GCC command as the round prompts give it, for a tree without
 # port/probe.py.
@@ -90,6 +108,9 @@ def main():
                          "clang, as the console build; GCC has only cdecl)")
     ap.add_argument("--host-headers", action="store_true",
                     help="clang msvc targets: the host's C headers after port/compat")
+    ap.add_argument("--native", action="store_true",
+                    help="build the native families too (PORT_ONLINE_NATIVE) and run "
+                         "online_native_test.cpp as well")
     args = ap.parse_args()
 
     tree = os.path.abspath(args.tree)
@@ -127,13 +148,25 @@ def main():
         return p
 
     status = 0
-    for src in SOURCES:
+    built = {}
+    for src in (NATIVE_SOURCES if args.native else SOURCES):
         obj = os.path.join(out, src[:-4] + ".o")
-        cmd = compile_command(probe, args, os.path.join(HERE, src)) + ["-o", obj]
-        if step("compile " + src, cmd).returncode:
+        cmd = compile_command(probe, args, os.path.join(HERE, src))
+        if args.native:
+            cmd = cmd[:-1] + [NATIVE_FLAG, cmd[-1]]
+        if step("compile " + src, cmd + ["-o", obj]).returncode:
             status = 1
             break
-        objects.append(obj)
+        built[src] = obj
+    if args.native and not status:
+        host_cc = GCC_HOST_CC if args.compiler == "gcc" else RUNTIME_CC
+        for src in HOST_SOURCES:
+            obj = os.path.join(out, src[:-2] + ".o")
+            cmd = host_cc + [NATIVE_FLAG, "-c", os.path.join(HERE, src), "-o", obj]
+            if step("compile " + src + " (host)", cmd).returncode:
+                status = 1
+                break
+            built[src] = obj
     if not status:
         if args.compiler == "gcc":
             link = ["g++", "-m32"]
@@ -141,22 +174,43 @@ def main():
             # GNU ld keeps Microsoft's decorated names whole; the msvc
             # targets' code is not position-independent
             link = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie"]
-        exe = os.path.join(out, "online_offline_test")
-        if step("link", link + objects + ["-o", exe]).returncode:
-            status = 1
-        else:
-            status = 1 if step("run", [exe]).returncode else 0
-        nm = subprocess.run(["nm", "-g", "--defined-only", objects[0]], capture_output=True,
-                            text=True, env=env)
-        names = sorted(l.split()[-1] for l in nm.stdout.splitlines() if l.strip())
+        port = [built["online_offline.cpp"]]
+        if args.native:
+            port += [built["online_native.cpp"], built["online_host.c"]]
+        programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
+        if args.native:
+            programs.append(("online_native_test", port + [built["online_native_test_host.c"],
+                                                           built["online_native_test.cpp"]]))
+        for name, objs in programs:
+            exe = os.path.join(out, name)
+            if step("link " + name, link + objs + ["-o", exe]).returncode:
+                status = 1
+            elif step("run " + name, [exe]).returncode:
+                status = 1
+
+        def defined(objs):
+            names = set()
+            for obj in objs:
+                nm = subprocess.run(["nm", "-g", "--defined-only", obj], capture_output=True,
+                                    text=True, env=env)
+                names.update(l.split()[-1] for l in nm.stdout.splitlines() if l.strip())
+            return sorted(names)
+        game_side = [built["online_offline.cpp"]] + \
+            ([built["online_native.cpp"]] if args.native else [])
+        names = defined(game_side)
         with open(os.path.join(out, "defined.txt"), "w") as f:
             f.write("".join(n + "\n" for n in names))
         print("defined: %d external names (defined.txt)" % len(names))
+        if args.native:
+            native = defined([built["online_native.cpp"]])
+            with open(os.path.join(out, "native-defined.txt"), "w") as f:
+                f.write("".join(n + "\n" for n in native))
+            print("of them native: %d (native-defined.txt)" % len(native))
     with open(os.path.join(out, "build.log"), "w") as f:
         f.write("\n".join(log))
-    print("tree %s, %s%s, %s, %s: %s" % (tree, args.compiler,
+    print("tree %s, %s%s, %s, %s%s: %s" % (tree, args.compiler,
           " " + args.target if args.compiler == "clang" else "", args.std or "probe's std",
-          args.cc, "pass" if status == 0 else "FAIL"))
+          args.cc, ", native" if args.native else "", "pass" if status == 0 else "FAIL"))
     return status
 
 

@@ -14,7 +14,12 @@
    clang with Microsoft's layout and the __fastcall default). It uses only
    the host's C library (the clock, for the random seed) and opens no host
    socket: the port starts offline. online_offline_test.cpp checks the
-   answers; build_test.py builds and runs it. */
+   answers; build_test.py builds and runs it.
+
+   With PORT_ONLINE_NATIVE defined, the families online_native.cpp does
+   natively (the socket calls, the secure layer's keys and connections)
+   are left out here; the byte-order calls stay, being the same either
+   way. Every other call still answers offline. */
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
@@ -28,8 +33,10 @@ namespace
    the one the game itself uses */
 const HRESULT port_offline_failure = E_FAIL;
 
+#ifndef PORT_ONLINE_NATIVE
 /* the BSD-style calls' failure result (the game compares with -1) */
 const int port_socket_error = -1;
+#endif
 
 void port_clear(void *data, DWORD size)
 {
@@ -63,6 +70,8 @@ BYTE port_random_byte(void)
 }
 
 /* ---- sockets: never opened offline (the transport never starts) -------- */
+
+#ifndef PORT_ONLINE_NATIVE
 
 int __stdcall WSAStartup(WORD version, WSADATA *data)
 {
@@ -140,6 +149,7 @@ int __stdcall getsockopt(long s, int level, int name, char *value, int *length)
 }
 
 int __stdcall shutdown(long s, int how) { (void)s; (void)how; return port_socket_error; }
+#endif
 
 /* byte order: the console and the port's hosts are little-endian, the
    network big-endian; these are pure functions, done for real */
@@ -154,7 +164,7 @@ WORD __stdcall htons(WORD value)
 	return (WORD)(((value & 0xff) << 8) | ((value >> 8) & 0xff));
 }
 
-#ifdef PORT_CONSOLE_SELECT
+#if defined(PORT_CONSOLE_SELECT) && !defined(PORT_ONLINE_NATIVE)
 /* the console's set: a count and the sockets */
 int __stdcall port_fd_isset(long s, fd_set *set)
 {
@@ -165,6 +175,15 @@ int __stdcall port_fd_isset(long s, fd_set *set)
 }
 
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
+{
+	(void)ignored; (void)read_set; (void)write_set; (void)error_set; (void)timeout;
+	return port_socket_error;
+}
+#endif
+
+#if defined(PORT_HOST_SELECT) && !defined(PORT_ONLINE_NATIVE)
+/* the host's sets: the game's select comes here (xtl_net.h) and fails */
+int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
 {
 	(void)ignored; (void)read_set; (void)write_set; (void)error_set; (void)timeout;
 	return port_socket_error;
@@ -194,6 +213,7 @@ int __stdcall XNetRandom(BYTE *buffer, DWORD count)
 	return 0;
 }
 
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 {
 	port_clear(kid, sizeof(*kid));     /* the result is not tested */
@@ -203,6 +223,7 @@ int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 
 int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key) { (void)kid; (void)key; return 1; }
 int __stdcall XNetUnregisterKey(const XNKID *kid) { (void)kid; return 1; }
+#endif
 
 int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADDR *result)
 {
@@ -226,10 +247,12 @@ int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNK
 	return 1;
 }
 
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetConnect(IN_ADDR address) { (void)address; return 1; }
 
 /* anything but 2 is "not connected" to function_0785d0 */
 DWORD __stdcall XNetGetConnectStatus(IN_ADDR address) { (void)address; return 0; }
+#endif
 
 /* ---- quality-of-service probes ---------------------------------------- */
 

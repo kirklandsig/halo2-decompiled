@@ -3,7 +3,10 @@
    a game file is built (port/probe.py's command; with the port's compiler,
    the __fastcall default), so every call below goes through the same
    decorated name a game object uses. build_test.py builds, links and runs
-   it; it prints one line per failed check and exits nonzero on any. */
+   it; it prints one line per failed check and exits nonzero on any.
+   Built with PORT_ONLINE_NATIVE, it leaves out the checks of the families
+   online_native.cpp answers natively (online_native_test.cpp checks
+   those) and checks that every other call still answers offline. */
 
 #include "xhv.h"
 #include <stdio.h>
@@ -63,6 +66,7 @@ int __cdecl main(void)
 		memset(&address, 0xff, sizeof(address));
 		DWORD flags = XNetGetTitleXnAddr(&address);
 		check(flags == XNET_GET_XNADDR_NONE && (flags & 0x1c) == 0, "no title address");
+#ifndef PORT_ONLINE_NATIVE
 		XNKID kid;
 		XNKEY key;
 		memset(&kid, 0xff, sizeof(kid));
@@ -76,6 +80,7 @@ int __cdecl main(void)
 		in.s_addr = 0x0100007f;
 		check(XNetConnect(in) != 0, "XNetConnect fails");
 		check(XNetGetConnectStatus(in) != 2, "not connected");
+#endif
 		check(XNetStartup(NULL) != 0, "XNetStartup fails");
 		XNQOS *qos = (XNQOS *)1;
 		check(XNetQosServiceLookup(0, 0, &qos) != 0 && qos == NULL, "QoS lookup fails");
@@ -84,11 +89,13 @@ int __cdecl main(void)
 
 	/* sockets */
 	{
+#ifndef PORT_ONLINE_NATIVE
 		check(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) == -1, "socket fails");
 		check(WSAGetLastError() != WSAEWOULDBLOCK, "not would-block");
+#endif
 		check(htonl(0x01020304UL) == 0x04030201UL, "htonl");
 		check(htons(0x1234) == 0x3412, "htons");
-#ifdef PORT_CONSOLE_SELECT
+#if defined(PORT_CONSOLE_SELECT) && !defined(PORT_ONLINE_NATIVE)
 		fd_set write_set;
 		fd_set error_set;
 		memset(&write_set, 0, sizeof(write_set));
@@ -99,6 +106,16 @@ int __cdecl main(void)
 		FD_SET(9, &error_set);
 		check(write_set.port_count == 1 && FD_ISSET(7, &write_set) && !FD_ISSET(9, &write_set), "console FD_SET");
 		check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select fails");
+#endif
+#if defined(PORT_HOST_SELECT) && !defined(PORT_ONLINE_NATIVE)
+		fd_set write_set;
+		fd_set error_set;
+		memset(&write_set, 0, sizeof(write_set));
+		memset(&error_set, 0, sizeof(error_set));
+		timeval timeout = {0, 0};
+		FD_SET(7, &write_set);
+		FD_SET(9, &error_set);
+		check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select (the port's, with the host's sets) fails");
 #endif
 	}
 
@@ -171,6 +188,7 @@ int __cdecl main(void)
 	/* ---- every other call, family by family, as the headers' notes say ---- */
 
 	/* sockets and their start-up: never started, every call fails with -1 */
+#ifndef PORT_ONLINE_NATIVE
 	{
 		WSADATA data;
 		memset(&data, 0xab, sizeof(data));
@@ -191,6 +209,7 @@ int __cdecl main(void)
 		check(shutdown(5, 2) == -1, "shutdown fails");
 		check(closesocket(5) == -1, "closesocket fails");
 	}
+#endif
 
 	/* the secure network layer: keys, addresses and connections fail and
 	   clear what they hand back; QoS hands back no result */
@@ -203,8 +222,10 @@ int __cdecl main(void)
 		memset(&key, 0, sizeof(key));
 		memset(&address, 0, sizeof(address));
 		check(XNetCleanup() == 0, "XNetCleanup");
+#ifndef PORT_ONLINE_NATIVE
 		check(XNetRegisterKey(&kid, &key) != 0, "XNetRegisterKey fails");
 		check(XNetUnregisterKey(&kid) != 0, "XNetUnregisterKey fails");
+#endif
 		in.s_addr = 0xffffffffUL;
 		check(XNetXnAddrToInAddr(&address, &kid, &in) != 0 && in.s_addr == 0, "XNetXnAddrToInAddr fails and clears");
 		in.s_addr = 0xffffffffUL;
