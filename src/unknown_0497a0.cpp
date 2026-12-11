@@ -1262,6 +1262,10 @@
 // cross3f_staged 536 (same code); the mixed wave computed ahead of the first cross 654 (2590 B); the plain wave ahead
 // of the first cross with the cross through cross3f_staged 536 (same code); the plain wave scaled by 0.025 where it is
 // computed (its add taking it directly) 642 (2604 B). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536
+// at 2622 B, frame 0x54): both side reciprocals as `-(1.0f / f)` 681 (2692 B); the colour test as `2.0f < m` 536; the
+// special flag with `!= 0` on each bit test 536; the saved-row copies through `vector4f const *` casts 536 (same code
+// each); case 1's up pointer declared inside its `source->type != 1` block 678 (2638 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

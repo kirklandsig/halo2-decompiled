@@ -1777,6 +1777,13 @@ struct s_physical_block_iterator
 // test as a plain `if` after the busy store (no `else`) 35 (same code); the new entry's offset, pages and time stored
 // between the two link stages 89 (1227 B); the limit update nested under `if (result == NONE)` 35 (same code); the
 // oldest time stored ahead of the oldest index 37 (+0x18c). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x13d320 and 0x13d830, both MATCH each run; control 201 at 1214/1213 B, +0x1cc).
+// Forms on main's body: the insertion as retail's reloads show it (the NONE predecessor stored in each head arm after
+// the first block's address is formed, the successor read through the record array, the predecessor formed again
+// after its if / else) 212 (1227 B: the insertion's shape is retail's, the result and NONE still EBX/EDI); the segment
+// pages and time declared once at the search scope 201 (same code); case 0 as `better = time < best.time;` then `if
+// (times equal) better = pages < best.pages;` 235 (1178 B); the policy result typed `byte` 201 (same code); the found
+// arm's offset summed `block->offset + block->pages` 201 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
