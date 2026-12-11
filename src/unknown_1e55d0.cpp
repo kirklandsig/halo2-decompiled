@@ -993,6 +993,18 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 0x20 flag's shift test, the velocity NULL test, 0x1c4a80 expanded (retail calls it from the expanded 0xb7430 with a
 // non-constant argument), the rate and object-index reloads, and 0xdc370 called at both capsule exits. Still
 // BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with the twelve matched peers above plus 0xa9f70 and 0xdc370, all MATCH unless noted;
+// control 262 at 1192/1164 B). Question: is the capsule destructor expanded only because the `__forceinline` helper
+// carries its nested calls in with it? Written in place (retail's two 0xdc370 calls come back), the in-place arm 333
+// (1188 B), the in-place arm with the capsule in its own block and a `hit` result tested after it, as matched 0xa9f70 does, 321 (1180
+// B; one destructor call, not retail's two); in both this function's register parameter moves (the input arrives in
+// EAX) and six peers change with it, as round 254 saw: 0x1c4b00 then takes a parameter on the stack where retail passes
+// it in ESI (133), 0xb77d0 49, 0x118700 92, 0x1eb6f0 31, 0x1ed340 45, 0x2901e0 29. With `&position == NULL` at the
+// 0x1c4a80 call as well, so that the call set is retail's exactly (0xdc370 called, 0x1c4a80 out of line), the same six
+// still change (342, 1120 B, diagnostic), so the peers follow the order in which the link reaches the capsule's
+// callees, not the call set: a lead for a link-order model, not a spelling. Also: the velocity as a pointer local at
+// the top (tests, calls and the position rows through it) 262 (same code); the radius passed to the capsule as a
+// conditional on the reduced value 262 (same code). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

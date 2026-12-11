@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "cluster_mask_storage.h"
+#include "render_state_cache.h"
 #include "timed_effect.h"
 #include "function_context_storage.h"
 #include "filter_buffer_storage.h"
@@ -216,78 +217,6 @@ bool function_25820(s_render_view_2b790 const *source)
 
 #include "render_memory.h"
 
-#if 0 // Activation must preserve all matched callers and callees.
-struct s_223240;
-struct s_frame_parameters_12a50
-{
-    long mode;
-    dword identifier;
-    double time;
-    dword unknown10, unknown14;
-};
-extern double g_4ba040;
-extern long g_4ba048, g_4ba04c, g_4ba030;
-extern dword g_4ba034;
-long g_4aeb1c, g_4aeb28;
-real g_4aeb4c;
-vector3f g_485b14;
-void function_12a50(s_frame_parameters_12a50 const *parameters);
-void function_13b90(void);
-void function_13cd0(void);
-void function_020720(long player);
-void __stdcall function_2c790(byte const *source);
-void function_146de0(void);
-void function_146b80(void);
-
-// Disabled retail 0x2b5d0; activation regresses an opening match.
-void function_2b5d0(long mode, long count, long players, long layout, s_223240 const *source)
-{
-    long const *players_reference = &players;
-    long const *layout_reference = &layout;
-    s_223240 const *const *views_reference = &source;
-    bool restore = g_47989c != 0;
-    if (restore) function_146de0();
-    __declspec(align(8)) s_frame_parameters_12a50 parameters = {};
-    ++g_4ba034;
-    g_4ba04c = *players_reference;
-    g_4ba048 = *layout_reference;
-    g_487b18.size = 0;
-    g_4aeb1c = 0;
-    g_4aeb28 = 0;
-    memset(g_4c56c0, 0, 16 * sizeof(dword));
-    g_4ba030 = mode;
-    g_4aeb4c = 98304.0f;
-    parameters.mode = mode;
-    parameters.time = g_4ba040;
-    function_12a50(&parameters);
-    *(long *)g_54d598.unknown00 = NONE;
-    if (count > 0)
-    {
-        s_render_view_2b790 *views = (s_render_view_2b790 *)*views_reference;
-        do
-        {
-        s_render_view_2b790 *view = views;
-        if (!view->mode)
-        {
-            if (!function_25820(view) || !g_5093fc)
-            {
-                function_020720(view->player_index);
-                function_2b790(view, false);
-                g_5234c4 = NONE;
-                g_485b14 = g_4b9dac;
-            }
-        }
-        else function_2c790((byte const *)view);
-        ++views;
-    }
-        while (--count);
-    }
-    function_13b90();
-    function_13cd0();
-    if (restore) function_146b80();
-    g_4ba030 = 0;
-}
-#endif
 
 struct s_23600_section
 {
@@ -624,6 +553,64 @@ struct s_487b10_arena
 };
 
 s_487b10_arena g_487b10;
+
+#include "camera_storage.h"
+#include "unknown_234c64.h"
+struct s_223240;
+extern double g_4ba040;
+extern long g_4ba048, g_4ba04c, g_4ba030;
+extern dword g_4ba034;
+void function_12a50(s_frame_parameters_12a50 const *parameters);
+void function_13b90(void);
+void function_13cd0(void);
+void function_020720(long player);
+void __stdcall function_2c790(byte const *source);
+void function_146de0(void);
+void function_146b80(void);
+
+// @retail 0x2b5d0
+void function_2b5d0(long mode, long count, long players, long layout, s_223240 const *source)
+{
+	bool restore = g_47989c != 0;
+	if (restore)
+		function_146de0();
+	s_frame_parameters_12a50 parameters;
+	++g_4ba034;
+	g_4ba04c = players;
+	g_4ba048 = layout;
+	g_487b18.size = 0;
+	g_487b10.count = 0;
+	g_487b10.field_27018 = 0;
+	memset(g_4c56c0, 0, 16 * sizeof(dword));
+	g_4ba030 = mode;
+	*(real *)&g_487b10.field_27020[0x1c] = 98304.0f;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.mode = mode;
+	parameters.time = g_4ba040;
+	function_12a50(&parameters);
+	*(long *)g_54d598.unknown00 = NONE;
+	for (long i = 0; i < count; i++)
+	{
+		s_render_view_2b790 *view = (s_render_view_2b790 *)source + i;
+		if (!view->mode)
+		{
+			if (!function_25820(view) || !g_5093fc)
+			{
+				function_020720(view->player_index);
+				function_2b790(view, false);
+				g_5234c4 = NONE;
+				*(vector3f *)&g_reset_storage.unknown_485a74[0x485b14 - 0x485a74] = g_4b9dac;
+			}
+		}
+		else
+			function_2c790((byte const *)view);
+	}
+	function_13b90();
+	function_13cd0();
+	if (restore)
+		function_146b80();
+	g_4ba030 = 0;
+}
 
 // @retail 0x1d660
 void function_01d660(void)
@@ -1612,7 +1599,9 @@ bool __stdcall function_276d0(void *context)
     return true;
 }
 
+#if !GAME_BUILD
 extern dword g_4b8438;
+#endif
 
 // @retail 0x29080 standard
 bool __stdcall function_29080(long context)
@@ -2018,7 +2007,9 @@ void function_249f0(void)
 }
 
 extern byte g_485a75;
+#if !GAME_BUILD
 extern dword g_4b8344;
+#endif
 bool __stdcall function_25e50(void *context);
 
 // @retail 0x25d50
@@ -2231,8 +2222,10 @@ void function_24ee0(s_24ee0_state const *state, short mode)
 }
 
 #include "texture_stage_dimensions.h"
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b8438, g_4b8450, g_4b82ec, g_4b8448, g_4b843c;
 extern dword g_4b82e0, g_4b82fc;
+#endif
 bool function_01dd60(long index, long *width, long *height);
 void function_142f0(short mode);
 bool __stdcall function_34100(long mode, real const *rectangle, real const *coordinates,
@@ -2927,7 +2920,9 @@ struct s_type_7ba8e9;
 D3DTexture *function_12310(s_bitmap_view *bitmap, real priority);
 bool function_14390(short stage, s_type_7ba8e9 *bitmap, real priority);
 #include "texture_stage_storage.h"
+#if !GAME_BUILD
 extern dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
+#endif
 
 struct s_2a2f0_record
 {
@@ -3087,7 +3082,9 @@ void __stdcall function_2a2f0(long tag, real alpha)
 }
 #pragma inline_depth(255)
 
+#if !GAME_BUILD
 extern dword g_4b82e8;
+#endif
 __declspec(noinline) double __stdcall function_2b480(real value);
 dword __cdecl pack_color4f(color4f const *color);
 
@@ -3427,7 +3424,9 @@ failure:
     return result;
 }
 
+#if !GAME_BUILD
 dword g_4b8424;
+#endif
 void function_27aa0();
 // @retail 0x25a10
 void function_25a10(byte const *state, point3f const *position, vector3f const *direction)
@@ -3472,7 +3471,9 @@ void function_25a10(byte const *state, point3f const *position, vector3f const *
     function_27aa0();
 }
 
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324, g_4b82ec, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
+#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 
@@ -3580,7 +3581,9 @@ bool __stdcall function_25e50(void *context)
     return true;
 }
 
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
+#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 // @retail 0x26e50

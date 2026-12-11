@@ -1350,6 +1350,22 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `if (type == 1) return 0xc; return 1;` 133 (220 B) [209]; the rigid body formed after the kind-7 route 93 (256 B)
 // [72]; a long type 71 (256 B) [168]; the object index declared ahead of the header array 117 (236 B) [213]. Every one
 // loses the matched caller. Body unchanged.
+// M3 lane 2 r221 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). One type read from `component->object_index` with `long result = 2;` as a default:
+// byte type, result, rigid body, kind 7 as a single-exit if/else on `type == 1` 101 (256 B) [0] (the arm turns
+// branchless again, and the incoming index is copied to ESI but the body's base load moves); the same with a long type
+// 110 (240 B) [0]; result, rigid body, byte type with kind 7 as the one-case switch 136 (216 B) [213]; an object-index
+// local used by the type read and case 0, byte type, one-case switch 117 (236 B) [213]; that with a long type and the
+// if/else 110 (240 B) [0]. Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). Round 60's 24 form (object index, absolute index, rigid body, header array, byte type;
+// case 0 through the word bitfield view's flag2) rebuilt 24 [0]. A forced-ranking search on it: the rigid body in ESI alone
+// 19, its priority below the object index 22; no single decision matches. The priority sums: rigid body 94 (entry-block
+// cost 8 of it 88), object index 73 and header array 53 (entry-block cost 4 each); retail's entry (header array EDX,
+// object index ECX, rigid body ESI) needs both above the rigid body. On the 24 form: the rigid body as a reference 24
+// (same code); the body array as the first local 94 [2]; the header array ahead of the rigid body 88 [0]. The o,h,r,a,t
+// order with case 0 through the object getter 25 [13]; one type read from the component, header array and rigid body
+// locals only 95 [13] (unused initialised locals 0 to 8 at the top, diagnostic: 95 [13] each). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

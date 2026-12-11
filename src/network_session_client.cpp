@@ -1546,6 +1546,20 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // cursor stepped beside the index and passed to the call 40; a source player cursor stepped beside the index for the
 // slot test and the call 37; the mask bound by const reference straight to the session's field 108 (477 B: the read
 // folds); callers 69/94 in all five. Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Aimed at the
+// machine mask word as the dropped argument (0x6e910 given an unread second parameter fed `machines.data[0]`, re-read
+// from the buffer at each call), where earlier rounds fed the player mask: on main's body 22 (same code, all MATCH); on
+// the plain `for` copy 100 (477 B, the player mask read still folds); on the NULL-preset pair with the plain `for` copy
+// 108; added to the 36 form (the pair, the plain `for` copy and the unread player-mask argument) 36 (callers 69/94);
+// that with the pair through a file-local bool getter taking two out pointers (both preset NULL, set under the flag,
+// tested `!get(...) || !machines || !players`) 36 (callers 69/94). The machine-mask use moves neither the fold nor the
+// session-over-index ranking. Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH on main; control
+// 22): the player index typed `char` (passed without the cast) 128 (488 B, callers 69/94); 0x6e910's 0x49c8 parameter
+// moved to third place, after the machines (definition and call) 22 (same code, 0x6e910 MATCH); the NULL-preset pair
+// re-measured 46 (callers 69/94), with that parameter order 46, with the `char` index 124 (488 B); the mask test written
+// `(1 << i) & session->player_mask` 22 (same code), on the plain `for` copy 100 (477 B, the mask read still folds into
+// the test). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

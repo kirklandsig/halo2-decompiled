@@ -1702,6 +1702,15 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // (1247 B, first +0x1a, aligned 168, masked 102: the frame is then retail's 0x44 with the out-value at retail's slot;
 // a declaration placement, lead only); the two indices declared ahead of `valid` with friction and restitution ahead
 // of the entity lookup 238 (same code). Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x1829b0, 0x1821d0, 0x183670, 0x182b90, 0x1c5400 and 0x1d4880, all MATCH each
+// run; control 238 at 1247 B; lane 11 r230's out-value lead re-measured 230). Retail copies the hit point in with
+// float moves and out with dword moves (ours the other way round), and its exclusion test is the sequence of
+// src/unknown_1c25a0.cpp's contact_shape_has_material except that it reads the data word three times. Forms: the
+// exclusion test as a call to that existing helper (inlined at link time) 252 (1248 B: retail's `setne al; test al,
+// al`, still one data load and the classifier's immediate compares, as in 0x1c5400); that with the material out-value
+// beside `valid` 242 (1248 B); on the out-value lead, the hit read through real_point3d_set and published by aggregate
+// assignment 311 (1249 B); that on the helper form 323 (1250 B); the classifier's clamp through the existing
+// contact_metadata_pin 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

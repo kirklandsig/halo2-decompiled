@@ -1425,6 +1425,10 @@ extern "C" void _ReadWriteBarrier(void);
 // 44 (208 B); the 0x50c arm storing 0x420 before 0x41c 8; the flags arm storing 0x41c before 0x420 6; the barrier at
 // the head of the flags arm in place of the top 44 (208 B, the barrier-free code). Re-measured: the 0x50c flag through
 // a second `actor_get(actor_index)` 44; the nested arms with the barrier 6; the 0x86 test `> 6` 8. Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state as a const object
+// reference `s_slot_4c const &state = *(s_slot_4c const *)slot` with the barrier 6, without it 44 (208 B); the actor as
+// an object reference `s_actor_view &actor = *actor_get(actor_index)` with that state, with/without the barrier 6/44
+// (208 B); the flags byte read into a local right after the barrier and tested 6 (the 6s the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3100,6 +3104,11 @@ void function_1f86a0(long actor_index);
 // ahead of the object store with the object stored through the selection 145 (865 B, first difference +0x51). The
 // missing rotating step still has to come from something between the waiting arm's seat block and the default arm that
 // leaves no instruction. Body unchanged.
+// M3 lane 16 r262 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: both arm
+// tests folded into the slot test (`waiting && 0x20` / `!waiting && !0x20`) 146 (862 B, +0x51); the waiting arm's seat
+// read through the actor fetched again by index 176 (874 B, +0xc); `result` declared first, ahead of the actor 10
+// (+0x7); the joint index declared at function scope beside `result` 3 (same code); the default arm first under a
+// negated slot test with the waiting arm as its else-if 34 (+0x16e). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

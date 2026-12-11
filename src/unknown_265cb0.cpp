@@ -2899,6 +2899,14 @@ real function_2683f0(long actor_index, long node_index, short type)
 // code); 0x26be00's two parameters swapped in its definition, its eight declarations and its thirteen calls 82
 // (same code here, and 0x26be00 still matches: the expanded helper's parameter order does not reach the head's
 // address sort). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol count.
+// M3 lane 2 r222 (fast screens with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all
+// MATCH each run; control 82, register-masked 7 rows). Forms: the greeting's two waits set in the arms of the settings
+// test 518 (2862 B); the greeting's AI-player slot (+0x310) read once into a named `short` for the range test and both
+// table indexes 514 (2846 B), as a `long` 549 (2831 B); the first search's counter as `short` 369; the players
+// iterator and its loop in a block of their own 82 (same code). Reading: the earlier rounds' `inline` on 0x1c8180
+// keeps every other caller a call, as retail does, so retail's 0x1c8180 most likely carried that keyword in its /Ob1
+// file; the keyword stays match-only here. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's
+// own symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

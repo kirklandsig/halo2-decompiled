@@ -2201,6 +2201,11 @@ struct s_actor_looking_structure_view
 // dot named `alignment` with the weighted product `weight` 14 (the 14s keep both rotation operand swaps and turn the
 // tail's products); the loop's hit test written `!= 0` 4 (same code); re-measured, the structure global held in a view
 // pointer local for the count test and the pathfinding read 123 (928 B). Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, MATCH each run; control 4):
+// the loop score computed ahead of the loop's trace call, clamped and scaled after it, 238 (898 B); the pathfinding
+// pointer formed after the 0x210770 call 220 (first +0xb); a location pointer `&actor->location` named after the
+// 0x26c180 call for every location read 247 (898 B); the result flag declared after the pathfinding pointer 13 (first
+// +0x30); the clamp as `score > 0.6f ? score : 0.6f` 6. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2808,6 +2813,12 @@ struct s_actor_looking_turn_request
 // (animation_state != 6) {...} else {marker arm}` 576 (2064 B). On main: the per-arm stores with `bool` flags 562
 // (2056 B); the aiming chain nested under `animation_state != 6` with the marker arm as its else 531 (2028 B, aligned
 // 390 / masked 219). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442 at
+// 2016/2020 B). 438 of 542 listing rows differ, all fallout of the expanded 0x1fdd90's register pressure from the entry
+// on. Forms: the target-point local renamed (same-size slot name order) 442 (same code); the 0x297600 call ahead of the
+// three flag declarations 445; `forced` declared with the three entry flags 445; the four cosine locals declared first
+// 442 (same code); the turn block reading the unit index at each use 442 (same code, as m3 lane 9 r76 measured). Still
+// BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
