@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "main_globals.h"
 #include "main_messages.h"
@@ -41,7 +44,9 @@ void function_12bd40(void)
 #include "unknown_2b116a.h"
 class c_slots_215541;
 struct s_storage_request;
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 s_storage_request *__stdcall function_215454(c_slots_215541 *arg_0, byte arg_1);
 void __stdcall function_215641(c_slots_215541 *arg_0);
 long __stdcall function_2155f4(c_slots_215541 *arg_0, long *arg_1, real *arg_2, long *arg_3);

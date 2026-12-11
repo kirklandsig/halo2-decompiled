@@ -1,0 +1,71 @@
+/* port/graphics/test.h: what the headless graphics device's test programs
+   share. The tests are compiled the way the game's objects are (Microsoft
+   ABI, the platform layer's <xtl.h>), so every call goes through the
+   game's own declaration and symbol. Each check prints one line,
+   "PASS <call> <what>" or "FAIL <call> <what>", which
+   port/graphics/test.py counts per call. */
+#ifndef PORT_GRAPHICS_TEST_H
+#define PORT_GRAPHICS_TEST_H
+
+#include <xtl.h>
+
+extern "C" int __cdecl printf(const char *format, ...);
+extern "C" int __cdecl usleep(unsigned int microseconds);
+
+static int test_failures;
+
+#define TEST_CHECK(call, what, condition) \
+	do { \
+		if (condition) \
+			printf("PASS %s %s\n", call, what); \
+		else \
+		{ \
+			printf("FAIL %s %s (line %d)\n", call, what, __LINE__); \
+			test_failures++; \
+		} \
+	} while (0)
+
+/* writes a pattern over a block and reads it back (memory the game will
+   write must be real) */
+static inline bool test_writable(void *block, unsigned long size, unsigned char seed)
+{
+	unsigned char *bytes = (unsigned char *)block;
+	unsigned long i;
+	if (!block)
+		return false;
+	for (i = 0; i < size; i++)
+		bytes[i] = (unsigned char)(seed + i * 7);
+	for (i = 0; i < size; i++)
+		if (bytes[i] != (unsigned char)(seed + i * 7))
+			return false;
+	return true;
+}
+
+/* the namespace the game declares itself (unknown_015d00.cpp,
+   unknown_020560.cpp, unknown_01cf50.cpp, unknown_023540.cpp) */
+namespace D3D
+{
+	struct CDevice
+	{
+		void LazySetStateVB(DWORD value);
+		static DWORD m_PushSegmentSize;
+	};
+
+	DWORD WINAPI SetFence(DWORD flags);
+	DWORD volatile *WINAPI MakeRequestedSpace(DWORD fallback_size, DWORD requested_size);
+	void __stdcall BlockOnResource(D3DResource *resource);
+	namespace PixelJar
+	{
+		void __stdcall FindSurfaceWithinTexture(D3DPixelContainer *container, D3DCUBEMAP_FACES face, unsigned int level,
+			BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice);
+	}
+}
+
+/* unknown_0158f0.cpp */
+extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
+
+/* the device's video memory in use (a host C call of the device's own) */
+extern "C" void __cdecl port_video_usage(unsigned int *used, unsigned int *free_bytes);
+extern "C" int __cdecl port_video_has_write_combined_view(void);
+
+#endif
