@@ -2,6 +2,86 @@
 
 The newest entry comes first.
 
+## 2026-12-11: 11175 functions match
+
+```
+matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2029: closer scores and notes, no new match.
+
+## 2026-12-11: 11175 functions match
+
+```
+matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2028: `0x10c880` match.
+
+## 2026-12-11: 11174 functions match
+
+```
+matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2026: closer scores and notes, no new match.
+
+## 2026-12-11: 11174 functions match
+
+```
+matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2025: closer scores and notes, no new match.
+
+## 2026-12-11: 11174 functions match
+
+```
+matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2024: closer scores and notes, no new match.
+
+## 2026-12-11: 11174 functions match
+
+```
+matched 11174 of 11326 game functions (2499679 of 2786206 bytes, 89.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2022: 0x1fbac0 matched: it is now built in every build with retail's signature, and the link walk enters its call cycle at 0x1fbac0 (one new line in tools/build.py, approved by the maintainer); its callers and declarations in five files follow the new signature.
+
+## 2026-12-11: 11173 functions match
+
+```
+matched 11173 of 11326 game functions (2498849 of 2786206 bytes, 89.69%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @andrewnakas's #2015: `0x2b5d0` and `0x2234e0` match.
+
+## 2026-12-11: 11171 functions match
+
+```
+matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2020: closer scores and notes, no new match.
+
 ## 2026-12-11: 11171 functions match
 
 ```

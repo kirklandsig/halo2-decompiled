@@ -4797,6 +4797,19 @@ struct s_weapon_projectile_creation
 // order, and one instruction fewer realigns the projectile loop; an order picked by score, not kept), that with the
 // tracer `||` 1108; the aim tests swapped with the tag after the walk 1103 (5212 B); `use_aim` declared after the walk
 // 1061. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980 MATCH each run; control 845, 5200/5212 B).
+// Frame model: slots of a frame over 0x80 bytes sort by density (references x 1000 / size) in a middle-pivot
+// quicksort; replayed on the packer's slot lists it gives our layouts exactly. On the tracer `||` form with the
+// indexed marker the order is retail's (synchronize, tracer/dual, network flag, the 4-byte slot at +0x14, then the barrel definition,
+// projectile count, create, player and motion flags, direction) exactly when the slot shared by the projectile index,
+// `actor_index` and the two rotation cosines has 16 references instead of 17; no other one-slot change gives it.
+// Likely extra reference: on the no-parent path ours reloads `actor_index` from its home after the walk, where retail
+// keeps it in EDX (retail reads the unit tag, then the player and actor fields). Forms: the tracer `||` block 1111
+// (frame 0x1ea0); the indexed marker 708 (5212 B; match-only per the earlier review); the marker selection as a
+// `bool` started true 1139 (5197 B), with the indexed marker 698 (a flag set inside a test, match-only); the indexed
+// marker with the tracer `||` 1096 (0x1ea0); either with the walk through a `long const *` parent slot 1125 / 1100;
+// the unit tag declared first, with the indexed marker and tracer `||` 1096 (same code), with the projection flag
+// first too 1115 (5193 B), with the indexed marker alone 708 (same code). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

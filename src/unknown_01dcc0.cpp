@@ -1023,6 +1023,19 @@ long g_55e6c0;
 // form on the header 29; on the lead the member-form call 29, the levels local through the macro 29, both 29 (all the
 // same code as their base: the macro is the ternary, and the member form expands to the same inline call). Body
 // unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x1dc40, 0x1db10 and the file's other ten functions, all MATCH each run;
+// control 29): the entry's first, +0x7c and +0x8c words declared as `long` members (kind, total bytes, handed-out
+// bytes) in place of `*(long *)` casts of byte arrays, every use in the file, 29 (same code); r122's lead on those
+// members 29 (484 B, the lead's code); the header and level words also as the platform's texture and surface records
+// (members in place of the `sub_header[n]` and `elements[i][n]` casts) 29 (same code); the lead on those records 29
+// (484 B); that with a texture-record pointer local for the header word, the select, the format store, the register
+// call and the loop 159 (469 B). Allocator view of the lead: the levels value (36: three arm definitions and its store
+// in the 12-candidate join block) is coloured in the first pass and takes EAX; a forced-ranking search over 24 builds
+// on the lead found one match, with the levels value given EDX, and nothing else below 29. Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29): the clamp
+// as an if / else-if / else storing the element count field in each arm 140 (495 B); as `__min(__max(count, 0), 4)` 140
+// (484 B); as `__max(__min(count, 4), 0)` 145 (495 B); the raw count stored into the field and clamped there in place
+// by an if / else-if 34 (485 B); the +0x8c clear moved after the two sub-header clears 36. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

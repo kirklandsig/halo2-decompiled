@@ -260,8 +260,7 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // returns, or one `&&` return) plus two ruler branches also stops them, and each compiles to the plain test's code when
 // alone, so earlier "same code" forms may still have moved the count. A nested `if`, a `MAX` ternary and the fixed-body
 // test's `||` held as a value do not count. So retail's loop holds about three more conditions as values (named bools
-// or small bool helpers, as the later build's many small callees here would give) than this body, with no trace in its
-// final code.
+// or small bool helpers) than this body, with no trace in its final code.
 // Diagnostics on that (reverted; one-use locals): the strongest-contact, link and damage conditions each as a named
 // bool 1033 at 3627 B, but masked 201: both entry addresses are formed by `imul`, the damage count steps by `inc dword
 // ptr` and the loop is retail's row for row. Any one or two of the three 976 (same code); the fixed-body test named
@@ -623,6 +622,15 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // in permuted homes; both bonus adds with the field loaded first; the damage count compared in a register; the
 // other speed's x87 stack order; the two tail calls' argument schedule. On that form the speed bonus read through a
 // file-local inline accessor at all six sites 825 (aligned 152: the adds still load the field first). Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B, +0x2, aligned 350). Retail keeps
+// the other body's immovable flag in a stack byte (`sete [esp+0x13]`, then `mov byte [esp+0x13], 1` on the fixed and
+// keyframed paths) and the damageable flag in BL; ours has them the other way round. Forms: the other component
+// fetched by an `if` after a NULL initialiser instead of the conditional 866; the immovable flag set to true by an
+// `if` on the fixed-or-keyframed test (retail's shape, a flag set inside a test) 978 alone on main's body; the
+// collision-immunity bit read straight from its bitfield, without TEST_FIELD_BIT, 849; the mass loop's rigid body in a
+// named local 822 (same code); the object-type test joined with the object test in one `&&` early return 822 (same
+// code). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

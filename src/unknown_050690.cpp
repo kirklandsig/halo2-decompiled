@@ -319,6 +319,13 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // after the flag test 746, into each arm 779 (3597 B); the four pointer locals declared ahead of those stores 649
 // (same code); the first-direction pointer declared only at the strip loop, the setup reading `payload->first` 649
 // (same code); no first-direction pointer at all 701 (3562 B). Body unchanged; still BLOCKED-BY 0x131e50.
+// M3 lane 8 r305 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13be80 and 0x13bb90, MATCH each run; control 649 at
+// 3565/3578 B). Forms: the arc walked by a pointer stepped with the index 773; the strip-invariant opacity product
+// named ahead of the strip loop 677 (3595 B); the facing dot computed ahead of the strip loop 639 (3578 B: positional
+// only, retail computes it inside the strip loop just before its curve call; not kept); the cone radius as a real 649
+// (same code); the point block under `if (count > 1)` in place of the continue 649 (same code). Retail expands the
+// packer only here, four loops deep, and calls it at top level in 0x224550 and 0x19ca0. Body unchanged; still
+// BLOCKED-BY 0x131e50.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

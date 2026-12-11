@@ -1677,6 +1677,11 @@ void swarm_leader_detach(long actor_index);
 // (actor index, entry index), called under the walk's type test 59; both together 59 (all 974 B, the same code as
 // main's body); on the 4 form, the counts routine under the false-then-set flag 4, the release routine 4 (980 B, the
 // same code). So neither routine boundary is a lever: both expand to the statements written here. Body unchanged (59).
+// M3 lane 8 r305 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59 at
+// 974/980 B). Tail forms: the group index (+0x7c) named for its test and call 59; the unit object index (+0x18) named
+// for its test and lookup 59; the walked prop index named per iteration 59 (all the same code); the closing release
+// reading the cached actor in place of a fresh lookup 276 (984 B); the memory entry's record index named for its two
+// stores 108 (958 B). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

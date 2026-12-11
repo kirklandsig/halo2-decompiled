@@ -1589,6 +1589,23 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 0x26be00/0x26be30 with `index` copied from the iterator once per node 443 (1616 B); 0x25c820 declared (actor, prop),
 // the order retail's release setup shows (prop index in EAX before the actor push), every call swapped, 404 (same
 // code; 0x25c820, 0x25c570, 0x25d580 and 0x25dac0 MATCH). Body unchanged.
+// M3 lane 16 r262 (fast screen with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
+// 0x2641c0, 0x25c820 and 0x25d700, MATCH each run; control 404 at 1624 B). Retail's sampling block is 0x2641c0 expanded
+// in the shape 0x263210 writes out: the actor row looked up again from the saved row offset, 0x28fa60's result tested
+// directly with its failure arm clearing the sample flag, and the copy (`rep movsd`) jumping to the update test.
+// Forms (each a written-out helper body, match-only): 0x263210's form with a fresh row lookup 504 (1696 B); through
+// the held actor pointer 482 (1676 B, retail's 34 calls); the fresh-row form with retail's flow (`if (sampled) { update
+// test } else sample = false;`) 502 (1704 B); that through the held actor pointer 484 (1676 B). On main: the call kept,
+// its result tested in an `if` whose else arm clears the sample flag 460 (1652 B). The actor index stays a stack
+// argument in each. Body unchanged.
+// M3 lane 15 r219 (fast screen with 0x1e34e0, 25 each run, and 0x2641c0, 0x264210, 0x263210 and 0x264330, MATCH each
+// run; control 404 at 1624 B). On the recorded lead (the three flags as a three-element bool array, re-measured 395 at
+// 1616 B, first +0x6, the update member still in BL): with an inline-depth pragma round the release site's 0x25c820
+// call 451 (1580 B); the members ordered update, sample, sampled-one 395 (the same code but the update member's stack
+// byte); the update member cleared once ahead of the loop and again after its one test, not per node, 433 (1616 B);
+// that with the pragma 453 (1580 B); the sampler's failure as `if (!0x2641c0(...)) sample = false; else if (update &&
+// ...)` 453 (1644 B); the array typed `char` 395 (same code). Every form keeps `ret 4`: the actor index stays a stack
+// argument. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

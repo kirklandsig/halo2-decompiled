@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11171 retail functions now match byte for
+Decompilation is under way, and 11175 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
+matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12640 of 17654 functions in scope (2792729 of 3904218 bytes, 71.53%)
+matched 12644 of 17654 functions in scope (2794841 of 3904218 bytes, 71.59%)
 ```
 
 Matched code so far includes:
@@ -93,8 +93,10 @@ lands.
 
 The whole-game build is tracked too. On 2026-12-11 every object compiles and
 the game links with the stub files; 17 functions with source are not
-reachable yet, and 10 of 2752 named globals are not at retail's starting value
-yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
+reachable yet, and 10 of 2732 named globals are not at retail's starting value
+yet (7 of them are the physics library's license data, left out on purpose).
+There are fewer named globals than the 2752 before because the render-state
+cache and the window manager are now one object each. The table is under [Recompiling](#recompiling).
 
 ## Recompiling
 
@@ -130,6 +132,8 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
 | 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 | 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -195,8 +199,12 @@ So the work runs in stages:
    linked on its own, makes the complete game: every call, table and
    starting value comes from this repository.
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
-7. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
-   SDK, Bink and the other libraries replaced.
+7. **Native port (started).** The game and Havok code from stages 3 and 5,
+   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
+   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
+   game files, the objects link into one image, and the image starts and
+   runs until it needs the graphics device, the next layer to write
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
 
 ## Build and check
 
@@ -333,7 +341,10 @@ Thank you to everyone who has contributed to this project so far:
   tables and the DSOUND, XNET and D3D section tails out of the function list;
   and dozens of fixes checked against retail in the render state, sound, AI
   and camera code, including disabled drafts brought to compile and behave as
-  retail.
+  retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
+  (#2015), and the draft 0x1fbac0, which now builds in every configuration
+  with retail's signature (#2022), and of 0x10c880, the tag instances read
+  through one global at both lookups (#2028).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -381,8 +392,12 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
-  addresses (#1988); and the postgame results object as one object in both
-  builds (#2018).
+  addresses (#1988); the postgame results object as one object in both
+  builds (#2018); and in the game build the render-state cache's 20 entries
+  in its one array (#2020) and the window manager's nine words as its fields
+  (#2024); and retail's store and load order in three matched functions,
+  0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
+  globals they use sit where retail's do.
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
   0xa5a60 (#1995), the last unmatched function in its file, and macOS
   support (through Wine) in both Xbox SDK build launchers (#1979).
