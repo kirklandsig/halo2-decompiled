@@ -14,11 +14,11 @@ source.
 | File | What it is |
 | --- | --- |
 | `online_offline.cpp` | The stand-ins: one definition for every function of the three libraries that the game's objects call. There are 148 with the console's socket set and 147 when the compiler layer gives the host's. With `PORT_ONLINE_NATIVE` defined, it leaves out the families that `online_native.cpp` does. |
-| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: the socket calls, and the secure network layer's keys and connections (22 names with the console's socket set, 21 with the host's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
-| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and one structure with the same layout in both ABIs. |
-| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, plus the host's random source. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
-| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on. It runs 152 checks with the console's socket set and 151 with the host's. With `PORT_ONLINE_NATIVE` it runs 130, checking that every family not yet native still answers offline. |
-| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 64 checks on the loopback interface, making the calls the way the game's callers do. The host file plays the far end of a TCP connection, which the game never does itself. |
+| `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, and the online service's start-up (33 names with the console's socket set, 32 with the host's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
+| `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and two structures with the same layout in both ABIs (an address, and the header in front of each datagram). |
+| `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), and the host's random source. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
+| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on. It runs 152 checks with the console's socket set and 151 with the host's. With `PORT_ONLINE_NATIVE` it runs 119, checking that every family not yet native still answers offline. |
+| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 130 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -54,32 +54,90 @@ before changing an answer.
 
 Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
 
+- **Start-up and the link.** The link is up whenever the port has a host
+  address (see the settings below), and down without one; then the game
+  stays offline, as the stand-ins leave it. The three start-up calls the
+  game makes when the link comes up (the secure layer's, the sockets'
+  and the online service's) all succeed, so the game starts its
+  transport. The secure layer's start-up takes the number of keys and
+  peers the game asks for (8 and 40). Clean-up drops every key and peer.
+- **The title address.** A machine's console address is made from its
+  host address and the port base: the host address, no online address,
+  the base where the online port goes, and the host address and base
+  again as the hardware address, which the game uses as the machine's
+  name. Two copies of the port that can reach each other cannot have both
+  the same host address and the same base, so the name is never shared.
+- **Secure addresses.** The game takes only an address whose first byte
+  is 0 as a peer's, and treats 127.0.0.1 as its own. So turning a console
+  address into the address to send to gives 127.0.0.1 for the machine's
+  own address, and for any other a secure address of the port's own,
+  0.x.y.z, one per peer (an association: the peer's console address and
+  the key it was made under). It needs the key to be registered. Turning
+  a secure address back gives the peer's console address and key, whole,
+  which is what the game needs to find a peer it has only received a
+  packet from. Releasing the last registration of a key drops the peers
+  made under it.
+- **Datagrams.** Each one the port sends carries a short header in
+  front: a marker, whether it went to a secure address, the sender's
+  console address and, if so, the key. To a secure address it goes to the
+  peer's host address; any other address is taken as it is. The far end
+  drops a datagram without the header, and a secure one whose key is not
+  registered there. For a secure one it makes (or finds) its own
+  association for the sender and gives the game that secure address as
+  the sender; for any other it gives the host address. The game's
+  datagram ports are the host's less the base, at both ends.
 - **Sockets.** Each socket call is the host's, and a socket is the host's
   number for it. The game's three kinds are taken: UDP datagrams, the
   console's voice-and-data datagrams (sent as plain UDP), and TCP streams,
   over IPv4 or IPv6. The console's address bytes, option names and
-  non-blocking request are translated to the host's. A call that has
-  nothing to do yet, or a connection still being made, reports "try
-  again". No route to the peer reports "host unreachable". Any other
-  failure reports the host's own error number. Writing to a connection
-  the far end closed fails without stopping the program. A wait puts a
-  failed connection in its error set and a made one in its write set, as
-  the game's connection test expects.
+  non-blocking request are translated to the host's. Streams carry no
+  header, and their ports are taken as they are; one to a peer's secure
+  address goes to the peer's host address. A call that has nothing to do
+  yet, or a connection still being made, reports "try again". No route to
+  the peer, including an unknown secure address, reports "host
+  unreachable". Any other failure reports the host's own error number.
+  Writing to a connection the far end closed fails without stopping the
+  program. A wait puts a failed connection in its error set and a made
+  one in its write set, as the game's connection test expects.
 - **Keys.** New keys come from the host's random source. The registry
-  holds up to 8 keys, the number the game asks for at start-up. It counts
-  a key registered twice. Releasing a key that is not registered fails.
-- **Connections.** The port has no secure layer of its own: a peer's
-  address is its host address, so a connection needs nothing set up.
-  Asking for a connection succeeds at once, and every address reports
-  "connected".
+  holds up to 8 keys. It counts a key registered twice. Releasing a key
+  that is not registered fails.
+- **Connections.** A known peer's secure address, and 127.0.0.1, connect
+  at once and report "connected". Any other address does not.
+- **Quality-of-service probes.** Each copy of the port answers probes
+  itself, on the game port 1002 (one the game does not use) plus the
+  base, for the keys the game listens under, with the data and rate it
+  set. A lookup sends its probes at once; its result fills in as the
+  answers are read, which happens each time the game polls the link
+  (every frame). A target completes when all its probes are answered, or
+  after 2 seconds, so a lookup always completes. Round trips count to the
+  frame an answer is read in. The port measures no bandwidth: a result
+  gives the lookup's rate up and the target's rate down.
+- **The online service's start-up and clean-up** succeed. Every other
+  online call still answers offline, so sign-in fails and nobody is
+  signed in.
 
-Everything else still answers offline: the start-up and link calls, the
-title address and the address translations, quality-of-service probes,
-the online service and voice. Because the link is still reported down,
-the game never starts its transport, so in play the port stays offline
-even with the native families built in. They are reached only by their
-test until the start-up, address and online service families are native
-as well.
+Everything else still answers offline: the online service past its
+start-up (including the address of its servers and its own probe) and
+voice. With the switch on and a host address, the game
+starts its transport, and system link play between copies of the port
+reaches the native code.
+
+## Settings
+
+Read from the environment at the first networking call, and again each
+time the secure layer starts up:
+
+- `PORT_ONLINE_ADDRESS`: the host's IPv4 address to use, in dotted form,
+  or `off` for none (the link stays down). Without it, the port uses the
+  first IPv4 interface that is up and running and is not the loopback
+  one, and looks again at most once a second.
+- `PORT_ONLINE_PORT_BASE`: added to every datagram port the game uses
+  (its ports 1000 to 1006 are below the ports any program may take), and
+  to the port's own QoS port, 1002. 30000 by default, so the game's ports
+  are 31000 to 31006 on the host.
+  Copies of the port that play together need the same base, unless they
+  only reach each other through secure addresses, which carry the base.
 
 ## The socket set
 
@@ -110,7 +168,9 @@ with the cdecl convention written out.
     python3 port/online/build_test.py --tree DIR         # another checkout's layers
     python3 port/online/build_test.py --native           # the native families too
 
-The clang modes need `port/probe.py`. The stand-ins need the system
+The native test sets its own settings (127.0.0.1, and a base per
+process); it needs no network beyond the loopback interface. The clang
+modes need `port/probe.py`. The stand-ins need the system
 services header (`port/platform/xtl.h`) for the base status codes. Add
 `--host-headers` when the compiler layer reaches the host's C headers.
 Output goes to `build/port/online-test/` (or `--tag`): the objects, the
@@ -122,4 +182,5 @@ names the game-side objects define (`native-defined.txt`: the native ones).
 `online_offline.cpp` is built as a game file. For the native families,
 add `-DPORT_ONLINE_NATIVE` to every file here, build `online_native.cpp` as
 a game file and `online_host.c` as host code, and link both. Leave the
-`*_test.*` files out.
+`*_test.*` files out. `port/link.py` does all of this: it collects this
+folder, and its `--online-native` turns the native families on.

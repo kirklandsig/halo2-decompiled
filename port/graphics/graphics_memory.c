@@ -1,0 +1,447 @@
+/* port/graphics/graphics_memory.c: the headless device's video memory (the
+   window above the game's own physical memory, seen at the console's two
+   views), the format facts the device sizes resources with, the layout of
+   a texture's faces and levels, and the bookkeeping of the headers the
+   device creates.
+
+   What the callers rely on:
+   - A resource's data word is a physical address: the game reads it at
+     data | 0x80000000 (function_439d0, function_015cd0 for a
+     palette's colours, function_1df20's surfaces at data + offset) and
+     reads locked bits at bits | 0xf0000000 (function_13f10, function_13d80).
+     So the device's memory lives at 0x80000000 + p, with the same memory
+     at 0xf0000000 + p, for p from 0x3145000 to 0x4000000: the part of the
+     console's 64 MB above the game's own (function_12b400 maps 0x61000 to
+     0x3145000 for itself, kept by port/runtime).
+   - Sizes come from the game's own tables: g_450768 maps the game's
+     bitmap formats to the device's (row 0 swizzled, row 1 linear) and
+     g_453550 gives each bitmap format's bits per pixel; function_1d4b0
+     lists the linear formats; the compressed ones are those whose bitmaps
+     round their sizes up to 4 (function_1d2f0 flags bitmap formats 14 to
+     16, function_1364e0 rounds when that flag is set).
+   - A linear header's size word holds the width - 1, the height - 1 and
+     the pitch / 64 - 1 (function_12d6d0; function_14600's 0x271df27f is
+     640 x 480 at 2560 bytes a row). */
+
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <stdio.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/personality.h>
+#include <unistd.h>
+
+#include "graphics.h"
+
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+
+/* ---- the window ---- */
+
+#define PORT_VIDEO_LENGTH (PORT_VIDEO_PHYSICAL_END - PORT_VIDEO_PHYSICAL_START)
+#define PORT_VIDEO_PAGE 0x1000u
+
+static unsigned char *port_video_cached;          /* 0x83145000, or NULL */
+static unsigned char *port_video_write_combined;  /* 0xf3145000, or NULL */
+static pthread_mutex_t port_video_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* the blocks in use, in address order (offsets into the window) */
+struct port_video_block
+{
+	DWORD offset;
+	DWORD size;
+};
+#define PORT_VIDEO_BLOCKS 4096
+static struct port_video_block port_video_blocks[PORT_VIDEO_BLOCKS];
+static int port_video_block_count;
+
+static void *port_map_at(uintptr_t address, int fd)
+{
+	void *wanted = (void *)address;
+	void *result = mmap(wanted, PORT_VIDEO_LENGTH, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0);
+	if (result == MAP_FAILED)
+		return NULL;
+	if (result != wanted)
+	{
+		/* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+		munmap(result, PORT_VIDEO_LENGTH);
+		return NULL;
+	}
+	return result;
+}
+
+/* the host's address randomisation can put the C library or the loader
+   inside the 0xf3145000 window (a 32-bit process's libraries land
+   anywhere from about 0xf0000000 up; one run in twenty in this round's
+   samples). Then the program runs itself again, once, with randomisation
+   off for that run, where the libraries sit above 0xf4000000. Called
+   before main and before anything is written to the console. */
+static void port_video_run_again(char **argv, char **envp)
+{
+	int persona = personality(0xffffffff);
+	if (persona == -1 || (persona & ADDR_NO_RANDOMIZE) || !argv)
+		return;
+	if (personality((unsigned long)persona | ADDR_NO_RANDOMIZE) == -1)
+		return;
+	fflush(NULL);
+	execve("/proc/self/exe", argv, envp);
+	personality((unsigned long)persona);  /* the run goes on without the view */
+}
+
+/* mapped when the program starts, before the game's constructors and its
+   large VirtualAllocs can take the addresses (as port/runtime reserves the
+   game's own range); the C library passes a constructor the program's
+   arguments and environment */
+__attribute__((constructor(102))) static void port_video_map(int argc, char **argv, char **envp)
+{
+	int fd = memfd_create("halo2-port-video", 0);
+	int taken = 0;
+	if (fd < 0)
+		return;
+	if (ftruncate(fd, PORT_VIDEO_LENGTH) == 0)
+	{
+		port_video_cached = port_map_at(PORT_VIDEO_CACHED | PORT_VIDEO_PHYSICAL_START, fd);
+		taken = !port_video_cached && errno == EEXIST;
+		if (port_video_cached)
+		{
+			port_video_write_combined = port_map_at(PORT_VIDEO_WRITE_COMBINED | PORT_VIDEO_PHYSICAL_START, fd);
+			taken = !port_video_write_combined && errno == EEXIST;
+		}
+	}
+	close(fd);
+	if (taken)
+		port_video_run_again(argv, envp);
+}
+
+int port_video_has_write_combined_view(void)
+{
+	return port_video_write_combined != NULL;
+}
+
+void *port_video_alloc(size_t size, size_t alignment)
+{
+	DWORD at = 0, length;
+	int i, place = -1;
+	void *result = NULL;
+	if (!port_video_cached || size == 0 || size > PORT_VIDEO_LENGTH)
+		return NULL;
+	if (alignment < PORT_VIDEO_PAGE)
+		alignment = PORT_VIDEO_PAGE;
+	length = (DWORD)((size + PORT_VIDEO_PAGE - 1) & ~(size_t)(PORT_VIDEO_PAGE - 1));
+	pthread_mutex_lock(&port_video_lock);
+	if (port_video_block_count < PORT_VIDEO_BLOCKS)
+	{
+		/* first fit: the gap before each block, then the end */
+		for (i = 0; i <= port_video_block_count; i++)
+		{
+			DWORD end = i < port_video_block_count ? port_video_blocks[i].offset : PORT_VIDEO_LENGTH;
+			DWORD start = (DWORD)((at + alignment - 1) & ~(alignment - 1));
+			if (start <= end && end - start >= length)
+			{
+				place = i;
+				at = start;
+				break;
+			}
+			if (i < port_video_block_count)
+				at = port_video_blocks[i].offset + port_video_blocks[i].size;
+		}
+	}
+	if (place >= 0)
+	{
+		memmove(&port_video_blocks[place + 1], &port_video_blocks[place],
+			(size_t)(port_video_block_count - place) * sizeof(port_video_blocks[0]));
+		port_video_blocks[place].offset = at;
+		port_video_blocks[place].size = length;
+		port_video_block_count++;
+		result = port_video_cached + at;
+		/* a block comes back zero-filled, as fresh memory does */
+		memset(result, 0, length);
+	}
+	pthread_mutex_unlock(&port_video_lock);
+	if (!result)
+		port_graphics_note("graphics: the video memory window is full or could not be mapped");
+	return result;
+}
+
+void port_video_free(void *block)
+{
+	int i;
+	if (!block || !port_video_cached)
+		return;
+	pthread_mutex_lock(&port_video_lock);
+	for (i = 0; i < port_video_block_count; i++)
+	{
+		if (port_video_cached + port_video_blocks[i].offset == (unsigned char *)block)
+		{
+			memmove(&port_video_blocks[i], &port_video_blocks[i + 1],
+				(size_t)(port_video_block_count - i - 1) * sizeof(port_video_blocks[0]));
+			port_video_block_count--;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&port_video_lock);
+}
+
+void port_video_usage(size_t *used, size_t *free_bytes)
+{
+	size_t total = 0;
+	int i;
+	pthread_mutex_lock(&port_video_lock);
+	for (i = 0; i < port_video_block_count; i++)
+		total += port_video_blocks[i].size;
+	pthread_mutex_unlock(&port_video_lock);
+	*used = total;
+	*free_bytes = (port_video_cached ? PORT_VIDEO_LENGTH : 0) - total;
+}
+
+DWORD port_video_physical(void const *pointer)
+{
+	DWORD address = (DWORD)(uintptr_t)pointer;
+	/* either view of the console's memory: the low 28 bits, as the game
+	   itself keeps them (texture_cache_bitmap_build_texture) */
+	if ((address & 0xf0000000u) == PORT_VIDEO_CACHED || (address & 0xf0000000u) == PORT_VIDEO_WRITE_COMBINED)
+		return address & 0x0fffffffu;
+	return address;
+}
+
+void *port_video_pointer(DWORD physical)
+{
+	return (void *)(uintptr_t)(physical | PORT_VIDEO_CACHED);
+}
+
+/* ---- formats ---- */
+
+/* g_450768 (unknown_0158f0.cpp): the device format of each of the game's
+   24 bitmap formats, swizzled (row 0) and linear (row 1), -1 for none */
+static long const port_format_table[2][24] = {
+	{0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6, -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
+	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
+};
+/* g_453550 (unknown_136490.cpp): bits per pixel of each bitmap format */
+static short const port_bitmap_bits[24] = {8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16};
+
+int port_format_bits(DWORD format)
+{
+	int row, b;
+	for (row = 0; row < 2; row++)
+		for (b = 0; b < 24; b++)
+			if (port_format_table[row][b] == (long)format && port_bitmap_bits[b])
+				return port_bitmap_bits[b];
+	/* formats no table lists: the game's 32-bit ones (texture_cache_bitmap_build_texture
+	   and function_12d6d0 use 0x33 and 0x36 for 32-bit bitmaps, function_14600
+	   0x3f for its view of the 32-bit depth buffer, function_12490 0x2a for the
+	   depth buffer itself, which function_13f10 reads at 4 bytes a pixel); any
+	   other is taken as 32 bits, the widest the tables give a device format */
+	return 32;
+}
+
+int port_format_compressed(DWORD format)
+{
+	/* bitmap formats 14 to 16 */
+	return format == (DWORD)port_format_table[0][14] || format == (DWORD)port_format_table[0][15] ||
+		format == (DWORD)port_format_table[0][16];
+}
+
+int port_format_linear(DWORD format)
+{
+	switch (format)
+	{
+	case 0x10: case 0x11: case 0x12: case 0x13: case 0x16: case 0x17:
+	case 0x1b: case 0x1c: case 0x1d: case 0x1e: case 0x1f: case 0x20:
+	case 0x35: case 0x37: case 0x3d: case 0x3e: case 0x3f: case 0x40: case 0x41:
+		return 1;
+	}
+	return 0;
+}
+
+DWORD port_format_linear_of(DWORD format)
+{
+	int b;
+	for (b = 0; b < 24; b++)
+		if (port_format_table[0][b] == (long)format && port_format_table[1][b] >= 0)
+			return (DWORD)port_format_table[1][b];
+	return format;
+}
+
+DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch)
+{
+	return (((pitch / 64 - 1) & 0xff) << 24) | (((height - 1) & 0xfff) << 12) | ((width - 1) & 0xfff);
+}
+
+/* ---- the layout of faces and levels ---- */
+
+/* the port's layout (the device's own resources only; the game lays out
+   its own): levels one after the other from the largest, each 128-byte
+   aligned, and a cube map's six faces one after the other */
+#define PORT_LEVEL_ALIGNMENT 0x80u
+
+static DWORD port_align(DWORD value, DWORD alignment)
+{
+	return (value + alignment - 1) & ~(alignment - 1);
+}
+
+static void port_level_shape(DWORD format, DWORD width, DWORD height, DWORD depth, struct port_level *out)
+{
+	DWORD bits = (DWORD)port_format_bits(format);
+	out->width = width;
+	out->height = height;
+	out->depth = depth;
+	if (port_format_compressed(format))
+	{
+		/* rows of 4x4 blocks */
+		DWORD blocks_across = (width + 3) / 4, blocks_down = (height + 3) / 4;
+		out->pitch = blocks_across * bits * 16 / 8;
+		out->slice = out->pitch * blocks_down;
+	}
+	else
+	{
+		out->pitch = (width * bits + 7) / 8;
+		out->slice = out->pitch * height;
+	}
+	out->size = out->slice * depth;
+}
+
+int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
+{
+	DWORD format, levels, width, height, depth, offset = 0, face_bytes = 0;
+	UINT i;
+	if (!container)
+		return 0;
+	format = (container->Format >> 8) & 0xff;
+	memset(out, 0, sizeof(*out));
+	if (container->Size)
+	{
+		/* linear: one level, the size word gives its shape */
+		if (level != 0 || face != 0)
+			return 0;
+		out->width = (container->Size & 0xfff) + 1;
+		out->height = ((container->Size >> 12) & 0xfff) + 1;
+		out->depth = 1;
+		out->pitch = ((container->Size >> 24) + 1) * 64;
+		out->slice = out->pitch * out->height;
+		out->size = out->slice;
+		return 1;
+	}
+	levels = (container->Format >> 16) & 0xf;
+	width = 1u << ((container->Format >> 20) & 0xf);
+	height = 1u << ((container->Format >> 24) & 0xf);
+	depth = 1u << ((container->Format >> 28) & 0xf);
+	if (levels == 0)
+		levels = 1;
+	if (level >= levels || face >= ((container->Format & PORT_FORMAT_CUBEMAP) ? 6u : 1u))
+		return 0;
+	for (i = 0; i < levels; i++)
+	{
+		struct port_level shape;
+		port_level_shape(format, width >> i ? width >> i : 1, height >> i ? height >> i : 1,
+			depth >> i ? depth >> i : 1, &shape);
+		if (i == level)
+		{
+			*out = shape;
+			out->offset = offset;
+		}
+		offset = port_align(offset + shape.size, PORT_LEVEL_ALIGNMENT);
+	}
+	face_bytes = offset;
+	out->offset += face * face_bytes;
+	return 1;
+}
+
+DWORD port_container_bytes(struct D3DPixelContainer const *container)
+{
+	struct port_level level;
+	DWORD faces = (container->Format & PORT_FORMAT_CUBEMAP) ? 6 : 1;
+	DWORD levels = (container->Format >> 16) & 0xf, last;
+	if (container->Size)
+		return port_container_level(container, 0, 0, &level) ? level.size : 0;
+	if (levels == 0)
+		levels = 1;
+	if (!port_container_level(container, faces - 1, levels - 1, &level))
+		return 0;
+	last = level.offset + level.size;
+	return port_align(last, PORT_LEVEL_ALIGNMENT);
+}
+
+/* ---- the headers the device creates ---- */
+
+#define PORT_RESOURCE_MAGIC 0x50475258u
+
+static struct port_resource *port_resources;
+static pthread_mutex_t port_resource_lock = PTHREAD_MUTEX_INITIALIZER;
+
+struct port_resource *port_resource_lookup(void const *header)
+{
+	struct port_resource *r, *found = NULL;
+	if (!header)
+		return NULL;
+	pthread_mutex_lock(&port_resource_lock);
+	for (r = port_resources; r; r = r->next)
+		if ((void const *)r == header)
+		{
+			found = r;
+			break;
+		}
+	pthread_mutex_unlock(&port_resource_lock);
+	return found && found->magic == PORT_RESOURCE_MAGIC ? found : NULL;
+}
+
+struct port_resource *port_resource_new(DWORD type, size_t bytes)
+{
+	struct port_resource *r = calloc(1, sizeof(*r));
+	if (!r)
+		return NULL;
+	if (bytes)
+	{
+		r->memory = port_video_alloc(bytes, PORT_VIDEO_PAGE);
+		if (!r->memory)
+		{
+			free(r);
+			return NULL;
+		}
+		r->header.resource.Data = port_video_physical(r->memory);
+	}
+	r->header.resource.Common = type | PORT_COMMON_CREATED | 1;
+	r->magic = PORT_RESOURCE_MAGIC;
+	pthread_mutex_lock(&port_resource_lock);
+	r->next = port_resources;
+	port_resources = r;
+	pthread_mutex_unlock(&port_resource_lock);
+	return r;
+}
+
+void port_resource_free(struct port_resource *resource)
+{
+	struct port_resource **link;
+	if (!resource)
+		return;
+	pthread_mutex_lock(&port_resource_lock);
+	for (link = &port_resources; *link; link = &(*link)->next)
+		if (*link == resource)
+		{
+			*link = resource->next;
+			break;
+		}
+	pthread_mutex_unlock(&port_resource_lock);
+	port_video_free(resource->memory);
+	resource->magic = 0;
+	free(resource);
+}
+
+/* ---- notes ---- */
+
+void port_graphics_note(char const *message)
+{
+	/* each distinct message once (by its address: the callers pass literals) */
+	static char const *seen[64];
+	static int count;
+	int i;
+	for (i = 0; i < count; i++)
+		if (seen[i] == message)
+			return;
+	if (count < 64)
+		seen[count++] = message;
+	fprintf(stderr, "%s\n", message);
+}
