@@ -1,0 +1,98 @@
+/* Game-ABI check reporting and private readback used only by sound tests. */
+#ifndef PORT_SOUND_CHECKS_H
+#define PORT_SOUND_CHECKS_H
+#ifdef __cplusplus
+#include <xtl.h>
+#endif
+#include "state.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void __cdecl test_clock(DWORD ms);
+void __cdecl test_advance(DWORD ms);
+void __cdecl test_real_clock(void);
+void __cdecl test_watch_free(void *address);
+int __cdecl test_freed(void);
+int __cdecl test_device_count(void);
+int __cdecl test_buffer_count(void);
+int __cdecl test_stream_count(void);
+DWORD __cdecl test_stream_flags(LPDIRECTSOUNDSTREAM s);
+int __cdecl test_light_spatial(void);
+DWORD __cdecl test_bin_headroom(DWORD bin);
+const struct listener_settings *__cdecl test_listener(void);
+const struct source_settings *__cdecl test_source(LPDIRECTSOUNDBUFFER b);
+const struct voice_settings *__cdecl test_buffer_voice(LPDIRECTSOUNDBUFFER b);
+const struct voice_settings *__cdecl test_stream_voice(LPDIRECTSOUNDSTREAM s);
+DWORD __cdecl test_cursor(LPDIRECTSOUNDBUFFER b);
+LONG __cdecl test_pitch(LPDIRECTSOUNDSTREAM s);
+const DSLFODESC *__cdecl test_lfo(LPDIRECTSOUNDSTREAM s, DWORD index);
+const DSENVELOPEDESC *__cdecl test_envelope(LPDIRECTSOUNDSTREAM s);
+LPDIRECTSOUNDBUFFER __cdecl test_output(LPDIRECTSOUNDSTREAM s);
+const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *__cdecl test_effect(DWORD index);
+const DSEFFECTIMAGELOC *__cdecl test_location(void);
+#ifdef __cplusplus
+int __cdecl printf(const char *, ...);
+}
+
+static int failed;
+static void check(const char *name, bool pass, int line)
+{
+    printf("%s %s line %d\n", pass ? "PASS" : "FAIL", name, line);
+    if (!pass)
+        ++failed;
+}
+#define CHECK(call, expr) check(#call, !!(expr), __LINE__)
+static int finish()
+{
+    printf("DONE\n");
+    return failed != 0;
+}
+
+static LPDIRECTSOUND open_device()
+{
+    LPDIRECTSOUND sound = NULL;
+    HRESULT hr = DirectSoundCreate(NULL, &sound, NULL);
+    CHECK(DirectSoundCreate, SUCCEEDED(hr) && sound);
+    return sound;
+}
+
+static DSBUFFERDESC buffer_desc(WAVEFORMATEX *format, DWORD size)
+{
+    DSBUFFERDESC desc = {};
+    desc.dwSize = sizeof(desc);
+    desc.lpwfxFormat = format;
+    desc.dwBufferBytes = size;
+    return desc;
+}
+
+static LPDIRECTSOUNDSTREAM open_stream(LPDIRECTSOUND sound, WAVEFORMATEX *wave, DWORD capacity,
+                                       port_dsstream_callback callback = NULL, void *context = NULL)
+{
+    DSSTREAMDESC desc = {};
+    desc.lpwfxFormat = wave;
+    desc.dwMaxAttachedPackets = capacity;
+    desc.lpfnCallback = callback;
+    desc.lpvContext = context;
+    LPDIRECTSOUNDSTREAM stream = NULL;
+    HRESULT hr = IDirectSound_CreateSoundStream(sound, &desc, &stream, NULL);
+    CHECK(IDirectSound_CreateSoundStream, SUCCEEDED(hr) && stream);
+    return stream;
+}
+
+static DWORD buffer_status(LPDIRECTSOUNDBUFFER b)
+{
+    DWORD status = ~0ul;
+    b->GetStatus(&status);
+    return status;
+}
+
+static DWORD stream_status(LPDIRECTSOUNDSTREAM s)
+{
+    DWORD status = ~0ul;
+    HRESULT hr = s->GetStatus(&status);
+    CHECK(stream.GetStatus, SUCCEEDED(hr));
+    return status;
+}
+#endif
+#endif
