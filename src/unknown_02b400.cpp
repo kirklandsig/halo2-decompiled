@@ -595,6 +595,11 @@ struct s_2fd90_projection
 // cutting plane and the output plane 128 (+0x3e); the matrix fill as a new inline helper 320 (1262 B, and the
 // matched 0x2c790 moves 0 -> 83); the near test as `!= 0.0f` with its arms swapped 147; `plane.k = scale` stored ahead
 // of the two scaled rows 122. Body unchanged.
+// M3 lane 1 r238 (H2M_FAST with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a). Forms:
+// the scaling rows through the existing vector3f_scale of the normal by `reciprocal * scale` (its header included)
+// with plane.k set after 124 (the product stays shared); that header included alone 122 (same code); the half sizes
+// written `0.5f * (size * scale)` 122 (same code); the scalars declared ahead of the projection pointer 122 (same
+// code); the reciprocal computed ahead of the far distance 122 (same code). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
