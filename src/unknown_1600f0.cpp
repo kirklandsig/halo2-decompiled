@@ -2474,6 +2474,13 @@ PRIVATE inline long score_string_list_1608e0()
 // widths in main's order 684, time first 684, name/score/time 686, score/name/time 684; the height after the flags
 // block 698 (2863 B); the row total ahead of the title 357, after the flags block 294; both late 710. The 0x19eae0
 // conditional argument on main's body 706. Body unchanged at 679.
+// M3 lane 2 r221 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). Held 41 form re-measured 41 (2879 B, first
+// +0x9e) and the 686 form 686. Aimed at the origin's dword piece that wins the panel's tie: on the 686 form, the title
+// bounds taken from the row position 686; left and top from the row position with right and bottom from the bounds'
+// own 686; x from the row position and y from the origin 686; that bounds form on the 41 form 41; the title bounds
+// from the row position with the header row as `+= 0x18` 686. Each time the copy folds back to the origin and its
+// piece keeps its references, so the tie is unchanged. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
