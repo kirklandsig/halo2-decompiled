@@ -1505,6 +1505,10 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // B); the dot-after form with the dot's operands swapped 461 (same code); that form with 0x29ab90's conditional clamp
 // into a new local 661 (3499 B, first +0x60), and with its floor-then-if maximum through a new local 661 (3499 B, first
 // +0x60). Body unchanged.
+// M3 lane 16 r258 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run; control 456 at 3504/3499 B,
+// +0x100). Forms: the length local `real const` 456 (same code); the flip as `local_21 ^= !local_22;` 657 (3500 B) and
+// as `if (!local_22) local_21 ^= true;` 657 (3501 B); the copy of the input into local_5 made right after the 0x26c180
+// call 527; the listed closing `dot3f(&local_7, &local_9)` re-measured 456 (same code). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
