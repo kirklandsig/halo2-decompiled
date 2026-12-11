@@ -720,7 +720,7 @@ void function_b75a0(long object_index, point3f const *point, vector3f const *for
 	s_location const *location, bool unknown);
 void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 void __stdcall function_b93b0(long parent_index, long object_index, short node_index);
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 void __stdcall function_1e2930(long object_index, long actor_index);
 void function_a83e0(long object_index, long parent_index, point3f const *point, short node_index,
 	vector3f const *forward);
@@ -759,7 +759,7 @@ void function_fa820(long projectile_index, vector3f const *impulse)
 		vector3f_add(&projectile->linear_velocity, impulse, &projectile->linear_velocity);
 
 		vector3f axis;
-		random_unit_vector(&axis, &g_4e7408->unknown0);
+		random_unit_vector(&g_4e7408->unknown0, &axis);
 		real spin = function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__);
 		spin *= (real)sqrt(length_sq3f(impulse));
 
