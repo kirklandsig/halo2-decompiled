@@ -9,6 +9,16 @@ matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @Scarlet-Noble's #2020: closer scores and notes, no new match.
+
+## 2026-12-11: 11171 functions match
+
+```
+matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 3 new matches, `0x24cf66` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
 - @Scarlet-Noble's #2018: the results object at 0x510cb0 is declared once for both builds, with the input-device block kept as its field in the game build; `0x54590`, `0xc2d00` and `0x185be0` matched as accepted link-time coin flips (their source is unchanged).
 
