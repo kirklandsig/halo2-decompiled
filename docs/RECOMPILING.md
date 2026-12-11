@@ -550,28 +550,41 @@ Apart from the platform layer:
 
 ### The `port/` folder (2026-12-11)
 
-The port's first layers are in [`port/`](../port/README.md), with
-[`port/README.md`](../port/README.md) describing them:
+The port's layers are in [`port/`](../port/README.md), each folder with a
+README:
 
 - `port/compat/` is the compiler layer: what another compiler needs to read
   the source the way Microsoft's compiler does (keywords, `__declspec` forms,
   the SSE vector type and its intrinsics, and the few C library calls the
-  source uses under Microsoft's names).
+  source uses under Microsoft's names). Its `msvc_runtime.c` holds the
+  functions clang's code calls by itself (the stack probe, the 64-bit
+  division helpers, `operator new` and `delete`) and the C library's print
+  functions with Microsoft's rules.
 - `port/platform/` is the platform layer: the console's system services
-  (files, threads, memory, input, settings), networking, Xbox Live and voice,
-  declared the way the game uses them. Every name in it is one the game's
-  source already uses, and its layouts and constants come from the game's
-  own matched functions, named beside each field. Nothing in it comes from
-  the console SDK's headers or documentation.
+  (files, threads, memory, input, settings), graphics, sound, networking,
+  Xbox Live and voice, declared the way the game uses them. Every name in it
+  is one the game's source already uses, and its layouts and constants come
+  from the game's own matched functions, named beside each field. Nothing in
+  it comes from the console SDK's headers or documentation.
+- `port/runtime/` is native code behind the system services: the clock,
+  threads and waits, files, memory, the console's settings, saved games and
+  input, with a gamepad backend on the host's input devices.
+- `port/online/` answers every networking, Xbox Live and voice call the way
+  a console with no network cable would, and replaces those answers with
+  native networking one family at a time.
 - `port/probe.py` compiles every game source file for syntax and types
   against these headers and groups the failures by their first error.
+- `port/link.py` compiles every file the probe accepts to an object, links
+  the objects with the port's own code into one image, lists every name the
+  image still lacks, and can run it (`port/link/start.cpp` is the port's
+  `main`).
 
 | Compiler | Game source files that compile (of 1,824) |
 | --- | --- |
-| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,753 |
-| clang 18, the host's layout (`i686-linux-gnu`) | 1,750 |
-| GCC 13, the source as it is | 330 |
-| GCC 13, Microsoft's assembly blocks removed first | 1,723 |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,822 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,818 |
+| GCC 13, the source as it is | 337 |
+| GCC 13, Microsoft's assembly blocks removed first | 1,814 |
 
 The port will use clang with Microsoft's layout. It reads the game's
 assembly blocks, its jumps past initialisations and its other Microsoft forms
@@ -581,10 +594,19 @@ member function takes 8 bytes, and four files fail their size checks for
 it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
 rewriting them would change matched source, which the port does not do.
 
-Of the 71 files clang does not take yet, 65 fail first on graphics and sound,
-the next platform headers. Three need fixes in the platform layer (two calls
-declared without their calling convention, and the compile-time assertion
-macro). Three fail on Microsoft rules clang does not follow: a `__stdcall`
-destructor whose declaration in its class leaves the keyword out, a `FILE *` compared
-with 0 by `>`, and a `__fastcall` function pointer set from a function
-declared without a convention. Nothing is built or linked for the port yet.
+The two files clang does not take are questions about the game source
+itself: three `inline` declarations after their functions' definitions
+(`src/unknown_12a1b0.cpp`, lines 2466 to 2468), and a `FILE *` compared with
+0 by `>` (`src/unknown_2d7aa0.cpp`, lines 27 and 59). They hold 17 of the
+names the port's image lacks, among them the controllers the sound start-up
+needs.
+
+With clang and Microsoft's layout, the 1,822 objects link into one 9 MB image
+on the Linux host, with the host's C library. Every file that compiles also
+produces code. Linked without the host's libraries, the image lacks 310
+names: 162 are platform calls with no native code yet (most of them graphics
+and sound), 120 are supplied by the host's C and C++ libraries when they are
+linked in, 17 are in the two files above, and the rest are small. Run,
+it starts and stops where the graphics device would be created, the next
+layer to write. These are the link's numbers of 2026-12-11; `port/README.md`
+and `port/link/README.md` keep them current.
