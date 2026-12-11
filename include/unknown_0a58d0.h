@@ -185,6 +185,7 @@ public:
 	virtual long v0();
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
+	virtual void v36(long a, long b, long c, long d) {}
 };
 
 /* the library routines the entity code calls; none are decompiled yet */

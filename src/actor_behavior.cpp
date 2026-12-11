@@ -23,7 +23,213 @@
 #include "actor_behavior.h"
 
 /* the handlers by behavior type (slot_handler.h) */
-s_slot_handler *g_46eeb8[k_slot_type_count];
+extern s_slot_handler_2 g_47e120;
+extern s_slot_handler_1 g_actor_behavior_command_script_handler;
+extern s_slot_handler_2 g_47dfd0;
+extern s_slot_handler_2 g_47df10;
+extern s_slot_handler_1 g_actor_behavior_wait_handler;
+extern s_slot_handler_0 g_47f7dc;
+extern s_slot_handler_2 g_47ecb8;
+extern s_slot_handler_2 g_47ee18;
+extern s_slot_handler_2 g_47ee68;
+extern s_slot_handler_2 g_47f790;
+extern s_slot_handler_1 g_47de20;
+extern s_slot_handler_2 g_47de70;
+extern s_slot_handler_2 g_47daa8;
+extern s_slot_handler_2 g_47daf8;
+extern s_slot_handler_2x g_47e898;
+extern s_slot_handler_0 g_47ddf8;
+extern s_slot_handler_0 g_47dde4;
+extern s_slot_handler_2 g_actor_behavior_15_handler;
+extern s_slot_handler_0 g_47ddbc;
+extern s_slot_handler_0 g_47da7c;
+extern s_slot_handler_0 g_47da90;
+extern s_slot_handler_1x g_47e3c8;
+extern s_slot_handler_0 g_47e39c;
+extern s_slot_handler_2 g_47ed08;
+extern s_slot_handler_2 g_47e848;
+extern s_slot_handler_0 g_47e3b0;
+extern s_slot_handler_2 g_47ed58;
+extern s_slot_handler_1 g_47e5a8;
+extern s_slot_handler_2 g_47e908;
+extern s_slot_handler_2 g_47e080;
+extern s_slot_handler_2x g_47e648;
+extern s_slot_handler_2 g_47e6b8;
+extern s_slot_handler_2 g_47e5f8;
+extern s_slot_handler_0 g_47e594;
+extern s_slot_handler_1 g_47e7a8;
+extern s_slot_handler_2 g_47dc38;
+extern s_slot_handler_2 g_47dbe8;
+extern s_slot_handler_2 g_47d9e0;
+extern s_slot_handler_0 g_47de0c;
+extern s_slot_handler_0 g_47d9cc;
+extern s_slot_handler_0 g_47e768;
+extern s_slot_handler_0 g_47ddd0;
+extern s_slot_handler_0 g_47e72c;
+extern s_slot_handler_0 g_47e740;
+extern s_slot_handler_0 g_47e718;
+extern s_slot_handler_0 g_47e704;
+extern s_slot_handler_2x g_47eda8;
+extern s_slot_handler_1 g_47e4f8;
+extern s_slot_handler_0 g_47e4e0;
+extern s_slot_handler_2 g_47dec0;
+extern s_slot_handler_1 g_47dd70;
+extern s_slot_handler_0 g_47e47c;
+extern s_slot_handler_0 g_47e454;
+extern s_slot_handler_0 g_47e4a4;
+extern s_slot_handler_0 g_47e4b8;
+extern s_slot_handler_0 g_47e468;
+extern s_slot_handler_0 g_47e490;
+extern s_slot_handler_0 g_47f7f0;
+extern s_slot_handler_0 g_47e440;
+extern s_slot_handler_0 g_47e42c;
+extern s_slot_handler_1 g_47d980;
+extern s_slot_handler_2x g_47dd00;
+extern s_slot_handler_0 g_47dcd4;
+extern s_slot_handler_0 g_47dce8;
+extern s_slot_handler_0 g_47e4cc;
+extern s_slot_handler_2x g_47e9d0;
+extern s_slot_handler_0 g_47e990;
+extern s_slot_handler_0 g_47e9a4;
+extern s_slot_handler_0 g_47e9b8;
+extern s_slot_handler_2 g_47eeb8;
+extern s_slot_handler_2 g_47eb08;
+extern s_slot_handler_2 g_47db98;
+extern s_slot_handler_2 g_47db48;
+extern s_slot_handler_2 g_47dc88;
+extern s_slot_handler_0 g_47e754;
+extern s_slot_handler_0 g_47e790;
+extern s_slot_handler_0 g_47e77c;
+extern s_slot_handler_2 g_47da30;
+extern s_slot_handler_2 g_47eab8;
+extern s_slot_handler_2 g_47ea68;
+extern s_slot_handler_0 g_47ea3c;
+extern s_slot_handler_0 g_47ea50;
+extern s_slot_handler_2x g_47ec48;
+extern s_slot_handler_0 g_47e97c;
+extern s_slot_handler_0 g_47e954;
+extern s_slot_handler_0 g_47e968;
+extern s_slot_handler_1 g_47e300;
+extern s_slot_handler_1 g_47e350;
+extern s_slot_handler_2 g_47e260;
+extern s_slot_handler_2 g_47e210;
+extern s_slot_handler_2 g_47e2b0;
+extern s_slot_handler_1 g_actor_behavior_default_handler;
+extern s_slot_handler_1 g_47e030;
+extern s_slot_handler_2 g_47eb58;
+extern s_slot_handler_2 g_actor_behavior_6c_handler;
+extern s_slot_handler_2 g_47e1c0;
+extern s_slot_handler_0 g_47e01c;
+extern s_slot_handler_2 g_47f808;
+extern s_slot_handler_1 g_47f958;
+extern s_slot_handler_2 g_47f8a8;
+extern s_slot_handler_2 g_47f8f8;
+extern s_slot_handler_0 g_47f944;
+extern s_slot_handler_2 g_47f858;
+extern s_slot_handler_2 g_47f9a8;
+extern s_slot_handler_1 g_47f9f8;
+extern s_slot_handler_2 g_47fa48;
+extern s_slot_handler_0 g_47fa94;
+extern s_slot_handler_2 g_47ef08;
+extern s_slot_handler_2x g_47df60;
+extern s_slot_handler_2x g_47faa8;
+extern s_slot_handler_2 g_47e7f8;
+extern s_slot_handler_2 g_47eff8;
+extern s_slot_handler_2 g_47ef58;
+
+#if GAME_BUILD
+// verified at 0x46f848..0x46fa4f
+s_slot_child g_46f848[26] =
+{
+	{0x80, 1, NONE, {0}, 0, 0, 0},
+	{0x4, 1, NONE, {0}, 0, 0, 0},
+	{0x2f, 1, NONE, {0}, 0, 0, 0},
+	{0x8, 1, NONE, {0}, 0, 0, 0},
+	{0x38, 1, NONE, {0}, 0, 0, 0},
+	{0x44, 1, NONE, {0}, 0, 0, 0},
+	{0x3c, 1, NONE, {0}, 0, 0, 0},
+	{0x3d, 1, NONE, {0}, 0, 0, 0},
+	{0x40, 1, NONE, {0}, 0, 0, 0},
+	{0x41, 1, NONE, {0}, 0, 0, 0},
+	{0x2d, 1, NONE, {0}, 0, 0, 0},
+	{0x5c, 1, NONE, {0}, 0, 0, 0},
+	{0x5a, 1, NONE, {0}, 0, 0, 0},
+	{0x5e, 1, NONE, {0}, 0, 0, 0},
+	{0x5b, 1, 5, {0}, 1.0f, 0, 0},
+	{0x2a, 1, NONE, {0}, 0, 0, 0},
+	{0x4d, 1, 0, {0}, 0.5f, 0, 0},
+	{0x4c, 1, NONE, {0}, 0, 0, 0},
+	{0x4e, 1, NONE, {0}, 0, 0, 0},
+	{0x5d, 1, NONE, {0}, 0, 0, 0},
+	{0x59, 1, 6, {0}, 2.5f, 0, 0},
+	{0xe, 1, NONE, {0}, 0, 0, 0},
+	{0x58, 1, NONE, {0}, 0, 0, 0},
+	{0x62, 1, NONE, {0}, 0, 0, 0},
+	{0x68, 1, NONE, {0}, 0, 0, 0},
+	{0x6a, 0, NONE, {0}, 0, 0, 0},
+};
+#endif
+
+s_slot_handler_1 g_47e548 =
+{
+	{
+		1, 1, NONE, -2, 0,
+		actor_behavior_priority_minimum, function_1bced0, 0, 0, NONE, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+#if GAME_BUILD
+	function_1a79e0, 26, g_46f848 // verified at 0x47e588..0x47e590
+#else
+	0, 0, 0
+#endif
+};
+
+s_slot_handler_2 g_47e0d0 =
+{
+	{
+		2, 2, NONE, -2, 0,
+		actor_behavior_priority_minimum, function_1bced0, 0, 0, NONE, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+	0, 0, 0
+};
+
+s_slot_handler *g_46eeb8[k_slot_type_count] =
+{
+	NULL, &g_47e548.head, &g_47e0d0.head, &g_47e120.head,
+	&g_actor_behavior_command_script_handler.head, &g_47dfd0.head, &g_47df10.head, &g_actor_behavior_wait_handler.head,
+	(s_slot_handler *)&g_47f7dc, &g_47ecb8.head, &g_47ee18.head, &g_47ee68.head,
+	&g_47f790.head, NULL, &g_47de20.head, &g_47de70.head,
+	&g_47daa8.head, &g_47daf8.head, &g_47e898.base.head, (s_slot_handler *)&g_47ddf8,
+	(s_slot_handler *)&g_47dde4, &g_actor_behavior_15_handler.head, (s_slot_handler *)&g_47ddbc, NULL,
+	(s_slot_handler *)&g_47da7c, (s_slot_handler *)&g_47da90, NULL, &g_47e3c8.base.head,
+	(s_slot_handler *)&g_47e39c, &g_47ed08.head, &g_47e848.head, (s_slot_handler *)&g_47e3b0,
+	&g_47ed58.head, NULL, &g_47e5a8.head, &g_47e908.head,
+	&g_47e080.head, &g_47e648.base.head, &g_47e6b8.head, &g_47e5f8.head,
+	(s_slot_handler *)&g_47e594, NULL, &g_47e7a8.head, &g_47dc38.head,
+	&g_47dbe8.head, &g_47d9e0.head, (s_slot_handler *)&g_47de0c, (s_slot_handler *)&g_47d9cc,
+	(s_slot_handler *)&g_47e768, (s_slot_handler *)&g_47ddd0, (s_slot_handler *)&g_47e72c, (s_slot_handler *)&g_47e740,
+	(s_slot_handler *)&g_47e718, (s_slot_handler *)&g_47e704, &g_47eda8.base.head, NULL,
+	&g_47e4f8.head, (s_slot_handler *)&g_47e4e0, &g_47dec0.head, &g_47dd70.head,
+	(s_slot_handler *)&g_47e47c, (s_slot_handler *)&g_47e454, (s_slot_handler *)&g_47e4a4, (s_slot_handler *)&g_47e4b8,
+	(s_slot_handler *)&g_47e468, (s_slot_handler *)&g_47e490, (s_slot_handler *)&g_47f7f0, (s_slot_handler *)&g_47e440,
+	(s_slot_handler *)&g_47e42c, NULL, &g_47d980.head, &g_47dd00.base.head,
+	(s_slot_handler *)&g_47dcd4, (s_slot_handler *)&g_47dce8, (s_slot_handler *)&g_47e4cc, NULL,
+	&g_47e9d0.base.head, (s_slot_handler *)&g_47e990, (s_slot_handler *)&g_47e9a4, (s_slot_handler *)&g_47e9b8,
+	&g_47eeb8.head, &g_47eb08.head, &g_47db98.head, &g_47db48.head,
+	&g_47dc88.head, (s_slot_handler *)&g_47e754, (s_slot_handler *)&g_47e790, (s_slot_handler *)&g_47e77c,
+	&g_47da30.head, &g_47eab8.head, &g_47ea68.head, (s_slot_handler *)&g_47ea3c,
+	(s_slot_handler *)&g_47ea50, &g_47ec48.base.head, (s_slot_handler *)&g_47e97c, (s_slot_handler *)&g_47e954,
+	(s_slot_handler *)&g_47e968, NULL, &g_47e300.head, &g_47e350.head,
+	&g_47e260.head, &g_47e210.head, &g_47e2b0.head, NULL,
+	&g_actor_behavior_default_handler.head, NULL, &g_47e030.head, &g_47eb58.head,
+	&g_actor_behavior_6c_handler.head, &g_47e1c0.head, (s_slot_handler *)&g_47e01c, NULL,
+	&g_47f808.head, NULL, &g_47f958.head, &g_47f8a8.head,
+	&g_47f8f8.head, (s_slot_handler *)&g_47f944, &g_47f858.head, &g_47f9a8.head,
+	&g_47f9f8.head, &g_47fa48.head, NULL, (s_slot_handler *)&g_47fa94,
+	&g_47ef08.head, NULL, &g_47df60.base.head, &g_47faa8.base.head,
+	&g_47e7f8.head, &g_47eff8.head, &g_47ef58.head
+};
 
 #define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_4f55f0->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
 

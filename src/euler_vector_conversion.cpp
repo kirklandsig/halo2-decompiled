@@ -15,8 +15,8 @@ void function_11df60(vector3f const *rotation,
 }
 
 // @retail 0x11dfb0
-void function_11dfb0(vector2f const *rotation,
-	vector3f *forward, vector3f *up)
+void function_11dfb0(vector3f *forward, vector3f *up,
+	vector2f const *rotation)
 {
 	transform4x3f matrix;
 	function_141ce0(rotation->i, rotation->j, 0.f, &matrix);

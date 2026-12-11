@@ -22,19 +22,12 @@ PRIVATE __forceinline void *function_1c2d41(long arg_0, long arg_1)
  return local_0;
 }
 
-#include "pair_filter_class.h"
-class c_1c3450;
-void function_1c3450(c_1c3450 *arg_0);
-class c_1c2d40 : public c_2dfbf0
+#include "contact_rule_filter.h"
+
+inline void *c_1c2d40::operator new(size_t size)
 {
-public:
- virtual ~c_1c2d40() { function_1c3450((c_1c3450 *)this); }
- static void *operator new(size_t arg_0) { return function_1c2d41(arg_0, 0x22); }
- static void operator delete(void *arg_0)
- {
-  g_480118->allocate((long)arg_0, ((c_havok_reference_counted *)arg_0)->allocation_size, 0x22);
- }
-};
+ return function_1c2d41(size, 0x22);
+}
 
 struct s_3111d0
 {

@@ -35,9 +35,12 @@ long __stdcall function_20a170(long object_index)
 	return result;
 }
 
-// The initialization at 0x20a1a0 installs these casts in the runtime table.
-long (__stdcall *g_4f7640)(long) = function_20a170;
-long (__stdcall *g_4f7658)(script_value) = function_20a130;
+// Slots of the type cast table g_4f5770; they start at zero, as in retail,
+// and function_20a1a0 below stores these casts into them at run time (verified
+// at 0x20a1e9 and 0x20a25c: 0x4f7640 and 0x4f7658 are slots 31 * 62 + 50 and
+// 31 * 62 + 56 of the table at 0x4f5770). The names are the table's own slots.
+#define g_4f7640 g_4f5770[31 * 62 + 50]
+#define g_4f7658 (*(long (__stdcall **)(script_value))&g_4f5770[31 * 62 + 56])
 
 
 typedef long (__stdcall *t_runtime_cast)(long);

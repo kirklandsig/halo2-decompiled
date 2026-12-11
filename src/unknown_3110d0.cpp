@@ -2,9 +2,9 @@
 // Havok (third-party physics library): the deleting destructor of an object
 // given back with tag 0x2a, and an object set from a description in two
 // steps.
-#include "tagged_objects_2e4ff0.h"
+#include "world_3101c0.h"
 
-// @retail 0x3110d0 deleting class_310a70
+// @retail 0x3110d0 deleting c_3101c0
 
 struct s_311100;
 

@@ -4,9 +4,10 @@
    vtables 0x450fa0, 0x451058, 0x451188, 0x451240, 0x451318 and 0x451410) and
    of the game engine statborg (vtable 0x4516a8).
 
-   The entity definitions have 27 slots. Slots shared with other vtables
-   (identical code the linker folded) are owned by the class listed first;
-   slots that no decompiled function owns keep placeholder bodies. */
+   The entity definitions have 27 slots, and each table holds retail's slots.
+   A slot whose code is identical to another function's (a constant, `return
+   true`) is written as that code here; the linker folds the two, as retail's
+   did. */
 
 #include "unknown_11c920.h"
 #include "globals.h"
@@ -46,33 +47,37 @@ public:
 	virtual long v3() { return 0; }
 	virtual long v4() { return 0; }
 	virtual long v5() { return 0; }
-	virtual bool v6(long a) { return false; }
+	virtual bool v6(long a) { return true; }
 	virtual bool v7(long a) { return false; }
-	virtual bool v8(long a, long b) { return false; }
-	virtual void v9(long a, long b, long *size) {}
+	virtual bool v8(long a, long b) { return true; }
+	virtual void v9(long a, long b, long *size) { *size = 0; }
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, dword *flags, long *size) {}
 	virtual void v12(long a, void const *data, long c, s_bitstream *stream) {}
-	virtual bool v13(long a, void *data, s_bitstream *stream) { return false; }
+	virtual bool v13(long a, void *data, s_bitstream *stream) { return true; }
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8) { return false; }
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream) { return false; }
-	virtual void v16(long a, long b, long c) {}
-	virtual bool v17(long a, long b, long c) { return false; }
+	virtual bool v16(long a, long b, long c) { return true; }
+	virtual bool v17(long a, long b, long c) { return true; }
 	virtual void v18(s_entity_slot *entity, long b, void *state) {}
-	virtual bool v19(long a, long b, long c, void *data) { return false; }
-	virtual bool v20(s_entity_slot *entity, long b, long c, void *data) { return false; }
-	virtual void v21(s_entity_slot *entity) {}
+	virtual bool v19(long a, long b, long c, void *data);
+	virtual bool v20(s_entity_slot *entity, long b, long c, void *data);
+	virtual void v21(s_entity_slot *entity);
 	virtual bool v22(s_entity_slot *entity, long b, long c, long d, long e, long f);
-	virtual bool v23(s_entity_slot *entity, long b, long c, void *data) { return false; }
+	virtual bool v23(s_entity_slot *entity, long b, long c, void *data);
 	virtual bool v24(s_entity_slot *entity);
-	virtual bool v25(s_entity_slot *entity) { return false; }
+	virtual bool v25(s_entity_slot *entity);
 	virtual void v26(long a, dword *flags, long size, char *buffer) {}
 };
 
-/* slayer: also the oddball's slots 5, 11, 14 and 15 */
+/* slayer. The small constant slots of each class (here and below) are
+   retail's; the linker folds each with any identical body elsewhere. */
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual const char *v1();
+	virtual long v2() { return 0x24; }
+	virtual long v4() { return 5; }
 	virtual long v5();
 	virtual void v11(long a, dword *flags, long *size);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
@@ -83,7 +88,10 @@ public:
 class c_ctf_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual long v0() { return 1; }
 	virtual const char *v1();
+	virtual long v4() { return 0xb; }
+	virtual long v5() { return 0x3f; }
 	virtual long v2();
 	virtual void v11(long a, dword *flags, long *size);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
@@ -91,9 +99,11 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-class c_oddball_globals_entity_definition : public c_game_engine_entity_definition
+/* oddball: retail's table keeps slayer's slots 2, 4, 5, 11, 14 and 15 */
+class c_oddball_globals_entity_definition : public c_slayer_globals_entity_definition
 {
 public:
+	virtual long v0() { return 2; }
 	virtual const char *v1();
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
@@ -101,8 +111,10 @@ public:
 class c_king_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual long v0() { return 3; }
 	virtual const char *v1();
 	virtual long v2();
+	virtual long v4() { return 7; }
 	virtual long v5();
 	virtual void v11(long a, dword *flags, long *size);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
@@ -113,8 +125,10 @@ public:
 class c_territories_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual long v0() { return 4; }
 	virtual const char *v1();
 	virtual long v2();
+	virtual long v4() { return 0x16; }
 	virtual long v5();
 	virtual void v11(long a, dword *flags, long *size);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
@@ -125,8 +139,11 @@ public:
 class c_juggernaut_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual long v0() { return 5; }
 	virtual const char *v1();
 	virtual long v2();
+	virtual long v4() { return 6; }
+	virtual long v5() { return 0x3f; }
 	virtual void v11(long a, dword *flags, long *size);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
 	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
@@ -136,8 +153,10 @@ public:
 class c_game_engine_statborg_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual long v0() { return 7; }
 	virtual const char *v1();
 	virtual long v2();
+	virtual long v4() { return 0x18; }
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v11(long a, dword *flags, long *size);
 	virtual bool v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8);
@@ -148,9 +167,17 @@ public:
 	virtual bool v22(s_entity_slot *entity, long b, long c, long d, long e, long f);
 	virtual bool v23(s_entity_slot *entity, long b, long c, void *data);
 	virtual bool v24(s_entity_slot *entity);
+	virtual bool v25(s_entity_slot *entity) { return true; }
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
+/* the entity definitions of the game engine globals (0x82240 registers them) */
+c_slayer_globals_entity_definition g_4797b0;
+c_ctf_globals_entity_definition g_4797b4;
+c_oddball_globals_entity_definition g_4797b8;
+c_king_globals_entity_definition g_4797bc;
+c_territories_globals_entity_definition g_4797c0;
+c_juggernaut_globals_entity_definition g_4797c4;
 c_game_engine_statborg_entity_definition g_4797cc;
 
 /* the globals of each game engine: the fields they all have, then their own */
@@ -222,6 +249,12 @@ bool c_slayer_globals_entity_definition::v15(long a, dword *flags, long c, void 
 		result = false;
 	*flags = read;
 	return result;
+}
+
+// @retail 0x99820
+const char *c_slayer_globals_entity_definition::v1()
+{
+	return "slayer-engine-globals";
 }
 
 // @retail 0x99830
@@ -937,6 +970,86 @@ bool c_game_engine_statborg_entity_definition::v15(long a, dword *flags, long c,
 	else
 		result = false;
 	*flags = mask;
+	return result;
+}
+
+/* the slots that the six game engine globals share (the statborg replaces them): each
+   acts only while the definition's type is the current engine peer's */
+// @retail 0xa45e0
+bool c_game_engine_entity_definition::v19(long a, long b, long c, void *data)
+{
+	bool peer_dispatch_done = false;
+	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	long id = NONE;
+	if (manager)
+		id = manager->get_current_id();
+	if (v0() == id)
+	{
+		g_55e4d0[g_4e9ae8->engine_index]->p44(c, (long)data);
+		peer_dispatch_done = true;
+	}
+	return peer_dispatch_done;
+}
+
+// @retail 0xa4650
+bool c_game_engine_entity_definition::v20(s_entity_slot *entity, long b, long c, void *data)
+{
+	bool result = false;
+	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	long id = NONE;
+	if (manager)
+		id = manager->get_current_id();
+	if (v0() == id)
+	{
+		g_55e4d0[g_4e9ae8->engine_index]->p45(b, c, (long)data);
+		result = true;
+	}
+	return result;
+}
+
+// @retail 0xa46c0
+void c_game_engine_entity_definition::v21(s_entity_slot *entity)
+{
+	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	long id = NONE;
+	if (manager)
+		id = manager->get_current_id();
+	if (v0() == id)
+	{
+		if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value24 != NONE)
+		{
+			if (((entity->id ^ g_4e9ae8->value24) & 0x3ff) == 0)
+				g_4e9ae8->value24 = entity->id;
+		}
+	}
+}
+
+// @retail 0xa4730
+bool c_game_engine_entity_definition::v23(s_entity_slot *entity, long b, long c, void *data)
+{
+	bool result = false;
+	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	long id = NONE;
+	if (manager)
+		id = manager->get_current_id();
+	if (v0() == id)
+		result = g_55e4d0[g_4e9ae8->engine_index]->p46(b, c, (long)data);
+	return result;
+}
+
+// @retail 0xa47a0
+bool c_game_engine_entity_definition::v25(s_entity_slot *entity)
+{
+	bool result = false;
+	c_engine_peer *manager = g_55e4d0[g_4e9ae8->engine_index];
+	long id = NONE;
+	if (manager)
+		id = manager->get_current_id();
+	if (v0() == id)
+	{
+		g_4e9ae8->value24 = entity->id;
+		result = true;
+	}
 	return result;
 }
 

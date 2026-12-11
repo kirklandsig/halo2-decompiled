@@ -1,50 +1,41 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): destroys an object built on the
 // reference object and two interfaces, and frees it when asked.
-#include "reference_counted_2d88a0.h"
+#include "query_filter_30d1b0.h"
+#include "pair_filter_class.h"
 
 class class_30d280;
-
 void __fastcall function_30d280(class_30d280 *object);
 
-class deleting_30d250;
-
-// the reference object, and the two interfaces at 0xc and 0x10; the object
-// frees itself through any of the three
-class part_a_30d250
+// During construction these subobjects use the collection-query interfaces.
+listeners_30d1b0 *listener_b_30d1b0::function_30d250(unsigned int flags)
 {
-public:
-	virtual deleting_30d250 *function_30d250(unsigned int flags) = 0;
+	pair_collection_filter *part = (pair_collection_filter *)this;
+	part->pair_collection_filter::~pair_collection_filter();
+	if (flags & 1)
+	{
+		::operator delete(part);
+	}
+	return (listeners_30d1b0 *)part;
+}
 
-	unsigned short memory_size;
-	unsigned short reference_count;
-	long field_8;
-};
-
-class part_b_30d250
+listeners_30d1b0 *listener_c_30d1b0::function_30d250(unsigned int flags)
 {
-public:
-	virtual deleting_30d250 *function_30d250(unsigned int flags) = 0;
-};
-
-class part_c_30d250
-{
-public:
-	virtual deleting_30d250 *function_30d250(unsigned int flags) = 0;
-};
-
-class deleting_30d250 : public part_a_30d250, public part_b_30d250, public part_c_30d250
-{
-public:
-	virtual deleting_30d250 *function_30d250(unsigned int flags);
-};
+	pair_ray_collection_filter *part = (pair_ray_collection_filter *)this;
+	part->pair_ray_collection_filter::~pair_ray_collection_filter();
+	if (flags & 1)
+	{
+		::operator delete(part);
+	}
+	return (listeners_30d1b0 *)part;
+}
 
 // through the interfaces at 0xc and 0x10
-// @retail 0x30d230 adjustor deleting_30d250::function_30d250 0xc
-// @retail 0x30d240 adjustor deleting_30d250::function_30d250 0x10
+// @retail 0x30d230 adjustor listeners_30d1b0::function_30d250 0xc
+// @retail 0x30d240 adjustor listeners_30d1b0::function_30d250 0x10
 
 // @retail 0x30d250
-deleting_30d250 *deleting_30d250::function_30d250(unsigned int flags)
+listeners_30d1b0 *listeners_30d1b0::function_30d250(unsigned int flags)
 {
 	function_30d280((class_30d280 *)this);
 	if (flags & 1)

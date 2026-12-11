@@ -175,8 +175,9 @@ def test_closest_search_against_retail(solver_images,precision,real_tetrahedron)
                     machine.mem_write(out,hulls[side][index]); return_from(machine,0,8)
                 elif pc==pen_at: penetration_hook(machine,pc,seed,output,trace)
                 elif pc==tetra_at:
-                    if is_retail: point=machine.reg_read(UC_X86_REG_EBX); corners=machine.reg_read(UC_X86_REG_EAX); sign=words(machine,sp+4,1)[0]
-                    else: corners,point,sign=words(machine,sp+4,3)
+                    point = machine.reg_read(UC_X86_REG_EBX)
+                    corners = machine.reg_read(UC_X86_REG_EAX)
+                    sign = words(machine, sp + 4, 1)[0]
                     trace.append(('tetra',point,corners,sign))
                     if not real_tetrahedron: return_from(machine,-1 if seed%3==0 else seed%4,0)
                     else: tetrahedron_return[0] = words(machine,sp,1)[0]

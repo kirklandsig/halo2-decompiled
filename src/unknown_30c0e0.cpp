@@ -3,21 +3,9 @@
 // destructor, and blocks given back to the allocator.
 #include "physics_allocator.h"
 
-class class_30c0e0
-{
-public:
-	virtual ~class_30c0e0();
+#include "holder_30dc80.h"
 
-	static void operator delete(void *block, unsigned int size)
-	{
-		havok_allocator()->release(block, size, 0x1c);
-	}
-};
-
-// @retail 0x30c0e0 deleting
-class_30c0e0::~class_30c0e0()
-{
-}
+// @retail 0x30c0e0 deleting pair_handler_30dc80
 
 struct s_30c110
 {

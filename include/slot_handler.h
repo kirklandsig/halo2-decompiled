@@ -66,6 +66,15 @@ struct s_slot_handler_0
 	};
 };
 
+/* The other record fields are present at load. Startup copies only the mask. */
+struct c_slot_mask_initializer
+{
+	c_slot_mask_initializer(long &mask, long value)
+	{
+		mask = value;
+	}
+};
+
 /* the part all kind 1 and 2 handlers share; the handler table g_46eeb8
    points at it */
 struct s_slot_handler
@@ -436,7 +445,9 @@ struct s_slot_object_view
 	short team;
 	byte unknown13a[2];
 	long player_index;
-	byte unknown140[0x1fc - 0x140];
+	byte unknown140[0x18c - 0x140];
+	vector3f unknown18c;
+	byte unknown198[0x1fc - 0x198];
 	short unknown1fc;
 	byte unknown1fe[0x34f - 0x1fe];
 	byte unknown34f;

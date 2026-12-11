@@ -3,7 +3,8 @@
 // Havok (third-party physics library): an object holding a value, an array of
 // 12-byte elements and two vectors that start at the largest float, and a
 // kind derived from it.
-#include "reference_counted_2d88a0.h"
+#include "pair_agent_allocation.h"
+#include "sized_reference_a9ef0.h"
 #include <xmmintrin.h>
 
 struct element_2e9530
@@ -48,13 +49,11 @@ struct key_order_2e9360
 // sorts the keys from low to high (both included)
 void __cdecl function_2e9360(unsigned long *keys, int low, int high, key_order_2e9360 order);
 
-class counted_2e9530
+// After releasing the child array, 0x2e9530 installs the sized reference table at 0x452c30.
+class counted_2e9530 : public c_sized_reference_a9ef0
 {
 public:
-	counted_2e9530(long value_) : value(value_) {}
-	virtual ~counted_2e9530() {}
-	unsigned short memory_size;
-	unsigned short reference_count;
+	counted_2e9530(long value_) : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()), value(value_) {}
 	long value;
 };
 
@@ -65,7 +64,7 @@ struct context_2e9210;
 class bounded_2e9530 : public counted_2e9530
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	PAIR_AGENT_ALLOCATION()
 
 	array_2e9530 elements;
 	__m128 minimum;
@@ -79,18 +78,10 @@ public:
 	// brings the objects kept for the shape's children up to date, with the
 	// two sides the other way round (0x2e9210)
 	void function_2e9210(typed_2e9210 **other, description_2e9210 const *description, context_2e9210 const *context);
-	// the same with the two sides given the usual way round (0x2e9680)
-	void function_2e9680(description_2e9210 const *description, typed_2e9210 **other, context_2e9210 const *context);
 	// the same for a shape that wraps the wrapper, both ways round (0x2f9e40,
 	// 0x2fac30)
 	void function_2f9e40(description_2e9210 const *description, typed_2e9210 **other, context_2e9210 const *context);
 	void function_2fac30(typed_2e9210 **other, description_2e9210 const *description, context_2e9210 const *context);
-};
-
-class derived_2eb4e0 : public bounded_2e9530
-{
-public:
-	derived_2eb4e0(long value_) : bounded_2e9530(value_) {}
 };
 
 #endif

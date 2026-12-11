@@ -26,6 +26,9 @@ void __cdecl function_2d91d0(void *array, long element_size);
 	type *data; \
 	long size; \
 	long capacity_and_flags; \
+	ELEMENTS_2D91D0_OPERATIONS(type)
+
+#define ELEMENTS_2D91D0_OPERATIONS(type) \
 	/* the slot after the last element, the array grown first when full */ \
 	__forceinline type &next_slot() \
 	{ \

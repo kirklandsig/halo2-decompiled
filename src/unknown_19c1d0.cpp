@@ -1,4 +1,7 @@
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "unknown_19c1d0.h"
 #include "data_array.h"
@@ -486,12 +489,395 @@ void function_19c6d0(s_record_pool *data, long key0)
 // &iterator.data->high_water_index also MATCH; with both reads through the pointer the load is hoisted again. Not kept:
 // the guard plus do-while is the helper's for loop inverted by hand, and the two spellings of the bound steer the
 // compiler. A match that keeps the helper's for-loop shape with one spelling of the bound would land.
+// M3 lane GB r92 (14 compiled untried fast trials + 1 diagnostic with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 all MATCH; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `int` `s_entry_c::key` 65, `int` `s_flagged_keys::count` 65, `dword` `flagged.elements` 65, `flagged.count++` after
+// `index = flagged.count` 65, copying flagged value from `keys[count]` before `count++` 139 (384 B, +0x12). On the
+// one-use key-local 51 base (+0x11d): `for` with body `index++` 51, `else { index++; }` 51, early-return `for` with
+// body `index++` 51, `s_record_pool const &` parameter 51, single-arg `next_abs(iterator)` 51, non-forced inline
+// `bit_is_set` helper 51, `for (;;)` with loop-scoped `datum` 51, negated bitmap test with `continue` in `for` 51 or
+// `while` 51, diagnostic `#pragma inline_depth(1)` 51 (all still hoist `[ebx+0x38]` into `edi`).
+// M3 lane GA r94 (20 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run; control 65 at 400/393 B, +0x91; body unchanged):
+// on 65 base, bare `c_array_sorter`, top-declared `sorter`, split `keys[count]` + `count++`, `const` table/entry
+// pointers, comma-subscript `flagged.count = index + 1`, prefix `++i` in Loops 1-2, and Loop 1/Loop 2 `continue`
+// guards all tie 65 (same code); embedded `(flagged.count = index + 1) - 1` subscript 152 (371 B); Loop 2
+// `(word)datum_index` 41 (393 B, NOT kept: width cast emits `movzx` instead of retail's `and eax, 0xffff` and drops
+// the Loop 3 alignment pad). On the one-use key-local 51 base (+0x11d): reversed `high_water_index > index`, separate
+// `long i` loop var, `s_record_pool *&` ref param, named `mask`, Loop 3 `continue`, and `for (index++; ...)` all tie
+// 51 (still hoisting `[ebx+0x38]` into `edi`); `index - high_water_index < 0` 50 (399 B, strength-reduced);
+// `result == NONE` in `for` condition 164 (432 B); `index != high_water_index` 140 (393 B); `while (++index < ...)` 52.
+// Body unchanged at 65.
+// M3 lane GB r95 (14 compiled untried fast trials with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0,
+// 0x19c9a0 and 0x19c120 all MATCH unless noted; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `(bool)(entry->flags & 1)` and `long *pcount = &flagged.count` tie 65, `long *slot = &flagged.elements[flagged.count++]`
+// 66, hoisted `long *flagged_dst = flagged.elements` 122 (393 B). On the one-use key-local 51 base (+0x11d): `thiscall`
+// subclass `next_abs`, non-static `inline` scan/iterator, `__forceinline` `bit_test(bitmap, index)`, direct-return `for`
+// (no `result` local), `__forceinline` `get_hwm` getter, `while (true)` + `if (!datum) break;`, and single-spelling
+// `long const *hwm` parameter all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `while` + post-loop bound check
+// and `while (index < high_water_index && !bit)` 138 each (393 B); template scan helper outlines at 170 (350 B, breaks
+// 0x19c190). Body unchanged at 65.
+// M3 lane GA r96 (20 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH throughout; control 65 at 400/393 B, +0x91; body unchanged):
+// on 65 base, `s_entry_c const &entry`, `flagged.count += 1`, `++flagged.count`, and `long &cnt = flagged.count` all tie
+// 65; `entry != NULL && entry->key != NONE` 112 (401 B); `s_flagged_keys *f = &flagged` 122 (393 B). On the one-use
+// key-local 51 base (+0x11d): early `return` on NULL in Loop 3, cached `long *elems = flagged.elements`, byte-pointer
+// flag write, `__forceinline` `dword bit` / `word_index`+`bit_index` / `const` slot-used helper / unsigned-index scan
+// all tie 51 (still hoisting `[ebx+0x38]` into `edi`); plain `static inline` copies of those 4 helpers stay outlined at
+// 82 (368 B); `__forceinline` compound `for (... && !bit)` scan 138 (393 B); early-return `data_iterator_next_inlined` on
+// `index == NONE` or `index != NONE` 47 each (398 B, still hoisting `edi`, NOT kept). Body unchanged at 65.
+// M3 lane GD r37 (11 compiled untried fast trials + 1 flag diag with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted; control 65 at 400/393 B, +0x91; body
+// unchanged): on 65 base, precomputed `next_count = flagged.count + 1` before store 97 (393 B), `count++` after
+// flagged `if` reading `entry->key` in both 87 (393 B, +0x35, al=17, mk=9). On the one-use key-local 51 base (+0x11d):
+// 2-arg `next_abs(iterator->data, pool, index)` 53 (400 B), `index <= high_water_index - 1` 51, `has_bit(data, index)`
+// 51, `long *index_ptr` scan param 51, `still_in_range(data, index)` 51, separate `start` guard then `index` loop 51,
+// ternary `next_index = bit ? index : NONE` 133 (393 B), `bool next_abs_ref(data, start, long &out_index)` 41 (393 B,
+// drops retail's `cmp eax, -1; je` while still hoisting `edi`, NOT kept), `binary_search_4byte(...) >= 0` 50 (399 B);
+// diagnostic `/O2 /Ob1 /Gr` 210 (317 B, breaks 5 peers). Every non-volatile `for`-loop form still hoists `[ebx+0x38]`
+// into `edi`. Body unchanged at 65.
+// M3 lane GD r40 (29 compiled untried fast trials across 3 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on 65 base (11 trials), 2-use `key` before `if` re-reading `entry->key` in flagged arm, comma RHS
+// `(flagged.count = index + 1, entry->key)`, 2-use `long const &entry_key`, `level_datum_get(s_record_pool const *,
+// long)`, explicit `(size_t)`/`sizeof(keys[0])`/`(unsigned long)` sort args, `TEST_FIELD_BIT(entry->flags & 1)`, split
+// `cur_table = get_table_c()` local, and `PRIVATE` linkage all tie 65; `slot = &flagged.elements[flagged.count];
+// flagged.count = flagged.count + 1; *slot = entry->key` 66; `s_flagged_keys flagged = { 0 }` 144 (401 B); store before
+// `flagged.count++` 153 (370 B). On `s_flagged_keys::push(long)` 51 base (+0x11d, 18 trials): `c_bit_vector_view`
+// wrapper 50 (400 B, moves `[ebx+0x48]` before `jge` while still hoisting `edi`); derived `hwm()` const method,
+// pointer-to-member `data->*hwm_member`, `s_record_pool **pdata`, `iterator->index = index` in scan, `if (index >= 0 &&
+// index < hwm)` wrapping `for`, direct `data` walk without iterator struct, `PRIVATE` linkage, moving `0x19c190` and
+// `0x19c120` ahead of `0x19c7e0` (retail order), `index += 1` with `bool bit`, and `union`/`: 32` bitfield/sub-struct
+// pool views all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `high_water_index - index > 0` 53 (401 B);
+// `__forceinline` `data_index_valid` in `for` condition 140 (380 B, emits `gcmp=1` by skipping loop inversion and
+// reloading `bitmap` each step, breaks `0x19c190`); `switch` bit test 142 (384 B); `__forceinline` template typed
+// iterator outlines at 161 (366 B); `bool found` in `for (... && !found)` 166 (429 B). Standalone CL.Exe/LTCG probes
+// confirmed real 17-function `unknown_16b570.cpp` cross-TU LTCG without `/Ob1`, 19 cross-TU flag pairs, 18 extra CL
+// flags (`/J`, `/GA`, `/GF-`, `/Gy-`, `/G3`/`/G4`, `/Zc:forScope`, `/Zp1`/`2`/`4`, `/QIfist`, `/Gs`, `/Oy-`, `/Ox`,
+// `/O1 /Ot`, `/Og /Oi /Ot|/Os`), and non-store pointer ops (`&data`, reassignment, calls, two ptr locals) all still
+// hoist `[pool+0x38]`, while C2 sets its per-base `has_const_offset_store` CSE-disable flag before redundant-store
+// elimination (a forbidden self-store vanishes to 0 bytes yet reproduces `0x1fb6f0` verbatim without `volatile`).
+// Full-binary scan across 11,162 matched game functions confirms 0 non-pool zero-call/zero-store loops have `gcmp=1` +
+// latch reload. Body unchanged at 65.
+// M3 lane GA r100 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `keys[count - 1]` 134 (393 B, +0x12); 4-byte `memcpy` into `flagged.elements[index]`, direct Loop-2 datum store,
+// `flagged` declared after `table`/`count`, and `s_record_pool * const data` all tie 65 (same code); 2-caller
+// `key_stack_push(&count, elements, value)` drops 0x19c7e0 to 51 (+0x11d) but breaks 0x19c6d0 (43, emitting `lea ecx,
+// [ebp*4]; inc ebp` where retail 0x19c6d0 stores before increment). On the one-use key-local 51 base (+0x11d):
+// `iterator->index++` ahead of scan, Loop-3 `pool` local, `__cdecl` and `__stdcall` `__forceinline` scan/iterator
+// helpers, reversed `(1 << (index & 0x1f)) & *(data->bitmap + (index >> 5))`, early `if (index < 0) return NONE`, and
+// `void *` pool parameter all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `__forceinline` `iterator->index` loop
+// 145 (382 B), outer `if`/`do-while` walk 242 (476 B, breaks 0x19c190), inlined `record_pool_next_used` walk 193
+// (438 B). Body unchanged at 65.
+// M3 lane GB r98 (32 compiled untried fast trials across 2 batches + 1 diagnostic + 608s permuter run, 64 tries; all 8
+// peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH on every clean trial;
+// control 65 at 400/393 B, +0x91; body unchanged): standalone compiler/LTCG probes disproved the earlier register-pressure
+// hypothesis for matched 0x16b840 and isolated the exact C2 non-CSE rule: LICM never hoists from the conditional latch
+// block after `break`, and any direct constant-offset store `[base+const] = ...` anywhere in the function (even before
+// the loop or in an `else` branch, even under `/Oa`, and with free registers) disables Global CSE across `guard -> latch`
+// on `base`, emitting `cmp idx, [base+0x38]` at the guard and `mov ecx, [base+0x38]; inc idx; cmp idx, ecx; jl` at the
+// latch while still hoisting `[base+0x48]` (confirmed inside 0x19c7e0 via diagnostic `data->valid = 1` + direct scan:
+// `gcmp=1`, latch reload emitted, 130 at 393 B, breaks 0x19c190, not kept); variable-offset stores, `memset`, stores via
+// another pointer or `data->data`/`data->bitmap`, out-of-line calls under LTCG, and `it.data` copies all still hoist.
+// Full-binary scan confirms all 9 retail `record_pool_iterator_step` reload loops share `gcmp=1` (0/158 hoisted loops do),
+// including 4 zero-call/zero-store functions (0x6b800, 0x6b890, 0x123680, 0x1fb6f0). On 65 base: hoisted uninit `index`,
+// renamed locals, `&keys[0]`/`&flagged.elements[0]`, `(entry->flags & 1) == 1`, shared function-scope `i`, typed
+// `s_level_datum *` Loop 2 store, and Loop 1/Loop 2 `while` loops all tie 65; `long &slot` 66; anonymous
+// `c_array_sorter()` 75 (frame 0x19c); Loop 2 pointer walk 84 (403 B); Loop 1 `do-while` 139 (393 B); counts before
+// table or `if (s_table_c *table = ...)` 140 (393 B). On `s_flagged_keys::push(long)` 51 base (+0x11d): non-template
+// 2-field/3-field iterator structs, `const`-method pool view, `void *` iterator, `for (;;)` top-break, macro `while`
+// bit test, extracted `datum_at`, `!(high_water_index <= index)`, `do-while (datum != NULL)`, `const` pool local,
+// `(data, datum_index, index)` init order, non-const `s_record_pool &` param, and `for`-init outer walk all tie 51
+// (still hoisting `[ebx+0x38]`); `!(binary_search_4byte(...) < 0)` 50 (399 B, `js` vs retail `cmp -1`); template
+// 2-field/3-field iterators outline at 156/161; `result = NULL` before `if` 132; ternary flag store 138. A 608s
+// `--fast --anneal` permuter run (64 tries) found no valid body improvement (its 42-diff best relied on `volatile`,
+// `word datum_index`, and constant locals, rejected). Body unchanged at 65.
+// M3 lane GA r105 (28 compiled untried fast trials across 2 batches + 55 standalone CL.Exe/LTCG probes; all 8 peers
+// 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on 65 base (12 trials), inherited `s_flagged_keys` header,
+// `(signed char)entry->flags`, `int count`/`int i`, Loop 2 `if ((datum_index = record_pool_allocate(data)) != NONE)`,
+// comma subscript `flagged.elements[(flagged.count = index + 1, index)]`, `table` declared before `keys`/`flagged`,
+// and `flagged.count = flagged.count + 1` after `index` all tie 65; `c_array_sorter *ps = &sorter` 75 (400 B), Loop 2
+// `datum_get_absolute_inlined` 130 (422 B), `if (count > 0)` Loop 2 133 (393 B), `flagged.count = 0` alone before
+// `get_table_c()` 134 (393 B), Loop 1 `long *next_key` walk 155 (417 B). On `s_flagged_keys::push(long)` 51 base
+// (+0x11d, 16 trials): inherited `c_level_iter` with ctor/dtor/`next()`, `s_record_pool_iterator &` ref scan/step,
+// single-spelling `do-while` direct `return index`, `iterator->index` read before `iterator->data` (matching 0x16bb70),
+// `(unsigned long)index >> 5` with `1u <<`, `*(byte *)&datum->flag |= 1`, `bool step_out_datum(iterator, &datum)`,
+// `s_level_datum &d = *datum`, and `bool found = (binary_search_4byte(...) != NONE)` all tie 51 (still hoisting
+// `[ebx+0x38]` into `edi`); `(unsigned long)index < (unsigned long)high_water_index` without `index >= 0` 47 (393 B,
+// drops `test eax, eax; jl` for `jae`/`jb`, still hoists `edi`, NOT kept); `binary_search_4byte(...) + 1 != 0` 49
+// (398 B, `inc eax; je` vs `cmp eax, -1`, still hoists `edi`, NOT kept); iterator init before `sort_4byte` 53;
+// by-value iterator factory 67; `index / 32` & `index % 32` 71; Loop 3 `datum_get_absolute_inlined` 139; operator-based
+// `for (c_pool_iter_op it(data); it; ++it)` 242 (476 B, breaks 0x19c190). Standalone probes confirmed 8-live-value max
+// register pressure (and non-volatile 0x6b800/0x123680/0x12c530 models), cross-TU LTCG with `/d2inlT81` + `/O1`
+// out-of-line callers for 0x19c7e0/0x1fb6f0 in both link orders, 17 more CL flag sets (`/GX`, `/EHa`, `/GS`, `/GR`,
+// `/GT`, `/Op`, `/Ob0`, `/Oi-`, `/Og-`, `/Gd`, `/Gz`, `/Za`, `/Zp8`/`16`, `/arch:SSE2`, `/Zi`, `/vmg`), and 25+ alias/
+// escape/pointer/inheritance/mutable/register constructs all still hoist `[base+0x38]`, while full-binary scan of all
+// 11,326 retail game functions confirms 0 non-pool call-free/store-free loops emit `gcmp=1` + latch reload (either
+// `mov+inc+cmp` or direct `inc+cmp [mem]`). Body unchanged at 65.
+// M3 lane 14 r211 (fast screen with 0x19c6d0 and 0x19c190 MATCH; control 65): the flagged keys in a nested block of
+// their own 65; the sorter, iterator and datum declared in one block for the sort and the walk 65; the flagged count
+// and keys as a separate scalar and array (with the sorter member call) 149 (375 B: the key load then moves ahead of
+// the count as in retail, but the frame is 0x194 and the pool loses EBX); the collection loop as a file-local inline
+// helper filling the caller's arrays 277 (outlined, 0x19c190 then 6), as `__forceinline` 65 (same code); the walk through
+// the real iterator step with `inline` on 0x16bb70's and 0x16bc00's definitions (both still MATCH) 65 (same code: the
+// link's inlined copy keeps the bound in EDI like the header copy). Diagnostics: the walk's search call replaced by a
+// plain compare 79 (the bound still in EDI); the header walk calling 0x16bc00 with `inline` on its definition 65.
+// Body unchanged at 65.
+// M3 lane GB r100 (14 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=14,
+// mk=6; body unchanged): 2-caller `key_list_append` helpers shared with `0x19c6d0`: `long index = (*count)++;
+// elements[index] = value` hits 51 (+0x11d, al=5, mk=4) on `0x19c7e0` but breaks `0x19c6d0` to 43 (`lea ecx,
+// [ebp*4]; inc ebp` vs retail store-before-inc; also used for `keys` 132, `0x19c6d0` 43; `elements` first split 132,
+// `0x19c6d0` 43); `key_list_next_index` ties 65 (`0x19c6d0` 43); value-returning `elements[count] = value; return
+// count + 1` (and split `next`) keep `0x19c6d0` MATCH while scoring 97 (`393 B`) on `0x19c7e0`; direct
+// `elements[(*count)++] = value` keeps `0x19c6d0` MATCH while scoring 153 (`370 B`) on `0x19c7e0` (confirming
+// `0x19c6d0` and `keys` store before increment while `flagged` increments before store). Shared 2-caller
+// `level_pool_populate` (Loop 2), 3-caller `entry_c_key` (`0x19c580`/`0x19c5f0`/`0x19c7e0`), and raw Loop-2 indexing
+// all keep all 8 peers MATCH and tie 65. On `s_flagged_keys::push(long)` 51 base (+0x11d): two-pool iterator
+// `(it, data)` without `volatile` and `level_iterator_new` tie 51 (still hoisting `[ebx+0x38]` into `edi`);
+// early-return `iter_next_ws` 47 (`398 B`, folds `add edi, [ebx+0x44]`, still hoists `edi`); `s_flagged_keys`
+// `sort()`/`contains()` methods 140 (`393 B`). Body unchanged at 65.
+// M3 lane GA r110 (32 compiled untried fast trials across 2 batches + 1 restored cross-TU diagnostic + standalone
+// CL.Exe/LTCG probes across 7 suites; all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0,
+// 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65 base
+// (13 trials), chained `count = flagged.count = 0` and `flagged.count = count = 0`, `long *slot = flagged.elements +
+// index` after inc, `long *pcount = &flagged.count` with `index`, Loop 2 `*(keys + i)`, Loop 1 and Loop 2 `i += 1`,
+// `byte flag` with `datum->flag = 1`, 4-field signature iterator (`signature = data->signature`), `&table->data[index]`
+// in `get_entry_c`, and `qsort((void *)keys, (size_t)count, 4, ...)` all tie 65 (same code); iterator initialized
+// before `record_pool_release_all` 78 (393 B, +0x12); template `c_static_stack_t<long, 50>` with `clear`/`count`/
+// `get_elements`/`push` outlines its methods at 141 (402 B). On `s_flagged_keys::push(long)` 51 base (+0x11d, 19
+// trials + 1 diag): non-template `s_flagged_keys` `clear`/`get_count`/`get_elements`/`push`, 4-field signature
+// iterator, split guard `it->data->high_water_index` + `do-while` scan body, reference-member iterator
+// (`s_record_pool &data`), inherited pool header base/derived split, `__based(data)` pointer to `+0x38`, `goto found`
+// scan, `do { if (index >= hwm) return NONE; ... } while (1)`, `while` with `else { index++; }`, `byte flag = 1`,
+// reversed `index * data->size`, and single-call `for` in Loop 3 all tie 51 (400/393 B, +0x11d, still hoisting
+// `[ebx+0x38]` into `edi`); iterator init before `record_pool_release_all` 69 (393 B); `for (... && result == NONE)`
+// with hoisted `bitmap` 138 (395 B); `for (... && index >= 0)` 130 (393 B, breaks `0x19c190`); `while (index >= 0 &&
+// index < hwm)` 131 (393 B, breaks `0x19c190`); ternary `index < (data ? hwm : 0)` 131 (393 B, breaks `0x19c190`);
+// nested `if (word)` 136 (393 B); ternary `(index >= 0 ? index < hwm : false)` 140 (380 B, breaks `0x19c190`, skips
+// loop inversion). Restored diagnostic removing `/Ob1` from `src/unknown_16b570.cpp` and calling real
+// `record_pool_iterator_step(&iterator)` in the reduced image keeps `0x16bb70`/`0x16bc00` and all 8 peers MATCH and
+// ties 51 (gcmp=0). Standalone probes confirmed out-of-line `thiscall` `c_iter::next` reloads via `this` stores (lost
+// on scalar promotion), and compound `&&` loops only rematerialize `[base+0x38]` under 7-reg saturation when `bitmap`
+// is unhoisted; full-binary scan across all 11,326 retail game functions over all `jCC` and direct/indirect latch forms
+// confirms 0 non-pool call-free/store-free `gcmp=1` latch-reload loops vs the 9 pool bitmap loops. Body unchanged at 65.
+// M3 lane 7 r287 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Retail's walk re-reads the
+// bound at the latch like the nine matched pool loops that do (eight of them through an older volatile read, which
+// this round's rules no longer allow), so the forms here only aim at the first loop and the call setups: the flag
+// test as `(entry->flags & 1) != 0` 65; the sorted-key store split from its increment 65; the flagged keys declared
+// ahead of the sorted keys 65; `long index = flagged.count++;` 65 (all the same code); the second loop's handle
+// tested as it is allocated 65 (same code); the table count read once into a local for the first loop's test 156
+// (371 B, first +0x0). Body unchanged.
+// M3 lane GD r45 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, subscript-comma `flagged.elements[(flagged.count = index + 1, index)]` and Loop 2 `((s_level_datum *)data->data)`
+// array cast tie 65, block-local `long *dst = flagged.elements` 122 (393 B), Loop 1 `long *dst_key = &keys[count]` 141
+// (404 B); on `s_flagged_keys::push(long)` 51 base (+0x11d), iterator C++ ctor, `memset(&iterator, 0, sizeof)`, base-class
+// subobject projection, `long const &hwm` local ref, swapped iterator `datum_index`/`index` stores, early-return `do-while`,
+// and `s_record_pool *const data` iterator member all tie 51 (still hoisting `[ebx+0x38]` into `edi`), while by-value
+// `make_pool_iterator(data)` scores 67 (401 B, +0xd). Body unchanged at 65.
+// M3 lane 1 r226 (reduced-image screen with 0x19c6d0/0x19c190/0x19c5f0/0x19c580, all MATCH each run; control 65): the
+// walk's datum declared in the while condition (`while (s_level_datum *datum = ...)`) 65; the first loop's entry from
+// the local table (`get_entry_c(table, i)`, no second table lookup) 164 (353 B); the key test written `NONE !=
+// entry->key` 65; the flagged index `long const` 65; the search test written `NONE != binary_search_4byte(...)` 65 (the
+// 65s the same code). Body unchanged.
+// M3 lane GB r110 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91, al=17,
+// mk=9; body unchanged): on 65 base (11 trials), `flagged.elements[++flagged.count - 1]`, `flagged.count++;
+// flagged.elements[flagged.count - 1]`, `flagged.elements[(flagged.count += 1) - 1]`, and `flagged.count =
+// flagged.count + 1; flagged.elements[flagged.count - 1]` all score 152 (371 B, +0x12, promoting `flagged.count`);
+// 2-use `long key = entry->key` inside `if (entry->key != NONE)` 97 (393 B, +0x35, al=14; with `++flagged.count - 1`
+// 154 at 369 B); `unsigned long count` in `s_flagged_keys`, `s_entry_c const *entry`, `c_array_sorter sorter` at
+// function top or without inner block, and aggregate `s_record_pool_iterator iterator = { data, NONE, NONE };` all
+// tie 65 (same code). On `s_flagged_keys::push(long)` 51 base (+0x11d, al=6, mk=5; 5 trials): aggregate iterator
+// init, reversed iterator init with `while`-declared `datum`, non-const `s_record_pool` subclass method scan, and
+// top-level `sorter` all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `iterator->index >= NONE` guard 52 (+0x117,
+// `inc` vs `lea`, still hoisting `edi`). Body unchanged at 65.
+// M3 lane GD r49 (11 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, `long const *key_ptr = &entry->key` at all 3 reads ties 65, `bool is_flagged = (entry->flags & 1) != 0` before
+// `keys[count++]` 135 (400 B, +0x12), Loop 3 flag store via `level_datum_get(data, iterator.index)->flag = true` 57
+// (393 B, NOT kept: recomputes `[ebx+0x44]+index*8+2` instead of retail `mov byte ptr [edi+2], 1` and still hoists
+// `high_water_index`). On `s_flagged_keys::push(long)` 51 base (+0x11d): `level_datum_get(data, iterator.index)->flag`
+// 43 (393 B, same non-retail recompute), `s_record_pool`-derived `thiscall` `next_abs`/`iter_step`, clearing
+// `iterator->data = NULL` in `else`, 4-field `c_level_datum_iterator` (`begin` + `bool next`), loop-scoped `words =
+// data->bitmap`, and `long &idx = iterator->index` + `dword bit <<= (index & 0x1f)` all tie 51 (still hoisting
+// `[ebx+0x38]` into `edi`); `s_flagged_keys::find(long)` 140 (393 B); `while (index < hwm && !bit)` + post-loop `if
+// (index < hwm)` 138 (393 B, still hoisting `high_water_index`). Body unchanged at 65.
+// M3 lane GA r116 (26 untried compiled fast trials + 1 repro across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B,
+// +0x91; body unchanged): on 65 HEAD base (9 trials), `long const key` in `s_entry_c`, `const` `get_table_c`/`get_entry_c`,
+// `struct` wrapper around `keys[50]`, `union { long count; dword ucount; }` in `s_flagged_keys`, `flagged` declared and
+// zeroed before `keys`/`count`, macro Loop-2 datum address, `memcpy` Loop-2 store, `s_flagged_keys::operator[]`, and
+// `do-while(0)` push macro all tie 65 (same code). On `s_flagged_keys::push(long)` 51 base (+0x11d repro, 17 trials):
+// Loop-3 `memset(&datum->flag, 1, 1)`, Loop-2 `memcpy`, swapped `(index, data)` scan param order, `data[0].high_water_index`,
+// raw `((long *)data)[14]` diag, `!(index < 0)`, single-spelling `s_record_pool *const *` via `&data` or `&iterator.data`,
+// `hwm` functor, `void *`/`byte *` datum walks, and `s_record_pool &pool = *data` all tie 51 (gcmp=0, still hoisting
+// `[ebx+0x38]` into `edi`); `index > NONE` 51 (+0x11a, gcmp=0); `memset(&iterator, -1, sizeof)` 66 (401 B, gcmp=0);
+// by-value `struct { long index; bool ok; }` scan return outlines at 162 (420 B, gcmp=0); in-loop `k < 0 || k >= hwm`
+// 131 (393 B, breaks `0x19c190`, gcmp=0); in-out `long *io_index` scan 31 (395 B, drops retail's `cmp eax, -1; je` while
+// still hoisting `edi`, gcmp=0). Body unchanged at 65.
+// M3 lane GD r51 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, `__stdcall`, `unsigned long index`, comma test `(keys[count++] = entry->key, (entry->flags & 1) != 0)`, and
+// single-field `s_flagged_key_elem` struct elements all tie 65 (same code), while `short index` scores 73 (+0x35). On
+// `s_flagged_keys::push(long)` 51 base (+0x11d): `pool_hwm_ref` returning `long const &`, empty-step `for` with body
+// `++index`, `__stdcall`, and iterator `long const *limit` member (single spelling `*iterator->limit`) all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`); `index + 1 <= high_water_index` 53 (401 B); `s_record_pool *&data` iterator member
+// 157 (416 B, still hoisting `[edi+0x38]`); tail-recursive `next_abs_rec` outlines at 132 (393 B, breaks `0x19c190`).
+// Body unchanged at 65.
+// M3 lane GA r119 (17 untried compiled fast trials + 1 repro with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on 65 HEAD base (10 trials), `word` and `dword` `s_entry_c::flags`, `keys[50]` declared after
+// `flagged.count = 0`, and Loop 2 `datum_index & 0xffffu` all tie 65 (400/393 B, same code); `for (long i = 0; table
+// && i < table->count; i++)` 134 (384 B); Loop 2 `datum_get_inlined` 181 (431 B, breaks 0x19c190); Loop 2 out-of-line
+// `record_pool_lookup` 37 (393 B, +0x91, NOT kept: emits a call where retail inlines `level_datum_get` and still
+// hoists `[ebx+0x38]` into `edi`); Loop 3 `data_find_index` 136 (449 B); Loop 3 `data_datum_iterator_next` 158 (368
+// B); Loop 3 `record_pool_next_used` 159 (360 B, breaks 0x19c190). On the one-caller value-taking push 51 base
+// (+0x11d repro, 7 trials): `__forceinline` class-template static stack still outlines its methods at 141 (402 B);
+// Loop 3 `long value = datum->value` 140 (393 B); iterator init between `record_pool_release_all` and Loop 2 69 (393
+// B); Loop 3 word-local `while` bitmap scan 138 (393 B); Loop 3 zero-word-skipping bitmap scan 140 (396 B); Loop 2
+// `datum_get_inlined` 181 (breaks 0x19c190); scoped Loop 3 block ties 51 (400 B). Every trial still hoists
+// `[ebx+0x38]` (`gcmp=0`). Body unchanged at 65.
+// M3 lane GD r54 (19 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on 65 base (10 trials), `flagged.count = (index = flagged.count) + 1`, raw `*(long *)entry`,
+// composition `s_key_buf` inside `s_flagged_keys`, `union { long elements[50]; byte raw[200]; }`, Loop 2
+// `s_level_datum &d` ref, explicit `&` comparator function pointers, ternary `(entry->flags & 1) ? true : false`,
+// `((dword)entry->flags >> 0) & 1`, and `__forceinline` `get_table_c`/`get_entry_c` all tie 65 (same code);
+// `flagged.elements[index = flagged.count] = (flagged.count = index + 1, entry->key)` 127 (393 B, +0x12). On
+// `s_flagged_keys::push(long)` 51 base (+0x11d, 9 valid trials): functor iterator `operator()()`, smart-pointer
+// `operator->()` pool wrapper, typed `s_level_datum *` next helper, and `datum->flag |= true` all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`); `high_water_index - index >= 1` 54 (402 B), countdown `rem = high_water_index -
+// index` 53 (401 B), hoisting `bitmap` ahead of `index >= 0` 53 (400 B, +0x117), conditional-assign `datum->flag`
+// 138 (393 B, +0x0), and `s_data_datum_iterator` + free `__forceinline` step 137 (382 B, breaks `0x19c190` to 6).
+// Body unchanged at 65.
+// M3 lane 3 r370 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65): the flagged key stored
+// at `elements[count]` then `count++` 153 (370 B, the count goes to a register); the flagged element stored ahead of
+// the count store, `index` kept, 97 (393 B); the walk's search test negated with `continue` 65 (same code); loop 1's
+// two tests as `continue` guards 65 (same code); the flagged push ahead of the sorted-key store 107 (393 B). Body
+// unchanged.
+// M3 lane 6 r305 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). A forced compile that
+// leaves the hoisted bound uncoloured on the one-use key-local form gives 56 and keeps the bound in a stack cell, not
+// in a second read of the pool field, so retail's latch read is a load the optimiser never merged with the guard's
+// (not a register that ran out). A survey of retail's 419 bitmap scans finds the ten re-reading ones beside hoisted
+// walks of the same pool in the same file (0x123970 against 0x123680, 0x6b4a0 and 0x6b950 against 0x6b800 and
+// 0x6b890, 0x12dba0 against 0x12ddd0, 0x1fb510 against 0x1fb6f0 and 0x1fb760), so the cause sits in the walking
+// function, not in the pool or the file. Forms, all on the key-local 51 form: `data->valid = true;` through the
+// function's own parameter ahead of the walk (diagnostic) 55 (401 B, the bound still merged); the same store through
+// `iterator.data` in the walk (diagnostic) 54 (401 B, still merged); the same store through the step's own pool
+// local, in the finished arm of a file-local copy of the header step (diagnostic) 32 (397 B: retail's guard compare
+// from memory and its latch re-read appear, the store itself is the 4 bytes over); an iterator with its two indices
+// as an array member and the bound read through the iterator 82 (368 B, the step outlined); the header iterator
+// passed through one pointer local 51 (same code). Reading: only a constant-offset store through the very pointer
+// local the scan reads its bound through stops the merge; the parameter and the iterator's field count as other
+// symbols. Body unchanged at 65.
+// M3 lane 11 r224 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65, the one-use key-local form
+// re-measured 51). On the key-local form: the found arm's flag set through `level_datum_get(data, iterator.index)` 43
+// (393 B; the bound still hoisted, the datum recomputed and the index in EDI), through `level_datum_get(iterator.data,
+// iterator.index)` 43 (same code); diagnostics: the key count kept live across the walk 51 (the same scan: extra
+// pressure does not stop the hoist), the pool passed to a call in the walk 66 (412 B, still hoisted). On main: the
+// entry key read once into a local at the top of loop 1 for the test and both stores 97 (393 B: retail re-reads it
+// for the flagged store); the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, the scan still
+// hoisted; a second path to the datum the step returned, a lead only). Body unchanged at 65.
+// M3 lane 13 r216 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH unless noted; on the one-use key-local 51
+// form). The bound re-read is decided inside the walk's step: a store through the step's own pool pointer stops the
+// merge, wherever it stands in the step (at its top or in its found arm the pool also becomes a register argument:
+// 130 and 135, 0x19c190 6). A store there that the optimiser later deletes as redundant gives a byte MATCH (the fast
+// check agrees) in a file-local copy of the header step: `data->valid = data->valid;` in the finished arm, the same
+// with a bitfield or another field, or `data->maximum_count = iterator->index;` after the arm reads it. Not kept: a
+// do-nothing statement in a copied helper, held as a patch; it says retail's step wrote through its pool pointer
+// something the optimiser found redundant. Other forms: a store through the parameter or the iterator's pool field
+// after the walk 56 and 56, a self-copy through either 51 and 51, a pool allocation call after the walk (either
+// pointer) 60, a release call in the copy's finished arm 60, an empty inline taking the pool 51, a field address
+// passed to an empty inline 51, the pool passed to the copy as its own parameter 51; the copy as plain `static
+// inline` is outlined (82). Body unchanged at 65.
+// M3 lane 16 r254 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65; on the one-use
+// key-local 51 form). A `data->actual_count++` / `data->actual_count--` pair around the scan in a file-local copy of
+// the header step (diagnostic) 151 (409 B, 0x19c190 6: the pair stays in the code and the pool becomes a register
+// argument, so a paired update is not the store the optimiser deleted). On the 51 form, 51 each (the same code, the
+// bound still in EDI): the step and its scan reading the pool through the iterator pointer at every use, with the walk
+// holding the iterator through a pointer local; the finished arm taking its end index from the bound itself
+// (diagnostic); the walk's flag store through a file-local inline setter taking the datum; that plus the second
+// loop's value store through an inline setter taking the pool and the handle. Reading from retail's other walks: the
+// re-reading walks sit beside walks in the same files that merge the bound (the two pending-read counters 0x123970
+// and 0x12dba0 match with the plain header step), and 0x1fb6f0 with a plain bound read (diagnostic, its file
+// restored) takes EBX for the pool and keeps the constant 1 in EAX (41), so retail's re-read there is not a register
+// shortage either. Body unchanged at 65.
+// M3 lane 1 r229 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B). On main's body, 65
+// each and identical code: the walk's iterator set up through a reference to it (`walk.data = data;` and the two NONE
+// stores through the reference), the walk (iterator, datum and loop) in a block of its own, the iterator declared at
+// the top ahead of `keys`, loop 1's NONE test as `if (entry->key == NONE) continue;`, the entry pointer typed const.
+// None of them moves the bound merge or loop 1's key load. Body unchanged at 65.
+// M3 lane 7 r291 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65 at 400/393 B). Forms: the
+// walk through the existing datum iterator (data_iterator.h) with its scan inlined 65 (same code: the do-while scan
+// still merges the bound); with its scan called 169 (350 B, 0x19c190 6); the existing calling step
+// data_iterator_next_calling 169 (the same); the counted stack declared ahead of the key array 65 (same code);
+// diagnostic, restored: the flagged element copied from the key array's new entry 134 (393 B). Body unchanged at 65.
+// M3 lane 4 r325 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH unless noted; control 65). On the one-use key-local
+// form: the walk through the remembering datum iterator (data_iterator.h, scan inlined) 51 (same scan, bound still
+// hoisted); the second loop's handle narrowed as `(word)datum_index` 28 (393 B: the walk's alignment pad and jump go,
+// leaving retail's latch re-read and the `movzx` for retail's `and eax, 0xffff`; two match-only forms, a lead only);
+// the walk by absolute index through data_next_absolute_index_inlined with level_datum_get 193 (435 B); the walk's
+// search and flag both through `level_datum_get(data, iterator.index)` 128 (393 B, 0x19c190 6); that with the narrowed
+// handle 125 (0x19c190 6). Body unchanged at 65.
+// M3 lane 11 r227 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Forms: the flagged push as
+// `long index = flagged.count++;` ahead of the element store 65 and loop 1's key store and count increment as two
+// statements 65 (both the same code); `long count = 0;` declared ahead of the table lookup 90 (393 B); the flagged
+// count cleared ahead of it 65 (same code); diagnostics, restored: the count member after the elements 98 (419 B),
+// the iterator started on the global pool the only caller passes 141 (the bound still merged, in ESI). Every matched
+// walk that re-reads the bound (0x123680, 0x1fb510/0x1fb6f0, 0x6b4a0, 0x6b950, 0x12ddd0) does it through a `volatile`
+// read already on main, and 0x123970 merges it in retail too, so the bound needs a ruling, not a spelling. Body
+// unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
 	long elements[50];
 };
 
+// M3 lane AO r13 (fast with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120, MATCH
+// each run; control 65): the entry key in a local used for the test and both stores 97 (393 B, +0x35); the flagged
+// index taken as `flagged.count++` 65 (same code); `flagged.count = 0` ahead of `count = 0` 65; the walk's datum
+// declared in the while condition 65; the pool released ahead of the qsort 72; the iterator's data set last 65; the
+// allocation test as `== NONE` with `continue` 65; the entry test as `== NONE` with `continue` 65 (all same code but the
+// qsort move). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B, aligned 20,
+// register-masked 12). On main's body: the second loop's handle narrowed as `(word)datum_index` 41 (393 B, aligned 19,
+// masked 13; NOT kept: a cast, and its own row becomes `movzx` where retail has `and eax, 0xffff`; the two bytes it
+// saves offset the hoisted bound's two, so the walk's alignment pad and jump go and the gain is positional); the
+// handle masked in place with `&=` ahead of the store 65 (same code); the flagged element read through the entry
+// lookup again 201 (448 B); the flagged element stored ahead of the count update 97 (393 B, first +0x11: the count
+// moves to a register across the arm); that with the narrowed handle 103. Body unchanged.
+// M3 lane AO r15 (fast with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B). Retail's scan keeps EDI
+// and EBP free inside the bitmap loop (both dead there) and still reads the bound from memory, so the re-read is not
+// register pressure. Forms, all 65 with the same code: the flag test as `(entry->flags & 1) != 0`; the sort and the
+// search passed `&flagged.elements[0]` with a NULL context; qsort's size as `sizeof(keys[0])`; the second loop's
+// element through a pointer to the datum; the search's miss as `== NONE` with `continue`; the walk's test without
+// `!= NULL`; the table test as `!= NULL`. The entry looked up through the cached table (no second table read) 164
+// (353 B). Diagnostics, restored: an __forceinline copy of the walk step with the scan written as a guard around a
+// do-while (the bound read after the bit test's exit) 65, and that storing the iterator's index on every step 65
+// (both the same code: the guard's and the latch's bound loads still merge into EDI, where retail reads memory at
+// both); the same copy left plain inline stays out of line 92 (368 B). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400 B). Retail's walks that
+// re-read the scan bound (0x123680 and this one) also leave both walk loops unaligned, while the hoisting walk
+// 0x123970 aligns them. Forms: a size preference around the function (diagnostic, restored) 266 (260 B; inlining
+// changes throughout, 0x19c190 at 6), so the unaligned re-reading walk is not a size build; the flagged keys as a
+// container with forceinline `new_element_index()` and `element(index)` (a two-step push) 65 (same code); that with
+// the key named just ahead of the push 51 (first difference +0x11d, all before the walk retail's; the known one-use
+// local lead); the accessor returning a pointer 65 (same code); the sort, release and refill as one forceinline helper
+// shared with 0x19c6d0 (a flag picks the sorter) 65 (same code, 0x19c6d0 MATCH). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400 B). A forced-ranking search
+// that leaves the hoisted bound without a register spills it to a frame cell (no reload from the pool, the scan still
+// aligned), so retail's two bound reads are never hoisted at all: an optimizer decision, not a register pick. Forms:
+// a file-local walk step (diagnostic) with the bitmap read into a local ahead of a guarded do-while 65; the walk's
+// datum and iterator as one record, the found datum first (0x123680's walk) 65; the flagged push as one statement
+// through forceinline new-index and element accessors (the right side evaluated first in the slower build) 65; the
+// walk in its own block 65 (all four the same code); a file-local walk step with its result started NULL and set
+// only on the found path (diagnostic) 65; the flagged count read into a local ahead of the walk (a seventh value
+// live across the scan, diagnostic) 134 (393 B: the bound still hoisted with every register in use, but the scan's
+// alignment pad goes). Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
@@ -590,7 +976,9 @@ bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 bool __stdcall function_19bfd0(s_content_item *item);
 
+#if !GAME_BUILD
 extern bool g_54e7f8;
+#endif
 
 /* reads the map files the disc holds; remembers whether one failed */
 // @retail 0x19c120

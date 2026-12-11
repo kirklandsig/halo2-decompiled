@@ -299,12 +299,13 @@ struct s_havok_component_element48
 	short material_b;
 	/* the other havok component, NONE when there is none */
 	long component_b;
-	byte unknown18[0x1c - 0x18];
+	long object_index_b;
 	point3f position;
 	vector3f normal;
 	byte unknown34[0x38 - 0x34];
 	real impulse;
-	byte unknown3c[0x45 - 0x3c];
+	byte unknown3c[0x44 - 0x3c];
+	byte flags44;
 	char rigid_body_index_a;
 	char rigid_body_index_b;
 	byte unknown47;
@@ -381,6 +382,13 @@ struct s_havok_array08
 	{
 		g_480118->allocate((long)block, sizeof(s_havok_array08), 0x12);
 	}
+
+	/* the last element takes the removed one's place */
+	void remove_at(long index)
+	{
+		size--;
+		data[index] = data[size];
+	}
 };
 
 struct rigid_transform_scaled;
@@ -450,6 +458,9 @@ struct s_havok_component
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
 	void rigid_body_transform_set(long rigid_body_index, hkTransform const *transform);
 	bool function_1d5120(long rigid_body_index, long a, long b, real rate, long *result, long value);
+	bool function_1d48f0(point3f *arg_11, long rigid_body_index, long arg_2, point3f const *arg_3,
+		vector3f const *arg_4, struct s_location *arg_5, real arg_6, real arg_7, bool arg_8,
+		point3f const *arg_9, long arg_10);
 };
 
 inline s_havok_component *havok_component_get(long component_index)
@@ -503,6 +514,12 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 		rigid_body_index = NONE;
 	}
 	return rigid_body_index;
+}
+
+/* the game's simulation tick length, shared by 0x1d2280 and 0x1d24a0 */
+inline real component_time_step(void)
+{
+	return g_510c54->rate;
 }
 
 #define HAVOK_PROPERTY_COMPONENT_INDEX 0x2001

@@ -73,7 +73,7 @@ void __cdecl function_2ee500(void const *a_, void const *b_, void const *input, 
 }
 
 // @retail 0x2ee610
-found_2ee610 convex_pair_2ee2e0::function_2ee610(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
+found_2ee610 convex_pair_2ee2e0::find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
 {
 	return query_kept_2ee610(this, a, b, input, out);
 }
@@ -139,13 +139,12 @@ struct input_302eb0;
 struct contact_302eb0;
 struct world_contacts_302eb0;
 class id_owner_302eb0;
-struct s_3029d0_entry;
-class class_3029d0_owner;
+typedef point_302a10 s_3029d0_entry;
+typedef contact_owner_2f0100 class_3029d0_owner;
 
 void __cdecl function_302c70(void const *a, void const *b, void const *input, candidate_302c70 const *candidate, owner_302a10 *owner, point_302a10 *points, int *count);
 void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_302eb0 const *input, float minimum,
 	contact_302eb0 *contacts, int *count, world_contacts_302eb0 **out_list, id_owner_302eb0 *ids);
-void __cdecl function_3029d0(s_3029d0_entry *entries, int *count, class_3029d0_owner *owner);
 
 // score 14 (was 202): only the stack slots differ: retail keeps the kept
 // contact at esp+0x20 and the search's closest points at esp+0x70, here the
@@ -158,7 +157,7 @@ void __cdecl function_3029d0(s_3029d0_entry *entries, int *count, class_3029d0_o
 // and otherwise the points are given up and the separating direction may be
 // kept for next time
 // @retail 0x2eeb40
-void convex_pair_2ee2e0::function_2eeb40(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
+void convex_pair_2ee2e0::process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
 {
 	timer_add_2ebc80("LtGsk");
 	kept_contact_2ee610 kept;

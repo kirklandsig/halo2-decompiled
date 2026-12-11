@@ -1,4 +1,5 @@
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
@@ -9,8 +10,6 @@
    with the player indices made absolute). Decompiled by lane O because the
    engines (unknown_2420a0.cpp, juggernaut.cpp, unknown_19de80.cpp) pass the
    event in a register. */
-
-long g_4cedf0;
 
 void __stdcall function_b5a70(long a, long type, long b, long c, long size, void const *data, long d);
 
@@ -80,11 +79,6 @@ bool function_a7700(long index, long which, long *player_out);
 void __stdcall function_b5ba0(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout);
 
-long g_4ceee0;
-long g_4cef08;
-long g_4cef44;
-long g_4cef58;
-
 // @retail 0xa90e0
 void function_a90e0(long first, long second)
 {
@@ -138,10 +132,6 @@ void function_a9340(long first, long second, short seat)
         function_b5a70(NONE, 0x18, 2, (long)objects, sizeof(data), &data, g_4cef44);
     }
 }
-
-long g_4ceef4;
-long g_4cee40;
-long g_4cee18;
 
 struct s_event_object_header
 {
@@ -263,13 +253,6 @@ void function_a89c0(long index, long definition)
     }
 }
 
-long g_4ceea4;
-long g_4ced78;
-long g_4cee04;
-long g_4cef1c;
-long g_4ceeb8;
-long g_4ceecc;
-long g_4cee2c;
 long function_a5930(long index);
 short function_101280(long index);
 
@@ -477,13 +460,6 @@ void function_a88a0(long index, long first_definition, long second_definition, l
         }
     }
 }
-
-long g_4cee68;
-long g_4cee90;
-long g_4cee7c;
-long g_4cedb4;
-long g_4ceda0;
-long g_4ced8c;
 
 PRIVATE __forceinline long event_player(long index)
 {
@@ -706,11 +682,6 @@ void function_a87a0(long first, long second, long third, byte const *input)
         function_b5a70(NONE, 2, 0, 0, sizeof(data), &data, g_4ced8c);
     }
 }
-
-long g_4ceddc;
-long g_4cedc8;
-long g_4ced64;
-long g_4cee54;
 
 struct s_collision_result_1697c0;
 struct s_collision_event_data

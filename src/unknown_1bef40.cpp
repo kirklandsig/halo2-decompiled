@@ -177,7 +177,7 @@ bool __stdcall function_1bf230(long actor_index, s_slot *slot)
 			request.unknown056 = true;
 			request.unknown057 = true;
 			request.unknown010 = 10.0f;
-			state->reference = function_2605d0(actor_index, &request, 0, (long)&other_index, scratch, &unknown);
+			state->reference = function_2605d0(actor_index, &request, 0, &other_index, scratch, &unknown);
 			ai_scratch_buffer_release(scratch);
 			if (REFERENCE_EQUAL(state->reference, g_470fa0))
 				goto done;
@@ -366,6 +366,9 @@ s_slot_handler_2 g_47ee18 =
 	(t_slot_proc)function_1bf230, 0, function_1bf360
 };
 
+long g_46fbd4 = 0xffe;
+
+// retail sets mask at start-up (0x377dd0) from the constant at 0x46fbd4
 s_slot_handler_2 g_47ee68 =
 {
 	{
@@ -375,3 +378,4 @@ s_slot_handler_2 g_47ee68 =
 	},
 	0, 0, function_1bf5c0
 };
+static c_slot_mask_initializer initialize_mask_47ee68(g_47ee68.head.mask, g_46fbd4);

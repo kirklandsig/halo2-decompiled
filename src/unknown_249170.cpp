@@ -53,9 +53,8 @@ PRIVATE inline void particle_scale_position(real scale, vector3f const *directio
 	point->z = direction->k * scale;
 }
 
-vector3f *random_unit_vector(vector3f *result, dword *seed);
-point2f const g_440af4 = { 0.f, 0.f };
-point2f const *g_468760 = &g_440af4;
+vector3f *random_unit_vector(dword *seed, vector3f *result);
+point2f const *g_468760 = (point2f const *)g_440af4;
 
 PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 {
@@ -113,7 +112,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 	case 2:
 	{
 		real radius = function_246cd0(&definition->radius, values);
-		random_unit_vector(&particle->velocity, &g_4e7408->seed);
+		random_unit_vector(&g_4e7408->seed, &particle->velocity);
 		particle->position.x = particle->velocity.i * radius;
 		particle->position.y = particle->velocity.j * radius;
 		particle->position.z = particle->velocity.k * radius;
@@ -122,7 +121,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 	case 3:
 	{
 		vector3f direction;
-		random_unit_vector(&direction, &g_4e7408->seed);
+		random_unit_vector(&g_4e7408->seed, &direction);
 		real radius = function_246cd0(&definition->radius, values);
 		particle_scale_position(radius, &direction, &particle->position);
 		particle->velocity.i = -direction.i;
@@ -164,7 +163,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		particle->velocity.j = (real)sin(azimuth) * radial;
 		particle->velocity.k = (real)cos(azimuth) * radial;
 		vector3f direction;
-		random_unit_vector(&direction, seed);
+		random_unit_vector(seed, &direction);
 		particle_scale_position(radius, &direction, &particle->position);
 		break;
 	}

@@ -3,6 +3,7 @@
 // put, as kinds 1, 2 and 3, in every row and column of its table; the table
 // keeps its own references to them.
 #include "owned_reference_318b90.h"
+#include "contact_manager_30c3b0.h"
 
 bool __cdecl function_279740(long value);
 
@@ -21,22 +22,7 @@ public:
 	void set_all(referenced_2d88a0 *object, long index);
 };
 
-// the third object's other kind of object
-class second_30c770
-{
-public:
-	virtual void slot_0() {}
-};
-
-// the third object, of kind 3
-class third_30c770 : public referenced_2d88a0
-{
-public:
-	REFERENCED_NEW_2D88A0(4)
-
-	second_30c770 field_8;
-	long field_c;
-};
+typedef holder_30c760 third_30c770;
 
 // drops a reference, deleting the object with the last one; objects that
 // came with the cache file are never deleted, their count goes back to 1

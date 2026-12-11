@@ -3,6 +3,9 @@
    matchmaking screens) */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -196,20 +199,7 @@ void c_session_lobby_screen::function_250155()
 	}
 }
 
-/* "matchmaking list" (vtable 0x45a340): sixteen items, sorted by slot 3 */
-class c_matchmaking_list : public c_class_1474e8
-{
-public:
-	c_matchmaking_list(word user_flags);
-
-	virtual void v1();
-	/* fills the list with the session's players */
-	virtual void v3();
-	virtual void v20(c_class_1a2c81 *item, long unused);
-
-
-	c_class_14750b items[16];
-};
+/* c_matchmaking_list is declared in screen_widgets.h (its item count is the marked 0x232d3f) */
 
 // @retail 0x251469
 c_matchmaking_list::c_matchmaking_list(word user_flags) :
@@ -254,7 +244,7 @@ public:
 	long value618;
 	long value61c;
 	bool value620;
-	s_text_256 texts[6];
+	s_7f8a0 texts[6];
 	short value1222;
 	byte unknown1224[0x1424 - 0x1224];
 	c_matchmaking_list list;
@@ -370,9 +360,13 @@ public:
 	virtual void v2();
 	/* refills the list, then remembers the focused squad */
 	virtual void v3();
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 5; }
 	/* shows a squad's name and game, or the item that creates one */
 	virtual void v20(c_class_1a2c81 *item, long unused);
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -2270,7 +2264,9 @@ void c_session_lobby_screen::function_250f3a(byte *data)
 long network_session_manager_get_value49f8(void);
 void network_session_manager_set_value49f8(long value);
 bool function_592f0(void);
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 /* shows the session's state in a dialog once; a live session leaves it three
    seconds later */
@@ -2809,8 +2805,6 @@ static __forceinline long local_player_find(long const *local_list, long player)
 	return NONE;
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 /* fills the lobby's player list (players, count of them), with the local
    players' chosen teams; hides the slots past the count */
 // @retail 0x25042d
@@ -2962,9 +2956,6 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 
 			if (voice_port_flag0_only(players[i]))
 			{
-				/* retail's link treats the voice query above as writing
-				   memory: the player index is read again after it */
-				_ReadWriteBarrier();
 				state = !function_53750(players[i]);
 			}
 			else
@@ -2989,7 +2980,6 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 		screen->set_child_value6e(9, (short)j, false);
 	}
 }
-#pragma function(_ReadWriteBarrier)
 
 /* bitmap 10 shows the current session entry's bitmap group */
 // @retail 0x2520ff

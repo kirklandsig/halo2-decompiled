@@ -4,13 +4,10 @@
    unknown_0a7c50.cpp) */
 
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
-
-extern long g_4cee54;
-extern long g_4ceddc;
-extern long g_4cedc8;
 
 void __stdcall function_b5a70(long a, long type, long b, long c, long size, void const *data, long d);
 
@@ -106,7 +103,7 @@ struct s_action_event_data
 };
 
 // @retail 0xa7d50
-void function_a7d50(long index, long group, long target, short node, point3f const *point)
+void function_a7d50(long index, long group, long target, long node, point3f const *point)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5)
@@ -168,7 +165,7 @@ void function_a7d50(long index, long group, long target, short node, point3f con
                     if (target != NONE)
                     {
                         objects[1] = target;
-                        data.node = node;
+                        data.node = (short)node;
                         data.point = *point;
                         data.field_c_9 = true;
                     }

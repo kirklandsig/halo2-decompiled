@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "engine_peer.h"
+#include "unknown_1523c0.h"
 #include "unknown_13927e.h"
 
 // @flags /O2 /arch:SSE /Gr
@@ -33,14 +34,8 @@ PRIVATE __forceinline bool function_24dc61(short arg_0, short arg_1)
 	return local_0;
 }
 
-class c_24dc60
-{
-public:
-	virtual void function_24dc60(long arg_0);
-};
-
 // @retail 0x24dc60
-void c_24dc60::function_24dc60(long arg_0)
+void c_game_engine_45c6d8::v36(long arg_0)
 {
 	if (arg_0 != NONE)
 	{

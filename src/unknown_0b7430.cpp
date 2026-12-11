@@ -35,8 +35,22 @@ void __stdcall function_b8600(long object_index, long location);
 void __stdcall function_bd020(long object_index);
 void function_1c4a80(long object_index, bool position_unchanged, bool force);
 
-// Disabled: matches byte for byte, but closes the call cycle b75a0 -> b7430 -> b8600 -> b7300 -> 1c38a0 -> e18d0 -> b75a0, which gives matched b75a0 its default convention and costs it and ten callers; with 0xb7b40 and 0x2902b0 also enabled it costs nothing of its own (their 3: d6bc0, 11a320, 1ca290) (build/codex-report.md, rounds 26 to 28).
-#if 0
+// Disabled: matches byte for byte, but costs matched functions. Round 185 (m3 lane 15, full checks, 0xb7b40 matched):
+// - alone (0x2902b0 a stub) it MATCHES and 0xb75a0 keeps retail's convention, but 7 are lost: 0x275380 inlines this
+//   body (1750 B; retail 1313 B calls it); the edge b7430 -> 1c4a80 -> 1d3fc0 -> 1d0c20 makes 0x1d0c20 take the matrix
+//   on the stack and its index in edx (retail: matrix in eax, index on the stack), losing 0x1d0c20, 0x1d1b60, 0x1d3fc0,
+//   0xe1c40 and 0x115b10 (a probe without the 0x1c4a80 call keeps those five but inlines this body into 0xb75a0,
+//   0xb8ee0, 0xb92d0, 0xb93b0 and 0xbc5e0); and the flipper 0x24cf66.
+// - with 0x2902b0 enabled too, 321 are lost (0x2902b0's own cycle, see its note). The walk then enters the cycle
+//   b75a0 -> b7430 -> b8600 -> b7300 -> 1c38a0 -> e18d0 -> b75a0 at 0xb75a0, which takes the default convention
+//   (object in ecx, point in edx; retail point/forward/up in eax/ecx/edx, the rest on the stack): the edge
+//   e18d0 -> b75a0 closes the cycle. Alone, this function is the member left with the plain (stack) convention, as retail.
+// - tried (alone): `position == 0` written at the 0x1c4a80 call (MATCH, the same 7 lost); a named component local in
+//   the forward branch instead of re-reading the object (13, the same 7 lost).
+// Earlier (rounds 26 to 28): closing the cycle gave matched b75a0 its default convention and cost it and ten callers;
+// with 0xb7b40 and 0x2902b0 also enabled it cost nothing of its own (their 3: d6bc0, 11a320, 1ca290). Round 179
+// (m3 lane 14): alone 6 lost, with 0x2902b0 317.
+#if GAME_BUILD
 // @retail 0xb7430 disabled
 bool __stdcall function_b7430(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)

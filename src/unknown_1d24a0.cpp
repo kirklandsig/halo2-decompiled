@@ -58,7 +58,7 @@ struct s_1d24a1
 };
 PRIVATE __forceinline real function_1d24a1(vector3f const *arg_0, vector3f const *arg_1)
 {
- return (real)((double)arg_0->k * arg_1->k + (double)arg_0->j * arg_1->j + (double)arg_0->i * arg_1->i);
+ return (real)((double)arg_0->i * arg_1->i + (double)arg_0->j * arg_1->j + (double)arg_0->k * arg_1->k);
 }
 PRIVATE __forceinline real function_1d24a6(vector3f const *arg_0, vector3f const *arg_1)
 {
@@ -76,12 +76,6 @@ PRIVATE __forceinline void function_1d24a3(vector3f *arg_0, vector3f const *arg_
  arg_0->i += arg_1->i;
  arg_0->j += arg_1->j;
  arg_0->k += arg_1->k;
-}
-PRIVATE __forceinline void function_1d24a4(vector3f *arg_0, vector3f const *arg_1)
-{
- arg_0->i -= arg_1->i;
- arg_0->j -= arg_1->j;
- arg_0->k -= arg_1->k;
 }
 PRIVATE __forceinline long function_1d24a5(real arg_0)
 {
@@ -107,7 +101,15 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 808 (was 838): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
+// score 626 (was 636; M3 lane GD r42: all six tick-rate reads through shared component_time_step in
+// include/unknown_1cec30.h and both gravity reads through existing physics_gravity_get; earlier 636 (was 642; w5i:
+// the double dot helper summed i, j, k, block 1's call taking the direction first; earlier 642 (was 705))): m3 lane 7
+// r270 kept the swap-remove as a remove_at member of the contact list (used here and by 0x1d2070), the loop head
+// reading the component's list field, and the in-place subtracts through the existing vector3d_from_points3d (its
+// entry at the end).
+// Earlier first line: 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
+// hand-written velocity and position differences through the existing vector3d_from_points3d (its entry at the end).
+// Earlier first line: 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
 // (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
 // local_24's rotation in EDX and the transposed body rotation in ECX; main had the two swapped; 808 either way at m3
 // review) and a `MIN` slew in the tail, which gives the 30 points (`if (local_74 > local_72) local_72 =
@@ -845,6 +847,435 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // vertical add and register copy but grows to 4263 B against retail's 4259 B. Held as a patch.
 // Computing angular acceleration at admission or after quaternion decomposition scored 808 each with cached
 // coefficients; reading both fields at use scored 824 (frame 0x1d0) and 835 (0x1cc), against retail's 0x1d4.
+// The entry frame is four bytes larger. Three activity states 967, previous-activity bit 972,
+// admitted-list activity bit 973, paired activity branches 957. Advance on retention 844,
+// consume and retry a removed slot 886, replace only interior slots 811, validated component 893.
+// M3 lane 14 r176 (fast screens; plain check and the full check confirm): kept the bounded vertical step through the
+// file's MIN macro (`local_37.k += MIN(local_38, local_39);`, the form held above for length), 808 -> 746 (4263 B):
+// retail's extra movaps copy comes back and the rows after it realign. On it: the four `local_3` lower bounds through a
+// MAX macro 746 (same code); fabs for the two tested and the two named absolute values 891 (4183 B), the tests alone
+// 822, the named values alone 831; lead (a declaration order, match-only): the field_0 bit-1 flag declared ahead of
+// the bit-2 flag 734.
+// M3 lane 11 r190 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at
+// 4263 B): the object type as a `long` local read by both mask tests 744 (4264 B, retail's `movzx` block again; under
+// the bar), as a `byte` local 745; with the field_0 bit-1 flag declared ahead of the bit-2 flag as well 732 (a
+// declaration order, match-only: lead); every rigid-body call on the clamped slot through local_15 (no field reads)
+// 876 (4261 B), with the long type local 872. Body unchanged.
+// M3 lane 3 r335 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at 4263 B).
+// KEPT 746 -> 736 (4263 B): the angular block gives its 0x1d2280 call its own fraction output, declared at the block's top
+// as the third limit block declares its own, where it shared the second limit block's `response_fraction`. On it: the two
+// angular coefficients read from the record at each use 729 (4233 B, frame 0x1d4 as retail, first difference +0x14;
+// seven points, under the bar: lead); that with the element pointer formed from the component's list field at the loop
+// head and the list local declared at the removal (lane 3 r321's lead, match-only) 659 (4242 B); that loop head alone
+// 681 (4272 B); `response_fraction` declared inside the second limit block 736 (same code). Before it, on main: the
+// coefficients alone 763 (4233 B); the coefficients with the angular output 729; the loop head alone 692 (4272 B), with
+// the coefficients and the angular output 659 (4242 B).
+// M3 lane 1 r193 (fast screens with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 736). Both
+// angular coefficients read at each use 729 (4233 B, frame 0x1d4); with the object type in a `long` local tested by both
+// mask tests (`(1 << type) & 1`, `& 0x1000`, no mask local) 724 (4234 B, entry exact up to the loop head), not kept: the
+// mask is then computed at each test in place of a two-use local (match-only; lead). The type local with a mask local
+// 729 (it folds); the type local alone 734; on 724 the type through the object header element, `rate * field_28` and
+// `field_20 * rate` each spelled the other way 724 (same code each); lane 3 r321's loop head 722, with the bit-1 flag
+// declared first 709, the flag order alone 711 (match-only leads); on 729 the slot local at the angular block's three
+// reads 884, the shared vector3f_scale and dot3f for the private copies 729 (same code). Diagnostic, restored at once:
+// 0xbadc0 storing its result through a reference-bound local (a callee the link then counts as writing memory; 0xbadc0
+// and its file peers still match) gives retail's loop head shape (list in EBX from the field, element pointer formed by
+// `shl eax, 3; add` and spilled) but 919 (the element pointer takes EDI and field_4 EAX), so the loop head waits on
+// 0xbadc0's write summary. Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 736).
+// Retail's removal reloads the list's data from the list it keeps in EBX, where this build keeps the data pointer in EBX
+// from the loop head (the only call on that path is 0xbadc0), the same reading as the write summary above. On the
+// two coefficients read at each use (729, frame 0x1d4, re-measured): the body's position copied by aggregate
+// assignment 795 (4223 B); the difference to the marker through the existing vector3d_from_points3d 933 (4191 B); the
+// slot index read from the element at every use (no local copy) 886 (4249 B, alone 913); the component's list read
+// from its field at every use (no list local) 868 (4259 B, alone 910). Body unchanged.
+// M3 lane 3 r342 (H2M_FAST with 0x1d2280, plain with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x142eb0 and the matched callers and
+// callees, all MATCH; control 736, 259 rows unmatched when the listings are aligned, 76 with registers and offsets masked).
+// KEPT 736 -> 705 (4233 B, frame 0x1d4 as retail, first difference +0x14; aligned 188, masked 68): (1) the three
+// differences written out by hand (the marker position minus the body position in the linear block, the velocity minus its
+// projection in both limit blocks) through the existing vector3d_from_points3d, as the angular block already forms its
+// own: alone 725; the marker one left by hand 711, the first limit block's alone 712 (one copy in another form, not kept);
+// (2) the two angular coefficients read from the record at each use, like the other three blocks' fields: 705 with (1),
+// 729 alone. On 705: the angular dot through the existing double-precision dot helper of this file, either operand order,
+// 713 (aligned 179, masked 65: the angular scale block is then retail's but for the rate pointer's early load; the score
+// rises, so not kept: lead); the first block's product spelled `field_20 * arg_1` like the others 705, the third block's
+// dot through dot3f 705, the difference inside the second block's projection helper through vector3d_from_points3d 705
+// (the same code each); every rigid-body call in the angular block through the slot local 883; the body position set
+// through real_point3d_set 711 (on the two-helper form; the same code as the field copies there). Left: the loop head
+// (retail forms the element pointer and keeps the list in EBX; this build keeps the data pointer and the counter, see
+// the write-summary reading above), and float product sides in the limit blocks (retail multiplies |field_28| by the rate
+// with the field first, and the limit scales vector-first).
+// M3 lane 13 r188 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH; control 705,
+// 188 rows unmatched when the listings are aligned). 0xbadc0's write summary, measured for the whole image: its result
+// stored through a reference bound to its result local (0xbadc0 itself still matches) gives this loop head's retail shape
+// (the list in EBX, the element pointer formed by `shl eax, 3; add`) and 931 here (4240 B; aligned 134, down from 188), but
+// the full check then loses 22 matched callers of 0xbadc0 (among them 0x3d2c0, 0x683a0, 0xd74e0, 0x153d10, 0x265680) and
+// gains none, so retail's 0xbadc0 is no memory-writing function in general; reverted. Left in the head on that form:
+// retail keeps the attached index in EDI across the call and tests it again after it (`cmp edi, -1`). Forms: the
+// attached index in a two-use local 955 (4225 B), with the write summary 936 (aligned 151: the second test is then
+// threaded away); the lookup as an if/else assignment 705 (same code); the result cleared first and set by an `if` 934.
+// Body unchanged.
+// M3 lane 7 r263 (fast screens, single address; control 705 at 4233 B, aligned 228, masked 103). Lane 3 r321's lead
+// re-measured on this body (the element pointer formed from the component's list field at the loop head, the list
+// local declared at the removal; a moved declaration, match-only) 642 at 4242 B (aligned 168, masked 77): the head and
+// the removal are then retail's row for row. On it: the record's bit-1 flag declared ahead of its bit-2 flag 628 (aligned
+// 157, masked 71; a declaration order, match-only); the object type in a `long` local read by both mask tests 705
+// (4241 B, aligned 355); both 692; the bit-26 flag declared ahead of the bit-25 flag 642 (same code); all three 692.
+// Left on the 628 form: the second flag pair's schedule, the `movzx` of the object type, and the float product and sum
+// orders of the limit blocks (the first block's step product, the projection dot, the second block's scale).
+// Body unchanged.
+// M3 lane 7 r264 (fast screens, single address; control 705, aligned 228, masked 103). Retail evaluates the first block's
+// double-precision dot as spelled (k, then j, then i, the velocity operand first); this build sums i, j, k with the
+// direction operand first, and the reassociation ranks of the nine loads do not follow their spelling. Forms: the dot
+// helper's sum with its first two products parenthesised 714 (4229 B); every product and the pair parenthesised 709
+// (4230 B: j, k, then i); the single-precision dot helper's sum parenthesised 705 (other code, aligned 232), every term
+// parenthesised 705 (same code); the object type in a `long` local tested by both masks (`(1 << type) & 1`, `& 0x1000`)
+// 700 (4234 B; the mask then at each test, match-only, under the bar); the projection residual factor-first (`local_1 *
+// arg_2->i`) 705 and the projection dot's operands swapped 705 (same code each); the residual through the scale helper and
+// vector3d_from_points3d 711 (4236 B); the second limit test spelled `rate * field_28` 705 (same code), with the type
+// local 700. Body unchanged.
+// M3 lane 6 r286 (h2m fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1cf9f0, 0x1d1260 and 0x142eb0, MATCH each run; control
+// 705 at 4233 B, aligned 228; body unchanged). The tick rate read through a file-local inline accessor (`PRIVATE inline
+// real` returning the rate, as three other files have): at every read 707 at 4243 B (aligned 213); at the second limit
+// block's two reads only (the `field_28 * rate` test and the |field_28| product) 708 at 4241 B (aligned 207: the test
+// then loads the field and multiplies by the rate in memory as retail, `movss xmm2, [ebp + 0x28]; mulss xmm2, [eax +
+// 4]`, and 8 of the 26 missing bytes come back; the positional count rises, so not kept: lead); at that test alone 705
+// (same code as the control); at the first block's `rate * field_20` alone 712 (aligned 234); at the gravity step
+// alone 705 (aligned 230: retail has the gravity factor first there, as the plain spelling gives); at the angular rate
+// product alone 705 (same code). On the every-read form: the second block's absolute value written inside the product
+// (no local) 715 (aligned 213), the product written rate-first 707 (same code). Diagnostic, reverted at once: the
+// float-consistency optimize pragma around the function 805 at 4278 B (aligned 476, first difference +0x9), so retail
+// is not built that way. Left in the second block on the lead: retail keeps zero in XMM0 and the magnitude in XMM1
+// (this build the reverse) and multiplies |field_28| by the rate in place.
+// M3 lane 7 r270 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; check.py --fast and a plain listed check agree; control 705 at 4233 B, aligned 228). KEPT 705 -> 642
+// (4242 B, aligned 168): round 253's lead, the swap-remove as a `remove_at(index)` member of the contact list, used by
+// this function and by matched 0x1d2070, with the loop head reading the component's list field (no list local): the
+// head (list in EBX, `shl eax, 3`, the element pointer formed in place and spilled) and the removal are retail's. It
+// was held since round 253 because every full check with the member lost matched 0x24cf66, whose two tied loads follow
+// the number of functions instantiated in files linked ahead of it. This round the file's private in-place subtract
+// (three statements, five uses) goes through the existing vector3d_from_points3d as the three earlier differences
+// already do (the same code, 705 alone), so the file gains one function and loses one: the plain listed check of
+// 0x24cf66, 0x185be0, 0x1c4590, 0x54590, 0xc2d00 and 0x1b2c0 then keeps all six.
+// Not kept, on 642: (1) the double-precision dot helper summed i, j, k with the first block's call taking the
+// direction first: 636 (aligned 154; both x87 dots of the limit blocks are then retail's instruction for instruction:
+// the members a helper reads through its pointers are numbered in the order it reads them, and each product loads its
+// younger member first); six points, under the bar. The helper i, j, k alone 642; the call order alone 640; the angular
+// dot through the helper 635 to 638 with either helper order and either call order, but its sum is then grouped
+// (j + k) + i where retail and the hand-written form group (i + k) + j, so the hand-written form stays.
+// (2) Diagnostics, each reverted at once (dead reads that only number symbols): the compiler's operand ranking shows
+// why the limit blocks' products differ: retail ranks the marker's forward.i and forward.j below the velocity's
+// members, the projection's locals and the dots, and forward.k above them. Two dead reads of forward.i and forward.j
+// in the function's own text give 543 placed ahead of the body position's copy and 534 (4254 B, aligned 134) placed
+// after it (anywhere up to the second block's body): the second block's residual and the whole third block are then
+// retail's. A dead read of forward.k as well 570 or 551, of i alone 636, of j alone 633; eight dead longs 641 (plain
+// locals are numbered apart from members). So retail's text names forward.i and forward.j directly and never
+// forward.k; no real statement that does so was found (the direction passed by value 506 at 4284 B with a 12-byte
+// copy and frame 0x1e0, not retail's; a reference parameter 636, the same code; a dead whole-vector copy 641).
+// (3) The scale helper as a component loop is still rolled here (798); with the list's delete removed (diagnostic) it
+// unrolls, but the projection's order does not change (778 at 4208 B), so the loop is not the cause of (2).
+// Left on 642: the two flag pairs' schedule (the bit-1 flag declared first, match-only, 628 in round 263), the object
+// type's `movzx`, `arg_1 * field_20` (retail loads the argument first: the field's load ranks lowest there), and the
+// orders in (2).
+// M3 lane 15 r191 (fast screens, single address; control 642 at 4242 B, aligned 168), nothing kept. Real forms: the
+// first rigid body read through the component's body array in place of the getter 642 (same code); the second
+// block's projection written in the body with every member named directly 671 (4232 B, aligned 257), the same with
+// the dot through the float dot helper 671; that block through the shared helpers its own residual step uses (points
+// difference, dot, scale, difference, normalize) 634 (aligned 155: a helper's body copied inline, eight points, not
+// kept), with the scaled direction written into the result first 640 (4241 B, aligned 185); the projection helper's
+// residual through the scale helper and a points difference, its dot written in its own text, or the whole helper
+// built from the shared ones: 642 each (same code); the direction by reference 642 (same code), by value 503 (4284 B,
+// first difference at +0x9, aligned 219: round 270's 12-byte copy and frame again, not retail's). Diagnostics on (2),
+// each restored at once: the two dead reads through a `vector3f const *` local 641 (no effect: the members must be
+// named in the text, not reached through a pointer); dead reads of left.i and left.j, of up.j and up.k, or of the node
+// matrix's forward.i and forward.j 641 each (only the marker's forward.i and forward.j matter); the two reads right
+// after the simulating test 547 (aligned 160), just ahead of the second block's projection 538 (aligned 143; j read
+// first 539), at the top of the third block's body 587 (aligned 158); i, j and k ahead of the projection 574 (aligned
+// 196). With the two reads ahead of the projection the second block's one difference is where forward.k is loaded
+// (retail: with i and j, ahead of the subtractions; this build: at its first product).
+// M3 lane GA r67 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, aligned 136, masked 77; 21 real trials, body unchanged). New leads (not kept: under
+// bar / one-caller helpers): the tick-rate inline accessor on this 642 body 640 (4249 B, aligned 118, masked 65: fixes
+// block 2's `field_28 * rate` compare and the entire block-2 scaled subtract); block 4's angular double-dot in a
+// `(i+k)+j` inline helper so `local_63` is not named in the body 635 (4245 B, aligned 130, masked 75: fixes block 4's
+// entire scale/store order `local_63 * local_67`); both together 638 (4252 B, aligned 107, masked 65); all three x87
+// dots through the shared i,j,k helper + tick-rate accessor 635 (4255 B, aligned 113, masked 62; helper alone 638;
+// sequential i,k,j statements 771 at 4259 B); projection helper taking `transform4x3f const *` or `s_object_marker const *`
+// 642 (aligned 131: flips `forward.i` to retail's right-operand order in block 2 while `forward.j` stays left). Also:
+// `s_object_marker[1]` 642; bitfield `field_0` 642; `long` object type into single mask 634 (one-use local, no `movzx`,
+// shifts block 2 only); type getter helper 650; typed object header 642; direct type masks 860; block-2 abs inline 642
+// (with tick-rate accessor 640); block 3 via `vector3f_add_scaled` 642 (4239 B, aligned 148); shared `vector3f_scale` /
+// `vector3f_add` / `dot3f` 642; `matrix.rotation.forward` 642; block 1 `field_20 * arg_1` 642.
+// M3 lane GA r70 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, aligned 319, masked 106; 26 real trials, body unchanged). New leads (NOT kept: new
+// one-caller tick-rate helper / under bar without it): tick-rate inline accessor + existing 3-site i,j,k double-dot
+// (dir-first) + `function_1d24a7(transform4x3f const *)` 629 at retail's exact 4259/4259 B and 982/982 insns (al 292,
+// mk 92; without tick-rate 637 at 4249 B; with `(j+i)+k` SSE dot 633, al 284, mk 91, or 635 without tick-rate; alone
+// `(j+i)+k` SSE dot 635; 3-site double-dot + tick-rate in i+k+j 634, i+j+k 635, k+j+i 638, j+k+i 641; 4-caller abs +
+// tick-rate 641). `transform4x3f const *` flips `forward.i` to right-operand order because block 4's
+// `&local_24.matrix.rotation` shares offset +0x3c with `forward.i`. Object-type `movzx`: a `dword`/`long` type local
+// shifted in both tests (`(1 << type) & 1` / `& 0x1000`) reproduces retail's exact `movzx ecx, byte ptr [...]; mov edx,
+// 1; shl edx, cl; test dl, 1; ...; test dh, 0x10`, but swaps `local_14` to ESI (705 alone, 692 on the 635 lead; `byte`
+// local 712 without `movzx`; dropping `local_26` 642; inline mask helper 882; inline long getter 650). Also: 5-use
+// `axis` ptr 641 (on 635 lead 515 at 4219 B, spills ptr, al 465/mk 137, not retail); 7-use `marker_matrix` ptr 650;
+// plain `inline` on file vector helpers 642; 2-caller `perpendicular_to_axis` helper 652; `n[0..2]` dot 642.
+// M3 lane 7 r272 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, aligned 168): the second limit's test written `rate * field_28` 642, its scale
+// written rate first 642, both 642, the projection dot with the forward axis first 642, the first limit written
+// `field_20 * rate` 642 (the same code each: the products follow operand ranks, not spelling). Body unchanged.
+// M3 lane 2 r195 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B). The first real difference is still the flag-bit block (retail loads the record's
+// flag word into EAX and copies it to ECX; ours the reverse, with the component loaded early into EDX), then the zero
+// vector copy (retail stores j, i, then k; ours k, j, then i) and the object-type byte (retail `movzx`). A
+// forced-ranking search gives at best 635. Forms: the zero vector assigned after its declaration 642 (same code);
+// copied member by member 792 (4263 B); through a const reference to the global's vector 662 (4239 B); the type mask as
+// a `long` 642 (same code); the bit-2 flag as a masked test against zero 642 (same code). Body unchanged.
+// M3 lane GB r72 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, 977/982 insns, aligned 168, masked 116, ms 77; 34 real trials, body unchanged).
+// Ablated the existing-helper and projection forms without any new one-caller helper: 3-site k,j,i double-dot alone
+// 635 (4245 B, al 154, mk 104, ms 73: fixes block 4 scale/store order, but changes block 4 dot grouping from retail's
+// (i+k)+j to (j+k)+i); 3-use attached_object local alone 634 (4242 B, al 164, mk 110, ms 78: zero change at the
+// object-index site, shifts float reassociation ranks across blocks 1-3 via symbol IDs only, so not kept);
+// function_1d24a7 using vector3d_from_points3d + function_1d24a2 (temp or in-place) alone 642 (ties);
+// function_1d24a7(transform4x3f const *) + vector3d_from_points3d/function_1d24a2 + 3-site i,j,k dir-first dot +
+// (j+i)+k SSE dot 626 (4249 B, al 147, mk 98, ms 71: moves forward.i into the pre-subss load block, but combines tying
+// parts and changes block 4 grouping); same + attached_object local (with or without (j+i)+k SSE dot, temp or in-place)
+// 624 (4246 B, al 147, mk 100, ms 77); drop xf_arg 633, drop 3-site dot 632, drop b2_vec_sub 630, k,j,i 3-site variant
+// 626-628; attached_object + 3-site dot only 633-639 (with b2_vec_sub 633-639). Also on the 635 base: (i+k)+j SSE dot
+// 641; block 2/3/4 vector3f_add 636; `< 0 ? -x : x` abs 728; (dword)1 << type 630 (no movzx); long type local into both
+// masks 695; inline scale/sub/abs/bit-test variations 635.
+// M3 lane 2 r197 (h2m fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 642 at 4242 B, aligned masked 116 of 982 rows; the tail from the fade block on is exact). The bit-26 flag
+// declared ahead of the bit-25 flag 642; the first rigid body read ahead of the two record-bit flags 644; the object
+// header pointer formed ahead of the zero vector copy 642; the attachment offset written straight into local_31 with
+// no local_75 862 (4200 B, re-measured on this base); the first limit's clamp written `MIN(local_39, local_38)` 644.
+// Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH each
+// run; control 642 at 4242 B, aligned 168, masked 77). Byte reading: the 17 missing bytes sit mostly in the second limit
+// block (ours loads the rate and multiplies by |field_28| in a register, retail multiplies by the rate in memory) and
+// the two dot-product orders. The Havok component file already reads the tick length through its own accessor
+// (component_time_step, used by 0x1d2280); that accessor at every rate read here 640 (4249 B, aligned 149, masked 65: the
+// whole second limit block becomes retail's), at the second limit block's two reads only 632 (4250 B, a mixed spelling,
+// not kept), at both limit blocks' reads 640; on the every-read form the gravity product and both limit products
+// written with their operands the other way round 640 each (same code: the products follow ranks). Lead (not kept,
+// a gain of 2): move the existing accessor into the shared header and read the rate through it everywhere here. Body
+// unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH each
+// run; control 642 at 4242 B, aligned 95). The flag block and the zero vector copy differ from retail as one step of the
+// scratch register rotation (retail's flag word in EAX with the copy in ECX and the vector pointer in EDX, ours one
+// register on). The record's flag word through a `dword const &` for the bit-2/bit-1 pair 644 (4238 B); for the
+// bit-25/bit-26 pair 644 (4238 B); one reference for all four bits 634 (4242 B); a reference per pair 638 (4241 B); the
+// four bits through a const reference to the whole record 634 (the same code as one reference for all four). The flag
+// block and the vector copy keep their registers in each; the 634 forms change only the float blocks' schedules (the
+// added name shifts symbol ranks), a steering lead, not kept. Body unchanged.
+// M3 lane GD r16 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242/4259 B, 977/982 insns, al 168, mk 77; 13 valid trials, body unchanged): direct
+// `(1 << local_26[3])` in both type tests without a mask local 860 (al 356, mk 103); `short type` local in both tests
+// 708 (al 355, mk 102); positive `if (local_21)` wrapping the body 642 (same code); `if (!local_21) local_21 = local_20`
+// 676 (4239 B, al 220); `s_object_marker local_24` at top of the clamped-slot block 642 (same code); scalar `dx/dy/dz`
+// projection helper (with or without `ax/ay/az` preloads) 642 each (same code); direct 3-component Block-2 velocity
+// projection without `local_53` 619 (4236 B, al 208, mk 86: shorter and worse aligned, not kept); stepwise `j,i,k` SSE
+// dot 635 (4239 B, al 164, mk 78: -7 under bar and shorter); named Block-2 `|field_28| * rate` local 642; shared
+// `vector3f_add` at all five add sites (dropping `function_1d24a3`) 642; `local_34` at Block-1 top 642, with
+// `response_fraction` inside Block 2 642 (same code each).
+// w5i r1330 (fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0 MATCH, callers 0x11bce0
+// and 0x1152e0 MATCH, 0xefde0 561 before and after; control 642 at 4242 B): kept 636, the r270 lead: the double dot
+// helper (`function_1d24a1`) summed i, j, k, with block 1's call taking the direction first (`&local_31, &local_30`).
+// Block 1's x87 dot at 0x1d2898-0x1d28e2 is now retail's: main's six fld/fmul rows there took each product's operands
+// the other way round (the two SSE rows interleaved there still differ). Lead, not adopted: the single-precision dot
+// (`function_1d24a6`) through a three-use accumulator (`s = j*j; s += i*i; s += k*k`) reaches 629 and reproduces the
+// projection's (j+i)+k SSE dot at 0x1d2bf4-0x1d2c0d, but the one-expression `j*j + i*i + k*k` is the same code as 642.
+// On the 629 form, block 2's call, the SSE dot's three call sites and the projection's own dot with their operands
+// swapped stay 629; block 4's hand-written dot through the double helper 635 (4245 B). Left: retail loads forward.i, j
+// and k together ahead of the projection's subtracts (0x1d2bbb-0x1d2bcd), where ours loads k at its use.
+// M3 lane 15 r207 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 636 at 4242/4259 B): an opcode-level alignment of the listing leaves 54 unmatched rows, the rest is register
+// choice and drift. The Havok component file's existing tick-step accessor (a same-bodied copy) at all six rate reads
+// 634 (4249 B; moving it into the shared header for 2 is under the bar); that plus the projection helper taking the
+// marker transform 630 (4252 B; an inlined helper's parameter list chosen by score, not kept); the transform helper
+// alone 635 (4243 B); the four record option bits from a named copy of the record's flag word 659 (4248 B); the
+// single-precision dot helper's sum in the five other term orders 636 each, with the accessor 634 each (same code).
+// Body unchanged.
+// M3 lane 4 r319 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 636; with registers and offsets masked 932 of 977 rows align, frame retail's). Block 2's two rate products
+// come out rate first where retail has the field (and its absolute value) first; block 1's agree. Forms: block 2's
+// limit field named once and used three times 637 (4240 B); the response-fraction maximum as a ternary assignment
+// 636 (same code); the gravity step's product spelled the other way 636 (same code); the attachment test without its
+// repeated index test 939 (4232 B: retail tests the index twice); the two top results declared the other way 638.
+// Body unchanged.
+// M3 lane GD r42 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550,
+// all MATCH each run; control 636 at 4242/4259 B, 977/982 insns, aligned 138, masked 75; 26 compiled trials). KEPT
+// 636 -> 626 (4250/4259 B, 979/982 insns, aligned 124, masked 62): moved sibling 0x1d2280's existing component_time_step
+// into include/unknown_1cec30.h and read all six tick-rate uses through it together with both gravity reads through the
+// existing physics_gravity_get from include/unknown_1eb550.h (reproduces all 15 instructions of block 2's scale/subtract/
+// store block while keeping block 1's gravity product order). Other trials on 636: physics_gravity_get alone 636 (al 136,
+// mk 73); component_time_step alone 634 (4249 B, al 120, mk 63); stepwise (j*j + i*i) + k*k SSE dot alone 629 (4239 B,
+// al 134, mk 76: shorter and worse masked), + component_time_step 639 (al 116, mk 64), + block-4 function_1d24a1 in either
+// arg order 638 (4252 B, al 109, mk 61; + block-3 vector3f_add_scaled 641; + block-2 direct 3-component vel projection 627
+// at 4238 B, al 170, mk 76, shorter and worse aligned; + 2-caller axis-removal helper 656; + component_scalar_magnitude
+// 640; + aggregate motion pos copy 701; + drop local_75 857; + block-4 vector3f_negate_ab 650; + arg_0->k first 639);
+// component_time_step + block-4 function_1d24a1 (no stepwise dot) 635 (4255 B, al 113, mk 60), + physics_gravity_get 629
+// (4256 B, al 117, mk 59, same with plain inline; + (i+k)+j in all 3 double dots 634); all 4 abs as `< 0.0f ? 0.0f-x : x`
+// 728 (+ gravity/time-step 714); dropping one-use local_42 and local_55 on 626 631; existing real_to_long from
+// slot_handler.h 636; 3-use object_index + typed object header with mask 636, with long type shifts 699; all 4 response
+// maxima as `>=` 676. Left on 626: flag-pair order, object-type movzx, marker forward.i/j vs forward.k operand ranks,
+// block-2 `local_54`/zero XMM swap, and block-4 `(i+k)+j` dot vs `local_63` scale/store order.
+// M3 lane GB r103 (15 compiled untried fast trials on 626 with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0,
+// 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH throughout; control 626 at 4250/4259 B, 979/982 insns, +0x14, al=251,
+// mk=48; body unchanged): `function_1d24a7(transform4x3f const *)` + block-4 `function_1d24a1` hits 615 at retail's
+// exact `4259/4259 B` (`981/982 insns`, first diff `+0x198`, first 109 insns byte-identical, `mk=43`; same with
+// swapped `&local_29, &local_63`; NOT kept: inlined helper param list chosen by score, and `transform4x3f` alone is
+// 622 at `4253 B, mk=46` while block-4 `function_1d24a1` alone regresses to 629; + stepwise `(j+i)+k` SSE dot 632 at
+// `4253 B, mk=45`); `vector3f_add_scaled(&local_0, arg_2, -local_1, arg_3)` inside `function_1d24a7` 425 (`4260 B,
+// 982 insns, al=254, mk=46`; NOT kept: emits `xorps`/`subss`/`addss` instead of retail's `subss` and only aligns
+// rows 800..981 by length). Shared `vector3f_scale` + `vector3f_add` + `dot3f` (+ `real_to_long` + `object_header_get`),
+// `vector3d_from_points3d` + `function_1d24a2` inside `function_1d24a7`, typed `s_havok_object` + `object_header_get`,
+// bitfield union `s_1d24a1` (`TEST_FIELD_BIT`), and flipping all 6 `arg_1`/`component_time_step()` product spellings
+// all tie 626 (identical `4250 B` code). Direct `local_14->rigid_body_mass_get` + free `havok_component_rigid_body_matrix_get`
+// 621 (`4254 B, al=268, mk=49`, worsens block-2 sum); block-3 `vector3f_add_scaled` 631 (`4247 B, mk=52`); block-4
+// `function_1d24a1` + `vector3f_negate_ab` 639 (`4245 B, mk=54`); struct copy `point3f local_28 = *local_76` 695.
+// M3 lane GB r106 (17 compiled untried fast trials across 2 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH and 0 caveats on 0x1d24a0; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 293, mk 70; body unchanged): `transform4x3f *marker_matrix = &local_24.matrix` (8-use after
+// `local_21` or 9-use from `s_object_marker`) 634 (`4249 B, al 290, mk 67`, flips `field_28`/`field_30`/`field_58 * arg_1`
+// to retail order while flipping gravity*rate; + block-4 `function_1d24a1` 632 at `4252 B, ins 980, al 283, mk 64`;
+// + 3-use `other_object` 634); 5-use `marker_forward` ptr 744 (`4195 B`). `dword object_type = local_26[3]` + single
+// mask local 631 (`4253 B`, still `mov cl`), 3-use `other_object` alone 631 (`4253 B`); `object_type_mask` helper,
+// nested pair structs in `s_1d24a1`, scalar-first multiply in `1d24a2`/`1d24a7`, `(scale, vector, out)` param order on
+// `1d24a2`, `MAX` ternary for `local_3`, `s_1d24a1::flag_bit` method, and `real_point3d_set` for `local_28` all tie
+// 626 (`4250 B`, identical code); inline `real_abs` at all 4 sites 627 (`4249 B`); shared 2-site `remove_axis` helper
+// 636; shared 2-site `damp_perp` helper 951 (`4104 B`, flips `field_28`/`field_30`/`field_58`).
+// M3 lane GD r49 (16 compiled untried fast trials across 2 batches with all 8 peers 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 124, mk 70; body unchanged): 2-use `long object_type` for both mask tests (either 1-local or
+// keeping `local_26`) recovers retail's `movzx ecx, [edx+ecx*4+3]` at 693 (`4249 B, al 328, mk 94`; + block-4
+// `function_1d24a1` 692 at `4255 B, mk 91`; + `local_14->rigid_body_mass_get` 685 at `4253 B`; + both 676 at exact
+// `4259/4259 B, +0xf2, ins 980`); `local_14->rigid_body_mass_get` alone (keeping `local_14->rigid_body_matrix_get`)
+// 621 (`4254 B, ins 980, al 141, mk 72`, -5 under keep bar; + block-4 `function_1d24a1` 625 at `4260 B, ins 981,
+// mk 69`); inlining `function_1d24a7` directly in block 2 via `vector3d_from_points3d`/`function_1d24a6`/`function_1d24a2`
+// 636 (`4250 B, al 121, mk 79`; + `long object_type` 701); block-4 `vector3f_add_scaled(&local_59, &local_68, -1.0f,
+// &local_59)` 641 (`4230 B, mk 82`); 4-site inline `clamp` helpers 910 (`4248 B`); 2-use `marker_pos = &local_24.matrix.position`
+// 655 (`4238 B, +0x9`); 2-use `ang_axis = &local_63` in block 4 631 (`4253 B, al 124, mk 70`); `&local_24.matrix.rotation.forward`
+// and 3-site inline `tag_bytes` helper both tie 626 (`4250 B`, identical code). Body unchanged at 626.
+// M3 lane GB r111 (14 compiled untried fast trials with all 8 matched peers 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 123, mk 65; body unchanged): dropping one-use `local_11`, block-4 `(double)` on `local_29`, block-4
+// reversed dot operands, `response_fraction` inside Block 2, and direct `s_havok_object_header` lookup for `local_4`
+// all tie 626 (`4250 B`, identical code); `0x1d1d00`-style `long type` + `long local_27` 631 (`4253 B`, folds `movzx`
+// back to `mov cl`); dropping `local_11` + `local_14->rigid_body_mass_get` 621 (`4254 B, ins 980, al 137, mk 67`, -5
+// under keep bar); dropping `local_11` + block-4 `function_1d24a1` 629 (`4256 B, ins 980, al 116, mk 62`, matches all
+// 30 insns of block-4 `local_63` scale/subtract except hoisted `g_510c54`), + `rigid_body_mass_get` 625 (`4260 B, ins
+// 981`); direct `rigid_bodies[...].rigid_body` at all 3 sites 633 (`+` drop `local_11` 638); 2-use `byte type` 700
+// (`4248 B`); 2-use `word type` 696 (`4250 B, al 299, mk 85`, CSEs single `shl edx, cl` with `movzx cx` and flips
+// `field_28 * arg_1` to retail order while swapping `esi`/`edi`); `0x1d2070`-style `s_havok_array08 *array` 946
+// (`4240 B`). Body unchanged at 626.
+// M3 lane GA r117 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280,
+// 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at
+// 4250/4259 B, +0x14, ins=979/982, al=124, mk=70; body unchanged): `0x1d1d00`-style typed tag/shape chain, all 4
+// record flags as `(flags & (1 << N)) != 0`, unary `-x` abs, `0.0f <= x` + `0.001f <` abs, `function_1d24a7` writing
+// straight into `arg_3` (no `local_0`), `void function_1d24a2` + `const` `local_10`/`local_12`, `!(0.0001f > fabs)`,
+// `TEST_FIELD_BIT` bit 13, and all 5 `TEST_FIELD_BIT` flags all tie 626 (`4250 B`, identical code); `0x1d1d00` chain +
+// block-4 `function_1d24a1` 629 (`4256 B, al=117, mk=67`), + member `rigid_body_mass_get` 625 (`4260 B, ins=981/982`),
+// + `0xa80f0`-style `long type` + `long mask` + `(1u << type)` 676 (`4259/4259 B, +0xf2, ins=980/982`); `0xa80f0`-style
+// type mask alone (signed or unsigned second shift) 695 (`4252 B, al=328, mk=94`, `movzx` still swaps `local_14` to
+// `esi`); `arg_0->unknown04` bit 13 as `(unknown04 & (1 << 13)) == 0` with the 4 masked record flags 974 (`4250 B,
+// ins=978/982, al=117, mk=63`: shortens bit-13 test to `test ah, 0x20` while flipping all five `arg_1`/`rate`
+// multiplies `arg_1*field_20`, `field_28*arg_1`, `field_28*rate`, `field_30*arg_1` and `field_58*arg_1` to retail order
+// at once); 3-site `pin_long` 910 (`4248 B`); `function_1d24a7` in-place `local_0` copy 682 (`4292 B, +0x9`);
+// `fabs(arg_1) >= 0.0001f` 661 (`4251 B`); `local_1` ternary 984 (`4240 B`); `local_1` `if` 781 (`4256 B`);
+// `TEST_FIELD_BIT` bit 13 + block-4 `function_1d24a1` 629 / + member mass 621 (`4254 B`). Body unchanged at 626.
+// M3 lane GC r52 (24 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at 4250/4259 B, +0x14,
+// ins=979/982, al=124, mk=70; body unchanged): `bit_vector_test(&arg_0->unknown04, 13)` (alone or with `bit_vector_test`
+// on all 4 record flags and `bit_vector_set` in the tail) 951 (`4248 B, +0x1, ins=977, al=114, mk=61`: keeps retail's
+// `shr/test` and fixes all 35 insns of Block 2's velocity-limit block plus Block 2/3/4 `arg_1` multiplies, while taking
+// `&arg_0->unknown04` swaps entry `eax`/`ecx` and flips Block 1 `rate*field_20`; + block-4 `function_1d24a1` 945 at
+// `4254 B, al=107, mk=58`; reversed `&&` 782; entry bits 14/20 via `bit_vector_test` 988 at `4266 B`); `!((unknown04 &
+// 0x2000) != 0)` (or `== 0` + record `bit_vector_test`) 974 (`4250 B, al=117, mk=63`, `test ah, 0x20`), while `!(bool)(...)`
+// and value-taking inline flag-bit helpers tie 626. 3-use `long object_index = local_14->object_index` 631 (`4253 B`, with
+// `local_26` dropped or an inline `long` type getter called twice 626; with `long object_type` 693 at `4249 B`, `movzx`
+// still swaps `local_14` to `esi`). Record `bit_vector_test` alone, tail `bit_vector_set` alone, dropping the duplicate
+// `havok_component_rigid_body_mass_get` declaration, free `havok_component_rigid_body_matrix_get`, Block-4-only member
+// `rigid_body_mass_get`, splitting `function_30bf0(&local_43)` out of `function_1d24a7`, and plain `inline` on all 5
+// private helpers all tie 626 (`4250 B`, identical). Block-4 `component_time_step() * field_58` local right after
+// `local_67` 631 (`4253 B`, with block-4 `function_1d24a1` 624 at `4253 B, al=117, mk=67`, -2 under bar). Body unchanged.
+// M3 lane GA r121 (22 untried compiled fast trials + 2 repros across 3 batches with all 8 matched peers 0xbadc0,
+// 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats every run; control 626
+// at 4250/4259 B, +0x14, ins=979/982, ex=140, st=127, mk=98; body unchanged): declaring `local_18` (bit 1) ahead of
+// `local_17` (bit 2) matches all 14 instructions of retail `0x1d2637..0x1d2662` verbatim and scores 612 (`4250 B,
+// ins=979, ex=129, st=116, mk=92`, NOT kept: order; combined with `local_24` before flags and `local_23` before
+// `local_22` 612 at `ex=130, st=117, mk=96`; `local_23` before `local_22` alone 626; `local_24` before flags alone 626;
+// combined with 2-statement `(i+j)+k` SSE dot + member `rigid_body_mass_get` + block-4 `function_1d24a1` 609 at exact
+// `4259/4259 B, ins=982/982, ex=145, st=121, mk=98`, NOT kept: order). Member `rigid_body_mass_get` + block-4
+// `function_1d24a1` + block-4 `angular_limit` (`component_time_step() * field_58` or `field_58 * component_time_step()`,
+// either dot arg order, or with swapped SSE dot args) 617 (`4259/4259 B, ins=983, ex=157..161, st=140, mk=104`, NOT
+// kept: one-use local and worse aligned/masked; with `(i+k)+j` in all 3 double dots 619 at `4259 B, +0x198, ins=981,
+// mk=98`; without `angular_limit`: swapped block-4 dot 625 at `4260 B`, all-3 `(i+k)+j` 621 at `4259 B, +0x198`,
+// shared `vector3f_scale`/`vector3f_add`/`dot3f` 625 at `4260 B`, 2-statement `(i+j)+k` SSE dot 623 at `4259 B,
+// st=131`; `field_58 * component_time_step()` alone 631). Other untried forms on 626 HEAD: 2-statement `(i+j)+k` SSE
+// dot alone 631 (`4247 B, ex=131, st=118, mk=94`); wrapping the body in `if (arg_0->unknown04 & 0x104000)` and calling
+// a file-local inline header-type getter once into `1 << ...` both tie 626 (`4250 B`, identical); 4-use
+// `arg_object_index = arg_0->object_index` 971 (`4228 B`); 3-use `target_object = local_14->object_index` + `long type`
+// 693 (`4249 B`, `movzx` still swaps `local_14` to `esi`); member mass + reversed Block-1 `&&` 684 (`4252 B`); member
+// mass + `local_15` in Block 4 917 (`4240 B`); 6-use value copy `marker_fwd = local_24.matrix.forward` 731 (`4286 B`).
+// Body unchanged at 626.
+// M3 lane 7 r289 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550
+// MATCH each run; control 626 at 4250 B, aligned 139; body unchanged). Question: is one node count ahead of the first
+// limit block behind all five step products? Diagnostic (redundant paren pairs around the entry test's fabs, restored
+// at once): one pair 634 (4249 B, aligned 137), two pairs 635 (4246 B, aligned 113), three pairs 624 (4250 B, aligned
+// 129). With three pairs `arg_1 * field_20`, `rate * field_20` and the three later `field * arg_1` products are all
+// retail's at once. The compiler's operand ranking on the kept body says why: the first block's field load ranks
+// 0x14008, above the argument's 0x10020, and the three later field loads rank 0x10008, below it, where retail has each
+// the other way round; so retail's text ahead of the first block is three nodes longer or one shorter than this one,
+// counted modulo four. With two pairs the second block's zero and magnitude registers are retail's but
+// `rate * field_20` flips. No pair count changes the forward products of the second and third blocks: those follow
+// symbol numbers, as the earlier rounds found (forward.i is numbered 865, right after the projection's dot local 864;
+// forward.j and forward.k 1135 and 1136, after the velocity's j and k at 1122 and 1124; the velocity's i 687 and the
+// projection's difference 699, 701 and 703 lie between, where retail needs forward.i and forward.j below all of them).
+// Real forms: the bit-13 flag converted without its cast 974 (4250 B, aligned 142: `test ah, 0x20` again and all five
+// products still the wrong way round), all five flags without casts 974 (the same code), the four record flags
+// without casts 626 (the same code as the control).
+// M3 lane 12 r247 (reduced-image screens with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0 MATCH each run; control 626
+// at 4250/4259 B, +0x14, masked 70 rows; body unchanged): the entry magnitude converted, `!((real)fabs(arg_1) <
+// 0.0001f)`, 626; the entry test as `(arg_0->unknown04 & 0x104000) == 0` 626; local_3 declared ahead of local_2 628;
+// the first block's step product (`component_time_step() * field_20`) computed ahead of the 0x1d2280 call 606 at
+// 4280 B (21 B over retail's length; a statement moved, not kept); the entry flag as a select (`fabs(arg_1) <
+// 0.0001f ? false : true`) 983 (4242 B). Body unchanged at 626.
+// M3 lane 12 r248 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0, MATCH each run; control 626 at 4250 B,
+// aligned 95 with stack offsets masked). The four limit products with the step parameter (field_20, field_28, field_30,
+// field_58) all take the operand order opposite to retail's: in the compiler's operand ranking the step weighs 0x20,
+// the field_20 load 0x4008 and the field_28/30/58 loads 0x0008, where retail needs field_20 below the step and the other
+// three above it. Forms: the field_20 product named as `linear_step_limit` ahead of the call 631 (4253 B, the same
+// instructions), the field_28 product named the same way 631 (same), both 631 (same); the rigid-body index taken from
+// the clamped index local 893 (4259 B, aligned 243); the limit record pointer const 626 (same code). Body unchanged.
+// M3 lane 7 r292 (fast screens; control 626 at 4250/4259 B; 95 rows differ once aligned with stack offsets masked, 48
+// with registers masked too): the rigid body fetch ahead of the two record-bit flags 628; the 0xbadc0 mask as
+// 0xffffffff 626 and as NONE 626 (same code each); the type byte widened with a `(long)` cast before the shift 626
+// (same code, still `mov cl`). Diagnostics for the product operand ranking (restored at once): one record flag
+// without its `(bool)` cast 626 and local_20's redundant parenthesis pair dropped 626, the same code each, so
+// neither casts nor parentheses inside a statement move the ranking. A forced-ranking search (12 candidates) found
+// no single decision below 619 (one register pick in the first scheduler region). Body unchanged.
+// M3 lane 13 r220 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and
+// 0x1eb550 MATCH each run; control 626 at 4250/4259 B, aligned 139; body unchanged): the marker-object pointer set in an
+// `if` after a NULL initialiser 915 (4254 B); a parameter copy `real step = arg_1;` read by the four limit products 631
+// (4253 B, the same product orders, aligned 145); the limit record's flag word signed (`long field_0`) 626 (4250 B, `sar`
+// where retail has `shr`, aligned 141); a block-local object-index copy for the second marker fetch 631 (4253 B,
+// aligned 145). In the second block's projection helper the dot written as `k + (j + i)` 626 (4250 B, aligned 139): the
+// sum order becomes retail's (j + i) + k, but each product still copies the forward component and multiplies by the
+// difference where retail copies the difference; the same with each product's operands swapped in the text gives
+// identical code, and a value copy of the forward vector inside the helper 679 (4292 B, copied through the frame).
+// M3 lane 8 r304 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0 MATCH each run; control 626 at 4250/4259 B,
+// +0x14; 581 of 982 rows differ with stack offsets and addresses masked, from row 436 on continuously). Forms: the
+// record's flag word read once into a `dword` local for the four bit flags 648 at retail's 4259 B (first difference
+// moves to +0x39); the four bit flags declared together ahead of the rigid body fetch 654 (4249 B); both 659 (4252 B);
+// the marker record declared at the top of the matched-slot block 626 and at the top of the loop body 626 (same code
+// each: the scope moves no load). Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550
+// MATCH each run; control 626 at 4250/4259 B, aligned 139; body unchanged). The loop head's tables as named locals
+// ahead of the loop: the limit table pointer 649 (4275 B, first difference +0x9: the hoisted pointer takes a register
+// across the loop), the node table pointer 649 (4275 B), both 647 (4272 B); the entry and limit rows formed by pointer
+// addition instead of `&a[i]` 626 (same code); the node's limit index read into a short local in place of the node
+// pointer 626 (same code). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -861,8 +1292,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
   byte *local_7 = g_4e3b44[*(long *)(local_6 + 0x24) & 0xffff].bytes;
   for (long local_8 = 0; local_8 < arg_0->unknown94->size; ++local_8)
   {
-   s_havok_array08 *local_9 = arg_0->unknown94;
-   s_1d24a0 *local_10 = &((s_1d24a0 *)local_9->data)[local_8];
+   s_1d24a0 *local_10 = &((s_1d24a0 *)arg_0->unknown94->data)[local_8];
    byte *local_11 = *(byte **)(local_7 + 0x44) + local_10->field_0 * 12;
    s_1d24a1 *local_12 = &(*(s_1d24a1 **)(local_7 + 0x2c))[*(short *)(local_11 + 8)];
    byte *local_13 = local_10->field_4 != NONE ? (byte *)function_badc0(local_10->field_4, (dword)-1) : NULL;
@@ -902,34 +1332,29 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      if (local_12->field_20 != 0.0f && local_12->field_24 != 0.0f)
      {
       vector3f local_75;
-      local_75.i = local_24.matrix.position.x - local_28.x;
-      local_75.j = local_24.matrix.position.y - local_28.y;
-      local_75.k = local_24.matrix.position.z - local_28.z;
+      vector3d_from_points3d(&local_28, &local_24.matrix.position, &local_75);
       vector3f local_31 = local_75;
       real local_32 = function_30bf0(&local_31);
       if (local_32 == 0.0f) local_31 = *g_4687b0;
-      real local_33 = function_1d24a1(&local_30, &local_31);
+      real local_33 = function_1d24a1(&local_31, &local_30);
       real local_34;
       real local_35 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        local_32, arg_1 * local_12->field_20, local_33, local_12->field_24, local_12->field_1c,
        local_12->field_18, local_22, &local_34);
-      real local_36 = g_510c54->rate * local_12->field_20;
+      real local_36 = component_time_step() * local_12->field_20;
       vector3f local_37;
       function_1d24a2(&local_31, local_35, &local_37);
       if (!local_17 && local_36 > local_35)
       {
-       real local_38 = g_51e9c4->unknown0 * g_510c54->rate;
+       real local_38 = physics_gravity_get() * component_time_step();
        real local_39 = local_36 - local_35;
-       if (!(local_38 > local_39)) local_39 = local_38;
-       local_37.k += local_39;
+       local_37.k += MIN(local_38, local_39);
       }
       if (local_32 - local_12->field_1c >= 0.0f)
       {
        vector3f local_40;
        function_1d24a2(&local_31, local_33, &local_40);
-       local_40.i = local_30.i - local_40.i;
-       local_40.j = local_30.j - local_40.j;
-       local_40.k = local_30.k - local_40.k;
+       vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_30, &local_40);
        real local_41 = magnitude3d(&local_40);
        if ((local_41 >= 0.0f ? local_41 : 0.0f-local_41) > 0.001f)
        {
@@ -937,10 +1362,10 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         {
          real local_42 = local_36 >= 0.0f ? local_36 : 0.0f-local_36;
          function_1d24a2(&local_40, 1.0f - (local_41-local_42)/local_41, &local_40);
-         function_1d24a4(&local_37, &local_40);
+         vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_37, &local_37);
         }
         else
-         function_1d24a4(&local_37, &local_40);
+         vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_37, &local_37);
        }
        if (!(local_3 > local_34)) local_3 = local_34;
        local_2 = true;
@@ -964,23 +1389,21 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         real local_51 = function_1d24a6(&local_30, &local_24.matrix.forward);
         vector3f local_52;
         function_1d24a2(&local_24.matrix.forward, local_51, &local_52);
-        local_52.i = local_30.i - local_52.i;
-        local_52.j = local_30.j - local_52.j;
-        local_52.k = local_30.k - local_52.k;
+        vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
         vector3f local_53;
         function_1d24a2(&local_43, local_47, &local_53);
-        function_1d24a4(&local_52, &local_53);
+        vector3d_from_points3d((point3f const *)&local_53, (point3f const *)&local_52, &local_52);
         real local_54 = magnitude3d(&local_52);
         if ((local_54 >= 0.0f ? local_54 : 0.0f-local_54) > 0.001f)
         {
-         if (local_54 > local_12->field_28 * g_510c54->rate)
+         if (local_54 > local_12->field_28 * component_time_step())
          {
           real local_55 = local_12->field_28 >= 0.0f ? local_12->field_28 : 0.0f-local_12->field_28;
-          function_1d24a2(&local_52, 1.0f-(local_54-local_55*g_510c54->rate)/local_54, &local_52);
-          function_1d24a4(&local_50, &local_52);
+          function_1d24a2(&local_52, 1.0f-(local_54-local_55*component_time_step())/local_54, &local_52);
+          vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
          }
          else
-          function_1d24a4(&local_50, &local_52);
+          vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
         }
         if (!(local_3 > response_fraction)) local_3 = response_fraction;
         local_2 = true;
@@ -1000,17 +1423,16 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (!(local_3 > local_56)) local_3 = local_56;
       local_2 = true;
      }
-     if (local_17) local_25.k += g_510c54->rate * g_51e9c4->unknown0;
+     if (local_17) local_25.k += component_time_step() * physics_gravity_get();
      local_14->rigid_body_linear_velocity_change(local_15, &local_25);
      if (!TEST_FIELD_BIT(local_14->flag1))
      {
       if (local_12->field_c != 0x7000001)
        function_b8d30(arg_0->object_index, local_12->field_c, &local_24, 1, false);
       vector3f local_59 = *g_4687a4;
-      real coefficient_58 = local_12->field_58;
-      real coefficient_5c = local_12->field_5c;
-      if (coefficient_58 != 0.0f && coefficient_5c != 0.0f)
+      if (local_12->field_58 != 0.0f && local_12->field_5c != 0.0f)
       {
+       real angular_fraction;
        transform4x3f local_60;
        local_14->rigid_body_matrix_get(local_10->field_1, &local_60);
        function_142b80(&local_60.rotation, &local_60.rotation);
@@ -1023,16 +1445,16 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        /* retail 0x1d31a6-0x1d31f2 adds this x87 dot product as (i + k) + j (the other two: (k + j) + i) */
        real local_65 = (real)(((double)local_63.i * local_29.i + (double)local_63.k * local_29.k) + (double)local_63.j * local_29.j);
        real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
-        local_64, coefficient_58 * arg_1, local_65, coefficient_5c, 0.0f,
-        local_12->field_54, local_23, &response_fraction);
+        local_64, local_12->field_58 * arg_1, local_65, local_12->field_5c, 0.0f,
+        local_12->field_54, local_23, &angular_fraction);
        function_1d24a2(&local_63, local_67, &local_59);
        vector3f local_68;
        function_1d24a2(&local_63, local_65, &local_68);
        vector3d_from_points3d((point3f const *)&local_68, (point3f const *)&local_29, &local_68);
-       function_a75d0(&local_68, g_510c54->rate * coefficient_58);
+       function_a75d0(&local_68, component_time_step() * local_12->field_58);
        function_1d24a2(&local_68, -1.0f, &local_68);
        function_1d24a3(&local_59, &local_68);
-       if (!(local_3 > response_fraction)) local_3 = response_fraction;
+       if (!(local_3 > angular_fraction)) local_3 = angular_fraction;
        local_2 = true;
       }
       function_1d24a3(&local_29, &local_59);
@@ -1041,8 +1463,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      continue;
     }
    }
-   --local_9->size;
-   ((s_1d24a0 *)local_9->data)[local_8] = ((s_1d24a0 *)local_9->data)[local_9->size];
+   arg_0->unknown94->remove_at(local_8);
    --local_8;
   }
  }

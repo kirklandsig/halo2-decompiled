@@ -15,10 +15,8 @@
    the mask of their teams. Killing a juggernaut makes the killer the next
    one; when a juggernaut dies otherwise, a random player takes over.
 
-   The vtable is numbered from its real start here (51 slots), unlike
-   unknown_1523c0.h's c_game_engine, whose numbering is shifted by 30 slots; the
-   class stands alone until the engine hierarchy is renumbered, with empty
-   placeholders for the slots it shares with the other engines. */
+   The class derives from c_game_engine and overrides retail's slots; the v
+   numbers are c_game_engine's. */
 
 struct s_juggernaut_globals
 {
@@ -68,61 +66,37 @@ void function_1967d0(long a, long c, long b, long delta);
 
 extern s_game_time_globals *g_510c54;
 
-class c_juggernaut_engine
+class c_juggernaut_engine : public c_game_engine
 {
 public:
-	virtual void v0() {}
-	virtual bool v1();
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual void v5(short player_index);
-	virtual void v6(long a);
-	virtual void v7(long) {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual void v10() {}
-	virtual void v11() {}
-	virtual void v12() {}
-	virtual void v13() {}
-	virtual void v14(long local_index);
-	virtual void v15(long player_index);
-	virtual void v16() {}
-	virtual void v17() {}
-	virtual void v18();
-	virtual real v19(short player_index);
-	virtual void v20() {}
-	virtual void v21() {}
-	virtual void v22() {}
-	virtual void v23() {}
-	virtual void v24() {}
-	virtual void v25() {}
-	virtual void v26() {}
-	virtual bool v27(short team_a, short team_b);
-	virtual void v28() {}
-	virtual void v29() {}
-	virtual void v30(long killer, long victim, long, long);
-	virtual void v31() {}
-	virtual void v32() {}
-	virtual void v33() {}
-	virtual void v34() {}
-	virtual bool v35(long player_index, long type);
-	virtual void v36() {}
-	virtual long v37(short player_index, byte *flag);
-	virtual void v38() {}
-	virtual void v39() {}
-	virtual void v40() {}
-	virtual void v41(s_juggernaut_update *update) {}
-	virtual void v42(dword mask, dword *changed, s_juggernaut_update *update) {}
-	virtual bool v43(dword mask, s_juggernaut_update *update) { return false; }
-	virtual void v44(long, s_juggernaut_update *update);
-	virtual void v45(dword *flags, long, s_juggernaut_update *update);
-	virtual bool v46(dword flags, long, s_juggernaut_update *update);
-	virtual void v47() {}
-	virtual void v48() {}
-	virtual void v49() {}
-	virtual void v50() {}
+	virtual long v22() { return 7; }
+	virtual bool v23();
+	virtual void v27(long player_index);
+	virtual void v28(long a);
+	virtual void v29(long player_index);
+	virtual bool v4(long a);
+	virtual void v36(long local_index);
+	virtual void v37(long player_index);
+	virtual void v40();
+	virtual real v41(long player_index);
+	virtual bool v49(short team_a, short team_b);
+	virtual void v0(long killer, long victim, bool, long);
+	virtual bool v5(long player_index, long type);
+	virtual long v7(long player_index, byte *flag);
+	virtual long v9() { return 5; }
+	virtual void v14(long, s_stats *update);
+	virtual void v15(dword *flags, long, long update);
+	virtual bool v16(dword flags, long, long update);
 };
+
+// 2026-12-08: the engine's slots 7 and 34 were the base's empty body and `return false`; retail's are 0x1921f0 (the same
+// body as slot 5, v27) and 0x2bc1a0 (whether the argument is 1). v29 and v4 now have those bodies, so the game image's
+// vtable folds to the same functions as retail's. Each alone keeps every match; both together flip 0x54590 (a layout
+// flipper, see src/network_voice.cpp) whatever their order or form, so it is the size they add, not how they are written.
+/* Retail stores this engine object at 0x47d8f0. */
+c_juggernaut_engine g_47d8f0;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_46dd58 = &g_47d8f0;
 
 static inline s_juggernaut_player *juggernaut_player_get(long player_index)
 {
@@ -222,7 +196,7 @@ void function_192a30(long excluded_player_index)
 }
 
 // @retail 0x1921d0
-bool c_juggernaut_engine::v1()
+bool c_juggernaut_engine::v23()
 {
 	g_510c9c = (s_juggernaut_globals *)&g_4e9ae8->stats;
 	memset(g_510c9c, 0, sizeof(s_juggernaut_globals));
@@ -230,8 +204,10 @@ bool c_juggernaut_engine::v1()
 }
 
 // @retail 0x1921f0
-void c_juggernaut_engine::v5(short player_index)
+void c_juggernaut_engine::v27(long player_index_)
 {
+	short player_index = (short)player_index_;
+
 	if (g_4e6948->mode != 4)
 	{
 		g_510c9c->players &= ~(1 << player_index);
@@ -240,8 +216,35 @@ void c_juggernaut_engine::v5(short player_index)
 	}
 }
 
+/* retail's slot 7 is the same body as slot 5 (v27), folded to 0x1921f0 */
+void c_juggernaut_engine::v29(long player_index_)
+{
+	short player_index = (short)player_index_;
+
+	if (g_4e6948->mode != 4)
+	{
+		g_510c9c->players &= ~(1 << player_index);
+		juggernaut_globals_changed();
+		juggernaut_update_teams();
+	}
+}
+
+/* retail's slot 34 is 0x2bc1a0: whether the argument is 1 */
+bool c_juggernaut_engine::v4(long a)
+{
+	bool result = false;
+
+	switch (a)
+	{
+	case 1:
+		result = true;
+		break;
+	}
+	return result;
+}
+
 // @retail 0x192240
-void c_juggernaut_engine::v6(long a)
+void c_juggernaut_engine::v28(long a)
 {
 	if (g_4e6948->mode != 4)
 	{
@@ -263,7 +266,7 @@ void c_juggernaut_engine::v6(long a)
 }
 
 // @retail 0x192420
-void c_juggernaut_engine::v15(long player_index)
+void c_juggernaut_engine::v37(long player_index)
 {
 	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->w6c == 1 &&
 		(g_4e6948->mode == 4 || g_4e9ae8->lc04 == 1) &&
@@ -280,7 +283,7 @@ void c_juggernaut_engine::v15(long player_index)
 }
 
 // @retail 0x192530
-void c_juggernaut_engine::v18()
+void c_juggernaut_engine::v40()
 {
 	if (g_4e6948->mode != 4)
 	{
@@ -326,8 +329,10 @@ void c_juggernaut_engine::v18()
 }
 
 // @retail 0x1924c0
-real c_juggernaut_engine::v19(short player_index)
+real c_juggernaut_engine::v41(long player_index_)
 {
+	short player_index = (short)player_index_;
+
 	real result = 1.0f;
 
 	if (g_510c9c->players & (1 << player_index))
@@ -350,7 +355,7 @@ real c_juggernaut_engine::v19(short player_index)
 }
 
 // @retail 0x192670
-bool c_juggernaut_engine::v27(short team_a, short team_b)
+bool c_juggernaut_engine::v49(short team_a, short team_b)
 {
 	if (team_a == team_b)
 		return false;
@@ -365,7 +370,7 @@ bool c_juggernaut_engine::v27(short team_a, short team_b)
 }
 
 // @retail 0x1922a0
-void c_juggernaut_engine::v30(long killer, long victim, long, long)
+void c_juggernaut_engine::v0(long killer, long victim, bool, long)
 {
 	if (g_4e6948->mode != 4)
 	{
@@ -412,7 +417,7 @@ void c_juggernaut_engine::v30(long killer, long victim, long, long)
 }
 
 // @retail 0x1926c0
-bool c_juggernaut_engine::v35(long player_index, long type)
+bool c_juggernaut_engine::v5(long player_index, long type)
 {
 	bool result = false;
 
@@ -435,8 +440,10 @@ bool c_juggernaut_engine::v35(long player_index, long type)
 }
 
 // @retail 0x192750
-long c_juggernaut_engine::v37(short player_index, byte *flag)
+long c_juggernaut_engine::v7(long player_index_, byte *flag)
 {
+	short player_index = (short)player_index_;
+
 	long result = NONE;
 
 	*flag = 1;
@@ -447,20 +454,23 @@ long c_juggernaut_engine::v37(short player_index, byte *flag)
 }
 
 // @retail 0x192870
-void c_juggernaut_engine::v44(long, s_juggernaut_update *update)
+void c_juggernaut_engine::v14(long, s_stats *update_)
 {
+	s_juggernaut_update *update = (s_juggernaut_update *)update_;
+
 	memset(update, 0, sizeof(s_juggernaut_update));
-	v41(update);
+	((c_engine_peer *)this)->p41(update_);
 }
 
 // @retail 0x1928b0
-void c_juggernaut_engine::v45(dword *flags, long, s_juggernaut_update *update)
+void c_juggernaut_engine::v15(dword *flags, long, long update_)
 {
+	s_juggernaut_update *update = (s_juggernaut_update *)update_;
 	dword changed = 0;
 	dword mask = *flags & 0x1f;
 
 	if (mask)
-		v42(mask, &changed, update);
+		((c_engine_peer *)this)->p42(mask, (long *)&changed, update_);
 
 	if (*flags & 0x20)
 	{
@@ -477,13 +487,14 @@ void c_juggernaut_engine::v45(dword *flags, long, s_juggernaut_update *update)
 }
 
 // @retail 0x192900
-bool c_juggernaut_engine::v46(dword flags, long, s_juggernaut_update *update)
+bool c_juggernaut_engine::v16(dword flags, long, long update_)
 {
+	s_juggernaut_update *update = (s_juggernaut_update *)update_;
 	bool result = true;
 	dword mask = flags & 0x1f;
 
 	if (mask)
-		result = v43(mask, update) != false;
+		result = ((c_engine_peer *)this)->p43(mask, update_) != false;
 
 	if (flags & 0x20)
 	{
@@ -507,7 +518,7 @@ static inline bool game_engine_teams_p27(short team_a, short team_b)
 }
 
 // @retail 0x192780
-void c_juggernaut_engine::v14(long local_index)
+void c_juggernaut_engine::v36(long local_index)
 {
 	if (local_index != NONE)
 	{

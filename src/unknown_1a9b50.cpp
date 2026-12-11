@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
+#include "vector_products.h"
 
 /* the actor's tag entry function_1e4f90 returns (0x40 bytes) */
 struct s_actor_tag_entry
@@ -327,10 +328,14 @@ void __stdcall function_1ab3a0(long actor_index, s_slot *slot)
 
 /* ---- the handlers ---- */
 
+long g_470b54 = 0x7e0;
+
+// retail sets mask at start-up (0x378570) from the constant at 0x470b54
 s_slot_handler_0 g_47f7f0 =
 {
 	0x42, 0, 0, -2, 0, function_1a9b50
 };
+static c_slot_mask_initializer initialize_mask_47f7f0(g_47f7f0.mask, g_470b54);
 
 s_slot_handler_0 g_47da7c =
 {
@@ -342,6 +347,9 @@ s_slot_handler_0 g_47da90 =
 	0x19, 0, 0x7ff, -2, 0, function_1a9c50
 };
 
+long g_46f3b4 = 0x7c0;
+
+// retail sets mask at start-up (0x3779e0) from the constant at 0x46f3b4
 s_slot_handler_2 g_47daa8 =
 {
 	{
@@ -351,7 +359,11 @@ s_slot_handler_2 g_47daa8 =
 	},
 	(t_slot_proc)function_1aa0d0, 0, function_1aa6e0
 };
+static c_slot_mask_initializer initialize_mask_47daa8(g_47daa8.head.mask, g_46f3b4);
 
+long g_46f3b8 = 0x7c0;
+
+// retail sets mask at start-up (0x3779f0) from the constant at 0x46f3b8
 s_slot_handler_2 g_47daf8 =
 {
 	{
@@ -361,6 +373,7 @@ s_slot_handler_2 g_47daf8 =
 	},
 	(t_slot_proc)function_1aab50, function_1ab2c0, function_1ab300
 };
+static c_slot_mask_initializer initialize_mask_47daf8(g_47daf8.head.mask, g_46f3b8);
 
 struct s_1aa0d0
 {
@@ -1064,6 +1077,212 @@ extern point2f *g_468778;
 // test 382 (1563 B); the facing arm's call reading the unit index from the actor, the local kept for the field_12
 // arm 280 (same code: the read is merged into the local). A forced-ranking search (30 priority, cut, pick and flag
 // decisions, the prop pointer's cuts included) has no single decision below 280. Body unchanged.
+// Sharing the final planar projection ties at 280. Carrying a selected direction pointer scores 354,
+// also selecting the near arm by pointer 370, and admitting requests through the nullable direction 354.
+// All three give a 0x4c frame. Publishing the selected mode at the join scores 375, or 373 with eligibility
+// tested on that mode. Using the request for angle-test scratch scores 335 and vector3f_assign for both
+// predictions 343. The prop still spills at the index test where retail clears EBX.
+// M3 lane 6 r265 (fast screen with 0x265d30 and 0x25d740, both MATCH; control 280): the absent-prop arm first 286
+// (1556 B); the prop pointer's NULL declared at function scope ahead of the outer test 262 (1561 B, but the first
+// difference moves to +0x9 and aligned rows rise 101 -> 133, the actor result taking EBX; positional only, and a moved
+// declaration); the distance test as `limit < prop->unknown28` 280 and `else if (local_3 != NULL)` 280 (same code
+// each); the prop lookup ahead of the clock and limit locals 285. Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280). The prop pointer's NULL at function scope re-measured 262 (1561 B), but its full-operand alignment falls (301
+// equal rows of 411 against main's 338), so not a gain. Forms: the three exits to the final calls as `break` out of a
+// `do { } while (false)` around the facing arm's body instead of the label 280 (the same code); the first prediction's
+// rows in i, j, k order 343 (1554 B); the second prediction's scale in a local of its own 280; the alignment weight's
+// dot and the direction test through dot3f 280 / 280 (the same code each). Body unchanged.
+// M3 lane 12 r214 (fast screen with 0x265d30, MATCH each run; control 280): the -0.4 dot through the facing pointer 413
+// (1562 B); lane 3 r321's form (the unit index read at each call, the first dot as `dot3f(&local_7->unknown2c,
+// &local_0->unknown290)`) re-measured 414 at retail's 1549 B. Allocator ledger on it: the facing candidate 176 against
+// the slot 157; in the dot block it counts its definition and all three reads (cost 8 x 6 candidates, 48), although
+// the k and j reads are emitted through the view before the in-place add; counted as the view's (cost 4, 24) it would
+// fall to 152, under the slot. Forms on the 414 form: the alignment weight's dot and the direction test through dot3f
+// 414 (same code); the prop pointer's NULL at function scope 400 (1560 B); the dot named ahead of the facing pointer's
+// definition 377 (the ledger unchanged: the helper's pointer and the facing pointer are one value). Body unchanged.
+// M3 lane 12 r217 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280, aligned 101, masked 41). Ledger on main: the prop pointer ranks 18 (8 references, 17 blocks crossed unreferenced),
+// so EBX goes to the view pointer (44) and EDI to the facing value (152); retail clears EBX for the prop and keeps it
+// there. Forms: the field_12 arm reading the unit index from the actor with the local kept for the facing arm 280
+// (same code); LEAD, match-only (a declaration moved into a branch): the unit-index local declared in the facing arm
+// only, the field_12 arm reading the actor, 394 at 1567 B but aligned 63 and masked 26 (retail's field_12 arm and
+// facing call; left: the prop's home, the view in EBX and the facing pointer formed after the dot); on it the first dot
+// as `dot3f(&local_7->unknown2c, &local_0->unknown290)` 362 (1550 B, aligned 191, masked 25) and as
+// `dot3f(local_8, &local_0->unknown290)` 366 (1551 B); no unit-index local, read at both calls, 389 (1563 B). Body unchanged.
+// M3 lane 3 r340 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control 280
+// at 1557 B, aligned 101). Retail keeps the prop pointer in EBX from its NULL to the 0.8 test and the view pointer in
+// EDI; ours spills the prop (its weighted cost falls to zero or below once the first candidates are coloured) and gives
+// EBX to the view. Forms: the unit-index local read ahead of the prop block 417 (1576 B, aligned 76: the field_12 arm's
+// call reads the actor as retail, the prop still spilled); the field_12 test inverted with the prop test nested in it
+// 389 (1563 B); the limit's largest-float start after the prop lookup 280, the entry tests as an early `return false` 280, the
+// absent-prop arm's two stores in the other order 280 (the same code each). Body unchanged.
+// M3 lane 5 r281 (screened with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00 in the image; control
+// 280). Lane 12 r217's lead re-measured 394. Forms: the -0.4 dot written actor field first in each product 280 (same
+// code), on the lead 394 (same code); the prop pointer's NULL assigned in the absent-prop arm with no initialiser 266
+// (1561 B: the early clear goes and a store of 0 plus a reload are added in that arm; positional only, aligned one row
+// worse), on the lead 375; on the lead, the -0.4 dot's i term through the facing pointer 401 (the 0.8 arm's identity
+// copy and its sete take retail's registers, but the i read folds back onto the view and the facing pointer is still
+// formed after the dot). Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280). Allocator reading on lane 3 r321's form (the unit index read at each call, the first dot through dot3f; 414 at
+// 1549 B): the view and the facing pointer share one register and the prop pointer keeps EBX as in retail; what is
+// left is the order, the facing pointer ranked 176 (the first dot's block 48 at six candidates, the two velocity
+// blocks 36 each) above the slot (157), where retail needs it between the slot and the actor (120). Forms: the 0.8
+// arm's copy read through the view 280, on the 414 form 414 (the same code each); the slot parameter typed as its
+// record without the renaming local 344 (1552 B), on the 414 form 411 (the roles move round: actor EDI, slot EBP);
+// no facing-pointer local, every facing read through the view, 296 (1561 B); the first arm's two negated components
+// read through the view 387 (1562 B). Body unchanged.
+// M3 lane 7 r268 (h2m fast with 0x265d30, MATCH each run; control 280, register- and offset-masked aligned 41).
+// Allocator ledger on lane 3 r321's 414 form: the facing candidate 176 (the -0.4 dot block 48 at six candidates, the
+// weight and direction dots 36 each at six, the three copies 12, 18 and 18, less 12 over eight blocks it only
+// crosses), the slot 157 (222 less 65 over 31 blocks), the actor 120; the facing pointer has to lose about 20 to fall
+// between the slot and the actor as in retail. Combinations of the recorded leads: the dot3f dot, the unit index read
+// at each call and both planar copies member by member 305 (1549 B, masked 50); the dot3f dot, the index at each call
+// and the prop's NULL in the absent arm 389 (1536 B); the facing pointer straight from the 0x25d740 call with the
+// member-wise copies 419 (1573 B), plus the index at each call 298 (1559 B, masked 39), plus the absent-arm NULL instead
+// 439 (1590 B). Body unchanged.
+// M3 lane 6 r287 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B, aligned unmatched rows 101, register-masked 41). Forms: every facing read through the view
+// with the unit index read at each call, no facing pointer, 392 (1564 B); that with the first dot through dot3f 386
+// (1558 B); the index at each call with the first dot named ahead of the facing pointer through the view's fields 401
+// (1571 B); the pointer assigned inside the dot's i term 392 (1568 B); the k and j terms in a statement of their own
+// ahead of the pointer 402 (1573 B): in all three the pointer's definition is still the first thing in the dot block,
+// so the view and the pointer overlap and take two registers, and no statement order moves the definition behind the
+// k and j reads. Lane 3 r321's form with both planar copies member by member re-measured 305 (1549 B): the ranking
+// turns to actor 150, slot 145, facing 132; only the angle test's copy or only the request's copy member by member
+// 406 each (1549 B). The angle test's dot written i term first 276 (1557 B, aligned 97, masked 39: retail's operand
+// sides for that dot; a gain of 4, not kept). The index at each call re-measured 389 (1563 B); lane 12 r217's lead
+// 364 (1560 B, aligned 91, masked 42), with the first dot through dot3f 362 (1550 B, aligned 191, masked 25; ranking
+// facing 176, slot 156, actor 122), with the i-first angle dot 364 (masked 40); on the 362 form the two planar
+// copies, the three facing copies or all five as block copies 362 each (same code).
+// Allocator reading: 44 of the facing candidate's 176 points come from two integer candidates for the copy vector's
+// first two components (defined at the four copies into the vector, read by the two planar copies), which raise the
+// candidate count of the three facing-copy blocks and of the 0.8 arm; float copies remove them but are not retail's
+// (it moves integers). The slot and the actor can only take ESI or EBP (EDI is 0xe6900's register argument, EBX
+// 0x1a9d80's and 0x1a9e00's), so retail's roles need the slot coloured ahead of both the actor and the facing
+// pointer: 21 points on the 362 form. Retail keeps arg_0 in EDI across the field_12 arm and the absent-prop path
+// (their jumps land behind the EDI reload), which only the forms without the hoisted index local reproduce, and its
+// 0.8-arm copy takes ECX, EDX, EAX because the field_12 arm's index read reuses EBP. Body unchanged.
+// M3 lane 6 r289 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control
+// 280 at 1557 B). Allocator reading on main: the prop pointer's main piece is left uncoloured (its weighted cost falls
+// to zero over the blocks it only crosses), so it lives in the second argument's home where retail holds it in EBX
+// from a NULL start. Forms: the prop pointer declared with its NULL at the function top 262 (1561 B, first +0x9: the
+// roles swap, the definition pointer takes EBX and the prop pointer a frame home; a moved declaration, not kept); the
+// unit index read at the arm's call and named in the other arm 364 (1560 B); the prop lookup ahead of the time and
+// limit locals 285; the NULL assigned in the no-prop arm in place of the declaration's initialiser 266 (1561 B, the
+// pointer still spilled; an initialiser moved into a branch, not kept); that NULL added to the arm with the
+// initialiser kept 266 (same code). Body unchanged.
+// M3 lane GC r7 (24 compiled fast trials with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0
+// and 0x1aa750, all MATCH each run; control 280 at 1557/1549 B, al 73, mk 23; body unchanged). On main:
+// point_offset_along_vector + vector3d_from_points3d predictions 342 (1554 B); prop_node_state/prop_node_view 280;
+// weight zero in else 313 (frame 0x3c); single fallback copy 381 (1535 B); direct final return expr 287 (1576 B);
+// two-use planar pointer 280. On direct-unit + dot3f (414 at 1549 B, frame 0x44, al 192, mk 37): point_offset
+// predictions 413 (1549 B, mk 33); prop helpers 414; weight zero in else 418 (1534 B, frame 0x40); late local_8 in
+// else (+ all dot3f) 424/424; all-3 copies via view 414; arm1 RHS scale + i-first angle + sep scale2 414; two-use
+// planar pointer (late/early) 414/411 (mk 22); dst pointer for 3 facing copies 377 (mk 29); split local_1/local_2
+// 414; no local_20 412 (1527 B, frame 0x40); local_14 member copy 389; arm2 vector3f_assign diag 407; outer local_14
+// 414; single fallback copy in else 312 (1513 B, frame 0x40, al 84: drops facing below slot and recovers all four
+// retail callee-saved registers ESI=slot, EBP=actor, EBX=prop, EDI=arg_0/view/facing with add edi, 0x2c). On C3
+// (facing-arm unit_index + dot3f): point_offset predictions 357 (1549 B, al 183, mk 22); two-use planar pointer 362
+// (1550 B, al 166, mk 15: lowest masked diff, only the ESI/EBP/EDI rotation and 4 pred2 loads remain).
+// M3 lane GA r74 (28 compiled fast trials across 2 batches with 14 peers including 0x265d30, 0x25d740, 0x25d690,
+// 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60, 0x1f4280 all
+// MATCH; control 280 at 1557/1549 B, fr=0x40; body unchanged). On HEAD: planar 2D dot i*x+j*y 276 (-4, under keep bar,
+// + bool submit 276 same code; + dot3f 382, + all dot3f + pred2 helpers 373); drop local_8 296 (fr=0x44); if/else
+// field_15 294. On direct-unit (no hoisted unit_index): drop local_8 392; if/else field_15 317 (1565 B, fr=0x40);
+// + switch(field_15) 320; bool submit (no goto local_15) 395 (1568 B, fr=0x40, mk 27, tail lines match retail); early
+// return entry guard 389; single-exit bool result 409 (fr=0x44); float planar copies both/local_16/local_17 412/397/396
+// (+ pred2 helpers 417); float arm2 copy 396 (mk 26). On direct-unit + dot3f (414 at 1549/1549 B, fr=0x44, prop in EBX
+// and add reg, 0x2c as retail): if/else field_15 398 (1549 B); bool submit 411 (1549 B, mk 31, exact retail field_12/
+// null-prop/110ab0 jump targets and tail); + if/else field_15 410; switch(field_15) 414; early return guard 414; all
+// dot3f without local_8 435; direct arg_1 cast + submit 414; all dot3f + pred1/pred2 helpers + planar dot + submit 412;
+// field_15 = 0 then if(field_16) 410; C3 + dot3f + submit + if/else 409. Facing still outranks slot on the 1549 B form
+// (ESI/EBP/EDI rotation, actor spilled -> fr=0x44).
+// M3 lane 2 r197 (h2m fast with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030,
+// 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280, all MATCH; control 280 at 1557 B, the instruction counts equal at
+// 411 and 44 rows unequal with registers masked; the allocator leaves the prop pointer uncoloured, its weighted cost not
+// positive). On main: the weight dot written view-pointer-first 280 (same code); the facing arm entered on the prop
+// index (`local_0->prop_index != NONE`) in place of the pointer test 391 (1567 B). On lane 3 r321's form (the unit index
+// read at each call, the first dot as `dot3f(&local_7->unknown2c, &local_0->unknown290)`), re-measured 414 at 1549 B: the
+// dot's operands swapped 414 (same code); no facing pointer, each use read through the view 386 (1558 B). Body unchanged.
+// M3 lane 16 r238 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control 280
+// at 1557 B, aligned 101, register-masked 41). Allocator reading on main: the slot 161 (ESI), the facing pointer 152 (EDI),
+// the actor 128 (EBP), the direction pointer 73 (EBX in the far arm) and the view 44 (EBX); the prop pointer's main piece
+// and arg_0's piece after the join stay uncoloured (weighted cost not positive), where retail reloads arg_0 into EDI at the
+// join. Forms: the facing pointer formed from the view call with the -0.4 dot through it 362 (1549 B); the direction
+// pointer declared right after the datum lookup 394 (1568 B), with the facing pointer from the call 360 (1555 B); the
+// unit index named in the facing arm only with the facing pointer from the call 363 (1554 B), with the early direction
+// pointer 382 (1571 B). Body unchanged.
+// M3 lane 3 r359 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280 at 1557 B). GC r7's C3 form (the unit index named in the facing arm only, the -0.4 dot through dot3f, a two-use
+// planar pointer) re-measured 362 (1550 B). Forms: the three facing copies as memcpy 280 on main and 362 on C3 (the same
+// code each); the copy vector declared ahead of the facing pointer on C3 362 (same code); a one-use unit-index local in
+// the field_12 arm as well, on C3 372 (1549 B: that arm then reads the index into the actor's register, as retail
+// does), and without the facing-arm local 362. Allocator reading on the 372 form: the facing pointer 176 (the dot block
+// 48, the 0.8 arm 36, the first prediction block 36, the first arm 20, the two fallback copies 18 each) against the
+// slot 158, so the facing pointer takes ESI, the slot EBP and the actor EDI (spilled, frame 0x44). The search's best is
+// the facing pointer in EDI, 199 at frame 0x40 (230 on the C3 form). 36 of the facing pointer's points come from the
+// two integer candidates for the copy vector's first two components (the 0.8 arm and both fallback copies); without
+// them it would rank about 140, under the slot. Body unchanged.
+// M3 lane 2 r204 (fast screen; control 280 at 1557 B). Allocator reading on lane 3 r321's form (414 at 1549 B): the
+// facing pointer 176 is coloured ahead of the slot 157 because two integer values for the copy vector's first two
+// components (defined at the four copies into it, read by the two planar copies) raise the candidate counts of the 0.8
+// arm and both fallback copies; with the slot coloured first (facing 156 or slot 177, the best of a forced-ranking
+// search) it is 293, the weight and prediction rows' XMM choices and operand order and two scratch choices staying. On
+// main the search's best single decision is the view pointer left in memory, 218 (the prop pointer then in EBX from its
+// NULL). Operand ranks: the weight dot's k and j products sort by the pointers' first-mention numbers (facing 12 below
+// direction 17, so the direction load goes first where retail loads the facing first); the prediction rows' j and k
+// loads rank through address temporaries whose numbers do not follow declared locals (the k row's ranks lowest, so the
+// scale goes first there), and unused locals or float parentheses ahead of them do not move it. Forms: the slot alias
+// declared first 280, on the r321 form 414 (same code each); the weight dot as dot3f with the direction or the facing
+// pointer first 280 (same code); the direction pointer declared bare ahead of the facing pointer or at the top 280
+// (same code); the facing pointer first mentioned in the far arm with the near arms reading the view 343 (1552 B), on
+// the r321 form 429 (1571 B); the weight dot as dot3f of the datum's and view's addresses 282 (1555 B), of the
+// direction pointer and the view's address 383, of the view's address and the direction pointer 383, of the datum's
+// address and the facing pointer 386, on the r321 form 419 (1535 B) and 411; every facing read through the facing
+// pointer, the -0.4 dot written out 413 (1562 B) or through dot3f 370 (1558 B), with the unit index read at each call
+// 410 and 412 (1549 B each). Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, MATCH each run; control
+// 280 at 1557 B, aligned 101). Allocator reading: the prop pointer's web from its NULL start is uncoloured (cost not
+// positive), as before. Forms: the prop pointer left unset at its declaration and set to NULL in the no-prop arm 266
+// (1561 B, aligned 101: the NULL store drops out, the pointer is still kept in arg_1's home, and retail sets it NULL
+// ahead of the index test, so positional and an initialiser moved into an arm, not kept); the unit index named in
+// the far arm only (the field_12 arm reading the actor) 364 (1560 B, aligned 91); both 376 (1567 B, aligned 66); the
+// pointer chosen by a conditional on the index with `if (local_3)` as the prop test 431 (1574 B); the pointer unset
+// on the no-prop path with the far arm tested on the prop index again 204 (1559 B, aligned 109: positional only,
+// retail keeps the NULL start and the pointer test), that with the NULL in the no-prop arm 377. Body unchanged.
+// M3 lane 8 r300 (fast with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run; control
+// 280 at 1557 B). Retail also keeps the weight in arg_1's home and reloads arg_0 into EDI at the join for the three
+// closing calls, where ours reads arg_0 at each call. Forms: the 0.866 test through the shared header's planar dot
+// helper (facing first) 278 (1557 B, a gain of 2, not kept), with the facing second 278; that with the weight and
+// direction dots through dot3f 278; that with every dot through the two helpers, the -0.4 one included, 382 (first
+// difference +0x2); the planar helper with the unit index read from the actor at both calls 389 (1563 B). Body
+// unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750,
+// 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280, all MATCH each run; control 280 at 1557 B, aligned 101,
+// masked 41). Reading: retail keeps the view and the facing pointer in one register (EDI: `add edi, 0x2c` falls inside
+// the -0.4 dot, whose k and j loads are folded onto the view and whose i load reads the facing pointer), which leaves EBX
+// for the prop pointer; ours defines the facing pointer while the view is still live for the dot, so the two interfere,
+// the facing pointer (152) takes EDI, the view (44) EBX, and the prop pointer's main piece is left uncoloured. Forms: the
+// -0.4 dot read through the facing pointer 413 (1562 B, frame 0x44); as dot3f(facing, &actor->unknown290) 370 (1558 B),
+// with the arguments swapped 370, with the weight dot as dot3f(direction, facing) too 370 (same code); the FLT_MAX limit
+// declared ahead of the game-time local 280 (same code); diagnostic, the dot's k and j through the view and its i
+// through the facing pointer 385 (1562 B, masked 36). Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B). The unit index read from the actor at both 0x110ab0 calls, the first facing dot as
+// `dot3f(local_8, &local_0->unknown290)` and the weight dot as `dot3f(local_20, local_8)` 412 (1549 B: retail's length and
+// `xor ebx, ebx` prop pointer, but the facing pointer ranks 176 over the slot's 157 and takes ESI, the slot EBP, the
+// actor EDI with a spill, frame 0x44). On it: the weight dot's arguments swapped 412; the 0.866 test written x then y,
+// vector first 412; the weight dot written out 412; the first dot's arguments swapped 412 (the same code each). Body
+// unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, MATCH each run; control
+// 280 at 1557 B). Retail tests field_12 a second time ahead of the 0x1a9e00 call, as ours does. Forms: the two closing
+// calls in one else arm (the second field_12 test gone) 296 at 1549 B (retail's length, but not retail's tail); the
+// second prediction's scale in its own local (local_12 not reused) 280 (same code); the far arm's length initialised to
+// zero at its declaration 399 (1569 B, first difference +0x2); the first arm's field_15 store after the two copy
+// components 279 (a gain of 1, under the bar); the 0x30bf0 limit test written positively with the goto in its else 280
+// (same code). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1230,662 +1449,219 @@ struct s_1aab50
 
 static __forceinline long real_to_long(real value);
 
-// MiniMax D (11-20, run 131): no new form, no lower score (382): the else arm spelled as `return false;` folds the result byte away and shrinks the frame to 0x54 (508), so the shared exit with the result byte in its stack slot stays; the false exit still lands after the main exit instead of at 0x1aac35, and the helper retail keeps out of line (0x25d740, in another file) is expanded here: BLOCKED-BY 0x25d740.
-// MiniMax G (11-20): no new form, no lower score (382): the false exit still lands after the main exit instead of at 0x1aac35, and 0x25d740 stays expanded here where retail keeps it out of line.
-// MiniMax G (11-18): no new form, no lower score (382): our false exit already has retail's own epilogue (xor al, al;
-// pop ebp; add esp, 0x58; ret 8), but it is emitted after the true exit instead of at 0x1aac35; giving the else
-// branch its own return - `return false;` and `local_2 = false; return local_2;` - folds the result byte away and
-// shrinks the frame to 0x54 (508 both times), while retail keeps that byte at [esp+0x13], set to 1 and reloaded at
-// the exit, so both spellings are restored.
-// MiniMax G (11-18): no new form, no lower score (382): retail's false exit (xor al, al; pop ebp; add esp, 0x58;
-// ret 8) still lands after the main exit instead of in the middle of the body, and every early-exit spelling folds
-// the result byte away (508); the body keeps its float chain, where retail evaluates the dot product in a
-// different order. The permuter's best variant only moves 0.5f into a local (381, a gain of one under the keep
-// bar, and a local holding only a constant), so the body stands.
-// MiniMax H (11-18): no new form, no lower score (382): the velocity block's orders are retail's (the rate first and
-// then the prediction, the dot in the k, j, i order with the length after the sum, and the half applied last), so
-// what still differs is the false exit's place, the facing pointer that retail forms late through the view pointer
-// in EAX, and the view helper retail keeps out of line (0x25d740, in another file): BLOCKED-BY 0x25d740.
-// MiniMax E (11-20): no new form, no lower score (382): the false exit still lands after the main exit instead of at 0x1aac35 and 0x25d740 stays expanded here where retail keeps it out of line; 0x25d740 lives in src/unknown_25d690.cpp, which this lane may not edit, so the difference is not reachable from this file.
-// score 382 (was 382): m3 lane 9 r134 (fast; the stacked score lines below merged into this one note): the
-// M3 lane 15 r124 (H2M_FAST with 0x25d740, MATCH each run; control 382, 21 calls = retail's): today's body already keeps
-// 0x25d740 a call; left are the false exit's place and the actor/facing ESI hand-over in the velocity block. The result
-// preset false at its declaration with the else arm kept 382 (same code); the view read through a const reference for the
-// facing address 397 (1905 B); no facing pointer, the facing field read off the view at each use 517 (1945 B); the view
-// pointer declared ahead of the prop state 382 (same code); the computed entry result re-measured 508 (1921 B, 20 calls).
-// M3 lane 4 r230 (fast with 0x25d740/0x25d690, both MATCH; control 382, difflib-aligned 155, register/offset-masked 86).
-// On today's tree the early `return false` for the three flags keeps 0x25d740 out of line (still a call) but folds the
-// result to `mov al, 1` (frame 0x54) and leaves the false exit last: 508 (re-measure); retail keeps the multi-valued
-// result in its byte across the inlined conversion asm. The result's true store moved to the `local_7` label 419 (masked
-// 88); that with the early return 508; the speed test as `local_4->unknown28 < 0.8f` 382 (same code), with the early
-// return 508; the view pointer declared const 382 (same code); local_11 declared before local_10 382 (same code).
-// Round 127 (m3 lane 10, fast with 0x25d740 and 0x25d690; control 382, aligned 83): the computed result as
-// `!(f13 || f14 || f2d)` with `if (local_2)` 508 (1921 bytes, aligned 122); that with the facing pointer formed after the
-// first dot (that dot read off the view) 566 (1966 bytes); the facing pointer after the first dot alone 494 (1918 bytes);
-// the result preset true and cleared by the three flags, then `if (local_2)` 522 (1904 bytes); the rejection as
-// an early `return false;` ahead of the unchanged body and result 508 (1904 bytes, aligned 95, frame 0x54, 0x25d740
-// expanded). Retail's shape is that early return: the site is then one test warmer and our link expands 0x25d740 there.
-// prop view through the existing prop_node_view wrapper 382 (same code); the computed entry result with that
-// wrapper 508 (1921 bytes, frame 0x54: 0x25d740 still expands under the computed result); the result preset
-// true with the false arm last 397 (the true store hoists above the entry tests); `return local_2 != false;`
-// 438 (1925 bytes); the entry test as `!(f13 || f14 || f2d)` 382 (same code). Still BLOCKED-BY 0x25d740: the
-// computed result threads retail's false exit but our link then expands the view getter.
-// MiniMax H (11-13): no new form, no lower score (382): retail's early false exit (xor al, al; pop ebp; add esp,
-// 0x58; ret 8) sits in the middle of the body where ours lands after the main exit, and in the velocity block retail
-// keeps the view pointer in eax and forms the facing pointer late where ours forms it in esi from the view call; the
-// single-exit bool spelled as a direct return true and return false measures 508.
-// MiniMax B (11-12): no new form, no lower score (382); the normalised instruction streams differ in two ways: the
-// early false exit (xor al, al; pop ebp; add esp, 0x58; ret 8) sits at retail's 0x1aac35, in the middle of the
-// body, while here it lands after the main exit at the end of the function, so every later branch target is
-// displaced, and the velocity block colours its registers differently (retail keeps the view pointer in EAX and
-// the zero vector in XMM4, ours in ESI and XMM3). Writing the rejection as an early return (the entry tests
-// returning false at once, the body outside them, or the three tests as separate else branches) gives 508 or 527
-// at a 0x54 frame, since the result byte is then folded away and the frame loses four bytes, so the shared exit
-// with the result byte in its stack slot stays as it is. The permuter (run with the 0x25d740 and 0x25d690
-// contexts, since retail inlines those two callees) finds no rewrite that matches retail, so the body stays.
-// MiniMax E (11-11): no new form, no lower score (382): the frame and the length agree and the early false exit's place is right, but the object/magnitude and query scalar homes still differ, and the helper retail keeps out of line is expanded here (0x25d740, in another file): BLOCKED-BY 0x25d740.
-// MiniMax S (11-11): no new form, no lower score (382): the frame and the length agree, but the early false exit's place, the object/magnitude homes and the query scalar homes still differ.
-// MiniMax G (11-14): no new form, no lower score (382): an early `return false` for the three flags folds the result byte away (frame 0x54, 508); retail keeps the byte and puts its false exit at +0xe5.
-// MiniMax H (11-14): no new form, no lower score (382): the frame and the length agree, but the early false exit's
-// place, the object and magnitude homes and the query scalar homes still differ, and any early return form here
-// folds the result byte away and shrinks the frame to 0x54, which reads 508.
-// MiniMax C (11-14): no new form, no lower score (382): the frame and the length agree (1904 bytes against
-// retail's 1904) and the early false exit's place is right, but the helper retail keeps out of line (0x25d740,
-// in another file) is expanded here, so the object and magnitude homes and the query scalar homes still
-// differ; an early exit for the three flags folds the result byte away and reads 508 at a 0x54 frame.
-// MiniMax D (11-16): no new form, no lower score (382): the frame and the 1904-byte length agree and the early false
-// exit's place is right, but retail keeps the view pointer in EAX and forms the facing pointer late with
-// `lea esi, [eax + 0x2c]` where this build forms it in ESI from the view call, and the helper retail keeps out of line
-// (0x25d740) is expanded here: BLOCKED-BY src/ai.cpp; the two early-exit forms fold the result byte away and read 508
-// and 495, so the shared exit with the result byte in its stack slot stays as it is.
-// MiniMax R (11-15): no new form, no lower score; the 79 differing hunks still come from the
-// velocity block (retail keeps the view in EAX and forms the facing pointer late with `lea esi, [eax + 0x2c]`) and from
-// 0x25d740 being expanded here where retail keeps it out of line, and that body is in src/ai.cpp: BLOCKED-BY that file.
-// Earlier (382): the frame and the length agree, and the early false exit's place, the
-// object/magnitude homes and the query scalar homes still differ (one earlier round found no new form).
-// b2G walk (r719): every block, field offset, constant and call argument (including 0xfa1a0's 3 register + 11 stack arguments, whose
-// first output is the reused speed local) checked against retail 0x1aab50-0x1ab2bd; no logic or precision difference found. The written-out
-// object-speed root now uses length_sq3f (same code, 382); magnitude3d would be a call (481, 1887 bytes) where retail inlines the x87 body;
-// dot3f sums i,j,k where retail sums k,j,i, so it is not used. What remains is allocation and scheduling only.
-// Round 53 (lane 11, fast): value fix kept: the trajectory call's origin is the actor's position and its
-// target the prop's position (retail passes the prop's point in EAX and the actor's in ECX, the registers the
-// matched 0x2900b0 uses for target and origin) 384 -> 382. Tried: the entry flags through a forceinline
-// predicate 519 (exit still last, frame 0x54, 0x25d740 inlined); the flag preset true and cleared in an `if`
-// then tested 527; local_1/local_3/local_4 declared at the top 384 (same code); the computed flag declared
-// before local_0 517; on the value fix: an object pointer for the velocity reads 411 (1919 bytes), the
-// computed entry flag 517. Every form whose false exit is threaded (computed flag, false default) also moves
-// arg_0 into EDI and drops the frame to 0x54.
-// Earlier (384): Frame 0x58 and length agree; early rejection, object/magnitude and query scalar homes remain.
-// Frame 0x58 and length agree; early rejection, object/magnitude and query scalar homes remain.
-// Lane 6 r85: retail lays the early false exit (`xor al, al; pop ebp; add esp, 0x58; ret 8`) right after the
-// `goto local_7` jump; ours puts it last. `bool local_2 = !f13 && !f14 && !f2d; if (local_2) {...} return
-// local_2;` (and the same with an if/else setting the flag) lands it where retail does, but arg_0 then takes
-// edi from the settings pointer and the frame drops to 0x54: 517. Inverted test with the false arm first 386
-// (identical code); early `return false` then `bool local_2 = true;` 511; named admission bool 517.
-// Earlier: frame 0x58 and length agree; early rejection and query scalar/object homes remain.
-// Frame 0x58 and 1904-byte length agree; early rejection and query scalar homes remain.
-// frame 0x58 and length agree; early rejection and query scalar/object homes remain.
-// Earlier: Frame 0x58 and 1904-byte length agree; early rejection and query scalar homes remain.
-// Earlier forms: prediction loop 482; initial velocity snapshot 538; direct
-// early false exit, frame 0x54 versus 0x58 and scratch
-// homes differ; prediction loop 482; initial velocity snapshot 538; direct
-// eligibility 484; full-width readiness 495; fallback copy loops 541.
-// j92: actor/settings registers agree; frame 0x54 versus 0x58, early false exit and speed/object homes remain; retain facing view and native planar copy.
-// shared velocity length 486; separate minimum speed 488; retained facing vector 472; planar direction copy
-// 476; direction length by arm 482; facing position view 471; facing prediction seconds 472; facing planar
-// copy 466; facing direction length 473; planar speed homes 466; planar position view 464; planar position
-// speed homes 464; planar position late 466.
-// Previous form: Frame 0x54 versus 0x58, early false exit and speed/object/request homes remain.
-// late object receiver 470; trajectory planar view 466; direct request view 466;
-// test-derived readiness 410; conditional approach factor 466 (fast).
-// Previous form: frame 0x54 versus 0x58, early rejection and query homes remain.
-// Separate query in/out scalar 494; wider output scope 410; wider trajectory scope 410;
-// scalar/output and scalar/trajectory scopes 494 each; output/trajectory scopes 410;
-// all query homes 494; all homes with earlier query-scalar declaration 494.
-// Target velocity view 487; object velocity view 386; both 384 (two-point increment rejected);
-// byte readiness 410; target/object/both views with byte 487/386/384; native readiness 422.
-// Direct six-use object velocity field producer 386 kept (plain), removing the one-use object pointer.
-// Actor/target/both position receivers 443/451/461; both at receiver 441; actor at entry 463;
-// positions with direct rejection 493, named query scalars 461, named query direction 461.
-// Frame 0x54 versus 0x58, early false exit and speed/object/request homes remain.
-// frame 0x54 versus 0x58, early rejection and query homes remain.
-// query output names 410; native request clear 474; positive mode arms 483; far prediction first 413; request
-// mode first 522; relative velocity expression 413; direct facing field 524; deadline mode first 510.
-// Complete slot/target/both layouts 386/386/386; paired approach projections 386;
-// slot/target/both layouts with projections 386/386/386; both layouts with early rejection 511.
-// On the direct velocity producer: false-default result 497; completion-time success 511;
-// byte/word results 431/447; early rejection 511; single-exit admission 497;
-// completion-time byte/word results 505/510.
-// Native distance/rate/both observations 470/495/487; complete actor-facing
-// value alone/with distance/with rate/with both 516/575/565/586; complete
-// observations plus paired query names 586. Opening 0x58 frame/body restored;
-// early rejection and magnitude/object/query homes remain.
-// Object velocity before magnitude / after weight / after normalization 384/445/465;
-// initialized distinct query speed / flight output / both outputs 453/452/478;
-// distinct speed or flight output with earlier object receiver 455/455. Two-count gain rejected.
-// Native memcpy: full facing fallbacks 386; actor/constant query fallbacks
-// 386/386; facing-test planar initializer 386; request planar publication 386;
-// request fallbacks 386; queried planar publication 386; all copies 386.
-// Native predicted point/shared difference 451; x/y/z order and aggregate point 447/447;
-// point plus shared squared length 447; query output scope, scalar names, declaration
-// order and their combination on the point graph 451/451/451/451. Original body restored.
-// Entry/eligibility/final-approach/deadline Boolean reductions 506/493/407/440;
-// all mode reductions 510; entry plus modes 477; early test-derived eligibility
-// on the native velocity receiver 393; entry reduction plus that result 505.
-// Round 177: Shared dot at alignment/backward prediction/both/approach/alignment+approach/
-// backward+approach/all three, then all with opposite helper inputs: 386 each. Exact-only
-// grouping forms restored; early rejection and magnitude/query homes remain.
-// Existing squared-length helper 384; uniform projection products 480; both 460;
-// all prediction products 386; helper/prediction 384; projection/prediction 480;
-// all producers 460; all with target velocity receiver 456. Original restored.
-// Round 341: One vector-length scalar before prediction, target receiver and direct-facing graphs 384/383/517/520; after prediction 386/384/513/514. Two/three-count gains dropped; original body restored.
-// Round 354: complete shared relative-velocity difference 391; every-use object producer 509;
-// both 484; native request initialization on the recovered frame 472; with shared difference 477;
-// with every-use object producer 506; all three 430; all with wide eligibility 493. Original restored.
-// Round 193: Existing metadata providers ordinary-inline singly, all pairs and all,
-// then separate noinline declarations on all three: 386/386/386/386/386/386/386/386. Original restored.
-// Round 227: Prediction/facing/query fallback vector setters, all subsets, then early distance default 382/466/467/484/485/491/492/494.
-// Original body and all helpers restored.
-// Round 392: Entry result from each individual flag and each flag pair, then the first pair in byte/long
-// storage: 476/476/476/393/395/396/438/454. Complete original entry/result and body restored.
-// Round 399: Magnitude/weight phase scope, readonly magnitude, magnitude/distance names and all
-// combinations, then coefficient/time names: 384 each. Original restored.
-// Round 206: Combined metadata/prop guard, query rejection else-if, typed request direction and all
-// subsets [384, 384, 384, 384, 384, 384, 384]; all with returned admission predicate 517. Original restored.
-// Round 220: Early distance-limit scope/exhaustive/conditional/complementary producers 398/402/402/402;
-// the same four with the actual native slot formal and no cast alias 398/402/402/402. All retain
-// retail length but regress; complete original body, formal, sole declaration and every query restored.
-// Round 42: complete target/object velocity scalar values retained at all uses
-// 513/502; complete prop-facing value 489; target/object, target/facing and
-// object/facing value pairs 555/583/544; all scalar values 603; all native vector
-// values 574. Original pointers, fresh reads, arithmetic, query aliases and body
-// restored; frame 0x58, early rejection and magnitude/query homes remain.
-// Lane 18 round 6: the first 66 instructions agree; retail's false exit after the `goto local_7` jump shifts
-// positions by 3-5 to about index 430. Retail keeps the actor in ESI into the velocity block, forms the facing
-// address late (`add eax, 0x2c`, later `lea esi, [eax+0x2c]`) and spills the AI object pointer (velocity read
-// at +0x88). Then-arm `return local_2;` with a final `return false;` 510; false-initialised result without the
-// else arm 496; object pointer local for the six velocity reads 409 (1918 bytes); facing field read at each use
-// 513 (1941 bytes); both 524; `facing` declared in the else arm only, the then-arm copy read from the field
-// 477 (1906 bytes). Original body restored.
-// Round 37 (lane 1, fast): the existing magnitude3d call for the written-out object-speed root 482
-// (1886 bytes: our LTCG keeps the call, retail inlines it here and calls it in 0x1aa0d0); result
-// preset false without the else 496 (frame 0x54); no facing pointer, the prop view's facing read at
-// each use (retail addresses it off the view) 513 (1941 bytes); that with an object pointer and
-// `object->velocity` reads (retail spills the object pointer, not object + 0x88) 524; the object
-// pointer alone 409.
-// Round 181 (lane 3): aligned through the moved early exit only 170 rows differ: our code is
-// retail's apart from the early false exit's place (retail puts it after the first `goto local_7`
-// jump; ours is last) and the object/facing/query homes. Retail stores the true result once
-// (`mov byte [esp+0x13], 1`) and reloads it at the end, so its result is not folded to a constant
-// even though the false path has its own exit. The result preset true with the false arm first
-// 399 (the true store hoists to the entry, the exit stays last); an early `return false` with the
-// result declared true before it 510 (frame 0x54: the result folds); the facing pointer declared
-// after the flag and vector 384 (identical); the near-facing flag set before its copy 384
-// (identical); that copy read from the view directly 397.
-// Lane 18 round 15 (fast with the callees): VC pulls a block up behind its first predecessor's chain only when jump
-// threading created it, so retail's false exit is a threaded copy of the return; the computed entry flag
-// (`bool local_2 = !f13 && !f14 && !f2d; if (local_2)`, lane 6's form) re-measured 517: it lands the exit where
-// retail does, but arg_0 then keeps EDI (the settings pointer is spilled) and the frame is 0x54. On that form:
-// `!(f13 || f14 || f2d)` 517; the actor taken before the flag 518 (1921 bytes); the settings lookup before the
-// actor 511 (1912 bytes); a redundant `local_2 = true` in the then-arm (diagnostic) 530. On the original form:
-// the last 0x1a9e00 dispatch moved after the if and guarded by `local_2 &&` 406 (the exit stays last); the
-// result declared before the slot view 384 (identical).
-// Round 262: Returned admission predicate with entry declarations of query speed/time/direction,
-// their three pairs/all, and all plus actual request: 517 each (1926/1904, frame 0x54).
-// Original result, scopes, input/output query aliases, arithmetic and complete body restored.
-// Round 288: Prop handle before/after metadata, then before with actor/target/both position receivers and after with actor/target/both receivers,
-// 458/473/500/494/477/457/494/483 (fast). Original complete body, observations, helpers and call roles restored.
-// Round 232: Complete branch-owned direction distance 382; query scope/names/
-// declaration order 382/382/382; target-velocity receiver and scope/names/both 381/381/381/381.
-// Three-count best rejected; all executable code, query aliases and observations restored.
-// Round 118 (fast): an object pointer local from the object getter 411 (1919 B), from the pool expression 411; the
-// dot product through the view's field 400 (1908 B), with the object pointer 484 (1918 B); the weight as a ternary 386;
-// the object velocity pointer before the magnitude 381 (one count, not kept).
-// Round 318: Progressive returned admission at short-circuit boundaries, first/last/all flag
-// partitions in bool/byte, then first/last in long; 517/517/517/526/526/526/543/543. Original
-// whole body and helpers restored.
-// Round 331: Query and later planar directions share one consumed vector at
-// direction/eligible/entry/receiver scopes 392 each; with sequential query/deadline time storage 394
-// each. Original workspaces, entry/result graph, query aliases and entire body restored; early
-// rejection and magnitude/query homes remain.
-// Round 536: True result published after actor/metadata/initial prop phase/before deadline, bool then byte storage: 384/389/419/526/431/436/466/500 fast.
-// Original result, admission and complete body restored; early exit and magnitude/query homes remain.
-// DL249: Coherent original-provider inline contracts, seven subsets, then all with an
-// earlier uninitialized result declaration: 466/440/507/382/466/440/507/507.
-// The isolated third contract ties; others lose matched callers. All declarations and bodies restored.
-// AC486: Complemented rejection result owned at entry, bool/byte/word/long 528/528/545/544;
-// branch-owned complement 437/437/448/453. Original result and whole body restored;
-// early rejection placement and magnitude/query homes remain.
-// N328: Readiness false producer at far entry versus only the non-action mode, bool/byte/short/long:
-// 382/382/482/415/380/380/480/413. NOT kept: complete bool/byte results gain only two. Original
-// readiness, admitted return and query aliases restored; early rejection and magnitude/query homes
-// remain.
-// N334: Paired query success across fallback, nested/flat/exhaustive/complete fallback arms
-// in bool then byte storage: 461/461/382/461/461/461/382/461. Exhaustive forms tie; other frames move
-// to 0x54 and 1908 bytes. Original query aliases, call roles, result and complete body restored.
-// AC492: Complementary internal eligibility, test-produced bool/byte/short/long
-// 389/389/450/452; branch-produced complement 383/383/449/451. Original admission,
-// eligibility, query aliases and complete body restored; early rejection and magnitude/query homes remain.
-// Y547: Active-unit state publication, split/exhaustive-success/conditional/exhaustive-failure,
-// bool admitted result 398/470/384/470; byte result 445/500/429/500.
-// Original field-result graph and complete body restored; early rejection and scalar homes remain.
-// Round 33 (m3 lane 18, fast; 0x1a9d80 and 0x1a9e00 matched each time): the outer test inverted with
-// the false arm first 382 (same code); one goto to the single return, result preset false 496; the
-// game time read at its only use 441 (1907 bytes); the facing threshold as a 0.95 preset with an if
-// 381 (one count, not kept), as a full if/else 382; the distance zeroed in the facing arm 382; the
-// limit declared in the flag block 396, as a ternary there 400; the field_2e approach flag as an if /
-// else-if chain 455 (1912 bytes). All restored; the threaded false exit's place remains.
-// Round 35 (m3 lane 18, fast, 0x1a9d80/0x1a9e00 matched each time): the first goto replaced by nesting
-// (the approach arm in the threshold test's else, `field_2c` set in both arms, no near flag) 492 (1888
-// bytes); the near-limit comparison written `unknown28 < field_1c` 382; the timeout scale passed
-// straight to the rounding helper 382; the near flag declared before the facing pointer 382; kept: the
-// second goto (the near-limit stop) as an `else if` for the approach query 382 (plain, same code).
-// Y558: Shared add-scaled/difference prediction into a point or consumed direction,
-// squared-length boundary independently, 478/478/478/478; complete relative-velocity
-// input on each graph 474/474/474/474. NOT kept: all regress and change the frame or
-// length. Original prediction, helper set, query aliases and complete body restored.
-// Round 57 (m3 lane 13, fast; 0x1a9d80/0x1a9e00 matched each time): the prop-index test inverted (`== NONE`
-// clears field_2c first) 497; the inner admission test inverted with `local_6 = false` first 382 (same code);
-// local_6 dropped with the second test re-testing field_12/17/18 442 (1907 bytes); the second goto as
-// `local_10 = false;` 382 (same code); the query scalars renamed to sort in retail's slot order (local_20 <
-// local_19 < local_15 by address: flight_time/launch_speed/prediction_time) 382 and in the reverse order
-// (time_of_flight/rise_speed/lead_time) 382: names do not move these homes.
-// AC513: One metadata near-limit observation, with readonly metadata/prop/both,
-// returned admission, original-object receiver, query-output names or shared squared length:
-// 469/469/469/469/519/478/469/471. NOT kept: retail reloads the limit; no exact
-// match, frames/lengths move away. Original observations and whole body restored.
-// P299: Input-only actor/metadata/paired prop receivers on the current velocity graph,
-// seven subsets and immutable bindings: 382 each. Original complete body restored;
-// early rejection island and magnitude/object/query homes remain.
-// P301: Threaded admitted result plus native complete object-base receiver, acquired
-// after magnitude/weight, each with retained/direct facing reads, bool then byte:
-// 534/571/522/554/551/588/543/585. NOT kept: all regress and enlarge code; original
-// result, velocity/facing receivers, query aliases and full body restored.
-// DH322: Sequential magnitude/query speed, prediction/flight duration and limit/direction distance,
-// seven subsets then entry declarations: 384/445/382/446/384/445/446/446. NOT kept:
-// storage nonmatches; original scalar lifetimes/body restored, early exit and query homes remain.
-// AC516: Complete post-query planar-facing admission, bool/byte/short/long at computation
-// or with the direction-workspace declaration: 382/382/382/382/382/382/382/382.
-// NOT kept: one-use predicate storage unmatched; original gate, query aliases and complete body restored.
-// AC520: Planar normalizer returns at query-pair/facing/request-pair producers, subsets
-// 1/2/4/3/5/6/7 then phase-owned uninitialized storage: 382/382/382/382/382/382/382/382.
-// NOT kept: one-use call-result residence does not match; original calls, aliases and full body restored.
-// AC523: Uniform magnitude-square/sum domains, native terms with real/double sum,
-// real terms with native/real/double sum, double terms with native/real/double sum:
-// 382/381/382/468/381/381/468/381. NOT kept: best gain one and arithmetic storage
-// unmatched; original magnitude, query aliases and complete body restored.
-// F367: Complete facing-alignment/prediction-seconds/projected-distance nodes, masks 1/2/4/3/5/6/7, then all with remaining-distance node: 382 each. NOT kept: eight byte-neutral trials; original arithmetic, live observations, query aliases and full body restored.
-// AC525: Complete final dispatch eligibility/rejection results in bool/byte/short/long,
-// eight at 382. NOT kept: predicate residence unmatched; original final guards,
-// field observations, query aliases and full body restored; early rejection island remains.
-// AC527: Shared two-mode timeout publication, positive/complementary bool/byte/short/long,
-// 422/422/434/433/422/422/434/433. NOT kept: assigned-result residence unmatched and
-// extent grows; original comparisons, publication paths, query aliases and whole body restored.
-// AC531: Live unit-handle field references/pointers acquired at actor/metadata/prop/action
-// boundaries, eight at 382/1904 bytes. NOT kept: native field identity canonicalizes;
-// early rejection and magnitude/query homes remain. Original whole body restored.
-// AC534: Request-submission accepted/rejected results in bool/byte/short/long,
-// at the original call with the admitted return live: 382/382/382/382/382/382/382/382.
-// NOT kept: one-use call-result ownership lacks equality; original dispatch, state stores,
-// query aliases and whole body restored. Early rejection and magnitude/query homes remain.
-// AC536: Complete initial near-stop stop/continuation result in bool/byte/short/long:
-// 381/381/381/381/381/381/381/381. NOT kept: one-point gain below the gate and no equality;
-// original near gate, provider timing, query aliases and full body restored. Early rejection island remains.
-// F385: Existing vector-union component-array observations in target velocity, facing
-// and working vectors, seven subsets, then actual position arrays: eight at 382.
-// NOT kept: byte-neutral homes/exit diagnostic; original complete body and query aliases restored.
-// AC560: Returned actor/state/view record references, seven subsets, then complete facing
-// reference: 382/382/382/382/382/382/382/382. NOT kept: no byte equality; early rejection and magnitude/query
-// homes remain. Original receivers, query aliases, arithmetic and full body restored.
-// Round 90 (m3 lane 16, fast): the query vector and scalars declared in reverse order 382 (same code); the else arm as
-// `return false;` 509; the result declared before the slot view 382 (same code); the prediction scale written rate first
-// 382 (same code); the entry tests as `f13 || f14` and `else if (f2d)` false arms ahead of the body 382 (same code).
-// Aligned by sequence, 160 rows differ: the false exit placed last shifts everything up to retail's place for it.
-// m3 lane 8 r146 (fast; aligned/masked base 155/105): `local_2 = true` at the end of its block 508; `local_4 = NULL` declared before
-// the actor pointer 494 (1913 bytes); `bool local_2 = true;` at its declaration 397; local_2 declared before local_0 382 (same code);
-// local_6 computed directly from its three tests, no else arm 389.
-// Lane 12 r107 (fast; masked aligned count in brackets, 105 at 382): retail reads `local_8->field_4.x` and the actor
-// position's x through the two addresses it later passes to 0xfa1a0 (`lea ecx, [esi+0x238]; lea ebx, [edi+4]` ahead of the
-// direction vector), y and z off the bases. Named actor/target position pointers for the direction vector and both 0xfa1a0
-// calls 453 [104] (1906 B; every component then reads through them); the facing pointer formed after the first dot (that dot
-// through the view's field) 494 [164] (1918 B), formed after the direction vector 509 [168] (1940 B); lane 6's computed
-// entry flag with an object pointer for the velocity reads 533 [129] (1945 B); the 0.95 facing test through the existing
-// dot_product2d 382 [103] (same score; retail's j-then-i product order is not restored).
-// Round 68 (m3 lane 15, fast): the admission as an else-if chain setting the result false per flag 527 (1885 B); the
-// result as `char` returned as `!= 0` 438 (1925 B); `bool local_2 = false;` with nested flag ifs 495; the else arm as
-// `return false;` 508; the result declared before the state pointer 382 (same code).
-// Round 169 (m3 lane 6, fast with the file's 15 matched functions and 0x1aa0d0 unless noted): the object-speed root
-// through the existing magnitude3d, plain check, 481 (1887 bytes: still a call in the full build too); the facing-request
-// helper shared with 0x1aa0d0 382 (same code); the prediction products written field first 382 (same code); the weight's
-// dot read through the prop view (retail's `[eax + 0x34]`) 401 (1909 bytes); no facing pointer until after the prediction
-// 516 (1944 bytes); the shared predicted-offset helper 444 (1906 bytes); the shared planar facing test 480 (1915 bytes).
-// M3 lane 1 r90 (fast with the file's functions and 0x265d30; aligned/register-masked counts in brackets, control 382
-// [155/82]): BLOCKED-BY 0x25d740's inlining. Lane 6's computed entry result (`bool local_2 = !f13 && !f14 && !f2d;
-// if (local_2) {...} return local_2;`, re-measured 508 [239/121], 1921 B, frame 0x54) is retail's shape except that our
-// link inlines 0x25d740 there (20 calls against retail's 21). Diagnostic, reverted at once: the same form with 0x25d740
-// kept out of line (a noinline declaration in its own file) gives retail's frame 0x58, the false exit at retail's place
-// (after the first `goto` jump), retail's 1904 bytes and the first difference at +0x147: 394 [151/88]. The call sits
-// under three tests there, and one more test (diagnostic) also keeps it out of line, so the inliner goes by the call
-// site's static frequency: the && test in the `if` (this body) keeps the site cold but leaves the false exit last, and
-// the computed result threads the exit but warms the site. Retail never inlines 0x25d740 (24 callers), and matched
-// 0x1b4560 needs `#pragma inline_depth(0)` around its call, so the getter's inline availability (its file's flags) is
-// the question for a ruling. Forms: the computed result with the facing read off the view at each use and an AI object
-// pointer for the velocity reads 577 [285/160] (frame 0x50; with 0x25d740 out of line 435 [207/118], 1956 B); with the
-// object pointer only 533 [241/116] (with 0x25d740 out of line 416 [207/72], 1924 B, frame 0x54); with the f12/f18
-// test as nested ifs 514 (still inlined); with the existing magnitude3d for the object-speed root 508 (same code: in this
-// form our link inlines magnitude3d, as retail does, and 0x25d740 too); on this body `return local_2 != false;` 438
-// [173/96] (1925 B, exit still last; the same numbers as round 68's char result).
-// M3 lane 14 r80 (fast; masked = aligned count with registers masked, 111 at 382): register-blind, ours differs from retail in the
-// early false exit's place and in the velocity block, where retail keeps the view pointer in EAX (facing read as [view+0x34], the
-// facing pointer formed late with `lea esi, [eax+0x2c]`) and the actor in ESI, ours the facing pointer in ESI from the view call with
-// the actor spilled. The first dot written facing first 382 (same code); `bool local_10 = 0.8f > unknown28` with the copy arm only
-// 481 (masked 186); the distance local_17's zero declared at the top of the far arm 466 (112); the weight local_14's zero declared
-// before the magnitude 382 (112); the 0.8 test negated with its arms swapped 468 (129). Re-measured: the facing field read through
-// the view at each use, no pointer, 517 (1945 bytes, masked 154): it gives retail's view-in-EAX reads and late `lea` for the
-// facing pointer, but local_8 and the actor swap ESI/EDI and the object velocity pointer is still formed (+0x88). On it, the
-// object read through an `s_ai_object *` local (as this file's 0x1aa9f0, 0x1a9ec0 and 0x1aa750 do) 531 (1960 bytes, masked 152); that
-// object pointer alone on the original body 486 (1924 bytes, masked 169).
-// MiniMax I (11-16): no new form, no lower score (382): the rejection path still ends at a copy of the
-// final exit at the end of the function instead of retail's own epilogue between the inner test's arms,
-// so every later instruction pairs against the wrong one; the facing pointer is still formed by copying
-// the view pointer into ESI instead of adding 0x2c to it, the actor handle is still re-read from the
-// stack instead of the actor record, and the velocity block still multiplies different operands.
-// MiniMax A (11-11, second pass): no new form, no lower score (382); the entry tests returning false straight away (the body outside them) makes our build fold the result byte away and shrink the frame to 0x54 (508), so retail's two exits - the false one at 0x1aac35 with its own epilogue and the true one reloading the result byte from the stack - are still not both there: ours ends the rejection path at the false exit at the end of the body instead of retail own epilogue, and in the velocity block ours still forms the facing pointer in ESI from the view call while retail keeps the view pointer in EAX, reads the facing field through it and forms the facing pointer late with lea esi, [eax+0x2c] with the actor in ESI.
-// MiniMax I (11-17): no new form, no lower score (382): the rejection path still ends at a copy of the final exit
-// at the end of the function instead of retail's own epilogue between the inner test's arms, and the helper retail
-// keeps out of line is still expanded here; an early exit for the three flags folds the result byte away and reads 508.
-// m3 lane 9 r136 (fast with 0x1a9ec0, 0x1aa0d0, 0x25d740, 0x25d690, 0x25d9b0, 0x1a9d80, 0x1a9e00, 0x1e4f90, 0x1e2030,
-// 0x1f4280, 0xe6900, 0x30bf0, 0x2b400; control 382, aligned rows 155; body unchanged). Retail calls 0x25d740 here with no
-// node test ahead of it (0x1aacb3: the two getters called one after the other) and reads the facing through the view
-// pointer in EAX, forming a pointer to it only later (`lea esi, [eax + 0x2c]`); retail expands 0x25d740 in 36 functions and
-// calls it from 24. The rejection written first (`if (f13 || f14 || f2d) local_2 = false; else { ... }`) 382 (same code);
-// the result preset false with `return local_2;` at the rejection 508 (frame 0x54); the view getter guarded by the node
-// (diagnostic: retail has no such test) 487 (frame 0x54); 0x25d740's body through the existing tracking_get 382 (same
-// code here and in its other users); 0x25d740 as two ternaries 382 here but its users move (0x1ae820 111, 0x1b57f0 129,
-// 0x1b7e40 91, restored); the facing read through the view at every use, no pointer local, 517 (1945 bytes); the pointer
-// declared where retail first forms it, ahead of the facing test on the predicted offset, 516 (1944 bytes). Still
-// BLOCKED-BY 0x25d740's expansion at this site.
-// M3 lane 4 r218 (fast with 0x1a9d80/0x1a9e00/0x25d740/0x25d690, all matched; control 382): retail forms the two position
-// addresses it passes to 0xfa1a0 ahead of the direction vector and reads x through them; a target-position pointer for the
-// direction and both calls 458 (1910 B, frame 0x54), an actor-position pointer 448, an AI object pointer with the target
-// pointer 487 (1927 B), with both pointers 460 (1929 B), both pointers declared at the top of the far arm 422 (1906 B).
-// Body unchanged; the computed entry result still puts 0x25d740 under three tests, where our link expands it.
-// M3 lane 13 r123 (fast with 0x25d740, 0x25d690, 0x1a9d80, 0x1a9e00, all MATCH; control 382, aligned 155, masked 86; the
-// call count shows whether 0x25d740 stays a call, 21 = retail's). Entry forms that thread the false exit: the computed
-// result 508 (20 calls, 1921 B, re-measured); the result preset true and cleared by the three flags, then `if (local_2)`, 522
-// (20 calls, 1904 B), with magnitude3d for the object-speed root 522 (same code); the flag set in an if/else ahead of
-// `if (local_2)` 508 (20 calls); `bool local_2 = false;` with the three-flag chain as the condition and `local_2 = true;` in
-// the body 495 (21 calls, 1904 B, but the result folds into AL from the entry, frame 0x54, arg_0 in EDI), the chain as nested
-// ifs 495 (same code); the computed result with the first goto replaced by nesting (field_2c set in both arms, no near flag)
-// 487 (20 calls, 1913 B); `if (f13 || f14 || f2d) return false;` ahead of `bool local_2 = true;` 508 (21 calls, 1904 B,
-// masked 98, frame 0x54: the result byte folds away). 0x25d740's body written through the existing tracking_get with
-// `&tracking->view` (0x25d740 still matches): on this body 382 (21 calls, same code), with the computed result 508 (20 calls).
-// Reading: retail keeps a constant true in the result byte, so its false path merged into the return in the IL and was
-// cloned late (the threaded form), and the merge needs the computed test that warms this call site; matched 0x1b4560 needs
-// an inline-depth pragma for the same getter at a warm site, so our link expands 0x25d740 more readily than retail's did.
-// Still BLOCKED-BY 0x25d740's inlining. Body unchanged.
-// M3 lane 14 r124 (fast with 0x25d740, 0x25d690, 0x25d700; calls counted in our column, retail 21): what decides the
-// expansion of 0x25d740 at this site. Lane 6's computed entry result (`bool local_2 = !f13 && !f14 && !f2d; if (local_2)
-// {...} return local_2;`) re-measured 508 (1921 B, 20 calls). With it, 0x25d740's body written so that it compiles to 39
-// or 41 bytes keeps the call out of line and gives retail's frame, false-exit place and 1904 B, first difference +0x147:
-// early returns 396 (0x25d740 14), the two ternaries 396 (0x25d740 18), `base` set by a first if and tested by an
-// if/else 396 (14), nested if/else arms assigning NULL 396 (14). Bodies that compile to retail's 37 bytes are expanded:
-// through the existing tracking_get 508, with named locals for every step 508. So our link's choice follows the getter's
-// compiled size, and retail's 37-byte copy stays out of line at this site, so the difference is on the caller's side
-// (the site's weight), not in the getter. Body unchanged; still BLOCKED-BY 0x25d740's expansion.
-// M3 lane 13 r129 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all matched; control 382): the game time read
-// inside the timeout arm that uses it 447 (1912 B); the near-stop timeout compare as `0.5f < ...`, the speed magnitude
-// test as `0.0f < local_12`, the alignment test as `dot < local_26`, the planar length test as `0.0f < normalize2d(...)`
-// 382 each (same code). All restored.
-// M3 lane 12 r162 (fast; control 382; the call count shows whether 0x25d740 stays a call, retail 21): the getter through the
-// existing inline prop_node_view on this body 382 (same code), on the computed entry result 508 (20 calls); the computed
-// result with the eight getter copies in its own file turned into real 0x25d740 calls (those eight still match) 508 (20
-// calls); the result preset false with `local_2 = true` at the end of the body 431 (1904 B, frame 0x54, the false exit at
-// the entry); this body with `local_2 = true` at the end of the body 508 (frame 0x54, the false exit last); the computed
-// result as `f13 || f14 || f2d ? false : true` 508 (20 calls). Diagnostics on the computed result (reverted): four calls
-// on a dead path ahead of the site (caller growth) 508, still expanded; two dead extra tests around the getter call 485
-// (21 calls, it stays a call). So our link's expansion follows the site's branch depth, not the caller's size: retail's
-// threaded false exit with the getter out of line needs a site about two branch levels colder than the computed form gives.
-// M3 lane 14 r132 (H2M_FAST with 0x25d740, MATCH each run; control 382): the computed entry result with the facing read
-// off the view at every use 560 (1961 B), written `!(f13 || f14 || f2d)` 508 (1921 B), that with no facing pointer 560.
-// Diagnostics with 0x25d740 kept out of line (reverted): computed result 394 (1904 B, retail's frame and false-exit place);
-// with no facing pointer 433 (1938 B: the near arm becomes retail's `add eax, 0x2c` copy and the view stays in EAX, but the
-// prop state and the actor swap ESI/EDI); the pointer formed after the predicted offset 432; main's body with no facing
-// pointer 517; an AI object pointer for the velocity reads 435 / 416 (lane 1 r90's numbers). Still BLOCKED-BY 0x25d740's
-// expansion at this site.
-// M3 lane 12 r171 (H2M fast; control 382, aligned 155, register-masked 105): the reject path as `local_2 = false;` and a
-// goto to the function's single return, the body unnested, 382 (same code: the false block's cloned return still lands
-// at the end, 21 calls); the facing vector bound as `vector3f const &` to the view's field 382, the object velocity bound
-// as `vector3f const &` 382 (same code each); the near arm's flag set ahead of the facing copy 382 (aligned 159); the
-// facing pointer formed straight from the 0x25d740 call with no view local 381 (aligned 151, masked 108: the first dot
-// then loads the state's field first, retail's operand order; a gain of 1, not kept); that with the velocity read
-// through an AI object pointer at each use 486 (1924 B, masked 98). Body unchanged.
-// M3 lane 15 r137 (H2M_FAST with 0x25d740, MATCH each run; control 382, aligned exact/stack-masked/register-masked
-// 242/109/58; retail's false exit sits after the first goto arm, and its near arm forms the facing address from the view
-// in EAX while the far arm reads the first dot off the view and forms the pointer later): the speed through the existing
-// magnitude3d 468 (1904 B, 287/144/82); the facing pointer declared at the top of the far arm with the near arm copying
-// the view's field 479 (1907 B), with magnitude3d too 493 (1927 B); the first dot written facing-first 382 (same code);
-// the first dot through the existing dot3f, either argument order, 381 (1904 B, 240/107/57; a gain of 1, not kept).
-// Still BLOCKED-BY 0x25d740's expansion at this site. Body unchanged.
-// M3 lane 3 r302 (H2M_FAST with 0x25d740, MATCH each run; control 382 at 1904 B, aligned exact/register-masked 155/112,
-// 21 calls): re-measured the facing pointer straight from the 0x25d740 call (no view local) 381 (aligned 151/112) and
-// lane 6's computed entry result with it 508 (1921 B, 20 calls: 0x25d740 expanded). New: the prop pointer declared
-// ahead of the two lookups 494 (1913 B); the near arm's flag set ahead of its facing copy 382 (aligned 159), with the
-// facing pointer from the call 381; the near arm copying `local_9->unknown2c` (the far arm keeping the pointer) 397
-// (1905 B); 0x1aa0d0's kept r125 form here (`local_17` declared bare and zeroed in the branch that copies the facing)
-// 467 (aligned 156/115), with the facing pointer from the call 466. Reading of the aligned diff: beyond the false exit's
-// place, retail reads the object velocity off the AI object pointer kept at [esp+0x20] (+0x88/+0x8c/+0x90) where ours
-// keeps a velocity pointer in EBX, and forms the two position pointers for 0xfa1a0 ahead of the direction rows. Still
-// BLOCKED-BY 0x25d740's expansion at this site. Body unchanged.
-// M3 lane 15 r142 (H2M_FAST with 0x25d740, MATCH each run; control 382, aligned exact/stack/register-masked 157/109/58;
-// the score is positional, so nothing below the threaded false exit can move it): the computed entry result tested as
-// `if (local_2 == true)` 508 (1921 B, 0x25d740 expanded); the computed result then `if (!local_2) return false;` with
-// the body unnested 526 (1911 B, frame 0x54, 0x25d740 expanded), `return local_2;` there 526; diagnostics, not keepable
-// (an always-true test in front of the getter site): `else if (!field_18 && local_1)` on the computed result 489
-// (1904 B, 0x25d740 a call, object-speed root a call), with `&& local_0` too 490. Re-measured: result preset false 495,
-// rejection written first 382, computed result 508, that with magnitude3d 508 (both expanded), magnitude3d alone 468.
-// Checked prop index or missing arm first 382/496; assign the prop in every
-// branch or handle no metadata first 415/415; checked index with read-only metadata
-// 382. Usable prop index selected first, missing index arm first, or exhaustive pointer
-// assignment from the selected index 382/496/473. NOT kept: the tying forms still send rejection to the late exit.
-// M3 lane 3 r307 (H2M_FAST with 0x25d740, MATCH each run; control 382 at 1904 B, aligned 155 by a sequence diff): the
-// facing read off the view at every use with no pointer 517 (1945 B, aligned 218); the velocity through an AI object
-// pointer at each use 486 (1924 B, aligned 223); both 531 (1960 B, aligned 219), all re-measures of listed forms on
-// this base with the aligned count added: none is closer structurally either. The exits respelled on the nested body:
-// the rejection as `return false;` with the result returned after the body 508; `return true;` at the end of the body
-// and `return false;` after it 508; `return local_2;` at the end of the body and `return false;` after it 508 (each
-// 1904 B with 0x25d740 expanded, the listed 508 code). Still BLOCKED-BY 0x25d740's expansion at this site.
-// M3 lane 15 r146 (H2M_FAST with 0x25d740, MATCH each run; control 382 at 1904 B, 21 calls). Ours is retail's
-// instruction for instruction up to the first goto arm's jump; retail then places the false exit (`xor al, al`, its
-// own epilogue) there and ours places it last, so every later row is four off. Forms: the entry test as `!(f13 || f14
-// || f2d)` 382, the far-limit flag declared ahead of the limit 382, the result declared ahead of the slot pointer 382
-// (same code each); `local_2 = true` after the two lookups 389; the prop pointer declared ahead of the tag lookup 496
-// (1913 B). Still BLOCKED-BY 0x25d740's expansion at this site.
-// M3 lane 5 r252 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382 at 1904 B): the
-// timeout's frame count computed inside its real_to_long call (no float local) 382 (same code); the near flag declared
-// bare and cleared at the top of the far arm 383; the object velocity pointer declared just ahead of the facing test
-// that first uses it 446 (1908 B); the result declared ahead of the slot pointer 382 and the near-limit flag ahead of
-// the limit 382 (same code each). Body unchanged; the false exit still lands last (first difference +0xf, its jump).
-// M3 lane 15 r154 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382 at 1904 B): the
-// computed entry result puts the 0x25d740 site under three tests (the result, the else of the field_12 test, the
-// field_18 test), where this build's link expands the getter and retail's calls it, so the threaded false exit and the
-// call do not come together here (BLOCKED-BY the link's inlining limit, not a source form). Forms on this body: the
-// three direction rows written i, j, k 382; the alignment dot written i first 382; the first dot written i first 382
-// (same code each); the first dot named before its divide 381, with the 1 added after the quotient 381 (a gain of 1,
-// not kept); the actor lookup ahead of the entry tests 489 (1909 B). Body unchanged.
+struct s_1aa751
+{
+	long field_0;
+	short field_4;
+	bool field_6;
+	bool field_7;
+	bool field_8;
+	char field_9;
+	bool field_a;
+	bool field_b;
+	bool field_c;
+	byte field_d;
+	short field_e;
+	point2f field_10;
+	real field_18;
+	real field_1c;
+	bool field_20;
+	bool field_21;
+	bool field_22;
+	byte field_23;
+	short field_24;
+	short field_26;
+	real field_28;
+	real field_2c;
+};
+
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
-	s_1aa0d0 *local_0 = (s_1aa0d0 *)arg_1;
 	bool local_2;
-	if (!local_0->field_13 && !local_0->field_14 && !local_0->field_2d)
+	if (((s_1aa0d0 *)arg_1)->field_13)
+		local_2 = false;
+	else
 	{
-		local_2 = true;
-		s_actor_view *local_1 = actor_get(arg_0);
-		s_1aab50 *local_3 = (s_1aab50 *)function_1e4f90(arg_0);
-		s_prop_node_view *local_4 = NULL;
-		if (local_3)
+		local_2 = !((s_1aa0d0 *)arg_1)->field_14 && !((s_1aa0d0 *)arg_1)->field_2d;
+		if (local_2)
 		{
-			if (local_1->prop_index != NONE)
+			s_1aa751 *data = (s_1aa751 *)arg_1->unknownc;
+			s_actor_view *local_1 = actor_get(arg_0);
+			s_1aab50 *local_3 = (s_1aab50 *)function_1e4f90(arg_0);
+			s_prop_node_view *local_4 = NULL;
+			if (local_3)
 			{
-				local_4 = prop_node_get(local_1->prop_index);
-				real local_5 = 3.402823466e+38f;
-				bool local_6 = true;
-				if (!local_0->field_12 && !local_0->field_17 && !local_0->field_18)
+				if (local_1->prop_index != NONE)
 				{
-					if (local_1->unknown225 || !function_1e2030(arg_0))
-						local_5 = local_3->field_10;
-					if (local_4->unknown28 > local_5 && function_1e2030(arg_0))
+					local_4 = prop_node_get(local_1->prop_index);
+					real local_5 = 3.402823466e+38f;
+					bool local_6 = true;
+					if (!data->field_6 && !data->field_b && !data->field_c)
 					{
-						local_0->field_14 = true;
-						goto local_7;
-					}
-				}
-				else
-					local_6 = false;
-				local_0->field_2c = true;
-				if (local_6 && !((s_prop_state_64 *)function_25d690((s_prop_datum *)local_4))->unknown64 && local_3->field_1c > local_4->unknown28)
-				{
-					local_0->field_10 = 0x10;
-					local_0->field_14 = true;
-				}
-			}
-			else
-				local_0->field_2c = false;
-		}
-	local_7:
-		if (local_0->field_12)
-			local_0->field_13 = local_1->unknown018 == NONE || !function_110ab0(local_1->unknown018);
-		else if (!local_0->field_18)
-		{
-			s_1aa0d2 *local_8 = (s_1aa0d2 *)function_25d690((s_prop_datum *)local_4);
-			s_prop_view_fields *local_9 = (s_prop_view_fields *)function_25d740((s_prop_node *)local_4);
-			vector3f const *facing = &local_9->unknown2c;
-			bool local_10 = false;
-			vector3f local_11;
-			if (0.8f > local_4->unknown28)
-			{
-				local_11 = *facing;
-				local_10 = true;
-			}
-			else
-			{
-				real local_12 = (real)sqrt(length_sq3f(&local_8->field_1c));
-				vector3f const *object_velocity = &ai_object_get(local_1->unknown018)->velocity;
-				real local_14 = 0.0f;
-				if (local_12 > 0.0f)
-					local_14 = (1.0f + (local_8->field_1c.k * facing->k + local_8->field_1c.j * facing->j + local_8->field_1c.i * facing->i) / local_12) * 0.5f;
-				real local_15 = (real)local_0->field_30;
-				real local_16 = local_15 * g_510c54->rate * local_14;
-				local_11.k = local_16 * local_8->field_1c.k + local_8->field_4.z - local_1->position.z;
-				local_11.j = local_16 * local_8->field_1c.j + local_8->field_4.y - local_1->position.y;
-				local_11.i = local_16 * local_8->field_1c.i + local_8->field_4.x - local_1->position.x;
-				real local_17 = 0.0f;
-				if (0.0f > facing->k * local_11.k + facing->j * local_11.j + facing->i * local_11.i)
-					local_11 = *facing;
-				else
-				{
-					local_17 = function_30bf0(&local_11);
-					if (local_17 == 0.0f)
-						local_11 = *facing;
-				}
-				if (!local_0->field_17)
-				{
-					if (local_3->field_1c > local_17 && !function_25d9b0(local_1->prop_index) && !((s_prop_state_64 *)local_8)->unknown64)
-					{
-						local_0->field_14 = true;
-					}
-					else if (local_3->field_20 > local_17)
-					{
-						real local_19 = local_3->field_28;
-						real local_20;
-						vector3f local_22;
-						/* retail reuses the speed variable as the vertical speed output and stores that result below */
-						if (function_fa1a0(local_19, 1.0f, &local_1->position, &local_8->field_4, &local_15, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20) ||
-							(local_3->field_2c > local_15 && function_fa1a0(local_15 + 0.03f, 1.0f, &local_1->position, &local_8->field_4, NULL, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20)))
+						if (local_1->unknown225 || !function_1e2030(arg_0))
+							local_5 = local_3->field_10;
+						if (local_4->unknown28 > local_5 && function_1e2030(arg_0))
 						{
-							if (normalize2d((point2f *)&local_22) == 0.0f)
+							data->field_8 = true;
+							goto local_7;
+						}
+					}
+					else
+						local_6 = false;
+					data->field_20 = true;
+					if (local_6 && !((s_prop_state_64 *)function_25d690((s_prop_datum *)local_4))->unknown64 && local_3->field_1c > local_4->unknown28)
+					{
+						data->field_4 = 0x10;
+						data->field_8 = true;
+					}
+				}
+				else
+					data->field_20 = false;
+			}
+		local_7:
+			if (data->field_6)
+				data->field_7 = local_1->unknown018 == NONE || !function_110ab0(local_1->unknown018);
+			else if (!data->field_c)
+			{
+				s_1aa0d2 *local_8 = (s_1aa0d2 *)function_25d690((s_prop_datum *)local_4);
+				s_prop_view_fields *local_9 = (s_prop_view_fields *)function_25d740((s_prop_node *)local_4);
+				bool local_10 = false;
+				vector3f local_11;
+				if (0.8f > local_4->unknown28)
+				{
+					local_11 = local_9->unknown2c;
+					local_10 = true;
+				}
+				else
+				{
+					real local_12 = (real)sqrt(length_sq3f(&local_8->field_1c));
+					s_ai_object *object = ai_object_get(local_1->unknown018);
+					real local_14 = 0.0f;
+					if (local_12 > 0.0f)
+						local_14 = (1.0f + dot3f(&local_8->field_1c, &local_9->unknown2c) / local_12) * 0.5f;
+					long local_15 = data->field_24;
+					point3f predicted;
+					point_offset_along_vector(&local_8->field_4, &local_8->field_1c, (real)local_15 * g_510c54->rate * local_14, &predicted);
+					vector3d_from_points3d(&local_1->position, &predicted, &local_11);
+					real local_17;
+					if (0.0f > dot3f(&local_9->unknown2c, &local_11))
+					{
+						local_17 = 0.0f;
+						local_11 = local_9->unknown2c;
+					}
+					else
+					{
+						local_17 = function_30bf0(&local_11);
+						if (local_17 == 0.0f)
+							local_11 = local_9->unknown2c;
+					}
+					if (!data->field_b)
+					{
+						if (local_3->field_1c > local_17 && !function_25d9b0(local_1->prop_index) && !((s_prop_state_64 *)local_8)->unknown64)
+						{
+							data->field_8 = true;
+						}
+						else if (local_3->field_20 > local_17)
+						{
+							real speed = local_3->field_28;
+							real local_19;
+							real local_20;
+							real minimum_speed;
+							vector3f local_22;
+							if (function_fa1a0(speed, 1.0f, &local_1->position, &local_8->field_4, &minimum_speed, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20) ||
+								(local_3->field_2c > minimum_speed && function_fa1a0(minimum_speed + 0.03f, 1.0f, &local_1->position, &local_8->field_4, NULL, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20)))
 							{
-								local_22 = local_1->unknown290;
 								if (normalize2d((point2f *)&local_22) == 0.0f)
-									local_22 = *g_4687a8;
+								{
+									local_22 = local_1->unknown290;
+									if (normalize2d((point2f *)&local_22) == 0.0f)
+										local_22 = *g_4687a8;
+								}
+								data->field_18 = local_20;
+								data->field_c = true;
+								data->field_10 = *(point2f *)&local_22;
+								data->field_1c = local_19;
 							}
-							local_0->field_24 = local_20;
-							local_0->field_18 = true;
-							local_0->field_1c = *(point2f *)&local_22;
-							local_0->field_28 = local_19;
+						}
+					}
+					else if (data->field_22)
+					{
+						if (data->field_28 > local_17)
+							local_10 = true;
+						else if (0.0f > local_17)
+						{
+							vector3f rel_vel;
+							vector3d_from_points3d((point3f const *)&object->velocity, (point3f const *)&local_8->field_1c, &rel_vel);
+							if (dot3f(&rel_vel, &local_11) > 0.7f)
+								local_10 = true;
+						}
+					}
+					else
+					{
+						if (0.5f > local_17 - dot3f(&local_11, &object->velocity) * (real)local_15 * g_510c54->rate)
+							local_10 = true;
+					}
+				}
+				if (data->field_c || (local_10 && !data->field_22))
+				{
+					point2f local_25 = *(point2f const *)&local_11;
+					if (normalize2d(&local_25) > 0.0f)
+					{
+						real local_26 = data->field_b ? 0.0f : 0.95f;
+						if (local_26 > local_1->unknown290.i * local_25.x + local_1->unknown290.j * local_25.y)
+						{
+							data->field_c = false;
+							goto local_27;
 						}
 					}
 				}
-				else if (local_0->field_2e)
+				if (local_10)
 				{
-					local_10 = local_0->field_34 > local_17 || (0.0f > local_17 &&
-						(local_8->field_1c.k - object_velocity->k) * local_11.k + (local_8->field_1c.j - object_velocity->j) * local_11.j + (local_8->field_1c.i - object_velocity->i) * local_11.i > 0.7f);
-				}
-				else
-					local_10 = 0.5f > local_17 - (object_velocity->k * local_11.k + object_velocity->j * local_11.j + local_11.i * object_velocity->i) * local_15 * g_510c54->rate;
-			}
-			if (local_0->field_18 || (local_10 && !local_0->field_2e))
-			{
-				point2f local_25 = *(point2f const *)&local_11;
-				if (normalize2d(&local_25) > 0.0f)
-				{
-					real local_26 = local_0->field_17 ? 0.0f : 0.95f;
-					if (local_26 > local_1->unknown290.j * local_25.y + local_1->unknown290.i * local_25.x)
+					s_unit_request local_28;
+					memset(&local_28, 0, sizeof(local_28));
+					local_28.type1a.unknown4 = 0;
+					local_28.type = 0x1a;
+					point2f *local_29 = (point2f *)(local_28.arguments + 4);
+					*local_29 = *(point2f *)&local_11;
+					local_28.type1a.unknown6 = true;
+					if (normalize2d(local_29) == 0.0f)
 					{
-						local_0->field_18 = false;
-						goto local_27;
+						*local_29 = *(point2f *)&local_1->unknown290;
+						if (normalize2d(local_29) == 0.0f)
+							*local_29 = *g_468778;
+					}
+					if (function_e6900(local_1->unknown018, &local_28))
+					{
+						unit_submit_entry_request(0x13, NONE, local_1->unknown018, 0xd, NULL);
+						data->field_6 = true;
 					}
 				}
 			}
-			if (local_10)
+		local_27:
+			long local_30 = g_510c54->game_time;
+			if (!data->field_6 && !data->field_c)
 			{
-				s_unit_request local_28;
-				memset(&local_28, 0, sizeof(local_28));
-				local_28.type1a.unknown4 = 0;
-				local_28.type = 0x1a;
-				point2f *local_29 = (point2f *)(local_28.arguments + 4);
-				*local_29 = *(point2f *)&local_11;
-				local_28.type1a.unknown6 = true;
-				if (normalize2d(local_29) == 0.0f)
+				if (data->field_b)
 				{
-					*local_29 = *(point2f *)&local_1->unknown290;
-					if (normalize2d(local_29) == 0.0f)
-						*local_29 = *g_468778;
+					if ((real)data->field_e * g_510c54->rate > 0.5f)
+						data->field_8 = true;
 				}
-				if (function_e6900(local_1->unknown018, &local_28))
+				else
 				{
-					unit_submit_entry_request(0x13, NONE, local_1->unknown018, 0xd, NULL);
-					local_0->field_12 = true;
+					long local_32 = real_to_long((real)g_510c54->field_2_3 * local_3->field_14);
+					if (local_30 >= data->field_0 + local_32)
+						data->field_8 = true;
 				}
 			}
-		}
-	local_27:
-		long local_30 = g_510c54->game_time;
-		if (!local_0->field_12 && !local_0->field_18)
-		{
-			if (local_0->field_17)
-			{
-				if ((real)local_0->field_1a * g_510c54->rate > 0.5f)
-					local_0->field_14 = true;
-			}
+			if (!data->field_6 && !data->field_b && !data->field_c)
+				function_1a9d80(arg_0, local_3->field_1c, &data->field_20, &data->field_21);
 			else
-			{
-				real local_31 = (real)g_510c54->field_2_3 * local_3->field_14;
-				long local_32 = real_to_long(local_31);
-				if (local_30 >= local_0->field_c + local_32)
-					local_0->field_14 = true;
-			}
+				function_1f4280(arg_0);
+			if (!data->field_b && !data->field_c && !data->field_6)
+				function_1a9e00(arg_0, data->field_28, data->field_21);
 		}
-		if (!local_0->field_12 && !local_0->field_17 && !local_0->field_18)
-			function_1a9d80(arg_0, local_3->field_1c, &local_0->field_2c, &local_0->field_2d);
-		else
-			function_1f4280(arg_0);
-		if (!local_0->field_17 && !local_0->field_18 && !local_0->field_12)
-			function_1a9e00(arg_0, local_0->field_34, local_0->field_2d);
 	}
-	else
-		local_2 = false;
 	return local_2;
 }
 
@@ -1943,20 +1719,6 @@ struct s_1aa750
 {
 	byte field_0[4];
 	real field_4;
-};
-
-struct s_1aa751
-{
-    long field_0;
-    short field_4;
-    byte field_6[3];
-    char field_9;
-    bool field_a;
-    byte field_b[0x24 - 0xb];
-    short field_24;
-    short field_26;
-    real field_28;
-    real field_2c;
 };
 
 // @retail 0x1aa750

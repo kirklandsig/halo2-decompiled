@@ -1,4 +1,7 @@
 #include "unknown_4cf790.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* UNKNOWN_1A2CA7.CPP: the screen that waits for an online task (vtable
    0x4549c0: it shows the task's title and description and calls back when
@@ -246,6 +249,26 @@ void __stdcall function_1a2d2f(c_online_task_screen *screen)
 	if (failed)
 		dialog_ok_show(1, online_result_get_error_string(screen->result), 4, screen->user_flags, 0, 0);
 	function_1a3294();
+}
+
+long function_1480ff(long screen_id);
+
+/* builds the screen from its definition (the same body as
+   c_session_joining_screen's, which it folds onto) */
+void c_online_task_screen::v18(void *parameters)
+{
+	volatile long definition_index = function_1480ff(screen_id);
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 0, 0, 0, 0 }
+		}
+	};
+
+	build(&layout);
+	c_class_1a2c81::v1();
 }
 
 // @retail 0x1a2de1
@@ -1059,7 +1082,9 @@ long online_friends_enumerate(DWORD controller_index);
 long online_team_members_enumerate(long controller_index, XUID const *team);
 long function_75870(void);
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 
 /* creates the lists of the controller's friends and team members and starts

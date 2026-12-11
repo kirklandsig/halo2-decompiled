@@ -103,6 +103,9 @@ public:
 		return (s_particle_tag_view *)definition;
 	}
 };
+c_particle_model_interface g_479874;
+c_particle_interface g_479868;
+
 // @retail 0x224cf0
 long c_particle_model_interface::v0()
 {

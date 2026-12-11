@@ -9,7 +9,7 @@
 color3f function_1a06a0(long index);
 
 /* the default team colour */
-color3f const *g_468734;
+color3f const *g_468734 = (color3f const *)&g_440a70.red;
 
 struct s_team_colors
 {

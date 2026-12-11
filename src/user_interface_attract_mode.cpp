@@ -4,8 +4,12 @@
    unknown_*.cpp, which keeps 0x73360 matching) */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "unknown_0259d0.h"
+#include "unknown_234c64.h"
 #include "files.h"
 
 s_type_acf665 *file_ref_create(s_type_acf665 *file, bool replace, const char *name);
@@ -15,8 +19,9 @@ void function_156090(char const *name, dword flags);
 bool function_155f60(void);
 
 extern dword g_51ebec;
+#if !GAME_BUILD
 extern dword g_54d5b8;
-dword g_54d5bc;
+#endif
 
 bool game_loop_running();
 bool function_163870(void);

@@ -13,7 +13,6 @@
    yet final. The players' entries are reached through input_device() */
 
 /* the teams' entries: active, standing (unknown01) and score (value) */
-s_input_entry g_511a74[16];
 
 /* a player's statistic of one category (the 45 blocks of 8 counters at
    +0x9c of each player's counters) */

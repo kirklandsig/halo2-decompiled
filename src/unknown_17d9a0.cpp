@@ -275,7 +275,11 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 	}
 }
 
-// score 387 (was 400) in a full build with stand-in SDK headers: retail computes the projection table index (axis *
+// score 381 (was 387; fast check with the file's matched functions and 0x22bbca): the angle test calls 0x17d900 before
+// loading radius * 0.05f, as retail does (call at 0x17de1b, then `movss xmm1, [esp+0x84]` at 0x17de20); alone that is
+// 387 -> 381. The 295 lead below needs `inline` on 0x120790's definition as well, which is outside this lane's scope.
+// Earlier: the 0x5c frame and entry registers agree. The secondary count is at ESP+0x18
+// instead of ESP+0x1c. Earlier, in a full build with stand-in SDK headers, retail computes the projection table index (axis *
 // 2 + positive) at each projection, with the side as a by-value bool (0x143-0x161 for the first vertex, 0x180-0x199
 // for the current one); the projection is an inline helper called for both. Left: frame 0x58 against retail's 0x5c,
 // face_index in edi (retail esi), mesh in esi (retail ebx).
@@ -385,6 +389,147 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // ahead of `face` with `edge_index = NONE` 331 (1803/1799 B, +0x12, al 208, mk 55: positional shift from dropping the
 // 2-byte loop-top jump, though `mesh->edges` then precedes `edge_index * 3` in ECX while `iteration` stays in EDX;
 // not kept).
+// The 0x5c frame agrees. The secondary count takes the retail iteration slot at ESP+0x18. First edge by face sentinel 414;
+// destination from input, or carried next buffer 415/422; initial endpoint before the walk 437;
+// projecting into the carried endpoint 387. Indexing the mask from its low bit 387, emitting a point
+// span 395, writing through one destination vertex 415, testing secondary capacity first 394.
+// M3 lane GB r44 (30 fast trials + 2 diag with 0x22bbca/0x120790/0x17d900/0x17d9a0/0x17e490/0x17ed70 MATCH; control
+// 387 at 1799/1799 B, al 131, mk 70; body unchanged): calling existing 0x120810 gives 371 at 1799 B only via 1-insn
+// positional shift from byte vs bool side (al rises 131 -> 134, mk 70 -> 75; retail shows bool side, not kept).
+// Structural finding: writing the 2D clip-plane setup with the matched 0x239b80 `bool valid` pattern (405 at 1815 B,
+// al 116, mk 55; + call-first 399 at al 112, mk 51; negated valid 387 at mk 65) or as a `plane2d_from_points2d`
+// forceinline helper (406 at 1815 B, al 93, mk 47; same with early return or i-first dot; + 0x120810 368 at al 95,
+// mk 50) moves the out-of-line adjacent-face-add block (0x17e192) to retail's exact position after the output
+// preheader and matches all 122 insns from current projection through normalize2d_fast, 0x23a6f0 and adjacent-face
+// add verbatim (+16 B padding only from 0x120790 XMM hoisting). Combined diagnostic with lane 16 r199's held `inline`
+// on 0x120790 + call-first reaches 376 at exact 1799/1799 B, 434/432 insns, al 63, mk 28 (0x16a8e0 unchanged at 551,
+// all 7 matched peers MATCH; without call-first 382 at al 67, mk 32), leaving only loop-head iteration/edges and u.
+// Other trials: direct mesh->edges[edge_index] in clip / both / +call-first 533/578/532 (fr 0x64); edge_index param
+// to adjacent helper 475 (fr 0x60); adjacent helper returning count 436; `if (face != NONE)` for-break 385; short
+// face 434; face_index param 440 (fr 0x58); `for (short iteration = 0;;)` 414; direct xy/yx projection 387/385
+// (breaks 0x17d9a0); dword edge_index, vector3f_add_scaled offset, first_face copy, vertex_index local,
+// vector2d_from_points2d + cross_product2d UV (u-first or v-first) all 387 (same code; reversed cross 395, direct
+// UV stores 387, point2f_set UV 400); clip.n.j before i 388; long reverse 434 (fr 0x58).
+// M3 lane GA r49 (33 valid fast trials across 3 batches with 0x22bbca/0x120790/0x17d900/0x17d9a0/0x17e490/0x17ed70/
+// 0x14a300/0x11cf50 MATCH; control 387 at 1799/1799 B, +0x4a, al 119, mk 72; body unchanged): structural finding:
+// `(iteration & 1) ? g_55ec10[1] : g_55ec10[0]` spills `iteration` out of EDX into retail's `[esp+0x18]` (`cmp word ptr
+// [esp+0x18], 0`) and immediately flips the loop head to retail's exact `mov edx, [mesh+0x34]; lea ecx, [eax+eax*2];
+// movsx eax, word [edx+ecx*4+0xa]; lea edi, [edx+ecx*4]; mov ecx, [mesh+0x3c]` without changing `edge_index` or `mesh`
+// (414 at 1811 B from the ternary branch), proving the loop-head diff follows `iteration` staying in EDX across the
+// back-edge rather than `edge_index` symbol rank. Other trials: `edge_index` declared after `iteration`/`points`/
+// `point_count`/`point_mask` (with or without `previous`/`polygon_points` or `max_angle`) 392 (+ call-first 386; +
+// `long iteration` 391; + `plane2d_from_points2d` 411/405 at al 85/81); `polygon_points` after `reverse` 330 (positional
+// only, +0x3, al 166, mk 101; before `edge` 397; + `plane2d_from_points2d` 324 at al 125, mk 74); `plane2d_from_points2d`
+// + `long iteration` 406 (al 81, mk 48; + call-first 400 at al 77, mk 44), + indexed `reverse` 406, + `long other_side`
+// 406; `bool other_side` 403 (fr 0x58); `edges` inside `then` 418 (fr 0x60); signed `iteration % 2` 409; direct
+// position offset without pointer 425; `iteration++ == 0` 394; same code (387): `max_angle` local, `else` arm first,
+// `long other_side`, unary `-` on `v`, `inverse_determinant` first, `edges[1].j * x`, output `point` ptr, `face` ref,
+// separated `polygon_count++`, latch `point_count > 0` first (al 127), `else if (gather) ... else return;`, whole-body
+// `if (face_index != NONE)`, `(dword)iteration % 2`.
+// M3 lane 12 r212 (fast screen with 0x22bbca, 0x120790, 0x1689b0, 0x17d900, 0x17d9a0, 0x17e490 and 0x17ed70, MATCH each
+// run; control 387): the held lead (`inline` on 0x120790, the 0x17d900 call first) re-measured 295 (1783 B); with the
+// clip plane as the 0x239b80-style valid flag 375 (1799 B, masked 36); with GA r49's plane-from-points __forceinline
+// helper instead 376 (1799 B, aligned 63, masked 28). On that 376 form: the reverse test read through
+// `mesh->edges[edge_index]` 376; the counter as `long` 373; the edge index declared after the counter 381; the
+// previous-point copy ahead of the step 376; u written `edges[1].j * x` 376; unused initialised locals ahead of the edge
+// index (diagnostic) 376. One edge index for both walks initialised after the face pointer 435 (1781 B; 393 on this
+// body). Allocator reading on the 376 form: the counter's loop piece ranks 128 (loop head +96, latch +24, entry +14) and
+// is coloured late into EDX, the only free register; retail's head holds the edge table's base in EDX (loaded while the
+// index is still live), so its counter has no register there and is read from its slot. Body unchanged.
+// M3 lane 6 r270 (fast screen with 0x22bbca and 0x120790, both MATCH each run; control 387). Re-measured: the held lead
+// with the 0x17d900 call first 295 (1783 B); with the clip plane as a valid-flag block 375, with a forceinline
+// plane-from-points helper instead 376 (1799 B, 63 aligned rows, 42 with registers masked). Allocator reading on the 376
+// form: the head's edge-table base is coloured at priority 96 with EAX, EDX and ESI free and takes EAX; a forced decision
+// giving it EDX (retail's) leaves 363 with the instruction distance down from 91 to 62 and the head in retail's order,
+// and one giving the reverse flag ECX 276; one giving the other-side index EDX or ECX 215/216 (the counter then has no
+// free register), while raising or lowering that index's priority, or the counter's, changes nothing (374-376). The
+// rank sort puts the scaled edge index ahead of the base load in both walks, so the gather walk's retail order comes from
+// its registers. Tried on the 376 form: the reverse test through `mesh->edges[edge_index]` ahead of the edge pointer, with
+// the pointer as `mesh->edges + edge_index` or through a byte offset, `face_index == edge->faces[1]`, `edge->faces[0] !=
+// face_index` 376 (same code each); the buffer selection first in the body 360 (1813 B); the vertex pointer after the
+// buffer selection 315 (1813 B, the prologue's homes swapped); the buffer by `iteration % 2` 401 (1815 B); the buffer
+// selection after the first-vertex block 401 (1808 B); the vertex pointer after that block 409 (1808 B); one, two or
+// three float parentheses ahead of the loop 375/373/376 (the u product's order moves, the head does not). Body unchanged.
+// M3 lane GB r52 (28 untried fast trials across 2 batches with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490,
+// 0x17ed70, 0x14a300 and 0x11cf50, all 8 matched peers MATCH; control 387 at 1799/1799 B, +0x4a, al=131, mk=70; body
+// unchanged): 0x239b80's `vector2f *normal = &clip.n;` idiom (inside or outside `do`, i-first or j-first `clip.d`)
+// 388 (1799/1799 B, al 131 -> 118, mk 70 -> 62: aligns all 58 insns from current projection through `normalize2d_fast`
+// and `0x23a6f0`; + call-first 382 at al=114, mk=58; + `bool valid = false;` 406 at 1815 B al=105 mk=51, + call-first
+// 400 al=101 mk=47); `decal_plane2d_from_points2d` using `normal = &plane->n` 406 (1815 B, al=95, mk=51; + call-first
+// 400 al=91 mk=47; + `(iteration & 1) ? g_55ec10[1] : g_55ec10[0]` 427 at 1827 B); `short`/`long buffer_index`, `edge`
+// by ref, pre-scaled radius / `limits` ptr params to `decal_add_adjacent_17dd80`, `current`/`clip` outside `do`, and
+// `buffers` array ptr all 387 (same code; `short buffer_index` + call-first 381); `iteration <= 0` 387 (al=132);
+// `dword iteration` 386 (+0x12, al=136); `byte iteration` 395; passing `end`/`face` to adjacent helper 402 (1812 B);
+// ternary `count`/`other_count` 418; `texture.y` before `texture.x` 387 (al=140); direct `position.{x,y,z}` without
+// ptr 425 (1829 B); `short other_side` 408 (1814 B); `byte`/`short reverse` 411/441 (fr=0x58). Body unchanged.
+// M3 lane 1 r196 (fast with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70, all MATCH; control 387). Lead (a
+// statement moved, kept only with a match): `++iteration` right after the first-vertex block 387 (first difference +0x4a
+// -> +0x91: the frame cells then run count, face, iteration, the mode temp, other_count as retail's), right after the
+// current vertex's projection or after the clip normal 386, the first of these with the 0x17d900 call first 381. On the
+// projection form: the buffer selection after the first-vertex block 370 (1792 B, positional only), `points =
+// polygon_points;` first at the latch 386. Allocator reading on it: the counter's loop-head piece ranks 110 (its two head
+// uses) and still takes EDX in a late pass, where retail reads its cell at the head; a forced-ranking search over 30
+// decisions on the call-first form gets no lower than 374. Also: `bool clipped` at the top of the loop body or beside
+// point_mask before the loop, the angle test as `angle <= ...`, 387 each (same code). Body unchanged.
+// M3 lane 7 r260 (fast screen with 0x22bbca and 0x120790, both MATCH each run; control 387). Re-built the 376 form
+// (`inline` on 0x120790, the 0x17d900 call first, the clip line through a file-local forceinline helper returning a
+// valid flag): 376 at 1799 B, 63 aligned rows; left are the counter carried in EDX into the loop head (its late piece
+// over entry, head and latch ranks 128 with only EDX free), the head's edge-table base in EAX, `reverse` reloaded from
+// its home for the first projection (retail keeps it in DL) and the u product's schedule. On that form: `++iteration`
+// right after the first-vertex block 375 (1800 B, frame cells as retail's, the counter still in EDX at the head); the
+// buffer selection right after the edge pointer 357 (1813 B); u computed ahead of v, u written `edges[1].j * x`, or
+// `y * edges[1].i` 376 each (same code); the face read through `mesh->faces[face_index]` at each use 374 (1814 B).
+// On this body the face read at each use 395 (1814 B). A forced-ranking search over 30 decisions on the 376 form found
+// nothing below it (an edge-index pick 396, a pick of another value into EDX 391). Body unchanged.
+// M3 lane 14 r191 (h2m fast with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490 and 0x17ed70, MATCH each run;
+// control 387, aligned 131). The Halo CE source of this routine has the same two walks and output loop; its latch runs
+// points, next edge, counter, previous point: that order here 388 (with `iteration++` 388); the count test moved out of
+// the adjacent-face helper to both callers 386; the 0x2b face-flag test as four one-bit tests 385 (aligned 133), with
+// the count test at the callers 384. Re-built the 376 form (a file-local two-point plane helper returning a flag, the
+// 0x17d900 call first, `inline` on 0x120790): 376, aligned 63. Allocator reading on it: the counter's head-and-latch
+// piece is a late web costing 4 (the preheader def, the two head uses and the latch use, less 10 at its edges) and takes
+// EDX, the only free register, while its whole-loop web (cost -8) stays in memory; retail reads the counter's cell at
+// the head, so its late piece must cost nothing or find EDX taken. A forced-ranking search of 24 single decisions on it:
+// best 215 (one pick into EDX) with a longer instruction distance (91 -> 114) and the first difference in the prologue.
+// M3 lane 6 r283 (fast screen with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70, 0x14a300, 0x11cf50 and
+// 0x1689b0, all MATCH each run; control 387). The buffer selection ahead of the vertex pointer 330 (1799 B, positional
+// only: aligned rows 101 -> 138, register-masked 55 -> 69, mesh and face_index swap ESI/EBX in the prologue). Lead 372
+// (1799 B, aligned 66, register-masked 35; match-only, not kept): `inline` on 0x120790, the 0x17d900 call first, the
+// clip line as a valid-flag block written with 0x239b80's `vector2f *normal = &clip.n;` (n.i through clip, n.j and the
+// normalize through the pointer), and the latch as `edge_index = edge->next_edges[reverse]; ++iteration; previous =
+// current; points = polygon_points;`. Steps: inline + call first 295 (1783 B); + valid-flag block 375 (aligned 71); n.j
+// written first 376; a file-local normalize with `inv * v->i` and `v->j * inv` 375 (same code); the normal pointer 375
+// (aligned 68: projection through normalize in retail's order); u ahead of v 375 (same code); the next edge first at
+// the latch 372. On the 372 form: the reverse test through `mesh->edges[edge_index]` ahead of the edge pointer,
+// `face_index == edge->faces[1]`, `if (!iteration)`, the current projection after the clip declarations 372 each (same
+// code); the other 23 orders of the four latch statements 372-377; unused initialised locals ahead of the face test
+// (diagnostic) no change; one float paren pair around the angle bound 370 (two or three 373). Left: the counter carried
+// in EDX into the loop head (retail reuses the latch's EDX for the previous point's y and the first edge, then reads
+// the counter's cell), the head's edge-table base in EAX after the scaled index, `reverse` reloaded for the first
+// projection (retail keeps DL), the counter, mode temp and length frame cells, and the v products' operand sides. Body
+// unchanged.
+// An optional clip input scored 414, or 407 when emission used the last published span. Deriving that span
+// from the completed pass scored 425. Selecting between the quad and preceding bank scored 429 with a quad
+// sentinel or 424 with a null sentinel. Deferring the secondary face, its output cell or its count increment
+// scored 381, 386 and 381. Separating the insertion index from the published count scored 418, a cursor 400.
+// Counting only completed clips scored 354 at 1815 bytes. NOT kept: retail increments at the common latch
+// and the original length is exact. Breaking on a degenerate edge, an empty clip or either condition, or
+// advancing only a surviving polygon, each scored 415 at 1767 bytes.
+// Lane AO r9 (fast with 0x22bbca and 0x120790, control 387): the adjacent search counter as `long` 396 (1785 B),
+// with the 0x17d900 call first 390; the face as `short` 434 (1836 B), with the call first 428; the output loop's
+// offsets through the existing vector2d_from_points2d 387 (same code); the normal offset written through the
+// vertex at each store 425; both 526; the texture stores through a point pointer 398. Body unchanged.
+// Reporting an adjacent write, an optional face, or a face from one exit scored 387 each. Returning an
+// addition count scored 435. Counting additions after the input prefix scored 438/464/504 for a write,
+// face or count result. Early duplicate exits scored 351 for both face and write results at 1789 bytes.
+// NOT kept: the walk scanned boundary edges and shortened the body. Rejecting the boundary before the scan,
+// enclosing the scan in its guard, or retaining the boundary in the loop test scored 385/385/385 for either
+// result (1800/1800/1779 bytes). The secondary count still takes ESP+0x18.
+// Carrying an edge address through clipping or the rejected-face ring scored 410 each, and through both rings 457.
+// Carrying the successor link's address through clipping scored 323 at retail length, or 326 through both rings.
+// NOT kept: retail loads the successor index at the latch. The 323 form carries its address in EDI and still keeps
+// the clipping pass in EDX. Carrying the previous 3D endpoint or its vertex index scored 494 or 514. Projecting
+// both endpoints from each edge scored 546.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -403,7 +548,7 @@ void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a
 	bsp3d_get_plane((s_bsp3d const *)mesh, face->plane_index, &plane);
 	real angle = function_11cf50(&plane.n, &quad->plane.n);
 	if (g_444a38[mode].maximum_angle * 0.017453292f >= angle &&
-		radius * 0.05f > function_17d900(mesh, face_index, &quad->plane))
+		function_17d900(mesh, face_index, &quad->plane) < radius * 0.05f)
 	{
 		long edge_index = face->first_edge;
 		short iteration = 0;
@@ -1031,6 +1176,89 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // 885; `position` by value 904; `now` before `scale` 905); local `scale` inside `if` 916; null-pointer slot selection on
 // 0x60 base 919 (3506 B, frame 0x64). Left on lead: hoisted `1.0f` at +0xd, `&placement->position` (`+0x14`) swapped
 // with `perpendicular` (`+0x18..0x20`) displacing `scale`/`count`, and `/Ob1` on the transform helpers' file.
+// The selected axes transformed in place or through one reused basis-space direction reduce the frame to 0x84 but score
+// 863/860. Both signed table entries read once give 821 at 3598 bytes (retail 3591), still with the 0x90 frame.
+// In-place position followed by point setter 837, available-slot countdown 874, oldest record retained by pointer 876,
+// staged crosses 837, two-dimensional projection and normalized dot 844. Indexed normal bounds 836 at retail length.
+// GA45 (18 fast trials across 2 batches on faithful 12-VA fast list, control 837 at 3592/3591 B, all 8 matched peers
+// MATCH throughout; body unchanged): `basis_dot_xzy` in loop 1 850 (exact 3591 B, al 667 -> 646; + `real angle` +
+// `preparation->sequence` before `+0x38` 852 at 3591 B, al 644), in facing test 895 (3560 B); `cross3f_staged` in both
+// arms or perpendicular only 837/837; alias-free `decal_vector_17ef10` (split `if/else` calling existing `vector3f_scale`
+// and `decal_rotate_vector_17fd20`) 1063 (3762 B, frame still 0x90), + direct `placement->position` and `vector3f_add`
+// 898 (3642 B, + `basis_dot_xzy` 915), + non-aliasing `basis` `vector3f_scale` 921 (+ `real angle` + xzy 897, + direct
+// `preparation->field_104_2`/`matrix` 979 at al 605, + xzy + angle 972 at al 601); non-aliasing `basis` `vector3f_scale`
+// alone 835 (-2 under bar; + `real angle` + seq store 835 at exact 3591 B); `matrix->left` via `vector3f_scale` +
+// `vector3f_add_scaled` 872 (3609 B); `planar_normalize` + `dot_product2d` in 8-dir loop 844 (3583 B, frame 0x8c);
+// `selected == 8` arm swap 884 (3564 B); explicit De Morgan texture guard 837.
+// GA49 (18 untried fast trials across 2 batches on faithful 12-VA fast list, control 837 at 3592/3591 B, fr 0x90, al 668,
+// mk 381, all 8 matched peers MATCH throughout; body unchanged): `s_random_globals *random = g_4e7408` before `normal`
+// (retail loads `g_4e7408` into EDI there) 847 (exact 3591 B, al 666, mk 376; at top 858; `dword *seed` 864); 0x17e490
+// staged `dist_sq` in loop 1 867 (3603 B, mk 376; + `random` 837 at exact 3591 B, 865/865 insns, mk 371); existing
+// `function_2477b1` in `decal_vector_17ef10` 965 (3679 B, fr 0x9c); by-value `decal_vector_17ef10` scaling `v` in place
+// 899 (3550 B, fr 0x90, mk 363; without `input` or `input`/`output` 927 at 3518 B, fr 0x90, al 640, mk 352; + `random` +
+// staged `dist_sq` 931 at 3513 B, fr 0x90, mk 323; + `placement_position` ptr 932); direct ternary sequence clamp 837
+// (same code); basis `dir_ptr` 876 (3572 B); `half_x`/`half_y` bounds 854 (3574 B); nested texture `if` 837 (same code);
+// `fabs >= 0.0001f` + `selected < 8` 852; `short k`/`selected` 866; 2-use `placement_position` ptr 837 (same code).
+// Frame stays 0x90 (vs retail 0x60) while `vector3f_scale` takes `&v` and the real transform helpers' file stays /Ob1.
+// M3 lane 12 r212 (reduced-image screen with 0x17e490, 0x17ed70 and 0x12ccf0, MATCH each run; control 841): BLOCKED-BY
+// 0x142570 (the transform helpers' file is /Ob1, so they stay calls; retail expands them here, scale test and rows in
+// registers from +0x20). Forms on the other blocks: the nearby count's step as its own statement 841; the oldest-slot
+// test with `!oldest` first 869 (3582 B); the direction length as `sqrt(a * a + b * b)` 841; the transformed position
+// written position first 841; the nearby distance written radius first 841. Body unchanged.
+// M3 lane 6 r270 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B). Still BLOCKED-BY 0x142570 (frame 0x90 against 0x60; the masked
+// rows past the transform block are its slots and the vector transforms kept in memory). Tried: the second recent loop
+// as a forceinline add helper whose empty-slot path calls a two-caller fill helper and returns, the oldest slot filled
+// after the loop 989 (3705 B); the free or oldest slot chosen through an entry pointer with one fill-helper call 838
+// (3603 B); the nearby scale as a conditional expression 876 (3570 B); the radius default as a named conditional 837
+// (same code); the cosine and sine set after the flag-0x20 block 974 (3686 B). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837). The placement transform as one call to the existing point transform
+// with a file-local forceinline redeclaration 1163 (3284 B: still a call, the declaration does not expand an /Ob1
+// body); the transform reading `position` itself with only the output copy kept 888 (3560 B). Diagnostics on the
+// helper (an existing helper's body written out, not keepable): this file's vector helper reading x, y, z into scalars
+// and scaling them, with the orientation bounds from the stored up row, 954 (3494 B); that helper with no matrix
+// pointer, the bitmap group read back through the preparation's field and the up-row bounds 873 (3577 B, frame 0x64
+// against retail's 0x60, the closest frame so far; preparation still not in EBP from entry). Body unchanged; still
+// BLOCKED-BY 0x142570 (retail expands it, 0x142640 and 0x1427f0 here; their file is /Ob1 and another lane's this round).
+// M3 lane 13 r186 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; without 0x22bbca listed the reduced image builds 0x17d9a0 and 0x17ee20 differently and
+// this function at 841; control 837). Still BLOCKED-BY 0x142570 (its file is another lane's this round). With registers
+// and frame offsets masked, 384 aligned differences remain, the largest the oldest-slot loop's second fill and the
+// basis block's expanded transforms. Tried: the nearby radius (maximum radius times the nearby scale) named once for
+// the distance test and the fill 869 (3577 B; retail multiplies again at the fill); the first recent loop's entry test
+// as an early `continue` 850; the projection radius named for its five uses 871 (3560 B); the sequence count named for
+// its three uses 863 (3584 B); the chain state's reuse flag read once into a local for its three tests 851 (3616 B).
+// Body unchanged.
+// M3 lane 1 r198 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B, aligned rows 567, 498 with stack offsets masked, 241 with
+// registers masked too). The lockstep count is misalignment from the first block on (37 to 50 differing rows in every
+// 50), so the aligned counts are the guide. Tried: the bitmap group's field given the bitmap view's type and read
+// through the preparation at each use, as retail re-reads it from there, 839 at retail's 3591 B (aligned 511/438/229:
+// a lead, the lockstep count rises 2); the matrix read through the preparation's member at each use 867 (3581 B); both
+// 913 (3645 B; aligned 501/434/219); the sequence parameter typed `short` (retail loads it as a word) 838 (3593 B),
+// with the bitmap form 840. Body unchanged; still BLOCKED-BY 0x142570.
+// M3 lane 3 r350 (H2M_FAST with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B). The position, its transform and the nearby-decal block in a
+// scope of their own 837 (same code: the frame stays 0x90 though retail reuses the position's cells for the tangent);
+// the transformed position through real_point3d_set 837 (same code); the second axis's input formed after the first
+// axis's transform 860 (3568 B); the texture block as a call of the existing 0x12360, whose body retail expands here,
+// 902 (3521 B: it stays a call in our link); the scaled copy declared inside the scale branch 1045 (3745 B: the rotate
+// is emitted in each arm). Reading: past the bitmap choice retail reads the bitmap group and the matrix's up row back
+// through the preparation (in EBP from entry) and returns false straight from the texture failure, the shape of an
+// expanded helper taking the preparation; no other retail function touches the recent-decal array, so a fill or check
+// helper would have this one caller. Body unchanged; still BLOCKED-BY 0x142570.
+// The placement still reserves 0x90 bytes against 0x60. Seeding the victim with slot zero gives 836 at 3591 bytes.
+// Comparing against the selected record gives 906. Finding a free slot before the oldest gives 1206 by index or 899
+// by pointer. Saving the first vacancy while counting gives 865, resolving the victim in that pass 902. Transforming
+// only for a limited placement gives 881, selecting the source or transformed center 946, with vacancy discovery 927,
+// and with a single reservation pass 936. A count bounded by the overlap limit gives 2487 and costs the caller match.
+// One return after admission gives 867. Guarding publication and projection with the admission result gives 850.
+// The 0x90 frame still exceeds retail's 0x60. Sharing the perpendicular after the angle choice scored 880,
+// handling the snapped case first 882, returning each rotated vector 906, and passing it by value 917.
+// Scaling both axes under one test scored 1056, an indexed in-place transform 869, and a shared scale loop 1045.
+// Carrying the winning signed coordinates out of the scan scored 955 with either direct or cached candidate reads.
+// Retail reloads both table entries with the winning index after the scan.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1373,6 +1601,64 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // bound first and indexing the bounds by it 409 (1760 B); both mesh indices as longs 363; the collision record's -1
 // set just ahead of its query 363; the world arm's two position copies as one chained assignment 363 (the last three
 // the same code).
+// The frame still uses 0x1178 against 0x1170. With the full-score preview, typed instance fields and retaining
+// the supplied-record test each gave 363. Searching only after a found hit gave 398, saving the seed only when
+// replacing it 402, three component-wise origin loops 1133, the point setter at all three origins 363, a separate
+// scaled neighbour ray 368, an axis pointer walk 388, skipping a degenerate neighbour 363, initial-hit scratch
+// scoped apart from the neighbour direction 399, a raw mode byte 383, and choosing the record before the query 411.
+// GA45 (24 fast trials across 2 batches on faithful 12-VA fast list, control 363 at 1787/1787 B, all 8 matched peers
+// MATCH throughout; body unchanged): on HEAD, head `{ ... }` block 397 (1776 B), mesh without +0x70 384 (1769 B), both
+// 384, existing `vector3d_from_points3d` + `vector3f_add_scaled` + `vector3f_scale` 357 (1787 B, -6 under bar). On the
+// 245 lead (control 245, al 55, mk 33): `vector3f_add_scaled` for neighbour and axes origins 245 (al 50, mk 28), plus
+// `world` declared at top of axes loop 245 (al 48, mk 26; fixes `world.unknown24=-1` placement; only 4 hunks remain);
+// with `vector3f_scale` for axes ray 245 (al 63, mk 39); neighbour `vector3d_from_points3d` + `vector3f_scale` 247 (al 75);
+// neighbour `length` before `origin` 244 (al 68), `length * dir` 245 (al 50); `length` before `axes` 245 (al 89; + `world`
+// top 245, al 87), inline `search_radius * 2.0f` in axes 246 (al 65), manual axes origin + `vector3f_scale` 246 (al 61);
+// `excluded`/`cluster`/`world_hit` before `if (!g_46dd48) return;` 256 (al 54, mk 32; keeps `vector` in EBP without `-1`
+// CSE into `0x1697c0` pushes, confirming why `-1` beats `vector` when initialized after the guard), after guard before
+// `definition` 388 (1796 B), after `saved_seed` 353 (with ternary `placement` 352), `short cluster` before seed 409,
+// `direction = *vector` before seed 385; ternary `placement` from `source` 357; `if (placement == &collision) ; else`
+// 245 (al 50); only `collision` in head block 245 (al 55).
+// M3 lane 14 r180 (fast screen with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0; control 363, the matched ones
+// MATCH unless noted). Reading from the allocator: the placement pointer (priority 165) takes EBX because 0x17ee20
+// takes it in EBX, and the sixth argument as a `bool` parameter gets no register candidate (its four uses are
+// memory operands, cost 0), where retail loads it whole into EBX at entry, tests BL and pushes EBX at the first
+// 0x17ee20 call, then re-reads the stack byte; a forced-ranking search on the bool shape lists eight register
+// moves, best single decision the placement EBX -> ESI. Forms: the bool parameter (callers' declarations too) with
+// the neighbour direction through vector3d_from_points3d, both origins through vector3f_add_scaled and both scalings
+// through vector3f_scale 387 (1774 B); the bool parameter with the two mesh pointers as the 0xc8-byte records and
+// + 0x70 at the 0x17ee20 calls 396 (1787 B); the bool parameter with the tail guard in retail's order (radius,
+// parameter, hit or excluded) 409 (0x17a8a0 6 and 0x23aad0 32: both lost); the bool parameter with the query under
+// `placement && placement->unknown00 != 4 || query` and the missing-or-type-4 test repeated inside to pick the
+// collision record 368 (1771 B). Lead, match-only forms (the repeated test and the guard's operand order): those
+// two with the bool parameter and the mesh records 282 (1766 B, first difference +0x21, callers MATCH). Restored.
+// Taking the excluded bound and center from the mesh copy scored 365, the saved center as point
+// input 364, both transforms from the selected hit 378, and both search inputs plus center input 386.
+// Saving the world hit before copying scored 390. Carrying the hit kind, classifying the world hit
+// before dispatch, or carrying its record scored 403/380/406. Reusing the initial direction for the
+// mesh ray scored 361, or 406 after copying the ray in. A separately copied ray also scored 406.
+// NOT kept: the two-point gain shares direction buffers that retail keeps apart. The frame stays 0x1178.
+// Ending the nearby-list scope before the six probes scored 363, a pointer range 376, a shared
+// probe length 402, and returning after a completed world hit 363. Reusing the primary origin for
+// the nearby or axial rays scored 402/401, or 400 for one common outward origin. All three shrink
+// the frame to 0x116c, four bytes below retail. A common world/instance projection call scored 452.
+// Resolving the excluded index from the surviving instance record scored 423, or 406 when the accepted hit
+// carries it into the search. Both use a 0x1174 frame. Paired axial probes grouped by axis or by sign scored
+// 431/440, a diagonal-initialized table 447, one signed direction 527, and a pair per axis 470. Consuming
+// each table entry in place as its scaled ray scored 401 and grew the frame to 0x11b4.
+// AO r10 (fast with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0, all MATCH each run; control 363). Retail's
+// slots: the collision record and the axes table share +0x6c, the neighbour record is at +0xc8 and the probe record at
+// +0x124; here the neighbour record shares the axes table's slot and the collision record sits above both. Forms: both
+// probe origins through the existing point_offset_along_vector 388 (1791 B); the neighbour origin alone through it 363
+// (same code); the sixth parameter as `bool` with the local kept as its copy 386 (1775 B, frame 0x1174: the copy is
+// propagated and the parameter still gets no register); the body under `if (g_46dd48)` with no early return 363 (same
+// code); the probe record declared once ahead of the axes loop 363; the neighbour record declared once ahead of its loop
+// 395 (1792 B); the neighbour direction through vector3d_from_points3d alone 398 (1773 B); the mesh arm's local
+// direction declared with `direction` 363.
+// W2 r1318 (same fast list, control 363; body unchanged): the flag as a `byte` local copy of the low byte 383, and no
+// local with `(byte)unknown0 != 0` at each use 383. Retail pushes the whole dword it loaded into EBX at the first
+// 0x17ee20 call (0x17e7fb) and re-reads the byte at 0x17ed47; that needs a `bool` parameter, whose declarations
+// are in other files (unknown_175bd0.cpp, unknown_23aa70.cpp), so it is out of this lane's scope.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

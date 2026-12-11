@@ -2,10 +2,10 @@
 // Havok (third-party physics library): the deleting destructor of an object
 // given back with tag 0x28, and an object with a motion filling its
 // description.
-#include "tagged_objects_2e4ff0.h"
+#include "rigid_body_311ba0.h"
 #include "motion_description_3115a0.h"
 
-// @retail 0x311570 deleting class_311410
+// @retail 0x311570 deleting c_311ba0
 
 // fills the description from the object, then from its motion: its vectors,
 // its yes-or-no answer and whatever its ninth slot writes, the inverse of its

@@ -3,7 +3,7 @@
 // 12-byte elements and two vectors that start at the largest float, and a
 // kind derived from it; with their creation functions (which take the value
 // as their fourth argument).
-#include "bounded_2e9530.h"
+#include "bounded_pair_queries.h"
 #include "child_refresh_2e9210.h"
 #include "agent_table_2e5d50.h"
 #include "pair_agents_2eab70.h"
@@ -30,7 +30,7 @@ bounded_2e9530 *__cdecl function_2e9620(long arg_0, long arg_1, long arg_2, long
 }
 
 // @retail 0x2e9680
-void bounded_2e9530::function_2e9680(description_2e9210 const *description, typed_2e9210 **other, context_2e9210 const *context)
+void derived_2eb4e0::update_filter(description_2e9210 const *description, typed_2e9210 **other, context_2e9210 const *context)
 {
 	function_2e9210(other, description, context);
 }

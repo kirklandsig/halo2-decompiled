@@ -424,6 +424,40 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // Not landed: the same range holds separately declared globals (0x510ca1 the lock, 0x510cb1, 0x511000 and others),
 // and 0x510cb1 as a member beside the valid flag changes the results getters' code, so the one-object layout is not
 // yet a consistent model of retail's data.
+// M3 lane GA r43 (18 untried fast trials with 0x1e9fa0, 0x1ea770, 0x1e9ce0, 0x1e9df0, all MATCH; control 76 at 432/434 B,
+// al=69, mk=31): testing `(byte)player->team != 0xff` without the held global aggregate: on HEAD 76 (same code); with
+// increment-first + long limits 83 (434 B, +0x16, al=82, mk=25; typed s_statborg_player 83; no consecutive local 83; nested
+// conditional store 102; if-maxima 113); per-use g_510ca0 + long limits + nested index + conditional store 105 (with
+// increment-first 109; with counter pointer 106 / + increment-first 109); with index in outer if + counter pointer 70
+// (427 B, al=33, mk=19, under the 8-point bar and match-only counter pointer; + increment-first 79; without counter pointer
+// 100); lane 13 r165's exact body (getter-shaped maxima, value-first clamp, counter pointer, byte team) without the global
+// aggregate 97 (419 B, al=20, mk=9; row-first 103, al=24, mk=11); HEAD + value-first + long limits + byte team 101; HEAD +
+// direct player->team (no team local) + byte team 85 (436 B). Without the aliased global object, g_510ca0 stays cached in
+// BL/DL across the increment and the byte-team test alone does not break the increment-first EBP/EDI swap. Body unchanged.
+// M3 lane 11 r224 (fast with 0x1ea770, 0x1e9ce0, 0x1e9df0 and 0x1e9fa0, all MATCH; control 76 at 432 B). The enable read
+// at each use 103 (426 B); both maxima as 0x196960's preset-then-assign inside `if (g_510ca0)` with the player block as
+// 0x1968b0's body (enable and lock test, long limits ahead of a nested index test, a counter pointer, the nested
+// conditional clamp) 110 (421 B), that with the increment through the statistics address first 117 (420 B). Diagnostic
+// (reverted): a reader of g_510ca0 in a non-link-time object, so the link no longer caches it across pointer stores,
+// gives retail's enable re-read after the counter store: with the read at each use 76 at 434 B (the getter preset, the
+// increment order and the clamp registers still differ), with the two helper shapes 97 (428 B) and 101 (430 B). The
+// escape alone is not enough and main's body stays the best form under it. Retail's escape most likely comes from
+// 0x510ca0 starting one object whose 0x510cb0 member's address 0x195a40 passes on: BLOCKED-BY 0x195a40 (not yet
+// decompiled) and the whole-block data model. Body unchanged.
+// M3 lane 15 r214 (reduced-image screens with all 53 functions that name a global of 0x510ca0-0x51e988; control 76).
+// Retail forms no address inside 0x510ca0-0x510caf anywhere (every reference is a byte or dword load or store), so
+// the reload can only come from the data's layout. Lane 13 r165's object (the enable byte, the valid flag and the
+// counters) with its matched body: MATCH, the twelve results getters MATCH; the same object holding the final flag
+// (0x510cb1) beside the valid flag as well: MATCH, the twelve getters still MATCH (the merged word load lane 13 saw
+// came from its 0x12-byte head object, not from the two flags sharing an object). The whole block 0x510ca0-0x51e988 as
+// one object (all eighteen names as its fields, their types unchanged): 0x1ea5b0 MATCH, 50 of the 51 matched users
+// MATCH, 0x195ed0 100 -> 76, but 0x196470 MATCH -> 158 (751 B: the inlined lookup's NONE test moves from retail's
+// index counter onto the device pointer, the index-test rule that needs the pointer defined less than one element
+// from its object's start), held as a patch. Two objects split at 0x511000 (the devices then 0x34 from a start):
+// 0x196470 MATCH, 0x1ea5b0 53 (428 B: the enable byte kept in BL across the counter store, the two now different
+// objects). Main's body on either model 76 (same code). So retail's code wants the enable byte and the counters in
+// one object and the device array's object starting within 0xa3 bytes of 0x511034; no single layout found gives
+// both. Body unchanged.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {

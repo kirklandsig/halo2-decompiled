@@ -69,14 +69,7 @@ s_loop_allocator *game_state_loop_allocator_new(long size, char const *name)
 	return loop;
 }
 
-/* the allocator of the data arrays kept in the game state (its vtable is at
-   0x453498; the deallocation slot, 0x72c70, is shared with other allocators) */
-class c_game_state_allocator : public c_data_allocator
-{
-public:
-	virtual void *allocate(long size);
-	virtual void deallocate(void *block) { }
-};
+/* the allocator of the data arrays kept in the game state (defined in unknown_123b30.h) */
 
 // @retail 0x124700
 void *c_game_state_allocator::allocate(long size)

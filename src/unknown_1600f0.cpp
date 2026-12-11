@@ -7,6 +7,7 @@
 #include "camera_storage.h"
 #include "globals.h"
 #include "engine_peer.h"
+#include "network_voice_state.h"
 #include <string.h>
 struct short_rectangle2d;
 void function_1fa50(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
@@ -411,7 +412,8 @@ struct s_game_engine_player_iterator
 
 bool player_iterator_next(long *iterator);
 
-short g_4e9b38[8][16];
+/* 0x162f89 walks four 0x20-byte rows in the state cleared at 0x1574df. */
+#define g_4e9b38 (g_4e9af0.talking_frames)
 
 // @retail 0x162fd0
 long function_162fd0(long index)
@@ -438,8 +440,11 @@ long function_162fd0(long index)
 
 /* the voice state (lane D's network code): whether it runs, and per player
    the masks of the players heard */
-extern bool g_4c99b8;
-extern bool g_476fcc;
+/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+   include/network_voice.h) */
+class c_voice_xhv;
+extern c_voice_xhv g_476fc8;
+#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 bool function_53750(long player_index);
 
 
@@ -1141,7 +1146,12 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 
 long function_11ca80(long value);
 long function_19fd00(long team_index);
-void function_19eae0(long team, word *buffer);
+struct s_event_name_buffer
+{
+	word text[0x100];
+	void function_19ea60(long player_index);
+	void function_19eae0(long team);
+};
 void utf8_string_to_utf16_string(char const *source, word *destination, long count);
 bool function_15f120(long player_index, word *buffer, long size, long suppress_score);
 
@@ -1899,6 +1909,578 @@ PRIVATE inline long score_string_list_1608e0()
 // Translating a copy of the title rectangle 758, translating the rectangle in
 // place 774. With whole-point origin transfer, shared caption edges 784,
 // translated title rectangle 741. The separate origin and panel homes still differ.
+// M3 lane 7 r249 (variant screen with 0x161420 and 0x1600f0; control 679). The scroll clamp reads the volatile height twice
+// through PIN's upper bound (two conversions; retail converts once, after the zero test): an integer limit named in the
+// clamp's arm 740; the clamp as `if (scroll < 0) ... else if (scroll > limit)` through a reference to the scroll cell
+// 708; PIN through a forceinline real helper taking its bounds by value 734. The score width as `0` then set under the
+// score test 679 (same code); both widths that way 680. Body unchanged.
+// M3 lane GB r47 (72 fast trials across b1-b5 with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 all MATCH; plain
+// check confirmed 579 at 2879/2879 B with 0x1603f0 and 0x24cf66 also MATCH): held form (579, not kept; see the review below): plain `long height` (removed volatile),
+// `s_short_point_1608e0` origin/row_position whole copy with `screen_height` ahead of `origin.x`, `row_position.y = origin.y + 0x18`
+// right after `title.initialize`, `(real)total_rows` at each fade (real `divss` in both loops), direct `name_width`/`score_width`/`time_width`
+// expressions (zero new functions; 2-caller panel methods hit the same 579 but flipped 0x24cf66), early `team`/`++row_number`/`row_player`/`player`,
+// `panel->team_count` gap test and `long team_row` inner search (679 -> 579, frame 0x79c, first +0x20, aligned 714 -> 544, masked 262 -> 148).
+// Not kept: single-caller `min_real` + `row_fade` helper 567 (first +0x45, panel in EBP, al 534, mk 128); `0.5f * ((real)row++ / (real)total_rows)`
+// 692/687/669 (4 true `divss` without `/Op`, `al=511, mk=126`); `bool show_icon` 601/683 (frame 0x7a0); single plain `score_width` on the
+// `0x79c` form 700/709 (2860 B); shared 2-caller free `name_width` with 0x1600f0 695; slot renames on `582` 582 (same code);
+// `player_score` pointer 600; diagnostic `/Op` 679 on main / 699 (`al=580, mk=179`) on point form (duplicates 1.0f in clamp).
+// Machine 3 review of GB r47: the 579 rests on match-only forms (the origin/row_position whole copy, the
+// declaration and statement order, the re-read of panel->team_count). The ordinary forms alone (plain height,
+// `(real)total_rows`, long team_row, with or without a short point struct) give 752, so main's body stays at 679
+// and the 579 form is held as a lead. The height volatile predates the volatile rule; take it out with a real gain.
+// M3 lane 12 r212 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679): the time flag's arms swapped
+// (`!flag1128` first) 682; x written left edge first 679 (same code); the team gap as `+= team_count ? 0x15 : 0` 679;
+// the title foreground's alpha stored after its colour 679; the player colour passed as `&colors[0]` with no copy 721
+// (2842 B). Body unchanged.
+// M3 lane GB r50 (25 fast trials across b1-b2 with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 all MATCH; control 679,
+// al 575, mk 270): on HEAD, header `bounds.bottom = row_position[1] + 0x14` (all four) + `place.right = row_position[0] + 0x19`
+// 679 (same code); typed `s_game_engine_player *` row lookup 679 (same code); `char team` + `bool show_icon` 734 (fr 0x7a4;
+// with plain height + `player_score` + `long team_row` 789); `bool show_icon` + `byte *player_score` after `show_icon` 707
+// (fr 0x79c, al 563, mk 265; + plain height 753, al 539, mk 260); `long masked_player = row_player & 0xffff` + `player_score`
+// 685 (fr 0x794, al 543); `masked_player` + `bool show_icon` 705 (fr 0x798, al 517; + `player_score` 705). On GB r47's held
+// 579 lead (match pursuit, held as a patch): `long masked_player` + `bool show_icon` + `byte *player_score` reaches 556 at
+// exact frame 0x79c (2880/2879 B, +0x20, al 399, mk 152: `place` spills as retail and `bool show_icon` fits in 0x79c,
+// though `masked_player` still keeps EBX ahead of `offset`); without `player_score` 565 (2881 B, fr 0x79c); `bool show_icon`
+// + `player_score` 589 (fr 0x7a0, al 348, mk 124; same with `player_offset`); `masked_player` + `long show_icon` + `player_score`
+// 613 (fr 0x798, mk 145); `bool show_icon` + `char team` 610 (fr 0x7a8; + ternary seconds 610, + `player_score` 621);
+// header `bounds.bottom` from `row_position.y` 579 (same code); `player_offset` + `bool show_icon` 602; `0.5f * (row / total)`
+// on the 556/589 forms 695/709. Body unchanged at 679.
+// M3 lane 5 r274 (H2M_FAST with 0x161420, MATCH; control 679): the fade count converted right after the row total 709
+// (2856 B); the team row's active flag as one expression in place of the flag set under an if 706 (2856 B); the team
+// colour initialised from the call at its declaration 679; the player flags word read as `short` 679 (both the same
+// code); the team-gap step tested on the stored panel team count 706 (2858 B). Body unchanged.
+// M3 lane GB r53 (21 untried fast trials across 2 batches with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 all
+// MATCH; control 679 at 2879/2879 B, 717/718 rows, fr 0x798, al 694, mk 223): clean HEAD probes: bool show_icon alone
+// 700 (2861 B, fr 0x79c, +0xc, al 617); long inner team_row alone 706 (2858 B); both 714 (2847 B, + 4 true divss
+// `0.5f * (row / (real)total_rows)` 712, + plain height 742); `short_rectangle2d const *vp = &g_4b9dd8` with
+// screen_height between width and x 680 (2879 B, al 666, mk 212); `short_rectangle2d screen = g_4b9dd8` 707 (fr 0x79c).
+// Match-pursuit on GB r47's 0x79c lead: adding screen_height between width and origin.x + field-by-field title_bounds
+// + header bounds.bottom from row_position.y + row_position = origin after fade hits 602 (exact 2879/2879 B, 718/718
+// rows, fr 0x79c, +0x20, al 553, mk 113 -- new lowest masked distance without a one-caller helper; identical with
+// memcpy(&row_position, &origin, 4), short[2] row_position + memcpy, or typed player array; + 4 divss 680 at mk 117,
+// + counted row_number 687 at mk 116); with bool show_icon 617 (fr 0x7a0, mk 120..123; + 4 divss 684; + fade-first
+// player loop 633). Body unchanged at 679.
+// M3 lane 16 r221 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0; control 679). Reading: counting each frame offset's
+// references in both listings puts retail's densest slot at the frame bottom (8 bytes: the two-short x/y pair, later
+// the row bounds, 31 references), the row position at +8 and the title bounds sharing the row-total/time-width slot
+// at +0x28; this build packs four scalars at the bottom (score width, height, a temporary, the player row; 17
+// references) and both bounds and the team colour in the player-row slot at +0xc. The packer tries slots newest
+// first, so retail's layout needs the x/y pair as an object of its own. A forced-ranking search found no single
+// allocator decision under 679 (the search's best kept 679, distance 631 -> 623): the frame's 4 bytes dominate.
+// Retail's dim flag is a flag form (`mov byte ptr [esp+0x68], 0` at 0x161204, set at 0x16130e), as main has it.
+// Forms: the time flag as one ternary 696; the score flags' else arm as one chained store 681; the title bounds
+// assigned field by field 679 (same code); the row alpha passed straight into both row builders 714 (2849 B); the dim
+// flag written directly 679 (drops retail's initial store). Body unchanged.
+// M3 lane GB r56 (18 untried fast trials across b1-b2 with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 and
+// 0x161ef0 all MATCH each run; control 679 at 2879/2879 B, fr 0x798, al 722, mk 270): on main, calling existing
+// function_161ef0 at all three header string lookups 679 (same code, 0x161ef0 MATCH), + typed s_game_engine_scores *
+// 679 (same code), + 4 true divss `0.5f * ((real)row_number++ / (real)total_rows)` 679 (mk 270 -> 248), + plain height
+// 738 (2840 B), + clean origin struct with single column widths 692 (2879 B, fr 0x79c, +0x20, al 606, mk 208);
+// existing game_engine_player_get 679 and typed scroll array cast 679 (same code each). Match-pursuit on GB53 M07
+// (0x79c, held as a patch): with 161ef0 + 4 true divss `0.5f * (row_number++ / (real)total_rows)` 687 (2879 B, +0x20,
+// fr 0x79c, al 555, mk 144; + bool show_icon 693 at fr 0x7a0; + player fade before row_player 691, spills masked index
+// to +0x6c and restores dual `imul * 0x1c` but `place` takes EBX; + game_engine_player_get and early team 666 at 2879 B,
+// al 507, mk 129); with a single-`height`-use nested scroll limit (`if (!(0 > scroll)) { cur; limit; ... }`, no helper)
+// + `0.5f * (0/1 / (real)total_rows)` + `long row_number = 2` + early `row_position = origin`: 669 (2892 B, first +0x45,
+// fr 0x79c, al 498, mk 144 -- drops `height` below `panel`, putting `panel` in EBP from entry through title and widths
+// and reloading `origin` after 0x15f120 with no helper or panel methods; with counted 4 divss 687 at 2879 B, +0x20,
+// mk 139..140; with plain PIN 680 at 2879 B; with if/else limit 698). Body unchanged at 679.
+// M3 lane 12 r222 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 412, masked 133): x
+// declared `long` 703 (2856 B); y declared `short` 707 (2856 B); the time flag as `flag1128 || score_to_win != 1` 687;
+// the score flags' else arm storing the alternate flag first 681; the width and x both `long` 703 (2856 B). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: x ranks 140 against
+// the viewer's 63 and takes EBX, the only register left when it colours; retail's x lives in DI only until its word
+// store. Forms: the viewer bound by reference 679; the viewer as a const pointer 679 (both the same code); the scroll
+// test's arms swapped (`height >= screen_height` first) 707 (2856 B); the team gap added last in the height 679; the
+// row total written constant first 679 (both the same code). Body unchanged.
+// M3 lane 6 r283 (H2M_FAST with 0x161420, MATCH each run; control 679): the field_270 clear moved ahead of the header
+// columns 710 (2856 B); the screen height declared short 682; no x local, the row position's x element computed in
+// place and read for the title's left and right edges 690 (2856 B); the halving written first at all four fades with
+// the fade-count local kept 685 (the reciprocal stays, one division); `++row_number` right after the row alpha in both
+// loops 679. Reading: retail's inlined team query keeps the same dead stack byte as this build; the header's place
+// bounds share retail's origin cell at +0x10 (the origin dies at the title). Body unchanged.
+// AO r8 (fast with 0x161420; control 679): the title bounds read from the row position 679 (same code); x and y
+// replaced by a two-short origin copied into the row position with memcpy 704 (frame 0x79c, 2888 B), plus plain
+// height 717 (2856 B), the origin renamed 704; x and y kept and copied into the origin first 677; that with the title
+// bounds and the row's y step read from the origin 671 (frame 0x79c, retail's prologue through +0x45 with the local
+// player in EBX; retail stores x/y as a word pair at the frame bottom and copies it as one dword into the row
+// position; NOT kept: grouping of named locals, only with a match); the scroll limit named before the pin 738 (2840 B;
+// retail computes it once, after the zero test, from one read of the height slot).
+// Selecting a rank byte before decoding it scored 706, selecting its address 722, and replacing the default place
+// after a bounded team search 685. Deferring both place reads until the team index is known gave the retail 0x79c
+// frame and 2879 bytes at 681, but the viewer stayed in EDI. A team cursor scored 696, a shared team-mode result
+// 717, and one effective appearance team 722. Returning the place or the rank from a lookup scored 817/808.
+// Player and team place accessors at all three reads scored 679.
+// Optional caption columns with fixed edges scored 707, advancing edges 723. Three localized columns
+// with fixed edges scored 842, advancing edges 855, all four captions together 875. Complete rectangles
+// for the optional columns scored 698 (0x798 frame), four prepared cells with the original draw calls 1150,
+// fixed widget members with runtime widths 889. All first differed at the frame reservation.
+// Fade ordinals from the display indices scored 710, from the completed team count 714, and traversing by
+// absolute ordinal 719. Section-relative row positions gave 697 (0x79c frame, viewer still in EDI).
+// Placement from the running fade ordinal scored 715, or 684 with fade and placement indexed by section.
+// Opacity in row units or relative to each section's starting alpha scored 738/712 and changed rounding.
+// AO r10 (fast with the file's 23 other markers, all MATCH each run; control 679). Readings: retail evaluates the
+// score-columns test twice (once inside the name width, once for the stored score width; the branchless time test is
+// shared), and retail divides each loop row's ordinal by the row total (`divss [fade count]`) where this build multiplies
+// by the reciprocal it formed for the second header fade. Forms: the row builders' position parameter non-const 679;
+// the header's place bounds' far edges from the row position 679; the four header columns read through a position
+// pointer 681 (still forwarded from registers); the name width written with both column tests and the score and time
+// widths named after it 692 (2879 B: the double test as retail); the loops' fades over `(real)total_rows` 679 (they
+// divide as retail); the last two together 636 (2879 B); with a row counter from 0 for the header fades 692; the double
+// test with all four fades over `(real)total_rows` and no fade-count local 636 (2879 B). NOT kept (held as a patch): the
+// 636 forms write a named value out at each use (the widths, the fade count) and gain only together.
+// M3 lane 1 r207 (H2M_FAST with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 597, register-masked 227):
+// x and y computed straight into the row position (no x or y locals; the title edges read from it, the header advance
+// as `+= 0x18`) 686 (masked 301); the title bounds and their initialize call in a `{}` block of their own 679; the
+// header's bounds in a block from the place column through the time column 679; both blocks 679 (all three the same
+// code: neither rectangle shares a cell with later locals either way); the title bounds filled ahead of the title-text
+// call 679 (masked 240). Reading: retail's small cells take 0x60 bytes (the score display at +0x60, ours +0x5c); its
+// bottom 8-byte cell holds the x/y pair and then the header bounds, the next 8-byte cell the row position, with
+// +0xc..+0xf never referenced. Body unchanged.
+// M3 lane GD r5 (43 valid fast trials across 5 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350,
+// 0x1631f0 all MATCH except 3-caller column-width methods which diffed 0x1600f0/0x1603f0; control 679, fr 0x798, al 597,
+// mk 227): 3-caller s_short_point2d (shared with 0x1600f0 and 0x1603f0) + existing function_161ef0 alone 704 (fr 0x79c,
+// mk 215), with x/y locals 681, + non-volatile nested scroll limit 734/735 (al 578, mk 212); clean s_short_point2d +
+// function_161ef0 + counted row_number=0 with 0.5f * ((real)row_number / (real)total_rows) (4 true divss) + plain height
+// + PIN + long inner team_row 728 (fr 0x79c, 2843 B, al 529, mk 189), with nested scroll 718, with volatile height + nested
+// scroll 702/718/742; 3-caller scoreboard column-width helpers on HEAD 699/703/702 (2888 B, mk 219) and as struct methods
+// on 0x79c non-volatile 735 (broke 0x1600f0/0x1603f0). Held match-pursuit leads (restored; rely on double score-column
+// test and retail block/statement order): s_short_point2d + function_161ef0 + plain height + PIN + 4 true divss + early
+// team ++row_number + long inner team_row hits mk 86 (fr 0x79c, 2879/2879 B, +0x20, al 396, score 667; + bool show_icon +
+// masked_player 658 at fr 0x79c, + player_score ptr 649; with x/y scalars copied into origin 522 at 2879/2879 B, mk 93,
+// fr 0x798); with volatile height + nested scroll + early_row_y + color/origin renames 541 (fr 0x79c, mk 154; without
+// early_row_y/renames 694; + retail loop order + screen_height first 554 at fr 0x79c, 2879/2879 B, mk 96); non-volatile
+// nested scroll + (real)total_rows + double test 682 (fr 0x79c, 2879/2879 B, first diff +0x45: exact prologue with
+// local_player in EBX, panel in EBP, and origin reloaded as dwords after 0x15f120 without aliasing). Body unchanged.
+// M3 lane 6 r290 (H2M_FAST with 0x161420, MATCH each run; control 679). Reading on the plain-height form: the height
+// ranks 23 (+44 over its three referencing blocks, -21 over the eight panel-flag blocks it spans) and takes ESI, the
+// screen height (24) ECX, where retail leaves the height in its slot and gives the screen height ESI; x ranks 154 over
+// 16 references because the header columns' reads of the row position are forwarded from x, while retail reads the row
+// position back from memory and keeps x only up to the title. Forms: the plain height defined after the panel flags
+// 743 (2840 B); `bool show_icon` with the plain height 746 (2829 B); `bool show_icon` alone re-measured 700 (2861 B,
+// frame 0x79c); the panel flags ahead of the display query with the plain height 772 (2824 B); the row position
+// declared and filled once after the title (x and `y + 0x18`) 679 (same code). Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0 MATCH; control 679; body unchanged). Frame reading:
+// with x and y in a two-short point copied whole into row_position (retail's dword copy +0x0 -> +0x8) every
+// buffer lands on retail's offset (display +0x60, colours +0xcc, text +0xfc, title +0x2fc, team name +0x39c) and the
+// frame is 0x79c, but the scalar slots below the display keep this build's order and the panel moves to EBX: 704
+// (2888 B). Retail builds the title's left and top from x and y in registers and its right and bottom from the
+// stored point; that mix (x and y kept, the point filled from them) gives retail's entry roles (viewer EBX, panel
+// EBP, x EDI) at 675 (2879 B, frame 0x798: the point shares a temporary's slot) - a probe only, match-only shape.
+// Forms: the fades with the row counted from 0 over the converted total at each use 684; that with the point 700;
+// plus height not volatile 716; the per-use fades with height not volatile 738; on the probe: screen height before
+// x 695, per-use fades 684, both 697, both with height not volatile 717, height not volatile alone 737.
+// M3 lane 6 r293 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0, MATCH each run; control 679): height not volatile with
+// the screen height computed ahead of the panel flags 737 (2840 B); that with the width and x moved there too 738 (2840
+// B); the volatile height with the screen height ahead of the panel flags 696; height not volatile with the width and x
+// ahead of the panel flags 738 (2840 B); the three caption lookups through one file-local inline (list, NONE test, string
+// call) 679 (same code). Held lead: the three caption lookups calling the existing function_161ef0 (main's hand-written
+// copy of its body removed) 679, the same code, with 0x161ef0 and the file's other functions MATCH in the fast and plain
+// checks, but the full check loses the layout flipper 0x185be0 (11127 against 11128), so main's body stays.
+// M3 lane GB r74 (44 valid compiled fast trials across 4 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 MATCH unless noted; control 679 at 2879/2879 B, +0x2, fr 0x798, al 597, mk 395, ms 241): on
+// HEAD, 3-caller `scoreboard_score_width(bool, bool)` + `scoreboard_time_width(bool)` shared with 0x1600f0 and 0x1603f0
+// 687 (2879 B; 1-arg bool form 699 at 2888 B; with 0x1600f0/0x1603f0 calling `scoreboard_name_width` subtracted in
+// `0x1608e0`'s order broke both row builders), + 4-`divss` `(real)total_rows` 689 (2888 B); clean 3-caller
+// `s_short_point2d` + plain `height` + `0.5f * ((real)row_number / (real)total_rows)` 703 (2856 B, fr 0x79c, +0x45,
+// d=4, ms 191; with `fade_count` 705), + 3-caller width helpers + early `origin.x` 694 (2879 B, fr 0x79c). Held
+// match-pursuit lead (held as a patch; relies on `origin`/`row_position` whole copy, double score-width evaluation,
+// early `row_position.y`, `panel->team_count` re-read, and statement order): 3-caller `s_short_point2d` + 3-caller
+// `scoreboard_score_width(bool, bool)`/`scoreboard_time_width(bool)` (or direct double expression, same code) + plain
+// `height` + `screen_height` ahead of `x` (or between `width` and `x`, same code) + counted `row_number = 0` with 4
+// true `divss` + early `++row_number` in team loop + `row_player`/`player` ahead of fade + `long team_row` hits 548 at
+// exact 2879/2879 B, fr 0x79c, first diff +0x45 (`local_player` EBX, `panel` EBP, plain `height` naturally in
+// `[esp+0x28]`), d=4, al 413, mk 223, ms 104, keeping `score_string_list_1608e0()` and all 7 peers MATCH (late team
+// increment 551; `bool show_icon` 569 at fr 0x7a0, + `masked_player` 552 at 2884 B, fr 0x79c; `origin.x` stored before
+// clamp 687/697; `xy` title scalars 663 at fr 0x798; nested scroll 685; 1-arg `scoreboard_score_width` 696). Body
+// unchanged at 679.
+// M3 lane 3 r358 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0, MATCH each run; control 679): both loops' row alpha
+// as one PIN of the fade expression (no row fade local) 679; the selected flag compared `player_index == row_player`
+// 679; the team gap added as `+= team_count ? 0x15 : 0` 679; the place bounds' bottom stored ahead of its right 679;
+// the panel's team count stored after the team gap 679 (all the same code). Body unchanged.
+// M3 lane GC r15 (92 fast trials across 8 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and
+// 0x1631f0 MATCH; control 679 at 2879/2879 B, +0x2, fr=0x798, al=433, mk=136; body unchanged). On zero-`volatile`
+// 3-caller `s_short_point2d` + 3-caller `scoreboard_score_width(bool, bool)`/`scoreboard_time_width(bool)` + `name_width`
+// first + counted `row_number = 0` (`div=4`, no `fade_count`) + `team` ahead of fade + `++row_number` ahead of `19eae0`:
+// `origin` after clamp + `long show_icon` 531 (2879/2879 B, +0x45, fr=0x79c, al=306, mk=46, panel EBP; inline `bool` 536
+// mk=45; `bool show_icon` / if-else 559..565 at fr=0x7a0, ebp=0; `masked` + `bool` 519 at 2887 B, fr=0x79c, mk=54);
+// `origin.x` directly before clamp 666 (2879 B, mk=48, ebp=0: `row_position = origin` CSEs across `0x15f120` into EBP,
+// stealing EBP from `panel`); `short x; origin.x = x; short y; origin.y = y;` + `bool show_icon` 474 (2881 B, +0x45,
+// fr=0x79c, ebp=1, al=275, mk=47; `byte show_icon` param on `0x1603f0` 472 mk=46). Dropping team `entry` before `flag1128`
+// clears all 10 team-loop `color`/`entry` diffs, `team_count + player_count` snaps insns 0..35 (+0x94), `real header_alpha`
+// before `row_number++` snaps `row_number = 2` (+0x9e), and `byte show_icon = (...) ? 1 : 0` passed as `(show_icon != 0)`
+// gives `show_icon` BL (`mov bl, 1; jmp; xor bl, bl`), spills `row_player & 0xffff` to `[esp+0x6c]` so `idx * 0x21c` keeps
+// EBX, and moves `imul 0x1c` into both arms (insns 400..665 zero masked diffs): held as a patch at 507 (al=157, mk=19,
+// +0x9e, 2884 B, fr=0x79c, ebp=1) and with `short x`/`short y` 386 (al=181, mk=20, +0x9e, 2884 B, fr=0x79c, ebp=1, insns
+// 0..114 zero masked diffs; match-only due to separate `origin` copy, double width call, and `!= 0` steering). Body unchanged.
+// M3 lane 3 r360 (H2M_FAST with 0x161420 and 0x1600f0, MATCH each run; control 679): dead zero initialisers (every path
+// assigns the local before its first read) on the foreground colour 679, on the row bounds 679 and on the two-short row
+// position 679; the text buffer declared ahead of the title buffer 679; the viewer pointer `const` 679 (all five the same
+// code: the dead stores fold away and the buffers keep their size-group homes). Body unchanged.
+// w5d r1328 (fast with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, all MATCH; control 679,
+// 2879/2879 B, +0x2, fr 0x798): the row total summed team count first (`team_count + player_count + 2`) 678, same size
+// (the earlier "team count first 678" records, re-measured on today's body; `2 +` first or `team + 2 + player` 678
+// too), left as a one-point lead. With the height's sum team first as well 678; the height's sum alone, or its terms
+// reordered, 679. Not lower: the scores table as one conditional initialiser 705 (first difference +0x0); the name/time
+// label lefts summed in other orders, `0xec - time - score`, the team counter bumped ahead of the name block, the
+// player's place ahead of `++row_number`, the icon test's clauses reordered, the team's `entry` declared after
+// `seconds` 678 each; the team fetched ahead of the row fade 692; the player fetched ahead of the row fade 705 (2858
+// B); `row_position[1] += 0x14` after the icon test 684; the dim test's clauses reordered 687; `seconds` reading the
+// entry expression 684. Mass: the first count drift is the viewer offset (retail EBX before the pushes, ours EDI after)
+// and the frame's four bytes; every later row is that shift plus register homes (the listing pairs 1:1 after the
+// total's sum). Body unchanged.
+// M3 lane GA r84 (48 valid fast trials across 5 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798; body unchanged). Two findings:
+// (1) passing both `show_icon` and `seconds` inline as call arguments to `game_engine_player_row_build` evaluates
+// `show_icon` before `seconds` under right-to-left argument order and gives retail's exact `mov bl, 1; jmp; xor bl, bl;
+// ... push ebx` and dual `imul 0x1c` with zero `byte != 0` steering at exact 2879/2879 B (331 at +0x9e, fr 0x79c, ebp=1,
+// mk=25; `top`-first header bounds 324; `origin_after` 354; inline team `seconds` 647 at 2864 B; `bool`/`byte` locals
+// 472/477/684-686); (2) retail's four header widgets pass dark gray `0.125f` (`[esp+0x58]`) as `color_a` (ECX) and
+// white `1.0f` (`[esp+0x44]`) as `color_b` (EAX), whereas main passes them swapped; scoped `title_bg`/`title_fg` then
+// `header_bg`/`header_fg` puts all four structs in retail's exact `[esp+0x44]`/`[esp+0x58]` slots. Combined with
+// `s_short_point2d origin` (`origin.x = x` before clamp, `origin.y = y` after, `title_bounds = { origin.y, x,
+// origin.y + 0x14, origin.x + 0x10c }`, held as a patch; match-only due to separate origin copy, double width call, and
+// `panel->team_count` gap test): 480 at exact 2879/2879 B (+0x9e, fr 0x79c, ebp=1, mk=21; all 318 instructions of the
+// team+player loops and epilogue after `19eae0` are byte-exact, with title fields 477 mk=22, `origin_after` 502 mk=23,
+// single width 692 mk=59, 4-caller fade/clamp helpers and `if/else` clamp 502/457). On HEAD alone: header color-arg
+// fix 679 (same score); inline `show_icon` + `seconds` 700 (2861 B, fr 0x79c, with color fix or scoped colors 700).
+// Left on the mk=21 lead: `xmm0`/`xmm1` fade swap (`1.0f` hoist), one `origin.x` dword reload after `0x15f120`, two
+// header `bounds.top`/`lea` swaps, and `19eae0`'s `team == NONE` branch. Body unchanged.
+// M3 lane GD r22 (37 compiled fast trials across 3 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798, al 578, mk 230; body unchanged). Clean
+// forms on HEAD: scoped `title_bg/fg` + `header_bg/fg` (retail color order) 679 (with `team_count + player_count + 2`
+// 678, with `header_alpha` 679, + 4 true `divss` 678); inline player `show_icon` only / `seconds` only 712 / 679; clean
+// combo (`s_short_point2d` + scoped colors + `row_position.y += 0x18` before header fade + inline `show_icon`/`seconds`,
+// single widths, no separate `origin`) 703 (fr 0x798, mk 141). On GA r84's `mk=21` lead (match-only, held as a patch):
+// moving `row_position.y += 0x18` ahead of the header fade + `name_width` first (`0xec - score - time`, then
+// `time_width`, then `score_width`) hits 481 (2879/2879 B, +0x9e, fr 0x79c, ebp=1, 717/718 insns, mk 23; with
+// `title_fg.red/green/blue = 1.0f` before `PIN` or `{1,1,1,1}` init 315 at exact 718/718 insns, 2879/2879 B, mk 29,
+// hoisting `1.0f` before `jbe`; with upper-first clamp on title only 301 at exact 718/718 insns, 2879/2879 B, mk 19,
+// leaving only `origin.x` reload, `++row_number` placement, four `bounds.top`/`lea` lines, loop align and `19eae0`'s
+// `team == NONE` branch; upper-first clamp on all four fades 297 at 718/718, mk 38). Also on the lead: `title_bounds`
+// `{origin.y, origin.x, ...}` 683 (ebp=0), `{y, x, ...}` 698 (ebp=0), `long x/y` 415 (fr 0x7a0), `fade_mul_first` 481
+// (same code), `0.0f`/`1.0f` fade literals 685..690 (fr 0x7a4), `volatile` height 655 (721 insns), header bounds
+// `l_r_t_b` / `t_l_b_r` / `t_l_r_b` / `direct_right` 503 / 519 / 492 / 461. Body unchanged.
+// M3 lane 12 r239 (H2M_FAST with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH
+// each run; control 679 at 2879 B, fr 0x798; body unchanged). Behaviour lead: the four header calls give the dark gray
+// (0.125) colour as their first colour and white as the second (retail's `lea ecx` / `lea eax` at 0x160c86 / 0x160c82,
+// and 0x1631f0 copies ECX into the first colour), where this body passes them the other way round. Fixed by setting
+// the header's gray into `background` and white into `foreground` 678, by swapping the four calls' colour arguments
+// 679 (retail's slots: gray in the title's foreground cell, white in its background cell). Not kept: one point. New
+// lever: `short row_position[2]; row_position[0] = x;` right after x is computed (ahead of the screen height and the
+// clamp, as retail stores x at 0x160a28 before its `jge`) 677; with the gray-in-background fix 676; with the call
+// argument swap instead 677; on 676: the row total summed team count first 675, the title's far edges from
+// row_position 676, the width folded into x 676, the screen height between the width and x 685, x as `long` 705.
+// Also on main's body: x computed after the clamp 713 (2856 B); the call argument swap with the row total and the
+// height summed team count first 678 / 678; the call argument swap with `short y` 707 (2856 B). Allocation on 676:
+// x (priority 134) is live from its computation to the time label (the header's lefts are read from row_position,
+// which ours forwards from x), so it takes EBX over the viewer (61, EDI); retail's x (EDI) ends at the title's left
+// edge and the viewer holds EBX until y moves into BX at 0x160ab3.
+// M3 lane GB r87 (31 compiled untried fast trials + 1 diagnostic across 3 batches with 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798; body unchanged).
+// Clean HEAD forms: naming `fade_start` before `alpha - fade_start` 679 (with 4 true `divss` 679); clean combo
+// (`s_short_point2d` without separate `origin`, single widths, `display.team_count` gap, `row_number++` in title fade,
+// scoped retail colors, inline `show_icon`/`seconds`) 721 (`2848 B`; with separate `origin` 716; no `origin` + double
+// width 698). Match-pursuit on GD r22's 0x79c lead (held as a patch; match-only): moving `++row_number` before
+// `header_bg`/`header_fg` cuts `mk` 55 -> 39 at `315` (`718/718`, `row_number++` in both header fades `310`, `top`-first
+// bounds `308`, `l,r,t,b` bounds `313`, field-by-field `title_bounds` `647`, direct `origin` without `x`/`y` `378` at
+// `fr 0x79c, +0x20`); combining `fade_start` + `row_number++` inside title fade with regular `PIN` and `title_fg.rgb`
+// AFTER `PIN` naturally hoists `1.0f` before `jbe` and reaches `290` (`2879/2879 B`, `718/718`, `+0x9e`, `fr 0x79c`,
+// `al 350`, `mk 30`, exact `xorps xmm2` at clamp; `++row_number` after header `PIN` `295` at `al 346, mk 28` snapping
+// `mov [esp+0x30], 2`; `if/else` clamp `435`; two-step `fade *= 2.0f`, `/ 0.5f`, and 4-site fade helpers `480`;
+// const `0`/`1` header fades `661` at `fr 0x7a4`; `{y, x, ...}` `331`). Diagnostic (reverted): reloading `origin.x` via
+// volatile cast on the `295` lead clears all 362 insns `0..361` (including the 4 header `bounds.top`/`lea` swaps) down
+// to `mk=13` (`al=281`, `444` at `719/718`), leaving only loop align and inlined `0x19eae0` (`team == NONE` branch) in
+// masked opcodes plus the `xmm0`/`xmm1` fade swap.
+// M3 lane 13 r209 (reduced-image screen with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0,
+// all MATCH each run; control 679). Local widths: `x` as `long` 703 (2856 B); `y` as `short` 707 (2856 B); `width` as
+// `long` 679 (same code); `screen_height` as `short` 682; `row_number` as `short` 684; the three column widths as `short`
+// 679 (same code); `total_rows` as `short` 698 (+0xc). Body unchanged.
+// M3 lane GC r27 (24 untried fast trials across 2 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798, ins 710/718, al 590, mk 373; body
+// unchanged). Clean HEAD combinations on the 676 base (`row_position[0] = x` ahead of clamp + header color fix): plain
+// `height` 737 (2840 B, fr 0x798); inline `show_icon` + `seconds` 697 (2861 B, fr 0x79c, +0xc, mk 300; same with shared
+// `s_short_point2d`, and + plain `height` 746 at 2829 B, mk 292); inline `set_rect` helper for `title_bounds` 676 (mk 370).
+// Match-pursuit on GB r87's 0x79c lead (held as a patch; match-only): with `0.5f * ((real)row_number / (real)total_rows)`
+// across all 4 fades + early `team` and `++row_number` hits 295 (exact 2879/2879 B, 718/718, +0x9e, fr 0x79c, al 219,
+// mk 18: zero masked diffs in O[0:141], O[157:230], O[276:360], and all 317 loop+epilogue insns O[401:717] byte-exact;
+// same 295/mk 18 with `x` local only and no `y` local, with `memcpy(&row_position, &origin, 4)`, with `row_position.y +=
+// 0x18`, and with `(word)origin.x` cast; with `fade_start` in header fade 290 at mk 20; with `fade_count` local 625/624/622
+// and `origin[2]` array 675 at 2863 B; without `0.5f *` 580 at mk 76). Structural finding on `origin.x` reload: direct
+// `origin.x = ...; origin.y = ...;` (no `x`/`y` locals) DOES stop forwarding `edi` and emits a dword load of `[esp+0x10]`
+// for `origin.x + 0x10c` while keeping `di`/`bx` for `title_bounds.left`/`top` (387 at 718/718, +0x20, al 214, mk 49,
+// identical with field-by-field `title_bounds`, aggregate `{x, 0}` init, `memcpy`, or `row_position = origin` after
+// `title_bg`), but CSEs `[esp+0x10]` from `row_position = origin` into `EBP` over `panel`; placing `row_position = origin`
+// after `title_fg.alpha = PIN(...)` restores `panel` to `EBP` (+0x9e, 627, mk 28) via `EBX` without `x`/`y` locals.
+// Remaining match blockers: `origin.x` CSE vs `panel` EBP priority, loop align, and matched `0x19eae0`'s `team == NONE`
+// branch in another file. Body unchanged.
+// M3 lane GA r96 (26 compiled fast trials carving the r95 held 169 lead, all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): keeping only the five retail forms (non-volatile `height`, retail header `color_a=0.125f`/`color_b=1.0f`
+// order, per-row divisions by `(real)total_rows` with `* 0.5f` on the right, whole-copied short-point pair `origin` /
+// `row_position`, and doubled score-width test) while reverting the two-term sum reorders, `0.5f *` factor side, moved
+// statements, removed `entry`/`show_icon`/`seconds` locals, and `panel->team_count` re-read scores 692 with literal
+// `0.0f`/`1.0f` fades (`fr=0x79c`, reciprocal still hoisted) and 694 with `row_number = 0` (`fr=0x79c`, all 4 `divss`
+// emitted; `row_position.y += 0x18` 694, separate header colors 697, `long team_row` + separate colors 714 at 2859 B,
+// `bool show_icon` + `long team_row` 724 at 2851 B, `row_position = origin` before/after `0x15f120` 694/682, at header
+// 685, field copy 698, `x`/`y` + `origin` 699, without short pair 734). Individual real forms on HEAD 679: non-volatile
+// `height` 737, header color order 679, doubled score-width 692, per-row `row_number = 0` divisions 679, header color +
+// doubled width 692. Ablating the r95 169 form confirms the gain depended on the reverted mixed edits: dropping `0.5f *`
+// 169, dropping two-term sum reorders 171, dropping `panel->team_count` 208 (2880 B), restoring `entry`/`show_icon`/
+// `seconds` locals 429 (`fr=0x7a4`), restoring statement order 712 (`fr=0x7a8`). Body stays at 679.
+// M3 lane GA r98 (24 compiled untried fast trials across 2 batches with all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): on HEAD 679: `row_count = player_count + team_count`, inline `pin_real` (ternary/`if`), and `fade_start`
+// + `pin_real` all tie 679; `short team` 693 (`2888 B`); `panel->score = ... != 0` bool form 709 (`2856 B`); clean
+// 5-form retail base + `pin_real` (ternary/`if`) 695 (`fr=0x79c`). On the held 169 match-pursuit lead: inline
+// `pin_real` (ternary/`if`/`lo > v`) and loop-only `fade_start` + `pin_real` all tie 169 (`al=235, mk=20`);
+// `row_count` 171; flipped `flag1128` / `0x188` `if/else` 172 / 177; `panel->score` bool 234 (fixes `g_4e6948` into
+// `EAX`, first diff `+0x9e -> +0xc5`); in-place `row_alpha` 441 (`2863 B`); `short team` 503 (`2895 B`); `color4f`
+// setter 641 (`2863 B`); `fade_start` + `pin_real` 312 (`al=218, mk=18`; pre-`rgb` 314, `row_position = origin` before
+// `0x15f120` 627); named `frac = (real)row_number / (real)total_rows` (with `PIN` or `pin_real`) 313 (`al=198, mk=18`,
+// snapping all 45 scroll-clamp and title-fade XMM instructions verbatim including `xorps xmm2` and hoisted `1.0f`
+// before `jbe`, while header/loop fades keep `xmm0`/`xmm1` swapped and `0x19eae0` stays in another file). Body stays at 679.
+// M3 lane GB r97 (30 compiled untried fast trials + 1 repro across 2 batches with all 7 peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH except the shared bounds helper breaking 0x1600f0;
+// control 679 at 2879/2879 B, +0x2, fr=0x798; body unchanged): on HEAD 679: typed `s_game_engine_player` fields
+// (dropping `char const &team`), `PIN(...)` without `fade`/`row_fade` locals, and `frac` + 4 `divss` all tie 679;
+// typed scores struct 707 (`2856 B`); shared `scoreboard_set_bounds` 710 (breaks `0x1600f0`); `frac` + no-`fade`
+// `PIN` (inline or 4-site `__forceinline` helper) 709 (`2856 B`; on 676 base 708). On strict clean 5-form retail
+// base (`row_position = origin` after `0x15f120`, typed `s_game_engine_player`): no-`fade` `PIN` 675 (`-4`, under keep
+// bar, `2879 B, +0x45, fr=0x79c`); `frac` + `fade` + inline `show_icon`/`seconds` 695 (`fr=0x7a0`); `frac` + no-`fade`
+// `PIN` (inline or 4-site helper) 705 (`after_y` 696 at `2879 B, +0x20`, `+ inline + sep colors` 706). On the held 169
+// match-pursuit lead (`al=357`, `align_diff` `al=235`): naming `frac = (real)row_number / (real)total_rows` and
+// passing `(alpha - frac * 0.5f) * 2.0f` directly to `PIN` without a `fade` local (inline or via 4-site `__forceinline`
+// `scoreboard_row_fade_frac` in either param order) snaps EVERY XMM register (`xmm0`/`xmm1`/`xmm2`) across all 4 fades
+// (title, header, team, player) verbatim (`287/285`, `2879/2879 B, 718/718, +0x9e, fr=0x79c`, `align_diff` `al=139`,
+// `mk=27`; `row_position = origin` after `origin.y` or `title_bg` `363`, `al=133`, `origin.x` CSE takes EBP from
+// `panel`; adding `panel->score` bool `333` at `+0xc5` keeps `panel` in EBP with `after_y`; `after_pin`/`before_call`
+// `626`; no-`fade` alone `784`; `start` + no-`fade` `312`; `row`-first helper with `fade` ties `169`; `total_f` local
+// `482`/`510`). Body stays at 679.
+// M3 lane 12 r243 (H2M_FAST with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77, all MATCH each run; control 679 at 2879 B): retail expands 0x19eae0 in the team rows as `mov
+// ecx, 8; je; mov ecx, team` (the default set first), where this build copies the team first and sets 8 after a
+// second compare. Writing 0x19eae0's call as `function_19fd00(team == NONE ? 8 : team)` (its own body and callers
+// 0x19e1c0 and 0x232d77 still MATCH) gives retail's shape here: on this body 706 (2858 B), with the height not
+// volatile 739 (2840 B); on lane GA r95's rejected 169 rewrite 154 (2879 B, aligned 138; held as a patch), there
+// with the gap test on the display's team count 193 and the two sums in this body's operand order 156. Body unchanged.
+// M3 lane GC r40 (32 compiled untried fast trials across 2 batches with all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): on HEAD 679: `options = g_4e6948` local 679 (same code); split `if (val) panel->score = true; else ...;
+// if (panel->score)` 696 (2879 B, reloads `[ebp+1]` without jump-threading); `bool has_score = ... != 0` 708 (2856 B).
+// On clean 5-form retail base (`s_short_point2d` + `origin.y + 0x18`, `fr=0x7ac`): `after_y` + `origin.y + 0x18` 700,
+// + `has_score` 626 (2888 B, snaps `g_4e6948` into `EAX`), + split `panel->score` 721 (2904 B; with `options` 721,
+// with 2 colors 711 at `fr=0x7a4`), + `frac` no-`fade` `PIN` 696 (`+ bool_if` 695, `+ split` 707); `after_15f120` +
+// `origin.y + 0x18` 591 (2888 B, wrong frame `0x7ac`, NOT kept), + `frac` no-`fade` `PIN` 661/662 (exact `2879 B`,
+// wrong frame `0x7ac`, identical to `row_position.y += 0x18`; `top`-first bounds 660; `screen_height` first 662; split
+// `panel->score` 660 at 2889 B). On scoped `0x79c` match-pursuit lead (`row_position = origin` after `title.initialize`,
+// `2879 B, +0xf`): `origin.y + 0x18` ties `+= 0x18` at 525 (`frac` no-`fade` 598, pre-`rgb` 594, `top`-first bounds
+// 596, header colors before `y` 605, `after_y` 696). Body unchanged at 679.
+// M3 lane GD r46 (72 valid compiled untried fast trials across 6 batches with all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): on HEAD 679: `s_camera_storage const *camera = &g_camera_storage` and existing `game_engine_player_get()`
+// both tie 679; loop element pointers `team_out`/`player_out` 685; 4-site `__forceinline` `scoreboard_row_alpha` with
+// `row_number++` 709 (`2856 B`). On clean 5-form retail base (scoped colors `fr=0x79c`, direct `origin`, `after_y`,
+// `origin.y + 0x18`, `panel->score = ... != 0; if (panel->score)`): 692, + `frac` no-`fade` `PIN` 694, + inline
+// `show_icon`/`seconds` 714 (`fr=0x7a8`). Match-pursuit on direct-`origin` + `frac` no-`fade` `PIN` + `l,r,t,b`
+// `title_bounds` + `++row_number` before `header_bg`/`header_fg` + `origin.y + 0x18` (all match-only, held as patches):
+// `orig` `if/else` loses `EBP` to `origin` CSE at 363 (`2879/2879 B, 718/718, +0x20, fr=0x79c, al=110, mk=25`; identical
+// with `function_161ef0`, typed `g_4e6948` view, `s_score_panel_1608e0 &panel`, `listed_rows`, `memcpy`, `after_frac`,
+// `after_bg`, `screen_height` first, folded `width`, `long width`, `name/score/time`, `!= false`, `score_to_win == 1`,
+// `&row_position.x`, `header_agg`, `+= 0x18`, `scoreboard_row_alpha`, `engine` local, 3-caller width helpers, De Morgan
+// width tests, `if/else` `score_width`, and 2 shared colors; `panel->score` then `if (0x188)` 225, ternary `panel->time`
+// 228, `pre_rgb` 352, `swap_clamp` 558, `postinc_row` 605, `||` `panel->time` 662). Keeping `panel` in `EBP` naturally
+// resolves `origin.x`/`origin.y` reloads after `0x15f120` with zero `x`/`y` locals: `panel->alternate_score = false` (or
+// `panel->score = false`) ahead of `if (0x188)` hits 410 / 409 (`2879/2879 B, +0x9e, fr=0x79c, al=68, mk=10`, identical
+// with `function_161ef0` or 3-caller widths: 593/718 insns byte-exact, including all 218 insns `+0x106..+0x4ae` and all
+// 318 insns `+0x69d..+0xb3f`, leaving only `0x16097e..0x1609e5`, `ecx`/`edx` scratch phase at `+0x4b0..+0x5ed`, loop
+// align, and `0x19eae0`); `panel->score ? 0x32 : (panel->alternate_score ? 0x32 : 0)` in `name_width` alone keeps retail's
+// `if (0x188)` and `panel` in `EBP` to hit 89 (`2879/2879 B, 718/718, +0x9e, fr=0x79c, al=79, mk=17`, both widths 544,
+// `score_width` alone 530; `panel->score && !function_15eaf0()` 332 at `+0xc5`; `row_position = origin` after `rgb` 626).
+// Body unchanged at 679.
+// M3 lane GC r44 (31 valid compiled untried fast trials + 6 repros across 3 batches with all 7 matched peers 0x161420,
+// 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2,
+// fr=0x798; body unchanged): on HEAD 679: nested `panel->score ? 0x32 : (panel->alternate_score ? 0x32 : 0)` in
+// `name_width` 640 (match-only double test, same as `||` twice); `if/else if` `score_width` 679; inline panel width
+// helpers 692 (`mk=185`); `l,r,t,b` `title_bounds` 679; direct global `if/else if` scroll clamp 704 (`2856 B`, with
+// plain `height` 755 at `2824 B`). On direct-`origin` + `frac` no-`fade` `PIN` match-pursuit base (match-only, held as
+// patches): `if (panel->score || panel->alternate_score) ... else ...` for `name_width` or both ties `||` (`389`, `panel`
+// still loses `EBP` to `origin` CSE); `if (panel->score) ... else if (panel->alternate_score) ...` (`555`/`561`, `al=98,
+// mk=22`), `panel->score = false; panel->alternate_score = false; if (0x188)` (`671`/`673`, `al=89, mk=23`, exact 23-insn
+// widths block), and inline panel width helpers with nested `?:` (`366`/`553`) all keep `panel` in `EBP` like `B6_05`
+// (`126`) and `B2_08` (`420`), while `name_width -= 0x32` (`709`), bitwise `|` (`611`), direct `if/else if` scroll
+// (`703`), and `||` panel width helpers (`704`) do not; on `B6_05`: `byte *opt = (byte *)g_4e6948`, `player_count`-first
+// sums (`+0x7d`), `mul`-first `height`, and inline `15eaf0` tie `126`, inverted `0x188`/`flag1128` `134`/`129`, no-else
+// `panel->time` `695`, ternary `panel->time` `487`, `bounds.top + 0x14` ties; `l,r,t,b` header bounds drops `B2_08` from
+// `420` (`al=88`) to `110` (`2879/2879 B, 718/718, al=73`, matching the entire time-label and team-loop setup verbatim).
+// M3 lane 3 r369 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH;
+// control 679 at 2879 B, first difference +0x2; body unchanged): the label text's first character cleared right ahead
+// of the first string-list lookup 679; y's subtraction with the margin ahead of the scroll offset 679; the first
+// string-list lookup ahead of the name rectangle's four stores 687; the panel's team count stored ahead of the team
+// loop 682; the panel's player count stored ahead of the player loop 731 (2832 B); the row position filled y first
+// 679; the display record declared first of all 679 (the four at 679 all 2879 B with the first difference still +0x2).
+// M3 lane GC r48 (30 valid compiled untried fast trials across 3 batches with all 7 matched peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798;
+// body unchanged): on HEAD 679: self-add `title_bounds.right = title_bounds.left + 0x10c` / `bottom = top + 0x14` ties
+// 679 (`ebp=True`); `name_width` first + `long score_width = 0; if (panel->score || panel->alternate_score) score_width
+// = 0x32;` 670 (`2888 B`, +9 B off retail, loses `EBP`); `s_score_panel_1608e0` inline member width getters 692. On
+// clean 5-form `fr=0x79c` direct-`origin` + `frac` no-`fade` `PIN` base (plain `long height`, HEAD loops): baseline
+// `l,r,t,b` `origin` 693 (`2879 B`, `ebp=False`); self-add `title_bounds` (`l,t,r,b` or `l,r,t,b`), `title_bounds` from
+// `row_position`, and `title_bounds` from `row_position` + `row_position.y += 0x18` all tie 693 (MSVC copy-propagates
+// `row_position` back to `origin`, still `ebp=False`); `if (panel->score || panel->alternate_score) score_width = 0x32;`
+// restores `panel` in `EBP` naturally without nested `?:` (`696` at `2879 B, fr=0x79c, +0xc`), while nested `?:`
+// `name_width` gives 683 (`+0x45, ebp=True`, same with self-add `l,r,t,b` header bounds or `row_position` `title_bounds`);
+// with `volatile long height`: all `title_bounds` / `row_position` / member-getter forms tie 706 (`2904 B, fr=0x79c`),
+// `row_position = origin` after `0x15f120` 622 (`2888 B, +0x45`), `if` `score_width` 709, nested `?:` 682; with inline
+// loop `seconds`/`show_icon` (`fr=0x7a8`): all forms stay 705..719 (`2861 B`). Body unchanged at 679.
+// M3 lane GD r54 (42 valid compiled untried fast trials + 2 repros across 3 batches with all 7 matched peers 0x161420,
+// 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2,
+// fr=0x798; body unchanged): on HEAD 679: retail header color order + `l,r,t,b` header bounds + single-test `long
+// score_width = 0; if (panel->score || panel->alternate_score) score_width = 0x32;` 679 (`fr=0x798`; + `s_short_point2d`
+// + plain `height` 737 at `2840 B`). Match-pursuit on direct-`origin` + `frac` no-`fade` `PIN` (`fr=0x79c`, match-only,
+// held as patches): keeping `l,t,r,b` on `place`/`name`/`score_label` and switching ONLY `time_label` to `l,r,t,b`
+// corrects the post-`O[286]` scratch phase so `O[323:381]` (time lookup, `field_270`, team setup, and `lea esp, [esp]`
+// loop align) matches verbatim alongside `O[0:40]`, `O[68:286]`, and `O[400:718]` (634/718 insns byte-exact):
+// `panel->score = false` ahead of `if (0x188)` + `time_label` `l,r,t,b` hits **56** (`2879/2879 B, +0x9e, 718/718,
+// al=43, mk=12`; `panel->alternate_score = false` 57, `bounds.bottom = row_position.y + 0x14` 57, all-4 `l,r,t,b`
+// repro 72 at `al=53`, `score_left` swap 410, direct `score_right` 131, `score_label` lookup before bounds 104/109,
+// `panel->score = ... != 0` 649); nested `?:` `name_width` (repro 89 at `al=79, mk=17`) + `time_label` `l,r,t,b` 78
+// (`al=57, mk=22`, same with `row_position.y` between `header_frac` and `header_alpha` or `l,t,r,b` `title_bounds`;
+// `score`+`time` `l,r,t,b` 86; all-4 `l,r,t,b` 91 at `al=67`, same with 2-use `row_count`, `flag1128 != false`, or
+// `score_string_list_1608e0()`; `options = g_4e6948` before `23f3e0` 103 at `+0x55`; `if` `height` 702). Keeping
+// retail's exact `if (0x188)` AND exact `||` widths (no `pre_alt_false`, no nested `?:`): moving `row_position.y =
+// origin.y + 0x18` (or `+= 0x18`) after `header_alpha` naturally restores `panel` in `EBP` and hits **87 / 88**
+// (`2879/2879 B, 718/718, +0xc, al=66, mk=22` with `time_label` `l,r,t,b`; all-4 `l,r,t,b` 103, after `header_fg` 111,
+// after widths 699, `no_lrtb` 441, + `x` local 252, `local_player` after `scores` 695; `row_position.y` before
+// `++row_number`, in `title`, between `header_frac`/`header_alpha`, or `field_270` in header 363/685); `if`
+// `score_width` on retail `if (0x188)` also restores `panel` in `EBP` at 144 (`time_label` `l,r,t,b`, all-4 155, negated
+// 157, `no_lrtb` 496, member `if` 601, both `if` 689, `score+time` `if` 694). Body unchanged at 679.
+// M3 lane GA r120 (48 compiled untried fast trials across 5 batches with all 7 matched peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798;
+// body unchanged): on HEAD 679, `0x1603f0`-style uncast `name_width` + `function_161ef0` ties 679 (`2879 B`). On clean
+// pure-retail-backed forms (`long height`, direct `origin`/`row_position` short point pair, `row_number = 0` with `frac`
+// no-`fade` `PIN`, retail header color order, doubled `||` widths, `function_161ef0`, `if (panel->team_count)`):
+// inlining loop `show_icon`/`seconds` or using `bool show_icon` moves the frame to `0x7a8` (`2861 B`, 710..718 across
+// `0x1603f0`/all-uncast/`short` widths, uniform `l,t,r,b`/`l,r,t,b`/`t,l,b,r`, `row_position.y + 0x14` bottoms,
+// swapped `time_label` sum, aggregate `title_bounds`, and shared colors `710`/`714` at `0x7a0`); keeping `long
+// show_icon` restores exact `fr=0x79c` and `2879/2879 B` (`panel` in `EBP`, exact `origin` reloads) at 697 (`+0xc`,
+// identical across `0x1603f0`/all-uncast/`short` widths, uniform `l,r,t,b`/`t,l,b,r`, `title_bounds` agg,
+// `score_string_list_1608e0`, `row_position.y += 0x18`, `display.team_count`, shared colors, and swapped header color
+// decls; `team_count`-first sums 695; `row_position.y = origin.y + 0x18` before `header_frac` 694 at `+0x20`, `l,r,t,b`
+// `al=394`; diagnostic `volatile height` 707 at `2904 B`). Uniformly moving `++row_number` after `PIN` at all 4 fades
+// with early `team`/`row_player` cuts `mk` 135 -> 88..96 and scores 664 (`l,r,t,b`) / 662 (`l,t,r,b` + early `y + 0x18`,
+// `2879 B`, NOT kept: frame grows to `0x7a4`; `postinc`/`after_frac` 718 at `2858 B`; dropping `entry`/`seconds`/
+// `show_icon` restores `fr=0x79c` and `origin` at `[esp+0x10]` with `al=265`, 716..719 at `2855 B` because plain
+// `height` stays in `ESI` instead of spilling to `[esp+0x28]`). Body unchanged at 679.
+// M3 lane GB r118 (26 valid compiled untried fast trials + 3 repros across 2 batches with all 7 matched peers
+// 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at
+// 2879/2879 B, +0x2, fr=0x798; body unchanged): on HEAD 679: `options = g_4e6948` after `height` + retail header
+// colors ties 679; typed player/team score-entry pointers 715 (`2849 B`, + `bool show_icon` + retail header colors
+// 722 at `2838 B, fr=0x79c`). On clean pure-retail base (plain `height`, two-short `origin`/`row_position`,
+// `row_number = 0` + `frac` no-`fade` `PIN`, retail header colors, uniform `l,t,r,b`, `function_161ef0`,
+// `display.team_count`, HEAD loops) with `row_position.y = origin.y + 0x18` after `header_alpha`: single
+// `score_width` (ternary or `if`) 711 (`2858 B, fr=0x79c, ebp=0`; inline loop args 709 at `fr=0x7a8`); doubled `||`
+// widths + `long show_icon` reaches 488 (`2879/2879 B, 718/718, +0xc, fr=0x79c, ebp=1, al=290, mk=128`; + uniform
+// post-`PIN` `++row_number` 476 at `al=286, mk=125`; inline loop args 567 and `bool show_icon` + typed score pointer
+// 588 at `fr=0x7a8`, NOT kept: relies on `origin` whole copy, doubled widths, and moved `row_position.y`). On GD r54's
+// held `56` (`al=43, mk=12`) and `87` (`al=66, mk=22`) leads: `options = g_4e6948` after `height`, `score_limit` local,
+// `byte *` options casts, `entry_bytes` local in `function_161ef0`, and `(real *)` scroll pointer all tie `56`/`87`;
+// `options` after `0x23f3e0` 325, `score_label` `t,l,r,b` 65 / `l,b,r,t` 66 / `l,t,b,r` 416 (on `87` 94), `bool
+// has_score` 685 (`ebp=0`), no `header_alpha` local 104; expanding `function_15eaf0` inline inside `if (0x188)` snaps
+// `g_4e6948` into `EAX` (`+0x9e -> +0xc4`, 354 on `56` / 682 on `87`) while `O[286]` (`mov ecx, [eax+4]`) stays
+// unchanged, proving `O[286]` is independent of the `g_4e6948` `EAX`/`ECX` swap. Body unchanged at 679.
+// M3 lane 13 r216 (H2M_FAST with all 7 matched peers 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and
+// 0x1631f0 MATCH; control 679 at 2879/2879 B, +0x2, frame 0x798): the viewer (rank 63, 10 references) colours late
+// and takes EDI after x (rank 140) has EBX; a forced-ranking search (24 single decisions) never goes below 679, the
+// frame stays 4 bytes short in every one, so the swap alone is not the gap. Forms: the viewer as a reference 679 (same
+// code), as a pointer to const 679 (same code), through a named pool base 679 (same code), computed after the score
+// display query 699, the scroll cell through a reference with PIN 755 (2824 B). Body unchanged at 679.
+// M3 lane 14 r215 (fast screen with 0x161420, 0x1600f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH; 0x1603f0
+// differs in the reduced image only, through its callee 0x68a90; control 679 at 2879 B, frame 0x798). Team loop forms:
+// the colour initialised from its call 679 (the same code); the team read ahead of the row fade 693 (2888 B); the
+// team-gap step as `row_position[1] += display.team_count ? 0x15 : 0;` 679 (the same score); the active flag as one
+// direct expression 706 (2856 B); the seconds as one ternary 679 (the same code). Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0; 0x1603f0
+// 253 throughout, the rest MATCH; control 679 at 2879 B, aligned 597, masked 227). Retail divides by the spilled fade
+// count at each header fade (`movaps xmm0, zero; divss xmm0, xmm1`, then `divss [slot]`) where ours multiplies by one
+// reciprocal; and retail computes the scroll limit's conversion once where the volatile height is read twice. Forms:
+// the row counted from 0 with `(real)row_number / (real)total_rows` at each fade 684 (2879 B, retail's true divisions,
+// aligned 595); that with a plain height 739 (2840 B); a plain height alone 737 (2840 B); the scroll limit named in the
+// else arm 738 (2840 B), with the counted row 721 (2856 B). Body unchanged.
+// M3 lane 13 r219 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 in the reduced image as in every control). Lane GD r54's two
+// held leads re-measured on today's file: 56 and 87. On both, 0x19eae0's call written `function_19fd00(team == NONE ?
+// 8 : team)` (its own body and both other callers still MATCH) gives retail's team-name block (`mov ecx, 8; je; mov
+// ecx, team`, the table global read late): 56 -> 41 (2879 B, first +0x9e; held as a patch) and 87 -> 72. Left on the
+// 41 form: the options pointer in ECX and the inlined team test's result in AL (retail EAX / CL: the result candidate,
+// 32, colours ahead of the options pointer, 26, and takes EAX), the score flag's false store ahead of the 0x188 test
+// (retail stores it in the else arm), and one scratch step in the score label's inlined string lookup (ours ECX for
+// the +4 read, retail EAX). That form with the score flag back in the else arm 686: the panel pointer's priority falls
+// from 34 to 28, under two 28-priority origin pieces, and it loses EBP. On that 686 form: the true arm's two stores
+// swapped 686, the false arm as one chained store 686, the 0x188 test negated with the arms swapped 686, the time flag
+// as one conditional 204 (2879 B: `mov eax, 1` / `setne` in place of retail's byte stores). A forced-ranking search on
+// the 41 form (24 single decisions) found nothing below 41. Body unchanged at 679.
+// M3 lane 1 r231 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0): every row
+// differs because retail's frame is 0x79c against 0x798 (retail keeps a separate origin word at +0x10 and copies it
+// into the row position); a forced-ranking search over 30 single decisions found nothing below 678 (the frame still
+// four bytes short), so register choices alone cannot reach it. Forms: the first foreground colour brace-initialised `{
+// PIN(fade, 0, 1), 1, 1, 1 }` 679 (no change); the fade count declared right after the total row count 709 (2856 B);
+// the row counter declared there 688; the scroll store as one conditional (`height < screen_height ? 0 : PIN(...)`) 708
+// (2856 B); the team score fields read at each use (no entry pointer) 685; re-measured: the scroll limit named in the
+// else arm 738 (2840 B) and the time flag as `flag1128 || score_to_win != 1` 687. Body unchanged at 679.
+// M3 lane 1 r232 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in every control). The held 41 form re-measured: 41 (2879 B,
+// first +0x9e). On it: the score flag's false store moved with the alternate flag's into the else arm 686 (first +0x20:
+// the panel pointer takes EDI and the height ESI, where retail spills the height and keeps the panel in EBP); the
+// options global read once into a named pointer 41 (same code); that with the else-arm stores 686; both false stores
+// ahead of the 0x188 test 672; the time label's bounds in left, top, right, bottom order 410; that with the score
+// label's in left, right, top, bottom order 419; the score label's order alone 50; the alternate flag as
+// `function_15eaf0() ? false : true` 41 (same code); the time flag as one conditional 677. Body unchanged at 679.
+// M3 lane AO r14 (fast with 0x161420, 0x1600f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH; 0x1603f0 253 in the
+// reduced image as in the control; control 679). Retail reads the screen rectangle's left edge from memory at both uses
+// (`sub ax, [left]` for the width, `add di, [left]` for x) where ours loads it once into a register; top is one dword
+// load reused for the height and y; the origin word at +0x10 shares its slot with the later label rectangle. Forms: the
+// score table pointer as one conditional initialiser 705; the display query passed the flag itself (no `!= false`) 736
+// (2856 B); the name width as a short 707 (2856 B); x built in 16-bit steps (`x = width / 2; x -= ...; x += left;
+// x -= 0x86;`) 679 (same code, left still read once); x in two statements 679; the width as a long 679; both 679;
+// the width truncated implicitly (no cast) 679. Body unchanged at 679.
+// M3 lane 15 r216 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). The held 41 form re-measured: 41 (2879 B, first
+// +0x9e). The allocator's ranking on it: the panel pointer scores 34 with the hoisted false store (one reference in the
+// 0x188 test's block, where three values are referenced) and 28 with that store in the else arm, where it ties with the
+// origin's x and y (28 each, referenced in the title's alpha and initialise blocks); they were created later and win the
+// tie, so the panel loses EBP (686). Retail keeps the else-arm store and EBP, so retail's panel scores at least one
+// point more somewhere. The 41 form's other difference past the opening is one scratch rotation (ours ECX, EDX, EAX
+// where retail has EAX, ECX, EDX) from the score label's inlined string lookup to the time label's test. On the 686 form:
+// the else arm's two stores swapped 686; the alternate flag as `function_15eaf0() == false` 686; the score flag's false
+// store both ahead of the test and in the else arm 316 (2879 B, first +0x9e: the panel keeps EBP but both stores stay,
+// four bytes more in that block); the 0x188 test held in a named bool 686; the time flag's test negated with its arms
+// swapped 686. Body unchanged at 679.
+// M3 lane 2 r219 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). Held 41 form re-measured 41 (aligned 30). On
+// it, the opening flags pocket is a ranking: the inlined team test's result scores 32 and the options pointer 28, so
+// the result takes EAX; a forced decision putting the options pointer first gives 35 (first difference +0xc4), one
+// unit either way does not. Forms: the alternate flag as `function_15eaf0() == false` 41, as a conditional 41, through
+// a named bool 41; the options pointer in a named local for its four reads 41 (all the same code); both flags preset
+// false with one arm 672; the row sum named once 41; the two counts in named locals 327 (first +0x73); the height
+// ahead of the row total 48; the team count named with the row sum 327. With the score flag's false store back in
+// the else arm (686), the panel's opening piece scores 28 and ties with the origin's dword piece (28, created later),
+// which then takes EBP; a forced decision lowering that piece by one, or raising the panel's, gives 34 (first +0x9e),
+// so retail's panel wins that tie by one unit somewhere in its blocks. Forms on the 686 form: the row copy taken after
+// the title block 280 (the panel keeps EBP, but the copy then leaves retail's place); the title bounds as an aggregate
+// initialiser 686; right and bottom from the bounds' own left and top 686; the header row as `+= 0x18` 686; the
+// display's team count at the team gap 683; the 0x188 test through a named value 686; the row total as one float
+// local ahead of the title 682, at the top 658; the scroll element through a reference 604 (2847 B); the header
+// widths in main's order 684, time first 684, name/score/time 686, score/name/time 684; the height after the flags
+// block 698 (2863 B); the row total ahead of the title 357, after the flags block 294; both late 710. The 0x19eae0
+// conditional argument on main's body 706. Body unchanged at 679.
+// M3 lane 2 r221 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). Held 41 form re-measured 41 (2879 B, first
+// +0x9e) and the 686 form 686. Aimed at the origin's dword piece that wins the panel's tie: on the 686 form, the title
+// bounds taken from the row position 686; left and top from the row position with right and bottom from the bounds'
+// own 686; x from the row position and y from the origin 686; that bounds form on the 41 form 41; the title bounds
+// from the row position with the header row as `+= 0x18` 686. Each time the copy folds back to the origin and its
+// piece keeps its references, so the tie is unchanged. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
@@ -2012,9 +2594,9 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		real row_fade = (alpha - (real)row_number / fade_count * 0.5f) * 2.0f;
 		real row_alpha = PIN(row_fade, 0.0f, 1.0f);
 		long team = display.teams[team_row];
-		word name[0x100];
-		name[0] = 0;
-		function_19eae0(team, name);
+		s_event_name_buffer name;
+		name.text[0] = 0;
+		name.function_19eae0(team);
 		++row_number;
 		row_position[1] += 0x14;
 		color3f color;
@@ -2028,7 +2610,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		bool active = false;
 		if (function_15eaf0() && team >= 0 && team < 8)
 			active = (g_4e9ae8->wc & (1 << team)) != 0;
-		game_engine_score_row_build(row_position, (s_score_row_columns const *)panel, &color, row_alpha, name,
+		game_engine_score_row_build(row_position, (s_score_row_columns const *)panel, &color, row_alpha, name.text,
 			display.team_ranks[team_row] / 2 + 1, *(short *)(entry + 0x1d2), seconds,
 			!active, &panel->teams[team_row]);
 	}

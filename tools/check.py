@@ -770,7 +770,7 @@ def fast_check(wanted, retail, jobs, root=ROOT, started=None):
                                          'there are unknown')
         sources = build.source_objects(root)
         units |= reduced.pinning_units(full.linkmap, full.image, found, sources)
-        units |= reduced.named_units(reduced.bodies(targets, root), full.linkmap, sources)
+        units |= reduced.named_units(reduced.named_bodies(targets, markers, rows, root), full.linkmap, sources)
     timings = {}
     image_path = os.path.join(root, FAST_IMAGE)
     map_path = build.build(root, units=units, image=image_path, include=include, jobs=jobs, reuse=True,

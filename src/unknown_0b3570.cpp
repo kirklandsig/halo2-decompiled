@@ -203,15 +203,6 @@ void __stdcall function_0b2fc0(s_network_message_session_query const *message)
 	}
 }
 
-long g_4d8f04;
-bool g_4d8f08;
-long g_4d8f0c;
-c_data_allocator *g_4d8f10;
-
-struct s_0b35e0_entry;
-extern long g_4d8f14;
-extern s_0b35e0_entry *g_4d8f18;
-
 bool function_b3610(void);
 __declspec(noinline) void function_b3670(void);
 

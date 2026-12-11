@@ -298,7 +298,8 @@ long function_10a460(long object_index)
 	return result;
 }
 
-/* the scenery object type definition */
+/* the scenery object type definition: its callbacks, then its type list
+   (object, then scenery) */
 bool __stdcall function_10a1b0(long scenery_index, void *placement, bool *result);
 bool __stdcall function_10a2f0(long scenery_index);
 void __stdcall function_10a240(long scenery_index);
@@ -321,7 +322,14 @@ struct s_scenery_type_definition
 	bool (__stdcall *handler40)(long);
 	void *unknown44[11];
 	void (__stdcall *handler70)(long, transform4x3f *);
+	void *unknown74[4];
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+extern s_scenery_type_definition g_467ff0;
 
 s_scenery_type_definition g_467ff0 =
 {
@@ -340,7 +348,9 @@ s_scenery_type_definition g_467ff0 =
 	function_10a240,
 	function_10a2f0,
 	{ 0 },
-	function_10a390
+	function_10a390,
+	{ 0 },
+	{ &g_4678e8, &g_467ff0 }
 };
 
 bool scenery_animation_begin(long object_index, long animation_name, short frame, long attached_object_index, bool interpolate, bool loop, long animation_graph_index);

@@ -21,7 +21,7 @@ typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, 
 typedef void (__stdcall *t_41490_callback)(void *);
 
 long function_15d70(long tag, long stage, long pass, bool first, bool second);
-void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
+void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, t_41490_callback callback, void *context, point3f const *position);
 
 // @flags /O2 /Gr
@@ -84,7 +84,86 @@ struct s_widget_object
 	long widget_head;
 };
 
-s_widget_type g_467498[3];
+void __stdcall function_115d10(void);
+void __stdcall function_115d50(void);
+void __stdcall function_115d70(void);
+void __stdcall function_115d80(void);
+long __stdcall function_115da0(long, long);
+void __stdcall function_115ff0(long);
+void __stdcall function_1160c0(real);
+void __stdcall function_116010(long, long);
+void __stdcall function_116080(short, long);
+void __stdcall function_116a10(void);
+void __stdcall function_116a50(void);
+void __stdcall function_116a70(void);
+void __stdcall function_116a80(void);
+long __stdcall function_116980(long, long);
+void __stdcall function_1169f0(long);
+void __stdcall function_1168a0(real);
+void __stdcall function_116b00(long, long, long, long, long, long, void *);
+void __stdcall function_117060(void *);
+long __stdcall function_116ac0(long);
+void function_c3a40(void);
+void function_c3a80(void);
+void function_c3aa0(void);
+void function_c3ab0(void);
+long __stdcall function_c3ad0(long, long);
+void __stdcall function_c3cc0(long);
+void __stdcall function_c3f90(real);
+/* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/unknown_072c70.cpp) */
+static void __stdcall widget_null_callback(long, long) {}
+
+s_widget_type g_467498[3] =
+{
+	{
+		0x616e7421,
+		0x0,
+		(void (*)(void))function_115d10,
+		(void (*)(void))function_115d50,
+		(void (*)(void))function_115d70,
+		(void *)function_115d80,
+		(long (__stdcall *)(long, long))function_115da0,
+		(void (__stdcall *)(long))function_115ff0,
+		(void (__stdcall *)(long))function_1160c0,
+		(long)function_116010,
+		0,
+		0,
+		0,
+		(void (__stdcall *)(short, long))function_116080
+	},
+	{
+		0x636c7764,
+		0x0,
+		(void (*)(void))function_116a10,
+		(void (*)(void))function_116a50,
+		(void (*)(void))function_116a70,
+		(void *)function_116a80,
+		(long (__stdcall *)(long, long))function_116980,
+		(void (__stdcall *)(long))function_1169f0,
+		(void (__stdcall *)(long))function_1168a0,
+		(long)widget_null_callback,
+		(long)function_116b00,
+		(t_41490_callback)function_117060,
+		(long (__stdcall *)(long))function_116ac0,
+		(void (__stdcall *)(short, long))widget_null_callback
+	},
+	{
+		0x7464746c,
+		0x0,
+		(void (*)(void))function_c3a40,
+		(void (*)(void))function_c3a80,
+		(void (*)(void))function_c3aa0,
+		(void *)function_c3ab0,
+		(long (__stdcall *)(long, long))function_c3ad0,
+		(void (__stdcall *)(long))function_c3cc0,
+		(void (__stdcall *)(long))function_c3f90,
+		0,
+		0,
+		0,
+		0,
+		0
+	}
+};
 
 PRIVATE short widget_type_find(long key)
 {

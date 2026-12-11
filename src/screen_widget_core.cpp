@@ -7,6 +7,9 @@
    panes in unknown_22f6ca.cpp. */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "screen_widgets.h"
 #include "unknown_19b516.h"
 #include "globals.h"
@@ -265,7 +268,9 @@ void c_widget::function_230134(long string_handle, word *buffer)
 	}
 }
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 bool window_manager_channel_window_in_use(long channel, long index);
 
 /* whether a window of a lower channel with the same index is in use */
@@ -388,7 +393,7 @@ void c_class_1473c9::select_pane(short *pane_offset)
 }
 
 /* the screen with a list */
-// @retail 0x230451
+// @retail 0x230451 abstract
 c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list) :
 	c_class_1473c9(screen_id, channel, window_slot, user_flags),
 	list(list)

@@ -38,7 +38,9 @@ LPVOID WINAPI function_12c090(SIZE_T size, DWORD attributes);
 void *g_510c3c;
 bool g_510c40;
 
+#if !GAME_BUILD // the game build links these overrides in place of the library's
 __forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);
+#endif
 
 // @retail 0x12280
 LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
@@ -55,7 +57,9 @@ LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 	}
 }
 
+#if !GAME_BUILD // the game build links these overrides in place of the library's
 __forceinline void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes);
+#endif
 
 // @retail 0x122c0
 void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes)

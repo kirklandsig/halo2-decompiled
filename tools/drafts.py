@@ -46,12 +46,13 @@ def disabled_lines(path):
                 word, rest = m.group(1), _expression(m.group(2))
                 if word in ('if', 'ifdef', 'ifndef'):
                     parent = any(stack)
-                    zero = word == 'if' and rest == '0'
+                    # GAME_BUILD is defined only by tools/game_build.py, so the checker sees 0
+                    zero = word == 'if' and rest in ('0', 'GAME_BUILD')
                     stack.append(parent or zero)
                 elif word == 'elif':
                     if stack:
                         parent = any(stack[:-1])
-                        stack[-1] = parent or rest == '0'
+                        stack[-1] = parent or rest in ('0', 'GAME_BUILD')
                 elif word == 'else':
                     if stack:
                         parent = any(stack[:-1])

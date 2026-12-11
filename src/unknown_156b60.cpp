@@ -1,4 +1,5 @@
 #include "unknown_11c920.h"
+#include "render_state_cache.h"
 #include "frame_storage.h"
 #include "globals.h"
 #include "effects.h"
@@ -7,7 +8,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 #include "function_context_storage.h"
-#include "shader_storage.h"
+#include "shader_cache.h"
 #include "unknown_0259d0.h"
 
 struct s_render_entry_156b60
@@ -39,8 +40,10 @@ struct s_shader_cache;
 struct s_cache_record;
 struct s_sort_record;
 
+#if !GAME_BUILD
 extern dword g_4b8348;
-byte const g_43f78f[] = {43, 0, 11, 255};
+#endif
+#define g_43f78f (g_43f408[43])
 
 real function_13b390(void const *function, real input, real range);
 dword function_13bc00(s_tag_data const *function, real input);
@@ -59,7 +62,7 @@ s_cache_record *function_1e2d0();
 matrix3x3 *function_142da0(real yaw, real pitch, real roll, matrix3x3 *out);
 vector3f *function_143070(matrix3x3 const *m, vector3f const *v, vector3f *out);
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void function_40e30(short group, long tag, real distance, long level, short kind,
+void function_40e30(short group, long tag, real distance, long level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
 void __stdcall function_157020(byte *definition, point3f const *position, vector3f const *forward,

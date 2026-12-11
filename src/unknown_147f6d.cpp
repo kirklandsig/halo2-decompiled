@@ -9,6 +9,9 @@
    windows are the screen channels of unknown_234c64.h. */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "screen_widgets.h"
 #include "unknown_030290.h"
 #include "unknown_19b510.h"
@@ -26,13 +29,15 @@ c_window_manager::c_window_manager()
 {
 }
 
-long g_47ff54;
+long g_47ff54 = NONE;
 
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
 void function_236299(long sound);
 
+#if !GAME_BUILD
 s_profile_edit g_54e5d0;
+#endif
 
 struct s_player_profile; /* player_slots.cpp */
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
@@ -1280,8 +1285,9 @@ c_class_1473c9 *__stdcall press_start_screen_open(s_screen_parameters *parameter
 c_class_1473c9 *__stdcall legalese_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
+#if !GAME_BUILD
 extern dword g_54d5b8;
-extern dword g_54d5bc;
+#endif
 
 struct s_controller_event;
 bool function_155f60(void);
@@ -1420,9 +1426,10 @@ done:
 	g_main_menu_campaign_chosen = false;
 }
 
+#if !GAME_BUILD
 extern char g_54d5a8;
 extern real g_54d5ac, g_54d5b0, g_54d5b4;
-extern dword g_54e7fc;
+#endif
 void player_slots_initialize();
 
 // @retail 0x1476c7

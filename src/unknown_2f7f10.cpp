@@ -3,6 +3,7 @@
 // spheres with a triangle: the triangle's corners and the spheres' centres
 // taken into the world, and each sphere close enough to the triangle passed
 // to the collector as a contact. The query is marked in the timing stream.
+#include "triangle_terms_2f7b20.h"
 #include "timer_mark_2ebc80.h"
 #include "point_triangle_308d90.h"
 
@@ -94,17 +95,8 @@ public:
 
 // an agent holding the terms that solve for a point's weights in the
 // triangle's plane (0x308910)
-class class_2f7f10
-{
-public:
-	char unknown0[0xc];
-	float terms[4];
-
-	void function_2f7f10(void const *a, void const *b, void const *input, void *collector);
-};
-
 // @retail 0x2f7f10
-void class_2f7f10::function_2f7f10(void const *a, void const *b, void const *input, void *collector)
+void triangle_terms_2f7b20::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	timer_add_2ebc80("TtMultiSphereTriangle");
 	body_2f7f10 const *side_a = (body_2f7f10 const *)a;

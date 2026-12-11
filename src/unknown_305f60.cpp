@@ -138,9 +138,12 @@ public:
 };
 
 // the corner flips tried in turn (each a bit pattern of the corner nibble)
-static const unsigned short g_corner_flips_413690[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
+#define g_corner_flips_413690 g_413690
+extern const unsigned short g_413690[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
 
-static __declspec(align(16)) const unsigned long absolute_mask_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+/* the absolute-value mask (verified at 0x455940) */
+extern __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+#define absolute_mask_455940 g_455940
 
 struct corner_305bf0;
 struct corner_key_305bf0;

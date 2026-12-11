@@ -5,18 +5,6 @@
 #include "unknown_12b400.h"
 #include <string.h>
 
-/* the memory source the voice pool is built from (0x476fbc, vtable 0x4508fc):
-   whole pages from the top of the physical memory map; releasing does
-   nothing */
-class c_physical_memory_source : public c_memory_source
-{
-public:
-	virtual void *allocate(long size);
-	virtual void release(void *block) {}
-
-	long unknown04;
-};
-
 c_physical_memory_source g_476fbc;
 
 // @retail 0x531b0

@@ -11,7 +11,7 @@ struct s_transition_state
 	union
 	{
 		long flags;
-		struct { byte active; byte changed; word unknown02; };
+		struct { bool active; bool changed; word unknown02; };
 	};
 	long index;
 	long unknown08;

@@ -1,31 +1,14 @@
 // @flags /O2 /GL-
-#include "motion_step_319f70.h"
+#include "motion_31ad80.h"
 #include <string.h>
-struct lane_b_solver_result
-{
-	char unknown_00[0x10];
-	__m128 next_linear;
-	__m128 next_angular;
-	char unknown_30[0x10];
-	__m128 linear;
-	__m128 angular;
-	char unknown_60[0x20];
-};
 inline void lane_b_clear_w(__m128 &value)
 {
 	__m128 mask;
 	memcpy(&mask, g_415120, sizeof(mask));
 	value = _mm_and_ps(value, mask);
 }
-class lane_b_motion : public class_3114d0
-{
-public:
-	__m128 saved_40;
-	__m128 saved_50;
-	const lane_b_solver_result *integrate(const float *step, float scale, const lane_b_solver_result *result);
-};
 // @retail 0x31b4c0
-const lane_b_solver_result *lane_b_motion::integrate(const float *step, float scale, const lane_b_solver_result *result)
+solver_result_31a8c0 const *class_31ad80::function_31b4c0(float const *step, float scale, solver_result_31a8c0 const *result)
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), rotate_319f70(transform_rotation, result->angular));

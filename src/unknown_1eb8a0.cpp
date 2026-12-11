@@ -1141,6 +1141,114 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // register itself and compares with the memory constant afterwards; retail forms both ramp halves before the two
 // subtractions; the impulse factor's products take the rate and the axis loads first; a function-wide XMM zero where
 // retail builds each zero in place. The positional count rises on every one of these, so none is kept.
+// Selecting the zero-tick input at the scale call or scaling the two sources in separate branches 715/702.
+// A common failed-step reset 662, ticks alone as the failure result 726 (frame 0x20), reset and completion in the
+// same exit 586. Failure assigned from the settling test after/before velocity publication 588/614, one velocity
+// adjustment for both settling paths 662, settling outcome with the common reset 657. The sample still lacks EBX.
+// M3 lane GB r44 (26 fast trials across 3 batches with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all matched peers MATCH unless
+// noted; control 567 at 2877/2881 B, +0x9, fr=0x24, al=698, mk=419; body unchanged): on main's 567 body, both ramp halves
+// formed before subtraction (`up = (e * 4.f) * 0.5f; down = ((e - third) * 3.f) * 0.5f; rem = step - up - down;`) 579
+// (mk 270), coalesced `e = 0.001f; if (!(0.001f > t)) { e = rate * k; if (!(t > e)) e = t; }` 578 (mk 266), both halves +
+// unfolded lo/hi + est 682 (al 574), `&out->position` at all three vector3f_scale calls 569 (2884 B, al 627, mk 254; with
+// both halves 579). On the 3-call step + 2-call ramp structural lead (no vector3f_add, 0x1eb6f0 MATCH): coalesced `e`
+// reproduces retail's exact 7-insn clamp and memory 0.001f compare (711, +0x5, al 439, mk 150; with `&out->position`
+// scaling 716 at 2884 B, mk 133; early-ret step 723/721 at +0x28, al 375, mk 135; with `0.001f >= e3` and dot3f 723-731);
+// existing `basis_dot_xzy` (vector_products.h) for both activation lengths recovers retail's exact i/k/j x87 sqrt order and
+// in-place delta scaling with no `movaps` copies, dropping ternary-cap + unfolded lo/hi/est + `&out->position` scaling from
+// 717 to 588 (2879/2881 B, +0x1d, al 344, mk 141, 125 consecutive byte-identical insns and no hoisted xorps), and with
+// coalesced `e` + `rem_cnt` reaching exact 734/734 insns and mk 116 (590 raw at 2867 B, +0x5, al 392; no `rem_cnt` 676;
+// early-ret + `rem_cnt` 693, mk 122). Clean forms on `basis_dot_xzy` without match-only forms (`vector3f qr = counter == 0
+// ? *g_4687a4 : *q;`, `position` scaling, plain lo/hi and `e3 > 0.001f`) keep 0x1eb6f0 MATCH and all three entry homes at
+// 702-727 (al 380-409, mk 161-168; mutating `q` loses 0x1eb6f0 at 745).
+// M3 lane GB r46 (42 untried fast trials across 3 batches with 0x1eb6f0, 0x1ed4a0, 0x30bf0 and 0x24590 all MATCH
+// unless noted; control 567 at 2877/2881 B, +0x9, al 698, mk 408; body unchanged): zero-new-helper forms on main:
+// `basis_dot_xzy` alone 669 (+0x5, hoists `xorps xmm6`), `s->limit` read directly 681 (+ `s->distance = len3` 671),
+// both 677 (+ ramp halves 676 at 2881/2881 B), `basis_dot_xzy` + `vector3f_scale(&delta)` 661 (+ `vector3d_from_points3d`
+// + `vector3f_scale(&s->impulse)` 695); existing `PIN` clamp with `k` first all-3/c1+c3/c2 726/686/724 (breaks `0x1eb6f0`
+// 22; + `basis_dot_xzy` 715, + no `limit` 734, + halves 722), `PIN` with inline `k` 814 (+ `basis_dot_xzy` 802, + no `limit`
+// 813); unfolded `lo/hi` + `est` + `rem_cnt` 681 (no `volatile` `cnt` 691, + `magnitude3d(&qr)` settle 681, + coalesced `e`
+// + halves + `&out->position` 681), + `basis_dot_xzy` 597 (eliminates hoisted `xorps`, +0x9; + halves 597; + no `limit` 590;
+// + coalesced `e` 575; + coalesced `e` + halves 573 at 2883 B, 734/734 insns, al 659; + `&out->position` 580; + target/dir
+// helpers 667, al 541; + `src` pointer 676/686); main + coalesced `e` / `magnitude3d(&qr)` settle / `0.001f < e3` all 567
+// (same code); main + `src` pointer 594. `__forceinline` 3-call step + 2-call ramp structural leads (`s_ease_state const *`):
+// ternary/coalesced/early 668/690/721 (all `0x1eb6f0` MATCH, mk 197 on coalesced; + `vector3f_scale(&qr)` 604; + active
+// `vector3f_add_scaled` 689; + `0.001f < e3` or `magnitude3d(&qr)` 690; no `rem_cnt` 663).
+// M3 lane 4 r289 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567). Allocator
+// reading: d's candidate (priority 16, cost 16, nine references) is coloured last, into EBX over the update block, and
+// q's starts at the output copy (priority 38, EDX). Forms: the three 12/8 factors as `k = 8.f; if (s->fast) k = 12.f;`
+// 567 (same code); `long counter = s->counter;` read at the top 735 (2861 B, 0x1eb6f0 31); the length-cap test named
+// once (`bool limited`) for len3 and `s->limited` 701 (2873 B); the three `< 0.f` floors (rem, rem2, lo) through the
+// file's MAX 570; the active block's alignment weight as one expression 567 (same code). Body unchanged.
+// M3 lane 1 r194 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567). A 524 set
+// (2869 B; full check of the 522 form lost nothing), HELD at review, body as on main: it needs the clamp helper inlined
+// through __forceinline with the factor read ahead of its `if` and qr as a whole-point copy (forms kept only on a byte
+// match); without them the rest (3)-(6) is 581, worse than main, and the helper left to the compiler is 881 (calls). The set,
+// each part from retail's code: (1) the three clamps as one three-call helper, ease_step, that reads the fast flag ahead of its `if`:
+// retail selects the 12/8 factor before 3/8 of the distance at all three, and at the second clamp that same read
+// serves `s->fast ? 7 : 1` (`neg cl` on the CL loaded at the clamp), so the read is not inside the `if` (inside it
+// 660); (2) the output's lo and hi as `0.5f * ((x - third3) * 3.f)`: retail multiplies by 3.0 and by 0.5 apart
+// (xmm7/xmm6), where `(x - third3) * 3.f * 0.5f` folds to one product by 1.5 (folded 672, `/ 2.f` 672; LEAD,
+// match-only: the two `* 3.f` parts named, then halved, 522); (3) s->limit read at each use (retail reloads
+// [esi + 0x48] three times; a limit local 706); (4) the impulse through vector3f_scale and vector3f_add (by hand 709
+// with the caller 0x1eb6f0 at 2); (5) a target pointer formed once for both arms and the refresh (retail's `lea eax,
+// [esi + 0x30]` ahead of the branch; without it 665); (6) both direction refreshes through vector3d_from_points3d
+// (by hand 531); (7) qr as `vector3f qr = counter == 0 ? *g_4687a4 : *q;` (retail copies it whole through EDX after
+// the cmove; main's reassigned q with a member copy 738/751, the caller 22). Still differs: d in EBX at entry where
+// retail keeps q (q's piece still starts at the output copy), the output head's float homes (retail holds 3.0 and
+// 0.5 in xmm7/xmm6 and spills third3, cnt and the inner MAX to the stack), the first arm's `+ 3.f + 0.5f` folded to
+// 3.5 (retail adds them apart) and the align arm's j, i, k store order. Forms: a ramp-distance helper
+// (`speed * ticks * 0.5f`; it folds after inlining) 733; a ticks helper for the two activation ramps 525 (written
+// out 522); the delta through vector3d_from_points3d 670 (with the limit local 708) and its scale through
+// vector3f_scale 522 (same score); the factor read after 3/8 529, after `result = 0.001f` 525; the third clamp
+// written out 592; qr through a pointer ternary 522 (same score); this update block with main's output stage 731
+// (caller 22), main's update block with this output stage 701. On 522: the first arm's ticks rounded from a named
+// sum 598, with `3.f - cnt` named 535, `3.f - cnt` named alone 616, cnt not volatile 621 (with the named sum 626,
+// with both 626), the qr scale through vector3f_scale 636, the step helper with an early `return 0.001f` 692 (factor
+// first 689), its cap through MIN 682. A forced-ranking search on the 670 form found no single decision that moves
+// the entry (best 666).
+// M3 lane 14 r188 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567, aligned
+// 681, masked 268). Retail reading: q is loaded into EBX at entry, EBX then serves as the copy temporary of the start
+// copy (ECX keeps the fast flag for the duration, EDX the start address, EDI the position), and q is reloaded into EBX
+// right after the activation block's first normalize call, so q's second piece spans the active block and the 0.866
+// test; d is read from its stack home at each use. Forms: the 12/8 factor read once into a function-scope local for
+// all three clamps 767 (2827 B, 0x1eb6f0 22); a target pointer for both activation arms and the refresh 567 (same
+// code); that with s->limit read at each use 680; with both direction refreshes through vector3d_from_points3d 597
+// (2875 B, aligned 582, masked 247); that with s->limit read at each use 661 (aligned 565, masked 237). Body unchanged.
+// M3 lane 5 r280 (reduced-image screen with all of this file's functions and 0x30bf0, all MATCH unless noted; control 567,
+// aligned 681, register-masked 289). Allocator reading: q has one candidate, from the output copy on (priority 38, EDX); d's
+// over the update block scores 16 (+54 from its references, 30 of them from the alignment dot's block, where five
+// candidates are referenced; -38 from 21 blocks it spans unreferenced) and takes the one free register left, EBX. So
+// retail's EBX for q from entry needs d's candidate at or below zero (it never gets a register in retail). Forms: the
+// tick length read through a file-local inline accessor at every use 726 (2860 B: the clock is no longer held in a
+// register); the ticks-per-second conversion through one 567 (same code); both 726; the read-only pointer parameters
+// (a, b, d, q, pos) declared const 567 (same code). Diagnostic: the caller passing `state` without its address-taken
+// reference 567 here (0x1eb6f0 4), so the callee does not follow the caller's escape of the state. Body unchanged.
+// M3 lane 11 r203 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567, aligned
+// 681, register-masked 268). On lane 1 r194's held 524 set (re-measured 524, aligned 518, masked 185): the step helper
+// taking the 12/8 factor as its argument (`ease_step(distance, factor)`, each caller passing `s->fast ? 12.f : 8.f`, so
+// the factor is formed ahead of the 3/8 product with no declaration ahead of the `if`) 557 at 2859 B (aligned 500,
+// masked 171); its two parameters swapped 557 (same code); with qr through a pointer ternary 557 (same code); qr copied
+// in an if/else 612; copied whole, then replaced on the first tick 732 (caller 0x1eb6f0 22); a named source pointer with
+// a member copy 636; main's reassigned q with its member copy 753 (caller 22); the 524 set with main's reassigned q and
+// an aggregate copy 744 (caller 22), with the factor argument as well 754. Held as a patch (557): it still needs qr as
+// a whole-point copy. Left on it: d in EBX at entry (retail q), the clamp's xmm numbering, the ramp's up/down products
+// (retail forms both before halving them) and the output stage.
+// Projecting the published sample scored 669, using it for the working sample 672, both 685, and taking one
+// sample copy for all three uses 649. Scaling the steady, early or settling displacement directly from the
+// working vector scored 716/678/607. A common ramp scale scored 772, a separate ramp displacement 738,
+// and converting all three output speeds from the working vector 725. The existing fallback normalizer
+// at activation, refresh or both scored 731/721/795. It stays out of line where retail calls 0x30bf0.
+// With both sites changed the sampled velocity takes EBX and the zero tick selects its fallback with cmove,
+// as in retail. That form shortens the function to 2808 bytes. The opening body keeps the direction in EBX.
+// Completed angular gains chosen per interval at activation, refresh or both 578/606/602. Settling clock
+// step chosen per interval 679; with activation, refresh or both 685/699/701. Upper endpoint first at
+// activation and refresh 574. All retained the 0x24 frame and the direction in EBX at +0x9. Retail
+// keeps the sampled velocity there and multiplies the clamped starting alignment after the branches join.
+// Measuring projected speed only before settlement scored 694, after measuring the target distance 716.
+// Comparing signed stopping distance directly scored 715. Carrying acceleration and stopping distance
+// together scored 689. Qualifying the speed measurement by time and state scored 670, resolving acceleration
+// with admission 684, and measuring only in the positive-speed phase 681. Using remaining clearance scored
+// 662 at 2872 bytes. All eight still load the supplied direction into EBX at entry.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -1858,6 +1966,8 @@ counters_done:
 // and the sphere's constructor 0x2def90 (Havok, standard convention).
 #include "unknown_1efac0.h"
 #include "unknown_1eb550.h"
+#include "unknown_1cec30.h"
+#include "unknown_11cc90.h"
 #include <xmmintrin.h>
 extern real g_47f05c;
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
@@ -1877,54 +1987,181 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 {
   real extra = g_47f05c + 0.001f;
   long selected = NONE;
-  __m128 rotation[3];
-  rotation[0] = _mm_setzero_ps();
-  rotation[1] = _mm_setzero_ps();
-  rotation[2] = _mm_setzero_ps();
+  hkTransform transform;
+  transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
+  transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
+  transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
   for (long index = state->field_13 + 1; index < 3; index++)
   {
    byte *shape = *(byte **)(*(byte **)(input + 8) + 0x24) + index * 0x80;
-   real radius = *(real *)(shape + 0x2c) - extra;
-   if (g_47f05c > radius) radius = g_47f05c;
+   real radius = MAX(g_47f05c, *(real *)(shape + 0x2c) - extra);
    c_2def90 sphere(radius);
-   __m128 position = _mm_set_ps(0.0f, *(real *)(input + 0xf0), *(real *)(input + 0xec), *(real *)(input + 0xe8));
-   position = _mm_add_ps(position, *(__m128 *)(shape + 0x70));
+   transform.m_translation.set(*(real *)(input + 0xe8), *(real *)(input + 0xec), *(real *)(input + 0xf0));
+   transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, *(__m128 *)(shape + 0x70));
    transform4x3f matrix;
    matrix.scale = 1.0f;
    matrix.forward.i = 1.0f;
-   matrix.forward.j = ((real *)&rotation[0])[1];
-   matrix.forward.k = ((real *)&rotation[0])[2];
-   matrix.left.i = ((real *)&rotation[1])[0];
+   matrix.forward.j = transform.m_rotation.m_col0(1);
+   matrix.forward.k = transform.m_rotation.m_col0(2);
+   matrix.left.i = transform.m_rotation.m_col1(0);
    matrix.left.j = 1.0f;
-   matrix.left.k = ((real *)&rotation[1])[2];
-   matrix.up.i = ((real *)&rotation[2])[0];
-   matrix.up.j = ((real *)&rotation[2])[1];
+   matrix.left.k = transform.m_rotation.m_col1(2);
+   matrix.up.i = transform.m_rotation.m_col2(0);
+   matrix.up.j = transform.m_rotation.m_col2(1);
    matrix.up.k = 1.0f;
-   matrix.position = *(point3f *)&position;
+   matrix.position.x = transform.m_translation(0);
+   matrix.position.y = transform.m_translation(1);
+   matrix.position.z = transform.m_translation(2);
    if (!function_1c5210(&matrix, &sphere, *(long *)(input + 0x18), *(long *)(input + 0x24))) selected = index;
   }
   return selected;
 }
 
+// score 110 (was 313), 2140/2140 B, full check 0 LOST (0x1c5210 and 0x1ed340 MATCH): 0x1c5210 matrix copy via
+// component_matrix_frame/havok_from_vector3d stops LTCG hoisting 1.0f/matrix stores out of the probe loop; dropped
+// component_index/component_data locals; vector3d_from_points3d; real a/b in planar slowdown; direct input target
+// reads and plain x/y scaling (delta.i *= scale gave 327; scalar x/y gives 110 without a 1-caller vector2f_scale); length_sq3f(output + 0xc); MAX(g_47f05c, ...) in probe; current before field_13
+// store; bool valid contact scan loop with per-iteration contact pointer. Remaining 83 diffs are register/schedule
+// ties (entry spills, disabled velocity.i store order, moving-object/field_50/probe regs, target add, closing adds).
+// score 313 (was 323): the rotated planar target feeds the two-point difference. Its components reach
+// the magnitude in XMM0 and XMM1 as in retail. At +0x58 the change byte still clears after the two
+// pointer spills. The frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
+// 566), and the rigid-body indices come through the existing inline getter at both sites, which retail expands there
+// (566 -> 524). Left: the moving-object arm now sits below the join where retail keeps it in place (with the first
+// index in a long it stays in place, 515, but retail compares the index in 16 bits: lead, a type picked by score);
+// our probe loop sets the matrix's 1.0 diagonal and the transform's off-diagonal copies once ahead of the loop, where
+// retail stores them each pass (the zero columns are ahead of the loop in both); the squared length of field_50 sums
+// k, j, i where retail sums i, j, k; the target block computes x and y in x87 where retail computes them in SSE and
+// converts them through two float temps; the clamp of the radius stores the margin first in retail; the slots of
+// the two bytes, the component and the vectors sit lower than retail's. Tried on the transform (566): the diagonal
+// stored in the transform and read back 566 (same code); the position as an aggregate copy 589; the transform zeroed
+// at the loop top 555 or after the sphere 557 (frame 0xe8 each); the matrix declared outside the loop 566; element
+// reads through a cast 566; vector3f_scale for the disabled arm's scaled velocity 560 (548 with the getter); the
+// component without its index and data locals 574, through havok_component_get 574. On the long-index lead (515):
+// the identity (zero columns and diagonal) set in the loop with every element read back, at the top 509 or after the
+// sphere 505 (frame 0xe8, only some copies stay in the loop); the matrix parameter of 0x1c5210 non-const everywhere
+// (diagnostic) 515; the acceleration chosen by value (`flag ? a : b`) 513; the planar delta as a vector2f through
+// magnitude2d 516; `sqrt(x * x + y * y)` 516; the field_50 differences through a pointer local 515; length_sq3f 516;
+// the second getter's result in a long 509; vector3f_scale for the disabled arm 502 (2140 B, the scaled velocity then
+// stays in XMM5); the scratch aggregate split into plain locals 531.
+// M3 lane 15 r169 (fast screen with 0x1ed340, 0x1c4b00, 0x2901e0, 0xfa100, 0x119020, 0xb77d0, 0x118700 and 0x1c5210,
+// all MATCH; control 524). Kept: the second rigid-body index in a long (retail extends it and compares in 32 bits), the
+// acceleration chosen by value (retail branches and loads one field or the other), the planar delta as a vector2f
+// through magnitude2d (retail computes it in SSE and converts it through two float temps), the scratch aggregate split
+// into three vector locals, the source velocity local pointing at the vector it reads (retail's dead `add eax, 0x30`)
+// and the field_50 square through length_sq3f (i, j, k): 323 at 2140 B, with retail's entry registers (velocity in
+// EBX, state in ESI, the component spilled). Ablations on 323: the index short 400, the acceleration by address select
+// 472 (2156 B), scalar x and y with the double root 447 (2105 B, frame 0xc8), the aggregate kept 402, the source
+// velocity as a byte pointer 464. Steps: the contact loop's exit as `i >= count` 474 on the old body (the entry
+// allocation flips); the found flag 519, then the vector2f delta 507, the value select 469, the split 441, `changed`
+// declared ahead of the velocity copy 400 (all with the flag); the direct exits on that body 460 (`==`) / 459 (`>=`);
+// the source vector 411; length_sq3f alone 398; with vector3d_from_points3d for the change as well 320, but without
+// the moved `changed` (a declaration moved above a pointer: match-only) that is 395, and without both helpers 336.
+// Leads (match-only) on 323: a found flag set in the contact scan and tested after it 315 (retail's break jumps
+// straight to the counter clear); `changed` declared ahead of the velocity copy 398. Also on 323: field_50 through a
+// pointer local for all its uses 394; vector3d_from_points3d for the change with the plain square 323. Not kept:
+// vector3f_scale in the disabled arm 513 (2159 B); the delta used directly without x and y 480 (2121 B); scalar x and y with a vector built
+// for magnitude2d 432 (2105 B, frame 0xc8, x87 again); the target read from the input fields 395; the moving object's
+// component through havok_component_get, length_sq3f on the target and velocity tests, the probe's translation
+// written through a reference, the closing adds through vector3f_add (either operand order) and the facing read
+// through a vector2f pointer 320 each on the 320 body (the same code each); the planar speed without the double locals
+// 395, through magnitude2d 436 (2153 B). Left: the probe loop's hoisted matrix stores and 1.0, the disabled arm's
+// velocity.i store order, the moving object's component register, the target products' operand order (retail
+// f4*ti, f8*tj, f4*tj, ti*f8), the x87 pops after the planar root and the closing adds' j and k operand order.
+// M3 lane 16 r214 (fast; control 323; body unchanged): the radius clamp through this file's MAX 323 (the margin is then
+// stored first, as retail, but nothing else moves); the probe's rotation copies through rotation_part() 323 (same
+// code); the matrix filled by an inline helper taking the matrix and the transform by pointer 323 (same code: the
+// 1.0 stores and the copies still leave the loop); the probe loop written in place of its helper 323 (same code);
+// the component address formed ahead of the field_13 store (retail's load order there) 398.
+// M3 lane 3 r337 (fast; control 323, 209 after aligning the two listings; body unchanged): the target's four products
+// are formed in retail's operands (f4*ti, f8*tj, f4*tj, ti*f8) once the target is read through the input fields
+// everywhere instead of the named pointer (the pointer's offset-0 read ranks lowest), 323 (aligned 209: the two
+// delta.j products are then computed in the other order and xmm0/xmm1 swap); only the delta rows read through the
+// input fields 323 (aligned 203); delta.j's terms swapped, with or without the pointer, 323 (same code); the disabled
+// arm with each axis scaled and subtracted together 326; each component scaled as it is copied 495 (2147 B, the dead
+// add goes). Left besides the notes above: the velocity test's squares sum k, j, i (leaf ranks) where retail sums
+// i, j, k, and the closing adds are formed in the stack copies where retail forms them in the velocity fields.
+// M3 lane GA r56 (19 clean fast trials + 3 diag across 3 batches with 0x1ed340/0x1c5210 MATCH, control 323 at
+// 2140/2140 B; body unchanged): `real a, b` (or `b, a`) in the planar speed block 323 (fixes `fsqrt; fstp st(2);
+// fstp st(0); fstp [esp+0x18]` verbatim, masked by the 1-insn shift from hoisted `xmm6`); clearing `rigid_body_index
+// = NONE` on contact-loop break 315 (same jump-threaded exit as r169's match-only `found` flag; variable reuse, not
+// kept; with `real a, b` 315); combined `while` contact loop 395 (with helpers; keeps post-loop count test); `real
+// a, b` + `vector3d_from_points3d` 395 (fixes `add eax, 0x50` / `[eax+4]` / `[eax+8]` verbatim); probe returning by
+// value 467; `inherited = *source_velocity` 531 (2179 B); probe copy helpers + identity diagonal on transform 323;
+// probe position stores first 323; `velocity->j`/`k` replacing raw output offsets 387; reversed `velocity` square
+// order 323; closing add operand order 323. Diagnostics (reverted): keeping all 10 invariant matrix stores inside the
+// probe loop drops the 384 helper form to 363 (-21, kills hoisted `xmm6` 1.0f at the planar block and matches the
+// planar block and probe loop header verbatim; scale-only 441), confirming LTCG hoisting invariant matrix stores
+// across 0x1c5210 is the cascade cause.
+// M3 lane 2 r182 (fast; control 323, aligned 209; body unchanged). The hoist comes from 0x1c5210's summary: it reads
+// the matrix only through its parameter, so the link knows the probe loop's matrix survives the call. With 0x1c5210
+// reading the matrix through a `transform4x3f const &`, or through an inline frame helper taking the matrix pointer
+// (with the filter stored ahead of it 0x1c5210 still matches; the frame copy written out at 0x1d0c20 and in the
+// component helpers looks like the same helper), this loop stores the 1.0 diagonal and the rotation copies in each pass as retail does
+// and the hoisted 1.0 in xmm6 is gone: 408 (aligned 182). On that: `real a, b` in the planar-speed block 403 (aligned
+// 178); the target read through the input fields everywhere 403; the slowdown products written field-first 403 (same
+// code). Diagnostic, not kept: one to seven unused locals at the top 397 (aligned 166/160; four or more give retail's
+// target products and target length test). Left: the `output + 0x10` loads rank under the local in the slowdown's
+// second product and the target add's j add (retail loads the field first, ours folds it), which shifts every row after
+// the slowdown block; then the contact scan's exit and the probe exit's byte store.
+// M3 lane 4 r295 (fast; control 323; body unchanged). The tail rows line up only while the blocks' length differences
+// cancel: the contact scan is three instructions longer than retail's (retail's break jumps straight to the counter
+// clear, and a skipped loop still reaches the rigid-body test), the target and probe blocks are shorter. The velocity
+// pointer's symbol number (a multiple of 8 here) puts its field loads under every local; one local more or fewer ahead
+// of it gives retail's field-first slowdown product, target add and closing adds, but one more instruction: the
+// component index and data locals dropped (one, the other or both, or the component through havok_component_get) 399
+// each, one to seven unused locals at the top (diagnostic) 399. Forms: the contact exit as `i >= count` 393 (no
+// threading, the count is tested again); vector3d_from_points3d for the change 395; with the dropped locals,
+// `real a, b` and the exit 393 to 399; 0x1c5210 through a file-local copy of the frame helper (standing for the
+// existing one moved into its header) 408, with `real a, b` 403, with the dropped locals too 397, and `>=` 399; the
+// scan as a loop assigning its test to a bool each pass 388. Lead (match-only: a found flag set in the scan, and the
+// frame helper moved into its header): the dropped locals, 0x1c5210's frame helper, `real a, b`,
+// vector3d_from_points3d for the change and a found flag put every block at retail's offset, 174 at 2140 B (187
+// without vector3d_from_points3d; the flag with the dropped locals alone 434, with the helper and `real a, b` 371).
+// Left on it: register choice in the moving-object arm, the field_50 copy, the target block and the contact scan, the
+// entry stores' order and the disabled arm's store order.
+// M3 lane 12 r222 (fast screen with 0x1ed340 and 0x1c5210, MATCH each run; control 323, aligned 164, masked 71). Reading:
+// in the disabled arm retail stores velocity.i right after inherited.i, ahead of the velocity.j load, where this build
+// sinks the i store to the end of the arm; one of the two accesses written through `output` instead of `velocity`
+// makes the store and the load may-alias and gives retail's order row for row, so in retail the i store and the j
+// load go through different base pointers. Forms: the j and k subtractions through `output + 0x10` / `+ 0x14` 469
+// (2128 B: `output` then takes ESI); only j that way 478 (2128 B, the arm itself retail's); all three through `output`
+// 473 (2128 B); j and k through `output` in the subtraction and the closing adds 483 (2124 B); the subtraction through
+// the existing vector3d_from_points3d with (inherited, velocity, velocity) 323 (same code: the inlined pointers resolve
+// to one base). Lead (a mixed spelling, kept only with a match): only the i subtraction through
+// `*(real *)(output + 0xc)` 316 (the address is shared with `velocity`'s register, the arm is retail's). Body unchanged.
+// The 0xd8 frame and pointer slots agree. The entry still clears the change byte after saving both pointers.
+// Carrying the typed component into the contact scan, reading the inherited Havok vector, or reading the stored
+// contact count on each test scored 399 each. A bounded contact cursor scored 385, a main-body test before the
+// scan 501, and a returning contact predicate 502. Combined horizontal clamps scored 323, direct bounds 533,
+// absolute horizontal bounds 514, and publishing the accumulated rest counter once 409.
+// Computing the correction only for a usable previous sample gives 466, snapshotting the old sample 457,
+// publishing before comparing 460, and querying straight into the state 439. Carrying squared speed or
+// an optional correction pointer to the end gives 514/480, and subtracting the samples at the end gives 459.
+// Handling the detached state first gives 465 at 2121 bytes, and routing by a saved track handle gives 465
+// at 2169 bytes. The physics object and component getters together reproduce 323 and the +0x58 difference.
+// Classifying slow movement first scored 323. Choosing both counter values, the active counter
+// pointer, the previous run length or both counter pointers scored 404/480/405/414. Testing the
+// forced case before the squared-speed helper scored 412. Publishing the planar update in each
+// arm or at one join scored 390/428. Per-path correction availability or carrying lookup success
+// scored 452/476. The two-point difference scored 313 with either output type. Changing the
+// output type alone or naming just the two rotation terms scored 323 each.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
- long component_index = *(long *)(input + 0x18);
- byte *component_data = g_51e9b8->data;
- byte *component = component_data + (component_index & 0xffff) * 0xa0;
+ byte *component = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
  bool disabled = *(byte *)(*(byte **)(component + 0x70) + 0x44) != 0;
  vector3f *velocity = (vector3f *)(output + 0xc);
  *velocity = *(vector3f *)(input + 0x124);
  bool changed = false;
- struct { vector3f change, inherited, current; } scratch;
- vector3f &change = scratch.change;
- vector3f &inherited = scratch.inherited;
+ vector3f change;
+ vector3f inherited;
  if (disabled)
  {
-  byte *source_velocity = *(byte **)(component + 0x70);
-  inherited.i = *(real *)(source_velocity + 0x30);
-  inherited.j = *(real *)(source_velocity + 0x34);
-  inherited.k = *(real *)(source_velocity + 0x38);
+  vector3f const *source_velocity = (vector3f const *)(*(byte **)(component + 0x70) + 0x30);
+  inherited.i = source_velocity->i;
+  inherited.j = source_velocity->j;
+  inherited.k = source_velocity->k;
   inherited.i *= 0.4f;
   inherited.j *= 0.4f;
   inherited.k *= 0.4f;
@@ -1940,25 +2177,22 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  else if (*(long *)(input + 0xc) != NONE)
  {
   byte *object = *(byte **)(g_4e0300->data + (*(long *)(input + 0xc) & 0xffff) * 12 + 8);
-  byte *other_component = g_51e9b8->data + (*(long *)(object + 0xb4) & 0xffff) * 0xa0;
-  signed char index = *(signed char *)(other_component + 0x18);
-  short rigid_body_index = function_0b67a0((s_small_index *)other_component);
+  s_havok_component *other_component = havok_component_get(*(long *)(object + 0xb4));
+  short rigid_body_index = havok_component_main_rigid_body_index_get(other_component);
   if (rigid_body_index != NONE)
   {
-   vector3f &current = scratch.current;
-   havok_component_rigid_body_point_velocity_get(&current, rigid_body_index, (s_havok_component *)other_component, (point3f *)(input + 0xe8));
-   change.i = current.i - state->field_50.i;
-   change.j = current.j - state->field_50.j;
-   change.k = current.k - state->field_50.k;
-   changed = state->field_50.i * state->field_50.i + state->field_50.j * state->field_50.j + state->field_50.k * state->field_50.k > 0.0f;
+   vector3f current;
+   havok_component_rigid_body_point_velocity_get(&current, rigid_body_index, other_component, (point3f *)(input + 0xe8));
+   vector3d_from_points3d((point3f const *)&state->field_50, (point3f const *)&current, &change);
+   changed = length_sq3f(&state->field_50) > 0.0f;
    state->field_50 = current;
   }
  }
  else state->field_50 = *g_4687a4;
  if (state->field_0c && (0.01f > *(real *)(output + 0x14) || 0.01f > *(real *)(input + 0x12c)))
  {
-  double a = *(real *)(output + 0x10);
-  double b = velocity->i;
+  real a = *(real *)(output + 0x10);
+  real b = velocity->i;
   real magnitude = (real)sqrt(b * b + a * a);
   real decrement = g_510c54->rate * 2.0f;
   if (magnitude > decrement)
@@ -1974,16 +2208,21 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  {
   if (*(dword *)output & 1) *(dword *)output |= 1;
   else *(dword *)output &= ~1;
-  real x = *(real *)(input + 0xf4) * target->i - *(real *)(input + 0xf8) * target->j - *(real *)(input + 0x124);
-  real y = target->i * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * target->j - *(real *)(input + 0x128);
-  real length = (real)sqrt((double)y * y + (double)x * x);
-  real acceleration = *(real *)(input + ((input[0x14] & 4) ? 0x148 : 0x144));
+  point2f desired;
+  desired.x = *(real *)(input + 0xf4) * *(real *)(input + 0x138) - *(real *)(input + 0xf8) * *(real *)(input + 0x13c);
+  desired.y = *(real *)(input + 0x138) * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * *(real *)(input + 0x13c);
+  vector2f delta;
+  vector2d_from_points2d((point2f const *)(input + 0x124), &desired, (point2f *)&delta);
+  real length = magnitude2d(&delta);
+  real x = delta.i;
+  real y = delta.j;
+  real acceleration = (input[0x14] & 4) ? *(real *)(input + 0x148) : *(real *)(input + 0x144);
   real maximum = g_510c54->rate * acceleration;
-  if (length > maximum) { real scale = maximum / length; x *= scale; y *= scale; }
+  if (length > maximum) { real scale = maximum / length; x = scale * delta.i; y = scale * delta.j; }
   velocity->i += x;
   *(real *)(output + 0x10) += y;
  }
- if (!(input[0x14] & 2) && !(2.25f > velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k))
+ if (!(input[0x14] & 2) && !(2.25f > length_sq3f((vector3f const *)(output + 0xc))))
  {
   state->field_0e = 0;
   state->field_0f = movement_counter_increment(state->field_0f);
@@ -1999,21 +2238,26 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   long selected = function_1ec690_clear_probe(input, state);
   if (selected != NONE)
   {
-   state->field_13 = (byte)selected;
    byte *current = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
+   state->field_13 = (byte)selected;
    function_1c3770(*(long *)(current + 8), 0);
   }
  }
  long count = *(long *)(component + 0x8c);
  if (count)
  {
-  signed char index = *(signed char *)(component + 0x18);
-  short rigid_body_index = function_0b67a0((s_small_index *)component);
-  s_movement_contact_1ed4a0 *contacts = *(s_movement_contact_1ed4a0 **)(component + 0x88);
-  long i;
-  for (i = 0; i < count; i++)
-   if (contacts[i].field_14 != NONE && contacts[i].field_18 != *(long *)(input + 0xc)) break;
-  if (i == count && rigid_body_index != NONE)
+  long rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)component);
+  bool valid = true;
+  for (long i = 0; i < count; i++)
+  {
+   s_movement_contact_1ed4a0 *contact = &(*(s_movement_contact_1ed4a0 **)(component + 0x88))[i];
+   if (contact->field_14 != NONE && contact->field_18 != *(long *)(input + 0xc))
+   {
+    valid = false;
+    break;
+   }
+  }
+  if (valid && rigid_body_index != NONE)
   {
    real x = PIN(velocity->i, -0.05f, 0.05f);
    if (x == velocity->i)

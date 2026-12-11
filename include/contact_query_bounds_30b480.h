@@ -2,7 +2,10 @@
 #define CONTACT_QUERY_BOUNDS_30B480_H
 // Havok (third-party physics library): the axis-aligned box volume that
 // contact queries add to the world, and what it is built from.
-#include "reference_counted_2d88a0.h"
+#include "contact_volume_slots.h"
+#include "listened_object_315950.h"
+#include "growable_array_2d91d0.h"
+#include "listeners_30af20.h"
 #include <xmmintrin.h>
 
 
@@ -14,84 +17,46 @@ struct c_contact_query_bounds_info
 	__m128 upper;
 };
 
-struct array_30b480
+struct value_30b2a0;
+ELEMENTS_2D91D0(values_30b2a0, value_30b2a0 *);
+
+struct c_query_body_list : public values_30b2a0
 {
-	void *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	array_30b480() : data(0), size(0), capacity_and_flags(0x80000000) {}
-};
-
-struct pair_30b480
-{
-	long field_0;
-	long field_4;
-
-	__forceinline pair_30b480() : field_0(0), field_4(0) {}
-};
-
-struct index_30b480
-{
-	long index;
-	long field_4;
-	long field_8;
-
-	__forceinline index_30b480() : field_4(0), field_8(0)
+	c_query_body_list() { data = 0; size = 0; capacity_and_flags = 0x80000000; }
+	~c_query_body_list()
 	{
-		index = -1;
+		if ((capacity_and_flags & 0x80000000) == 0)
+		{
+			value_30b2a0 **block = data;
+			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(*block), 0x12);
+		}
 	}
 };
 
-struct header_30b480
-{
-	pair_30b480 field_8;
-	index_30b480 field_10;
-};
-
-struct filter_info_30b480
-{
-	long field_1c;
-	long field_20;
-	long type;
-	long filter;
-
-	__forceinline filter_info_30b480() : field_1c(0), field_20(0), type(2), filter(0) {}
-};
-
-struct collidable_30b480
-{
-	header_30b480 header;
-	filter_info_30b480 info;
-	void *owner;
-	array_30b480 first;
-	array_30b480 second;
-	array_30b480 third;
-
-	__forceinline collidable_30b480() : owner(0) {}
-};
-
-class volume_base_30b480 : public referenced_2d88a0
+// The bounds, followed by the array of reported bodies, follow the listened object.
+class c_contact_query_bounds_volume : public class_315950
 {
 public:
-	collidable_30b480 collidable;
-
-	__forceinline volume_base_30b480()
-	{
-		collidable.owner = this;
-	}
-};
-
-class c_contact_query_bounds_volume : public volume_base_30b480
-{
-public:
-	__m128 lower;
-	__m128 upper;
-	array_30b480 bodies;
-
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
+	REFERENCED_NEW_WITH_RELEASE(0x2c, s_30b620, function_30b620)
+	virtual ~c_contact_query_bounds_volume();
+	virtual unsigned int v1(char *buffer, unsigned int size);
+	virtual void v2(char const *name);
+	virtual void *v3();
+	virtual void v4(unsigned long) {}
+	virtual long kind() { return 0; }
+	virtual void get_bounds(__m128 *out) const;
+	virtual void add_body(void *body, bool check) { function_30b2a0((value_30b2a0 *)body, check); }
+	void function_30b2a0(value_30b2a0 *value, bool check);
+	virtual void remove_body(void *body);
+	virtual void slot_9() {}
 
-	REFERENCED_NEW_2D88A0(0x2c)
+	union { struct { __m128 lower; __m128 upper; }; __m128 bounds[2]; };
+	c_query_body_list values;
+	int function_30af20(long value, flag_30af20 flag)
+	{
+		return ((class_30af20 *)this)->function_30af20(value, flag);
+	}
 };
 
 #endif

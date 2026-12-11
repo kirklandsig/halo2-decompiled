@@ -3,6 +3,8 @@
 // moving the last one into its place, after telling the listeners whether
 // it was there.
 
+#include "contact_query_bounds_30b480.h"
+
 class class_30af80_listener;
 
 struct bool_30af80
@@ -57,4 +59,9 @@ void class_30af80::function_30b0a0(long value)
 		count--;
 		values[index] = values[count];
 	}
+}
+
+void c_contact_query_bounds_volume::remove_body(void *body)
+{
+	((class_30af80 *)this)->function_30b0a0((long)body);
 }

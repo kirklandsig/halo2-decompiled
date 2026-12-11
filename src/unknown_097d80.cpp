@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_096ed0.h"
+#include "unknown_08b110.h"
 
 // @flags /O2 /Gr
 
@@ -40,17 +41,6 @@ struct s_request
 	byte unknown00[0xc];
 	long type;
 };
-
-struct c_aggregate : c_child
-{
-	byte unknown04[8];
-	c_child *children[3];
-
-	void v7(void *a);
-	void v8(long a, long b);
-
-};
-
 
 /* asks each child for its blocks (up to 256 in all), lets each child handle its own range unless the
    request is of type 4, then hands every block item back to the allocator */
@@ -636,7 +626,7 @@ struct c_aggregate : c_child
 // on an object read from the block memory, or on a file-local global aggregate's allocator field, pack it at +0x10 as
 // retail does (frame 0x801c); a file-local static pointer global does not.
 // @retail 0x97d80
-long c_aggregate_450cf4::function_97d80(dword *source, s_request *request)
+long c_vtable_450cf4::v5(dword *source, s_request *request)
 {
 	s_block blocks[256];
 	long starts[4];
@@ -687,23 +677,23 @@ long c_aggregate_450cf4::function_97d80(dword *source, s_request *request)
 }
 
 // @retail 0x97f00
-void c_aggregate::v7(void *a)
+void c_vtable_450cf4::v6(void *a)
 {
 	for (long i = 0; i < 3; i++)
 	{
-		c_child *child = children[i];
+		c_child *child = (c_child *)children[i];
 		if (child != 0)
 			child->v7(a);
 	}
 }
 
 // @retail 0x97f30
-void c_aggregate::v8(long a, long b)
+void c_vtable_450cf4::v7(long a, long b)
 {
 	long local_0 = *(volatile long *)&a;
 	for (long i = 0; i < 3; i++)
 	{
-		c_child *child = children[i];
+		c_child *child = (c_child *)children[i];
 		if (child != 0)
 			child->v8(local_0, b);
 	}
@@ -794,7 +784,7 @@ void c_handle_table_450cd0::function_980d0(long handle, dword mask)
 }
 
 // @retail 0x98120
-bool c_handle_table_450cd0::function_98120()
+bool c_handle_table_450cd0::v0()
 {
 	bool result = false;
 	if (unknown09)

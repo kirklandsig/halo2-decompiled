@@ -5,7 +5,7 @@
 // Layout read by the force callbacks and the swept-pose interpolation.
 // This is an accessed prefix, not a complete callable virtual interface.
 // Allocation sites establish the 0x110 extent.
-class force_motion_31acd0 : public class_3114d0
+class force_motion_31acd0 : public c_motion_fields
 {
 public:
 	__m128 saved_linear;

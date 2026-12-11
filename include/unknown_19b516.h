@@ -90,37 +90,46 @@ struct c_list_view
 /* This is the list whose real 24-slot vtable is at 0x4594a0, viewed with its
    slots rotated by 8: vN here is real slot N+16 for N <= 7 and N-8 otherwise.
    screen_widgets.h's c_class_1474e8 is the same list family numbered by the
-   real slots (its lists call v9, v10 and v11 here as their base methods).
-   They are not merged yet: real slot 22 here (v6, 0x234a97) clashes with the
-   get_items slot of the 23- and 26-slot lists, several slots differ in
-   signature, and the members and virtual calls here would need retyping. */
+   real slots; the eight matched members of this view (v9, v10, v11, v12, v14,
+   v18, v21 and v1, real slots 1, 2, 3, 4, 6, 10, 13 and 17) are defined there,
+   and are inline forwarders here for the callers that name them (its lists
+   call v9, v10 and v11 here as their base methods). They are not merged yet:
+   real slot 22 here (v6, 0x234a97) clashes with the get_items slot of the 23-
+   and 26-slot lists, several slots differ in signature, and the members and
+   virtual calls here would need retyping. */
 class c_widget
 {
 public:
 	/* the base class's slot 16 (unknown_22e27b.cpp) */
 	virtual bool v0() { return ((c_class_1a2c81 *)(void *)this)->c_class_1a2c81::v16(); }
-	virtual void v1();
-	virtual void *v2();
-	virtual long v3();
+	/* the list's slot 17 (c_class_1474e8::v17; unknown_19b516.cpp) */
+	virtual void v1() { ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v17(); }
+	/* the list's slots 18 and 19 (get_item_data and get_item_count): retail's
+	   0x19b516 and 0x232d3f are defined on the lists that share them
+	   (user_interface_list_methods.cpp); placeholders here */
+	virtual void *v2() { return sub88; }
+	virtual long v3() { return 0x10; }
 	/* the postgame statistics lists' slots 20 to 22 (unknown_232d43.cpp) */
 	virtual void v4(s_event *event, long unused) {}
 	virtual bool v5(s_event *event) { return false; }
 	virtual void v6(c_widget *window, long row) {}
 	virtual void v7(c_widget *child) {}
 	virtual ~c_widget() {}
-	virtual void v9();
-	virtual void v10();
-	virtual void v11();
-	virtual void v12(long a);
-	virtual void v13(s_event *event);
-	virtual long v14();
-	virtual void v15(c_widget *widget);
-	virtual void v16();
-	virtual void v17();
-	virtual bool v18(s_event *event);
-	virtual long v19();
-	virtual long v20();
-	virtual void v21();
+	/* the list's slots 1, 2 and 3 (c_class_1474e8::v1, v2 and v3; unknown_19b516.cpp) */
+	virtual void v9() { ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v1(); }
+	virtual void v10() { ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v2(); }
+	virtual void v11() { ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v3(); }
+	virtual void v12(long a) {}
+	virtual void v13(s_event *event) {}
+	virtual long v14() { return 0; }
+	virtual void v15(c_widget *widget) {}
+	virtual void v16() {}
+	virtual void v17() {}
+	/* the list's slot 10 (c_class_1474e8::v10; unknown_19b516.cpp; the lists' marked 0x230f31 forwards to it) */
+	virtual bool v18(s_event *event) { return ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v10((s_widget_event *)event); }
+	virtual long v19() { return 0; }
+	virtual long v20() { return 0; }
+	virtual void v21() {}
 	virtual void v22(s_event *event, long index) {}
 	virtual void v23() {}
 

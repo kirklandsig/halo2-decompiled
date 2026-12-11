@@ -3,6 +3,7 @@
 // Havok (third-party physics library): the object kept for a pair of convex
 // shapes, and the sides of a query it is given.
 #include "pair_agent_2ed170.h"
+#include "pair_query_2f4380.h"
 #include "convex_search_3048a0.h"
 #include "contact_points_302a10.h"
 #include "timer_mark_2ebc80.h"
@@ -94,20 +95,58 @@ struct found_2ee610
 // search state, and the last separating direction with a distance in its
 // fourth lane that the shapes' motion must use up before they can touch; and
 // the contact points it keeps (their count in field_18)
-class convex_pair_2ee2e0 : public sized_2ed170
+class convex_pair_2ee2e0 : public c_valued_pair_query
 {
 public:
 	pair_state_2fefd0 state;
-	long field_18;
+	union { long field_18; int count; };
 	char unknown1c[0x20 - 0x1c];
-	__m128 separation;
-	point_302a10 points[4];
+	union { __m128 separation; struct { float normal[3]; float field_2c; }; };
+	union { point_302a10 points[4]; point_302a10 entries[4]; };
 
 	convex_pair_2ee2e0(description_2ed170 const *first, description_2ed170 const *second, long arg_3);
-	void function_2ee3f0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, collector_2ee3f0 *collector);
-	found_2ee610 function_2ee610(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out);
-	void function_2eeed0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *collector);
-	void function_2eeb40(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out);
+	virtual void function_2ee3f0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, collector_2ee3f0 *collector);
+	virtual void function_2eeed0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *collector);
+	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	virtual void process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out);
+	virtual void release_contacts();
+	virtual void query(bool *result) { *result = false; }
+	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
+	virtual found_2ee610 find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out);
+
+	void function_2eeb40(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out)
+	{
+		convex_pair_2ee2e0::process_contacts(a, b, input, out);
+	}
+	found_2ee610 function_2ee610(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
+	{
+		return convex_pair_2ee2e0::find_contact(a, b, input, out);
+	}
+private:
+	// A set low bit on the deleting destructor returns the pair allocation.
+	void destroy(unsigned int flags)
+	{
+		if (flags & 1)
+			delete this;
+		else
+			this->~convex_pair_2ee2e0();
+	}
+};
+
+class convex_pair_2dae40 : public convex_pair_2ee2e0
+{
+public:
+	union { long moving; long field_f0; };
+	char unknownf4[0x100 - 0xf4];
+
+	__forceinline convex_pair_2dae40(description_2ed170 const *first, description_2ed170 const *second, long arg_3) :
+		convex_pair_2ee2e0(first, second, arg_3)
+	{
+		field_f0 = 0;
+	}
+
+	virtual found_2ee610 find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out);
+	virtual void process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out);
 };
 
 // a direction turned by a transform (0x2da6e0)

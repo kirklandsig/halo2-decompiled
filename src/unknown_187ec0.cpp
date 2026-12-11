@@ -836,8 +836,8 @@ long function_189400(s_sound_position const *position, long object_index, long t
 // that decides the inline comes from the generated ballast and not from this file: BLOCKED-BY that file.
 // Matched in a full build with stand-in SDK headers (was 46): the first loop's counter is a dword.
 // @retail 0x188180
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index, long variant,
-	c_type_47f957 entry_element_index, long effect_value, s_location const *location, real scale)
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 entry_element_index,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale)
 {
 	long first_values[3];
 	long second_values[3];

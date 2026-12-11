@@ -6,12 +6,10 @@
 // deleting destructor 0x30b450).
 #include "reference_holder_30b3a0.h"
 
-class class_315950;
-
 class listener_315950
 {
 public:
-	virtual void object_destroyed(class_315950 *object) = 0;
+	virtual void object_destroyed(c_reference_a9f20 *object) = 0;
 };
 
 // arrays of 4-byte elements that give their blocks back when destroyed
@@ -21,6 +19,7 @@ public:
 		type *data; \
 		long size; \
 		long capacity_and_flags; \
+		name() : data(0), size(0), capacity_and_flags(0x80000000) {} \
 		~name() \
 		{ \
 			if ((capacity_and_flags & 0x80000000) == 0) \
@@ -37,10 +36,22 @@ WORDS_315950(listeners_315950, listener_315950 *);
 class class_315950 : public class_30b3a0
 {
 public:
+	__forceinline class_315950() { collidable.owner = this; }
+
 	words_315950 words;
 	listeners_315950 listeners;
 
 	virtual ~class_315950();
+	virtual void *v3();
+#if GAME_BUILD
+	// Retail 0x4137a4. The checker constructs a separate deleting-destructor
+	// view of this base. The game uses the abstract volume interface.
+	virtual long kind() = 0;
+	virtual void get_bounds(__m128 *out) const = 0;
+	virtual void add_body(void *body, bool check) = 0;
+	virtual void remove_body(void *body) = 0;
+	virtual void slot_9();
+#endif
 
 	REFERENCED_NEW_2D88A0(0x2c)
 };

@@ -148,9 +148,9 @@ bool __stdcall function_11bce0(long object_index)
 	return result;
 }
 
-/* Actual crate type-definition prefix at 0x468180, through update.
-   The shared machine/crate callback at +0x4c and later fields are outside
-   this view and implementation claim. */
+/* Actual crate type definition at 0x468180: callbacks through update, the
+   callback it shares with the machine at +0x4c, and the type list (object,
+   then crate). */
 struct s_crate_type_definition_view
 {
 	char const *name;
@@ -163,7 +163,18 @@ struct s_crate_type_definition_view
 	bool (__stdcall *create)(long, s_crate_placement_view const *, long);
 	void *unknown30[4];
 	bool (__stdcall *update)(long);
+	void *unknown44;
+	void *unknown48;
+	bool (__stdcall *handler4c)(long, long, long, long);
+	void *unknown50[13];
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
 };
+
+bool __stdcall function_11bd60(long object_index, long key, long value, long positive);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+extern s_crate_type_definition_view g_468180;
 
 s_crate_type_definition_view g_468180 =
 {
@@ -171,5 +182,10 @@ s_crate_type_definition_view g_468180 =
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	function_11bbf0,
 	{ NULL, NULL, NULL, NULL },
-	function_11bce0
+	function_11bce0,
+	NULL,
+	NULL,
+	function_11bd60,
+	{ NULL },
+	{ &g_4678e8, &g_468180 }
 };

@@ -339,7 +339,7 @@ bool __stdcall function_1c2130(long actor_index, s_slot *slot)
 		memset(&request, 0, sizeof(request));
 		request.unknown015 = true;
 		request.type = 4;
-		function_2605d0(actor_index, &request, 0, (long)&unknown, buffer, &flag);
+		function_2605d0(actor_index, &request, 0, &unknown, buffer, &flag);
 		if (actor->unknown5e8 == 0)
 		{
 			state->unknown04 = true;

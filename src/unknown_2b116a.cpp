@@ -1,4 +1,7 @@
 #include <string.h>
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "material_records_storage.h"
 #include "visibility_storage.h"
 #include "unknown_11c920.h"
@@ -210,9 +213,10 @@ s_float_rect *function_22ea81(c_class_1a2c81 *widget, s_float_rect *rect, short_
 void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
 
-bool g_54d59f;
-color3f const *g_46873c;
-color4f const *g_4686f8;
+/* the window manager's flag at +0x7 (0x54d59f), which its constructor 0x1476c7 clears */
+#define g_54d59f (*(bool *)&g_54d598.unknown05[2])
+color3f const *g_46873c = (color3f const *)&g_440a90.red;
+color4f const *g_4686f8 = &g_440a90;
 
 // @retail 0x2b07e2
 void __stdcall function_2b07e2(c_class_2b01eb *widget, long frame)
@@ -607,28 +611,13 @@ void function_2bbf06(long controller_index, bool alternate)
 
 /* ---- widgets ---- */
 
-/* the widgets at 0x45ad60, 0x45ada8 and 0x45adf0 share slot 6 */
-class c_widget_45ad60 : public c_class_1a2c81
-{
-public:
-	virtual long v6();
-
-	void *data;
-};
-
-struct s_widget_data_45ad60
-{
-	byte unknown00[6];
-	short value;
-};
-
+/* the widgets at 0x45ad60, 0x45ada8 and 0x45adf0 share slot 6; the other two
+   declare the same body inline (screen_widgets.h) */
 // @retail 0x2b116a
-long c_widget_45ad60::v6()
+long c_class_2b01eb::v6()
 {
-	s_widget_data_45ad60 *widget_data = (s_widget_data_45ad60 *)data;
-
-	if (widget_data)
-		return widget_data->value;
+	if (definition)
+		return definition->value06;
 	return 0;
 }
 
@@ -692,17 +681,6 @@ screen_load_proc c_level_select_screen::get_load_proc()
 	return list.alternate ? function_2b136d : function_2b130a;
 }
 
-class c_campaign_options_screen : public c_class_1473c9
-{
-public:
-	c_campaign_options_screen(long a, long b, word user_flags);
-
-	virtual screen_load_proc get_load_proc();
-
-	long value610;
-	bool value614;
-};
-
 // @retail 0x2b14a3
 c_campaign_options_screen::c_campaign_options_screen(long a, long b, word user_flags) :
 	c_class_1473c9(0xd1, a, b, user_flags),
@@ -741,7 +719,9 @@ void __stdcall function_2acab4(long a, long user_flags, long string_handle, bool
 void function_120d50(bool volatile *done, bool idle);
 long __stdcall function_2b186e(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
+#if !GAME_BUILD
 extern bool g_54e7cc;
+#endif
 
 // @retail 0x2b14dc
 c_campaign_options_list::c_campaign_options_list(word user_flags) :
@@ -1653,6 +1633,7 @@ class c_screen_45bcd0 : public c_class_1473c9
 public:
 	c_screen_45bcd0(long a, long b, word user_flags);
 
+	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
 
@@ -1671,6 +1652,24 @@ c_class_1473c9 *__stdcall function_2b7333(s_screen_parameters *parameters)
 	screen->m6c = true;
 	screen->v18(parameters);
 	return screen;
+}
+
+/* builds the screen from its definition (the same body as
+   c_session_joining_screen's, which it folds onto) */
+void c_screen_45bcd0::v18(void *parameters)
+{
+	volatile long definition_index = function_1480ff(screen_id);
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 0, 0, 0, 0 }
+		}
+	};
+
+	build(&layout);
+	c_class_1a2c81::v1();
 }
 
 // @retail 0x2b732d
@@ -1881,6 +1880,10 @@ class c_potential_squad_leader_player_list : public c_class_1474e8
 public:
 	c_potential_squad_leader_player_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -1987,7 +1990,7 @@ public:
 	c_feedback_list(word user_flags, long mode);
 	~c_feedback_list();
 
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -2284,6 +2287,8 @@ class c_list_45c318 : public c_class_1474e8
 public:
 	c_list_45c318(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -2854,19 +2859,6 @@ long c_campaign_options_list::get_item_count()
 	return data->actual_count;
 }
 
-/* the 26-slot list at 0x45af88; its item count (6) is shared by the lists at
-   0x45b370, 0x45bb78, 0x45bdb8, 0x45bea0, 0x45d020 and 0x45d240 */
-class c_list_45af88 : public c_list_24a64d
-{
-public:
-	c_list_45af88(word user_flags);
-	virtual long get_item_count();
-	virtual void *get_items(long *count);
-
-	c_class_14750b entries[6];
-	s_profile_list_entry items[6];
-};
-
 // @retail 0x2b198a
 long c_list_45af88::get_item_count()
 {
@@ -2965,6 +2957,12 @@ public:
 	/* fills the list and focuses the last chosen playlist */
 	virtual void v1();
 	virtual void v3();
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_matchmaking_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 0x10; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -3026,8 +3024,10 @@ struct s_playlist_item_view
 	long index;
 };
 
-/* the playlist index the list focuses when it is built */
-long g_510990;
+/* the playlist index the list focuses when it is built: a field of the preferences at 0x510818
+   (current.unknown170, 0x510990), which 0x121040 sets */
+#include "unknown_120d80.h"
+#define g_510990 (global_preferences_globals.current.unknown170)
 
 void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list);
 void record_pool_release_all(s_record_pool *data);
@@ -3633,7 +3633,7 @@ bool saved_game_storage_has_free_blocks(long blocks);
 long saved_game_file_type_size_in_blocks(long type);
 long saved_game_file_type_from_variant(s_game_variant *variant);
 void function_238c21(long controller, long type, word *name, long maximum_count);
-void function_238c69(long mode, long type, word *name, long maximum_count, long controller);
+void function_238c69(long controller, long mode, long type, word *name, long maximum_count);
 c_class_1473c9 *__stdcall function_23764f(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2ba666(s_screen_parameters *parameters);
 bool __stdcall function_2523b7(long controller);
@@ -3743,7 +3743,7 @@ void function_2ba9f4(long controller)
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		function_238c69(6, saved_game_file_type_from_variant(&g_54e4a0), (word *)g_54e4a0.name, 0x20, controller);
+		function_238c69(controller, 6, saved_game_file_type_from_variant(&g_54e4a0), (word *)g_54e4a0.name, 0x20);
 	}
 	else
 	{
@@ -5700,7 +5700,7 @@ void __stdcall function_2c52e7(char const *map_name)
 
 
 // @retail 0x2c5224
-void c_level_select_screen::v18(void *parameters)
+void c_campaign_options_screen::v18(void *parameters)
 {
     volatile long definition_index = function_1480ff(screen_id);
     s_screen_layout layout = { 0, 1, { { 0, 0, 0, 0 } } };
@@ -5720,30 +5720,6 @@ c_list_45af88::c_list_45af88(word user_flags) : c_list_24a64d(user_flags)
 }
 
 // @retail 0x2b19a1 deleting c_list_45af88
-
-/* s_profile_list_entry as this screen holds it: retail builds it with the
-   entry constructor written inline */
-struct s_profile_list_entry_inline
-{
-    __forceinline s_profile_list_entry_inline()
-    {
-        profile_index = NONE;
-        memset(&settings, 0, sizeof(settings));
-    }
-    long profile_index;
-    s_player_profile_settings settings;
-    byte unknown1e4[0x248 - 0x1e4];
-};
-
-class c_screen_45b0b8 : public c_screen_with_menu
-{
-public:
-    c_screen_45b0b8(long a, long b, word user_flags);
-    virtual screen_load_proc get_load_proc();
-    c_list_45af88 profile_choices;
-    s_profile_list_entry_inline selected;
-    bool value19b4;
-};
 
 // @retail 0x2b1a7c
 screen_load_proc c_screen_45b0b8::get_load_proc()
@@ -6015,14 +5991,6 @@ void c_widget_45adf0::v3()
 }
 
 /* The screen waiting for a map to finish loading. */
-class c_load_progress_screen : public c_class_1473c9
-{
-public:
-    virtual void v3();
-    long state;
-    bool dialog_shown;
-};
-
 bool window_manager_channel_has_dialog(long channel);
 word function_1901fc();
 bool __stdcall function_2c55c4(long unused);
@@ -6036,7 +6004,7 @@ void __stdcall function_2c52e7(char const *map_name);
 extern real g_509334;
 
 // @retail 0x2c542b
-void c_load_progress_screen::v3()
+void c_campaign_options_screen::v3()
 {
     c_class_1a2c81::v3();
     if (!ANIMATION_FLAG(animation, 1))
@@ -6045,13 +6013,13 @@ void c_load_progress_screen::v3()
             window_manager_channel_has_dialog(1) ||
             window_manager_channel_has_dialog(3))
         {
-            if (!dialog_shown)
+            if (!value614)
             {
                 function_14800c(v20(), v21());
-                dialog_shown = true;
+                value614 = true;
             }
         }
-        else if (state == 0)
+        else if (value610 == 0)
         {
             byte *entry = (byte *)function_148d61();
             char *map_name = 0;
@@ -6072,11 +6040,11 @@ void c_load_progress_screen::v3()
                 }
                 break;
             case 3:
-                if (!dialog_shown)
+                if (!value614)
                 {
                     function_14800c(v20(), v21());
                     dialog_ok_show(1, 0x22, 4, function_1901fc(), function_2c55c4, 0);
-                    dialog_shown = true;
+                    value614 = true;
                 }
                 break;
             default:
@@ -6162,7 +6130,9 @@ void c_widget_45adf0::v4(long frame)
 }
 
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 // @retail 0x2b0328
 void c_class_2b01eb::v3()

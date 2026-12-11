@@ -60,9 +60,9 @@ def is_filler(ins):
 
 
 class _Code:
-    def __init__(self, image, text):
-        self.section = text if isinstance(text, Section) else image.section(text)
-        self.bytes = image.section_bytes(self.section)
+    def __init__(self, section, data):
+        self.section = section
+        self.bytes = data
         self.lo = self.section.va
         self.hi = self.section.va + len(self.bytes)
         self.md = Cs(CS_ARCH_X86, CS_MODE_32)
@@ -217,6 +217,14 @@ def _trace(code, start, starts):
             work.append(target)
     _merge_tables(fn)
     return fn
+
+
+def body_calls(data, va):
+    """Reachable direct rel32 CALLs as (opcode offset, target), within one known function."""
+    section = Section('', va, len(data), 0, len(data), 0)
+    fn = _trace(_Code(section, data), va, set())
+    return {(site - va, target) for site, target, kind in fn.sites
+            if kind == 'call' and fn.code[site] == 5 and data[site - va] == 0xe8}
 
 
 def _descend(code, start, fn, seen, work, near, tail, padded):
@@ -515,7 +523,8 @@ def discover(image, seeds=(), text='.text', not_starts=frozenset()):
     """{start: Function} for the code section text (a name or a Section).
     seeds are known starts; not_starts are addresses that are never taken
     for starts, whatever points at them or seeds them."""
-    code = _Code(image, text)
+    section = text if isinstance(text, Section) else image.section(text)
+    code = _Code(section, image.section_bytes(section))
     # Strong starts are certain; weak ones are guesses (a 16-aligned value in
     # data or an immediate), and are dropped when they fall inside a function
     # traced from a strong start, which is how mid-instruction bytes show up.

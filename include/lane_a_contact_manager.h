@@ -69,8 +69,10 @@ public:
 	virtual void remove(unsigned short id);
 	virtual void processed(lane_a_contact_body const *, lane_a_contact_body const *, void const *, void const *);
 	virtual void cleanup();
-	virtual bool reserve(void *) { return false; }
-	virtual bool has_toi(void *) { return false; }
+	// Trivial folded default; canonical 0x11ca70 is marked in src/unknown_11c9c0.cpp.
+	virtual long reserve(void *) { return 0; }
+	// Trivial folded default; canonical 0x11ca70 is marked in src/unknown_11c9c0.cpp.
+	virtual long has_toi(void *) { return 0; }
 	virtual void process_toi(void *) {}
 };
 #endif

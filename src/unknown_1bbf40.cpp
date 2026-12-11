@@ -383,15 +383,23 @@ void __stdcall function_1bcc50(long actor_index, s_slot *slot)
 	actor->unknown488 = true;
 }
 
+long g_46fb9c = 0x13fe;
+
+// retail sets mask at start-up (0x377d40) from the constant at 0x46fb9c
 s_slot_handler_0 g_47ea3c =
 {
 	0x5b, 0, 0, -2, 0, function_1bbf40
 };
+static c_slot_mask_initializer initialize_mask_47ea3c(g_47ea3c.mask, g_46fb9c);
 
+long g_46fba0 = 0x1bfe;
+
+// retail sets mask at start-up (0x377d50) from the constant at 0x46fba0
 s_slot_handler_0 g_47ea50 =
 {
 	0x5c, 0, 0, -2, 0, function_1bc2a0
 };
+static c_slot_mask_initializer initialize_mask_47ea50(g_47ea50.mask, g_46fba0);
 
 s_slot_handler_2 g_47ea68 =
 {
@@ -413,6 +421,9 @@ s_slot_handler_2 g_47eab8 =
 	(t_slot_proc)function_1bc980, 0, function_1bca20
 };
 
+long g_46fba4 = 0xb80;
+
+// retail sets mask at start-up (0x377d60) from the constant at 0x46fba4
 s_slot_handler_2 g_47eb08 =
 {
 	{
@@ -422,6 +433,7 @@ s_slot_handler_2 g_47eb08 =
 	},
 	(t_slot_proc)function_1bcab0, function_1bcc10, function_1bcc50
 };
+static c_slot_mask_initializer initialize_mask_47eb08(g_47eb08.head.mask, g_46fba4);
 
 s_ai_player *ai_player_get(long player_index);
 short ai_player_index_get(long player_index);

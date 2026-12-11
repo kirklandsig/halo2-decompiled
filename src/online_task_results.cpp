@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "online_tasks.h"
 #include <xtl.h>
+#include <xonline.h>
 
 /* a Live result and the string of the error dialog that shows it */
 struct s_online_error_string
@@ -17,9 +18,49 @@ typedef char assert_online_error_string_size[(sizeof(s_online_error_string) == 8
 
 /* retail's table of the 40 results and their strings; it is the
    executable's data, so the declaration names its address */
-s_online_error_string g_4672e0[40];
-
-long __stdcall function_3ad1a6(long handle, long *out, long a, long b);
+s_online_error_string g_4672e0[40] =
+{
+	{ 0x80152100, 0x5e },
+	{ 0x80152101, 0x5f },
+	{ 0x80152102, 0x60 },
+	{ 0x80152103, 0x61 },
+	{ 0x80152104, 0x62 },
+	{ 0x80152105, 0x63 },
+	{ 0x80152106, 0x64 },
+	{ 0x80152108, 0x65 },
+	{ 0x80152109, 0x66 },
+	{ 0x8015210a, 0x67 },
+	{ 0x8015210b, 0x68 },
+	{ 0x8015210c, 0x5d },
+	{ 0x8015210d, 0x69 },
+	{ 0x8015210e, 0x6a },
+	{ 0x8015210f, 0x6b },
+	{ 0x80152110, 0x6c },
+	{ 0x80152111, 0x5c },
+	{ 0x80152112, 0x6d },
+	{ 0x80152002, 0x8f },
+	{ 0x80152003, 0x90 },
+	{ 0x80152004, 0x91 },
+	{ 0x80152006, 0x92 },
+	{ 0x80152007, 0x93 },
+	{ 0x80152008, 0x94 },
+	{ 0x80152009, 0xb6 },
+	{ 0x8015200a, 0x95 },
+	{ 0x80151000, 0x23 },
+	{ 0x80151001, 0x23 },
+	{ 0x80151002, 0x24 },
+	{ 0x80151003, 0x25 },
+	{ 0x80151004, 0x38 },
+	{ 0x80151005, 0x26 },
+	{ 0x80151006, 0x9a },
+	{ 0x80151101, 0x9b },
+	{ 0x001512f0, 0x28 },
+	{ 0x80151200, 0x27 },
+	{ 0x8015b004, 0x9e },
+	{ 0x8015b005, 0x9f },
+	{ 0x8015b006, 0xa0 },
+	{ 0x80151300, 0x9b },
+};
 
 /* an online task's progress, from 0 to 1, by its task index; false when the
    task is gone or its progress cannot be read */
@@ -38,10 +79,10 @@ bool function_0b49a0(long task_index, real *progress)
 			s_type_9df9da *task = (s_type_9df9da *)(tasks->data + tasks->size * absolute_index);
 			if (task->salt != 0 && task->salt == (task_index >> 16))
 			{
-				long hundredths;
-				if (function_3ad1a6((long)task->handle, &hundredths, 0, 0) >= 0)
+				dword hundredths;
+				if (XOnlineStorageGetProgress((XONLINETASK_HANDLE)task->handle, &hundredths, NULL, NULL) >= 0)
 				{
-					*progress = (real)(dword)hundredths * 0.01f;
+					*progress = (real)hundredths * 0.01f;
 					success = true;
 				}
 			}

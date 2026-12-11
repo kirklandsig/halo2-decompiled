@@ -484,6 +484,9 @@ bool __stdcall function_1ab770(long actor_index, s_slot *slot)
 
 /* ---- the handlers ---- */
 
+long g_46f3bc = 0xbfe;
+
+// retail sets mask at start-up (0x377a00) from the constant at 0x46f3bc
 s_slot_handler_2 g_47db48 =
 {
 	{
@@ -493,7 +496,11 @@ s_slot_handler_2 g_47db48 =
 	},
 	(t_slot_proc)function_1ab770, 0, function_1ab880
 };
+static c_slot_mask_initializer initialize_mask_47db48(g_47db48.head.mask, g_46f3bc);
 
+long g_46f3c0 = 0xbc0;
+
+// retail sets mask at start-up (0x377a10) from the constant at 0x46f3c0
 s_slot_handler_2 g_47db98 =
 {
 	{
@@ -503,3 +510,4 @@ s_slot_handler_2 g_47db98 =
 	},
 	(t_slot_proc)function_1abfa0, 0, function_1ac010
 };
+static c_slot_mask_initializer initialize_mask_47db98(g_47db98.head.mask, g_46f3c0);

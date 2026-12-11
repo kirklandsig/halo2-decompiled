@@ -3,6 +3,7 @@
 #include "unknown_1efac0.h"
 #include "child_query_2f9950.h"
 #include "pair_agent_2ed170.h"
+#include "sized_reference_a9ef0.h"
 #include "physics_allocator.h"
 
 // Same external constructor and prefix used by unknown_183910.cpp.
@@ -62,18 +63,7 @@ struct lane_a_entry_storage
 };
 // Agent construction preserves the allocation header; unlike the normal
 // reference constructor it does not initialize the count (retail 2e8a40).
-class lane_a_agent_reference
-{
-public:
-	unsigned short memory_size;
-	unsigned short reference_count;
-	virtual ~lane_a_agent_reference() {}
-	static void __cdecl operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object, ((lane_a_agent_reference *)object)->memory_size, 0x10);
-	}
-};
-class lane_a_agent_base : public lane_a_agent_reference
+class lane_a_agent_base : public c_sized_reference_a9ef0
 {
 public:
 	static void *operator new(unsigned int size)
@@ -87,7 +77,7 @@ public:
 		g_memory_2d88a0->release_block(object, ((lane_a_agent_base *)object)->memory_size, 0x1a);
 	}
 	void *contact_manager;
-	lane_a_agent_base(void *manager) : contact_manager(manager) {}
+	lane_a_agent_base(void *manager) : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()), contact_manager(manager) {}
 };
 class lane_a_multisphere_agent : public lane_a_agent_base
 {

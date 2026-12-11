@@ -339,9 +339,10 @@ real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, poin
 	projection.i = plane->normal.i * distance;
 	projection.j = plane->normal.j * distance;
 	projection.k = plane->normal.k * distance;
-	offset.i -= projection.i;
-	offset.j -= projection.j;
-	offset.k -= projection.k;
+	vector3f &planar = offset;
+	planar.i -= projection.i;
+	planar.j -= projection.j;
+	planar.k -= projection.k;
 	height = projection.j * plane->normal.j;
 	height += projection.k * plane->normal.k;
 	height += projection.i * plane->normal.i;

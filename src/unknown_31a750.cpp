@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): cleared matrices and copying a
 // source's state.
-#include <xmmintrin.h>
+#include "lane_a_motion_leaves.h"
 
 inline void set_zero_31a750(__m128 *rows, __m128 zero)
 {
@@ -10,49 +10,8 @@ inline void set_zero_31a750(__m128 *rows, __m128 zero)
 	rows[2] = zero;
 }
 
-struct s_31a770
-{
-	char kind;
-	char unknown1[0xf];
-	__m128 rows[7];
-};
-
-class class_31a750_source
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	long field_10[4];
-	__m128 field_20;
-	char unknown30[0x30];
-	__m128 field_60;
-	__m128 field_70;
-};
-
-class class_31a750
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	char unknown10[0x10];
-	__m128 field_20;
-	char unknown30[0x30];
-	__m128 field_60;
-	__m128 field_70;
-	char unknown80[0x40];
-	class_31a750_source *source;
-
-	void function_31a750(__m128 *rows) const;
-	char *function_31a770(long a, long b, s_31a770 *out) const;
-	void set_source(class_31a750_source *new_source);
-};
-
 // @retail 0x31a750
-void class_31a750::function_31a750(__m128 *rows) const
+__forceinline void class_3193c0::inertia(__m128 *rows) const
 {
 	__m128 zero = _mm_setzero_ps();
 	_mm_store_ps((float *)&rows[0], zero);
@@ -63,7 +22,7 @@ void class_31a750::function_31a750(__m128 *rows) const
 // clears the state: the kind, then the seven rows of zeros, the third row
 // first, as retail has them
 // @retail 0x31a770
-char *class_31a750::function_31a770(long a, long b, s_31a770 *out) const
+void *class_31a6b0::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = 2;
@@ -75,8 +34,17 @@ char *class_31a750::function_31a770(long a, long b, s_31a770 *out) const
 	return (char *)out + 0x80;
 }
 
+// The fixed motion writes one 0x80-byte result and advances past that
+// same record when reading it. The reader has no velocity to apply.
+typedef char assert_fixed_motion_result_size[(sizeof(lane_a_motion_output) == 0x80) ? 1 : -1];
+
+void const *class_31a6b0::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+{
+	return next_result(step, scale, (char const *)result);
+}
+
 // @retail 0x31a7b0
-void class_31a750::set_source(class_31a750_source *new_source)
+void class_3193c0::set_source(class_3193c0 *new_source)
 {
 	source = new_source;
 	if (new_source)
@@ -87,4 +55,19 @@ void class_31a750::set_source(class_31a750_source *new_source)
 		field_70 = new_source->field_70;
 		field_60 = new_source->field_60;
 	}
+}
+
+void class_3193c0::get_inverse_inertia(__m128 *rows) const
+{
+	class_3193c0::inertia(rows);
+}
+
+void class_3193c0::inertia_world(__m128 *rows) const
+{
+	class_3193c0::inertia(rows);
+}
+
+void class_3193c0::inverse_inertia_world(__m128 *rows) const
+{
+	class_3193c0::inertia(rows);
 }

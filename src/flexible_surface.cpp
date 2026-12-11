@@ -366,7 +366,10 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 	output->j *= horizontal;
 }
 
-// score 130 (was 130): 889 bytes against 880 and frame 0x1c against 0x20; the rotation is now the shared in-place helper
+vector3f *random_unit_vector(dword *seed, vector3f *result);
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
+
+// score 114 (was 130): 884 bytes against 880 and frame 0x1c against 0x20; the turn axis drawn through random_unit_vector and the turn through rotate_direction
 // MiniMax A (11-19): no new form, no lower score (130): 889 bytes against retail's 880 and the frame is 0x1c against
 // retail's 0x20 - retail keeps the random fraction in a cell of its own (+0x18) and the sine in another (+0x14) where
 // this build shares one cell (+0x14) for both - and retail loads the random-state pointer into esi before the time
@@ -1102,12 +1105,374 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // seed and phase 154. Separate sampled turn 550, turn and limit 562, supplied axis with
 // turn and limit 154, complete direction update 720. Forced inline turn and limit or
 // complete direction update 130 each.
+// M3 lane GA r48 (18 untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x2551f0,
+// 0x1ff360, 0x26d570, 0x1e5bb0, 0x1161f0; control 130 at 889/880 B, +0x2, fr 0x1c, al 93, mk 69; body and
+// axis_rotation.h unchanged): on random_unit_vector base: local g_55ecd4 copy around rotation 201 (916 B, fr 0x28,
+// same on main), passed to 0x117c80 168 (889 B, fr 0x28, mk 54); definition after angle or at use 156/215;
+// s_random_globals *random = g_4e7408 after/before definition 126/126 (887 B, fr 0x1c, al 91, mk 40, recovers retail's
+// (j+k)+i dot order without touching axis_rotation.h, all 7 matched peers MATCH, -4 below keep bar; on main 130);
+// random first + fraction before time 199 (884 B, mk 38); angle/wind mul orders 125; vector3f *direction = &g_55ecd4
+// on ruv/main 238/238 (846 B, fr 0x18, 0x118140 53). Shared axis_rotation.h trials on ruv base: dot3f 114 (al 77,
+// mk 47, breaks 0x2551f0/0x1ff360/0x26d570), one_minus_cosine local 154 (880 B, all 7 peers MATCH, same with random
+// ptr), projection-first sum 125 (all peers MATCH), all three vector_{i,j,k} copies 163 (880 B, breaks 3 peers),
+// dot3f + cross3f 142 (880 B, breaks 3 peers).
+// M3 lane 16 r211 (reduced-image screen with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130, aligned 93, masked
+// 69). Forms: both table draws through the existing random_unit_vector re-measured 125 (888 B, masked 64); that with
+// the random globals named once (`random`, used by all three draws, as the matched 0x153950 code reads them) ahead of
+// the definition lookup 126 (887 B, masked 40: the rest is the 0x1c frame, the seed pointer loaded after the clock
+// and the shared rotation's spills), after it 126; the named random globals on main ahead of or after the lookup 130
+// (same code); the rotation through 0x146320's existing in-place helper shape (dot summed k, j, i, every cross term
+// named) on main 171 (864 B). Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130). Values
+// bound to a const reference (the #1225 form, match-only): the rotation's sine named after the axis draw and passed
+// through the reference 125 (888 B, frame still 0x1c: the int draw and the sine keep sharing a cell); the cosine the
+// same way 157 (880 B); the random fraction 198 (893 B); the axis copy 151 (880 B); the angle 126 (887 B); the sine
+// form with both table draws through random_unit_vector 154 (880 B). Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130; body unchanged). Both
+// table draws through random_unit_vector with the random globals named first re-measured 126 (887 B, under the bar).
+// On it the rotation's sine and cosine named just ahead of the call 154 (880 B, retail's length, but the global's j is
+// then read from memory and k first, against retail's j and k in XMM5/XMM4 ahead of the axis draw), cosine named
+// first 158 (880 B); the named sine and cosine without the random pointer 152 (880 B); on this body 152 (880 B).
+// M3 lane 2 r180 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH unless noted; control
+// 130; body unchanged). Frame packer reading: ours packs the time, the angle, one cross spill, the sine with the integer
+// draw's temporary, then the axis (0x1c); retail has one more 4-byte slot between the sine and the axis, a second spilled
+// cross term of the shared rotation, and the integer draw (one reference, packed last) joins that newest slot instead of
+// the sine's. Forms: the angle as `fraction * (oscillation * oscillation) * 0.15f` 202 (891 B); the squared oscillation
+// named once 202; the axis bound by const reference to the table entry 187 (848 B); the frame count read once into a
+// local for the test and the store 213 (895 B, matched 0x118140 53); the axis declared, then assigned 130 and the angle
+// written oscillation first 130 (same code each).
+// M3 lane GB r54 (20 fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50, 0x2551f0,
+// 0x1ff360 and 0x26d570, all MATCH unless noted; control 130 at 889/880 B, fr=0x1c, al=139, mk=67; body and header
+// unchanged): cross-TU existing `rotate_direction` + `random_unit_vector` + `s_random_globals *random = g_4e7408` 126
+// (887 B, 209/209 rows, fr=0x1c, al=124, mk=38 -- new lowest masked distance without touching axis_rotation.h, -4 under
+// keep bar; same 126 with `axis` at function scope or `clock` ptr; without `random` ptr 171 at 863 B, on main draws
+// 171; with returned `random_unit_vector` ptr / named sine+cosine before or after / `random` after `definition` 153 at
+// 880 B); cross-TU existing `rotate_vector_146320` on main 171 (864 B), + `random_unit_vector` 153 (880 B, mk=48), +
+// `random` ptr 153; cross-TU `rotate_vector_170d70` + `random_unit_vector` + `random` ptr 162 (880 B);
+// `scale_vector_by_double` 154 (880 B, breaks 0x118140), with `random_unit_vector` + `random` ptr + `function_146650()`
+// 126 (breaks 0x118140; same with `rotate_vector_146320` 126); `function_146650()` alone 130 (same code); `function_259d0`
+// [0,1] on main 154 (880 B), [0,0.15] with `random_unit_vector` + `random` ptr 156 (880 B); `double oscillation` on
+// `random_unit_vector` + `random` ptr 127 (mk=39).
+// M3 lane 7 r260 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130, aligned
+// 93). Forms: the axis copy declared const 130; the oscillation written `cos(0.005f * time)` 130; the angle written
+// `oscillation * oscillation * fraction * 0.15f` 130; the time written rate first on this body 130 (same code each);
+// the rotation's sine and cosine taken of the angle converted to double 162 (880 B, retail's length; aligned 122).
+// Body unchanged.
+// M3 lane GA r62 (24 untried fast trials + 3 diagnostics across 2 batches checking 0x118140, 0x117c80, 0x1168a0,
+// 0x30bf0, 0x1462e0, 0x146650, 0x1ecf50, 0x2551f0, 0x1ff360, 0x26d570, 0x293130, all MATCH; control 130 at 889/880 B,
+// fr=0x1c, al=91, mk=67; body unchanged): existing cross-TU `function_293133` on main / with `random_unit_vector` /
+// with `random` / with returned axis ptr 163 each (880 B, mk=90). On `rotate_direction` + `random_unit_vector` +
+// `s_random_globals *random = g_4e7408` (126 at 887 B, fr=0x1c, al=64, mk=38): `random_unit_vector` on axis only or
+// init only 121 each (884 B, al=68, mk=43: loads both g_55ecd4.j and g_55ecd4.k early, but axis.i still takes xmm6 so
+// frame stays 0x1c); `short ticks` before draw (match-only one-use local) 119 (887 B, al=62, mk=36); `clock` ptr
+// before definition 148; `sine` before axis 153 (880 B); `function_259d0(0, 1)` 153 (880 B); `double` time 185 (on
+// main 206); split `wave * 0.01f * 0.3f` 138 (881 B); `direction` ptr, `function_146650()`, returned init ptr, `static`
+// globals, `random` before definition, swapped time+angle, ternary clamp, and wind/frame global structs 126 each (same
+// code); symbol-count diagnostic K=1..3 126/153/153 (all fr=0x1c).
+// M3 lane 6 r280 (h2m fast with 0x118140, 0x117c80, 0x30bf0 and 0x1462e0, all MATCH; control 130, aligned 93).
+// Same-file inline helper boundaries: the direction turn (axis draw,
+// rotation, limit) 154 (880 B, aligned 108); the starting draw 130 (same code); the gust wave 142 (883 B); both table
+// draws through random_unit_vector re-measured 125 (888 B), with the start and turn helpers 125 (same code), with the
+// wave helper 142 (883 B). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x118140, 0x117c80 and 0x2551f0, all MATCH; control 130, aligned 65): the axis
+// draw alone through random_unit_vector 154 (880 B), the initial draw alone through it 154 (880 B), the fraction as
+// random_next's result times 1/65535 154 (880 B, the same aligned rows each); the gust wave computed ahead of the refresh
+// test 163 (880 B); the initial-direction block ahead of the time product 206 (880 B). Body unchanged.
+// Carrying a seed value through all three draws scored 212 with table indexing or 227 with vector-output
+// draws. Publishing once before initial normalization gave 219/228. Publishing before each table copy gave
+// 209. With one generator pointer those forms scored 212/210, 219/211 and 209. All ten used a 0x18 frame
+// and the caller at 0x118140 scored 53. Normalizing a sampled local before publishing it scored 205 from
+// the table or 207 from the vector sampler, both with the original 0x1c frame and a matching caller.
+// The first random sample and turn sine share +0x14 instead of separate words. Carry the initial
+// direction to a global limit 220, through an in-place limit and wind scale 265, after global
+// normalization 219, or publish once after both branches 225. Carry it in the wind output
+// with the limit to the global 218, in place 237, after global normalization 188, or through
+// a separate refresh copy 271 (caller 0x118140 57 in all four). The existing vector sampler
+// for the carried direction alone or for both the direction and turn axis gave 220 each.
+// The turn slot across initial normalization gives 217, both optional slots 231, the turn-table pointer 208,
+// both table pointers 217. A preloaded axis gives 218, with the vector sampler and first slot 234.
+// Keeping the fraction through both slot selections gives 238, or through the first pointer and loaded
+// axis 230. All keep the 0x1c frame. The three preloaded-axis forms take caller 0x118140 to 34.
+// M3 lane GD r2 (25 fast trials + 1 full check with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50, 0x146320,
+// 0x170d70, 0x2551f0, 0x1ff360, 0x26d570, all MATCH unless noted; control 130 at 889/880 B, fr=0x1c, al=96, mk=71;
+// body and axis_rotation.h unchanged). HELD LEAD (held as a patch): replacing both table draws with existing
+// random_unit_vector, the axis rotation with existing cross-TU rotate_direction, and the wind scaling with existing
+// vector3f_scale(&g_55ecd4, (real)((fabs(g_55ecd0) + 0.0075f) * definition->wind_scale * 0.08000000566244125f),
+// wind) (no new locals, zero header edits, exact x87 tail preserved) drops 0x117dd0 to 121 in fast and plain full
+// check (884/880 B, fr=0x1c, al=91, mk=62; loads g_55ecd4.j and .k early and sums (k+j)+i with .i late; gains
+// 0x41640 and 0x24cf66, all peers MATCH), held because it costs layout flipper 0xc2d00 (2 at +0x12e) in the full
+// build. Same 121 with s_random_globals *random = g_4e7408 + real strength local, or with random + axis-only
+// random_unit_vector (+/- __FILE__, __LINE__ 121/121). Ablations/variants: scale_vector_by_double + rotate_direction
+// (with random + both/axis random_unit_vector or main draws) 121/121/147 (breaks 0x118140 at 50, frame 0x4c);
+// vector3f_scale alone on main 154 (880 B), with random + function_x84d9e8 + both random_unit_vector 126, with
+// rotate_direction + random + main draws 147, with rotate_direction + random + both random_unit_vector (inline
+// strength, + function_146650, or double strength cast) 126 each; rotate_direction + both random_unit_vector +
+// random + __FILE__/__LINE__ or record local 126, + local gust clamp 146; main + record local 130; main + both
+// random_unit_vector + __FILE__/__LINE__ 125; in-place dot3f + cross3f / cross3f_staged / + random_unit_vector +
+// random 163 each (880 B); shared axis_rotation.h: separate dot 152 (breaks 0x1ff360 96), cross j/k/i or inline
+// cross_i 130 each, cached axis_j/axis_k 151 (breaks 0x1ff360 104, 0x2551f0 182, 0x26d570 228). Left at 121:
+// rotate_direction still reloads g_55ecd4.k twice instead of spilling cross_j to +0x18 and keeping axis.i in memory
+// (0x1c vs 0x20), and mov esi, [g_4e7408] stays after push edi.
+// Lane AO r11 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 130): the
+// lane GD r2 form above (both draws through random_unit_vector, the turn through rotate_direction, the wind through
+// vector3f_scale) rebuilt 121 (884 B); its plain check now keeps 0xc2d00 but loses the layout flipper 0x24cf66 (2, at
+// +0x3bd), so it stays a held lead and main's body is restored. On it: the fraction drawn ahead of the time product
+// 185 (881 B); the oscillation ahead of the fraction 187 (880 B); the turn axis taken from the draw's returned pointer
+// 121 (same code); one seed pointer for the three draws 166; the axis declared at the top 121 (same code); the sine and
+// cosine named ahead of the axis draw 169 (863 B), the sine alone 171 (863 B).
+// M3 lane GD r4 (20 untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x146320,
+// 0x1ecf50, 0x1ff360, 0x2551f0, 0x26d570 and 0x296e60, all MATCH unless noted; control 130 at 889/880 B, +0x2,
+// fr=0x1c; body and axis_rotation.h unchanged): existing `rotate_vector_146320` + both `random_unit_vector` +
+// inline `vector3f_scale` 126 (887 B, fr=0x1c; same 126 with `random` ptr, inline `random_unit_vector(&axis, ...)`
+// arg, `__FILE__, __LINE__`, or ternary `PIN` clamp; with `s, c` locals 153 at 880 B; with `function_259d0` 153 at
+// 880 B; without `fraction` local 200 at 880 B); `rotate_vector_170d70` + both `random_unit_vector` + `vector3f_scale`
+// 421 (615 B, out of line, same with `random` ptr); `function_x84d9e8` + both `random_unit_vector` + `vector3f_scale`
+// (no `random` ptr) 125 (888 B); on held `rotate_direction` + `random_unit_vector` + `vector3f_scale` (121): ternary
+// `PIN` clamp 121, nested `random_unit_vector` inside `function_30bf0` and `rotate_direction` 121, `fabs >= 0.0001f`
+// 169; on main: `random` before `definition` + `clock` after 152 (880 B), one-statement `PIN(g_55ecd0 + wave * 0.3f)`
+// 155, no `fraction` local 199 (880 B), `oscillation` before `fraction` 201 (885 B); shared `include/axis_rotation.h`
+// on `random_unit_vector` + `vector3f_scale`: `j, k, i` dot keeping `vector_k` 125 (all 10 peers MATCH, fr=0x1c),
+// `j, k, i` dot dropping `vector_k` + `versine` 126 (breaks 0x1ff360 96, 0x2551f0 122, 0x26d570 71, fr=0x1c).
+// M3 lane 12 r230 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; plain and full
+// checks; control 130, aligned 93/91/67 raw/stack-masked/register-masked). Kept 130 -> 114 (884 B, 86/66/41): the turn
+// axis drawn through random_unit_vector and the turn through rotate_direction (part of the lane GD r2 form), with the
+// rate read into a `short` local ahead of the fraction's draw and the time product after it (ESI and the seed update
+// now as retail's; the rate is still loaded as a word and widened later, and the time stays on the x87 stack with `fst`
+// where retail stores and reloads it). The whole GD r2 form rebuilt 121 (884 B, 88/68/43), with the `short` rate 119
+// (887 B, 70/62/36), but its full check lost 0x41640 and 0x24cf66 (2 at +0x3bd); with the starting draw left as the
+// table lookup (the kept form) the full check loses nothing. Also tried on the rebuilt GD r2 form: the rate as `long`
+// 198 (884 B, 69/60/34: `movsx` as retail's but three bytes short at the `fst`); the rate in a `short` and the tick
+// count in a `long` ahead of the draw 214 (894 B); the rate as `long` read first with the time product ahead of the
+// draw 126 (887 B, the head as main's); on its 119: `(real)time` in the oscillation's argument 198 (884 B), the rate
+// read ahead of the definition lookup 142, the angle's factors reordered 119 (same code). Subsets with the `short`
+// rate: without the wind through vector3f_scale 119; both draws through random_unit_vector with the shared header
+// rotation 119 (887 B, 89/74/36), that with vector3f_scale 119; the axis draw alone through random_unit_vector with the
+// header rotation 118 (888 B, 97/92/60); rotate_direction with both table draws 164 (864 B), with vector3f_scale 140.
+// Frame packing reading: ours spills one rotation cross term (+0x10) and the random sample, the sine and the tail
+// temporaries share +0x14; retail also spills cross j (+0x18), and the newer slot then takes the sample and the tail
+// temporaries, which makes the 0x20 frame. Left: that spill (the shared rotation's register choice), the word load of
+// the rate and the `fst`.
+// M3 lane 12 r232 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114):
+// the time product ahead of the draw spelled rate first (`field_2_3 * (real)game_time`, no rate local) 147 (884 B:
+// retail's movsx-first rate load and retail's store and reload of the time, but the seed pointer then loads after
+// the time product and the rotation's registers move); that with the oscillation ahead of the draw 142 (880 B, the
+// time kept with `fst` again); that with a seed pointer local for the three draws 166; on the current body the rate
+// as `long` 185 (881 B); the turn through the header's function_x84d9e8 118 (888 B). Body unchanged.
+// M3 lane GC r11 (38 untried fast trials across 3 batches on the 114 base with 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x2551f0 MATCH, plus 0xd0080, 0x1faa20 and 0x28dbd0 for rotate_direction; control 114 at 884/880 B,
+// fr=0x1c, +0x2, al=45, mk=25; bodies unchanged): `s_random_globals *random = g_4e7408` (top or after definition) +
+// `time = field_2_3 * (real)game_time` (or `game_time` first) 121 (884 B, al=46, mk=26: recovers retail's `movsx` and
+// `fstp/fld [esp+8]` but `mov esi, [g_4e7408]` stays after `fild`; + `vector3f_scale` 121, + `function_146650()` 126,
+// + `oscillation` before draw 187 at 880 B, no `fraction` local 191 at 880 B); `random` pointer / `record` local /
+// `function_146650()` on 114 give 119 (887 B, al=42, mk=23: matches retail's `axis.j/k/i` store order and `(j+k)+i` dot
+// while keeping `g_55ecd4.k` in `xmm5`, `axis.i` still takes `xmm6`); `vector3f_scale`, outer `axis`, ternary clamp,
+// `(real)rate` cast all tie 114; `sinf`/`cosf` 114 (al=48, mk=28); `fraction` ahead of `time` (no `rate` local) 163
+// (881 B, mk=24; with `random` / `long rate` / `short rate` after draw 185); `long rate` before `time` + `random` 126;
+// `clock` ptr + `random` 126; nested `random_unit_vector` / named `sine`+`cosine` (before or after) 162 (863 B, fr=0x18);
+// `double time` 174 (880 B, fr=0x20, wrong `fstp qword`); local `dir` copy 172 (901 B, fr=0x24); `rotate_vector_170d70`
+// 140 (+ `random` 155 at 880 B, fr=0x18); one-statement `wave` 119 (880 B); `>= 0.0001f` 162; `(osc*osc)*fraction` 189.
+// Shared `rotate_direction` (restored): `vector_j`+`vector_k` copies recover fr=0x20 and +0x35 (148, 893 B, al=38, mk=23)
+// but break all 4 matched callers (0x1ecf50 197, 0xd0080 96, 0x1faa20 250, 0x28dbd0 87); `vector_k` only 119 (breaks all 4);
+// `(j+k)+i` dot / `cross_j,k,i` order / `projected` first all tie 114 (all 4 MATCH). Body unchanged.
+// M3 lane 12 r234 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114).
+// The rotation's XMM registers come from the per-block scratch allocator, not the global ranking: retail uses the
+// axis's i member from its stack home at all four uses and keeps the vector's k in a register, ours loads the i member
+// once and reads the vector's k from the global again. Unused initialised longs at the top (diagnostic only, not
+// kept): 1-3 119 (887 B), 4 146 (880 B), 5-12 131 (882 B), 16-32 156 (891 B), so no symbol-count state beats the
+// body. Forms: the time product ahead of the draw with the `short` rate 121 (retail's movsx load and the store and
+// reload of the time, but the seed pointer loads after the tick count's fild where retail loads it between the
+// pushes); that spelled rate first 121 (same code); a seed-state pointer local for the three draws with that order,
+// declared first or after the definition, 126 each (887 B; the pointer load does not move); the draw inside the
+// angle after the oscillation with no fraction local 191 (880 B). Body unchanged.
+// M3 lane GA r79 (17 untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50,
+// 0xd0080, 0x1faa20 and 0x28dbd0, all MATCH unless noted; control 114 at 884/880 B, fr=0x1c, +0x2; bodies unchanged):
+// on 114 base: time before fraction without rate local (game_time first / cast rate) 147/147 (884 B); time via
+// function_146650() or clock ptr before fraction (no rate local) 121/121 (884 B, movsx + fstp/fld, mov esi still late);
+// swapped draws (init random_unit_vector, axis table) 114; cross-TU rotate_vector_146320 119 (887 B, retail axis.j/k/i
+// order and g_55ecd4.k in xmm5, g_55ecd4.j in memory); 2-use direction ptr in refresh block 119; late g_55ecd4 def 114.
+// Shared rotate_direction (restored): inline cross_i keeps all 4 matched callers and all 3 g_55ecd4 components in XMM
+// (140, 884 B, spills axis.k instead of cross_j); versine local 119 (breaks 0x1ecf50); no dot local 140 (breaks 3);
+// cross3f / cross3f_staged 135/135 (880 B, break all 4); all cross inline 153, staged out 162, local vector copy 153
+// (fr=0x24), local axis copy 155 (880 B) all break all 4 callers. Body unchanged.
+// M3 lane 5 r298 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114 at
+// 884 B). The rotation's XMM registers are given out by the per-block scratch pass (the global ranking holds only the
+// integer values and one XMM value), so the colouring order says nothing about the axis's i member. Forms: the time
+// product rate first ahead of the draw (no rate local) re-measured 147; on it the turn through the existing
+// rotate_vector_146320 171 (863 B), through the header's function_x84d9e8 154 (880 B), the first with the axis taken
+// from the table 171 (864 B); function_x84d9e8 with one random-state pointer for the three draws, declared first, 119
+// (887 B), and that on the rate-first time product 125 (888 B). Body unchanged.
+// M3 lane GA r81 (20 compiled untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x259a0, all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2, al=45, mk=25; body unchanged):
+// cross-TU `function_259a0` 114 (+ time-first 147, + both `random_unit_vector` 119 at 887 B, al=42, mk=23); cross-TU
+// `function_2922b5` 441 (596 B, out of line; + time-first 448); `(real)game_time * (long)field_2_3` time-first 147;
+// `game_time` + `short rate` ahead of draw 215 (894 B); `s_game_time_globals *clock` on 114 119 (887 B, al=42, mk=23);
+// `record` local + time-first 121 (884 B, al=46, mk=26: exact 21 head insns with `mov esi` 5 lines late); `long rate` +
+// time-first (no `random` ptr) 121; `random_next` on 114 114; `0.15f * fraction * osc * osc` + both `random_unit_vector`
+// 119; match-pursuit inline/`__forceinline` `0x11eed0`-shaped rotations (`(i*i + (j*j + k*k))` + `cross_j/k/i`, and
+// `(j*j + k*k) + i*i` with inline `cross_i`) 140 each (884 B; time-first 147) keep both `g_55ecd4.j/k` in XMM; adding
+// `vj, vk` (+ `aj, ak`) locals recovers `fr=0x20` and `+0x35` with exact tail (`148` at 893 B, al=38, mk=23; time-first
+// + both `random_unit_vector` 155, `+0x2a`) while keeping `axis.i` in `xmm3` and reloading `g_55ecd4.i`. Body unchanged.
+// M3 lane 15 r201 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control
+// 114). The time product ahead of the draw re-measured 121 (every head instruction is retail's; the scheduler emits the
+// time chain first and loads the seed pointer after the tick count's fild, where retail loads it between the pushes
+// and steps the seed before the fimul). On that 121: the turn's sine and cosine as function-scope locals, the sine
+// ahead of the axis draw, 169 (863 B); sinf/cosf for the turn 121 (same code); the oscillation through cosf 121 (same
+// code); the first draw's seed address in a local after the product 169 (863 B). The tick count converted into a named
+// real first, then the rate, the draw and the product, 190 (894 B: the conversion goes to SSE). Body unchanged.
+// M3 lane GB r82 (14 compiled untried fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50, 0x2551f0,
+// 0xd0080, 0x1faa20 and 0x28dbd0 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2, al=66, mk=41; body
+// unchanged): narrowing `(real)((double)game_time * rate)` on 114 195 (886 B: emits `fild; fmulp` instead of `fimul`;
+// rate-first 195, + `(real)time` in cos 195, + `clock` ptr 180 at al=62/mk=36, + both `random_unit_vector` 180 at
+// al=62/mk=36; time-first no `rate` local 205, + `random` ptr before definition 200; fraction-first no `rate` local
+// 158 at 883 B); `long rate` + `(double)game_time * rate` 185 (881/880 B, al=64, mk=39: recovers `movsx` + `fimul`,
+// keeps `fst` and loses 1 head insn shifting positional alignment); `(long)rate` cast and `rate * (real)game_time` on
+// 114 114 each (same code); match-pursuit inline rotations on 114: 0x11d290 shape (`k,j,i` dot + `t0/t1/t2`) 156
+// (880 B, fr=0x1c), 0x194a10 shape (`i,k,j` dot + `cross_j/k/i` + `axis*k`) 140 (884 B, fr=0x1c), retail-order inline
+// (`(k+j)+i` dot + `cross_j/k` + inline `cross_i`, `axis*p` first) 140 (884 B, fr=0x1c, keeps both `g_55ecd4.j/k` in
+// XMM and spills `axis.k` while `axis.i` still takes an XMM register).
+// M3 lane GA r85 (32 untried fast trials across 3 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and
+// 0x2551f0 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged): match-pursuit rotation
+// calling existing `cross3f` / `cross3f_staged` (`dot3f` + `cross3f(v, a, &cr)` 135 at 880/880 B, plain inline /
+// `dot3f(a, v)` + `vj, vk` 135, time-first 142, inline direct `g_55ecd4` 156, `vector3f_scale`+`vector3f_add_scaled`
+// 173 at 901 B, + `vi, vj, vk` 163) keeps `axis.i` un-enregistered in `[esp+0x18]` (3-4 memory operands) and matches
+// retail's `axis.j`/`axis.k`/`axis.i` dot sequence (`0x117f03..0x117f7d`), but computes `cr.i` first so `fr` stays
+// `0x1c`; 3-scalar `vi, vj, vk` rotations (`item_spin_vector` / `vj, vk, vi` / 5-local / plain inline / late `vi`)
+// 154-156 (880 B, hoist `1.0f` into `xmm7` and spill `v.j`); `axis_k`-only (`0x175bd0` shape) 155 (fr=0x18), `aj, ak`
+// only 114, by-value `vector3f axis` 140 (plain inline 159 at fr=0x18), 5-arg `(in, a, s, c, out)` 162, `0x1ecf50`-style
+// dot 141, inline body `vector3f v = g_55ecd4` 157 (fr=0x24), `rot_angle` wrapper 142 (880 B); `function_259d0` with
+// `oscillation * oscillation * 0.15f` (NULL or `__FILE__/__LINE__`) 165 (882 B, emits `fld st(1); fmul st(2)`);
+// `__FILE__, __LINE__` on 114 / time-first / + both `random_unit_vector` 114/147/121; whole-function `vector3f *dir`
+// 119 (time-first 162); `random` + `clock` locals 126; inline `wind_time` helper 147. Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH unless noted;
+// control 114 at 884 B). Reading: about 25 of the 114 are tail rows (the wave, clamp and wind stores) that are the same
+// instructions as retail's but sit 4 bytes later, so their address fields do not line up; a body at retail's 880 B
+// would drop them. Forms: the frame-count test written `g_55e710 < (long)g_4ba034` 114 (same code); the frame count
+// stored from a plain read of the global 211 (890 B, and 0x118140 53: main's address-taken read is needed by the
+// caller); the definition lookup after the fraction's draw 222 (896 B, 0x118140 53); the record named before the
+// definition lookup 119 (887 B); the wind strength as a `real` 114 (same code); the wave's first factor named as a
+// `real` 114 (same code). Body unchanged.
+// M3 lane GA r88 (21 untried compiled fast trials + 1 pragma diag across 3 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0 and 0x1ecf50 MATCH throughout, plus 0xd0080 and 0x1faa20 MATCH on shared rotate_direction trials; control
+// 114 at 884/880 B, fr=0x1c, +0x2, al=66, mk=41; body unchanged): Rodrigues forms using `vector3f_scale` +
+// `vector3f_add_scaled` + `cross3f` keep `axis.i` as a memory operand at all uses and hold `v.j`/`v.k` in XMM:
+// `cross3f(v, a)` + `-s` 127 (887 B, fr=0x24, 209/209 insns), `cross3f(a, v)` + `+s` 122 (892 B, fr=0x24, al=81, mk=67),
+// in-place `vector3f_scale` + `vector3f_add_scaled` 133 (901 B, fr=0x18); `0x1055b0`-shape `(1-c)*dot3f` + `axis*dot`
+// inline/`__forceinline` 156 (880 B)/140 (884 B, mk=43); `vector3f cr` in `j, k, i` order 147 (880 B); `cross3f` before
+// `dot3f` 150 (880 B, fr=0x28); `cross3f(a, v)` + `+ cr*s` 150 (880 B, fr=0x18); `cross3f_staged` + `axis*projected` 135
+// (880 B); shared `rotate_direction` with retail cross operand orders / `j, k, i` + `axis*projected` 114/114 (same code,
+// matched callers intact). Head forms: `fraction` then `function_146650()` * inline `short` tick-rate 198 (884 B,
+// al=62, mk=36: recovers `movsx`, keeps `fst`; + `function_x84d9e8` 199); `dword *seed` time-first 166 (884 B);
+// `function_259a0` without `fraction` local (either factor order) 191/191 (880 B); `short rate` without `fraction` local
+// 191 (880 B); `long rate` + `double oscillation` 185 (881 B, al=65, mk=40); inline `wind_time_ticks` 147 (884 B);
+// `clock` ptr after `fraction` 185 (881 B); `sine` ahead of `axis` with inline `cos` 164 (863 B, fr=0x18); diag
+// `#pragma optimize("p", on)` 374 (1033 B). Body unchanged.
+// M3 lane 7 r282 (fast screen with 0x118140, 0x117c80 and 0x1eb640, all MATCH; control 114: without a function of the
+// shared turn's file listed the reduced image calls the turn out of line, 615 B). Reading: retail's turn spills two cross
+// terms (+0x18, shared with the fraction's integer, and +0x10) and gives the sine its own cell (+0x14); ours spills one
+// and shares the sine's cell with the fraction's integer, hence the 0x1c frame. Forms: the turn axis read straight from
+// the unit-vector table (the draw helper written out, probe) 164 (864 B); the sine named ahead of the axis draw 164 (863
+// B); `long rate` 185 (881 B); `fraction * (oscillation * oscillation) * 0.15f` 189 (886 B); the time product and the
+// oscillation ahead of the fraction draw 187 (880 B). Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, all MATCH; control 114).
+// Retail's head reads the rate straight from the field (`movsx edx, word [eax+2]`), starts the time product before the
+// seed step, stores and reloads time (`fstp`/`fld`) before the cosine and converts the fraction after it. Time computed
+// first with the rate read from the field, then the fraction, then the oscillation gives that x87 block (store, reload,
+// cosine, then the fraction's `fild`) and puts the turn at retail's row, but 147 (884 B): the turn keeps the axis's i
+// component in a register where retail multiplies it from memory (one spill fewer, the 0x1c frame, 4 bytes longer), so
+// the tail rows shift. Other orders: time and oscillation ahead of the fraction 142 (880 B, `fst` without reload), with
+// a three-use seed pointer local 141, with time from an inline helper 142 (same code); the product in double cast to
+// real 161 (882 B), with the fraction between 205; on the 147 form, the sine and cosine named before the turn 171/173
+// (864 B), the sine named before the axis draw 162 (880 B). Body unchanged.
+// M3 lane GC r26 (18 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2, al=45, mk=25; body unchanged): grouping
+// `g_55ecd0`/`g_55ecd4` into one 16-byte struct 114 (same code; + `g_55e710`/`g_55e714` struct 114; + time-first 147;
+// + both `random_unit_vector` + `vector3f_scale` 119 at 887 B, al=42, mk=23; + `long rate` 185 at 881 B), moving the
+// four globals right above `0x117dd0` 114, `scale_vector_by_double` on 114 114 (same code); raw `_random` step before
+// `time` 163 (881 B, al=50, mk=24: recovers both early `mov esi` and `movsx` while keeping `fst`; + wind struct 163;
+// + returned `axis_ptr` 202 at 880 B), raw `_random` after `time` 147 (884 B: `movsx` + `fstp/fld`, late `mov esi`);
+// `(real)game_time * (long)field_2_3` or `(real)field_2_3` after `fraction` 163/163 (881 B), `(real)((real)game_time *
+// (real)field_2_3)` before `fraction` 146 (884 B); `short rate` + `time` + `oscillation` + inline draw 191 (880 B);
+// `(oscillation * oscillation) * fraction * 0.15f` 189 (886 B); `cross3f_staged(&axis, &g_55ecd4, &cr)` with `+ cr*s`
+// 154 (880 B, fr=0x1c); inline retail-order `cj/ck/ci` Rodrigues with `axis*proj` first 156 (880 B, fr=0x1c, mk=27).
+// Body unchanged.
+// M3 lane GA r95 (26 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged). New structural finding:
+// copying only `real vj = vector->j;` at the top of an inline Rodrigues rotation (`T05`) recovers retail's `fr=0x20`,
+// exact `880/880 B`, `+0x35` first diff, memory-resident `axis.i` (`[esp+0x1c]`) at all four uses, `cross_j` spill,
+// and all 54 tail instructions at `[esp+0x18]` (`118`, `208/209` insns: `v.j`/`v.k` swap `xmm4`/`xmm5` and `cross_k`
+// omits retail's 1-insn `axis.j*v.i` spill, shifting tail alignment by 4 B; same `118` with retail row order, `kji`/
+// `jki` dot, plain inline, both `random_unit_vector`+`vector3f_scale`, or `(1-c)*dot`; with `short rate`+time-first
+// `125` at `+0x2a, fr=0x20`; with time-first no rate `156` at `fr=0x1c`; with `versine` or `vk` before `vj` `148` at
+// `fr=0x20, 893 B`; with inline `cross_i` `149` at `fr=0x1c`; with `vj` after `dot3f` `112` at `+0x35, fr=0x20, 881 B,
+// 209/209` insns -- NOT kept: 1-caller helper and -2 under keep bar). Other Batch 1 trials: `0x23d030`-style staged
+// rotation `149` (`880 B`, retail-signed `119` at `887 B`), `0x1f03e0`-style `contact_cross` `135` (`880 B`), `vi` only
+// `164` (`864 B`), `vj, vi` `158` (`880 B`), 5-arg aliased `axis`-first `114`, `axis`-first `(cos, sin)` `164` (`863 B,
+// fr=0x18`), `vector3f_scale`+`vector3f_add_scaled`+scalar cross `182` (`910 B, fr=0x28`), `vector3f_scale(axis, proj)`+
+// `add_scaled` `151` (`880 B, fr=0x24`); head `double oscillation` on 114 / time-first `115`/`148`, `ticks` before
+// `fraction` `198`, `(real)(time * 0.005f)` `114`. Body unchanged.
+// M3 lane GA r97 (20 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged): on 114: `0.15f`-first /
+// `osc`-first angle and ternary clamp all tie 114 (same code); existing header `rotate_vector_170d70` 140 (`884 B`),
+// no-rate `fraction` before `time` (direct `field_2_3`, either factor order) 163 (`881 B`), `fabs >= 0.0001f` 162
+// (`886 B`), `random` ptr at top / after `definition` + time-first 121 (`884 B`), time-first + `osc`-first 147, wave
+// without inner `(real)` casts 138 (`880 B`). On `vj`-after-`dot3f` (`B05` repro 113 at `fr=0x20, +0x35, 881 B`):
+// retail `j,k,i`/`k,j,i` dot + `cross_j/k/i` + `axis*proj` tie 113 (`+0x35, fr=0x20, 881 B`), inline `cross_i` 150
+// (`fr=0x1c, 880 B`), `vk` alone after `dot3f` 227 (`801 B`), no-rate time-first / frac-first 157/205 (`fr=0x1c,
+// 880 B`); `vj` at top + `k,j,i`/`j,k,i` dot + `cross_j/k/i` + `axis*proj` both 118 (`fr=0x20, +0x35, 880/880 B`).
+// Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH each run; control
+// 114 at 884 B, frame 0x1c): the rate a `long` local 185 (881 B); the `long` rate with the time computed ahead of the
+// fraction 121 (884 B: retail's direct sign-extending rate load and the time's store and reload are then in place, but
+// the random-state pointer loads after the time and the random sample keeps the shared cell, frame 0x1c); the `long`
+// rate with the time and the oscillation ahead of the fraction 187 (880 B); the short rate widened `(long)rate` in the
+// time product 114 (same code); the short rate with the time and the oscillation ahead of the fraction 187 (880 B).
+// Diagnostic (a shared header, restored at once): the draw helper naming its random value in a `dword` local before the
+// conversion, on the 121 form 126 (887 B). Body unchanged.
+// M3 lane GC r37 (36 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 all MATCH throughout; control 114 at 884/880 B, +0x2, fr 0x1c; body unchanged). Combining lane 5 r306's
+// `long rate` + time-first lead with GA r95's `vj` rotation: `vj`-at-top helper reaches `125` (`880/880 B, +0x2a,
+// fr 0x20, al 54, mk 43`; identical `125` with retail dot/cross ops, `j,k,i` dot, or plain `inline`), recovering
+// `fr 0x20`, direct `movsx edx`, `fstp/fld [esp+8]`, memory-resident `axis.i`, `cross_j` spill, all 47 middle insns
+// and all 54 tail insns at `[esp+0x18]`; `vj`-after-`dot3f` helper reaches `120` (`881 B, +0x2a, fr 0x20, 209/209
+// insns, mk 40`; same `120` with retail ops or raw `_random` after time) and also emits the `axis.j*v.i` spill, but
+// both leave `mov esi, [0x4e7408]` late (`+0x2a`). Writing `vj`-at-top/`vj`-after inline on `g_55ecd4` without a helper
+// loses `fr 0x20` back to `0x1c` (`161`/`157` on `long rate`+time-first; `154`/`150` on HEAD), showing the pointer-param
+// indirection causes `0x20`. Shared header helpers with `long rate`+time-first: `function_x84d9e8` `125` (`888 B,
+// fr 0x1c`), `rotate_vector_170d70` `147` (`884 B, fr 0x1c`). Other `long rate`+time-first probes: inline `(long)` cast
+// `147`/`157` (`rotate_direction`/`vj`-after, `fr 0x1c`), `dword *seed` local `166`/`177` (`fr 0x1c`), `g_4e7408` or
+// `g_510c54` pointer local `126`/`155` (`esi` still late), raw `_random` before `long rate`+`vj`-after `183` (`880 B,
+// +0x35, fr 0x20, esi` early, `fst` no reload). `long rate` before `fraction` before `time`: `vj`-at-top `200` (`880 B,
+// +0x35, fr 0x20, al 53`; same with `(double)game_time * rate`, `185` on `rotate_direction`), `vj`-after `184` (`880 B,
+// +0x35, mk 38`). Rotation-internal probes: `vj` before `vk` `148` (`893 B`), `axis` by value `153` (`fr 0x1c`),
+// `vj`-after + retail ops on HEAD `113` (`881 B, +0x35, fr 0x20, 209/209 insns, mk 38` -- NOT kept: 1-caller helper and
+// -1 under keep bar), `vj`-top + retail ops on HEAD `118` (`880 B, al 52`), named `aj_vi` or `dk` before `vj` `148`/
+// `155` (`893 B, fr 0x20`), inline `cross_i` on `vj`-top `148`/`155` (`fr 0x1c`). Body unchanged at 114.
+// M3 lane 16 r261 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH; control 114).
+// The shared rotate_direction reading the vector's j once at its top 113 (881 B, first +0x35), but every matched user
+// of the helper breaks (0x1ecf50 161, 0xd0080 58, 0x1faa20 237, 0x28dbd0 48, 0xe3910 199): restored. The cosine's
+// argument named 119 (887 B); the squared oscillation named for the angle 174 (889 B); on the `long` rate time-first
+// form (re-measured 121, 884 B) the named argument 126 (887 B) and the named square 181 (889 B). A forced-ranking
+// search on that 121 form (12 single scheduler decisions in the entry block) moved nothing. Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, MATCH each run; control 114 at
+// 884/880 B). Values bound to a const reference so they keep a home of their own: the fraction 208 (891 B); the time
+// 119 (887 B); the angle 119 (887 B); the oscillation 119 (887 B); the `long` rate with the time first and the time
+// through a const reference 126 (887 B: retail's store and reload of the time, but ESI still loads after it). Frame
+// reading: the fraction's integer (one reference) joins the shared 4-byte temporary slot; retail has one more slot
+// from a second spilled cross term of the rotation. Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, all MATCH each run; control 114 at
+// 884 B, register-masked aligned 43). Forms: the initial wind direction drawn through random_unit_vector, as the turn
+// axis is, 119 (887 B, masked 38); the draw as
+// the length test's argument (`function_30bf0(random_unit_vector(...))`) 119 (same code); that first draw with a `long`
+// rate 198 (884 B); with the time product ahead of the fraction 126 (887 B); the axis declared at function scope 114
+// (same code). Unused initialised locals at the top (diagnostic) 1 to 8: 119, 119, 119, 146, 131, 131, 131, 131.
+// Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
-	real time = (real)g_510c54->game_time * g_510c54->field_2_3;
+	short rate = g_510c54->field_2_3;
 	real fraction = function_x82e52f(&g_4e7408->seed, NULL, 0);
+	real time = (real)g_510c54->game_time * rate;
 	real oscillation = (real)cos(time * 0.005f);
 	real angle = fraction * oscillation * oscillation * 0.15f;
 	if (!g_55e714)
@@ -1117,8 +1482,9 @@ void function_117dd0(long index, vector3f *wind)
 	}
 	if ((long)g_4ba034 > g_55e710)
 	{
-		vector3f axis = g_4417f0[random_index(&g_4e7408->seed, 1026)];
-		function_x84d9e8(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
+		vector3f axis;
+		random_unit_vector(&g_4e7408->seed, &axis);
+		rotate_direction(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
 		function_117c80(&g_55ecd4, &g_55ecd4, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
 		g_55e710 = *(dword const *)&g_4ba034;

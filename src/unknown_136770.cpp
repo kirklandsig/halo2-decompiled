@@ -287,7 +287,7 @@ void function_137400(char *path, char **a, char **b, char **c, char **d, bool fl
 	}
 }
 
-char g_453588[256];
+char g_453588[] = "d:\\";
 
 // @retail 0x1374c0
 void function_1374c0(const char *path, char *dest)

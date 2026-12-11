@@ -1337,7 +1337,7 @@ public:
  virtual c_contact_shape_view *child(long key, void *buffer) = 0;
 };
 
-#include "pair_filter_class.h"
+#include "contact_rule_filter.h"
 
 class c_contact_rule_filter
 {
@@ -1399,6 +1399,15 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
  while (root->parent)
   root = root->parent;
  return ((c_contact_rule_fallback *)((byte *)this - 0xc))->accepts(root->unknown1c, key_b);
+}
+
+hkBool c_1c2d40::function_2dfa20(kinds_2dfa20 const *const *query, chain_2dfa20 const *a,
+ long b, keyed_2df8f0 const *container, long key)
+{
+ pair_collection_filter *collection = this;
+ return ((c_contact_rule_filter *)collection)->c_contact_rule_filter::accepts(query,
+  (s_contact_body_view const *)a, (s_contact_body_view const *)b,
+  (c_contact_shape_container *)container, key);
 }
 
 
@@ -1677,6 +1686,21 @@ void function_1c5710(long object_index)
     havok_reference_remove((c_havok_reference_counted *)volume);
 }
 
+static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
+{
+    havok->set(vector->i, vector->j, vector->k);
+}
+
+static inline void component_matrix_frame(transform4x3f const *matrix, hkTransform *frame)
+{
+    havok_from_vector3d(&frame->m_rotation.m_col0, &matrix->forward);
+    havok_from_vector3d(&frame->m_rotation.m_col1, &matrix->left);
+    havok_from_vector3d(&frame->m_rotation.m_col2, &matrix->up);
+    hkVector4 position;
+    havok_from_vector3d(&position, (vector3f const *)&matrix->position);
+    frame->m_translation = position;
+}
+
 // @retail 0x1c5210
 bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_component, long filter)
 {
@@ -1688,13 +1712,8 @@ bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_com
     callback.found_other = false;
     callback.excluded_component = excluded_component;
     info.shape = shape;
-    info.transform.m_rotation.m_col0.set(matrix->forward.i, matrix->forward.j, matrix->forward.k);
-    info.transform.m_rotation.m_col1.set(matrix->left.i, matrix->left.j, matrix->left.k);
-    info.transform.m_rotation.m_col2.set(matrix->up.i, matrix->up.j, matrix->up.k);
-    hkVector4 position;
-    position.set(matrix->position.x, matrix->position.y, matrix->position.z);
     info.filter = filter;
-    info.transform.m_translation = position;
+    component_matrix_frame(matrix, &info.transform);
     c_contact_query_transform_volume *volume = new c_contact_query_transform_volume(&info);
     _control87(0x9001f, 0x8001f);
     _mm_setcsr(_mm_getcsr() | 0x1f80);
@@ -1762,6 +1781,12 @@ void function_22c390(c_havok_abstract_allocator *memory, s_fixed_memory_statisti
 void function_22cb00(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics);
 long function_1d3880(s_havok_component const *component, long *constraints, long *bodies, long *contacts, long *other);
 
+/* the debug bytes of a fixed-size pool (the startup and overflow pools both report them) */
+static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *statistics)
+{
+    return statistics->unknown0c;
+}
+
 #define BYTES_TO_KB(bytes) ((real)(bytes) / 1024.0f)
 
 /* dumps Havok simulation, pool and component memory statistics */
@@ -1810,7 +1835,7 @@ void __stdcall function_1c4590(long flags)
     fixed_memory_get_statistics_16(g_47989c, &memory.scratch);
     function_22cb00(g_479898, &memory.pool);
     function_22c390(g_479894, &memory.startup);
-    havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", 1045.109375, BYTES_TO_KB(memory.pool.metadata_size + memory.scratch.unknown0c + memory.startup.unknown0c), memory.pool.used_fraction * 100.0f);
+    havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", 1045.109375, BYTES_TO_KB(memory.pool.metadata_size + fixed_memory_debug_size(&memory.scratch) + fixed_memory_debug_size(&memory.startup)), memory.pool.used_fraction * 100.0f);
     havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)", BYTES_TO_KB(memory.startup.allocated_size), BYTES_TO_KB(memory.startup.header_size), memory.startup.allocation_count);
     havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.header_size), memory.scratch.allocation_count);
     havok_printf("2nd Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", BYTES_TO_KB(memory.physical.allocated_size), BYTES_TO_KB(memory.physical.header_size), memory.physical.allocation_count);

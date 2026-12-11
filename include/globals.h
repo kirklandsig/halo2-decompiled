@@ -6,6 +6,8 @@ src/globals.cpp) */
 #define GLOBALS_H
 
 #include "unknown_0259d0.h"
+#include "unknown_0662e0.h"
+#include "unknown_1248b0.h"
 #include "data_array.h"
 #include <stddef.h>
 #include <string.h>
@@ -293,7 +295,7 @@ extern s_mp_globals *g_4e9ae8;
 
 /* the engine objects, indexed by g_4e9ae8->engine_index (engine_peer.h) */
 class c_engine_peer;
-extern c_engine_peer *g_55e4d0[256];
+extern c_engine_peer *g_55e4d0[11];
 
 /* g_4e8c20: a table of indices (entries at +0xc) */
 struct s_index_table
@@ -542,7 +544,7 @@ extern s_animation_output *g_5044c0;
 
 /* the object type definitions, indexed by object type (108a90, 108fd0) */
 struct s_object_type_definition;
-extern s_object_type_definition *g_468630[16];
+extern s_object_type_definition *g_468630[13];
 
 /* the game state allocator: game_state_globals (unknown_123b30.h) is at 0x4e6080 */
 
@@ -785,10 +787,6 @@ struct s_input_device_view
 };
 
 extern byte g_510ca0;
-extern byte g_510cb0;
-extern byte g_510cb1;
-extern dword g_510e2c;
-extern dword g_510e30;
 /* g_511bf4: the input counters, 0x4040 bytes. The record of one tick
    (unknown_1967d0.cpp) copies it whole. g_511c4e and g_511c90 are the
    counters at +0x5a and +0x9c of its first group; g_515294 is the pair block
@@ -807,7 +805,6 @@ struct s_input_counters
 	};
 };
 
-extern s_input_counters g_511bf4;
 #define g_511c4e (&g_511bf4.groups[0][0x2d])
 #define g_511c90 (&g_511bf4.groups[0][0x4e])
 #define g_515294 (&g_511bf4.pairs[0][0][0])
@@ -819,23 +816,16 @@ struct s_input_device_globals
 };
 typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) == 0xa74) ? 1 : -1];
 
-extern s_input_device_globals g_511000;
-
-inline s_input_device_view *input_device(long index)
-{
-	return (s_input_device_view *)((byte *)g_511000.entries + 4) + index;
-}
+/* g_511000 and input_device() are in include/game_results_object.h */
 
 /* g_4cef68: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
-struct s_creation_weight
-{
-	real weight;
-	real maximum_distance;
-	byte unknown08[8];
-	byte update[0x3c];       /* the update weights (src/unknown_0aa4d0.cpp) */
-};
+#define g_4cef68 (g_network_configuration.creation_weights)
 
-extern s_creation_weight g_4cef68[1];
+/* 0x217bc0 clears all 0x1bc bytes, records the four controller connection
+   flags at 0x51ebcc and enables input at 0x51ebd0. */
+extern byte g_51ea18[0x1bc];
+#define g_51ebcc (g_51ea18 + 0x1b4)
+#define g_51ebd0 (g_51ea18[0x1b8])
 
 /* g_51ebd4: the sound permutation tables (219110: the sets, chances, entries
    and bit data) and the entries at +0x4c (03d380) */
@@ -936,9 +926,6 @@ struct s_random_globals
 };
 
 extern s_random_globals *g_4e7408;
-
-/* g_4e61cc: per controller values of the game options (138180, 23d970) */
-extern dword g_4e61cc[4];
 
 /* g_4417f0: 1026 random unit vectors (146240) */
 extern vector3f g_4417f0[1026];
@@ -1377,7 +1364,7 @@ extern s_structure_bsp_globals *g_4e0344;
 
 /* g_4e9af0: the local players' engine state (0xc8 bytes, defined in
    unknown_157450.cpp): per local user a count of ticks, a quarter second
-   each (161b60), then the local players */
+   each (161b60), the local players and their per-player talking-frame counts */
 struct s_local_engine_player
 {
 	long index;
@@ -1397,8 +1384,11 @@ struct s_local_engine_state
 	byte timers[4];
 	byte unknown04[0x18 - 4];
 	s_local_engine_player players[4];
-	byte unknown48[0xc8 - 0x48];
+	short talking_frames[4][16];
 };
+
+typedef char assert_talking_frames_offset[(offsetof(s_local_engine_state, talking_frames) == 0x48) ? 1 : -1];
+typedef char assert_local_engine_state_size[(sizeof(s_local_engine_state) == 0xc8) ? 1 : -1];
 
 extern s_local_engine_state g_4e9af0;
 

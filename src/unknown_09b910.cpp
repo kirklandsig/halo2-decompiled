@@ -24,7 +24,13 @@ c_weapon_pickup_event g_479838;
 c_weapon_put_away_event g_47983c;
 c_weapon_drop_event g_479840;
 c_weapon_effect_event g_479844;
+c_projectile_object_impact_effect_event g_479828;
+c_weapon_reload_event g_479834;
 c_device_type g_47984c;
+// 2026-12-08: the event's slots 2, 3, 4 and 7 were v2 returning 0 and three empty void functions; retail points them at the
+// shared bodies 0x9d230 (returns 0x24), 0x99810 (returns 0), 0x9bed0 (returns false) and 0xa51e0 (returns g_45dbd8).
+// They now return those values with the base event's types (long, long, bool, real(long, long, long)), and the game
+// image's vtable resolves each slot to the same folded body as retail's.
 c_game_engine_event g_479854;
 c_game_engine_request_boot_player_event g_479858;
 
@@ -434,7 +440,7 @@ const char *c_weapon_put_away_event::v1()
 }
 
 // @retail 0xa2f30
-void c_weapon_put_away_event::v6(void *a, long b, long *size)
+void c_weapon_object_event::v6(void *a, long b, long *size)
 {
 	*size = 0xd;
 }
@@ -540,6 +546,11 @@ long c_game_engine_event::v0()
 const char *c_game_engine_event::v1()
 {
 	return "game-engine-event";
+}
+
+real c_game_engine_event::v7(long a, long b, long c)
+{
+	return g_45dbd8;
 }
 
 // @retail 0xa50d0
@@ -650,9 +661,9 @@ void c_game_engine_event::v8(long a, long b, long c, long size, char *buffer)
 class c_device_touch_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 0x15; }
+	virtual long v3() { return 2; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
-	virtual bool v10(long, void *, s_bitstream *) { return true; }
-	virtual real v7(long a, long b, long c);
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 };
@@ -825,7 +836,7 @@ PRIVATE __forceinline long z_event_read_object_name(s_bitstream *stream)
 }
 
 // @retail 0xa2f80
-void c_weapon_drop_event::v9(long a, void const *data, s_bitstream *stream)
+void c_weapon_object_event::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)data;
 	stream_write_checked(stream, event->field_0, 1);
@@ -880,7 +891,7 @@ bool c_projectile_attached_event::v10(long a, void *data, s_bitstream *stream)
 
 
 // @retail 0xa44b0
-real c_device_touch_event::v7(long a, long b, long c)
+real c_event_definition::v7(long a, long b, long c)
 {
 	long indices[2];
 	long count = v3();
@@ -1161,7 +1172,7 @@ real c_projectile_effect_event::v7(long a, long b, long c)
 }
 
 // @retail 0xa1b30
-real c_projectile_object_impact_effect_event::v7(long a, long b, long c)
+real c_projectile_impact_event::v7(long a, long b, long c)
 {
  byte const *payload = *(byte const **)(a + 0x18);
  return function_aa7c0((s_relevance_observers const *)b, (point3f const *)(payload + 0x18), *(real *)&c);

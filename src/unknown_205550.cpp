@@ -1,26 +1,11 @@
 // @flags /O2 /Gr
 #include "unknown_11c920.h"
 #include <new>
+#include "shape_child_list.h"
 
-class c_205558
-{
-public:
-    virtual void function_205551(void) {}
-    virtual void function_205552(void) {}
-    virtual void function_205553(void) {}
-    c_205558() { field_8 = 0; }
-    word field_4;
-    word field_6;
-    long field_8;
-};
+#include "sphere_set_shape.h"
 
-class c_205550 : public c_205558
-{
-public:
-    virtual void function_205551(void) {}
-    c_205550() { field_6 = 0x80; }
-    byte field_c[0x90 - 0xc];
-};
+typedef c_1ea960 c_205550;
 
 struct s_205550
 {
@@ -28,27 +13,20 @@ struct s_205550
     long field_4;
 };
 
-class c_205559 : public c_205558
+inline list_shape_2fc120::list_shape_2fc120(s_205550 *arg_0, long arg_1)
 {
-public:
-    c_205559(s_205550 *arg_0, long arg_1)
-    {
-        *(long volatile *)&field_8 = 0;
-        *(long volatile *)&field_10 = arg_1;
-        *(s_205550 *volatile *)&field_c = arg_0;
-        *(dword volatile *)&field_14 = arg_1 | 0x80000000;
-    }
-    s_205550 *field_c;
-    long field_10;
-    dword field_14;
-};
+    *(long volatile *)&field_8 = 0;
+    *(long volatile *)&field_10 = arg_1;
+    *(s_205550 *volatile *)&field_c = arg_0;
+    *(dword volatile *)&field_14 = arg_1 | 0x80000000;
+}
 
-class c_205554 : public c_205559
+inline c_1ea9a0::c_1ea9a0(s_205550 *list, long count) : list_shape_2fc120(list, count)
 {
-public:
-    virtual void function_205551(void) {}
-    c_205554(s_205550 *arg_0, long arg_1) : c_205559(arg_0, arg_1) { field_6 = 0x80; }
-};
+    unknown06 = 0x80;
+}
+
+typedef c_1ea9a0 c_205554;
 
 // @retail 0x205550
 void function_205550(void *arg_0)

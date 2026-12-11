@@ -32,7 +32,7 @@ enum
 };
 
 /* the bits per pixel of each format */
-short g_453550[_enum_value_e13d3d] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
+extern short const g_453550[_enum_value_e13d3d] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
 
 struct s_bitmap_data;
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap);

@@ -50,6 +50,9 @@ void __stdcall function_256680(long actor_index, s_slot *slot);
 short __stdcall function_256810(long actor_index, s_slot *slot);
 short __stdcall function_256af0(long actor_index, short level, bool active);
 
+long g_470b60 = 0x7f8;
+
+// retail sets mask at start-up (0x378580) from the constant at 0x470b60
 s_slot_handler_2 g_47f858 =
 {
 	{
@@ -59,7 +62,11 @@ s_slot_handler_2 g_47f858 =
 	},
 	0, 0, function_256460
 };
+static c_slot_mask_initializer initialize_mask_47f858(g_47f858.head.mask, g_470b60);
 
+long g_470b64 = 0x7f8;
+
+// retail sets mask at start-up (0x378590) from the constant at 0x470b64
 s_slot_handler_2 g_47f8a8 =
 {
 	{
@@ -69,7 +76,11 @@ s_slot_handler_2 g_47f8a8 =
 	},
 	0, 0, function_2564e0
 };
+static c_slot_mask_initializer initialize_mask_47f8a8(g_47f8a8.head.mask, g_470b64);
 
+long g_470b68 = 0x7f8;
+
+// retail sets mask at start-up (0x3785a0) from the constant at 0x470b68
 s_slot_handler_2 g_47f8f8 =
 {
 	{
@@ -79,11 +90,16 @@ s_slot_handler_2 g_47f8f8 =
 	},
 	0, 0, function_256680
 };
+static c_slot_mask_initializer initialize_mask_47f8f8(g_47f8f8.head.mask, g_470b68);
 
+long g_470b6c = 0x7f8;
+
+// retail sets mask at start-up (0x3785b0) from the constant at 0x470b6c
 s_slot_handler_0 g_47f944 =
 {
 	0x75, 0, 0, -2, 0, function_256810
 };
+static c_slot_mask_initializer initialize_mask_47f944(g_47f944.mask, g_470b6c);
 
 s_slot_child g_470b70[6] =
 {

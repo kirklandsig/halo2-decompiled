@@ -10,6 +10,10 @@
 #include "unknown_19d220.h"
 #include "physical_memory.h"
 
+extern wchar_t const g_453e04[];
+extern char const g_453e34[];
+extern char const g_453e60[];
+
 /* a game variant (0x614 bytes; the 16 of them are at 0x551ae8) */
 struct s_surface_description
 {
@@ -46,7 +50,8 @@ struct s_game_variant_globals
 	word state;
 };
 
-s_game_variant_globals g_47d8f4;
+extern struct s_46dd64 g_46dd64;
+s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0 };
 s_surface_description g_551ae8[16];
 // @retail 0x001932c0
 long function_1932c0(s_surface_description* p)
@@ -408,7 +413,8 @@ bool function_194610(long index)
 	return result;
 }
 
-char const *g_46dd5c;
+char const *g_46dd5c = g_453e60;
+char const *g_46dd60 = g_453e34;
 
 // @retail 0x193fa0
 void function_193fa0(s_type_acf665 *file)
@@ -656,7 +662,7 @@ struct s_map_name_193010
     char name[64];
 };
 
-PRIVATE s_map_name_193010 const g_444cd0[11] = {
+extern s_map_name_193010 const g_444cd0[11] = {
     { 50, { 76, 0, 111, 0, 99, 0, 107, 0, 111, 0, 117, 0, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { 20, { 77, 0, 105, 0, 100, 0, 115, 0, 104, 0, 105, 0, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { 10, { 67, 0, 121, 0, 99, 0, 108, 0, 111, 0, 116, 0, 114, 0, 111, 0, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
@@ -671,7 +677,7 @@ PRIVATE s_map_name_193010 const g_444cd0[11] = {
 };
 
 struct s_map_preset_193010 { long preset; long map_id; long weight; };
-PRIVATE s_map_preset_193010 const g_444fc0[14] = {
+extern s_map_preset_193010 const g_444fc0[14] = {
     { 1, 10, 16 },
     { 1, 50, 14 },
     { 1, 70, 12 },
@@ -687,7 +693,7 @@ PRIVATE s_map_preset_193010 const g_444fc0[14] = {
     { 24, 80, 1 },
     { 22, 80, 1 },
 };
-PRIVATE s_map_preset_193010 const g_445068[24] = {
+extern s_map_preset_193010 const g_445068[24] = {
     { 15, 30, 10 },
     { 13, 70, 6 },
     { 19, 60, 5 },
@@ -713,7 +719,7 @@ PRIVATE s_map_preset_193010 const g_445068[24] = {
     { 26, 80, 1 },
     { 16, 80, 1 },
 };
-PRIVATE s_map_preset_193010 const g_445188[12] = {
+extern s_map_preset_193010 const g_445188[12] = {
     { 15, 800, 8 },
     { 18, 800, 4 },
     { 15, 30, 4 },
@@ -727,14 +733,14 @@ PRIVATE s_map_preset_193010 const g_445188[12] = {
     { 20, 40, 1 },
     { 27, 70, 1 },
 };
-PRIVATE s_map_preset_193010 const g_445218[5] = {
+extern s_map_preset_193010 const g_445218[5] = {
     { 2, 10, 8 },
     { 2, 40, 4 },
     { 2, 50, 6 },
     { 2, 30, 1 },
     { 4, 10, 1 },
 };
-PRIVATE s_map_preset_193010 const g_445258[6] = {
+extern s_map_preset_193010 const g_445258[6] = {
     { 0, 50, 16 },
     { 0, 80, 12 },
     { 0, 20, 6 },
@@ -938,5 +944,20 @@ bool __stdcall game_variants_retry(s_pending_message_header *header)
 	return result;
 }
 
-bool (__stdcall *g_46dd74)(s_pending_message_header *) = game_variants_retry;
-bool (__stdcall *g_46dd7c)(s_pending_message_header *) = game_variants_received;
+struct s_46dd64
+{
+	long unknown00;
+	const wchar_t *filename;
+	long version;
+	struct
+	{
+		long unknown00;
+		bool (__stdcall *handler)(s_pending_message_header *header);
+	} handlers[2];
+};
+
+s_46dd64 g_46dd64 =
+{
+	0, g_453e04, 4,
+	{ { 0, game_variants_retry }, { 0, game_variants_received } }
+};

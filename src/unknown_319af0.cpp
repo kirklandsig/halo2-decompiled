@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "sphere_motion.h"
 // Havok (third-party physics library): a diagonal 3x3 matrix holding the
 // value at +0x10.
 #include <xmmintrin.h>
@@ -14,17 +15,13 @@ inline void set_diagonal_319af0(__m128 *rows, float x, float y, float z)
 	rows[2].m128_f32[2] = z;
 }
 
-class class_319af0
-{
-public:
-	char unknown0[0x10];
-	float value;
-
-	void get_matrix(__m128 *rows) const;
-};
-
 // @retail 0x319af0
-void class_319af0::get_matrix(__m128 *rows) const
+void class_311890::inertia_world(__m128 *rows) const
 {
 	set_diagonal_319af0(rows, value, value, value);
+}
+
+void class_311890::inverse_inertia_world(__m128 *out) const
+{
+	class_311890::inertia_world(out);
 }

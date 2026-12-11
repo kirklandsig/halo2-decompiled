@@ -13,6 +13,8 @@ class c_class_232671 : public c_class_1474e8
 public:
 	c_class_232671(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -31,6 +33,8 @@ public:
 
 	/* focuses the squad's privacy setting */
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -46,6 +50,11 @@ class c_xbox_live_menu_list : public c_class_1474e8
 public:
 	c_xbox_live_menu_list(word user_flags);
 
+	virtual bool v10(s_widget_event *event);
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -60,6 +69,10 @@ class c_mp_controller_settings_game_list : public c_class_1474e8
 public:
 	c_mp_controller_settings_game_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 5; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -74,6 +87,10 @@ class c_handicap_settings_edit_list : public c_class_1474e8
 public:
 	c_handicap_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -88,6 +105,10 @@ class c_variant_editing_options_list : public c_class_1474e8
 public:
 	c_variant_editing_options_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -102,6 +123,10 @@ class c_player_profile_edit_list : public c_class_1474e8
 public:
 	c_player_profile_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -116,6 +141,10 @@ class c_friends_options_list : public c_class_1474e8
 public:
 	c_friends_options_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -156,6 +185,10 @@ class c_pause_game_list : public c_class_1474e8
 public:
 	c_pause_game_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 5; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -170,6 +203,10 @@ class c_mp_player_settings_game_list : public c_class_1474e8
 public:
 	c_mp_player_settings_game_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -184,6 +221,10 @@ class c_clan_options_list : public c_class_1474e8
 public:
 	c_clan_options_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -214,6 +255,10 @@ class c_mp_change_teams_list : public c_class_1474e8
 public:
 	c_mp_change_teams_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 5; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -231,6 +276,10 @@ public:
 
 	virtual void v1();
 	virtual void v3();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_campaign_level_handles_list's (unknown_2c4e9c.cpp) */
+	virtual long get_item_count() { return 15; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -258,6 +307,10 @@ public:
 	c_voice_mask_list(word user_flags);
 
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -275,6 +328,10 @@ public:
 	c_voice_through_tv_list(word user_flags);
 
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -291,6 +348,10 @@ class c_thumbstick_settings_edit_list : public c_class_1474e8
 public:
 	c_thumbstick_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -307,6 +368,10 @@ class c_look_sensitivity_settings_edit_list : public c_class_1474e8
 public:
 	c_look_sensitivity_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -323,6 +388,10 @@ class c_invert_look_settings_edit_list : public c_class_1474e8
 public:
 	c_invert_look_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -339,6 +408,10 @@ class c_button_settings_edit_list : public c_class_1474e8
 public:
 	c_button_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -355,6 +428,12 @@ class c_auto_level_settings_edit_list : public c_class_1474e8
 public:
 	c_auto_level_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
+	virtual void v20(c_class_1a2c81 *widget, long index);
+
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_class_14750b items[2];
@@ -369,6 +448,10 @@ class c_vibration_settings_edit_list : public c_class_1474e8
 public:
 	c_vibration_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -386,6 +469,10 @@ public:
 	c_subtitle_setting_list(word user_flags);
 
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_squad_privacy_setting_list's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 3; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -400,6 +487,10 @@ class c_choose_model_list : public c_class_1474e8
 public:
 	c_choose_model_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	/* shows the model's name */
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -416,6 +507,10 @@ public:
 	c_xbox_live_appear_offline_list(word user_flags);
 
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -430,6 +525,10 @@ class c_controller_settings_edit_list : public c_class_1474e8
 public:
 	c_controller_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -444,6 +543,10 @@ class c_multiplayer_settings_edit_list : public c_class_1474e8
 public:
 	c_multiplayer_settings_edit_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_squad_setting_list's (unknown_2bb295.cpp) */
+	virtual long get_item_count() { return 7; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -458,6 +561,10 @@ class c_choose_player_color_list : public c_class_1474e8
 public:
 	c_choose_player_color_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -474,6 +581,10 @@ class c_choose_emblem_list : public c_class_1474e8
 public:
 	c_choose_emblem_list(word user_flags, long mode);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	/* shows the emblem's name */
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -490,6 +601,9 @@ class c_legalese_acceptance_list : public c_class_1474e8
 public:
 	c_legalese_acceptance_list(word user_flags);
 
+	virtual void *get_item_data();
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -505,6 +619,9 @@ class c_main_menu_list : public c_class_1474e8
 public:
 	c_main_menu_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -529,6 +646,10 @@ class c_mp_pause_game_list : public c_class_1474e8
 public:
 	c_mp_pause_game_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 5; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -544,6 +665,12 @@ public:
 	c_difficulty_list(word user_flags);
 
 	virtual void v1();
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -562,7 +689,7 @@ public:
 	c_custom_game_maps_list(word user_flags);
 
 	virtual void v1();
-	/* folded with c_widget's v2 and c_list_45cf40's item count */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) and c_list_45cf40's item count */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 14; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -584,7 +711,9 @@ public:
 
 	/* selects the level played last */
 	virtual void v1();
-	/* folded with c_widget's v2 */
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -609,7 +738,7 @@ public:
 
 	/* selects the engine of the variant being edited */
 	virtual void v1();
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -649,7 +778,7 @@ public:
 
 	/* focuses the member's current privilege */
 	virtual void v1();
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -683,7 +812,7 @@ public:
 
 	/* button event 1 makes the screen go back; 2 plays the voice mail again */
 	virtual bool v10(s_widget_event *event);
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	/* shows the item's string */
@@ -703,8 +832,6 @@ public:
 class c_level_select_screen : public c_screen_with_menu
 {
 public:
-	virtual void v2();
-	virtual void v18(void *parameters);
 	c_level_select_screen(long a, long b, word user_flags, bool alternate);
  __forceinline c_level_select_screen(long a, long b, word user_flags);
 
@@ -713,6 +840,20 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_campaign_level_handles_list list;
+};
+
+class c_campaign_options_screen : public c_class_1473c9
+{
+public:
+	c_campaign_options_screen(long a, long b, word user_flags);
+
+	virtual void v2();
+	virtual void v3();
+	virtual void v18(void *parameters);
+	virtual screen_load_proc get_load_proc();
+
+	long value610;
+	bool value614;
 };
 
 #endif

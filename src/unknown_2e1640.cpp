@@ -5,6 +5,7 @@
 // back), and an endpoint pushed past either end of the range is clamped
 // there, its object noted in a list.
 #include "growable_array_2d91d0.h"
+#include "axis_sweep_2e1090.h"
 #include <xmmintrin.h>
 
 struct endpoint_2e1640
@@ -93,4 +94,9 @@ void class_2e1640::function_2e1640(__m128 const *offset, __m128 *applied, pointe
 			}
 		}
 	}
+}
+
+void class_2e1090::shift_endpoints(__m128 const *offset, __m128 *applied, pointers_2e1640 *clamped)
+{
+	((class_2e1640 *)this)->function_2e1640(offset, applied, clamped);
 }

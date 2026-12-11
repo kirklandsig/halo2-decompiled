@@ -7,40 +7,10 @@
 #include "keyed_list_2ec680.h"
 #include "agent_table_2e5d50.h"
 
-struct array_2ec820
-{
-	void *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	~array_2ec820()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * 8, 0x12);
-		}
-	}
-};
-
-class array_owner_2ec820 : public referenced_2d88a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x1a)
-
-	long value;
-	array_2ec820 items;
-};
-
-// @retail 0x2ec820 destructor array_owner_2ec820
-// @retail 0x2eca20 deleting array_owner_2ec820
-
-// a kind derived from it that adds nothing
-class derived_2ecb70 : public array_owner_2ec820
-{
-};
-
-// @retail 0x2ecb40 deleting derived_2ecb70
-// @retail 0x2ecb70 destructor derived_2ecb70
+// the keyed list's destructor and deleting destructor (slot 0 of retail's
+// table 0x412b60)
+// @retail 0x2ec820 destructor keyed_list_2ec680
+// @retail 0x2eca20 deleting keyed_list_2ec680
 
 // the queries of a shape collection (0x2ebc50) run with the two sides given
 // the other way round, each through a collector that turns results back
@@ -85,21 +55,31 @@ struct query_2eca50
 	long field_24;
 };
 
-class class_2ebc50
+// the keyed list of child objects with the two sides the other way round.
+// Retail's table 0x412b80 (verified at 0x412b80): the deleting destructor
+// (0x2ecb40), the base's four queries with the two sides swapped back
+// (0x2ec880, 0x2ec8e0, 0x2eca50, 0x2ec940), the shared release (0x2ebc50),
+// the shared "symmetric" answer (0x31bc80) and the refresh (0x2ec9a0).
+class swapped_keyed_list_2ecb80 : public keyed_list_2ec680
 {
 public:
-	virtual void slot0(int flags) = 0;
+	__forceinline swapped_keyed_list_2ecb80(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context, long arg_3) :
+		keyed_list_2ec680(description, other, context, arg_3)
+	{
+	}
 
-	void function_2ebc80(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3);
-	void function_2ebd60(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3);
-	void function_2ebf50(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3, void *arg_4);
-	void function_2ec130(body_2ebc80 const *body, void const *arg_1, void const *arg_2, collector_2ebc80 *collector);
-
-	void function_2ec880(void const *other, body_2ebc80 const *body, void const *input, collector_2ebc80 *collector);
-	void function_2ec8e0(void const *other, body_2ebc80 const *body, void const *input, void *collector);
-	void function_2ec940(void const *other, body_2ebc80 const *body, void const *input, hit_list_2ec940 *collector);
-	void function_2eca50(void const *other, body_2ebc80 const *body, query_2eca50 const *query, void *collector, void *second_collector);
+	virtual void function_2ec130(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, collector_2ebc80 *collector);
+	virtual void function_2ebd60(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, void *collector);
+	virtual void function_2ebf50(body_2ebc80 const *other, body_2ebc80 const *body, query_2eca50 const *query, void *collector, void *second_collector);
+	virtual void function_2ebc80(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, hit_list_2ec940 *collector);
+	virtual void is_symmetric(bool *result) { *result = true; }
+	virtual void function_2ec3d0(description_2edd00 const *other, typed_2edd00 **description, context_2edd00 const *context);
 };
+
+// its destructor (the keyed list's, as it adds nothing) and deleting
+// destructor
+// @retail 0x2ecb40 deleting swapped_keyed_list_2ecb80
+// @retail 0x2ecb70 destructor swapped_keyed_list_2ecb80
 
 // a collector that stops a query early once its flag is set
 class stopping_collector_2ec880
@@ -156,25 +136,25 @@ public:
 };
 
 // @retail 0x2ec880
-void class_2ebc50::function_2ec880(void const *other, body_2ebc80 const *body, void const *input, collector_2ebc80 *collector)
+void swapped_keyed_list_2ecb80::function_2ec130(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, collector_2ebc80 *collector)
 {
 	swapped_collector_2ec880 swapped(collector);
-	function_2ec130(body, other, input, (collector_2ebc80 *)&swapped);
+	keyed_list_2ec680::function_2ec130(body, other, input, (collector_2ebc80 *)&swapped);
 }
 
 // @retail 0x2ec8e0
-void class_2ebc50::function_2ec8e0(void const *other, body_2ebc80 const *body, void const *input, void *collector)
+void swapped_keyed_list_2ecb80::function_2ebd60(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, void *collector)
 {
 	flipped_hit_collector_2ec8e0 flipped(collector);
-	function_2ebd60(body, other, input, &flipped);
+	keyed_list_2ec680::function_2ebd60(body, other, input, &flipped);
 }
 
 // the hits the query adds get their normals flipped
 // @retail 0x2ec940
-void class_2ebc50::function_2ec940(void const *other, body_2ebc80 const *body, void const *input, hit_list_2ec940 *collector)
+void swapped_keyed_list_2ecb80::function_2ebc80(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, hit_list_2ec940 *collector)
 {
 	int index = collector->hits->count;
-	function_2ebc80(body, other, input, collector);
+	keyed_list_2ec680::function_2ebc80(body, other, input, collector);
 	for (; index < collector->hits->count; index++)
 	{
 		__m128 &normal = collector->hits->data[index].normal;
@@ -182,23 +162,11 @@ void class_2ebc50::function_2ec940(void const *other, body_2ebc80 const *body, v
 	}
 }
 
-// the keyed list of child objects with the two sides the other way round
-class swapped_keyed_list_2ecb80 : public keyed_list_2ec680
-{
-public:
-	__forceinline swapped_keyed_list_2ecb80(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context, long arg_3) :
-		keyed_list_2ec680(description, other, context, arg_3)
-	{
-	}
-
-	void function_2ec9a0(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context);
-};
-
 // brings the list up to date with the two sides swapped back
 // @retail 0x2ec9a0
-void swapped_keyed_list_2ecb80::function_2ec9a0(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context)
+void swapped_keyed_list_2ecb80::function_2ec3d0(description_2edd00 const *other, typed_2edd00 **description, context_2edd00 const *context)
 {
-	function_2ec3d0(description, other, context);
+	keyed_list_2ec680::function_2ec3d0((description_2edd00 const *)description, (typed_2edd00 **)other, context);
 }
 
 // creates the keyed list of child objects for a pair
@@ -208,7 +176,7 @@ keyed_list_2ec680 *__cdecl function_2ec9c0(description_2edd00 const *description
 	return new keyed_list_2ec680(description, other, context, arg_3);
 }
 // @retail 0x2eca50
-void class_2ebc50::function_2eca50(void const *other, body_2ebc80 const *body, query_2eca50 const *query, void *collector, void *second_collector)
+void swapped_keyed_list_2ecb80::function_2ebf50(body_2ebc80 const *other, body_2ebc80 const *body, query_2eca50 const *query, void *collector, void *second_collector)
 {
 	query_2eca50 flipped;
 	flipped.head = query->head;
@@ -219,11 +187,11 @@ void class_2ebc50::function_2eca50(void const *other, body_2ebc80 const *body, q
 	if (second_collector)
 	{
 		flipped_collector_2eca50 second(query->direction, second_collector);
-		function_2ebf50(body, other, &flipped, &first, &second);
+		keyed_list_2ec680::function_2ebf50(body, other, &flipped, &first, &second);
 	}
 	else
 	{
-		function_2ebf50(body, other, &flipped, &first, 0);
+		keyed_list_2ec680::function_2ebf50(body, other, &flipped, &first, 0);
 	}
 }
 

@@ -2,6 +2,8 @@
 // Havok (third-party physics library): handing back each of 3 ids that is
 // held, then deleting itself.
 
+#include "triangle_agent_2f42f0.h"
+
 class class_2f2870_owner
 {
 public:
@@ -34,4 +36,9 @@ void class_2f2870::function_2f2870()
 		}
 	}
 	delete this;
+}
+
+void triangle_agent_2f42f0::cleanup()
+{
+	((class_2f2870 *)this)->function_2f2870();
 }

@@ -124,13 +124,24 @@ bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 void function_1e4260(long arg_0);
 void function_1e4290(long arg_0, bool arg_1);
 
+/* the planar vector expressed against a forward direction and the left direction perpendicular to it */
+__forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector3f const *forward, vector3f *result)
+{
+	vector2f left = { -forward->j, forward->i };
+	real i = vector->j * forward->j + vector->i * forward->i;
+	real j = left.i * vector->i + vector->j * left.j;
+	result->i = i;
+	result->j = j;
+	result->k = 0.0f;
+}
+
 __forceinline real function_29cc7e(vector3f *arg_0)
 {
 	arg_0->k = 0.0f;
 	return normalize3d(arg_0);
 }
 
-// score 378 (was 378; m3 lane 2 r141 unchanged, its line just above the marker): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
+// score 352 (was 378; m3 lane 13 r225, its line just above the marker: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
 // sees our 0x299460 leave its sixth parameter alone; round 148's no-LTCG probe gives retail's frame), where retail reads the
 // left vector's home (+0x84) and keeps only
@@ -172,9 +183,9 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // (vector3f_scale takes its address and moves every stack slot: 356 alone, 432 with the 3x store, 66 hunks; retail never takes 0x3c's
 // address), the velocity dot (retail adds k, j, then i; dot3f adds i, j, k) and the local_16 dot (j product first; dot_product2d is i first).
 // Steering block under the new base: i-sum first, old-i temp, one-expression sums, di/dj locals: 393 each (same code).
-// Before: score 393 (was 277): the steering block's loads and product order differ (it now loads i, j first); the left vector and the avoidance
+// Before: at 393 (from 277): the steering block's loads and product order differ (it now loads i, j first); the left vector and the avoidance
 // vector swap their 12-byte slots; the 0x5d0 flag store now matches; the early 0x44 load and the local_16 dot's x87 order differ.
-// Older notes follow, written against the 277 form. score 277 (was 277): the 0.9 steering block is one instruction short (145 of the count); the left and avoidance vectors swap their
+// Older notes follow, written against the 277 form. at 277 (from 277): the 0.9 steering block is one instruction short (145 of the count); the left and avoidance vectors swap their
 // 12-byte slots; the second normalize's j product, the 0x5d0 flag store, the early 0x44 load and the local_16 dot's x87 order differ.
 // MiniMax B (11-04): no lower score; the new forms tried and dropped are the avoidance vector's
 // declaration placed before the left vector (277, identical code) and the flag store's order.
@@ -405,6 +416,152 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // it 434 (first +0x53); `= {0}` then the i and j stores 420 (2837 B); memset then the i and j stores 559 (2832 B); the
 // vector built from `{-local_8.j, local_8.i}` with `left_i` read from its i 571 (2811 B), with k given 573 (2809 B).
 // Still BLOCKED-BY 0x299460 (unmatched; whether the vector's address escapes decides the forwarding). Body unchanged.
+// M3 lane 16 r213 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Frame reading (the packer's list on
+// the k-less initializer form, which has retail's 0x5b4 frame): the left vector and local_14 both reach five references
+// and both cells have the same density, so their order comes from the packing list, where on equal counts the one that
+// reached its count first goes first; the left vector reaches five at the 0x299460 address, local_14 only at the 0x1f9e70
+// argument after it, and a model of the back end's density sort gives retail's order (local_14 below the left vector,
+// everything else unchanged) exactly when local_14's cell is listed first. Forms: the k-less initializer re-measured 388
+// (2825 B, first +0xab); on it a named `local_4 ? &local_14 : NULL` pointer right after the local_4 block for the
+// 0x1f9e70 argument 402 (2837 B), for both 0x1f99d0 and 0x1f9e70 402 (2834 B), for 0x1f99d0 only 402 (2834 B); the same
+// pointer on this body for 0x1f9e70 410 (2835 B), for both 404 (2838 B); the k-less initializer with the side test read
+// from left_i 380 (2826 B, frame 0x5b8 again). Still BLOCKED-BY 0x299460 (frame word) and 0x29cb10 (tail). Body unchanged.
+// M3 lane 15 r174 (fast screen with 0x29c860 and 0x29cb10, MATCH each run; control 378). Reading of 0x299460's retail
+// code: its sixth parameter is read at the entry, passed to 0x210770 (matched, which only reads it) and read in the
+// obstacle loop; nothing stores the pointer, so a capture inside the callee does not explain retail's reload of the
+// left vector here. Forms: the left vector filled member by member from left_i 378 (same code); built as
+// `{-local_8.j, local_8.i, 0.0f}` beside left_i 393 (2815 B, first +0xab: the side test then reads the vector's home
+// as retail, the round-75 form); the same with the vector declared first 393; the side test's product written
+// vector-first 378 (same code); left_i and the vector declared ahead of local_12 375 (-3). Body unchanged.
+// M3 lane 5 r291 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 107/49/30 exact, stack-masked,
+// fully masked). The steering blocks and the side test as the 2-D dots they are, through the existing dot_product2d
+// (vector2f_products.h included): the first block's two rows as dot(direction, local_8) and dot(direction, local_13) 378
+// in either order (same code); with the 0.9 block's i row as dot(local_9, local_8) 376 (-2); the side test and the 0.9
+// block's j row as dot(local_9, local_13) with that i row 385 at 2801 B (first +0x18f, aligned 56/49/28: frame 0x5b4 as
+// retail and no product kept across 0x299460, but the side test's whole dot is then shared with the 0.9 block, where
+// retail recomputes `local_9.i * left_i` and adds the kept local_25), all three blocks 597 (2813 B); the side test alone
+// through the helper with the 0.9 block's j written `local_9.i * left_i + local_9.j * local_8.i` 380 (2812 B, first
+// +0xab: left_i then shares the vector's i home and its own +0x54 store goes; retail stores both), with the i row as a
+// dot as well 378 (2812 B), with the j row as the shared dot 403 (2800 B), plus the first block's dots 602. Body unchanged.
+// M3 lane 7 r275 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378): the 0x44 setting read into a
+// local ahead of the flag test 370 (a one-use field read moved up: match-only, not kept); the 0.9 block's state store
+// first 379; the angle stored ahead of the side-test flag 395 (2814 B, first +0xab: retail's 0x5b4 frame, but local_25
+// is then computed ahead of the angle call and the side test and both steering rows re-shape); the 0.9 block's
+// direction.k first 380; local_25 computed ahead of the angle call 378 (2814 B, first +0xab, frame 0x5b4; retail
+// computes it after the call, so an order against retail). Reading: the extra frame word goes whenever local_25 is
+// formed before the angle call. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic, reverted at once: a
+// write through a pointer loaded from the obstacle list at the head of 0x2c0d60 (called between the left vector's store
+// and the side test) leaves 378 and the 0x5b8 frame, so the forwarding does not hinge on that call. Forms: the k-less
+// initialiser re-measured 388; on it local_14 moved to function scope ahead of left_i 388, declared right after the
+// left vector 388 (same code: the packing order does not follow declaration order); on this body local_14 at function
+// scope 378 (same code); the side test written `local_25 + local_9.i * local_13.i` 378 (same code); the left vector
+// filled member by member with its k from the zero vector's k 510 (2826 B). Body unchanged.
+// w2d r1318 (fast 378 = full): re-read against retail, structure identical (aligned diff is the extra frame word plus its
+// stack-offset shifts); no new form tried beyond the lanes above. Still BLOCKED-BY 0x299460/0x29cb10.
+// M3 lane 12 r238 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133/78/45 exact, stack-masked,
+// register-masked; 0x299460 now matches and the frame word stays). The left vector from a one-member initialiser
+// (`{left_i}`) with j and k assigned after 545 at 2831 B (aligned 111/98/55): frame 0x5b4 and the side test reads the
+// vector's home as retail, as with the k-less initialiser, but j and k are first zeroed by integer stores; any whole-vector
+// initialiser that leaves members to the compiler stops the forwarding, member stores alone never do. The path entry
+// address through the entry base (`0x53c + index * 0x1c + 0xc`) 378 (identical code); the speed magnitude computed ahead
+// of the second normalisation 626; the 0x44 speed test held in a bool ahead of the 0x5d1 test 487 (2834 B); that test
+// written speed-first 378 (identical code). Allocator reading: the actor offset is one candidate from the entry to the
+// tail setters (priority 64: +192 from the entry block, -154 for 58 blocks live and unreferenced) and takes EBX; a
+// forced-ranking search (20 decisions) stops at the frame word, which no allocator decision moves. Body unchanged.
+// M3 lane 1 r219 (H2M_FAST with 0x29c860, 0x29cb10, 0x210770, 0x2108a0 and 0x29a190, MATCH each run; control 378, aligned
+// 133/45 exact/register-masked by a difflib count). Operand-rank reading: in both steering blocks retail's left product
+// has the left scalar as its destination (`movss xmm0, [left]; mulss xmm0, xmm2`), so the left scalar outranks the
+// direction and forward-copy components there; the named `left_i` has the lowest number of the group, and where it is
+// declared in the outer scopes does not change that. A value that is the shared negation itself does outrank them: with
+// the left vector built `{-local_8.j, local_8.i, 0.0f}` and `real left_i = -local_8.j;` declared inside each steering
+// block (two one-use block locals, match-only) 353 at retail's 2825 B and frame 0x5b4 (first +0xab; aligned 88/47): both
+// left products then have retail's sides and the scalar keeps its own home (+0x54) as retail. On that: the i sum first
+// in the first block 353 (same code); the 0.9 block's statements ordered first i product, j row, second i product 389
+// (retail's interleave but for one register copy), j row first 387, through two named sums 353 (same code); the left
+// vector declared ahead of local_12 and local_11 350 (retail's store order); both blocks through the existing
+// vector3f_assign 348, with the negation written in the argument 484 (2814 B: it folds into a subtraction), the first
+// block alone 350, the 0.9 block alone 348; the i rows through the existing dot_product2d 348 (same code), with the 0.9
+// block's j row first 386; both blocks through one always-inline rotation helper (result, vector, forward; the negation
+// a local inside it) 346 (the first block's four loads then in retail's order), its stores through vector3f_assign 346,
+// on the first block only 346, with the left vector passed and read through a pointer 573 (2809 B), without the
+// declaration move 349; that helper plus the earlier lead parts above (the 0x5d1 test's dot through dot_product2d, the
+// path offset named, the 0x44 setting read ahead of that test) 336 with the dot written speed-first, 338 vector-first,
+// 351 without the early read (336: aligned 64/30, 15 hunks; held as a patch, match-only: one-use locals, a new helper, a
+// declaration move); the helper's rows as accumulate statements, either row first, interleaved, or stored through
+// vector3f_assign 338-340; the rotation built in a temporary vector and copied 538-539 (2896 B). Left on the 336 lead:
+// the second normalize's j product (retail multiplies the loaded j in place), one register copy in each steering block
+// (retail computes both i-row products before the left product; this build sinks the i row to its store), and the tail
+// with the two vectors' slots. Other placements of the scalar on the negation-built vector: declared at the head of the
+// main arm 440 (2815 B), beside local_17 482 (2831 B: a second home), the negation written at each use 582 (it folds
+// into subtractions). The existing vector3f_assign on this body: both blocks 403 (2800 B), with the negation-built
+// vector 393, the 0.9 block alone 403. Diagnostic, reverted at once: 0x299460 reading its sixth parameter through the
+// parameter's own address gives this body the 393 form's code (frame 0x5b4, the side test reading the vector's home)
+// but moves 0x299460 and costs matched 0x29a190 in the screen, so it is not usable. Allocator reading on the 393 form:
+// the actor offset's tail piece (priority 64) takes EBX after local_0 takes the last free register; one priority step
+// either way changes nothing, two steps down 427, a cut ahead of one use 364, and a forced-ranking search over that
+// piece's cut points (14 decisions) never gives retail's tail (the home read at both setters). Body unchanged.
+// M3 lane 2 r208 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic, reverted at once: 0x210770
+// keeping its vector pointer in a function-scope static gives this body retail's 0x5b4 frame (486, first +0xab) but moves
+// 0x299460 (154) and 0x29a190 (127), so retail's left vector does not escape through that chain either. Forms: the left
+// vector's planar part as an aggregate copy of a 2-D left vector `{left_i, local_8.i}` with k stored after 570 (2843 B), with
+// k stored first 570 (2843 B); the side test as the full 2-D dot of local_9 with the left vector (`local_9.i * local_13.i
+// + local_9.j * local_13.j`) and the 0.9 block adding `local_9.j * local_8.i` itself 378 at 2812 B (first +0xab: retail's
+// frame, but both products are then shared with the 0.9 block across 0x299460, retail keeps only the j product and
+// multiplies the left scalar by a fresh local_9.i load after the call); the 0.9 block reading the left vector's i 378 (same
+// code); that with the side test reading left_i 378 (same code). Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic: local_14 (0x1f9760's
+// out vector) and the left vector local_13 as one two-vector local array, left second, 392 (2812 B, first +0xab,
+// aligned 133 -> 69): the frame word goes and the side test reads the left vector's home as retail does, so the cause
+// is a call that may write that memory between the left vector's stores and the side test (a grouping of unrelated
+// locals, not kept). On that array: the local_16 dot through dot_product2d 394; the left vector first 388 (2816 B). On
+// main: the +0x50 clamp limit read once into a named local 352 (positional only: aligned 133 -> 136, retail reads the
+// field at each use; not kept); the +0x60 step limit named 379; the +0x68/+0x6c pair read inside one if/else 378 (same
+// code); the 0x660 store as an if/else 381 (2828 B); local_12.i set ahead of the 0x1f9e70 call 380 (2827 B); the two
+// arg_8 copies in the other order 382; the two k clears in the local_17 == 0 arm swapped 380. Body unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133, register-masked 45).
+// Capture readings (diagnostics, restored): 0x299460 holding its sixth parameter through a const reference (or storing
+// it to a global) gives this body 393 at 2815 B (aligned 76, masked 41), as round 251 found; capturing its fifth
+// parameter instead (the forward vector, also passed to 0x210770) gives 478, both 486, and a global store of the
+// pointer inside 0x210770 486, so retail's capture is of the left vector alone and not through 0x210770. A pointer
+// array holding the parameter (removed before the summary) captures nothing (378); a dead intrinsic load or a
+// self-copy through the parameter (a write mark, not a capture) leaves 378. Forms: the 0x5f8 avoidance vector through
+// a named const pointer for the 0x5d1 dot and the copy 438 (2828 B); that dot through dot_product2d with the avoidance
+// vector first 380; the 0x44 setting bound by const reference ahead of the 0x5d1 test 378 (same code); the speed
+// magnitude computed after the left vector 378 (same code); the two arg_8 copies as one 2-D aggregate copy 378 (same
+// code). Still BLOCKED-BY 0x299460 (its summary for the left vector). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x29c860, 0x29cb10 and 0x29a190, MATCH each run; control 378, aligned 132, masked 44).
+// 0x299460 now matches; the difference left is the frame word (masked rows are 44). Forms: the 0.9 block's j row as
+// one statement `direction.j = local_9.i * left_i + local_25;` 403 (2800 B, first +0xab: retail's frame, aligned 75;
+// the i product is then shared from the side test and local_25 is not kept), written local_25 first 403 (same code),
+// with the i row as one statement too 403 (aligned 73); the i row alone as one statement 376; the side test ahead of
+// the 0x11cd20 call 380; local_25 alone ahead of that call 378 (2814 B, first +0xab); no `left_i` (the left vector
+// built from the negation, its i component read at both uses) 573 (2809 B). Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133, masked 68). Reading:
+// the side test's left-vector read is copy-propagated to left_i, and that product is then shared with the 0.9 block
+// across 0x299460 (the frame word); no call between the vector's stores and the side test can write the vector while
+// 0x299460 does not capture it, and none of this function's callees sits on a call cycle (so no callee summary is
+// missing). Forms: the local_16 dot written i product first 378; the 0.9 block reading left_i through a `real const &`
+// 378; the left vector built by three member stores 378; the side test reading the vector through a named pointer 378
+// (the same code each: the forwarding and the shared product survive every spelling); local_25 ahead of the 0x11cd20
+// call re-measured 378 (2814 B, first +0xab). Diagnostic, restored: 0x299460 reading its sixth parameter once through the
+// parameter's own address gives this body 393 (2815 B, retail's frame, aligned 76) but 0x299460 844 and 0x29a190 112.
+// Body unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). 378 -> 352 (2825 B, first
+// difference +0x2 -> +0xab, frame 0x5b4 as retail): the two steering rotations (the first steering block and the 0.9
+// block) through one forceinline helper, planar_vector_in_forward_frame(vector, forward, result), which builds the left
+// direction as a planar vector `{-forward->j, forward->i}` and reads both its components (as 0x1f8640 writes the same
+// rotation); the function's left vector built `{-local_8.j, local_8.i, 0.0f}` with no outer left_i; the 0x1f9760
+// success arm's goto replaced by an else around the rest of the arm (the same code alone). The side test now reads the
+// left vector's home as retail does. The left direction as a 3-D vector gives the same 352. Forms: the left scalar as a
+// planar 2-D left vector in the function (the 3-D vector from its members) 391 (frame still 0x5b8); the helper with a
+// one-use negation local in place of the left vector 349 (match-only: without that local, `-forward->j * vector->i` in
+// the j row, 484 at 2814 B), its negation declared after the i row or its i row i product first 349 (same code), the
+// result-first parameter order 349 too; the j row as a subtraction 484; the helper taking the function's left vector as
+// a parameter 573 (2809 B); on 349, the side test without local_25 355, the 0x5d1 test's dot through
+// dot_product2d(arg_2, avoidance) 351 (its four x87 instructions are then retail's, only the early 0x44 load stays
+// behind the test). Left: the left vector's stores against the local_11 copy, the slot pair with local_14, the early
+// 0x44 load, the first block's schedule, the second normalize's j product and the tail's EBX.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -459,8 +616,7 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 	real local_10 = magnitude3d(arg_2);
 	vector3f local_12 = *g_4687a4;
 	vector3f local_11 = local_8;
-	real left_i = -local_8.j;
-	vector3f local_13 = {left_i, local_8.i, 0.0f};
+	vector3f local_13 = {-local_8.j, local_8.i, 0.0f};
 	if (!local_2)
 		*(real *)(local_0 + 0x660) = 0.0f;
 	else if (!*(bool *)(local_0 + 0x5d0) || *(bool *)(local_0 + 0x5d2))
@@ -476,146 +632,137 @@ void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 			*(real *)(local_0 + 0x660) = 0.0f;
 			function_29cb10(arg_0, arg_1, (point2f *)&local_8, &local_11);
 			*arg_7 = true;
-			goto local_15;
-		}
-		if (local_4)
-		{
-			local_14.k = 0.0f;
-			if (function_30bf0(&local_14) == 0.0f)
-				local_4 = false;
-		}
-		bool local_16 = *(bool *)(local_0 + 0x5d1);
-		if (local_16 && (((vector3f *)(local_0 + 0x5f8))->j * arg_2->j + arg_2->i * ((vector3f *)(local_0 + 0x5f8))->i) / local_10 > 0.5)
-			local_16 = false;
-		short local_17;
-		if (!local_16 && !(*(real *)(local_2 + 0x44) > local_10 && *(bool *)(local_0 + 0x4d5)))
-		{
-			local_11 = *arg_2;
-			local_11.k = 0.0f;
-			if (function_30bf0(&local_11) == 0.0f)
-				local_11 = *(vector3f *)(local_0 + 0x290);
-			local_17 = 1;
 		}
 		else
 		{
-			direction = *arg_2;
-			local_17 = 0;
-			if (local_16)
-				local_11 = *(vector3f *)(local_0 + 0x5f8);
-			else if (*(bool *)(local_0 + 0x4d5))
-				local_11 = *(vector3f *)(local_0 + 0x4d8);
-			direction.k = 0.0f;
-			local_11.k = 0.0f;
-			if (function_30bf0(&local_11) == 0.0f)
-				local_11 = *(vector3f *)(local_0 + 0x290);
-			if (function_30bf0(&direction) == 0.0f)
-				direction = local_11;
-			real local_20 = left_i * direction.i;
-			local_20 += direction.j * local_8.i;
-			real local_19 = direction.j * local_8.j;
-			local_19 += direction.i * local_8.i;
-			direction.i = local_19;
-			direction.j = local_20;
-			direction.k = 0.0f;
-			function_30bf0(&direction);
-		}
-		s_obstacle_list local_21;
-		s_obstacle_list *local_22 = &local_21;
-		union
-		{
-			s_path_settings local_23;
-			s_298c46 local_24;
-		};
-		if (*(bool *)(local_0 + 0x478))
-			local_22 = NULL;
-		else
-		{
-			function_1f9240(arg_0, &local_23);
-			local_21.group_count = 0;
-			local_21.count = 0;
-			local_21.flag0_count = 0;
-			local_21.flag3_count = 0;
-			*(short *)local_21.unknown08 = 0;
-			function_2c0d60(0, arg_0, true, &local_23, &local_21, 0, &local_7, 20.0f, arg_2, arg_1, NONE);
-			obstacle_list_group(&local_21, *(real *)(local_2 + 0x14));
-		}
-		if (local_17 == 1)
-		{
-			function_26c180(arg_0);
-			if (*(bool *)(local_0 + 0x278) && *(long *)(local_0 + 0x28c) != NONE)
+			if (local_4)
 			{
-				real local_angle = function_11cd20((vector2f *)&local_8, (vector2f *)&local_9);
-				real local_25 = local_9.j * local_8.i;
-				local_24.field_0 = local_9.i * local_13.i + local_25 > 0.0f;
-				local_24.field_4 = local_angle;
-				local_24.field_1 = false;
-				local_24.field_8 = 1.0f;
-				local_24.field_1a[10] = true;
-				function_299460(arg_0, &local_24, (s_298c30 const *)local_2, &local_7, &local_8, &local_13,
-					*(real *)(local_2 + 0x20), (s_29946c const *)local_22);
-				if (0.9f > local_24.field_8)
-				{
-					direction.i = local_9.j * local_8.j;
-					direction.i += local_9.i * local_8.i;
-					direction.j = local_9.i * left_i;
-					direction.j += local_25;
-					direction.k = 0.0f;
-					local_17 = 0;
-					function_30bf0(&direction);
-					function_1e4290(arg_0, false);
-				}
+				local_14.k = 0.0f;
+				if (function_30bf0(&local_14) == 0.0f)
+					local_4 = false;
 			}
-		}
-		real local_26 = 0.0f;
-		if (local_4 && local_17 == 1)
-			local_26 = function_1f99d0(arg_0, arg_1, (short)!local_5,
-				(point2f const *)(local_0 + 0x548 + *(char *)(local_0 + 0x53a) * 0x1c),
-				(point2f const *)&local_7, (point2f const *)&local_14, local_22);
-		function_29c860(arg_0, arg_1, local_26, (point2f *)&local_8, (point2f *)&local_11, &local_11);
-		real local_27 = 1.0f;
-		if (local_17 == 0)
-			local_12 = direction;
-		else
-		{
-			real local_28 = function_1f9e70(arg_0, arg_1, (point2f *)&local_7, (vector2f *)&local_9,
-				(vector2f *)&local_11, (vector2f *)&local_8, local_4 ? (vector2f *)&local_14 : NULL, local_10, local_17 != 1);
-			real local_29 = *(real *)((byte *)local_1 + 0x90) * local_11.k;
-			local_29 += *(real *)((byte *)local_1 + 0x8c) * local_11.j;
-			local_29 += *(real *)((byte *)local_1 + 0x88) * local_11.i;
-			real local_30 = *(real *)(local_2 + 0x68);
-			real local_31;
-			if (local_30 > 0.0f)
-				local_31 = *(real *)(local_2 + 0x6c);
+			bool local_16 = *(bool *)(local_0 + 0x5d1);
+			if (local_16 && (((vector3f *)(local_0 + 0x5f8))->j * arg_2->j + arg_2->i * ((vector3f *)(local_0 + 0x5f8))->i) / local_10 > 0.5)
+				local_16 = false;
+			short local_17;
+			if (!local_16 && !(*(real *)(local_2 + 0x44) > local_10 && *(bool *)(local_0 + 0x4d5)))
+			{
+				local_11 = *arg_2;
+				local_11.k = 0.0f;
+				if (function_30bf0(&local_11) == 0.0f)
+					local_11 = *(vector3f *)(local_0 + 0x290);
+				local_17 = 1;
+			}
 			else
 			{
-				local_31 = 4.019999980926514f;
-				local_30 = 6.0f;
+				direction = *arg_2;
+				local_17 = 0;
+				if (local_16)
+					local_11 = *(vector3f *)(local_0 + 0x5f8);
+				else if (*(bool *)(local_0 + 0x4d5))
+					local_11 = *(vector3f *)(local_0 + 0x4d8);
+				direction.k = 0.0f;
+				local_11.k = 0.0f;
+				if (function_30bf0(&local_11) == 0.0f)
+					local_11 = *(vector3f *)(local_0 + 0x290);
+				if (function_30bf0(&direction) == 0.0f)
+					direction = local_11;
+				planar_vector_in_forward_frame(&direction, &local_8, &direction);
+				function_30bf0(&direction);
 			}
-			local_27 = (local_28 - local_29 / local_30) * local_31 + local_28;
-			if (local_27 > 0.0f && *(real *)(local_2 + 0x60) > 0.0f)
+			s_obstacle_list local_21;
+			s_obstacle_list *local_22 = &local_21;
+			union
 			{
-				real local_33 = local_27 - *(real *)(local_0 + 0x658);
-				if (local_33 > *(real *)(local_2 + 0x60))
-					local_33 = *(real *)(local_2 + 0x60);
-				local_27 = *(real *)(local_0 + 0x658) + local_33;
+				s_path_settings local_23;
+				s_298c46 local_24;
+			};
+			if (*(bool *)(local_0 + 0x478))
+				local_22 = NULL;
+			else
+			{
+				function_1f9240(arg_0, &local_23);
+				local_21.group_count = 0;
+				local_21.count = 0;
+				local_21.flag0_count = 0;
+				local_21.flag3_count = 0;
+				*(short *)local_21.unknown08 = 0;
+				function_2c0d60(0, arg_0, true, &local_23, &local_21, 0, &local_7, 20.0f, arg_2, arg_1, NONE);
+				obstacle_list_group(&local_21, *(real *)(local_2 + 0x14));
 			}
-			*(real *)(local_0 + 0x660) = 0.0f > local_27 ? 0.0f : local_27;
-			if (-*(real *)(local_2 + 0x50) > local_27)
-				local_27 = -*(real *)(local_2 + 0x50);
-			else if (local_27 > *(real *)(local_2 + 0x50))
-				local_27 = *(real *)(local_2 + 0x50);
-			local_12.i = 1.0f;
+			if (local_17 == 1)
+			{
+				function_26c180(arg_0);
+				if (*(bool *)(local_0 + 0x278) && *(long *)(local_0 + 0x28c) != NONE)
+				{
+					real local_angle = function_11cd20((vector2f *)&local_8, (vector2f *)&local_9);
+					real local_25 = local_9.j * local_8.i;
+					local_24.field_0 = local_9.i * local_13.i + local_25 > 0.0f;
+					local_24.field_4 = local_angle;
+					local_24.field_1 = false;
+					local_24.field_8 = 1.0f;
+					local_24.field_1a[10] = true;
+					function_299460(arg_0, &local_24, (s_298c30 const *)local_2, &local_7, &local_8, &local_13,
+						*(real *)(local_2 + 0x20), (s_29946c const *)local_22);
+					if (0.9f > local_24.field_8)
+					{
+						planar_vector_in_forward_frame(&local_9, &local_8, &direction);
+						local_17 = 0;
+						function_30bf0(&direction);
+						function_1e4290(arg_0, false);
+					}
+				}
+			}
+			real local_26 = 0.0f;
+			if (local_4 && local_17 == 1)
+				local_26 = function_1f99d0(arg_0, arg_1, (short)!local_5,
+					(point2f const *)(local_0 + 0x548 + *(char *)(local_0 + 0x53a) * 0x1c),
+					(point2f const *)&local_7, (point2f const *)&local_14, local_22);
+			function_29c860(arg_0, arg_1, local_26, (point2f *)&local_8, (point2f *)&local_11, &local_11);
+			real local_27 = 1.0f;
+			if (local_17 == 0)
+				local_12 = direction;
+			else
+			{
+				real local_28 = function_1f9e70(arg_0, arg_1, (point2f *)&local_7, (vector2f *)&local_9,
+					(vector2f *)&local_11, (vector2f *)&local_8, local_4 ? (vector2f *)&local_14 : NULL, local_10, local_17 != 1);
+				real local_29 = *(real *)((byte *)local_1 + 0x90) * local_11.k;
+				local_29 += *(real *)((byte *)local_1 + 0x8c) * local_11.j;
+				local_29 += *(real *)((byte *)local_1 + 0x88) * local_11.i;
+				real local_30 = *(real *)(local_2 + 0x68);
+				real local_31;
+				if (local_30 > 0.0f)
+					local_31 = *(real *)(local_2 + 0x6c);
+				else
+				{
+					local_31 = 4.019999980926514f;
+					local_30 = 6.0f;
+				}
+				local_27 = (local_28 - local_29 / local_30) * local_31 + local_28;
+				if (local_27 > 0.0f && *(real *)(local_2 + 0x60) > 0.0f)
+				{
+					real local_33 = local_27 - *(real *)(local_0 + 0x658);
+					if (local_33 > *(real *)(local_2 + 0x60))
+						local_33 = *(real *)(local_2 + 0x60);
+					local_27 = *(real *)(local_0 + 0x658) + local_33;
+				}
+				*(real *)(local_0 + 0x660) = 0.0f > local_27 ? 0.0f : local_27;
+				if (-*(real *)(local_2 + 0x50) > local_27)
+					local_27 = -*(real *)(local_2 + 0x50);
+				else if (local_27 > *(real *)(local_2 + 0x50))
+					local_27 = *(real *)(local_2 + 0x50);
+				local_12.i = 1.0f;
+			}
+			local_12.i *= local_27;
+			local_12.j *= local_27;
+			local_12.k *= local_27;
+			local_12.i = function_29c8b1(local_12.i);
+			local_12.j = function_29c8b1(local_12.j);
+			local_12.k = function_29c8b1(local_12.k);
+			*arg_6 = false;
+			*(short *)(local_0 + 0x664) = local_17;
 		}
-		local_12.i *= local_27;
-		local_12.j *= local_27;
-		local_12.k *= local_27;
-		local_12.i = function_29c8b1(local_12.i);
-		local_12.j = function_29c8b1(local_12.j);
-		local_12.k = function_29c8b1(local_12.k);
-		*arg_6 = false;
-		*(short *)(local_0 + 0x664) = local_17;
 	}
-local_15:
 	*arg_4 = 0;
 	*arg_3 = local_11;
 	*arg_5 = local_12;

@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "contact_volume_30bb50.h"
 // Havok (third-party physics library): passing an object paired with each
 // entry of its list, from the last, to the dispatcher's second or first
 // handler for the two kinds.
@@ -82,4 +83,14 @@ void class_30b940::function_30b9b0(long arg_3)
 		long other = entry->object->kind();
 		dispatcher->first[kind][other](&item, entry, input, arg_3);
 	}
+}
+
+void c_contact_query_transform_volume::query_second(long collector)
+{
+	((class_30b940 *)this)->function_30b940(collector);
+}
+
+void c_contact_query_transform_volume::query_first(long collector)
+{
+	((class_30b940 *)this)->function_30b9b0(collector);
 }

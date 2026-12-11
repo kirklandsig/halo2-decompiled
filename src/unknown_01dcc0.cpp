@@ -681,6 +681,361 @@ long g_55e6c0;
 // one-pass `do { } while (false)` 29 (same code: no block boundary is left); the height term computed on a 64-bit copy
 // of the height, or shifted as a signed or an unsigned 64-bit value and truncated, 29 each, through a `long const *` to
 // the parameter 29 (the four the lead's code: the conversions and the address fold). All restored.
+// A native parent texture scores 165, native child surfaces 36, both 165, or 161 together with sibling packing.
+// One size/format operation on both records scores 165 or 161 with sibling packing. Attaching each surface using
+// its level dimensions also scores 165 or 161. Sharing row bytes with level storage scores 140 at packing or 157
+// before the clamp. Computing both pitches together scores 154, the full storage size there 89 or before the clamp
+// 157. Base-resource registration of the native parent still scores 165. Texture registration alone scores 29.
+// Sibling packing with native surfaces and the original parent scores 36.
+// Inheriting the parent pixel header by memcpy or pixel-container assignment 177/177; copying just
+// the registered data and lock together 40. Taking the parent's SDK reference 192, or through the
+// installed surface parent 234. A running registered address 149, with a parent header copy 166.
+// Walking the surface range 160, counting installed levels as they are attached 156, range with the
+// data/lock copy 202. Clamping the end of the surface range and publishing its count before or after
+// the walk 221/206; sibling pitch packing with those ranges 220/206. The 40 still swaps height/count.
+// Mip bytes from the previous length with original/sibling packing 167/152. Current child dimensions
+// with those packings 180/196. Shrink the input dimensions after registration 117. Surface address
+// from the preceding extent with original/sibling packing 180/182. Separate surface address or format pass 139/169.
+// Publish the complete parent before or after registration 177/144, the latter with sibling packing 143.
+// Registering the local parent preserves length but needs a 0x18 frame. The count and height still exchange registers.
+// M3 lane 4 r284 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29; the round-51 signed
+// pitch/packed form and round 185's named clamp stored after the packing re-measured 29 at 484 B each). On the round-51
+// form: `long offset = 0;` declared just ahead of the level loop 147 (493 B); the pitch and the packed word computed at
+// the top of the else arm 157 (495 B); both computed after the +0x8c clear, ahead of the clamp, 31 (483 B: the height
+// then takes EAX as in retail, but the packing runs ahead of the clamp's branch and the clamp takes EAX after it); the
+// pitch alone there 159 (493 B). On main: the busy test inverted with the setup in the first arm and `result = false`
+// in the else 29 (same code). All restored.
+// M3 lane 8 r262 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; the round-51 signed pitch/packed form
+// with round 185's named clamp stored after the packing re-measured 29 at 484 B). On that form: the packed word built in
+// three statements on the long 29 (same code); the clamp as 0 then `if (count >= 0) n = count > 4 ? 4 : count;` 43; the
+// packing reading the stored height and width 29, the pitch from the stored width 29 (same code: the stores are
+// forwarded); the element count stored after the linear select 132 (496 B). Body unchanged.
+// Attachment bounded by the request and surface array 102 with either packing. Publishing
+// the finished attachment count 161, or 158 with signed pitch. Signed capacity-limited loop
+// end 161/185 with original/signed packing. Walking physical slots to the first unrequested
+// slot 145/147. Raw request with an array-capacity exit and signed pitch 102.
+// M3 lane 12 r216 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; base: the round-51 signed pitch/packed
+// form with round 185's `long levels` clamp stored after the packing, re-measured 29 at 484 B). Ranking ledger on it:
+// levels 36 (+4 in each of its three arm blocks, +24 for its store in the join block, costed with twelve candidates
+// there) against the height's top piece 24 (+12 at its store, +20 at the packing with ten candidates, -8 across the
+// four arm blocks); the whole height ranks below zero once the loop is counted and is cut, so the piece competes with
+// levels only after it. Forms on the base: the clamp as `if (count < 0) levels = 0; else levels = count > 4 ? 4 : count;`
+// 29 (same code); `bool result;` set true at the top of the work arm and in the absent-data arm 88 (483 B, the prologue
+// moves); `long levels = count > 4 ? 4 : count; if (levels < 0) levels = 0;` 32; an upper-first if / else-if / else
+// chain into levels 153 (495 B); the select as `if (!linear) packed = 0;` then the plain store 117 (480 B). All restored.
+// Pixel-rectangle dimensions or a parent surface description each scored 29. Carrying the
+// rectangle's base byte span scored 96, the description's byte size 149. With sibling pitch
+// packing and a deferred count store these scored 29/138 and 29/148 respectively. Publishing
+// the count from the inclusive last surface scored 148, walking to that last index 175,
+// or 147/175 with sibling packing. The dimension-only forms retain the count/height swap.
+// Reusing the single-level parent's format scored 117, with signed pitch 126. Later linear
+// children taking the first or previous format scored 159/159. Reusing both formats scored
+// 143, with signed pitch 133. Preparing a linear format after or before registration scored
+// 345/331, starting from the parent 350, or 349 with signed pitch. Carrying the format through
+// the attachment loop scored 149. Reusing the result variable or the dimension pair for both
+// format calls scored 29/29 with identical listings. Keeping the full linear dimensions scored
+// 199. Selecting the format level by layout scored 164, with signed pitch 163.
+// M3 lane 2 r182 (whole-file screens, base: the round-51 signed pitch/packed form with round 185's `long levels`
+// stored after the packing, 29 at 483 B). A forced-ranking search gives a byte match with one forced decision on that
+// form: levels ranked below the height's top piece (36 against 24: levels takes 24 of its 36 from its one store in the
+// join block, where twelve candidates are referenced; the height piece is +12 at its store, +20 at the packing, -8
+// over the four clamp blocks), or levels given EDX. On main's folded packing one such decision still leaves 7. Forms:
+// levels clamped lower-first then `if (levels > 4) levels = 4;` 141; the linear byte stored before levels' store 29
+// (same code); the 0x40001 header word stored before the linear byte 31; the level loop bounded by levels 158 (frame
+// +8); the linear byte stored ahead of the packing 40.
+// Free surface slots or excess requests with original/late signed packing scored 166/180 and 181/176.
+// Partitioning the request in the clamp arms scored 191/189.
+// Carrying its difference from the attached count scored 29/29. Height and count still exchanged registers.
+// Sharing column bytes between the height field and level storage scored 166/138, or 165/149 using the last
+// row's byte displacement.
+// Byte/short attached counts scored 158/130, or 166/142 with late signed packing. The dimension setter for the
+// first attached surface scored 171 before parent format setup and 195 after registration.
+// M3 lane 13 r188 (fast screen with 0x1dc40/0x1db10/0x1d6f0, all MATCH; control 29). Allocator reading on main's body and
+// on the round-51 signed pitch/packed lead with the header pointer: the merged clamp value ranks 36 (a definition in each
+// of the three clamp arms and its store in the packing block, which references 12 values) and the height's top piece 24
+// (its store, the packing's use, and 8 off for the four clamp blocks it is live across), so the clamp takes EAX first;
+// the height needs one more reference in the packing block (+20) to outrank it. Forms: the round-51 lead re-measured 29
+// (484 bytes); with `long *header` for the header word and the register call 30 (484); that with the select stored
+// ahead of the header word 46 (483); with the three zero stores ahead of the clamp 36; with the linear flag stored
+// ahead of the packing 46. Body unchanged.
+// Clearing the parent data and lock as a pair scored 156, or 149 with signed packing and a late count.
+// Native parent prefix at reset or common-word setup 179/197, child prefix alone 121, both 204/199.
+// An early parent format saved or stored at admission scored 169/173, from the recorded dimensions
+// before the count clamp 157/158. The size getter after registration, before packing or per child
+// scored 179/199/153. Recorded dimensions for all child or all header uses scored 140/140.
+// Publishing the parent reference from each surface index scored 172. Acquiring all child references
+// during header setup, after registration, or after attachment scored 178/157/156. Clamping total
+// references and using them for the header at setup or completion scored 164/175, or 164/177 with
+// signed packing and a late child count. Acquiring references individually with the biased clamp
+// scored 147 with either packing. Carrying the bounded common word scored 162/179 at setup/completion.
+// The individual updates kept the request in EAX and added an increment and decrement to the clamp.
+// M3 lane 1 r200 (fast screen with 0x1dc40/0x1db10, both MATCH; control 29). Allocator reading (main and the round-51
+// signed pitch/packed lead alike): the merged clamp value ranks 36 (+4 in each of three arm blocks, +24 for its one
+// store in the join block of 12 candidates) above the height's top piece, 24 (+12 at its store block, +20 at the
+// packing, minus 8 across the four clamp blocks). Forms: the round-51 lead re-measured 29 (484 B); on it the packing
+// computed ahead of the clamp's store re-measured 31 (483 B, the zero register in EDX); the linear flag stored right
+// after the kind store 153 (484 B; 0x1db10 4, 0x1dc40 1); on the lead the pitch named at the top of the work arm, ahead
+// of the kind store, 155 (495 B); the offset declared after the clamp's store 36; the data pointer stored after the
+// +0x8c clear 31. All restored.
+// With opening/signed pitch packing, recovering the in-range level count from the computed,
+// published or registered format scored 174/176, 162/162 and 156/150. Saturating the encoded
+// nibble with a signed fallback scored 152/150. Sizing the base surface on a nonnegative,
+// positive or capacity-split request scored 142/141, 142/140 and 185/185. Carrying the row
+// count for a nonempty chain scored 165/164. Sizing the whole chain before or after attachment
+// scored 160/160 and 152/152. The 140 takes the raw request in EDX but holds height in EBP.
+// With original/signed packing, separating payload and row padding inside the mip loop scored 116/168.
+// Carrying the unpadded pitch to registration scored 167/167, measuring payload at the dimension stores
+// 162/162, or measuring both byte counts during packing 160/161. Counting real and unused pixels scored
+// 153/158, adding the last row's trailing pad 178/178, counting full and partial row blocks 185/185,
+// and extending only unaligned rows 164/173. At 116 height still takes EDX and the function grows by 12 bytes.
+// M3 lane 11 r206 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29): `long offset = 0;`
+// declared at the function's top, ahead of the data test, 36; as the work arm's first statement, ahead of the kind
+// store, 29 (same code); right after the entry pointer, ahead of the busy test, 90 (480 B); a `long levels` declared
+// bare at the function's top, assigned the clamp and stored where main stores it, 29 (same code); the data pointer
+// stored ahead of the kind 32; re-measured the non-negative-first clamp 32. Body unchanged.
+// M3 lane 5 r288 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29; the round-51 signed
+// pitch/packed form with `long levels` stored after the packing re-measured 29 at 484 B). First-pass ledger re-read on
+// it: levels 36 (+4 in each of three arm blocks, +24 at its store, twelve candidates in the join block), the whole count
+// 39, the data pointer 49, the whole height 119 (not worth a register, so it is cut; its top piece, 24, comes in the
+// fourth pass). Forced-ranking searches on that form: only levels ranked below the height's top piece is a byte match;
+// levels raised (40, 50), the whole count ranked below levels (35, 33, bottom) or above the data pointer, and the whole
+// height moved either way all leave 29 or worse; the data pointer ranked below levels 152. Arithmetic: with its store in
+// the join block levels is at least 12 + 2n (n = that block's candidates) and the height piece at most 2n + 2m - 8 (m =
+// the top block's candidates, 6 to 8), so no statement order closes the gap; only a third height reference inside the
+// piece does. Forms on that base: width and height as one by-value two-long record parameter (a diagnostic: each field
+// read is a load), read at each use, or through named locals for the stores and the packing, or for the format call
+// too, 152 each (493 B: the loaded height is one four-reference value and takes EBP from the data pointer); the height
+// store written twice in a row 29 (same code: the duplicate is gone before allocation); `__assume(height > 0)` ahead of
+// the packing, after the height store, or with an upper bound as well 29 each (same code: no reference is added);
+// levels seeded 4 with `if (count < 0) levels = 0; else if (count <= 4) levels = count;` 150 (495 B); the count
+// parameter clamped in place by the ternary with the raw request kept in a named local for the format call, named at
+// the arm's top or at the clamp, 51/56 (491 B, frame +4: the count then arrives in EDX, so 0x1db10, 0x1dc40 and 0x1d770
+// change, and the clamp and packing take retail's registers only through that convention). Body unchanged.
+// M3 lane 1 r206 (fast screen with 0x1d6f0/0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29; the round-51 signed
+// pitch/packed form re-measured 29 at 484 B). Allocator view re-read on that form: the height's three-reference piece
+// (store, packing, the format call's push) and the whole count are cut when the data pointer takes EBP (the push
+// counts as live at the call, so no scratch register is open to it); what is left of the height is the two-reference top
+// piece, 24, with a point against EAX once the count's piece wants the clamp's register; the clamp, 36, has no such
+// point and takes EAX first. Forms on that form: the size-word select as a mask (`packed & -(long)linear`) 124 (492 B;
+// the linear flag's convention changes, so 0x1db10 7, 0x1dc40 9, 0x1d770 257); the entry bound by reference 29; the data
+// parameter read through a `byte *` local 29; the clamp in an unsigned local stored where main stores it 29 (the three
+// the form's code); the header word stored ahead of the linear flag 31. All restored.
+// M3 lane 2 r192 (fast screen with 0x1dc40, 0x1db10, 0x1d770 and 0x1d6f0, MATCH each run; control 29; round 51's signed
+// pitch/packed lead re-measured 29 at 484 B, with the late levels store 29 at 484 B). Ledger on the lead: the clamp's
+// value 36 in the first pass (4 in each of its three arm blocks at n2, 24 at its store with twelve candidates in the
+// join block), the height's top piece 24 in the fourth (12 in the top block at n6, 20 at the packing at n10, less 8
+// across the four clamp blocks), the count's top piece 20 (it then follows the clamp into EAX). The gap is 8 plus
+// twice the join block's first-pass count less its fourth-pass count, whatever that block holds, so only the top
+// block's count (it would need more than ten) or a third height reference closes it. Forms on the lead: the two
+// shifted terms as multiplies by 0x1000000 and 0x1000 29 (484 B, the lead's code), the height term alone so 29 (same
+// code), the multiply form on dword locals 97 (479 B: a `dec` ahead of each shift); the three zero stores (+0x7c, +8,
+// +0xc) written after the packing 47 (484 B, first +0x7), the same with the late levels store 47. Body unchanged.
+// M3 lane 2 r193 (fast screen with 0x1dc40, 0x1db10, 0x1d770 and 0x1d6f0; control 29, round 51's lead 29 at 484 B): the
+// linear select written as an if/else of two stores 167 (456 B), on the lead 148 (471 B); as a zero store then an `if
+// (linear)` store 168 (454 B), on the lead 165 (457 B) (each of those four also changes the callers: 0x1dc40 9, 0x1db10
+// 10, 0x1d770 198); the size zeroed for a non-linear entry (`if (!linear) packed = 0;`) and stored plainly 119 (479 B), on
+// the lead 116 (480 B). Retail's `neg; sbb; and` select is the conditional expression's. Body unchanged.
+// M3 lane 16 r235 (fast screen with 0x1dc40/0x1db10/0x1ddd0, all MATCH each run; control 29; round 51's signed pitch/packed
+// lead rebuilt 29 at 484 B). Allocator view of the lead: the merged clamp 36 is coloured ahead of the height's top piece
+// 24 and takes EAX; a forced-ranking search finds the clamp's pick moved to EDX (or the clamp ranked last) leaves 7, all in
+// the packing's order (the height term's subtraction scheduled after the pitch term, the width term in EDX). Forms: the
+// packing through a new inline size-word helper shared with 0x1ddd0 (0x1ddd0 still MATCH), `dword` parameters 29, `long`
+// parameters 29 (the lead's code each); on the dword helper the clamp in a `levels` local stored after the packing 29, with
+// the header pointer for the header word and the register call 31; on the lead the clamp's bound as a file-local
+// enumerator 29 (same code). All restored.
+// M3 lane 1 r211 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1d6f0/0x1ddd0, all MATCH each run; control 29), all on
+// round 51's signed pitch/packed form with the clamp in a `levels` local stored after the packing (29, 484 B) unless
+// noted: the clamp computed at the top of the work arm, ahead of the kind store, 156 (493 B); as a seeded copy with `if
+// (count < 0) ... else if (count > 4)` 166 (497 B); nested with the lower bound outside (`count >= 0 ? (count <= 4 ?
+// count : 4) : 0`) 32; computed right before its store, after the packing, 32; main's folded packing with the `levels`
+// store after the packing 29. Body unchanged.
+// M3 lane 15 r197 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29; round 51's signed
+// pitch/packed lead rebuilt 29 at 484 B with the same ledger: the clamp 36 in the first pass, three arm blocks at 4 and
+// the join-block store at 24, against the height's top piece 24 in the fourth, 12 at its store and 20 at the packing,
+// less 8). Forms on the lead: the pitch as `(width * sizeof(dword)) >> 6` 29; the terms as `(pitch << 24) - 0x1000000`
+// and `(height << 12) - 0x1000` 29; the pitch and packing placed after the linear flag's store 41; the busy test
+// inverted (`!entry->data && !entry->flag95` with the work arm first, the false result in the else) 29; the height's
+// part named (`long rows = height - 1;`) 29 (the 29s the lead's code). Body unchanged.
+// M3 lane 12 r236 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29). Allocator view on main: the
+// merged clamp 36 is coloured ahead of the height 24 and takes EAX, and the height carries an EAX penalty, so ranking the
+// height first alone would still give it EDX. Forms: the busy lookup as a file-local inline returning the unused entry or
+// NULL 139 (474 B); round 51's signed packing with the pitch as `((dword)width << 2) / 64` 129 (485 B); round 51's packing
+// with that lookup inline 137 (476 B); the clamp positive-first (`count > 0 ? (count < 4 ? count : 4) : 0`) 32, on round
+// 51's packing 32 (484 B). Body unchanged.
+// M3 lane 11 r215 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29; round 51's packing
+// in 0x1ddd0's own form re-measured 29 at 484 B, with `long levels` stored after the packing 29 at 484 B). Forms on that
+// levels form: the level-0 byte size named ahead of the loop and shifted per level 43 (484 B), on main's packing 43
+// (483 B); the width and height stored after the packing, in 0x1ddd0's order, 156 (493 B); the height term named
+// (`long rows = height - 1;`) right after the height store 42 (479 B), with the pitch named there too 94 (497 B).
+// Body unchanged.
+// M3 lane 4 r315 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1d6f0/0x1ddd0, all MATCH each run; control 29; allocator
+// view on main: the merged clamp, 36, is a first-pass candidate and takes EAX there, while the height's whole range is
+// not worth a register in the first pass and its top piece, 24, is only coloured in the fourth). Forms: `long offset =
+// 0;` declared between the format call and the register call 141; the clamp as `count >= 0 ? count > 4 ? 4 : count :
+// 0` 32; the format call given the stored flag, width and height fields together 29 (forwarded, same code); the level
+// loop's counter declared at the work arm's top 29; the entry as `g_4b4b58 + index` 29 (the two the same code). Body
+// unchanged.
+// M3 lane 6 r298 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Allocator view on
+// main: the merged clamp (36: three arm blocks at 4, the join-block store at 24) is coloured in the first pass and takes
+// EAX there, while the height only gets a register as a fourth-pass piece (24), so no ranking between the two can
+// decide it; EAX has to be taken over the clamp's range before the first pass reaches it. Forms, top stores reordered
+// with everything else as main: the +0x8c clear ahead of the data store 31; the kind stored after the data store 29;
+// the kind stored after the +0x8c clear 29 (both the same code); `long offset = 0;` declared after the clamp's store
+// 36; the +0x8c clear right after the kind store 32. Body unchanged.
+// M3 lane 5 r303 (H2M_FAST with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Allocator view on
+// round 51's packing with `long levels` stored after the packing (29, 484 B): levels, 36, is coloured in the first pass
+// with no register scores and takes EAX; the height's top piece (24, two references) is coloured later with a point
+// against EAX; a forced-ranking search's one match is still levels picking EDX. On the select-first form (round 51's
+// packing, the clamp stored where main stores it, the select ahead of the header word: 38, 483 B, the top block retail's)
+// the height's piece holds three references (store, packing, the format call's push) and ranks 48, so it keeps EAX up
+// to the push, where retail reloads it from the stack, and the select moves to EBX. Forms: round 51's lead with the
+// height term first in the one-expression OR 29 (484 B, the lead's code); that lead with the select ahead of the header
+// word 41; the select-first form re-measured 38, with the select read from the stored flag 38, with the height term
+// first 38, with a `long *header` for the header word and the register call 46. Body unchanged.
+// M3 lane 1 r223 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29 at 483 B; the round-51
+// signed pitch/packed form with the clamp in a `long levels` local stored after the packing re-measured 29 at 484 B).
+// Ledger on that form: the clamp value ranks 36 (its three definitions 4 each in two-candidate blocks, its one store
+// 24 in the join block of twelve referenced candidates) and is coloured ahead of the height's top piece (24: +12 at
+// the height store, +20 at the packing, -8 for the four clamp blocks it crosses without a reference), so it takes
+// EAX and the height EDX. A forced-ranking search repeats the earlier result, one decision from a byte match (the
+// clamp value in EDX, or its rank at the bottom; moving it by one or two places, 31 to 50, changes nothing), so a
+// form has to take 13 points off the clamp value or add 13 to the height piece without giving the whole height a
+// callee-saved register. Forms on that base: the packing written inside the select, no packed local, with the levels
+// store before it 173 (453 B; 0x1db10 10, 0x1dc40 10, 0x1d770 213: the format helper's register arguments change),
+// with the clamp stored at its own place 173, with the levels store after the select 160; the select as an `if
+// (linear)` around the packing with packed seeded 0 154 (491 B; 0x1db10 12, 0x1dc40 13, 0x1d770 276); the clamp in two
+// statements, `count > 0 ? count : 0` then `levels < 4 ? levels : 4`, 141 (485 B); the zero arm as an if with the
+// upper clamp a ternary in the else 29 (484 B, the base's code); the upper bound tested first 153 (495 B). Body
+// unchanged.
+// M3 lane 13 r212 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0/0x1d6f0, all MATCH unless noted; control 29; the
+// round-51 signed pitch/packed form with `long levels` stored after the packing re-measured 29 at 484 B). A
+// forced-ranking search on that form again: the clamp value given EDX, left out of the first colouring pass, or ranked
+// at the bottom is a byte match; ranked 31 it is not, and ranked 40 or 50 (above the data pointer) nothing changes, so
+// the clamp's place against the data pointer is no lever. Forms on that base: the clamp through a forceinline helper
+// taking the value's address, on a copy of the count, 166 (497 B, the in-place form's code); through a forceinline
+// helper writing its result through a pointer 29 (same code); the two header clears chained in reverse
+// (`sub_header[2] = sub_header[1] = 0`) 29 (same code); the count clamped in place in the parameter with the format
+// call fed a raw copy made first 56 (491 B, first +0x0: the written parameter moves the calling convention; 0x1db10 10,
+// 0x1dc40 9, 0x1d770 198); the +0x8c clear as the work arm's first statement 33; right after the offset, ahead of the
+// dimension stores, 32. Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Forms: the two
+// sub-header clears as one eight-byte `memset` 156 (493 B), on round 51's signed pitch/packed lead 155 (493 B); the
+// result left unset at the top and set true in the work arm and in the absent-data arm 98 (480 B), on round 51's lead
+// 94 (483 B); the kind parameter `dword` 29 (same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Ledger on round 51's
+// signed pitch/packed lead (29, 484 B): the clamp value ranks 36 and takes EAX, the height's top piece ranks 24 (two
+// references) and takes EDX. Forms: the height and count parameters `long const` 29 (same code); the lead's terms
+// written shift-then-subtract in one expression on the pitch local 29 (484 B); main's packing with the height term
+// as a signed `(height - 1) << 12` 96 (479 B); the lead's pitch as `(dword)width * 4 / 64` 29; on the lead the level
+// byte count as aligned width times 4 times height 29, with the height first 29 (the 29s the lead's code). Body
+// unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x1db10/0x1dc40/0x1d770/0x1ddd0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead re-measured 29 at 484 B). Forms on that lead: the select written as 0x1ddd0 writes
+// it (`packed = entry->flag94 ? packed : 0;` then the store) 29 (same code); the packing ahead of the clamp, after the
+// +0x8c clear, 31 (483 B: the zero register moves to EDX and the clamp arms follow the packing); the width and height
+// parameters `dword` (0x1ddd0's types) at the definition and its declaration 32; the width and height stores after the
+// packing (0x1ddd0's order) 156 (493 B); the data pointer stored first in the work arm 32. Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0/0x1d6f0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead with the late levels store re-measured 29 at 484 B). Allocator view re-read on the
+// lead: the whole count and the three-reference height are cut when the data pointer takes EBP; the clamp local (36) is
+// then coloured ahead of the height's top piece (24) and takes EAX, and the count's piece follows it; the height piece
+// carries no point against EAX until the clamp is placed, so coloured first it would take EAX. Forms on the lead: the
+// clamp as a copy and two sequential ifs 166 (497 B); as an if / else-if / else chain on a bare local 29 (the lead's
+// code); the height's row count (`height - 1`) named ahead of the clamp and shifted in the packing 42 (479 B: the `dec`
+// moves into the top block, the height still in EDX); the pitch named ahead of the clamp 159 (493 B); the clamp's first
+// test in a bool ahead of the kind store 29 (the lead's code); the whole clamp local ahead of the kind store 156 (493
+// B); the lower bound in the local and the upper bound as a ternary in the store 153 (495 B). Body unchanged.
+// M3 lane 1 r227 (reduced-image screen with 0x1dc40, MATCH each run; control 29). The round-51 signed pitch/packed lead
+// re-measured 29 (484 B); with the header pointer for the header word and the register call and the clamp in a `long
+// levels` local stored after the packing (r122's lead) 29 (484 B). Allocator view of that lead: the levels value ranks
+// 36 (B5/B7/B8 +4 each, its store +24) and is coloured ahead of the height's split piece (24) and the count's (20), so
+// it takes EAX; in a forced-ranking search the levels value placed last, or given EDX, is a byte match (on the plain
+// round-51 lead, levels given EDX still leaves 7: the height term's `sub` and the width term scheduled around the 0x78
+// store). Forms on r122's lead: the levels local computed after the three zero stores 35; computed ahead of them with the
+// packing also ahead of them 47; the packing ahead of the levels local 31 (483 B: the packing then precedes the clamp);
+// the header pointer formed at the top of the work arm 42; the levels local computed ahead of the +0x8c clear 33. Body
+// unchanged.
+// M3 lane 4 r322 (fast screen with 0x1dc40/0x1ddd0, both MATCH each run; control 29). The round-51 signed
+// pitch/packed lead re-measured 29 (484 B; aligned 18 against main's 21), with r122's late levels store 29; a
+// forced-ranking search on the latter again gives the levels value EDX, or ranked last, as the one byte match. New
+// forms on the late-store lead: the levels local typed `short` 142 (495 B), `dword` 29; its store between the pitch
+// and the packed value 29; the pitch ahead of the three zero stores with the packed value after them 29; the packed
+// value after the flag store 41; the levels store after the select 132 (496 B), after the format call 124 (496 B).
+// Body unchanged.
+// M3 lane 3 r371 (reduced-image screen with 0x1dc40/0x1d770, both MATCH each run; control 29; r122's lead (signed
+// pitch/packed, `long levels` stored after the packing, `long *header` for the header word and the register call)
+// re-measured 29 at 484 B). Allocator view of that lead: the levels value is coloured in the first pass (36) and takes
+// EAX, while the whole height fails there (weighted cost <= 0) and its top piece (24) is only coloured in the fourth
+// pass, beside the count's piece (20); so the height can only reach EAX if the levels value leaves the first pass or the
+// whole height survives it. Forms on the lead: the select stored through the header pointer 29 (same code); the select
+// and the format result through it 158 (471 B); the header pointer formed ahead of the two zero stores and used for
+// them 157 (488 B); the clamp as an if / else-if / else on a bare `levels` 29 (same code); `levels` declared at
+// function scope 29 (same code). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x1dc40/0x1d770, both MATCH each run; control 29; r122's lead re-measured 29
+// at 484 B). Allocator ledger on the lead: levels 36 (three clamp blocks +4 each, its store in the packing block +24)
+// against the height's top piece 24 (kind block +12, packing block +20, -8 over the four clamp blocks it spans unread),
+// so levels takes EAX first; the piece would need a second reference in the packing block (40) to go first. Forms on
+// the lead: the levels store right after the three zero stores 28 (484 B, the swap unchanged); the packing as three
+// statements on the signed terms 29; `register long levels` 29; `levels` declared bare ahead of the kind store and
+// assigned at the clamp 29; the pitch declared bare there 29; the 28 form without the header pointer 29. Body unchanged.
+// M3 lane 2 r215 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead with `long levels` stored after the packing re-measured 29 at 484 B). Allocator
+// ledger re-read on the lead: the levels value 36 (its three arm definitions +4 each, its store +24 in the join block
+// at twelve referenced candidates) against the height's two-reference top piece 24 (+12 at its store, +20 at the
+// packing, -8 over the four clamp blocks); a forced-ranking search again matches only with the levels value ranked
+// last, and ranked 40 or 50 it changes nothing. The height's three-reference piece (store, packing, the format call's
+// push) ranks one below the data pointer and loses its last register when the data pointer takes EBP, which is where
+// the two-reference piece comes from; with the select ahead of the flag store that piece keeps EAX to the push (41)
+// because EBX is still free for the select there. The copy-clamped-in-place form (166) is the count's whole web at 55
+// against the data pointer's 53, so the count takes EBP first. Forms on the lead: the index parameter declared last
+// (definition, declaration and every call) 29 (same code); a second `result = true;` after the level loop 47 (EBX
+// saved ahead of EDI, the swap unchanged); the upper test as `4 < count` 29; the clamp as an if / else-if / else chain
+// with a compiled-out-statement marker (`do {} while (false);`) in the two constant arms 29, in the count arm and at
+// the join 29 (the three the lead's code). Body unchanged.
+// M3 lane 12 r250 (reduced-image screen with 0x1dc40, MATCH each run; control 29; r122's lead without the header
+// pointer change re-measured 31 at 484 B, the height/count swap and the header lea's place left). Allocator view of
+// that lead: the clamp (36, refs 4) is coloured ahead of the height's top piece (24, refs 2) and takes EAX; the count's
+// own piece (20) then follows the clamp into EAX. Forms on the lead: the clamp as a copy of the count with the two
+// tests on the count assigning the copy 165 (497 B); the copy made ahead of the kind store and clamped in place by
+// the ternary at the clamp 168 (503 B); the lower bound as a ternary and the upper bound as an if on the local 140
+// (485 B); the entry bound as a reference (`entry.`) 31 (the lead's code); the three zero stores as one chained
+// assignment 33. Re-measured listed forms: the upper bound tested first 153 (495 B), the entry formed at the top 38.
+// Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29; r122's lead
+// re-measured 29 at 484 B with the header pointer formed ahead of the flag store, 31 with it after). Allocator view on
+// the lead: the levels value is coloured in the first pass (36) while the whole height fails and its top piece (24) is
+// only coloured in the fourth pass, so the levels value picks first; every candidate live across the kind block carries
+// a one-point EAX score and the levels value none. Forms: on the 31 base, the height stored a second time ahead of the
+// clamp (diagnostic) 33; on the lead, the packing accumulated from the width term (`packed = width - 1; packed |= ...`)
+// 29 (same code); a redundant `if (levels > 0)` around the level loop 160 (511 B); `if (entry->element_count > 0)`
+// around it 36 (484 B); the select as `-(long)linear & packed` 125 (492 B; 0x1dc40 9). Body unchanged.
+// M3 lane 16 r258 (reduced-image screen with 0x1dc40, MATCH each run; control 29; r122's lead re-measured 31 with the
+// header pointer formed after the flag store, 29 ahead of it). Allocator view of the select-first form (38, 483 B, its
+// top block retail's): there the height's piece holds three references (store, packing, the format call's push) at 48
+// and takes EAX ahead of the clamp (36, EDX), so the select moves to EBX; on the lead the clamp carries no EAX score at
+// all, so EAX has to be taken over its range by something ranked above it. Forms: on the select-first form the format
+// call given the stored height field 38 (same code); on the lead the levels store after the flag store 29 (same code),
+// after the header word 35; the clamp as `long levels = 0; if (count >= 0) levels = count > 4 ? 4 : count;` 43; as
+// `count >= 0 ? (count > 4 ? 4 : count) : 0` 32. A forced-ranking search over 16 builds on the select-first form found
+// nothing below 38. Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x1dc40, 0x1db10 and 0x1d770, all MATCH each run; control 29; r122's lead
+// re-measured 29 at 484 B): the clamp through the existing PIN_126660 macro 29; the register call in the SDK's member
+// form on the header 29; on the lead the member-form call 29, the levels local through the macro 29, both 29 (all the
+// same code as their base: the macro is the ternary, and the member form expands to the same inline call). Body
+// unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x1dc40, 0x1db10 and the file's other ten functions, all MATCH each run;
+// control 29): the entry's first, +0x7c and +0x8c words declared as `long` members (kind, total bytes, handed-out
+// bytes) in place of `*(long *)` casts of byte arrays, every use in the file, 29 (same code); r122's lead on those
+// members 29 (484 B, the lead's code); the header and level words also as the platform's texture and surface records
+// (members in place of the `sub_header[n]` and `elements[i][n]` casts) 29 (same code); the lead on those records 29
+// (484 B); that with a texture-record pointer local for the header word, the select, the format store, the register
+// call and the loop 159 (469 B). Allocator view of the lead: the levels value (36: three arm definitions and its store
+// in the 12-candidate join block) is coloured in the first pass and takes EAX; a forced-ranking search over 24 builds
+// on the lead found one match, with the levels value given EDX, and nothing else below 29. Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29): the clamp
+// as an if / else-if / else storing the element count field in each arm 140 (495 B); as `__min(__max(count, 0), 4)` 140
+// (484 B); as `__max(__min(count, 4), 0)` 145 (495 B); the raw count stored into the field and clamped there in place
+// by an if / else-if 34 (485 B); the +0x8c clear moved after the two sub-header clears 36. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

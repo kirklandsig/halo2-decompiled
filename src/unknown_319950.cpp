@@ -1,24 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copies a body's nine motion vectors
 // (from +0x30 to +0xb0) into another object at the same offsets.
-#include <xmmintrin.h>
-
-struct motion_state_319950
-{
-	__m128 vectors[9];
-};
-
-class body_319950
-{
-public:
-	char unknown0[0x30];
-	motion_state_319950 state;
-
-	void snapshot_into(body_319950 *out) const;
-};
+#include "motion_dispatch.h"
 
 // @retail 0x319950
-void body_319950::snapshot_into(body_319950 *out) const
+void c_motion_dispatch::snapshot_into(c_motion_dispatch *out) const
 {
 	out->state.vectors[0] = state.vectors[0];
 	out->state.vectors[1] = state.vectors[1];
@@ -48,13 +34,6 @@ struct c_query_transform
 	__m128 axes[3];
 	__m128 position;
 
-	void copy_from(c_query_transform const &other)
-	{
-		axes[0] = other.axes[0];
-		axes[1] = other.axes[1];
-		axes[2] = other.axes[2];
-		position = other.position;
-	}
 };
 
 // a point transformed by a matrix (0x2da610)
@@ -64,24 +43,28 @@ struct c_transformed_point
 	void transform(const void *matrix, const __m128 *point);
 };
 
-class moving_body_3199c0
+inline void c_motion_orientation::set(hkRotation const &matrix)
 {
-public:
-	char unknown0[0x20];
-	__m128 local_point;
-	c_component_rotation rotation;
-	char unknown40[0x2c];
-	float elapsed_6c;
-	c_transformed_point point_in_world;
-	c_query_transform transform;
+	((c_component_rotation *)this)->set(matrix);
+}
 
-	void function_3199c0(c_query_transform const *given_transform);
-};
+inline void c_motion_point::transform(void const *matrix, __m128 const *point)
+{
+	((c_transformed_point *)this)->transform(matrix, point);
+}
+
+inline void c_motion_transform::copy_from(c_query_transform const &other)
+{
+	axes[0] = other.axes[0];
+	axes[1] = other.axes[1];
+	axes[2] = other.axes[2];
+	position = other.position;
+}
 
 // takes a new transform: pushes the time at +0x6c a million on, and derives
 // the rotation and the point's world position from the transform
 // @retail 0x3199c0
-void moving_body_3199c0::function_3199c0(c_query_transform const *given_transform)
+void c_motion_dispatch::store_transform(c_query_transform const *given_transform)
 {
 	elapsed_6c += 1000000.0f;
 	transform.copy_from(*given_transform);

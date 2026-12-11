@@ -55,16 +55,18 @@ static inline s_hs_macro_expression *hs_macro_expression_get(long expression_ind
 }
 
 /* room in the thread's current frame */
-static inline void *function_xc5914d(long thread_index, short size)
+static inline void function_xc5914d(long thread_index, short size, void *&block)
 {
 	s_hs_macro_frame *frame = hs_macro_thread_get(thread_index)->frame;
-	short *frame_size = &frame->size;
-	void *result = frame->data + *frame_size;
-
-	*frame_size += size;
-	return result;
+	block = frame->data + frame->size;
+	frame->size += size;
 }
 
+// Matched (was 12): Codex lane P r700: the frame helper hands each new block back through one reference parameter
+// (`void *&block`) in place of returning it, and the three reservations reuse that one output, so the argument array
+// is copied from EBX to EAX before the second reservation and kept in its stack slot as retail does (+0x39 was the
+// first difference). The existing `volatile` argument pointer is unchanged. Full check 12561 -> 12562, 0 lost;
+// 0x2099f0, 0x2084c0 and 0x208570 still match. Earlier notes:
 // score 12 (was 12): retail copies the argument pointer into EAX and returns it in a
 // register, ours reloads the result from the stack. Tried: no volatile 95 (one register for
 // both, no spill); result NULL first and set on the else path 90; result declared first
@@ -453,14 +455,145 @@ static inline void *function_xc5914d(long thread_index, short size)
 // compared: volatile-free, the merged pointer/result value starts at the allocation's lea, overlaps the first frame and
 // scores EAX 2 against it, so the frame takes ESI; in the kept body the result starts after the frame's last use (the
 // size store) and the frame takes EAX as in retail.
+// Without the volatile home: destination selected by count and type 94, by count before the type check 111;
+// optional expected type 85, optional expression node 86. A pending expression/destination returned by value
+// 137, filled only on success 95, passed by value to a step returning the completed array 137; a typed
+// destination lookup returning the slot or NULL 94.
+// Ordinary argument storage with pool-stride lookup of threads 81, nodes 90, both 90. Frame-relative
+// reservations on each owning frame 92 or one current frame 130. A typed frame allocator for script values
+// and cursor slots 127. Counting outstanding parameters 94. Evaluation returning the next live link 95,
+// with typed frame reservations 127. None retained the initial array spill and register copy together.
+// Reserving the trailing cursors together 127, the values and ordinal together 116, one full payload 144.
+// Array base from the ordinal boundary 85, pending value relative to it 93. End-returning reservations 93,
+// byte extent and offset 101, signature position for the destination 99, both arrays from their ends 93.
+// The ordinal-boundary return spills the ordinary array from EBX, then loses EBX to the second reservation.
+// M3 lane 8 r260 (fast screen with 0x2099f0, which stays matched; control 12): a thread pointer looked up first, the three
+// slots as plain pointers, the type mismatch returning the block, `return NULL` after the evaluation and the block
+// returned at the end (no result local), volatile-free 95 (266 B), with the volatile home 89 (277 B); that with the thread
+// lookup after the three allocations 67 (279 B: the argument-index slot spills instead); the evaluation nested under the
+// type test with one return of the block at the end 90 (277 B); the block pointer `long *const` 95. Body unchanged.
+// With ordinary array storage, carrying the initial or resumed ordinal scored 91, the expression
+// 92, the pending destination 118, and the expected type entry 118. Per-phase readiness scored
+// 154, a per-phase typed destination 153, the signature tail and count 140, separate count exits
+// 96, and both resumed cursors 90. The latter lost the argument-array spill at entry.
+// M3 lane 5 r270 (H2M_FAST with 0x2099f0, which stays matched; control 12). Volatile-free forms: the pointer kept
+// through a `long *const &` for the result copy and the element 95 (266 B), for the element only 95, for the result copy
+// only 95, an `array` reference for both 95 (all promoted); `result = NULL` ahead of the call with `++argument_index` 83
+// (277 B). With the volatile home: the array size written `sizeof(long) * parameter_count` 12 (same code). Diagnostics
+// (reverted at once): the pointer in a two-member overlay local written as `void *` and read as `long *` 95, stored as a
+// dword and read back through the local's address 95 (both promoted). Body unchanged.
+// Unqualified array with an offset-returning frame reservation: resolve each slot immediately
+// 110, reserve then resolve on one frame 130, through the current frame 109, retaining each
+// owner 99. Deferring the argument address to the selected arm scores 116 by long index,
+// byte position or script-value slot. Thread-based offset reservation 96; early result
+// pointer with both trailing slots resolved on the final frame 110. None retain the initial spill.
+// M3 lane 15 r172 (fast screen with 0x2099f0, MATCH each run; control 12): volatile-free 95 (266 B, re-measured);
+// volatile-free with `result = NULL` just before the call 83 (277 B), at the arm's top 83; diagnostic, the pointer's
+// address passed to a trivial function in another file (as `void *` or as `long **`) 95/95 (link-time inlining
+// promotes it like a same-file inline); the existing volatile local copied from a register result (`result` taken from
+// the allocation, the volatile home set from it) 71 (277 B). Body unchanged.
+// With an ordinary array pointer, copying the frame ordinal, the expression link or both at
+// their stored widths scored 95/95/95. Consuming newly initialized cursors directly and copying
+// them on resumption scored 83. Copying the signed size at each reservation gave 92/92/92/80.
+// Both resumption forms reached 277 bytes but lost the entry stack slot and EBX-to-EAX transfer.
+// Sharing the ordinal address with a zero-length array scored 87, resolving that case
+// at return 129, testing the allocated byte width 88. Reserving empty and nonempty layouts
+// separately scored 140, with the saved array home 148. Keeping all reservations and selecting
+// the ordinal only for the empty result scored 122/121 with ordinary/saved storage. Sharing
+// the resolved return base with evaluation scored 129, using it directly for the first value
+// 141, publishing it after initialization 100. The 87 and 88 omit the entry stack slot.
+// Copying the declared type at word width scored 88/98 with ordinary/saved argument storage,
+// the expression type 94/100, both types 88/98. Comparing the two stored words with memcmp
+// scored 95/19, as did returning on exhaustion or mismatch; selecting the destination first
+// scored 95/100. With the return pointer taken straight from the allocation, the same four
+// comparisons scored 57/72/67/71. The last reached 277 bytes but spilled EAX instead of EBX.
+// M3 lane 13 r187 (fast screen with 0x2099f0, which stays matched; control 12): the evaluation test held in a named bool
+// used twice (the test and the return), volatile-free with `return evaluated ? NULL : arguments` 133 (317 B), with the
+// result local cleared in the arm 95 (266 B), with the volatile home 12 (same code); volatile-free, the first allocation
+// written out through the frame with the result copied between the pointer and the size update 95, as one chained
+// initialiser 95 (both 266 B, the copy still sunk into the exits). All restored.
+// With all three reservations separate, giving the two cursor addresses by the ordinal,
+// link or final frame size scored 109/90, 107/95, 89/110 with ordinary/saved argument storage.
+// The array boundary for the ordinal, link or both scored 102/83, 99/64, 117/100. Typed value
+// cells scored 95, with the ordinal, link or final-size cursor views 109/107/89. Taking the
+// return directly from the allocation gave 96/96/79 for the first three views and 76/69/103
+// for the three array boundaries. Recovering the return/destination from the reserved link
+// scored 96/101 with ordinary storage, 96/133 with the saved home, or 132/125 and 132/140 via its
+// signed frame offset. The saved-home array-to-link form reaches 277 bytes and spills EBX,
+// but still reloads the pointer for the return.
+// Taking the return/evaluation base from the original signed frame mark scored 113/125,
+// from that mark on the reloaded frame 102/116. Rewinding the original or reloaded frame
+// size gave 106/117 and 125/134. With the saved array home, those four returns gave
+// 123/112/116/117. After evaluation, updating the ordinal, link or both from the array end
+// scored 89/104/91 with ordinary storage and 101/56/107 with the saved home. Using the
+// evaluated cell plus the remaining count gave 106/84/110 and 104/60/108. Updating both
+// from the retained ordinal or link gave 96/96 and 42/91. Saving the caller's final size or
+// both cursor offsets gave 102/125 and 122/150. The 42 spills EDI and reloads the result.
+// M3 lane 2 r185 (fast screen with 0x2099f0, which stays matched; control 12, volatile-free 95 at 266 B): the allocator given
+// the frame itself in place of the thread index, volatile-free: the first allocation from `*frame` and the other two from
+// the thread's field 95 (266 B, the first frame load still folds), all three from `*frame` 109 (253 B), all three from the
+// thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
+// block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
+// nothing near the retail colouring. All restored.
+// Initializing the ordinal at reservation scored 120/131/129 with ordinary storage, the saved array
+// or the allocation as the result. Capturing the frame index, root node, head index, head node or
+// first argument link before/after the array scored 130/157/148/145/142 and 105/120/125/111/110 with ordinary
+// storage, 121/169/164/156/153 and 129/135/147/135/130 with the saved array, 126/136/133/123/120 and
+// 124/130/143/129/128 with the direct result. Clearing the ordinal before capturing the root node, head
+// node or first link scored 110/112/108 and 156/137/136 with ordinary/saved storage.
+// Keeping just the active frame's root handle before the array, after it or after the ordinal
+// scored 102/102/102. Keeping its field address scored 101/84/102 with ordinary storage,
+// 88/88/91 with the direct result. After the array, the root handle spills the array from EDX and
+// reloads it for return. Its field address spills the ordinal instead.
+// M3 lane 13 r190 (fast screen with 0x2099f0, which stays matched; control 12): volatile-free with an evaluated flag set in the
+// arm and `if (evaluated) result = NULL;` after it 95 (266 B); volatile-free with the flag and `return evaluated ? NULL :
+// arguments;` re-measured 102 (291 B); with the volatile, the init block's two lookups as named call/name pointers 58
+// (281 B); the argument index read once into a short local for the test and the element 12 (same code); `result = NULL`
+// right after the call re-measured 23 (280 B); `result` started NULL and set from the pointer in an else arm 88 (277 B).
+// Allocator reading of the volatile-free body: the allocation, the pointer and the result are one candidate spanning the whole
+// function (EAX), so the copy never exists as a second value there. All restored.
+// M3 lane 2 r185 (fast screen with 0x2099f0, which stays matched; control 12, volatile-free 95 at 266 B): the allocator given
+// the frame itself in place of the thread index, volatile-free: the first allocation from `*frame` and the other two from
+// the thread's field 95 (266 B, the first frame load still folds), all three from `*frame` 109 (253 B), all three from the
+// thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
+// block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
+// nothing near the retail colouring. All restored.
+// Recovering the parent's ordinal, expression link or both after a child push scored
+// 110/112/121 with ordinary array storage and 122/151/140 with the saved pointer.
+// Choosing the parent by opcode scored 145/129/142 and 143/170/157. Locating those
+// cursors from the immediate cell or the parent's recorded evaluation destination
+// scored 175/176/167 and 179/184/181. All retain the evaluator call but grow past
+// retail's 277 bytes without the live EBX-to-EAX return copy.
+// With ordinary array storage, the next ordinal from the completed cell, current type or
+// a cell located through the type scored 108/110/121. Measuring the value tail before or
+// after evaluation scored 116/119, the type tail 137. Choosing the cell from the saved
+// parent, the child's parent link or the opcode scored 128/132/164, or 156/159/175
+// by its remaining value span. Publishing frame size from each reservation's end scored
+// 99/91 when returning the byte start/end, 126/116 for typed slots. Evaluating from the
+// typed or byte end scored 96/138, also publishing its ordinal 106/150. The 91 has no
+// entry spill. The typed-start form also changed two matched callers.
+// M3 lane 13 r192 (fast screen with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the frame's
+// expression index read into a local ahead of the allocations for the init block 102 (260 B); the type read as
+// `*(parameter_types + argument_index)` 95; the parameter-types pointer stepped to the current argument 95; the thread getter
+// returning a reference 95; the allocator reading the frame through a `*const &` bound to the thread's field, bumping
+// `frame->size` 92 (270 B). Re-measured: the parameter type on the left 87 (283 B), `result = NULL` ahead of the index step
+// 95, the element from `result` 95. Retail's listing places `mov eax, ebx` ahead of the `xor ebx, ebx` that starts the
+// second size, so the result copy is a register copy made while the allocation's register still holds the pointer.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
 	s_hs_macro_frame **frame = &hs_macro_thread_get(thread_index)->frame;
-	long *volatile arguments = (long *)function_xc5914d(thread_index, parameter_count * sizeof(long));
-	long *result = arguments;
-	short &argument_index = *(short *)function_xc5914d(thread_index, sizeof(short));
-	long &expression_index = *(long *)function_xc5914d(thread_index, sizeof(long));
+	void *block;
+
+	function_xc5914d(thread_index, parameter_count * sizeof(long), block);
+	long *result = (long *)block;
+	long *volatile arguments = result;
+
+	function_xc5914d(thread_index, sizeof(short), block);
+	short &argument_index = *(short *)block;
+
+	function_xc5914d(thread_index, sizeof(long), block);
+	long &expression_index = *(long *)block;
 
 	if (initialize)
 	{

@@ -180,7 +180,7 @@ def test_service_bootstrap(solver_images, real_streams):
             result = bytearray(uc.mem_read(HEAP, 65536))
             if not original:
                 tables = {'debug_stream_factory_2d76f0': 0x411d2c, 'c_stream_pair_2d7650': 0x411d20,
-                          'debug_writer_2d7c00': 0x411d3c, 'default_error_handler_2d8780': 0x411da4,
+                          'debug_writer_2d7c00': 0x411d3c, 'error_handler_2d8030': 0x411da4,
                           'stream_holder_2d8e70': 0x411e2c}
                 remap = {s.va: value for name, value in tables.items() for s in symbols.symbols if s.name.startswith('??_7' + name + '@@')}
                 for offset in range(0, len(result), 4):

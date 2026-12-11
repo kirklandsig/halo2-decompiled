@@ -43,6 +43,10 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
+// Returns every saved contact ID to its owner, emptying the array.
+class contact_owner_2f0100;
+void __cdecl function_3029d0(point_302a10 *entries, int *count, contact_owner_2f0100 *owner);
+
 // cuts five points down to four, handing the dropped one's id back; returns
 // the count left
 int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, owner_302a10 *owner);

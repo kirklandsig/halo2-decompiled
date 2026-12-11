@@ -4,6 +4,8 @@
 struct c_244980_base : c_a
 {
     virtual void *v3();
+
+    static __forceinline __declspec(noreturn) void unsupported_query() { __asm { int 3 } __assume(0); }
 };
 
 struct c_marker_base : c_244980_base
@@ -20,27 +22,48 @@ struct c_marker_base : c_244980_base
         unknown06 = 1;
         d8 = 0;
     }
-};
-
-struct c_marker_object : c_marker_base
-{
-    dword d10;
-    c_marker_object(dword value, dword other) : c_marker_base(other)
-    {
-        d10 = value;
-    }
     void operator delete(void *block)
     {
         g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
     }
+};
+
+class c_query_callback_244be0;
+
+// The cluster holds the collection. Its factory constructs one marker in the caller's buffer.
+struct c_marker_collection : c_marker_base
+{
+    dword d10;
+    c_marker_collection(dword value, dword other) : c_marker_base(other)
+    {
+        d10 = value;
+    }
     virtual long v5() { return 2; }
-    virtual void v6() { __asm { int 3 } __assume(0); }
+    virtual void v6() { unsupported_query(); }
     virtual void v7() { __asm { int 3 } __assume(0); }
     virtual void v8() { __asm { int 3 } __assume(0); }
     virtual void v9() { __asm { int 3 } __assume(0); }
     virtual void v10() { __asm { int 3 } __assume(0); }
     virtual void v11() { __asm { int 3 } __assume(0); }
     virtual void v12() { __asm { int 3 } __assume(0); }
+    struct c_marker_object;
     virtual c_marker_object *create(dword value, void *memory);
     virtual long v14(long unused) { return 0; }
+};
+
+// The placed marker has its own descriptor and reports a hit through slot 9.
+struct c_marker_collection::c_marker_object : c_marker_base
+{
+    dword d10;
+    c_marker_object(dword value, dword other) : c_marker_base(other)
+    {
+        d10 = value;
+    }
+
+    virtual void *v3();
+    virtual void slot_5() { unsupported_query(); }
+    virtual void slot_6() { unsupported_query(); }
+    virtual void slot_7() { unsupported_query(); }
+    virtual void slot_8() { unsupported_query(); }
+    virtual void function_244be0(void const *query, void const *context, c_query_callback_244be0 *callback);
 };

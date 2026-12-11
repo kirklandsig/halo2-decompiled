@@ -3,6 +3,9 @@
    0x4594e0 */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <xonline.h>
 #include "globals.h"
@@ -11,112 +14,102 @@
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
+#if !GAME_BUILD
 dword g_54d5b8;
+#endif
 
 
 // @retail 0x24bb60
-void c_widget::v1()
+void c_class_1474e8::v17()
 {
 	c_list_view *list = (c_list_view *)this;
 	c_class_14750b *items = (c_class_14750b *)list->get_first();
 	long count = list->get_count();
-	word flags = m8;
+	word flags = user_flags;
 
 	for (long i = 0; i < count; i++)
 	{
 		c_class_14750b *item = &items[i];
 
 		item->set_user_flags(flags);
-		((c_class_1a2c81 *)(void *)this)->add_child(item);
+		add_child(item);
 	}
 }
 
-// @retail 0x19b516
-void *c_widget::v2()
-{
-	return sub88;
-}
-
-// @retail 0x232d3f
-long c_widget::v3()
-{
-	return 0x10;
-}
-
 // @retail 0x24bb9c
-void c_widget::v9()
+void c_class_1474e8::v1()
 {
-	function_22e315();
-	function_24c0c4(this);
-	if (!function_22ed7a() && child)
+	c_class_1a2c81::v1();
+	function_24c0c4((c_widget *)(void *)this);
+	if (!is_in_window() && child)
 	{
 		v7(child);
-		function_24c610(child, this);
+		function_24c610(child, (c_widget *)(void *)this);
 	}
 }
 
 // @retail 0x24bbd0
-void c_widget::v10()
+void c_class_1474e8::v2()
 {
-	if (m7f)
+	if (value7f)
 	{
-		s_record_pool *p = m70;
+		s_record_pool *p = data;
 		if (p)
 		{
 			data_dispose(p);
-			m70 = 0;
+			data = 0;
 		}
 	}
-	function_22e335();
+	c_class_1a2c81::v2();
 }
 
 // @retail 0x24bd61
-void c_widget::v11()
+void c_class_1474e8::v3()
 {
-	if (function_24c63e(this))
+	if (function_24c63e((c_widget *)(void *)this))
 	{
-		word value = m74;
+		word value = value74;
 		if (value)
 		{
-			m74 = value - 1;
+			value74 = value - 1;
 		}
 	}
-	if (function_24c676(this))
+	if (function_24c676((c_widget *)(void *)this))
 	{
-		word value = m76;
+		word value = value76;
 		if (value)
 		{
-			m76 = value - 1;
+			value76 = value - 1;
 		}
 	}
-	function_22e391();
+	c_class_1a2c81::v3();
 }
 
 // @retail 0x22e930
-void c_widget::v13(s_event *event)
+void c_class_1a2c81::v5(s_widget_event *event)
 {
-	function_22e89c(event);
-	for (c_widget *widget = child; widget; widget = widget->next)
+	set_animation((s_type_0cfb31 *)event);
+	for (c_class_1a2c81 *widget = child; widget; widget = widget->next)
 	{
 		widget->v5(event);
 	}
 }
 
 // @retail 0x230130
-long c_widget::v14()
+long c_class_1474e8::v6()
 {
-	return m78;
+	return value78;
 }
 
 // @retail 0x22eb8c
-void c_widget::v15(c_widget *widget)
+void c_class_1a2c81::v7(c_class_1a2c81 *widget)
 {
 	if (widget)
 	{
-		widget->function_22ecb4(true);
-		for (c_widget *item = widget->child; item; item = item->next)
+		widget->function_22ecb4_2(true);
+		for (c_class_1a2c81 *item = widget->child; item; item = item->next)
 		{
-			if (item->function_22e37f())
+			if (item->has_valid_type())
 			{
 				widget->v7(item);
 				break;
@@ -189,15 +182,15 @@ void c_widget::v15(c_widget *widget)
 // Round 158 (m3 lane 5, fast): a for loop with `widget != NULL` 2; the eligibility test negated with the step in
 // the then-arm 2; `while (widget != NULL)` 2; `this->` on the focus call 2; the widget declared, then assigned 2.
 // @retail 0x22ebc3
-void c_widget::v16()
+void c_class_1a2c81::v8()
 {
-	c_widget *widget = next_wrapped();
+	c_class_1a2c81 *widget = next_wrapped();
 	while (widget)
 	{
-		if (widget->function_22e37f())
+		if (widget->has_valid_type())
 		{
-			function_22ecb4(false);
-			widget->function_22ecb4(true);
+			function_22ecb4_2(false);
+			widget->function_22ecb4_2(true);
 			return;
 		}
 		widget = widget->next_wrapped();
@@ -304,15 +297,15 @@ void c_widget::v16()
 // block-scoped copy at the body's top 2; `while ((widget = widget->previous_wrapped()) != NULL)` from this 39; a for
 // loop with break after the focus 2.
 // @retail 0x22ec1b
-void c_widget::v17()
+void c_class_1a2c81::v9()
 {
-	c_widget *widget = previous_wrapped();
+	c_class_1a2c81 *widget = previous_wrapped();
 	while (widget)
 	{
-		if (widget->function_22e37f())
+		if (widget->has_valid_type())
 		{
-			function_22ecb4(false);
-			widget->function_22ecb4(true);
+			function_22ecb4_2(false);
+			widget->function_22ecb4_2(true);
 			return;
 		}
 		widget = widget->previous_wrapped();
@@ -362,32 +355,32 @@ bool c_widget::function_22ef1b()
 }
 
 // @retail 0x24c024
-bool c_widget::v18(s_event *event)
+bool c_class_1474e8::v10(s_widget_event *event)
 {
 	bool handled = false;
 	switch (event->type)
 	{
 	case 1:
-		function_24c1c5(this, -1);
+		function_24c1c5((c_widget *)(void *)this, -1);
 		handled = true;
 		break;
 	case 3:
-		function_24c1c5(this, 1);
+		function_24c1c5((c_widget *)(void *)this, 1);
 		handled = true;
 		break;
 	case 5:
 		{
 			long button = event->param;
-			if ((button == 0 || button == 12) && !function_22ef1b())
+			if ((button == 0 || button == 12) && !((c_widget *)(void *)this)->function_22ef1b())
 			{
-				c_widget *item = function_24bae6(this);
+				c_class_1a2c81 *item = get_focused_item();
 				if (item)
 				{
 					long type = *(long *)((byte *)item + 4);
 					long datum = *(long *)((byte *)item + 0x70);
 					volatile long key = type;
 					key = datum;
-					function_24c7e4(sub84, &event, (long *)&key);
+					function_24c7e4(&item_handlers, (s_event **)&event, (long *)&key);
 				}
 				handled = true;
 			}
@@ -395,20 +388,20 @@ bool c_widget::v18(s_event *event)
 		}
 	}
 	if (!handled)
-		handled = function_22ec73(event);
+		handled = c_class_1a2c81::v10(event);
 	return handled;
 }
 
 // @retail 0x22ec90
-long c_widget::v19()
+long c_class_1a2c81::v11()
 {
-	return function_22eeee()->v20();
+	return get_screen()->v20();
 }
 
 // @retail 0x22ec9e
-long c_widget::v20()
+long c_class_1a2c81::v12()
 {
-	c_class_1473c9 *screen = (c_class_1473c9 *)function_22eeee();
+	c_class_1473c9 *screen = get_screen();
 	if (screen)
 	{
 		return screen->v21();
@@ -417,10 +410,10 @@ long c_widget::v20()
 }
 
 // @retail 0x24c09d
-void c_widget::v21()
+void c_class_1474e8::v13()
 {
 	v7(child);
-	function_24c610(child, this);
+	function_24c610(child, (c_widget *)(void *)this);
 }
 
 #include "slot_handler.h"
@@ -451,34 +444,34 @@ static __forceinline void draw_element_24bda2(s_sprite_element *element, long le
 }
 
 // @retail 0x24bda2
-void c_widget::v12(long a)
+void c_class_1474e8::v4(long a)
 {
 	short x;
 	short y;
 	s_bounds bounds;
 
 	function_2363d4((short_rectangle2d const *)a, &x, &y);
-	if (function_22f0ff(this))
+	if (function_22f0ff((c_widget *)(void *)this))
 	{
 		return;
 	}
-	s_sprite_placement *placement = ui_definition_get_skin(function_24c0b3(this));
+	s_sprite_placement *placement = ui_definition_get_skin(get_skin_index());
 	if (!placement)
 	{
 		return;
 	}
 	long tag_index = placement->tag_index;
 	s_sprite_tag *tag = (s_sprite_tag *)g_4e3b44[tag_index & 0xffff].flags;
-	real scale = function_22e9aa(this);
-	function_22e9c6(&bounds.a);
+	real scale = get_depth();
+	get_bounds((s_widget_bounds *)&bounds.a);
 	if (tag_index == NONE)
 	{
 		return;
 	}
-	if (function_24c63e(this))
+	if (function_24c63e((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
-		if (m74 == 0)
+		if (value74 == 0)
 		{
 			opacity = 0.5f;
 		}
@@ -489,10 +482,10 @@ void c_widget::v12(long a)
 				(short_rectangle2d const *)a);
 		}
 	}
-	if (function_24c676(this))
+	if (function_24c676((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
-		if (m76 == 0)
+		if (value76 == 0)
 		{
 			opacity = 0.5f;
 		}

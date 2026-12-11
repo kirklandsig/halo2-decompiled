@@ -2,7 +2,7 @@
 #include "unknown_11c920.h"
 #include "loop_allocator.h"
 
-byte g_47d924[4];
+c_physical_memory_source g_47d924;
 s_loop_allocator *g_51e998;
 
 // @retail 0x1a474c
@@ -20,7 +20,7 @@ void __stdcall function_1a474c(long stage)
 		size = (stage > 1) ? 0x18000 : 0x100000;
 	}
 
-	loop = function_18e1f0(size, (c_memory_source *)g_47d924, "ui memory pool");
+	loop = function_18e1f0(size, &g_47d924, "ui memory pool");
 	g_51e998 = loop;
 	if (loop)
 	{

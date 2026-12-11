@@ -4,6 +4,9 @@
    messages */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <xonline.h>
 #include <stddef.h>
@@ -55,7 +58,9 @@ struct s_player_slot_messages_view
 };
 typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_messages_view, messages_changed) == 0x46d) ? 1 : -1];
 
+#if !GAME_BUILD
 extern char g_54d5a8;
+#endif
 
 c_class_1473c9 *__stdcall function_2312c2(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2313a8(s_screen_parameters *parameters);
@@ -64,7 +69,7 @@ c_class_1473c9 *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 /* ---- the tabs ---- */
 
 /* the tabs share the menu's screen kind */
-// @retail 0x23148e
+// @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long a, long b, word user_flags) :
 	c_class_1473c9(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
 	shows_online_status(false)
@@ -209,9 +214,10 @@ void c_y_menu_tab_screen::v3()
 	}
 }
 
-/* the tabs only lay out their children */
+/* the tabs only lay out their children (the players and recent players tabs
+   declare the same body, which folds onto this one) */
 // @retail 0x2312b4
-void c_y_menu_tab_screen::v18(void *parameters)
+void c_y_menu_friends_screen::v18(void *parameters)
 {
 	c_class_1a2c81::v1();
 }

@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "ai_actor.h"
 #include "unknown_26c380.h"
+#include "vector_products.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -8,13 +9,6 @@ extern point2f *g_468778;
 real normalize2d(point2f *arg_0);
 bool function_1f5110(long arg_0, point2f const *arg_1, real arg_2,
     real arg_3, bool *arg_4, s_path_trace_result *arg_5);
-
-static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
-{
-    result->x = vector->i * t + point->x;
-    result->y = vector->j * t + point->y;
-    result->z = vector->k * t + point->z;
-}
 
 PRIVATE __forceinline real function_1a83e1(point3f const *point, point3f const *start, vector3f const *segment)
 {

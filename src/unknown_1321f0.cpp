@@ -994,131 +994,14 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-// score 11 (was 69) in a stand-in image: the cluster radius is passed straight to function_132fd0 (no local), and the
-// entry local is declared with its NONE before the function_132e60 call, which gives retail's registers in the instance
-// loop (the centre pointer in edi at 0x134693). Left: that NONE store is scheduled ahead of the call (retail stores it
-// after the visible test, 0x1346c0), and the else arm's entry read is `movsx edx, word ptr [eax + esi]` where retail
-// has `[esi + eax]` (0x134859).
-// Earlier (69, was 340): retail tests the flags' sign bit with test/jns where ours uses jge, combines the
-// instance flags with behind last (ours earlier), and reloads data->lists[3] after function_16e210 in the
-// duplicate-instance branch; writing that reload swaps edx and edi in the instance loop (score 70).
-// b10H (11-17) walk against retail, fast build on r841: fields, offsets, jcc senses (NaN included), call arguments,
-// flag bits and both loops agree with retail; no behaviour difference found. Retail's forms kept: the sign test is
-// ((char)flags >> 7) != 0 (test al,al; jns at 0x1346aa, as 0x1332f0 spells it), and the duplicate branch reloads
-// data->lists[3] after function_16e210 (0x134893; ours held the local in esi): 67 -> 69 together, retail's form.
-// Remaining: (1) the 0x8000 term is last in retail's OR chain (0x13477a-0x1347a2), 4th in ours, and every source order
-// compiles alike; (2) edx/edi swap in the instance loop head (0x13461a-0x134656: instance_index in edx, bsp in edi).
-// Tried: definition computed inside the branch (48, chain then matches; retail computes it first, 0x13463c-0x134649);
-// ->add() at both list sites (fast 280, not inlined in the reduced image; retail inlines at 0x1345a5 and 0x1347c5, so
-// visibility_append and the written-out add predate this note); function_132b10 for the flags (72, same chain);
-// shared behind/in_front pair, selected local, per-term ifs, centre pointer, slot local (109-166); long index (151).
-// Round 248: the store moved after the visible test, as `long entry;` before the call with `entry = NONE;` at the top
-// of the visible block (70) or `long entry = NONE;` declared there (70): the NONE constant and the entry def leave the
-// call-setup block, the centre pointer's register priority falls 244 -> 204 under the instance index (216) and it
-// loses EDI; `entry = NONE;` after the 0x132fd0 call 212; the else arm's index named (`short entry_index =
-// list->shorts_d[index];`, one use) fixes (0x134859) alone, 10; `list->shorts_d[(short)index]` 11; `(long)(short)i >> 5`
-// 11. On the late store plus the named index (70): a centre pointer local for both calls 109, a radius local for both
-// calls 366, behind/in_front declared with the three call bools 70, NONE stored after the pair's declarations 70, the
-// bsp global read at each use 70, definition inside the stamp test 206, filter started NULL 199, entry passed without
-// its cast 70. A forced-ranking search says that form matches once the centre pointer outranks the instance index
-// (204 -> 217); no source form found that adds that.
-// M3 lane 16 r198 (H2M_FAST, on the late store plus the named index, control 70): the allocator ranks the zero-extended
-// instance index 216 (the 0x132e60 argument block 56, the index block 128, the duplicate branch's search 96, minus 64 over
-// five blocks it spans unread) above the centre pointer 204 (call block 112, plane test 120, minus 28 over the two test
-// blocks between); one more integer value referenced in the plane test (+24) or the index unread in the call block
-// (-56) would flip them. Forms, each on that base: the duplicate branch's search compares `cluster->instances[j]` 99
-// (1364 B), the stamp store through `cluster->instances[j]` 228, the append argument so 230, the stamp test so 171, the
-// 0x132e60 argument so 127, `long instance_index` 116. Body unchanged (11).
-// M3 lane 11 r177 (H2M_FAST with 0x163c80 and 0x163d20, both MATCH; control 11): the list's add() member at both
-// append sites 321 (1373 B: it expands, but the in-front term is then computed ahead of the capacity test), at the
-// instance site only 16 (the first plane test's products flip); the cluster filter search through the list's find() 50
-// (find expands to retail's loop; the first plane test's products flip); the else arm's entry bit through
-// bit_vector_set 11 (same code), with the cluster flag through it too 52; the 0x132b10 packer for the instance flags 11
-// (same code), 70 on the late store. On the late store (70): the visible test held in a named bool 69; centre and radius
-// locals for both calls 365 (369 on this body: the radius is then not re-read). Allocator reading on the late store:
-// the centre pointer (call block 112, plane test 120, minus 28) ranks 204 under the zero-extended instance index 216
-// (loop head 128, call block 56, duplicate search 96, minus 64); a forced-ranking search (30 builds) finds nothing
-// better than 20, and that only by moving the duplicate branch's list register. Diagnostic: dead initialised longs at
-// the function top on the late store, K = 0..11, give 70/69/109/109/111/110/109/109/70/70/110/110 (the tie does not
-// move with the symbol count). Body unchanged (11).
-// M3 lane 6 r254 (H2M_FAST with 0x163c80 and 0x163d20, MATCH throughout; control 11; the late store plus the named index
-// rebuilt 70). Allocator reading on that form: the zero-extended instance index 216 (loop head +128 at 8 candidates, call
-// block +56, duplicate search +96, minus 64) against the centre pointer 204 (call block +112 at 7, plane test +120 at 5,
-// minus 8 and 20 over the flag test and the plane-flag block, which holds the NONE store). Forced decisions: the centre
-// pointer anywhere from 217 to 260, or the index at 203 or 204 (the equal priority goes to the centre, the later one),
-// each give a byte match; the index at 190 or lower gives 64. So one more candidate in the plane test (+24), one fewer in the
-// loop head (-16 on the index) or one fewer in the duplicate search (-16) would do. Forms on the late store: a
-// `short section = (short)i;` named ahead of the instance loop for its three uses 109; the bsp global read at both
-// uses (no local) 70 (same code); the visible test in a named bool with the flags through 0x132b10 and the NONE
-// declared just ahead of its conditional assignment (0x133050's shape) 255 (1341 B), the same with the NONE at the
-// top of the visible block 111; the duplicate search assigning `index` first and comparing through it 129 (1361 B),
-// on this body 81 (1361 B).
-// M3 lane 4 r273 (H2M_FAST with 0x163c80 and 0x163d20, MATCH throughout; control 11, the late store plus the named
-// index 70). Ledger on the late store: the plane test's five integer candidates are data, the centre, the shared zero
-// and the two output bools. Forms on the late store: the filter as one ternary 193 (1358 B); `found` declared ahead of
-// `index` 70 (same code); one `behind`/`in_front` pair for both plane-test calls at the top of the outer loop 109. On
-// this body: the else arm's bit test as `== 0` 11; `found == false` 11; the duplicate compare with the index first 12;
-// the shared pair 50.
-// M3 lane 16 r202 (fast screens with 0x163c80 and 0x163d20, MATCH; control 11, the late store plus the named index rebuilt
-// 70). Ledger on the late store: the zero-extended index 216 (loop head +128 at n8, call block +56 at n7, duplicate
-// search +96 at n6, minus 64) against the centre 204 (call block +112 at n7, plane test +120 at n5 with data, the
-// centre, the shared false and the two output bools, minus 8 and 20). Forms on the late store: the search's `index =
-// k` without the cast 70; the duplicate branch reading `data->lists[3]` at each use (no list local) 70; the instance
-// as `current_bsp->instances + instance_index` 70; the three call bools declared at the top of the not-marked branch
-// 70; the instance index declared after the bsp local 70 (the same code each). Body unchanged (11).
-// M3 lane 3 r324 (fast with 0x163c80/0x163d20 MATCH; control 11; the late store plus the named index rebuilt 70, the
-// named index alone 10). Ledger on the late store: the zero-extended index 216 (loop head +128 w4 n8, call block +56 w4
-// n7, duplicate search body +96 w8 n6, minus 12/4/8 over the filter and definition blocks and 32/8 over the search
-// head and its found test) against the centre 204 (call block +112 n7, plane test +120 n5 with data, the centre, the
-// shared zero and the two output bools, minus 8 over the sign test and 20 over the plane-flag block, which holds the
-// NONE store, the radius load, the 0x200 constant and data). Every candidate counted in those blocks is a retail
-// register or constant, so the gap is not in these blocks' code. Forms: the append helper's index parameter as `word`
-// 70 on the late store, 11 on this body (same code each); both list sites through the append helper 319 (1373 B), 281
-// on the late store; the late store with `in_front` declared ahead of `behind` 70.
-// M3 lane 2 r167 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store rebuilt 70). Ledger on the late store
-// as before (the index 216 against the centre 204); the plane-distance block's integer candidates all come from the
-// inlined 0x132fd0 body, and neither value is split, so no cut moves them. Forms: on this body `short section =
-// (short)i;` named ahead of the instance loop for its four uses 24, the call's three output bools declared at the top
-// of the instance loop 11 (same code); on the late store the duplicate search comparing a named copy of the index 70,
-// the plane test's two bools initialised false 70, `flags` typed `long` 71.
-// M3 lane 15 r162 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store plus the named index rebuilt 70 with
-// the same ledger: index 216 against centre 204). On this body: `long entry = NONE;` declared ahead of the three call
-// bools 11 (same code); the entry as one conditional expression on the flags bit 219 (1342 B); the 0x134300 call tested
-// on `!contained` 133; the entry declared at the top of the not-stamped arm, ahead of the filter, 31. On the late store:
-// the filter computed inside the part-count test 47. Reading: one candidate fewer referenced in the loop head (n8 -> 7)
-// would take 16 off the index (200, under the centre's 204) without touching the centre, which is not referenced there.
-// M3 lane 14 r173 (h2m fast with 0x163c80 and 0x163d20; control 11, the late store plus the named index rebuilt 70 with
-// the same ledger: index 216, centre 204; the equal priority goes to the centre). Ledger detail on the late store: the
-// call block's seven are data, the filter, the section index, the instance, the centre, the index and the shared zero
-// (the `false` argument); the plane-flag block's five are the NONE constant, the entry, the instance, data and the
-// 0x200 mask (three fewer there would tie); the search's pre-header counts eight (data, the list, NONE, the index
-// local, zero, found, k and the count), each one more there taking 4 off the index. This body's early store works
-// because the NONE constant and the entry are two more values in the call block (centre 244, index 232). Forms: the
-// initialiser kept ahead of the call with `entry = NONE;` again at the top of the visible block 70, after the pair's
-// declarations 70 (the first store is removed before allocation: the late-store code), after the 0x132fd0 call 212
-// (1342 B); the duplicate search through a file-local inline helper taking the value as a parameter 50 on this body
-// (the first plane test's products flip) and 109 on the late store, `__forceinline`, plain inline or with a `word`
-// parameter alike; the instance index held as a `short` with `(word)` at its unsigned uses 11, 70 on the late store
-// (same code each). On the late store: the section index named ahead of the 0x132e60 call for its two uses there 109,
-// a centre pointer named for the plane test only 108, both 108 (one more named value flips the first plane test's
-// products each time); a redundant `if (0 < list->count)` round the duplicate search 78 (1362 B), round the instance
-// loop 75, both 82; the list's count named for the search 110. Body unchanged.
-// M3 lane 2 r170 (fast screen with 0x163c80 and 0x163d20, MATCH; control 11; the late store rebuilt 70): on the late store
-// a `point3f *center` local declared beside the three call bools for both calls 70 (the centre then takes EBX, the
-// index EDI, and the first plane test's products flip); `long entry;` declared at the top of the instance-loop body
-// with the NONE stored at the top of the visible block 70, declared at the top of the not-stamped branch 70; on this
-// body `long entry = NONE;` moved to the top of the instance-loop body 91; the duplicate search's test written
-// `!found && k < list->count` 84 (first +0xf). Re-measured: entry declared ahead of the three call bools 11. Body
-// unchanged.
-// M3 lane 7 r248 (fast screen with 0x163c80, 0x163d20 and 0x133050, MATCH throughout; control 11, the late store plus the
-// named index rebuilt 70). Ledger re-taken on the late store: the zero-extended index 216 (loop head 4 units at w4 n8, call
-// block 2 at n7, search body 2 at w8 n6, less 12/4/8/32/8) against the centre 204 (call block 4 units at n7, plane test 6
-// at n5, less 8 and 20); the centre is ranked in the first cost pass and the index in the third, and every block's
-// candidates are retail's own registers and constants (the index stays in EDX from the loop head into the search in
-// retail, so its piece there is a scratch one and the centre was coloured first). Forms: the instance site through the
-// list's add() member with the named index 15 (first +0x144: only the cluster plane test's products flip, the rest the
-// named-index code), that on the late store 75; the search through the list's find() with the named index 123, on the
-// late store 114, with add() as well 114 (first +0x11 each).
+/* the instance list of the pool's filter, or NULL without a filter */
+static inline c_entry_list *visibility_filter_instance_list(s_bit_vector_pool const *data)
+{
+	if (!data->filter)
+		return NULL;
+	return *(c_entry_list **)((byte *)data->filter + 0x18);
+}
+
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
@@ -1179,15 +1062,13 @@ void __stdcall function_134390(s_bit_vector_pool *data)
 			byte *definition = current_bsp->definitions + instance->definition * 0xc8;
 			if (g_4e7c20[(short)instance_index] != g_4e7c1c)
 			{
-				c_entry_list *filter = (c_entry_list *)data->filter;
-				if (filter)
-					filter = *(c_entry_list **)((byte *)filter + 0x18);
+				c_entry_list *filter = visibility_filter_instance_list(data);
 				if (*(word *)(definition + 0x24) > 0)
 				{
 					bool contained, first, second;
-					long entry = NONE;
 					if (function_132e60(data, &instance->center, instance->radius, filter, instance_index, (short)i, false, &contained, &first, &second) || ((char)data->flags2a60 >> 7) != 0)
 					{
+						long entry = NONE;
 						bool behind;
 						bool in_front;
 						function_132fd0(data, &instance->center, &behind, &in_front, instance->radius);
@@ -1212,7 +1093,10 @@ void __stdcall function_134390(s_bit_vector_pool *data)
 					index = (short)k;
 				}
 				if (!(list->shorts_b[index] & 0x800))
-					data->entries[list->shorts_d[index]][(short)i >> 5] |= 1 << ((short)i & 31);
+				{
+					short entry_slot = list->shorts_d[index];
+					data->entries[entry_slot][(short)i >> 5] |= 1 << ((short)i & 31);
+				}
 				if (function_16e210(item->value, g_4b9f8c))
 					data->lists[3]->shorts_b[index] |= 0x400;
 			}
@@ -1435,6 +1319,6 @@ s_bit_vector_pool *function_1320f0(long mode, long count, bool use_plane, long f
 	return data;
 }
 
-s_visibility_pool_storage g_visibility_pool_storage;
+s_bit_vector_pool g_547f88;
 
-s_light_visibility_storage g_light_visibility_storage;
+s_bit_vector_pool g_54aa68;

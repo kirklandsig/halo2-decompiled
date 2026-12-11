@@ -75,7 +75,9 @@ long function_130f60(s_palette_owner const *owner, long *palette_index);
 void function_131030(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third);
 void function_1317a0(real const *a, real const *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc);
 
-real g_547f80 = 1.0f;
+extern real const g_45dbc0;
+
+real g_547f80 = g_45dbc0;
 
 static __forceinline real function_12efb1(real arg_0)
 {
