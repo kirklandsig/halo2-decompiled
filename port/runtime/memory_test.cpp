@@ -1,11 +1,33 @@
 /* port/runtime/memory_test.cpp: tests of the memory calls through the
    game's declarations: VirtualAlloc's zero-filled pages and VirtualFree's
    result (unknown_01cf50.cpp, unknown_136490.cpp), the physical memory map
-   at 0x80061000 (function_12b400, physical_memory_malloc_low), protection
+   at 0x80061000 (function_12b400, physical_memory_malloc_low) and its
+   range held from the start, protection
    changes (game_state_lifecycle.cpp), the free memory Bink reads
    (bink_update_memory_available), and the default heap (unknown_012280.cpp). */
 
 #include "test.h"
+
+/* the host's own mapping call, to see that the physical memory's range is
+   held from the start (Linux values) */
+extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
+extern "C" int __cdecl munmap(void *address, unsigned long length);
+#define HOST_PROT_READ 1
+#define HOST_PROT_WRITE 2
+#define HOST_MAP_PRIVATE 0x02
+#define HOST_MAP_ANONYMOUS 0x20
+#define HOST_MAP_FIXED_NOREPLACE 0x100000
+
+/* whether the host can map one page at an address (and then unmaps it) */
+static bool host_can_map(DWORD address)
+{
+	void *result = mmap((void *)address, 0x1000, HOST_PROT_READ | HOST_PROT_WRITE,
+		HOST_MAP_PRIVATE | HOST_MAP_ANONYMOUS | HOST_MAP_FIXED_NOREPLACE, -1, 0);
+	if (result == (void *)-1)
+		return false;
+	munmap(result, 0x1000);
+	return result == (void *)address;
+}
 
 int main()
 {
@@ -34,6 +56,32 @@ int main()
 		BYTE *pool = (BYTE *)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
 		TEST_CHECK("VirtualAlloc", "small blocks and MEM_COMMIT alone", small != NULL && pool != NULL && small != pool);
 		TEST_CHECK("VirtualFree", "frees each", VirtualFree(small, 0, MEM_RELEASE) && VirtualFree(pool, 0, MEM_RELEASE));
+	}
+
+	/* the physical memory's range (0x80061000 to 0x83145000, function_12b400)
+	   is held from the start: the host cannot map there, and the game's
+	   other allocations never land there, even when they fill the address
+	   space before XPhysicalAlloc */
+	{
+		TEST_CHECK("XPhysicalAlloc", "the range is held before the call (start, middle, last page)",
+			!host_can_map(0x80061000) && !host_can_map(0x81000000) && !host_can_map(0x83144000));
+		BYTE *blocks[48];
+		long count = 0;
+		bool outside = true, below = false;
+		for (; count < 48; count++)
+		{
+			blocks[count] = (BYTE *)VirtualAlloc(NULL, 0x4000000, MEM_COMMIT, PAGE_READWRITE);
+			if (!blocks[count])
+				break;
+			DWORD start = (DWORD)blocks[count];
+			if (start < 0x83145000 && start + 0x4000000 > 0x80061000)
+				outside = false;
+			if (start < 0x80061000)
+				below = true;
+		}
+		TEST_CHECK("XPhysicalAlloc", "64 MB VirtualAllocs past the range all fall outside it", outside && below);
+		for (long i = 0; i < count; i++)
+			VirtualFree(blocks[i], 0, MEM_RELEASE);
 	}
 
 	/* the physical memory map */
@@ -67,8 +115,12 @@ int main()
 		MmFreeContiguousMemory((void *)0x80061000);
 		XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
 		TEST_CHECK("MmFreeContiguousMemory", "frees the block, so it maps again, zero-filled", base[0] == 0);
+		SetLastError(0);
+		XPhysicalAlloc(0x1000, 0x100000, 0, PAGE_READWRITE);
+		TEST_CHECK("XPhysicalAlloc", "refuses a block over one in use (it would lose its contents)", GetLastError() != 0 && base[0x100000 - 0x61000] == 0);
 		MmFreeContiguousMemory((void *)0x80061000);
 		TEST_CHECK("XPhysicalAlloc", "maps again after a free", true);
+		TEST_CHECK("MmFreeContiguousMemory", "gives the range back to the reservation", !host_can_map(0x80061000) && !host_can_map(0x83144000));
 	}
 
 	/* the memory status */

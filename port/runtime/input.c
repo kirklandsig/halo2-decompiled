@@ -1,9 +1,10 @@
 /* port/runtime/input.c: the input device calls (XInitDevices,
    XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities,
    XInputGetState, XInputSetState) over four gamepad slots that a host
-   input backend fills (port_gamepad_* below). No backend exists yet (it
-   comes with the window), so on its own the runtime reports no gamepads,
-   which is how the game starts with none plugged in.
+   input backend fills (port_gamepad_* below, declared in host_input.h).
+   The runtime's own backend reads Linux event devices (gamepad_evdev.c)
+   and starts with XInitDevices; with no gamepad found the runtime reports
+   none, which is how the game starts with none plugged in.
 
    What the callers rely on (unknown_1248b0.cpp):
    - XGetDeviceChanges returns nonzero when gamepads came or went since the
@@ -54,7 +55,7 @@ static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* ---- the backend's side ---- */
 
-void port_gamepad_connect(int port)
+void PORT_HOST_CALL port_gamepad_connect(int port)
 {
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
@@ -68,7 +69,7 @@ void port_gamepad_connect(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-void port_gamepad_disconnect(int port)
+void PORT_HOST_CALL port_gamepad_disconnect(int port)
 {
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
@@ -82,7 +83,26 @@ void port_gamepad_disconnect(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-void port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+int PORT_HOST_CALL port_gamepad_claim(void)
+{
+	int port, result = -1;
+	pthread_mutex_lock(&port_input_lock);
+	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
+	{
+		if (!port_gamepads[port].connected)
+		{
+			memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
+			port_gamepads[port].connected = 1;
+			port_gamepad_insertions |= 1u << port;
+			result = port;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&port_input_lock);
+	return result;
+}
+
+void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
 	struct port_input_gamepad *pad;
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
@@ -101,7 +121,7 @@ void port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short 
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-void port_gamepad_rumble(int port, WORD *left, WORD *right)
+void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
 {
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return;
@@ -113,13 +133,16 @@ void port_gamepad_rumble(int port, WORD *left, WORD *right)
 
 /* ---- the game's side ---- */
 
-/* the game asks for four gamepads and voice devices at startup; the slots
-   are fixed, so nothing is set aside */
+/* the game asks for four gamepads and voice devices at startup
+   (function_1248b0); the slots are fixed, so nothing is set aside. The
+   event-device backend starts here, so gamepads already plugged in show as
+   insertions at the game's first XGetDeviceChanges after it finds them. */
 PORT_EXPORT(XInitDevices, "_XInitDevices@8");
 void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 {
 	(void)count;
 	(void)types;
+	port_evdev_start();
 }
 
 PORT_EXPORT(XGetDeviceChanges, "_XGetDeviceChanges@12");

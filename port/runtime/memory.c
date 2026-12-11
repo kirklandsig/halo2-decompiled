@@ -16,7 +16,12 @@
      a at the address a | 0x80000000 (physical_memory_malloc_low,
      unknown_122870.cpp), so the port maps the block at
      0x80000000 | 0x61000 = 0x80061000. MmFreeContiguousMemory(0x80061000)
-     frees it (unknown_01cf50.cpp).
+     frees it (unknown_01cf50.cpp). Nothing else may take those addresses
+     before the game asks for them (its own large VirtualAllocs, the host's
+     allocator, a graphics driver's mappings), so the runtime reserves the
+     range when the program starts (no access, no memory behind it), maps
+     the block over the reservation, and reserves the range again when the
+     block is freed.
    - XPhysicalProtect changes the protection of part of that memory:
      PAGE_READONLY, PAGE_READWRITE, and PAGE_READWRITE | PAGE_WRITECOMBINE
      for memory the graphics device reads (game_state_lifecycle.cpp,
@@ -45,6 +50,10 @@
 /* the console's physical memory is seen at a | 0x80000000 (function_12b400,
    physical_memory_malloc_low) */
 #define PORT_PHYSICAL_BASE 0x80000000u
+/* the game's physical memory runs from 0x61000 to 0x3145000
+   (function_12b400) */
+#define PORT_PHYSICAL_START 0x61000u
+#define PORT_PHYSICAL_END 0x3145000u
 
 /* ---- the allocation list (address and size, for the frees) ---- */
 
@@ -94,6 +103,24 @@ static size_t port_region_remove(void *address)
 	}
 	pthread_mutex_unlock(&port_region_lock);
 	return size;
+}
+
+/* whether a range overlaps an allocation on the list */
+static int port_region_overlaps(uintptr_t address, size_t size)
+{
+	int i, result = 0;
+	pthread_mutex_lock(&port_region_lock);
+	for (i = 0; i < PORT_REGION_COUNT; i++)
+	{
+		if (port_regions[i].address && port_regions[i].address < address + size &&
+			address < port_regions[i].address + port_regions[i].size)
+		{
+			result = 1;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&port_region_lock);
+	return result;
 }
 
 static size_t port_page_round(size_t size)
@@ -163,6 +190,38 @@ BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
 
 /* ---- physical memory ---- */
 
+/* the reservation of the game's physical memory, made at start-up (before
+   the game's own static constructors and main): its range, or 0 when the
+   host had something there already */
+static uintptr_t port_reserved_start;
+static size_t port_reserved_length;
+
+static void *port_reserve(void *address, size_t length, int flags)
+{
+	return mmap(address, length, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | flags, -1, 0);
+}
+
+__attribute__((constructor(101))) static void port_physical_reserve(void)
+{
+	void *start = (void *)(uintptr_t)(PORT_PHYSICAL_BASE | PORT_PHYSICAL_START);
+	size_t length = PORT_PHYSICAL_END - PORT_PHYSICAL_START;
+	void *result = port_reserve(start, length, MAP_FIXED_NOREPLACE);
+	if (result == start)
+	{
+		port_reserved_start = (uintptr_t)start;
+		port_reserved_length = length;
+	}
+	else if (result != MAP_FAILED)
+		munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+}
+
+/* whether a range lies inside the start-up reservation */
+static int port_in_reservation(uintptr_t address, size_t length)
+{
+	return port_reserved_length && address >= port_reserved_start &&
+		address + length <= port_reserved_start + port_reserved_length;
+}
+
 PORT_EXPORT(XPhysicalAlloc, "_XPhysicalAlloc@16");
 void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD protection)
 {
@@ -171,12 +230,17 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	void *wanted = (void *)(uintptr_t)(PORT_PHYSICAL_BASE | address);
 	void *result;
 	(void)alignment; /* the game passes 0 */
-	if (host_protection < 0)
+	if (host_protection < 0 || size == 0 || port_region_overlaps((uintptr_t)wanted, length))
 	{
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return;
 	}
-	result = mmap(wanted, length, host_protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+	/* inside the reservation the block replaces it in place (MAP_FIXED),
+	   so no other mapping can come between */
+	if (port_in_reservation((uintptr_t)wanted, length))
+		result = mmap(wanted, length, host_protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+	else
+		result = mmap(wanted, length, host_protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 	if (result == MAP_FAILED || result != wanted)
 	{
 		/* the game uses these addresses whatever happens here: the host
@@ -209,7 +273,10 @@ PORT_EXPORT(MmFreeContiguousMemory, "_MmFreeContiguousMemory@4");
 void WINAPI port_MmFreeContiguousMemory(PVOID address)
 {
 	size_t length = port_region_remove(address);
-	if (length)
+	if (!length)
+		return;
+	/* memory in the reservation goes back to it, in place */
+	if (!port_in_reservation((uintptr_t)address, length) || port_reserve(address, length, MAP_FIXED) != address)
 		munmap(address, length);
 }
 

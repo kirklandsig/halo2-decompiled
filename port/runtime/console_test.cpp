@@ -190,13 +190,63 @@ int main()
 		TEST_CHECK("XFindFirstSaveGame", "no memory unit (an empty root) finds none", XFindFirstSaveGame("", &data) == INVALID_HANDLE_VALUE);
 	}
 
-	/* downloaded content (content_find_first) */
+	/* downloaded content (content_find_first, content_find_next,
+	   function_19bfd0): each folder in t:\content is a package */
 	{
 		static XCONTENT_FIND_DATA data;
 		SetLastError(0);
-		TEST_CHECK("XFindFirstContent", "none on the port, with ERROR_FILE_NOT_FOUND",
+		TEST_CHECK("XFindFirstContent", "none without a content folder, with ERROR_FILE_NOT_FOUND",
+			XFindFirstContent("t:\\", 0, &data) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+		CreateDirectoryA("t:\\content", NULL);
+		HANDLE note = CreateFileA("t:\\content\\readme.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		CloseHandle(note);
+		SetLastError(0);
+		TEST_CHECK("XFindFirstContent", "none in an empty one (a file is not a package), ERROR_FILE_NOT_FOUND",
 			XFindFirstContent("t:\\", 0, &data) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 		TEST_CHECK("XFindNextContent", "fails on a handle that is not a content search", XFindNextContent(INVALID_HANDLE_VALUE, &data) == FALSE);
+
+		CreateDirectoryA("t:\\content\\pack_a", NULL);
+		CreateDirectoryA("t:\\content\\pack_b", NULL);
+		HANDLE level = CreateFileA("t:\\content\\pack_a\\patch.lvl", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		DWORD count = 0;
+		WriteFile(level, "lvl", 3, &count, NULL);
+		CloseHandle(level);
+		HANDLE find = XFindFirstContent("t:\\", 0, &data);
+		TEST_CHECK("XFindFirstContent", "finds a package", find != INVALID_HANDLE_VALUE && find != NULL);
+		long packages = 0;
+		bool saw_a = false, saw_b = false, named = false;
+		char directory_a[MAX_PATH];
+		directory_a[0] = 0;
+		if (find != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				packages++;
+				if (test_same(data.szContentDirectory, "t:\\content\\pack_a"))
+				{
+					saw_a = true;
+					test_copy(directory_a, data.szContentDirectory);
+					named = data.szDisplayName[0] == 'p' && data.szDisplayName[5] == 'a' && data.szDisplayName[6] == 0;
+				}
+				saw_b = saw_b || test_same(data.szContentDirectory, "t:\\content\\pack_b");
+			}
+			while (XFindNextContent(find, &data));
+		}
+		TEST_CHECK("XFindNextContent", "lists each package once, by its console directory (no backslash at the end)",
+			packages == 2 && saw_a && saw_b);
+		TEST_CHECK("XFindNextContent", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
+		TEST_CHECK("XFindFirstContent", "the display name is the folder's", named);
+		XFindClose(find);
+		TEST_CHECK("XFindClose", "closes a content search", XFindNextContent(find, &data) == FALSE);
+		/* function_19bfd0 opens "<directory>\patch.lvl" */
+		char path[MAX_PATH];
+		test_copy(path, directory_a);
+		test_copy(path + test_length(path), "\\patch.lvl");
+		level = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		char back[4] = {0, 0, 0, 0};
+		TEST_CHECK("XFindFirstContent", "a package's patch.lvl opens by its directory",
+			level != INVALID_HANDLE_VALUE && ReadFile(level, back, 3, &count, NULL) && count == 3 && back[0] == 'l');
+		CloseHandle(level);
 	}
 
 	/* save signatures */

@@ -6,11 +6,18 @@
    folder. */
 
 #include "test.h"
+#include "host_paths.h"
 
 /* the host's own calls, to look at where the console paths landed */
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
 extern "C" int __cdecl access(const char *path, int mode);
+/* the host's C library, as the compiler layer's fopen reaches it */
+extern "C" void *__cdecl fopen(const char *name, const char *mode);
+extern "C" char *__cdecl fgets(char *text, int count, void *file);
+extern "C" int __cdecl fputs(const char *text, void *file);
+extern "C" int __cdecl fclose(void *file);
+extern "C" int *__cdecl __errno_location(void);
 
 static char g_root[512];
 
@@ -226,6 +233,43 @@ int main()
 		file = create("d:\\..\\..\\up.bin", GENERIC_WRITE, CREATE_ALWAYS, 0);
 		CloseHandle(file);
 		TEST_CHECK("CreateFileA", "\"..\" stops at the drive's folder", access(host("d/up.bin"), 0) == 0);
+	}
+
+	/* the mapping as a C call (host_paths.h), for the compiler layer's
+	   fopen: game_loop.cpp reads "d:\launch.txt" with mode "r",
+	   unknown_2d7880.cpp reads with "rb", unknown_2d7aa0.cpp writes "wb" */
+	{
+		char mapped[1024];
+		char line[64];
+		void *stream;
+		file = create("d:\\launch.txt", GENERIC_WRITE, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL);
+		const char *text = "first\r\nsecond\r\nscript\r\n";
+		WriteFile(file, text, test_length(text), &count, NULL);
+		CloseHandle(file);
+		TEST_CHECK("port_host_path", "maps a console path", port_host_path("d:\\launch.txt", mapped, sizeof(mapped)) == 0);
+		TEST_CHECK("port_host_path", "to the file CreateFileA made", test_same(mapped, host("d/launch.txt")));
+		stream = fopen(mapped, "r");
+		line[0] = 0;
+		TEST_CHECK("port_host_path", "the host's fopen opens it and reads the game's text",
+			stream != NULL && fgets(line, sizeof(line), stream) != NULL && test_same(line, "first\r\n"));
+		if (stream)
+			fclose(stream);
+		TEST_CHECK("port_host_path", "matches the components without regard to case",
+			port_host_path("D:\\LAUNCH.TXT", mapped, sizeof(mapped)) == 0 && test_same(mapped, host("d/launch.txt")));
+		TEST_CHECK("port_host_path", "a name without a drive is on d: (the stream reader's names)",
+			port_host_path("launch.txt", mapped, sizeof(mapped)) == 0 && test_same(mapped, host("d/launch.txt")));
+		TEST_CHECK("port_host_path", "a missing file stays missing (fopen then fails)",
+			port_host_path("d:\\absent.txt", mapped, sizeof(mapped)) == 0 && access(mapped, 0) != 0 && fopen(mapped, "rb") == NULL);
+		TEST_CHECK("port_host_path", "fails when the host path does not fit (errno ENAMETOOLONG)",
+			port_host_path("d:\\launch.txt", mapped, 8) == -1 && *__errno_location() == 36);
+		TEST_CHECK("port_host_path", "fails on NULL (errno EINVAL)",
+			port_host_path(NULL, mapped, sizeof(mapped)) == -1 && *__errno_location() == 22);
+		TEST_CHECK("port_host_path", "a file the host's fopen writes (\"wb\") is the one CreateFileA reads",
+			port_host_path("z:\\written.bin", mapped, sizeof(mapped)) == 0 && (stream = fopen(mapped, "wb")) != NULL &&
+			fputs("abc", stream) >= 0 && fclose(stream) == 0 &&
+			(file = create("z:\\written.bin", GENERIC_READ, OPEN_EXISTING, 0)) != INVALID_HANDLE_VALUE &&
+			ReadFile(file, line, 3, &count, NULL) != 0 && count == 3 && line[0] == 'a' && line[2] == 'c');
+		CloseHandle(file);
 	}
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");

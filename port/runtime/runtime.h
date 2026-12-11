@@ -21,6 +21,9 @@
 #include "system_settings.h"
 #include "system_input.h"
 
+#include "host_paths.h"
+#include "host_input.h"
+
 /* PORT_EXPORT(Name, "_Name@N"): the game's objects (Microsoft ABI) call a
    standard-call C function by its Microsoft name: an underscore, the name,
    @ and the bytes of arguments. The host's linker sees that spelling as an
@@ -86,10 +89,11 @@ BOOL port_handle_close_kind(HANDLE handle, enum port_handle_kind kind);
 
 /* ---- console paths (paths.c) ---- */
 
-/* the host path for a console path ("d:\maps\x.map" and the like), each
-   component matched without regard to case where the host has one; 0 on
-   success, -1 when it does not fit (last error set) */
-int port_host_path(const char *console_path, char *host_path, size_t size);
+/* port_host_path (host_paths.h): the host path for a console path
+   ("d:\maps\x.map" and the like), each component matched without regard
+   to case where the host has one; 0 on success, -1 when it does not fit
+   (last error and errno set). Exported as a plain C call for the compiler
+   layer's fopen. */
 /* whether a host path's directory exists (for the not-found split) */
 int port_parent_exists(const char *host_path);
 
@@ -106,17 +110,11 @@ BOOL port_find_continue(void *find, WIN32_FIND_DATA *data);
 const char *port_find_folder(void *find);
 void port_find_free(void *find);
 
-/* ---- gamepads (input.c): what a host input backend calls (cdecl) ---- */
+/* ---- gamepads (input.c, gamepad_evdev.c) ---- */
 
-/* a gamepad plugged into port 0-3, or taken out (the game sees it as an
-   insertion or removal at its next XGetDeviceChanges) */
-void port_gamepad_connect(int port);
-void port_gamepad_disconnect(int port);
-/* a gamepad's state: the game's eight button bits, its eight analog
-   buttons and the four stick axes (function_124c00 reads them) */
-void port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y);
-/* the motor speeds the game last asked for (function_124ee0) */
-void port_gamepad_rumble(int port, WORD *left, WORD *right);
+/* the hooks a host input backend calls are in host_input.h; the runtime's
+   own event-device backend starts with XInitDevices */
+void port_evdev_start(void);
 
 /* ---- time (times.c) ---- */
 

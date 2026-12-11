@@ -17,7 +17,11 @@
    - each component is matched without regard to case when the exact name
      is missing (the console's file system ignores case and the game's
      paths mix it), so "d:\Maps\X.map" finds <root>/d/maps/x.map;
-   - a drive's folder is made the first time a path on it is mapped. */
+   - a drive's folder is made the first time a path on it is mapped.
+
+   port_host_path is also the port's C call for this mapping
+   (host_paths.h): the compiler layer's fopen maps the game's C-library
+   file names with it ("d:\launch.txt" in game_loop.cpp). */
 
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -94,26 +98,29 @@ static int port_match_component(const char *folder, const char *component, char 
 	return found;
 }
 
-int port_host_path(const char *console_path, char *host_path, size_t size)
+/* a mapping that cannot be made: the console's last error for the
+   runtime's own callers, errno for the C library's (fopen) */
+static int port_path_fails(DWORD error, int host_error)
+{
+	port_set_error(error);
+	errno = host_error;
+	return -1;
+}
+
+int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
 {
 	char letter = 'd';
 	const char *rest = console_path;
 	size_t length, drive_length;
-	if (!console_path)
-	{
-		port_set_error(PORT_ERROR_INVALID_PARAMETER);
-		return -1;
-	}
+	if (!console_path || !host_path || size == 0)
+		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
 	if (((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z')) && rest[1] == ':')
 	{
 		letter = (char)(rest[0] | 0x20);
 		rest += 2;
 	}
 	if (port_drive_folder(letter, host_path, size) != 0)
-	{
-		port_set_error(ERROR_INVALID_NAME);
-		return -1;
-	}
+		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
 	port_make_folders(host_path);
 	drive_length = length = strlen(host_path);
 	while (*rest)
@@ -126,10 +133,7 @@ int port_host_path(const char *console_path, char *host_path, size_t size)
 		while (*rest && *rest != '\\' && *rest != '/')
 		{
 			if (n + 1 >= sizeof(component))
-			{
-				port_set_error(ERROR_INVALID_NAME);
-				return -1;
-			}
+				return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
 			component[n++] = *rest++;
 		}
 		component[n] = 0;
@@ -145,10 +149,7 @@ int port_host_path(const char *console_path, char *host_path, size_t size)
 			continue;
 		}
 		if (length + 1 + n + 1 > size)
-		{
-			port_set_error(ERROR_INVALID_NAME);
-			return -1;
-		}
+			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
 		host_path[length] = '/';
 		strcpy(host_path + length + 1, component);
 		if (lstat(host_path, &status) != 0)

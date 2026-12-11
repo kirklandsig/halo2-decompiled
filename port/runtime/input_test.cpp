@@ -6,12 +6,8 @@
    shows as a removal when taken out. */
 
 #include "test.h"
-
 /* the runtime's gamepad hooks, which a host input backend calls */
-extern "C" void __cdecl port_gamepad_connect(int port);
-extern "C" void __cdecl port_gamepad_disconnect(int port);
-extern "C" void __cdecl port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y);
-extern "C" void __cdecl port_gamepad_rumble(int port, WORD *left, WORD *right);
+#include "host_input.h"
 
 int main()
 {
