@@ -4778,6 +4778,16 @@ struct s_weapon_projectile_creation
 // way round 844 (declaration orders, 1 under the bar each); the average declared beside the synchronized point 845
 // (same code: the scale still multiplies the reciprocal first, retail the sum first); the two marker-count resets
 // joined in one test 1167 (5187 B). Body unchanged.
+// M3 lane AO r15 (fast with 0x1055b0, 0x101fb0 and 0x138880, MATCH each run; control 845 at 5200/5212 B). Retail's
+// mode block reads the mode once with `movsx eax, byte` and makes the default case's mode-4 test on that widened value
+// (`xor cl, cl; cmp eax, 4; jne; mov cl, 1; test cl, cl; sete`); ours expands 0x138880 there, whose byte compare
+// merges with the range test's load (`mov al` / `movsx ecx, al` / `cmp al, 4`), so the inlined helper is not what
+// retail compares. The default case's result as a false-then-set bool tested on the `mode` local gives retail's whole
+// mode block row for row, but 968 (5200 B; the slot homes move: a lead, NOT kept: a helper's body written out). Other
+// forms: the default as `!(mode == 4)` 1152 (the range rows become retail's, the result a `setne`); the mode local
+// typed `char` 1000 (5192 B), `short` 965; the range test reading the field at each use 863 (5192 B); the existing
+// 0x138860 called for the result 845 and `function_138880() ? false : true` 845 (same code); the switch as nested
+// `if`s on the barrel's synchronize type 1078 (5197 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
