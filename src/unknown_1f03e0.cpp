@@ -2415,6 +2415,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // one two-element local (delta first) 560 (3039 B), the general arm's (bounded copy first) 400 (3049 B: the pair then
 // takes one 24-byte cell and every later home moves up), both 427 (3049 B); the general length through sqrtf 305
 // (3036 B), the history length through sqrtf 198 (same code), both 313 (3033 B). Body unchanged.
+// M3 lane 13 r222 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B, aligned 153). Retail's caller sets up the state pointer (ESI) ahead of its two pushes and the
+// output (EDI) after them; parameter orders on that reading, definition and call together: (out, history, current,
+// state) 198 and (history, current, out, state) 198 (both the same code: the output's place changes nothing); (out,
+// state, history, current) 401 and (history, out, state, current) 401 (aligned 157: the state ahead of the current
+// vector turns the products). The damping bit declared after the other two flag bits 197 (aligned 152; damping's
+// extraction moves to EDX but the gravity spill and the input address still change places; declaration order, under
+// the bar). Retail's first arm shares the general arm's out.k store (`jmp 0x1f0f58`), which needs that arm's k row to
+// end in XMM0 as its i and j rows do. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

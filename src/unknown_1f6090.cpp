@@ -670,6 +670,17 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // case 1's tail, which holds i in XMM1 and j in XMM0 where retail's holds i in XMM0); the same switching on `axis`
 // 1699 (7028 B); the default ahead of case 0 1707 (7012 B); case 0 last 1708 (7012 B); case 0 as `facing = v;`
 // without the default 1701 (7024 B, the bounds check back). Body unchanged.
+// M3 lane 13 r222 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, aligned 837). Frame gap read off the packing order and a row-by-row offset map: retail loads
+// the weave's cosine once (a store and one load, kept in XMM5), so it packs among the two-reference values after the
+// 0x4b8430 out value it then shares a cell with, and the sine, which overlaps the angle, opens a new cell that the
+// round-trip flag and the 0x55bfd0 out value join; ours reloads the cosine (three references), packs it earlier and
+// puts it in the angle's cell at the frame's bottom, one cell short. Retail also sums the rotation's dot (i + k) + j.
+// Forms: rotate_vector_170d70 for the weave 1596 (7116 B, a new inline instance); K dead locals ahead of `turned`
+// (diagnostic) 1510 for K = 1, 1591-1592 at 7120 B for K = 2..7, frame 0x1ac every K, K = 5 giving retail's dot
+// order but still reloading the cosine; `direction` and the blocked test's record declared at the block's top 1509
+// (same code); `angle` declared ahead of `turned` 1509; `angle` and `ticks` ahead of `turned` 1509; sine and cosine
+// declared at the block's top and set just before the call 1509 (aligned 834). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
