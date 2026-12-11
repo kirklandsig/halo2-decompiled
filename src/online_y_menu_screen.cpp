@@ -4,6 +4,9 @@
    messages */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <xonline.h>
 #include <stddef.h>
@@ -55,7 +58,9 @@ struct s_player_slot_messages_view
 };
 typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_messages_view, messages_changed) == 0x46d) ? 1 : -1];
 
+#if !GAME_BUILD
 extern char g_54d5a8;
+#endif
 
 c_class_1473c9 *__stdcall function_2312c2(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2313a8(s_screen_parameters *parameters);

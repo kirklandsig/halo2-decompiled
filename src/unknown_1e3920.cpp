@@ -1765,6 +1765,10 @@ void function_1e3b60(long actor_index);
 // MATCH; 0x264210's prop reference through the existing prop_ref_get, noinline kept, 404 (0x264210 MATCH, same code);
 // that with the noinline dropped 509 (0x264210 114 at 139 B in each dropped form: it still expands 0x2641c0). Body
 // unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 15 r219 (fast screen with 0x262ba0, control 404 at 1624 B, and 0x2641c0, 0x264210, 0x263210 and 0x264330,
+// MATCH each run): six forms of 0x262ba0's flags on its recorded three-element array lead (listed in its note),
+// 0x262ba0 395 to 453; 25 here in every form, the index still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY
+// 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
