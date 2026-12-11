@@ -21,11 +21,12 @@
    on it, passing its 16-bit text (word, an unsigned short) to the wide
    string calls and declaring one function both ways. clang does the same
    when told -fno-wchar (with -fshort-wchar for 16 bits); wchar_t is then an
-   ordinary name, which this defines before any header uses it. The C++
-   library's headers then must not treat wchar_t as a type of its own
-   (they would define their unsigned short traits twice): they test
-   __WCHAR_TYPE__ for that, so it is undefined here, and clang's stddef.h,
-   which would define wchar_t again from it, is told it is done (_WCHAR_T). */
+   ordinary name, which this defines before any header uses it. clang's
+   stddef.h, which would define wchar_t again, is told it is done
+   (_WCHAR_T). __WCHAR_TYPE__ is undefined because the host's C++ library
+   headers, if a build ever reaches them (probe.py --host-headers), test it
+   and would otherwise define their unsigned short traits twice; port/compat
+   itself includes none of them. */
 #if __is_identifier(wchar_t)
 typedef __WCHAR_TYPE__ wchar_t;
 #undef __WCHAR_TYPE__
@@ -82,6 +83,35 @@ extern "C" {
 static inline void __debugbreak(void) { __asm__ __volatile__("int3"); }
 static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("" : : : "memory"); }
 }
+
+/* A goto past an initialised variable. Microsoft's compiler lets a goto
+   jump forward over a declaration with an initialiser (the variable is then
+   just left unset), and about 20 game files do it. GCC rejects that in C++,
+   even with -fpermissive, which only covers a variable with a destructor.
+   GCC does not check a computed goto that way, so here every goto becomes
+   one: goto label; reads as goto *&&label;, a jump to that label's own
+   address, which GCC compiles as the plain jump (no indirect jump is left,
+   at -O0 or -O1, in a file tested). Every goto in the game's code names a
+   label (997 of them, none a computed goto of its own), so the macro fits
+   each one. clang accepts the jumps itself under -fms-compatibility and
+   does not get this. */
+#define goto goto *&&
+
+/* The ui64 literal suffix (one use: 3600000000ui64). A macro cannot reach
+   it, since the suffix is part of the number's token, so GCC in C++98 has
+   no way to read it. From C++11 on a literal operator can take it (GCC
+   warns that suffixes without a leading _ are reserved; -w hides that). */
+#if __cplusplus >= 201103L
+inline unsigned long long operator"" ui64(unsigned long long value) { return value; }
+#endif
+
+/* wchar_t stays GCC's own 16-bit type (-fshort-wchar), distinct from
+   unsigned short. Making it a macro for unsigned short, as Microsoft's
+   compiler has it, was tried and does not pay: GCC still types L"" text as
+   its own wchar_t, so an unsigned short array cannot be initialised from
+   it (2 files then fail), and the one file it helps fails next on a
+   platform name. Passing the game's 16-bit text between the two types is
+   accepted under -fpermissive. */
 
 #endif /* GCC */
 

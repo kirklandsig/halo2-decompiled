@@ -1,39 +1,92 @@
-/* port/compat/string.h: the host's <string.h>, plus what the game reaches
-   through Microsoft's <string.h>: the wide-character string calls such as
-   wcsncpy (the host keeps them in <wchar.h>) and the case-blind compares
-   _wcsicmp and _strnicmp (0 for equal text). The port's runtime defines the
-   two Microsoft names. */
+/* port/compat/string.h: the memory and string calls the game makes, each
+   __cdecl (see port_crt.h for why the port declares the C library itself).
+   Like the console's <string.h>, it also gives the wide string calls
+   (wcsncpy and kin, from wchar.h): several game files include only this
+   header and copy 16-bit text. memcpy takes the console's two copies (see
+   the end of the file). */
 
 #ifndef PORT_STRING_H
 #define PORT_STRING_H
 
-/* Microsoft's C library gives C++ the C prototypes of strchr, strrchr,
-   strstr, strpbrk and memchr: one function each, returning a plain pointer
-   into a const string, which the game returns as char *. The host's C
-   library gives C++ a const-correct pair instead, but only for a compiler it
-   recognises by its version test; with clang that test is hidden for this
-   one header so the C prototypes are used. GCC accepts the game's form with
-   -fpermissive. */
-#if defined(__clang__) && defined(__cplusplus) && __has_include(<features.h>)
-#include <features.h>
-#pragma push_macro("__glibc_clang_prereq")
-#undef __glibc_clang_prereq
-#define __glibc_clang_prereq(major, minor) 0
-#include_next <string.h>
-#pragma pop_macro("__glibc_clang_prereq")
-#else
-#include_next <string.h>
-#endif
-#include <wchar.h>
-#include <stddef.h>
+#include "port_crt.h"
+#include "wchar.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-int _wcsicmp(const wchar_t *a, const wchar_t *b);
-int _strnicmp(const char *a, const char *b, size_t count);
-#ifdef __cplusplus
+PORT_EXTERN_C_BEGIN
+
+/* memory blocks */
+void *__cdecl memset(void *destination, int value, size_t count);
+/* memcpy as the console's library behaves for the game: overlapping blocks
+   are copied as memmove copies them (port_memcpy on an ELF host; see the
+   macro below for the compiler's own copy) */
+void *__cdecl memcpy(void *destination, const void *source, size_t count) PORT_MICROSOFT(memcpy);
+void *__cdecl memmove(void *destination, const void *source, size_t count);
+int __cdecl memcmp(const void *a, const void *b, size_t count);
+
+/* text */
+size_t __cdecl strlen(const char *text);
+char *__cdecl strcpy(char *destination, const char *source);
+char *__cdecl strncpy(char *destination, const char *source, size_t count);
+int __cdecl strcmp(const char *a, const char *b);
+int __cdecl strncmp(const char *a, const char *b, size_t count);
+size_t __cdecl strspn(const char *text, const char *accept);
+
+/* Searches. One function each, returning a plain pointer into a const
+   string, as in C; the game stores the result as char *. */
+char *__cdecl strchr(const char *text, int character);
+char *__cdecl strrchr(const char *text, int character);
+char *__cdecl strstr(const char *text, const char *pattern);
+char *__cdecl strpbrk(const char *text, const char *accept);
+
+/* Microsoft's case-blind compare of at most count characters (0 for equal
+   text); the port's runtime defines it. */
+int __cdecl _strnicmp(const char *a, const char *b, size_t count);
+
+PORT_EXTERN_C_END
+
+/* The two copies a memcpy is on the console, which differ only where the
+   blocks overlap, and the game relies on both:
+
+   - Microsoft's compiler expands a memcpy of a constant size inline (with
+     /Oi, which /O2 includes, or #pragma intrinsic(memcpy)) as a forward
+     copy: dwords first (rep movsd), then the bytes left over (rep movsb),
+     each in increasing address order. function_2cb30
+     (src/unknown_03f2b0.cpp) relies on it: it clears an array by copying
+     its cleared first entry over the rest, one entry up, and the forward
+     copy carries that entry through the whole array.
+   - A memcpy of a size known only when it runs is a call to the library's
+     memcpy (the game's call graph: functions in /O2 files call it for
+     those sizes only), and the game moves text within one buffer with it:
+     the virtual keyboard's insert and backspace (src/unknown_23760b.cpp)
+     shift the text after the cursor one character up or down, and the
+     cursor moves, so an insertion inside the text overlaps upward. That
+     works on the console, so its library copies overlapping blocks as
+     memmove does; a host's memcpy need not (overlap is undefined in C).
+
+   So a memcpy whose size is a constant takes the forward copy, and any
+   other the library's. The rule is the compiler's for /Oi; in /O1 files
+   without it a constant size calls the library too, which differs only for
+   an overlapping copy upward of a constant size, and a scan of the game's
+   calls finds none there. A copy the compiler makes by itself (an aggregate assigned) never
+   overlaps and calls the host's memcpy. */
+static __inline void *port_memcpy_forward(void *destination, const void *source, size_t count)
+{
+	unsigned char *to = (unsigned char *)destination;
+	const unsigned char *from = (const unsigned char *)source;
+	size_t i;
+	for (i = count >> 2; i; i--, to += 4, from += 4) {
+		/* one dword read, then written, as rep movsd moves it */
+		unsigned int word;
+		__builtin_memcpy(&word, from, 4);
+		__builtin_memcpy(to, &word, 4);
+	}
+	for (i = count & 3; i; i--)
+		*to++ = *from++;
+	return destination;
 }
-#endif
+
+#define memcpy(destination, source, count) \
+	(__builtin_constant_p(count) \
+		? port_memcpy_forward((destination), (source), (count)) \
+		: memcpy((destination), (source), (count)))
 
 #endif /* PORT_STRING_H */
