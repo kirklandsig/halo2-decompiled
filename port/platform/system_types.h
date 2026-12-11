@@ -13,6 +13,11 @@
 #ifndef WINAPI
 #define WINAPI __stdcall
 #endif
+/* the WMA decoder's read callback is written with this; the build decorates
+   it as a standard call (wma_codec_read_callback) */
+#ifndef CALLBACK
+#define CALLBACK __stdcall
+#endif
 
 /* the game's voice callback interface declares its methods with this:
    each is a virtual method returning HRESULT */
@@ -97,6 +102,12 @@ typedef struct port_systemtime
 #define ERROR_HANDLE_EOF 38                     /* file_ref_read: push 0x26 */
 #define ERROR_INVALID_NAME 123
 #define ERROR_IO_PENDING 997                    /* function_124ee0: cmp eax, 0x3e5 */
+
+/* a compile-time check: unknown_18f62b.cpp checks a structure's size with
+   it at file scope (a false check makes an array of size -1) */
+#ifndef C_ASSERT
+#define C_ASSERT(e) typedef char port_c_assert[(e) ? 1 : -1]
+#endif
 
 /* the longest path: content_item_from_find_data copies 0x104 characters */
 #define MAX_PATH 260

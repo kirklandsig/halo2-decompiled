@@ -18,37 +18,37 @@ extern "C" {
 typedef DWORD (__stdcall *port_thread_routine)(void *parameter);
 
 /* threads (async.cpp starts its worker with a 0x4000-byte stack, priority 1) */
-HANDLE CreateThread(void *security, DWORD stack_size, port_thread_routine routine, void *parameter, DWORD flags, DWORD *thread_id);
-void SetThreadPriority(HANDLE thread, int priority);
-DWORD GetCurrentThreadId(void);
-void SwitchToThread(void);
-void Sleep(DWORD milliseconds);
+HANDLE WINAPI CreateThread(void *security, DWORD stack_size, port_thread_routine routine, void *parameter, DWORD flags, DWORD *thread_id);
+void WINAPI SetThreadPriority(HANDLE thread, int priority);
+DWORD WINAPI GetCurrentThreadId(void);
+void WINAPI SwitchToThread(void);
+void WINAPI Sleep(DWORD milliseconds);
 
 /* mutexes and semaphores (async.cpp) */
-HANDLE CreateMutexA(void *security, BOOL initial_owner, const char *name);
-void ReleaseMutex(HANDLE mutex);
-HANDLE CreateSemaphoreA(void *security, LONG initial_count, LONG maximum_count, const char *name);
-void ReleaseSemaphore(HANDLE semaphore, LONG release_count, LONG *previous_count);
+HANDLE WINAPI CreateMutexA(void *security, BOOL initial_owner, const char *name);
+void WINAPI ReleaseMutex(HANDLE mutex);
+HANDLE WINAPI CreateSemaphoreA(void *security, LONG initial_count, LONG maximum_count, const char *name);
+void WINAPI ReleaseSemaphore(HANDLE semaphore, LONG release_count, LONG *previous_count);
 
 /* waits */
-void WaitForSingleObject(HANDLE object, DWORD milliseconds);
+void WINAPI WaitForSingleObject(HANDLE object, DWORD milliseconds);
 
 /* handles */
-BOOL CloseHandle(HANDLE object);
+BOOL WINAPI CloseHandle(HANDLE object);
 
 /* errors */
-DWORD GetLastError(void);
-void SetLastError(DWORD error);
+DWORD WINAPI GetLastError(void);
+void WINAPI SetLastError(DWORD error);
 
 /* the tick count, in milliseconds */
-DWORD GetTickCount(void);
+DWORD WINAPI GetTickCount(void);
 
 /* the clock */
-void GetSystemTimeAsFileTime(FILETIME *time);
-void GetLocalTime(SYSTEMTIME *time);
-LONG CompareFileTime(const FILETIME *first, const FILETIME *second);
-BOOL FileTimeToLocalFileTime(const FILETIME *time, FILETIME *local_time);
-BOOL FileTimeToSystemTime(const FILETIME *time, SYSTEMTIME *system_time);
+void WINAPI GetSystemTimeAsFileTime(FILETIME *time);
+void WINAPI GetLocalTime(SYSTEMTIME *time);
+LONG WINAPI CompareFileTime(const FILETIME *first, const FILETIME *second);
+BOOL WINAPI FileTimeToLocalFileTime(const FILETIME *time, FILETIME *local_time);
+BOOL WINAPI FileTimeToSystemTime(const FILETIME *time, SYSTEMTIME *system_time);
 
 #ifdef __cplusplus
 }

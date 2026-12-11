@@ -105,45 +105,45 @@ extern "C" {
 #endif
 
 /* files */
-HANDLE CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security, DWORD creation_disposition, DWORD flags, HANDLE template_file);
+HANDLE WINAPI CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security, DWORD creation_disposition, DWORD flags, HANDLE template_file);
 #define CreateFile CreateFileA                  /* the game's build calls CreateFileA for it */
-BOOL ReadFile(HANDLE file, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped);
-BOOL WriteFile(HANDLE file, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped);
-DWORD SetFilePointer(HANDLE file, LONG distance, LONG *distance_high, DWORD method);
-BOOL SetEndOfFile(HANDLE file);
-DWORD GetFileSize(HANDLE file, DWORD *size_high);
-void FlushFileBuffers(HANDLE file);
-BOOL DeleteFileA(const char *path);
-DWORD GetFileAttributesA(const char *path);
-BOOL SetFileAttributesA(const char *path, DWORD attributes);
-BOOL GetFileAttributesExA(const char *path, enum port_file_info_level level, void *information);
+BOOL WINAPI ReadFile(HANDLE file, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped);
+BOOL WINAPI WriteFile(HANDLE file, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped);
+DWORD WINAPI SetFilePointer(HANDLE file, LONG distance, LONG *distance_high, DWORD method);
+BOOL WINAPI SetEndOfFile(HANDLE file);
+DWORD WINAPI GetFileSize(HANDLE file, DWORD *size_high);
+void WINAPI FlushFileBuffers(HANDLE file);
+BOOL WINAPI DeleteFileA(const char *path);
+DWORD WINAPI GetFileAttributesA(const char *path);
+BOOL WINAPI SetFileAttributesA(const char *path, DWORD attributes);
+BOOL WINAPI GetFileAttributesExA(const char *path, enum port_file_info_level level, void *information);
 
 /* directories and drives */
-BOOL CreateDirectoryA(const char *path, void *security);
-BOOL RemoveDirectoryA(const char *path);
-BOOL GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available, ULARGE_INTEGER *total, ULARGE_INTEGER *free_bytes);
-DWORD XGetDiskClusterSize(const char *root);    /* the narrow-character form in the game's build */
-void XMountSecondaryUtilityDrive(void);
+BOOL WINAPI CreateDirectoryA(const char *path, void *security);
+BOOL WINAPI RemoveDirectoryA(const char *path);
+BOOL WINAPI GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available, ULARGE_INTEGER *total, ULARGE_INTEGER *free_bytes);
+DWORD WINAPI XGetDiskClusterSize(const char *root);    /* the narrow-character form in the game's build */
+void WINAPI XMountSecondaryUtilityDrive(void);
 
 /* searches */
-HANDLE FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data);
-BOOL FindNextFileA(HANDLE find, WIN32_FIND_DATA *data);
+HANDLE WINAPI FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data);
+BOOL WINAPI FindNextFileA(HANDLE find, WIN32_FIND_DATA *data);
 
 /* saved games */
-DWORD XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags, char *path, UINT path_size);
-void XDeleteSaveGame(const char *root, const WCHAR *name);
-HANDLE XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data);
-BOOL XFindNextSaveGame(HANDLE find, XGAME_FIND_DATA *data);
-void XFindClose(HANDLE find);
+DWORD WINAPI XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags, char *path, UINT path_size);
+void WINAPI XDeleteSaveGame(const char *root, const WCHAR *name);
+HANDLE WINAPI XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data);
+BOOL WINAPI XFindNextSaveGame(HANDLE find, XGAME_FIND_DATA *data);
+void WINAPI XFindClose(HANDLE find);
 
 /* downloaded content */
-HANDLE XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data);
-BOOL XFindNextContent(HANDLE find, XCONTENT_FIND_DATA *data);
+HANDLE WINAPI XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data);
+BOOL WINAPI XFindNextContent(HANDLE find, XCONTENT_FIND_DATA *data);
 
 /* save signatures */
-HANDLE XCalculateSignatureBegin(DWORD flags);
-DWORD XCalculateSignatureUpdate(HANDLE signature, const BYTE *data, DWORD size);
-DWORD XCalculateSignatureEnd(HANDLE signature, XCALCSIG_SIGNATURE *result);
+HANDLE WINAPI XCalculateSignatureBegin(DWORD flags);
+DWORD WINAPI XCalculateSignatureUpdate(HANDLE signature, const BYTE *data, DWORD size);
+DWORD WINAPI XCalculateSignatureEnd(HANDLE signature, XCALCSIG_SIGNATURE *result);
 
 #ifdef __cplusplus
 }

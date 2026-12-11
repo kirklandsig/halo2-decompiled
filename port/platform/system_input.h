@@ -95,13 +95,13 @@ typedef struct port_input_feedback
 extern "C" {
 #endif
 
-void XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types);
-BOOL XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insertions, DWORD *removals);
-HANDLE XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters);
-void XInputClose(HANDLE device);
-DWORD XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capabilities);
-DWORD XInputGetState(HANDLE device, XINPUT_STATE *state);
-void XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback);
+void WINAPI XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types);
+BOOL WINAPI XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insertions, DWORD *removals);
+HANDLE WINAPI XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters);
+void WINAPI XInputClose(HANDLE device);
+DWORD WINAPI XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capabilities);
+DWORD WINAPI XInputGetState(HANDLE device, XINPUT_STATE *state);
+void WINAPI XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback);
 
 #ifdef __cplusplus
 }
