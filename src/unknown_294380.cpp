@@ -623,6 +623,20 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 389 form (rebuilt, 389 at 3720 B; left the entry order, the post-walk reload and the second site): the path add
 // written out 395 (3722 B), the nearest add written out 213 (3719 B), both 507 (3724 B); none fixes the second site
 // without moving another. Body unchanged.
+// M3 lane 5 r318 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B). Reading of the two reset sites: the first site's current/previous loads rank at symbol slots
+// 1/2 and the second's at 5/6; retail's operand sides need 0/1 and 7/0, so the first site one symbol earlier and the
+// second two later. Inline helpers on the path step that pass their parameters on to nested inlines number those
+// parameters between the sites (a one-line forwarding helper does not): the path step's add and reset through a new
+// helper taking (steering, member, direction, strength) puts the second site exactly at retail's gap, and with one
+// function symbol fewer (the neighbour alias dropped, or the `3 - total` local unnamed) both sites are retail's: 446
+// at 3712 B (the strength sum then has to sit ahead of that helper, which costs one instruction and shifts the rest
+// by a line; lead, not kept: a new one-caller helper). Other forms: the walk's squared distance named once (used by
+// the reciprocal and the separation test) 212 (same code); the whole path step (add, sum, reset) as a five-parameter
+// helper 483 (3712 B, the second site two symbols too far); the add and sum as a helper, reset after, alias dropped
+// 408 (3716 B, the second site's previous dot still loads first); that with the strength by pointer 412; a sum and
+// reset helper after the plain add, alias dropped 348; the add-and-reset helper with the sum after it 397 (3709 B);
+// the add alone through a forwarding helper 212 (same code). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

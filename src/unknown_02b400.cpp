@@ -589,6 +589,12 @@ struct s_2fd90_projection
 // cutting plane's distance read into a local beside i, j and k 122 (same code); its normal copied into a vector local
 // first 355 (1313 B, first +0x3); the plane as four scalar locals 195 (1278 B, first +0x2: the frame grows to 0x78 and
 // the entry's loads move), declared k, d, i, j 195 (the same code). Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run unless noted; control 122 at 1278 B,
+// +0x28a). Forms: the view's +0x48 bytes typed as a plane3f member read directly (no cast, no plane pointer) 126 (first
+// +0x30); the near-plane transform (normal rows and distance) as a new inline helper taking the inverse, the
+// cutting plane and the output plane 128 (+0x3e); the matrix fill as a new inline helper 320 (1262 B, and the
+// matched 0x2c790 moves 0 -> 83); the near test as `!= 0.0f` with its arms swapped 147; `plane.k = scale` stored ahead
+// of the two scaled rows 122. Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {

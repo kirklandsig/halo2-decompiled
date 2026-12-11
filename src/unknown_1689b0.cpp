@@ -2963,6 +2963,12 @@ real magnitude3d(vector3f const *v);
 // through vector3f_scale by the reciprocal of the count 579 (2877 B). A forced-ranking search on the 321 form (16
 // single decisions of 2837) found none under 321. The 321 and 200 forms are order and operand-order leads (not a
 // match), so not kept. Body unchanged.
+// M3 lane 13 r224 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B). The radius test as an early return ahead of the tallies (the point and radius stored, false returned) 648
+// (2899 B, first difference +0x13); both average arms storing the radius ahead of the three components 343 (2896 B,
+// first difference unchanged); each component multiplied by an inline reciprocal of the count 611 (2909 B); the
+// normal flag assigned from the direction's magnitude compare 617 (2918 B); the negative end set to the point ahead
+// of the arm test (the normal arm without its copy) 465 (2903 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

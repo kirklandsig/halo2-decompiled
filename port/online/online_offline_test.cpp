@@ -1,0 +1,417 @@
+/* port: checks that the offline stand-ins (online_offline.cpp) answer as
+   the notes in port/platform/xtl_net.h, xonline.h and xhv.h say. Built as
+   a game file is built (port/probe.py's command; with the port's compiler,
+   the __fastcall default), so every call below goes through the same
+   decorated name a game object uses. build_test.py builds, links and runs
+   it; it prints one line per failed check and exits nonzero on any.
+   Built with PORT_ONLINE_NATIVE, it leaves out the checks of the families
+   online_native.cpp answers natively (online_native_test.cpp checks
+   those) and checks that every other call still answers offline. */
+
+#include "xhv.h"
+#include <stdio.h>
+#include <string.h>
+
+extern "C" long __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
+	DWORD flags, DWORD maximum_results, DWORD attribute_count,
+	const void *attributes, DWORD parameter_count, const void *parameters,
+	void *event, void **task);
+extern "C" long __stdcall XOnlineQuerySearchGetResults(void *task,
+	DWORD *returned_size, DWORD *count, DWORD *buffer_size, void *buffer);
+
+static int failures;
+static int checks;
+
+static void check(bool ok, const char *what)
+{
+	checks++;
+	if (!ok)
+	{
+		failures++;
+		printf("FAIL: %s\n", what);
+	}
+}
+
+int __cdecl main(void)
+{
+	/* the transport never starts */
+	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) == 0, "no link");
+
+	/* random bytes: never 8 zero bytes, and they change */
+	{
+		BYTE previous[8], buffer[8];
+		memset(previous, 0, sizeof(previous));
+		int all_zero = 0, repeats = 0;
+		for (int i = 0; i < 100000; i++)
+		{
+			memset(buffer, 0, sizeof(buffer));
+			XNetRandom(buffer, 8);
+			BYTE any = 0;
+			for (int j = 0; j < 8; j++)
+				any |= buffer[j];
+			all_zero += any == 0;
+			repeats += memcmp(buffer, previous, 8) == 0;
+			memcpy(previous, buffer, 8);
+		}
+		check(all_zero == 0, "XNetRandom never all zero");
+		check(repeats == 0, "XNetRandom changes");
+		/* exactly count bytes: the one after them is left alone */
+		BYTE odd[4] = { 0, 0, 0, 0x5a };
+		XNetRandom(odd, 3);
+		check(odd[3] == 0x5a, "XNetRandom writes count bytes only");
+	}
+
+	{
+		XNADDR address;
+		memset(&address, 0xff, sizeof(address));
+		DWORD flags = XNetGetTitleXnAddr(&address);
+		check(flags == XNET_GET_XNADDR_NONE && (flags & 0x1c) == 0, "no title address");
+#ifndef PORT_ONLINE_NATIVE
+		XNKID kid;
+		XNKEY key;
+		memset(&kid, 0xff, sizeof(kid));
+		memset(&key, 0xff, sizeof(key));
+		int result = XNetCreateKey(&kid, &key);
+		BYTE any = 0;
+		for (int j = 0; j < 8; j++) any |= kid.ab[j];
+		for (int j = 0; j < 16; j++) any |= key.ab[j];
+		check(result != 0 && any == 0, "XNetCreateKey fails and clears");
+		IN_ADDR in;
+		in.s_addr = 0x0100007f;
+		check(XNetConnect(in) != 0, "XNetConnect fails");
+		check(XNetGetConnectStatus(in) != 2, "not connected");
+#endif
+		check(XNetStartup(NULL) != 0, "XNetStartup fails");
+		XNQOS *qos = (XNQOS *)1;
+		check(XNetQosServiceLookup(0, 0, &qos) != 0 && qos == NULL, "QoS lookup fails");
+		check(XNetQosRelease(NULL) == 0, "QoS release");
+	}
+
+	/* sockets */
+	{
+#ifndef PORT_ONLINE_NATIVE
+		check(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) == -1, "socket fails");
+		check(WSAGetLastError() != WSAEWOULDBLOCK, "not would-block");
+#endif
+		check(htonl(0x01020304UL) == 0x04030201UL, "htonl");
+		check(htons(0x1234) == 0x3412, "htons");
+#if defined(PORT_CONSOLE_SELECT) && !defined(PORT_ONLINE_NATIVE)
+		fd_set write_set;
+		fd_set error_set;
+		memset(&write_set, 0, sizeof(write_set));
+		memset(&error_set, 0, sizeof(error_set));
+		timeval timeout = {0, 0};
+		FD_SET(7, &write_set);
+		FD_SET(7, &write_set);
+		FD_SET(9, &error_set);
+		check(write_set.port_count == 1 && FD_ISSET(7, &write_set) && !FD_ISSET(9, &write_set), "console FD_SET");
+		check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select fails");
+#endif
+#if defined(PORT_HOST_SELECT) && !defined(PORT_ONLINE_NATIVE)
+		fd_set write_set;
+		fd_set error_set;
+		memset(&write_set, 0, sizeof(write_set));
+		memset(&error_set, 0, sizeof(error_set));
+		timeval timeout = {0, 0};
+		FD_SET(7, &write_set);
+		FD_SET(9, &error_set);
+		check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select (the port's, with the host's sets) fails");
+#endif
+	}
+
+	/* sign-in and the online service */
+	{
+		XONLINE_USER users[16];
+		memset(users, 0xab, sizeof(users));
+		DWORD count = 123;
+		check(XOnlineGetUsers(users, &count) == S_OK && count == 0, "XOnlineGetUsers: S_OK, 0");
+		check(users[0].hr == (HRESULT)0xabababab, "XOnlineGetUsers writes no user");
+		check(XOnlineGetLogonUsers() == NULL, "no logon users");
+		check(FAILED(XOnlineStartup(NULL)), "XOnlineStartup fails");
+		XONLINETASK_HANDLE task = (XONLINETASK_HANDLE)-1;
+		check(FAILED(XOnlineLogon(users, NULL, 0, NULL, &task)) && task == NULL, "logon fails, no task");
+		task = (XONLINETASK_HANDLE)-1;
+		check(FAILED(XOnlineFriendsStartup(NULL, &task)) && task == NULL, "friends start-up fails, no task");
+		task = (XONLINETASK_HANDLE)-1;
+		XUID nobody;
+		memset(&nobody, 0, sizeof(nobody));
+		check(FAILED(XOnlineFeedbackSend(0, nobody, XONLINE_FEEDBACK_POS_SESSION, NULL, NULL, &task)) && task == NULL, "feedback fails, no task");
+		task = (XONLINETASK_HANDLE)-1;
+		check(FAILED(XOnlineMatchSearch(1, 50, 0, NULL, XOnlineMatchSearchResultsLen(50, 7, NULL), NULL, &task)) && task == NULL, "search fails, no task");
+		void *query_task = (void *)-1;
+		check(XOnlineQuerySearch(0xaaaa, 1, 0, 8, 4, NULL, 0, NULL, NULL, &query_task) < 0 && query_task == NULL, "query search fails, no task");
+		WCHAR path[64];
+		DWORD path_size = 64;
+		check(XOnlineStorageCreateServerPath(0, 0, 0, NULL, path, &path_size) < 0, "storage path fails");
+		WCHAR name[32];
+		check(FAILED(XOnlineFriendsGetTitleName(0, 0, 32, name)), "title name fails");
+		XONLINE_LOGON_STATE state;
+		check(FAILED(XOnlineSaveLogonState(&state)), "no saved logon");
+		XONLINE_ACCEPTED_GAMEINVITE invite;
+		check(FAILED(XOnlineFriendsGetAcceptedGameInvite(&invite)), "no accepted invitation");
+		XONLINE_NOTIFICATION_EX_INFO info;
+		DWORD state_flags;
+		check(!XOnlineGetNotificationEx(0, &info, &state_flags), "no notification");
+		check(XOnlineGetNatType() == 0, "NAT type 0");
+		XONLINE_MSG_HANDLE message = (XONLINE_MSG_HANDLE)-1;
+		check(FAILED(XOnlineMessageCreate(0, 0, 0, 0, 0, 0, &message)) && message == NULL, "message create fails");
+		ULONGLONG round = 5;
+		check(FAILED(XOnlineArbitrationCreateRoundID(&round)) && round == 0, "round id fails");
+	}
+
+	/* voice */
+	{
+		XHV_RUNTIME_PARAMS parameters;
+		memset(&parameters, 0, sizeof(parameters));
+		XHVEngine *engine = NULL;
+		check(SUCCEEDED(XHVEngineCreate(&parameters, &engine)) && engine != NULL, "engine created");
+		if (engine)
+		{
+			check(SUCCEEDED(engine->EnableProcessingMode(NULL)), "EnableProcessingMode");
+			check(SUCCEEDED(engine->SetCallbackInterface(NULL)), "SetCallbackInterface");
+			XHV_LOCAL_TALKER_STATUS status;
+			status.communicatorStatus = XHV_VOICE_COMMUNICATOR_STATUS_INSERTED;
+			engine->GetLocalTalkerStatus(0, &status);
+			check(status.communicatorStatus == XHV_VOICE_COMMUNICATOR_STATUS_REMOVED, "no headset");
+			DWORD count = 30;
+			XUID talkers[30];
+			check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 0, "no remote talkers");
+			check(!engine->IsTalking(talkers[0]), "nobody talking");
+			BYTE wave[32];
+			check(FAILED(engine->VoiceMailPlay(0, sizeof(wave), wave, TRUE)), "voice mail play fails");
+			check(FAILED(engine->VoiceMailRecord(0, 1000, sizeof(wave), wave)), "voice mail record fails");
+			engine->DoWork();
+			check(engine->Release() == 0, "release");
+		}
+	}
+
+	/* ---- every other call, family by family, as the headers' notes say ---- */
+
+	/* sockets and their start-up: never started, every call fails with -1 */
+#ifndef PORT_ONLINE_NATIVE
+	{
+		WSADATA data;
+		memset(&data, 0xab, sizeof(data));
+		check(WSAStartup(MAKEWORD(2, 0), &data) != 0 && data.port_unused00 == 0, "WSAStartup fails and clears");
+		check(WSACleanup() == 0, "WSACleanup");
+		DWORD argument = 1;
+		char bytes[4] = { 0, 0, 0, 0 };
+		int length = (int)sizeof(bytes);
+		check(ioctlsocket(5, FIONBIO, &argument) == -1, "ioctlsocket fails");
+		check(bind(5, NULL, 0x10) == -1, "bind fails");
+		check(connect(5, NULL, 0x10) == -1, "connect fails");
+		check(send(5, bytes, 4, 0) == -1, "send fails");
+		check(recv(5, bytes, 4, 0) == -1, "recv fails");
+		check(sendto(5, bytes, 4, 0, NULL, 0x10) == -1, "sendto fails");
+		check(recvfrom(5, bytes, 4, 0, NULL, &length) == -1, "recvfrom fails");
+		check(setsockopt(5, SOL_SOCKET, SO_BROADCAST, bytes, 4) == -1, "setsockopt fails");
+		check(getsockopt(5, SOL_SOCKET, SO_RCVBUF, bytes, &length) == -1, "getsockopt fails");
+		check(shutdown(5, 2) == -1, "shutdown fails");
+		check(closesocket(5) == -1, "closesocket fails");
+	}
+#endif
+
+	/* the secure network layer: keys, addresses and connections fail and
+	   clear what they hand back; QoS hands back no result */
+	{
+		XNKID kid;
+		XNKEY key;
+		XNADDR address;
+		IN_ADDR in;
+		memset(&kid, 0, sizeof(kid));
+		memset(&key, 0, sizeof(key));
+		memset(&address, 0, sizeof(address));
+		check(XNetCleanup() == 0, "XNetCleanup");
+#ifndef PORT_ONLINE_NATIVE
+		check(XNetRegisterKey(&kid, &key) != 0, "XNetRegisterKey fails");
+		check(XNetUnregisterKey(&kid) != 0, "XNetUnregisterKey fails");
+#endif
+		in.s_addr = 0xffffffffUL;
+		check(XNetXnAddrToInAddr(&address, &kid, &in) != 0 && in.s_addr == 0, "XNetXnAddrToInAddr fails and clears");
+		in.s_addr = 0xffffffffUL;
+		check(XNetTsAddrToInAddr(&address, 0, &kid, &in) != 0 && in.s_addr == 0, "XNetTsAddrToInAddr fails and clears");
+		XNADDR back;
+		XNKID back_kid;
+		memset(&back, 0xff, sizeof(back));
+		memset(&back_kid, 0xff, sizeof(back_kid));
+		in.s_addr = 0x0100007f;
+		int result = XNetInAddrToXnAddr(in, &back, &back_kid);
+		BYTE any = 0;
+		for (unsigned j = 0; j < sizeof(back); j++) any |= ((BYTE *)&back)[j];
+		for (unsigned j = 0; j < sizeof(back_kid); j++) any |= ((BYTE *)&back_kid)[j];
+		check(result != 0 && any == 0, "XNetInAddrToXnAddr fails and clears");
+		const XNADDR *addresses[1] = { &address };
+		const XNKID *kids[1] = { &kid };
+		const XNKEY *keys[1] = { &key };
+		XNQOS *qos = (XNQOS *)1;
+		check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 0, 0, 0, &qos) != 0 && qos == NULL, "QoS lookup fails, no result");
+		check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "QoS listen fails");
+	}
+
+	/* the online service: every task-starting call fails and hands back no
+	   task; every other call fails, or answers "none" */
+#define CHECK_NO_TASK(call, what) \
+	do { XONLINETASK_HANDLE task_ = (XONLINETASK_HANDLE)-1; HRESULT result_ = (call); \
+		check(FAILED(result_) && task_ == NULL, what); } while (0)
+	{
+		XUID xuid;
+		XNKID session;
+		XNKEY key;
+		FILETIME when;
+		XONLINE_FRIEND friend_;
+		memset(&xuid, 0, sizeof(xuid));
+		memset(&session, 0, sizeof(session));
+		memset(&key, 0xff, sizeof(key));
+		memset(&when, 0, sizeof(when));
+		memset(&friend_, 0, sizeof(friend_));
+		XONLINETASK_HANDLE none = NULL;
+		XONLINE_MSG_HANDLE no_message = NULL;
+		DWORD count = 7;
+		BYTE bytes[16];
+
+		/* sign-in and tasks */
+		check(XOnlineCleanup() == S_OK, "XOnlineCleanup");
+		check(FAILED(XOnlineLogonTaskGetResults(none)), "logon results fail");
+		CHECK_NO_TASK(XOnlineChangeLogonUsers(NULL, NULL, &task_), "change logon users: no task");
+		HRESULT results[4];
+		check(FAILED(XOnlineChangeLogonUsersTaskGetResults(none, results)), "change logon results fail");
+		XONLINE_SERVICE_INFO info;
+		memset(&info, 0xff, sizeof(info));
+		check(FAILED(XOnlineGetServiceInfo(0, &info)) && info.serviceIP.s_addr == 0, "service info fails and clears");
+		check(!XOnlineTitleIdIsSameTitle(0), "never this title");
+		check(FAILED(XOnlineTaskContinue(none)), "task continue fails");
+		check(XOnlineTaskClose(none) == S_OK, "task close");
+
+		/* friends and invitations */
+		CHECK_NO_TASK(XOnlineFriendsEnumerate(0, NULL, &task_), "friends enumerate: no task");
+		check(FAILED(XOnlineFriendsEnumerateFinish(none)), "friends enumerate finish fails");
+		check(XOnlineFriendsGetLatest(0, 100, &friend_) == 0, "no friends");
+		check(FAILED(XOnlineFriendsRemove(0, &friend_)), "friend remove fails");
+		check(FAILED(XOnlineFriendsAnswerRequest(0, &friend_, (XONLINE_REQUEST_ANSWER_TYPE)0)), "friend answer fails");
+		check(FAILED(XOnlineFriendsGameInvite(0, session, 1, &friend_)), "friend invite fails");
+		check(FAILED(XOnlineFriendsAnswerGameInvite(0, &friend_, (XONLINE_GAMEINVITE_ANSWER_TYPE)0)), "friend invite answer fails");
+		check(FAILED(XOnlineFriendsJoinGame(0, &friend_)), "friend join fails");
+		CHECK_NO_TASK(XOnlineFriendsRequestEx(0, xuid, no_message, NULL, &task_), "friend request: no task");
+		CHECK_NO_TASK(XOnlineFriendsRequestByNameEx(0, "", no_message, NULL, &task_), "friend request by name: no task");
+		CHECK_NO_TASK(XOnlineGameInviteAnswer(0, NULL, (XONLINE_PEER_ANSWER_TYPE)0, NULL, &task_), "invite answer: no task");
+		CHECK_NO_TASK(XOnlineGameInviteSend(0, 1, &xuid, session, 0, no_message, NULL, &task_), "invite send: no task");
+
+		/* mute lists */
+		CHECK_NO_TASK(XOnlineMutelistStartup(NULL, &task_), "mute list start-up: no task");
+		count = 7;
+		CHECK_NO_TASK(XOnlineMutelistGet(0, 250, NULL, &task_, NULL, &count), "mute list get: no task");
+		check(count == 0, "mute list empty");
+		check(FAILED(XOnlineMutelistAdd(0, xuid)), "mute add fails");
+		check(FAILED(XOnlineMutelistRemove(0, xuid)), "mute remove fails");
+
+		/* presence and notifications */
+		CHECK_NO_TASK(XOnlinePresenceInit(0, NULL, &task_), "presence init: no task");
+		check(FAILED(XOnlinePresenceAdd(none, 0, 1, &xuid)), "presence add fails");
+		check(FAILED(XOnlinePresenceSubmit(none)), "presence submit fails");
+		check(FAILED(XOnlinePresenceGetLatest(none, 0, 0, NULL)), "presence latest fails");
+		check(FAILED(XOnlinePresenceClear(none)), "presence clear fails");
+		check(FAILED(XOnlineNotificationSetState(0, 0, session, 0, NULL)), "notification state fails");
+
+		/* messages */
+		count = 7;
+		check(FAILED(XOnlineMessageEnumerate(0, NULL, &count)) && count == 0, "no messages");
+		check(FAILED(XOnlineMessageDelete(0, 1, FALSE)), "message delete fails");
+		CHECK_NO_TASK(XOnlineMessageDetails(0, 1, 0, 0, NULL, &task_), "message details: no task");
+		DWORD size = 0;
+		check(FAILED(XOnlineMessageDetailsGetResultsProperty(none, 0, sizeof(bytes), bytes, &size, NULL)), "message property fails");
+		CHECK_NO_TASK(XOnlineMessageDownloadAttachmentToMemory(none, 0, bytes, sizeof(bytes), NULL, &task_), "attachment download: no task");
+		check(FAILED(XOnlineMessageDownloadAttachmentToMemoryGetResults(none, NULL, NULL, NULL)), "attachment results fail");
+		check(FAILED(XOnlineMessageSetProperty(no_message, 0, 0, NULL, 0)), "message property set fails");
+		CHECK_NO_TASK(XOnlineMessageSend(0, no_message, 1, &xuid, NULL, &task_), "message send: no task");
+		check(XOnlineMessageDestroy(no_message) == S_OK, "message destroy");
+
+		/* clans */
+		CHECK_NO_TASK(XOnlineTeamCreate(0, NULL, NULL, 50, NULL, &task_), "clan create: no task");
+		CHECK_NO_TASK(XOnlineTeamDelete(0, xuid, NULL, &task_), "clan delete: no task");
+		CHECK_NO_TASK(XOnlineTeamEnumerateByUserXUID(0, xuid, NULL, &task_), "clan enumerate: no task");
+		count = 7;
+		check(FAILED(XOnlineTeamEnumerateGetResults(none, &count, NULL)) && count == 0, "no clans");
+		check(FAILED(XOnlineTeamGetDetails(none, xuid, NULL)), "clan details fail");
+		CHECK_NO_TASK(XOnlineTeamMembersEnumerate(0, xuid, 0, NULL, &task_), "clan members: no task");
+		count = 7;
+		check(FAILED(XOnlineTeamMembersEnumerateGetResults(none, &count, NULL)) && count == 0, "no clan members");
+		check(FAILED(XOnlineTeamMemberGetDetails(none, xuid, NULL)), "clan member details fail");
+		CHECK_NO_TASK(XOnlineTeamMemberSetProperties(0, xuid, xuid, NULL, NULL, &task_), "clan member set: no task");
+		CHECK_NO_TASK(XOnlineTeamMemberRemove(0, xuid, xuid, NULL, &task_), "clan member remove: no task");
+		CHECK_NO_TASK(XOnlineTeamMemberRecruit(0, xuid, xuid, NULL, no_message, NULL, &task_), "clan recruit: no task");
+		CHECK_NO_TASK(XOnlineTeamMemberRecruitByName(0, xuid, "", NULL, no_message, NULL, &task_), "clan recruit by name: no task");
+		CHECK_NO_TASK(XOnlineTeamMemberAnswerRecruit(0, xuid, (XONLINE_PEER_ANSWER_TYPE)0, NULL, &task_), "clan recruit answer: no task");
+
+		/* matchmaking */
+		check(XOnlineMatchSearchResultsLen(50, 7, NULL) == 0, "search results size 0");
+		PXONLINE_MATCH_SEARCHRESULT *found = (PXONLINE_MATCH_SEARCHRESULT *)1;
+		count = 7;
+		check(FAILED(XOnlineMatchSearchGetResults(none, &found, &count)) && found == NULL && count == 0, "no search results");
+		check(FAILED(XOnlineMatchSearchParse(NULL, 0, NULL, NULL)), "search parse fails");
+		CHECK_NO_TASK(XOnlineMatchSessionCreate(0, 8, 0, 0, 0, NULL, NULL, &task_), "session create: no task");
+		CHECK_NO_TASK(XOnlineMatchSessionUpdate(session, 0, 8, 0, 0, 0, NULL, NULL, &task_), "session update: no task");
+		XNKID got_session;
+		memset(&got_session, 0xff, sizeof(got_session));
+		check(FAILED(XOnlineMatchSessionGetInfo(none, &got_session, &key)) && got_session.ab[0] == 0 && key.ab[15] == 0, "session info fails and clears");
+		CHECK_NO_TASK(XOnlineMatchSessionDelete(session, NULL, &task_), "session delete: no task");
+		CHECK_NO_TASK(XOnlineMatchSessionFindFromID(session, NULL, &task_), "session find: no task");
+
+		/* statistics and arbitration */
+		CHECK_NO_TASK(XOnlineStatRead(0, NULL, NULL, &task_), "stat read: no task");
+		check(FAILED(XOnlineStatReadGetResult(none, 0, NULL, 0, NULL)), "stat read results fail");
+		CHECK_NO_TASK(XOnlineStatWrite(0, NULL, NULL, &task_), "stat write: no task");
+		check(FAILED(XOnlineStatWriteGetResult(none, NULL, NULL, NULL)), "stat write results fail");
+		CHECK_NO_TASK(XOnlineArbitrationRegister(NULL, 60, 0, NULL, &task_), "arbitration register: no task");
+		CHECK_NO_TASK(XOnlineArbitrationExtendRound(NULL, 60, NULL, &task_), "arbitration extend: no task");
+		CHECK_NO_TASK(XOnlineArbitrationReport(NULL, 0, NULL, NULL, 0, NULL, &task_), "arbitration report: no task");
+
+		/* storage, feedback and downloadable content */
+		WCHAR path[8] = { 0 };
+		CHECK_NO_TASK(XOnlineStorageDownload(0, 0, path, "", 0, 0, &task_), "storage download: no task");
+		CHECK_NO_TASK(XOnlineStorageDownloadToMemory(0, 0, path, bytes, sizeof(bytes), 0, 0, &task_), "storage download to memory: no task");
+		check(FAILED(XOnlineStorageDownloadToMemoryGetResults(none, NULL, NULL, NULL, NULL, NULL)), "storage download results fail");
+		CHECK_NO_TASK(XOnlineStorageUploadByServerPath(0, 0, path, when, "", 0, 0, &task_), "storage upload: no task");
+		CHECK_NO_TASK(XOnlineStorageUploadFromMemory(0, 0, path, when, bytes, sizeof(bytes), 0, 0, &task_), "storage upload from memory: no task");
+		DWORD hundredths = 7;
+		check(FAILED(XOnlineStorageGetProgress(none, &hundredths, NULL, NULL)) && hundredths == 0, "storage progress fails at 0");
+		CHECK_NO_TASK(XOnlineOfferingIsNewContentAvailable(0, NULL, &task_), "new content: no task");
+
+		/* the server list query's results */
+		DWORD returned_size = 7, buffer_size = sizeof(bytes);
+		count = 7;
+		check(XOnlineQuerySearchGetResults(NULL, &returned_size, &count, &buffer_size, bytes) < 0 && returned_size == 0 && count == 0, "query results fail, none");
+	}
+#undef CHECK_NO_TASK
+
+	/* voice: every other engine method succeeds and does nothing */
+	{
+		XHV_RUNTIME_PARAMS parameters;
+		memset(&parameters, 0, sizeof(parameters));
+		XHVEngine *engine = NULL;
+		XHVEngineCreate(&parameters, &engine);
+		if (engine)
+		{
+			XUID talker;
+			XHV_VOICE_MASK mask;
+			BYTE packet[16];
+			memset(&talker, 0, sizeof(talker));
+			memset(&mask, 0, sizeof(mask));
+			memset(packet, 0, sizeof(packet));
+			check(engine->SetMaxPlaybackStreamsCount(4) == S_OK, "SetMaxPlaybackStreamsCount");
+			check(engine->RegisterLocalTalker(0) == S_OK, "RegisterLocalTalker");
+			check(engine->SetProcessingMode(0, NULL) == S_OK, "SetProcessingMode");
+			check(engine->SetVoiceMask(0, &mask) == S_OK, "SetVoiceMask");
+			check(engine->RegisterRemoteTalker(talker) == S_OK, "RegisterRemoteTalker");
+			check(engine->SetMixBinMapping(talker, 0, NULL) == S_OK, "SetMixBinMapping");
+			check(engine->SetPlaybackPriority(talker, 0, 0) == S_OK, "SetPlaybackPriority");
+			check(engine->SubmitIncomingVoicePacket(talker, packet, sizeof(packet)) == S_OK, "SubmitIncomingVoicePacket");
+			check(engine->UnregisterRemoteTalker(talker) == S_OK, "UnregisterRemoteTalker");
+			check(engine->VoiceMailStop(0) == S_OK, "VoiceMailStop");
+			check(engine->UnregisterLocalTalker(0) == S_OK, "UnregisterLocalTalker");
+			check(engine->DoWork() == S_OK, "DoWork");
+		}
+	}
+
+	printf("%d of %d checks pass\n", checks - failures, checks);
+	return failures != 0;
+}

@@ -808,6 +808,16 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // 12. Forms: on the 12 form the four corner y values written ahead of the x step and the x corners 35 (first +0x119), the
 // same on main 37; on the 12 form both x steps with the pulse first 12, the first x step as `x = product + x` 12 (both the
 // 12 form's code); on main the bounds copied with memcpy 14 (same code). Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Every tag-block element read in
+// both passes (the entry table, the sequence, the frame and the sprite) through one file-local element accessor
+// taking the block's address, the index and the element size: returning the sum directly 14 (same code: the frame's
+// address still folds into the load, `add esi, 8`); with the element held in a local inside 12 (the bounds copy becomes
+// retail's `lea esi, [eax + 8]`; the XMM3/XMM4 pair is left); that accessor on a typed two-member block view (count,
+// address) 12 (same code); on the 12 accessor form, the `value20` seconds through a file-local ticks-to-seconds inline
+// taking a `real` with a local inside, then doubled, 12 (same code); the corners' shared values written as chained
+// assignments (`[0].x = [3].x = x - half width` and so on) 87 (846 B). Allocator reading on the accessor form: the
+// `h + y` sum (pass 1, 9 units x 18 candidates, stamp 240) still ties the stepped x's draw piece (pass 2, 9 x 18, stamp
+// 234). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
