@@ -1,10 +1,13 @@
 /* GAME_RESULTS_OBJECT.H: the game results object at 0x510cb0 (0xdcd8
-   bytes), for the game build. Retail keeps it as one object: 0x195a40 clears
+   bytes), in both builds. Retail keeps it as one object: 0x195a40 clears
    it whole, and 0xb3e90, 0x196390, 0x196430, 0x196470 and 0x199460 take its
-   base as the whole object. The check build's source keeps its pieces as
-   separate globals (docs/unknown_510cb0.md), which the checker matches. With
-   GAME_BUILD, g_game_results is the one object and those globals are
-   references to its fields, so the game image lays it out as retail does. */
+   base as the whole object. g_game_results is that object, and the old names
+   of its pieces (g_510cb0 and the others, docs/unknown_510cb0.md) are macros
+   over its fields. g_511000 is the one piece that is not a macro in the check
+   build: it keeps its own symbol there, because folding it into the object
+   loses 0x196470 (retail reaches its player records through a symbol that
+   starts between 0x510fa1 and 0x511034). In the game build it is the object's
+   `input` field, so the whole object is cleared and filled in one place. */
 
 #ifndef GAME_RESULTS_OBJECT_H
 #define GAME_RESULTS_OBJECT_H
@@ -57,7 +60,11 @@ extern s_game_results g_game_results;
 #define g_510de4 (g_game_results.unknown0134)
 #define g_510e2c (g_game_results.game_type)
 #define g_510e30 (g_game_results.unknown0180)
-extern s_input_device_globals g_511000; /* trial B: its own symbol */
+#if GAME_BUILD
+#define g_511000 (g_game_results.input)
+#else
+extern s_input_device_globals g_511000; /* its own symbol in the check build: folding it in loses 0x196470 */
+#endif
 #define g_511a74 (g_game_results.teams)
 #define g_511bf4 (g_game_results.counters)
 #define g_51e8d4 (g_game_results.addresses)

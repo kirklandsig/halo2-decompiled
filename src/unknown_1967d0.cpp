@@ -919,9 +919,6 @@ void function_232d77(void);
 
 #include "unknown_157450.h"
 
-/* the results' flag: the game has teams (0x510ddb, inside the results at 0x510cb0) */
-
-
 struct s_score_display;
 void function_23f3e0(s_score_display *display, long mode, bool fallback);
 long function_1587f0(long team);
@@ -2383,8 +2380,8 @@ s_surface_description *function_192e60(long index);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
 // Retail 0x195a40, for the game build only (not matched): it clears and fills
-// the game results object, which only the game build has as one object
-// (include/game_results_object.h); &g_510cb0 is its base there.
+// the game results object (include/game_results_object.h, one object in both
+// builds); &g_510cb0 is its base.
 void function_195a40(void)
 {
     byte *results = (byte *)&g_510cb0;

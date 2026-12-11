@@ -132,9 +132,12 @@ s_match_globals *g_4e0348;
 s_range g_485ad4;
 s_player_4e9bd4 g_4e9bd4[4];
 byte g_510ca0;
-/* the game results object as one global; the names of its pieces are macros (include/game_results_object.h) */
+/* the game results object as one global; the names of its pieces are macros (include/game_results_object.h); g_511000 is
+   its `input` field in the game build and its own symbol in the check build */
 s_game_results g_game_results;
+#if !GAME_BUILD
 s_input_device_globals g_511000;
+#endif
 s_sound_globals *g_51ebd4;
 short g_4686c4 = NONE;
 s_physical_memory_globals g_global_f9ae07;
