@@ -764,6 +764,13 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // NULL test 77 at 51 B (96); the palette cleared on failure with one store and the NULL test 81 at 48 B (96); a
 // failure / NULL / success chain on a flag 88 at 41 B (77). Each gain is the status code's padding (`setne; dec; and`)
 // with the creation still out of line, NOT kept: still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 2 r221 (fast screens with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70; control 99 at
+// 30/95 B, 0x1d3f0 77). Our out-of-line palette creation already folds both allocation overrides to the default
+// allocator calls (the same 3 calls retail inlines here), so only the callee's rated size is left. Forms in the two
+// overrides, whose expanded bodies count in that size: the free override's 0x82 arm breaking to one shared default
+// call 99 (0x122c0 12); that arm as `!=` then break 99 (0x122c0 16); the alloc override through one result local and
+// a single return 99; its default call after the switch 99; the first with the second 99 (0x122c0 12). The creation
+// stays out of line in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
