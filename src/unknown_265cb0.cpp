@@ -2891,6 +2891,14 @@ real function_2683f0(long actor_index, long node_index, short type)
 // unused initialised locals at the top a byte MATCH (2880 B), as round 284 found: the head row follows the function's
 // symbol count. Not kept: the locals and the forward vector's zero initialiser are dead stores, and the `inline` is
 // match-only. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and about four 64-symbol chunks of real source.
+// M3 lane 13 r223 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82). Forms: the game time read into a named local ahead of the greeting test 82 (same code); the
+// `close` test as one `if (near || (shared target ...)) close = true;` 556; an unused value read from the object and
+// the other actor at the top of the type-2 arm (diagnostic, removed at once) 82 (same code: a value nothing reads
+// adds nothing to the count the head row follows); the facing dot written `dot3f(&forward, &direction)` 82 (same
+// code); 0x26be00's two parameters swapped in its definition, its eight declarations and its thirteen calls 82
+// (same code here, and 0x26be00 still matches: the expanded helper's parameter order does not reach the head's
+// address sort). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

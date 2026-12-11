@@ -613,6 +613,16 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 212 (both the same code: the product is shared before the last ranking); the forward passed through a named pointer
 // 212 (same code); the forward copied into a local vector for the call 744 (3777 B); the separation step ahead of the
 // alignment step 727 (3731 B). Body unchanged.
+// M3 lane 1 r234 (fast screens listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each
+// run; control 212 at 3717 B). Named values between the two reset sites add no numbered temporary: the k drop's
+// product named 212, the k drop read through a forward pointer 212 (both the same code). The scaled-add helper's
+// inlined copies do renumber the rank-decided sites (diagnostics, the helper's body written out): the path step's add
+// written out 408 (3716 B, retail's length; the first reset site then folds its previous-dot i load as retail, the
+// walk term, the second site and the scaled centre still not); with the nearest fallback's add written out as well 465
+// (3711 B: the walk term and the second site retail's, the first site not, the nearest i row moves). On lane 16 r213's
+// 389 form (rebuilt, 389 at 3720 B; left the entry order, the post-walk reload and the second site): the path add
+// written out 395 (3722 B), the nearest add written out 213 (3719 B), both 507 (3724 B); none fixes the second site
+// without moving another. Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

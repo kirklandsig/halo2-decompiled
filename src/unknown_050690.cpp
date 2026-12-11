@@ -313,6 +313,12 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // the strip pointer dropped for `arc->strips[m]` at each use 871 (3492 B); the strip draw flag as `== 0` 649; the arc
 // skip test as two `if`s 649 (all three the same code); the 0x507e0 call moved into the default draw's arm 790.
 // Still BLOCKED-BY 0x131e50.
+// M3 lane 8 r304 (H2M_FAST with 0x507e0, 0x50690, 0x516d0 and 0x13be80 MATCH each run; control 649 at 3565/3578 B).
+// The allocator ranks the payload's first-direction pointer above the arc in the basis setup (74 against 36), so the
+// pointer takes EBX and the arc EBP where retail has them the other way round. Forms: the scale and origin stores moved
+// after the flag test 746, into each arm 779 (3597 B); the four pointer locals declared ahead of those stores 649
+// (same code); the first-direction pointer declared only at the strip loop, the setup reading `payload->first` 649
+// (same code); no first-direction pointer at all 701 (3562 B). Body unchanged; still BLOCKED-BY 0x131e50.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
