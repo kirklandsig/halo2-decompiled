@@ -501,6 +501,12 @@ typedef struct port_xonline_feedback_params
    again, so every call is __stdcall (the game's own declaration of
    XOnlineQuerySearch in online_result_cache.cpp says the same).
 
+   Natively so far (port/online/online_native.cpp): XOnlineStartup
+   returns S_OK, so function_8d840 0x8d840 starts the transport when the
+   link is up, and XOnlineCleanup S_OK. Every other call still answers as
+   below: sign-in then fails (function_6c8b0 0x6c8b0 frees its task), and
+   with nobody signed in the rest stays as it is offline.
+
    Offline, from the callers. The transport never starts (xtl_net.h,
    XNetGetEthernetLinkStatus), so sign-in never starts (function_6c8b0
    0x6c8b0 needs the transport), the sign-in task g_467214 stays NONE and

@@ -1459,6 +1459,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // through a const reference 126 (887 B: retail's store and reload of the time, but ESI still loads after it). Frame
 // reading: the fraction's integer (one reference) joins the shared 4-byte temporary slot; retail has one more slot
 // from a second spilled cross term of the rotation. Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, all MATCH each run; control 114 at
+// 884 B, register-masked aligned 43). Forms: the initial wind direction drawn through random_unit_vector, as the turn
+// axis is, 119 (887 B, masked 38); the draw as
+// the length test's argument (`function_30bf0(random_unit_vector(...))`) 119 (same code); that first draw with a `long`
+// rate 198 (884 B); with the time product ahead of the fraction 126 (887 B); the axis declared at function scope 114
+// (same code). Unused initialised locals at the top (diagnostic) 1 to 8: 119, 119, 119, 146, 131, 131, 131, 131.
+// Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

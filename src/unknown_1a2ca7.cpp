@@ -1,4 +1,7 @@
 #include "unknown_4cf790.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* UNKNOWN_1A2CA7.CPP: the screen that waits for an online task (vtable
    0x4549c0: it shows the task's title and description and calls back when
@@ -1079,7 +1082,9 @@ long online_friends_enumerate(DWORD controller_index);
 long online_team_members_enumerate(long controller_index, XUID const *team);
 long function_75870(void);
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 
 /* creates the lists of the controller's friends and team members and starts

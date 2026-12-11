@@ -1,0 +1,190 @@
+/* The game's driver startup, impulse writer, codecs, frame pump and shutdown. */
+#include "checks.h"
+#include "pool_storage.h"
+#include "globals.h"
+#include "sound_driver.h"
+#include "network_voice.h"
+#include "physical_memory.h"
+
+struct s_sound_driver_counts { short channels[3]; byte unused[6]; short voices; };
+struct s_tag_data { long size; byte *address; };
+struct s_looping_impulse_parameters {
+    short index, mixbin;
+    dword unused;
+    const s_tag_data *curve;
+    long identifier;
+};
+struct s_47f0d0;
+class c_wma_codec;
+extern c_wma_codec g_47f0d0;
+bool function_21e4b0(const s_sound_driver_counts *);
+void function_21eae0();
+void function_21ec00();
+void function_21f570();
+void function_21f5a0();
+void __stdcall function_21f720(const s_looping_impulse_parameters *);
+void function_2ae1d0(s_47f0d0 *codec);
+void function_21f960(dword size, const dword *data);
+
+/* Storage normally installed by the surrounding game's startup. */
+s_pool_storage g_pool_storage;
+s_bink_sound_settings *g_51ebe4;
+void *g_510c3c;
+bool g_510c40;
+s_physical_memory_globals g_global_f9ae07;
+static vector3f forward = {{1, 0, 0}}, up = {{0, 0, 1}};
+vector3f *g_4687a8 = &forward, *g_4687b0 = &up;
+static byte pool[0x10000];
+static byte cached_samples[3][4096];
+static s_sound_cache_entry entries[3];
+static s_sound_cache_page pages[3];
+static s_record_pool entry_pool, page_pool;
+static s_sound_cache_allocator cache;
+
+/* Cache pages in this test are already resident. These three calls belong
+   to the miss path that loads a page from a map. */
+long __stdcall function_13d370(s_physical_object *, long, long) { __builtin_trap(); }
+long datum_new_at_index_with_salt(s_record_pool *, long) { __builtin_trap(); }
+long function_213760(dword, long, void *, dword *, bool *, long, long) { __builtin_trap(); }
+
+/* The frame pump may restart network voice after a processor reset. The
+   native device holds the reset counter at zero. Fail if that path runs. */
+extern "C" void __cdecl unexpected_reset() __asm__("__wrap_?function_1915f0@@YIXXZ");
+extern "C" void __cdecl unexpected_reset() { __builtin_trap(); }
+
+static void cache_setup()
+{
+    entry_pool.data = (byte *)entries;
+    page_pool.data = (byte *)pages;
+    cache.pages = &page_pool;
+    cache.page_shift = 12;
+    g_502104 = &entry_pool;
+    g_502108 = (dword)cached_samples;
+    g_50210c = &cache;
+    for (long i = 0; i < 3; ++i) {
+        pages[i].offset = i;
+        entries[i].loaded = 1;
+    }
+}
+
+static bool stream_drained(s_sound_stream *stream)
+{
+    DWORD start = GetTickCount();
+    do {
+        function_21ec00();
+        if (!stream->state)
+            return true;
+        Sleep(2);
+    } while (GetTickCount() - start < 3000);
+    return false;
+}
+
+static void impulse_playback(s_sound_driver_globals *driver, bool capture)
+{
+    LPDIRECTSOUNDBUFFER b = driver->impulse_buffers[0];
+    CHECK(test.impulse, b && buffer_status(b) == DSBSTATUS_PLAYING);
+    function_21f570();
+    CHECK(test.impulse, !buffer_status(b) && !buffer_status(driver->impulse_buffers[1]));
+    function_21f5a0();
+
+    struct { byte type, flags, curves[2]; real low, high; dword unused[2]; } identity = {};
+    identity.high = 1.0f;
+    s_tag_data curve = {sizeof(identity), (byte *)&identity};
+    s_looping_impulse_parameters params = {0, 14, 0, &curve, 27};
+    function_21f720(&params);
+    void *data;
+    DWORD size;
+    IDirectSoundBuffer_Lock(b, 0, 1000, &data, &size, NULL, NULL, 0);
+    CHECK(test.impulse, driver->impulse_ids[0] == 27 && size == 1000 &&
+          ((byte *)data)[0] == 0 && ((byte *)data)[500] == 128 && ((byte *)data)[999] == 255);
+    CHECK(test.impulse, (byte *)data >= pool && (byte *)data + size <= pool + sizeof(pool));
+    DWORD initial = test_cursor(b), start = GetTickCount();
+    do {
+        Sleep(2);
+        function_21ec00();
+    } while (test_cursor(b) == initial && GetTickCount() - start < 2000);
+    CHECK(test.impulse, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) != initial);
+    if (capture) {
+        DWORD begin = test_mix_frame();
+        Sleep(1030);
+        function_21ec00();
+        printf("IMPULSE %lu %lu\n", begin, test_mix_frame());
+    }
+}
+
+static void cached_stream(s_sound_stream *channel)
+{
+    s_sound_chunk first = {0, 3600, 0}, second = {0, 1800, 1};
+    channel->stream->Pause(DSSTREAMPAUSE_PAUSE);
+    sound_stream_add_chunk(channel, &first);
+    sound_stream_add_chunk(channel, &second);
+    sound_stream_update(channel);
+    CHECK(test.cached_stream, channel->state == 3 && channel->chunk_count == 2 && channel->started_count == 2);
+    CHECK(test.cached_stream, entries[0].reference_count == 1 && entries[1].reference_count == 1 &&
+          entries[0].lock_count == 1 && entries[1].lock_count == 1);
+    CHECK(test.cached_stream, stream_status(channel->stream) == DSSTREAMSTATUS_PAUSED);
+    channel->stream->Pause(DSSTREAMPAUSE_RESUME);
+    CHECK(test.cached_stream, stream_drained(channel) && channel->chunk_count == 0 && channel->started_count == 0);
+    CHECK(test.cached_stream, !entries[0].reference_count && !entries[1].reference_count &&
+          !entries[0].lock_count && !entries[1].lock_count);
+
+    channel->stream->Pause(DSSTREAMPAUSE_PAUSE);
+    sound_stream_add_chunk(channel, &first);
+    sound_stream_add_chunk(channel, &second);
+    sound_stream_update(channel);
+    sound_stream_set_envelope(channel, 0.0f, 0.1f);
+    sound_stream_flush(channel);
+    CHECK(test.cached_flush, channel->flushing && !(stream_status(channel->stream) & DSSTREAMSTATUS_PAUSED));
+    CHECK(test.cached_flush, stream_drained(channel) && !channel->flushing &&
+          !entries[0].lock_count && !entries[1].lock_count && !entries[0].reference_count && !entries[1].reference_count);
+}
+
+static void decoded_stream(s_sound_stream *channel)
+{
+    const long base = 0x61000, bytes = 2 * 0x10000;
+    XPhysicalAlloc(bytes, base, 0, PAGE_READWRITE);
+    g_global_f9ae07.field_c_6[0] = base;
+    g_global_f9ae07.field_20[0] = base + bytes;
+    function_2ae1d0((s_47f0d0 *)&g_47f0d0);
+    byte *decoded = (byte *)(base | 0x80000000ul);
+    memset(decoded, 0x7f, bytes);
+    s_sound_chunk chunk = {0, 31, 2};
+    sound_stream_add_chunk(channel, &chunk);
+    sound_stream_update(channel);
+    CHECK(test.decoded_stream, !decoded[0] && !decoded[65535] && decoded[65536] == 0x7f &&
+          channel->started_count == 1 && entries[2].lock_count == 1);
+    sound_stream_update(channel);
+    CHECK(test.decoded_stream, !entries[2].lock_count && !entries[2].reference_count && !channel->chunk_count);
+    CHECK(test.decoded_stream, stream_drained(channel));
+    MmFreeContiguousMemory(decoded);
+}
+
+int main(int argc, char **)
+{
+    test_real_clock();
+    g_pool_storage.base = (dword)pool;
+    cache_setup();
+    s_sound_driver_counts counts = {{40, 41, 1}, {36, 0, 36, 0, 1, 0}, 51};
+    bool started = function_21e4b0(&counts);
+    CHECK(test.driver, started && g_51ebe4);
+    if (!started) return finish();
+    s_sound_driver_globals *driver = SOUND_DRIVER_GLOBALS;
+    CHECK(test.driver, driver->unknown0000 && !driver->surround && driver->channel_count == 82 &&
+          driver->unknown0008 == 51 && driver->voice_count == 52 && test_stream_count() == 82);
+    CHECK(test.driver, g_510c90 && g_510c90->description->dwEffectCount == 15 && driver->effects &&
+          test_buffer_count() == 68 && g_pool_storage.size < (long)sizeof(pool));
+    CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == 0x20000000);
+    DWORD block[] = {0, 1ul << 4, 0, 0x00040020, 0x31570246};
+    function_21f960(sizeof(block), block);
+    DWORD readback;
+    IDirectSound_GetEffectData(driver->direct_sound, 4, 0x20, &readback, 4);
+    CHECK(test.effects, readback == block[4] &&
+          *(DWORD *)((byte *)g_510c90->description->aEffectMaps[4].lpvStateSegment + 0x20) == readback);
+    impulse_playback(driver, argc > 1);
+    cached_stream(&driver->channels[0]);
+    decoded_stream(&driver->channels[81]);
+    function_21eae0();
+    CHECK(test.shutdown, !driver->unknown0000 && !driver->direct_sound && !driver->channel_count &&
+          !test_device_count() && !test_buffer_count() && !test_stream_count());
+    return finish();
+}

@@ -2550,6 +2550,15 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // header first 7 (same code). With the write's handle in a named copy just ahead of the call (114 at 917 B): plus the
 // re-fetched record 114. One named handle copy taken ahead of the resize and passed to the resize and the write (the close
 // keeps `*handle`) 139 (917 B). Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Allocator view on main: the write's flags zero is a coloured candidate (priority 40, its block only) and
+// takes EAX, so the handle's scratch load follows it; scratch temporaries take a function-wide eax/ecx/edx cursor (14
+// on main, 13 with a named write-handle copy, which moves the close's copy onto EAX); at the checksum compare the
+// post-pass finds EAX (`valid`, coloured over the compare's whole block) and ECX busy and takes EDX. Forms: the
+// checksum written `valid = valid && ...` 78 (the zero-register sharing changes); that with the named write-handle
+// copy 119 (914 B); the named copy with the close's argument as an explicit `s_file_handle(*handle)` temporary 114
+// (917 B: the copy still coalesces); `empty_header` declared ahead of `bytes_written` 7; the header, its clears and
+// the write in a `{}` block of their own 7 (both the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
