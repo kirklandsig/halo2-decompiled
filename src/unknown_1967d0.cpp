@@ -9,9 +9,6 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
-#if GAME_BUILD
-#include "game_results_object.h"
-#endif
 
 s_counter_bits g_46ddc0[86] =
 {
@@ -102,11 +99,6 @@ s_counter_bits g_46ddc0[86] =
 	{ "unused7", 0, 0, 1023, 10 },
 	{ "unused8", 0, 0, 1023, 10 }
 };
-#if GAME_BUILD
-s_input_address (&g_51e8d4)[16] = g_game_results.addresses;
-#else
-s_input_address g_51e8d4[16];
-#endif
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -918,15 +910,6 @@ void function_199310(byte *results)
 	}
 }
 
-#if GAME_BUILD
-extern byte &g_510cb2;
-extern long &g_510de0;
-extern long &g_510de4;
-#else
-byte g_510cb2;
-long g_510de0;
-long g_510de4;
-#endif
 #include "online_round_state.h"
 
 long __stdcall function_73b10(long a, long b);
@@ -935,13 +918,6 @@ void __stdcall function_b3e90(byte *results);
 void function_232d77(void);
 
 #include "unknown_157450.h"
-
-/* the results' flag: the game has teams (0x510ddb, inside the results at 0x510cb0) */
-#if GAME_BUILD
-extern byte &g_510ddb;
-#else
-byte g_510ddb;
-#endif
 
 struct s_score_display;
 void function_23f3e0(s_score_display *display, long mode, bool fallback);
@@ -2049,11 +2025,7 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
-#if GAME_BUILD
-extern s_196d20_sample (&g_515c34)[1000];
-#else
-extern s_196d20_sample g_515c34[];
-#endif
+#define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
 
 static inline s_record_player *record_player_try_get(long index)
 {
@@ -2408,8 +2380,8 @@ s_surface_description *function_192e60(long index);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
 // Retail 0x195a40, for the game build only (not matched): it clears and fills
-// the game results object, which only the game build has as one object
-// (include/game_results_object.h); &g_510cb0 is its base there.
+// the game results object (include/game_results_object.h, one object in both
+// builds); &g_510cb0 is its base.
 void function_195a40(void)
 {
     byte *results = (byte *)&g_510cb0;

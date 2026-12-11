@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "cluster_mask_storage.h"
+#include "render_state_cache.h"
 #include "timed_effect.h"
 #include "function_context_storage.h"
 #include "filter_buffer_storage.h"
@@ -1612,7 +1613,9 @@ bool __stdcall function_276d0(void *context)
     return true;
 }
 
+#if !GAME_BUILD
 extern dword g_4b8438;
+#endif
 
 // @retail 0x29080 standard
 bool __stdcall function_29080(long context)
@@ -2018,7 +2021,9 @@ void function_249f0(void)
 }
 
 extern byte g_485a75;
+#if !GAME_BUILD
 extern dword g_4b8344;
+#endif
 bool __stdcall function_25e50(void *context);
 
 // @retail 0x25d50
@@ -2231,8 +2236,10 @@ void function_24ee0(s_24ee0_state const *state, short mode)
 }
 
 #include "texture_stage_dimensions.h"
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b8438, g_4b8450, g_4b82ec, g_4b8448, g_4b843c;
 extern dword g_4b82e0, g_4b82fc;
+#endif
 bool function_01dd60(long index, long *width, long *height);
 void function_142f0(short mode);
 bool __stdcall function_34100(long mode, real const *rectangle, real const *coordinates,
@@ -2927,7 +2934,9 @@ struct s_type_7ba8e9;
 D3DTexture *function_12310(s_bitmap_view *bitmap, real priority);
 bool function_14390(short stage, s_type_7ba8e9 *bitmap, real priority);
 #include "texture_stage_storage.h"
+#if !GAME_BUILD
 extern dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
+#endif
 
 struct s_2a2f0_record
 {
@@ -3087,7 +3096,9 @@ void __stdcall function_2a2f0(long tag, real alpha)
 }
 #pragma inline_depth(255)
 
+#if !GAME_BUILD
 extern dword g_4b82e8;
+#endif
 __declspec(noinline) double __stdcall function_2b480(real value);
 dword __cdecl pack_color4f(color4f const *color);
 
@@ -3427,7 +3438,9 @@ failure:
     return result;
 }
 
+#if !GAME_BUILD
 dword g_4b8424;
+#endif
 void function_27aa0();
 // @retail 0x25a10
 void function_25a10(byte const *state, point3f const *position, vector3f const *direction)
@@ -3472,7 +3485,9 @@ void function_25a10(byte const *state, point3f const *position, vector3f const *
     function_27aa0();
 }
 
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324, g_4b82ec, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
+#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 
@@ -3580,7 +3595,9 @@ bool __stdcall function_25e50(void *context)
     return true;
 }
 
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
+#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 // @retail 0x26e50

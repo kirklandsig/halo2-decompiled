@@ -1420,6 +1420,11 @@ extern "C" void _ReadWriteBarrier(void);
 // without it 44 (208 B), with the barrier ahead of the lookup 44 (208 B); the parameter as `s_slot_4c &` with the
 // barrier 6 (same code); the 0x50c arm through the existing function_1f8640(actor_index), no barrier, 52 (212 B: the
 // call stays out of line). Body unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags arm's point copied
+// member by member x, y, z 33; the 0x86 and 0x50c arms nested in an `else` under the flags test, without the barrier,
+// 44 (208 B); the 0x50c arm storing 0x420 before 0x41c 8; the flags arm storing 0x41c before 0x420 6; the barrier at
+// the head of the flags arm in place of the top 44 (208 B, the barrier-free code). Re-measured: the 0x50c flag through
+// a second `actor_get(actor_index)` 44; the nested arms with the barrier 6; the 0x86 test `> 6` 8. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
