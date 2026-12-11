@@ -76,11 +76,12 @@ struct s_liquid_callbacks
     void (__stdcall *release)(long);
     void (__stdcall *update)(real);
 };
-s_liquid_callbacks g_467510 =
-{
-    function_c3a40, function_c3a80, function_c3aa0, function_c3ab0,
-    function_c3ad0, function_c3cc0, function_c3f90
-};
+/* They are entry 2 of the widget type table g_467498 (src/unknown_0d4830.cpp), after its key 'tdtl' and a zero
+   word, which holds function_c3a40 to function_c3f90 in this order (verified at 0x467508: 0x7464746c, 0, 0xc3a40,
+   0xc3a80, 0xc3aa0, 0xc3ab0, 0xc3ad0, 0xc3cc0, 0xc3f90); the name is that entry's storage, not a copy of it. */
+struct s_widget_type;
+extern s_widget_type g_467498[3];
+#define g_467510 (*(s_liquid_callbacks *)((byte *)g_467498 + 0x78))
 
 // @retail 0xc4210
 byte *function_c4210(long index, long element_index)

@@ -3866,6 +3866,13 @@ real g_47ff30 = 2.5f;
 // the state scale read once into a named local ahead of the forces (forces, frictions and torque) 707 (3226 B), the
 // same local beside the acceleration scale 790 (3187 B); `force` or `left` declared at the top 672 (same code each).
 // Kept: the bank-limit tests through the existing vehicle_magnitude in place of its body written out, 672 (same code).
+// M3 lane 3 r375 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B). Retail's
+// friction blocks multiply `field 0x27c * |field 0x200| * direction * acceleration scale` as ours does; the field is
+// loaded after the direction and magnitude and read again in the negative arm. Forms: the shared lower bound
+// re-measured 786 (3165 B); boost initialised to 1.0 at its declaration with no else arm 759 (3229 B); force built by
+// vector3f_scale and two vector3f_add_scaled calls 719; the speed product written at each of its three uses 746
+// (3203 B); the bank rotation of up through vector3f_scale and vector3f_add_scaled 682; the bank axis cross ahead of
+// the cosine and sine 674. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5617,6 +5624,12 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // line); the up rotation and left cross as a `__forceinline` helper (matrix, axis, sine, cosine) called in the default
 // arm, which returns, and after the roll 375 (981 B, no merge); the whole-block helper with its default arm calling
 // that helper and returning 320 (941 B), with the up rotation written in both arms 321 (942 B). Body unchanged.
+// M3 lane 3 r375 (H2M_FAST with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH each run; control 118, 797 B). Every product of
+// retail's three crosses (the head's left cross, the roll axis and the final left cross) loads the up component first.
+// Forms: the default arm as `case 3` with `default: __assume(0)` 118 (same code); angle, cosine, sine and axis declared at
+// the function's top 118 (same code); the up row i written in each arm, the jump landing on rows j and k as member
+// stores, 125 (796 B), that with the flag as `bool` 137 (790 B); the up rotation written in each arm with the jump
+// landing on the final cross 266 (898 B, no merge). The bool flag alone re-measured 130 (791 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8304,6 +8317,17 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // change` 948 (same code); the spin divide reading the turn-rate limit from the definition again 1025 (5107 B); the
 // side-flip bool preset false and set in an if 1021 (5107 B); the flipped copy as three row copies 1135 (5171 B); the
 // driver lookup starting from the vehicle pointer 1179 (5075 B). Body unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each
+// run; control 948 at 5094 B, brackets = [aligned, registers and slots masked], control [1024, 486]). Retail sums the
+// quaternion axis's squares k, then j, then i, as the source line reads, and lays the normalising arm out first (`ja` to
+// the zero arm) with axis.j and axis.k loaded into XMM2/XMM3 ahead of the test; ours re-associates the bare chain to i,
+// j, k and falls through to the zero arm. Forms: the axis sum as `(k * k + j * j) + i * i` 948 [1014, 486] (the pair
+// then comes out j, k); as `(j * j + k * k) + i * i` 948 [1010, 486] (the whole sum in retail's order); that with the
+// arms swapped and the test negated 948 [1007, 481] (the length block row for row as retail's up to the two early
+// loads), the swapped arms alone 948 [1021, 481]; on the last, axis.j and axis.k scaled in place (or all three) 948
+// (same code); the desired up's length grouped `(i * i + k * k) + j * j` 948 [1237, 492], with the axis grouping 959.
+// Lead, not kept: the positional count does not move (the frame and the index's register shift every later row), and
+// the arm swap is a reverted form without a match. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

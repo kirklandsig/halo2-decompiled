@@ -7,6 +7,7 @@
 // Each query is bracketed by two marks in a timing stream.
 
 #include "timer_mark_2ebc80.h"
+#include "keyed_list_2ec680.h"
 
 class shape_2ebc80;
 
@@ -119,10 +120,6 @@ public:
 	int count;
 
 	void function_2ebc50();
-	void function_2ebc80(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3);
-	void function_2ebd60(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3);
-	void function_2ebf50(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3, void *arg_4);
-	void function_2ec130(body_2ebc80 const *body, void const *arg_1, void const *arg_2, collector_2ebc80 *collector);
 };
 
 // @retail 0x2ebc50
@@ -136,16 +133,16 @@ void class_2ebc50::function_2ebc50()
 }
 
 // @retail 0x2ebc80
-void class_2ebc50::function_2ebc80(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3)
+void keyed_list_2ec680::function_2ebc80(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, hit_list_2ec940 *arg_3)
 {
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	shape_2ebc80 const *container = body->shape;
-	s_2ebc50_entry const *entry = entries;
+	s_2ebc50_entry const *entry = (s_2ebc50_entry const *)children.data;
 	body_2ebc80 part;
 	part.parent = body;
 	part.field_8 = body->field_8;
-	for (int i = count - 1; i >= 0; i--)
+	for (int i = children.size - 1; i >= 0; i--)
 	{
 		long const key = entry->field_0;
 		part.shape = container->part(key, buffer);
@@ -157,16 +154,16 @@ void class_2ebc50::function_2ebc80(body_2ebc80 const *body, void const *arg_1, v
 }
 
 // @retail 0x2ebd60
-void class_2ebc50::function_2ebd60(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3)
+void keyed_list_2ec680::function_2ebd60(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, void *arg_3)
 {
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	shape_2ebc80 const *container = body->shape;
-	s_2ebc50_entry const *entry = entries;
+	s_2ebc50_entry const *entry = (s_2ebc50_entry const *)children.data;
 	body_2ebc80 part;
 	part.parent = body;
 	part.field_8 = body->field_8;
-	for (int i = count - 1; i >= 0; i--)
+	for (int i = children.size - 1; i >= 0; i--)
 	{
 		long const key = entry->field_0;
 		part.shape = container->part(key, buffer);
@@ -204,16 +201,16 @@ void __cdecl function_2ebe40(body_2ebc80 const *a, body_2ebc80 const *b, input_2
 // as 0x2ebc80, but retail never steps past the first entry, so the first
 // part is queried count times
 // @retail 0x2ebf50
-void class_2ebc50::function_2ebf50(body_2ebc80 const *body, void const *arg_1, void const *arg_2, void *arg_3, void *arg_4)
+void keyed_list_2ec680::function_2ebf50(body_2ebc80 const *body, body_2ebc80 const *arg_1, query_2eca50 const *arg_2, void *arg_3, void *arg_4)
 {
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	shape_2ebc80 const *container = body->shape;
-	s_2ebc50_entry const *entry = entries;
+	s_2ebc50_entry const *entry = (s_2ebc50_entry const *)children.data;
 	body_2ebc80 part;
 	part.parent = body;
 	part.field_8 = body->field_8;
-	for (int i = count - 1; i >= 0; i--)
+	for (int i = children.size - 1; i >= 0; i--)
 	{
 		long const key = entry->field_0;
 		part.shape = container->part(key, buffer);
@@ -247,16 +244,16 @@ void __cdecl function_2ec020(body_2ebc80 const *a, body_2ebc80 const *b, input_2
 
 // as 0x2ebc80, stopping once the collector says so
 // @retail 0x2ec130
-void class_2ebc50::function_2ec130(body_2ebc80 const *body, void const *arg_1, void const *arg_2, collector_2ebc80 *collector)
+void keyed_list_2ec680::function_2ec130(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, collector_2ebc80 *collector)
 {
 	timer_add_2ebc80("TtShapeCollection");
 	__declspec(align(16)) char buffer[0x100];
 	shape_2ebc80 const *container = body->shape;
-	s_2ebc50_entry const *entry = entries;
+	s_2ebc50_entry const *entry = (s_2ebc50_entry const *)children.data;
 	body_2ebc80 part;
 	part.parent = body;
 	part.field_8 = body->field_8;
-	for (int i = count - 1; i >= 0; i--)
+	for (int i = children.size - 1; i >= 0; i--)
 	{
 		long const key = entry->field_0;
 		part.shape = container->part(key, buffer);

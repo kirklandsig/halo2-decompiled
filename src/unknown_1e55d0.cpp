@@ -971,6 +971,17 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 0x1ed340 45 and 0x2901e0 29); the shape match tested directly with no `same` bool 267 (1196 B); the position rows
 // with the input's point first 262 (same code); the match as `same = current == shape;` widened under
 // `if (compound)` 282 (1224 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane AO r15 (fast screens with the twelve matched peers above, all MATCH each run; control 262 at 1192/1164 B).
+// Retail's shape block: the input's shape loaded once into ESI for the null test, a direct branch on the compound
+// type call, the compound arm re-reading the body's shape for both compares, and the plain arm comparing the body's
+// shape through a `sete` bool; the type calls re-read the input's field. Forms: the shape in a local for the null test
+// and the compares with the result set by `if (compound) { ... } else ...` (current read inside the compound arm) 280
+// (1224 B; the whole shape block is then retail's row for row, but the capsule arm grows: a lead); that with no shape
+// local 297; that with the 0x20 flag as `(... >> 5) & 1` 280 (same code); with velocity stored before the reference
+// is bound 286 (1228 B); with the type calls reading the shape local too 261 (1204 B; retail re-reads the field there,
+// and 1 is under the bar); the result as one conditional on the compound test 306 (1228 B); on main's body the shape
+// local for the null test and the compares 269, and for the compares only 269. Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

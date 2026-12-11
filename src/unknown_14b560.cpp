@@ -2899,6 +2899,11 @@ static __forceinline long player_round_ticks(real value)
 // (2732 B); + the `|` activity join 717 (2718 B); the weapon flag started false and set by an if 644 (same code); that
 // with the moving flag set the same way 739 (2690 B, retail's frame 0x74); the idle reset chained the other way round
 // 644. Body unchanged at 658; still BLOCKED-BY 0xccd20 (expanded here, a call in retail).
+// M3 lane 6 r311 (fast screens with 0x14d3a0, 0x14e970 and 0xccd20, all MATCH; control 658 at 2748 B). Retail still
+// calls 0xccd20 once where this build expands it. Forms, each 658 with the same code: `allowed` declared ahead of
+// `lunge`; the target fields cleared target, age, node; the two weapons read after the target references; the idle
+// counters' test written the other way round (the clearing arm first); the ready test as one `&&` condition. Body
+// unchanged; still BLOCKED-BY 0xccd20.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
