@@ -2082,6 +2082,18 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // the definition pointer const 158 (same code); `turning` computed ahead of the boost block 615 (2832 B); the material
 // zeroed in an else arm instead of its initialiser 659 (2796 B); `airborne` const 158 (same code); the facing test
 // negated with its arms swapped 160. Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane 11 r231 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH each run; control 158).
+// Slot packing read again: facing, the target position and position have 10 references each (density 833) and keep
+// the order in which they reach that count (facing in case 6's fallback, the target at the 0x1e6850 call, position
+// only in case 4/5). On the 92 lead (r206's parameter order, the walking preload, the joined material store, 0xe59e0
+// as (index, position, velocity), the fallback's stores first; re-measured 92) the 12-byte cells come out facing,
+// position, target and the 750-density cells the flags_c0 bit 8 byte, material, boost, where retail has position,
+// facing, target and boost, material, bit 8 byte. Forms: the fallback's three stores first, then the target through
+// point_offset_along_vector(&position, &facing, distance, &target_position) 154 (an order change, match-only; on the
+// lead 92, same code); the target set through real_point3d_set from position's members 172 (2836 B; on the lead 125,
+// 2832 B); on the lead the facing test negated with its arms swapped 94; case 6's distance declared ahead of the moved
+// flag, which is cleared after the velocity reset, 163. Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties.
+// Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4602,6 +4614,18 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // The stepped pointer with the switch on a `(char)` state 304 (the known one point of the sign-extending read, under
 // the bar). Still BLOCKED-BY 0xe16b0 (contributor code: retail's dead byte before the call needs its unread second
 // parameter, the HELD form above). Body unchanged (305).
+// M3 lane 11 r231 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305). On the
+// HELD form (0xe16b0 with an unread bool, contributor code; measured, then put back): the flag passed inline 305 (the
+// argument is dropped, same code); the flag in a named bool ahead of the call 358 (1925 B: retail's dead byte store
+// appears, frame 0x48); round 189's held body on this tree 21. Each part of that body put back to main's spelling, on
+// the 21 form: the plain switch 22; the query value and hit body back in one condition 21 (that nesting is not
+// needed); the cached count 269 (1917 B); the hit as a plain copy 285 (1878 B); the mass loop written out 383 (1898 B,
+// 0xdd360 differs too); the centre's reciprocal unnamed 273; dot3f at the three dots 53; the projection through
+// vector3f_add_scaled 200; farthest declared at the push's top 25; the third scan's reciprocal unnamed 23; the three
+// flag sets on the bytes 59 (1915 B). On the simplified 21 form: the projection as a written-out subtract
+// (`direction.i -= along.i * dot` per row) 203 (1894 B, first difference +0x43); the third scan's reciprocal named
+// above its loop 30, with the subtract 202; the push product in the scale call's argument 21 (same code). On this
+// body: the push product in the scale call's argument 307. Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
