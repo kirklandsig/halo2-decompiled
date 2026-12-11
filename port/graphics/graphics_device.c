@@ -33,6 +33,13 @@ static volatile int port_vblank_stopping;
 static port_d3dvblankcallback volatile port_vblank_callback;
 static D3DVBLANKDATA port_vblank_data;
 
+/* the blanks the thread has given, and the one the last frame was shown
+   at, for D3DDevice_Swap's pace */
+static pthread_mutex_t port_blank_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
+static unsigned long port_blanks;
+static unsigned long port_shown_blank;
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
@@ -58,6 +65,10 @@ static void *port_vblank_main(void *unused)
 		while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR)
 		{
 		}
+		pthread_mutex_lock(&port_blank_lock);
+		port_blanks++;
+		pthread_cond_broadcast(&port_blank_signal);
+		pthread_mutex_unlock(&port_blank_lock);
 		port_vblank_data.port_unused00++;
 		port_vblank_data.port_value04 = (DWORD)port_graphics.swaps;
 		callback = port_vblank_callback;
@@ -81,6 +92,9 @@ void port_vblank_stop(void)
 	if (!port_vblank_running)
 		return;
 	port_vblank_stopping = 1;
+	pthread_mutex_lock(&port_blank_lock);
+	pthread_cond_broadcast(&port_blank_signal);
+	pthread_mutex_unlock(&port_blank_lock);
 	pthread_join(port_vblank_thread, NULL);
 	port_vblank_running = 0;
 }
@@ -291,20 +305,59 @@ void WINAPI port_D3DDevice_Release(void)
 
 /* ---- presenting ---- */
 
+/* the presentation's pace, from the presentation block's interval:
+   function_128c0 asks for 1 or 2 blanks a frame (its modes 1 and 2, plus
+   0x80000000 when the settings let a late frame show at once), 0 (its
+   default mode: one blank), or the immediate value alone (its mode 0, and
+   function_12490's first device: no wait). A frame is shown that many
+   blanks after the one before it, and D3DDevice_Swap returns once it is
+   shown; a late frame is shown at once with the 0x80000000 bit, at the
+   next blank without it (the call does not wait for that). The game
+   needs this pace: its loops (function_12b6f0, loading_screen_idle,
+   function_223240) call main_time_wait_for_vblank, which waits only when
+   the game is more than a frame ahead of the blank count, then present;
+   without a pace they run as fast as the host allows. */
+static void port_present_wait(void)
+{
+	DWORD interval = port_graphics.parameters.FullScreen_PresentationInterval;
+	DWORD blanks = interval & ~(DWORD)D3DPRESENT_INTERVAL_IMMEDIATE;
+	int late_at_once = (interval & D3DPRESENT_INTERVAL_IMMEDIATE) != 0;
+	unsigned long target;
+	if (!port_vblank_running || (late_at_once && blanks == 0))
+		return;
+	if (blanks == 0)
+		blanks = 1;
+	if (blanks > 4)
+		blanks = 4;
+	pthread_mutex_lock(&port_blank_lock);
+	target = port_shown_blank + blanks;
+	if (port_blanks >= target)
+		port_shown_blank = late_at_once ? port_blanks : port_blanks + 1;
+	else
+	{
+		while (port_blanks < target && !port_vblank_stopping)
+			pthread_cond_wait(&port_blank_signal, &port_blank_lock);
+		port_shown_blank = port_blanks;
+	}
+	pthread_mutex_unlock(&port_blank_lock);
+}
+
 /* D3DDevice_Swap(flags): function_12420 (flags 0, right after the first
-   creation) and function_13f10 at the end of each frame; no result. The
-   frame counts as presented (the vertical blank data's +4 changes). The
-   back buffer stays the same memory: nothing is shown, and the game's
-   views of it (function_14600) stay right. */
+   creation) and function_13f10 at the end of each frame; no result. It
+   returns when the frame is shown, at the pace above. The frame then
+   counts as presented (the vertical blank data's +4 changes). The back
+   buffer stays the same memory: nothing is shown, and the game's views
+   of it (function_14600) stay right. With the push recorder on, the words
+   the game wrote so far belong to this frame. */
 PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
 	(void)flags;
+	port_record_frame();
+	port_present_wait();
 	port_graphics.swaps++;
 }
 
-/* D3DDevice_PersistDisplay(): unknown_22376b.cpp keeps the last frame on
-   the screen across a title launch; there is no screen. */
 PORT_GFX_EXPORT(D3DDevice_PersistDisplay, "_D3DDevice_PersistDisplay@0");
 void WINAPI port_D3DDevice_PersistDisplay(void)
 {

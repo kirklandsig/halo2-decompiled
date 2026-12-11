@@ -1,7 +1,8 @@
 <!-- port/graphics: notes for the port's headless graphics device (the
      first graphics backend): what it is, how it is built and tested, how
-     the game's objects find it, its memory, and the choices made where
-     the game's code shows no value. -->
+     the game's objects find it, its memory, the choices made where the
+     game's code shows no value, and what the game writes into the push
+     buffer itself. -->
 
 # The port's graphics: the headless device
 
@@ -43,7 +44,10 @@ from the console's library.
    checks per game function. These files need the compiler layer's C
    headers (`math.h` through `globals.h`): with a layer that has none,
    test.py says it skipped them; `--compat` points it at one that has
-   them.
+   them;
+6. builds and runs `record_test.cpp`, the push recorder's checks (below):
+   words written the way each of the game's five writers writes them,
+   over three frames, and the recorder's table read back.
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -52,24 +56,25 @@ calls (push buffer, resources and locks, states, shaders, drawing,
 presenting) and the shutdown.
 
 Linking the game: build the `*.c` files as above (host code) and link
-their objects with the game's; leave `device_test.cpp` out. The device
-needs nothing beyond `-lpthread`. Lane 7's `port/link.py` builds the
-port's folders it lists; until it lists `port/graphics`, a scratch tree
-can copy these files into its `port/runtime/` (the device's file names all
-start with `graphics_`).
+their objects with the game's; leave the `*_test.cpp` files out. The
+device needs nothing beyond `-lpthread`. Lane 7's `port/link.py` builds
+every port folder's C files with the folder's `RUNTIME_CC`, so the device
+is in the whole-game link as it is.
 
 ## Files
 
 | File | Calls |
 | --- | --- |
 | `graphics.h` | what the device's files share: the export macro, the device's words, video memory, resources, the state |
-| `graphics_device.c` | 18 calls: create, reset and release, presenting a frame and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
+| `graphics_device.c` | 18 calls: create, reset and release, presenting a frame at the presentation interval's pace and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
 | `graphics_push.c` | 15 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush, callbacks and visibility tests |
 | `graphics_resources.c` | 22 calls: creating textures (2D, cube and volume; swizzled and linear) and palettes, the palette header, register and release, busy and block, the lock and unlock calls of textures, cubes, volumes, palettes and surfaces, surface levels, descriptions, and finding a surface within a texture |
 | `graphics_state.c` | 27 calls: render and texture-stage states, the shader constant mode, pixel shaders, vertex constants and programs, stipple, scissors, depth clip planes, textures, palettes and indices |
 | `graphics_draw.c` | 9 calls: begin and end, the five vertex data forms, and drawing vertices and indexed vertices, which are recorded and counted |
 | `graphics_memory.c` | the video memory window, format sizes, face and level layout, the headers the device creates (no game name of its own) |
+| `graphics_record.c` | the push recorder: off unless `HALO2_PORT_PUSH_RECORD` names a file (no game name of its own) |
 | `device_test.cpp`, `test.h`, `test.py` | the test and its build |
+| `record_test.cpp` | the push recorder's test |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
 
 ## How the game's objects find the device
@@ -159,9 +164,19 @@ function_14600's 0x271df27f is 640 x 480 at 2560 bytes a row).
   give a 50 Hz standard), with +0 the blank's number and +4 the number of
   frames presented. The game's main loop spins on the count the callback
   keeps (main_time_wait_for_vblank), so the callback must run.
-- **Swap** counts a frame; the back buffer stays the same memory (the
-  game's views of it, function_14600, stay right). The front buffer is
-  memory of its own that nothing writes.
+- **Swap** paces the frames as a display would, from the presentation
+  block's interval: function_128c0 asks for one or two blanks a frame (its
+  modes 1 and 2, with 0x80000000 added when the settings let a late frame
+  show at once), 0 (its default mode: one blank), or the immediate value
+  alone (its mode 0, and function_12490's first device: no wait). A frame
+  is shown that many blanks after the one before it and Swap returns then;
+  a late frame does not wait. The game needs the pace: its loops
+  (function_12b6f0, loading_screen_idle, function_223240) call
+  main_time_wait_for_vblank, which waits only when the game is more than a
+  frame ahead, then present; without a pace the whole-game run presented
+  thousands of frames a second. Then Swap counts the frame; the back
+  buffer stays the same memory (the game's views of it, function_14600,
+  stay right). The front buffer is memory of its own that nothing writes.
 - **Reset** keeps the frame buffer surfaces the game holds; a new size gives
   them new memory in place and keeps the old memory for the views the game
   made of it.
@@ -177,7 +192,10 @@ function_14600's 0x271df27f is 640 x 480 at 2560 bytes a row).
   for the alpha test, function_4fe20); the others are the port's own, one
   word each, the method 4 bytes apart per state, so each names its state.
 - **The render state table** has 0x100 entries (the highest state the game
-  names is 0x9f).
+  names is 0x9f), the texture state table 4 stages of 32 (function_1cf80
+  sets textures on stages 0 to 3); graphics_push.h declares both bounds
+  (`PORT_RENDER_STATE_COUNT`, `PORT_TEXTURE_STAGES`), so the definitions
+  and any stand-in for them have the same size.
 - **A created texture's layout:** levels one after the other from the
   largest, each 128-byte aligned, a cube map's six faces one after the
   other.
@@ -185,6 +203,62 @@ function_14600's 0x271df27f is 640 x 480 at 2560 bytes a row).
   releases never free them); a level's surface holds a reference on its
   texture; a header the game built itself only loses the reference.
 - **Clear and the draws** are counted, nothing more.
+
+## What the game writes into the push buffer itself
+
+Besides its calls, the game writes words into the push buffer directly in
+five functions; everything else it sends through calls. A drawing backend
+has to read these words, in order with the calls around them: the debug
+lines begin with the device's begin call (from function_1ee60) and end
+with a word the game writes itself (function_1ef70), so the device never
+sees the matching end call for them.
+
+Each block is a header word followed by its data words. In the header,
+bits 0 and 1 are clear, bits 2 to 12 give the method's address, bits 13 to
+15 the subchannel (always 0 here), bits 18 to 28 the number of data words,
+and bit 30 says that every data word goes to the same method (without it,
+the data words go to that method and the ones after it, 4 bytes apart).
+The meaning of each method below follows the public, open-source
+descriptions of the console's graphics unit (its 3D class's registers),
+said in this file's own words, and agrees with what the game's code does
+around the words.
+
+| Writer (file) | Its space | Method, data words | What the words do | Callers (when) |
+| --- | --- | --- | --- | --- |
+| function_1ef70 (unknown_020560.cpp) | `MakeSpace` when the pointer has reached the limit | 0x17fc, 1: 0 | begin/end with 0: ends the primitive (a line list or strip begun by function_1ee60 through the begin call) | function_1ee60 when the primitive kind changes, function_1ee50, the end of function_1ed70: debug lines |
+| function_1ed70 (unknown_020560.cpp) | `MakeSpace` at the limit | 0x1964, 1: a packed colour with red and blue swapped | vertex input 9 as four unsigned bytes (the four-byte inputs are 4 bytes apart from 0x1940); the points follow as two-short vertex-data calls on input 0 | function_235d69: a screen rectangle's outline (5 points, a closed line strip) |
+| function_20bb0, the visibility tests (unknown_020560.cpp) | `MakeRequestedSpace` (half a segment, a segment) at the limit | 0x17c8, 2: 1, 1 | the first word clears the pixel-count report, the second (0x17cc) turns pixel counting on; then the test's own draw and the call that ends the visibility test | function_3c270, function_2dd30, function_2df00: per visibility query (the test's pixel count becomes the game's visible fraction) |
+| function_4b220 (unknown_01cf50.cpp) | `BeginPush(words + 5)`, every time | 0x17fc, 1: the primitive; 0x1818 same-method, n: the vertices; 0x17fc, 1: 0 | begin a primitive (g_43fdc0 maps the game's kinds 0 to 4 to 1, 2, 5, 8, 6: points, lines, triangles, quads, a triangle strip), the vertices inline (fewer than 2048 words, filled by the caller's callback), end | function_35b00 (each queued immediate draw), and a 20-vertex quad draw in unknown_01cf50.cpp |
+| function_23ed30 (unknown_23d970.cpp), through function_015d00 | function_015d00, 0x2e words: at the pointer while pointer + 47 words < limit + 0x80 words, else `MakeRequestedSpace` | 0x1a00 + 16 x input, 4: four floats (five inputs); 0x1880 + 8 x input, 2: two floats (two inputs); 0x1940 + 4 x input, 1: a colour; 0x17fc, 1: 8; 0x1818 same-method, 8; 0x17fc, 1: 0 | eight vertex inputs (the inputs g_470a3c to g_470a58 name) set to constants for the whole quad (two points, sizes, a colour, three four-float vectors), then one quad of four vertices whose only own data are the corners (0,0), (1,0), (1,1), (0,1) as pairs of 16-bit values, each with a zero word; the vertex program places the quad | function_157020 (unknown_156b60.cpp, effects) and the sprite drawing in unknown_224550.cpp: one quad per sprite |
+
+So a backend needs five kinds of word from the push buffer: begin/end, the
+inline vertex array, the constant vertex inputs (four floats, two floats,
+four bytes) and the pixel-count report pair.
+
+**Seen per frame:** in the frames lane 7's whole-game run reaches (no map
+loaded: the game's own files are not there), the game writes none of
+these: 0 words in 1,788 frames at 60 a second (and 0 in 128,932 frames
+before Swap kept the pace). None of the five writers runs without a map
+(no effects, sprites, visibility tests or debug drawing). The recorder below counts
+them as soon as a run gets that far.
+
+### The push recorder
+
+`graphics_record.c` records these words when `HALO2_PORT_PUSH_RECORD`
+names a file. While it records, every pointer the device hands out sits
+0x80 words above the buffer's start and the limit at the start, so every
+space check of the game's fails and asks the device (function_015d00's
+check included): each block the game writes follows a request whose
+return address is in the function that wrote it. The block is read at
+the next request, at each presented frame and when the device goes. The
+file is a table, rewritten at most once a second and when the device goes:
+one row per writer (a code address in the running image; the image's
+symbols name the function, for example with `addr2line -f -e
+image-run.elf`), method, subchannel and same-method flag, with the data
+word counts seen, how many times, in how many frames and at most how many
+in one frame, and for one-word methods the small values seen (a bit per
+value below 32: the primitives). Words that are not a method header the
+game writes are counted, not read.
 
 ## What a headless device cannot give
 
