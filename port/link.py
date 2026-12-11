@@ -30,9 +30,25 @@ unresolved symbols allowed, and write under build/port/<tag>/:
   probe-platform-names.tsv      platform-layer names in the failing files'
                                 probe logs, by how many files name them
                                 (what the declarations step needs first)
-  image.elf, link.log           the image and the linker's output (not for
-                                Microsoft names: ELF linkers read their '@'
-                                as a symbol version)
+  image.elf, link.log           the image (objects only, every missing name
+                                left unresolved) and the linker's output;
+                                Microsoft names are linked with GNU ld, as
+                                ld.lld reads their '@' as a symbol version
+  image-host.elf, host-link.log the same objects linked a second time through
+                                the compiler driver with the host's start-up
+                                code and 32-bit libraries, -no-pie
+  host-check.tsv                where that link disagrees with the groups: a
+                                name grouped runtime or compiler-helper that
+                                it leaves missing, or one grouped otherwise
+                                that it resolves (empty when they agree)
+  port-resolved.tsv             names the game objects need that the port's
+                                own code (port/compat/*.c, port/platform/*.c
+                                and *.cpp, port/link/*.c and *.cpp) defines;
+                                those objects join both links
+  shadows.tsv                   names a game object defines that the host's
+                                runtime also defines (in an executable the
+                                game's definition takes the name for every
+                                caller, the library's own included)
   summary.txt                   what is printed at the end
 
 Groups of undefined symbols, decided by where each one is or is not
@@ -47,8 +63,10 @@ defined, never by a list of library names:
                         does not define it (preprocessor, static, inline)
   game-no-source        a game or Havok name with no definition in src/
   platform              declared under port/platform or port/compat, a
-                        library function in config/functions.csv, or
-                        declared by no game source file
+                        library function in config/functions.csv, declared
+                        only locally by game source files and defined
+                        nowhere (for a member: its class or namespace),
+                        or declared by no game source file
   runtime               defined by the host's 32-bit C or C++ runtime
                         (nm -D on its shared libraries)
   compiler-helper       defined by the compiler's static support libraries
@@ -59,13 +77,16 @@ clang++ with --compiler clang), ld.lld (or ld), nm, readelf and c++filt.
 The gcc type check uses llvm-dwarfdump and Microsoft names use
 llvm-undname, when they are installed. No Wine is needed.
 
-The probe's flags come from port/probe.py when the worktree has it (its
-GCC_FLAGS, INCLUDES, CLANG_COMMON and CLANG_TARGETS); otherwise from the
-copy below. Examples:
+The probe's command comes from port/probe.py when the worktree has it: its
+command() builder when it has one (with the probe's own defaults for the
+C++ standard and the default calling convention, --std and --cc to change
+them), otherwise its GCC_FLAGS, INCLUDES, CLANG_COMMON and CLANG_TARGETS;
+without port/probe.py, from the copy below. With clang the default target
+is the port's compiler, msvc-elf, when port/probe.py defines it. Examples:
 
   python3 port/link.py --tag link-gcc
   python3 port/link.py --tag link-clang --compiler clang
-  python3 port/link.py --tag ms --compiler clang --target i686-pc-windows-msvc-elf --ms-native
+  python3 port/link.py --tag linux --compiler clang --target linux
   python3 port/link.py --tag one --files src/actors.cpp src/ai.cpp
 """
 
@@ -96,6 +117,12 @@ FALLBACK_GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only"
 FALLBACK_INCLUDES = ["-include", "port/compat/msvc.h", "-Iport/compat",
                      "-Iport/platform", "-Iinclude", "-Ibuild/port/shim"]
 FALLBACK_SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
+
+# Code generation flags of the port's compiler (port/README.md's table) that
+# the GCC probe command lacks; --port-flags adds them. A new-expression tests
+# the allocation for null before it constructs, as the console's code does;
+# no exceptions and no run-time type information, as the console build.
+PORT_CODEGEN_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions"]
 
 STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
@@ -136,6 +163,24 @@ def probe_attr(probe, name, default):
     return getattr(probe, name, default) if probe is not None else default
 
 
+def probe_namespace(args, probe):
+    """The settings port/probe.py's command() reads, with the defaults its
+    own main() gives them (C++ standard and default calling convention by
+    compiler, no host headers, the compiler layer in port/compat)."""
+    ns = argparse.Namespace(**vars(args))
+    if ns.std is None and ns.compiler == "clang":
+        ns.std = "gnu++11"
+    if ns.cc is None:
+        ns.cc = "fastcall" if ns.compiler == "clang" else "cdecl"
+    ns.compat = "port/compat"
+    ns.strip_asm = False
+    ns.objects = False
+    ns.host_dirs = []
+    if ns.compiler == "clang" and args.host_headers and hasattr(probe, "host_include_dirs"):
+        ns.host_dirs = probe.host_include_dirs()
+    return ns
+
+
 def base_command(args, probe):
     """The probe's syntax-only command for this compiler, without the file,
     and where its flags came from."""
@@ -143,10 +188,28 @@ def base_command(args, probe):
     includes = list(probe_attr(probe, "INCLUDES", FALLBACK_INCLUDES))
     source = "port/probe.py" if probe is not None and hasattr(probe, "GCC_FLAGS") \
         else "copied from port/probe.py at 604ef0e15"
+    targets = probe_attr(probe, "CLANG_TARGETS", {})
+    if probe is not None and hasattr(probe, "command") and \
+            (args.compiler == "gcc" or args.target in targets):
+        # the probe's own command builder: its flags, standard, calling
+        # convention default and include path, exactly as the probe runs
+        ns = probe_namespace(args, probe)
+        if ns.cc == "fastcall" and ns.compiler != "clang":
+            sys.exit("--cc fastcall needs --compiler clang (GCC has no fastcall default)")
+        marker = "@FILE@"
+        cmd = list(probe.command(ns, marker, ROOT / "build" / "port"))
+        if cmd and cmd[-1] == marker:
+            cmd.pop()
+        cmd = [c for c in cmd if c != marker]
+        source = "port/probe.py command()" + (
+            "" if args.compiler == "gcc" else ", clang target %s" % args.target) + \
+            (", %s" % ns.std if ns.std else "") + ", %s default" % ns.cc
+        if "-fsyntax-only" not in cmd:
+            cmd.insert(1, "-fsyntax-only")
+        return cmd, source
     if args.compiler == "gcc":
         cmd = ["g++"] + gcc_flags + includes
     else:
-        targets = probe_attr(probe, "CLANG_TARGETS", {})
         if args.target in targets and hasattr(probe, "CLANG_COMMON"):
             extra = []
             if args.target.startswith("msvc") and hasattr(probe, "host_include_dirs"):
@@ -179,6 +242,56 @@ def ensure_shims(probe):
     for h in probe_attr(probe, "SHIM_HEADERS", FALLBACK_SHIM_HEADERS):
         if not (shim / h).exists():
             (shim / h).write_text("")
+
+
+PORT_SOURCE_GLOBS = ("port/compat/*.c", "port/platform/*.c", "port/platform/*.cpp",
+                     "port/link/*.c", "port/link/*.cpp")
+
+
+def build_port_sources(args, compile_cmd, objdir):
+    """The port's own code (its C runtime, and later the platform layer's
+    implementations), compiled into objects that join the link, so the names
+    they define are no longer missing. C files are built for the host's own
+    32-bit ABI, as port/probe.py builds the runtime; C++ files as a game
+    file is. Tests (*_test.*) are left out."""
+    files = []
+    for pat in PORT_SOURCE_GLOBS:
+        for h in sorted(glob.glob(str(ROOT / pat))):
+            rel = os.path.relpath(h, ROOT)
+            if "_test." not in os.path.basename(rel) and rel not in files:
+                files.append(rel)
+    pdir = objdir / "port"
+    if files:
+        pdir.mkdir(parents=True, exist_ok=True)
+    results = []
+    for src in files:
+        obj = pdir / (src.replace("/", "__").rsplit(".", 1)[0] + ".o")
+        if src.endswith(".c"):
+            cmd = (["gcc", "-m32"] if args.compiler == "gcc" else
+                   ["clang", "--target=i686-linux-gnu"]) + ["-std=c99", "-O1", "-w"]
+        else:
+            cmd = list(compile_cmd)
+        cmd += ["-c", "-o", os.path.relpath(obj, ROOT), src]
+        p = run(cmd)
+        (pdir / (obj.stem + ".log")).write_text(" ".join(cmd) + "\n" + p.stderr)
+        if p.returncode == 0:
+            results.append({"file": src, "status": "built", "object": os.path.relpath(obj, ROOT)})
+        else:
+            f, ln, msg = first_error(p.stderr)
+            results.append({"file": src, "status": "failed", "error": msg,
+                            "where": "%s:%d" % (f, ln) if f else ""})
+    return results
+
+
+UNRESOLVED_RE = re.compile(r"undefined references? to `(.+?)'(?: follow)?$", re.M)
+
+
+def host_unresolved(log):
+    """The names a link with the host's libraries still leaves undefined,
+    from GNU ld's --warn-unresolved-symbols lines (with --no-demangle, so
+    the names are the objects' own). An executable keeps no trace of a name
+    --unresolved-symbols=ignore-all dropped, so the log is the record."""
+    return set(UNRESOLVED_RE.findall(log))
 
 
 def expand_files(patterns):
@@ -1026,6 +1139,7 @@ def strip_params(d):
 
 
 MS_DATA_RE = re.compile(r"^\?[A-Za-z_]\w*@(?:[A-Za-z_]\w*@)*@[0-3]")
+MS_DATA_QUAL_RE = re.compile(r"^\?([A-Za-z_]\w*(?:@[A-Za-z_]\w*)*)@@[0-3]")
 
 
 def ms_name_parts(d):
@@ -1077,15 +1191,33 @@ def linux_key(d):
     return None
 
 
+C_DECORATED_RE = re.compile(r"^[_@]([A-Za-z_]\w*)@\d+$")
+
+
 def c_name(name):
-    """A C name without the Microsoft target's leading underscore and
-    argument-size suffix."""
-    return re.sub(r"@\d+$", "", name[1:] if name.startswith("_") else name)
+    """A C name without the Microsoft target's decoration: _name@N for a
+    standard call, @name@N for a fast call (a plain C call has none)."""
+    m = C_DECORATED_RE.match(name)
+    return m.group(1) if m else name
+
+
+def c_convention(name):
+    """The calling convention a Microsoft-target C name records."""
+    if C_DECORATED_RE.match(name):
+        return "__fastcall" if name.startswith("@") else "__stdcall"
+    return "__cdecl" if not name.startswith("?") else ""
 
 
 def name_parts(demangled, mangled=None):
     """(qualified name, plain identifier, class for vtables and typeinfo)."""
     if mangled is not None and mangled.startswith("?"):
+        m = MS_DATA_QUAL_RE.match(mangled)
+        if m:
+            # a global's Microsoft name spells its scopes innermost first:
+            # ?name@class@space@@3... is space::class::name, whatever the
+            # declarator form the demangler prints (arrays, pointers)
+            q = "::".join(reversed(m.group(1).split("@")))
+            return q, q.split("::")[-1], None
         return ms_name_parts(demangled)
     m = SPECIAL_RE.match(demangled)
     if m:
@@ -1344,9 +1476,31 @@ def main():
     ap.add_argument("--files", nargs="+", default=["src/*.cpp"],
                     help="source files or globs, relative to the repository (default: src/*.cpp)")
     ap.add_argument("--compiler", choices=("gcc", "clang"), default="gcc")
-    ap.add_argument("--target", default="i686-linux-gnu",
-                    help="clang's target: a target triple, or a target name port/probe.py "
-                         "defines (default: i686-linux-gnu)")
+    ap.add_argument("--target", default=None,
+                    help="clang's target: a target name port/probe.py defines (msvc-elf, "
+                         "linux, ...) or a target triple (default: msvc-elf, the port's "
+                         "compiler, when port/probe.py defines it; otherwise i686-linux-gnu)")
+    ap.add_argument("--std", default=None, metavar="STD",
+                    help="the C++ standard, passed to port/probe.py's command (default: the "
+                         "probe's: gnu++98 for GCC, gnu++11 for clang)")
+    ap.add_argument("--cc", choices=("cdecl", "fastcall"), default=None,
+                    help="the default calling convention, passed to port/probe.py's command "
+                         "(default: the probe's: fastcall for clang, as the console build's "
+                         "/Gr, cdecl for GCC)")
+    ap.add_argument("--host-headers", action="store_true",
+                    help="clang msvc targets: the host's C and C++ headers after port/compat "
+                         "(port/probe.py's --host-headers)")
+    ap.add_argument("--port-flags", action="store_true",
+                    help="add the port's code generation flags that the probe's command may "
+                         "lack (-fcheck-new -fno-rtti -fno-exceptions); they change the object "
+                         "code, not what compiles")
+    ap.add_argument("--compare", metavar="TAG",
+                    help="compare with an earlier run's build/port/TAG: files that now build or no "
+                         "longer build, and undefined names that are new or gone, by group "
+                         "(compare.txt)")
+    ap.add_argument("--no-host-link", action="store_true",
+                    help="skip the second link, through the compiler driver with the host's "
+                         "32-bit libraries and -no-pie (image-host.elf)")
     ap.add_argument("--define", action="append", default=[], metavar="NAME[=VALUE]",
                     help="a macro added to the probe's command, for example GAME_BUILD=1 "
                          "(repeatable; the probe itself defines none)")
@@ -1366,11 +1520,19 @@ def main():
 
     t0 = time.time()
     probe = load_probe()
+    if args.target is None:
+        args.target = "msvc-elf" if "msvc-elf" in probe_attr(probe, "CLANG_TARGETS", {}) \
+            else "i686-linux-gnu"
     ensure_shims(probe)
     syntax_cmd, flag_source = base_command(args, probe)
     syntax_cmd += ["-D" + d for d in args.define] + list(args.flag)
     if args.flag:
         flag_source += ", with " + " ".join(args.flag)
+    if args.port_flags:
+        added = [f for f in PORT_CODEGEN_FLAGS if f not in syntax_cmd]
+        syntax_cmd += added
+        if added:
+            flag_source += ", with the port's code generation flags " + " ".join(added)
     if args.ms_native and args.compiler == "clang" and "msvc" in args.target:
         for i in range(len(syntax_cmd) - 1):
             if syntax_cmd[i] == "-include" and syntax_cmd[i + 1].endswith("msvc.h"):
@@ -1474,8 +1636,19 @@ def main():
         "".join("%s\t%s\t%s\n" % (r["file"], r.get("where", ""), r["error"]) for r in
                 sorted(codegen, key=lambda r: r["file"])))
 
+    # the port's own code joins the link
+    # (ELF hosts only: the runtime is built for the host's ABI, so it joins
+    # no link of another object format)
+    port_results = build_port_sources(args, compile_cmd, objdir) \
+        if built and is_elf(ROOT / built[0]["object"]) else []
+    port_built = [r for r in port_results if r["status"] == "built"]
+    if port_results:
+        say("port sources: %d built of %d (%s)" % (len(port_built), len(port_results),
+                                                 ", ".join(r["file"] for r in port_results)))
+
     # the link
     objects = [ROOT / r["object"] for r in built]
+    port_objects = [ROOT / r["object"] for r in port_built]
     image = out / "image.elf"
     link_note = ""
     link_ok = False
@@ -1491,7 +1664,7 @@ def main():
         else:
             linker = shutil.which("ld.lld") or shutil.which("ld")
         rsp = out / "objects.rsp"
-        rsp.write_text("\n".join(os.path.relpath(o, ROOT) for o in objects) + "\n")
+        rsp.write_text("\n".join(os.path.relpath(o, ROOT) for o in objects + port_objects) + "\n")
         if linker:
             lcmd = [linker, "-m", "elf_i386", "--unresolved-symbols=ignore-all",
                     "--allow-multiple-definition", "--noinhibit-exec", "-o", os.path.relpath(image, ROOT),
@@ -1520,9 +1693,40 @@ def main():
     else:
         link_note = "no objects"
 
+    # the second link: through the compiler driver, with the host's start-up
+    # objects and 32-bit libraries, not position-independent (code for
+    # Microsoft's targets is not), every missing name reported as a warning
+    host_note = ""
+    host_missing = None
+    if objects and not args.no_host_link and all(is_elf(o) for o in objects[:20]):
+        himage = out / "image-host.elf"
+        if args.compiler == "gcc":
+            drv = ["g++", "-m32"]
+        else:
+            drv = ["clang++", "--target=i686-linux-gnu"] + (["-fuse-ld=bfd"] if ms_names else [])
+        hcmd = drv + ["-no-pie", "-o", os.path.relpath(himage, ROOT), "@" + os.path.relpath(rsp, ROOT),
+                      "-Wl,--warn-unresolved-symbols", "-Wl,--no-demangle",
+                      "-Wl,--allow-multiple-definition", "-Wl,--noinhibit-exec"]
+        if himage.exists():
+            himage.unlink()
+        p = run(hcmd)
+        (out / "host-link.log").write_text(" ".join(hcmd) + "\n" + p.stdout + p.stderr)
+        host_missing = host_unresolved(p.stderr)
+        # the host's start-up code calls main, which the port has not written
+        no_main = "main" in host_missing
+        host_missing.discard("main")
+        other = [l for l in p.stderr.splitlines() if re.search(r"\b(error|warning)\b", l)
+                 and "undefined reference" not in l]
+        host_note = "%s, %d bytes; %d names left undefined%s" % (
+            "linked" if himage.exists() else "failed (exit %d)" % p.returncode,
+            himage.stat().st_size if himage.exists() else 0, len(host_missing),
+            "" if not other else "; %d other messages (host-link.log)" % len(other)) + \
+            ("; no main yet (the host's start-up code calls it)" if no_main else "")
+
     # symbols
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        tables = dict(zip([r["object"] for r in built], ex.map(read_symbols, objects)))
+        tables = dict(zip([r["object"] for r in built + port_built],
+                          ex.map(read_symbols, objects + port_objects)))
     strong = collections.defaultdict(list)     # name -> [(object, size)]
     weak = collections.defaultdict(list)
     refs = collections.defaultdict(set)        # name -> objects
@@ -1548,6 +1752,12 @@ def main():
             parts = line.split()
             if len(parts) >= 3:
                 image_defs.add(parts[2])
+        # what the linker itself defines: names in the image that no object
+        # defines, not even as a file's own (local) name
+        for syms in tables.values():
+            for name, t, size in syms:
+                if t not in UNDEF_TYPES:
+                    image_defs.discard(name)
 
     all_names = set(undefined) | set(n for n, v in strong.items() if len(v) > 1) | \
         set(n for n in weak) | set(defined_in)
@@ -1556,7 +1766,16 @@ def main():
         for n in all_names:
             if not n.startswith("?"):
                 dem[n] = c_name(n)
-    obj_src = {r["object"]: r["file"] for r in built}
+    obj_src = {r["object"]: r["file"] for r in built + port_built}
+    port_objs = set(r["object"] for r in port_built)
+    # names the game objects need that only the port's own code defines
+    port_resolved = sorted(n for n, objs in refs.items()
+                           if n in defined_in and defined_in[n] <= port_objs and objs - port_objs)
+    # names a game object defines that the host's runtime also defines: in
+    # an executable the game's definition takes the name from the library,
+    # for the library's own callers too
+    shadows = sorted(n for n, objs in defined_in.items() if objs - port_objs and
+                     n in strong and n in host.runtime)
     built_files = set(obj_src.values())
     status_of = {r["file"]: r["status"] for r in results}
     csv_va, csv_names = load_functions_csv()
@@ -1579,16 +1798,25 @@ def main():
             [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
         return [d for d in ds if d.linkage in ("external", "weak") and d.file.startswith("src/")]
 
+    # the outermost scopes (namespaces, classes) of which src/ defines a member
+    defined_scopes = set(k.split("::")[0] for k, ds in index.defs.items()
+                         if "::" in k and any(not d.file.startswith("src/stubs/") for d in ds))
+
     def group_of(name):
         d = dem.get(name, name)
         q, ident, cls = name_parts(d, name)
         look = c_name(name) if ms_names and not name.startswith("?") else name
-        if look in host.helper:
-            return "compiler-helper", host.helper[look]
+        if name in host.helper:
+            return "compiler-helper", host.helper[name]
         if name in image_defs:
             return "compiler-helper", "defined by the linker"
-        if look in host.runtime:
-            return "runtime", host.runtime[look]
+        if name in host.runtime:
+            return "runtime", host.runtime[name]
+        if look != name and (look in host.runtime or look in host.helper):
+            # a host function the game calls with another convention: the
+            # host's plain C name does not satisfy the decorated one
+            return "platform", "the host's %s defines %s as a C call; the game calls it as %s" % (
+                host.runtime.get(look) or host.helper.get(look), look, c_convention(name))
         hits = text_defs(q, ident, cls)
         src_hits = sorted(set(h.file for h in hits if not h.file.startswith("src/stubs/")))
         unbuilt = [f for f in src_hits if f not in built_files]
@@ -1634,6 +1862,24 @@ def main():
             return "platform", "library function in config/functions.csv"
         game_decl = [x for x in index.decls.get(ident, ()) if not x[0].startswith(("port/", "src/stubs/"))]
         in_header = [x for x in game_decl if x[0].startswith("include/")]
+        scopes = [x for x in q.split("::")[:-1] if x]
+        if scopes:
+            # a member of a class or namespace: judged by where its scopes
+            # are declared, as a plain name is by where it is declared
+            for sc in scopes:
+                if sc in index.declared_port:
+                    return "platform", "its scope %s is declared at %s" % (sc, index.declared_port[sc])
+            sdecl = [x for sc in scopes for x in index.decls.get(sc, ())
+                     if not x[0].startswith(("port/", "src/stubs/"))]
+            if scopes[0] not in defined_scopes and not any(x[0].startswith("include/") for x in sdecl):
+                return "platform", "its scope %s is declared only locally in game source files%s, " \
+                    "and the game defines no member of it" % ("::".join(scopes), " (%s:%d)" % (
+                        sdecl[0][0], sdecl[0][1]) if sdecl else "")
+        elif game_decl and not in_header and not ADDR_NAME_RE.search(ident) and \
+                set(w for f, l, w in game_decl) <= {"variable", "function declaration"} and \
+                all(f.startswith("src/") and f.endswith(".cpp") for f, l, w in game_decl):
+            return "platform", "declared only locally in game source files (%s:%d), defined nowhere" % (
+                game_decl[0][0], game_decl[0][1])
         if cls or "::" in q or in_header or index.is_game_name(ident):
             stubs = sorted(set(h.file for h in index.defs.get(ident, []) if h.file.startswith("src/stubs/")))
             dl = in_header or game_decl
@@ -1662,10 +1908,70 @@ def main():
     # the platform layer's work list, by how many objects reference each name
     plat = [r for r in rows if r[0] == "platform"]
     plat.sort(key=lambda r: (-r[3], r[1]))
+    def convention(mangled, demangled):
+        if not ms_names:
+            return ""
+        if not mangled.startswith("?"):
+            return c_convention(mangled)
+        m = re.search(r"\b__(cdecl|stdcall|fastcall|thiscall)\b", demangled)
+        return "__" + m.group(1) if m else ""
+
     with open(out / "platform-todo.tsv", "w") as f:
-        f.write("rank\tname\tobjects\tmangled\twhere\tfirst objects\n")
+        f.write("rank\tname\tobjects\tconvention\tmangled\twhere\tfirst objects\n")
         for i, r in enumerate(plat, 1):
-            f.write("%d\t%s\t%d\t%s\t%s\t%s\n" % (i, r[1], r[3], r[2], r[5], ", ".join(r[4].split(", ")[:4])))
+            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\n" % (i, r[1], r[3], convention(r[2], r[1]), r[2], r[5],
+                                                   ", ".join(r[4].split(", ")[:4])))
+
+    # the platform work list by the header that declares each name (the
+    # platform lanes' files), with the objects that reference any of them
+    by_header = collections.defaultdict(lambda: [0, set(), []])
+    for r in plat:
+        q, ident, cls = name_parts(r[1], r[2])
+        site = index.declared_port.get(ident) if "::" not in q else None
+        for sc in [x for x in q.split("::")[:-1] if x]:
+            site = site or index.declared_port.get(sc)
+        if site:
+            key = site.rsplit(":", 1)[0]
+        else:
+            key = "no port header (library function in config/functions.csv)" \
+                if "functions.csv" in r[5] else "no port header"
+        e = by_header[key]
+        e[0] += 1
+        e[1].update(r[4].split(", "))
+        e[2].append(r[1] if not r[2].startswith(("?", "_Z")) else r[1].split("(")[0].split()[-1])
+    with open(out / "platform-by-header.tsv", "w") as f:
+        f.write("header\tnames\tobjects referencing any\tfirst names\n")
+        for key, (n, objs, names) in sorted(by_header.items(), key=lambda kv: (-len(kv[1][1]), kv[0])):
+            f.write("%s\t%d\t%d\t%s\n" % (key, n, len(objs), ", ".join(names[:8])))
+
+    # the grouping checked against the host link: a name grouped runtime or
+    # compiler-helper should be resolved by the host's libraries, any other
+    # should still be missing
+    host_check = []
+    if host_missing is not None:
+        grouped = dict((r[2], r[0]) for r in rows)
+        for name in sorted(host_missing):
+            g = grouped.get(name)
+            if g is None or g in ("runtime", "compiler-helper"):
+                host_check.append((name, dem.get(name, name), g or "(not in undefined.tsv)",
+                                   "still missing after the host link"))
+        for name, g in sorted(grouped.items()):
+            if g not in ("runtime", "compiler-helper") and name not in host_missing:
+                host_check.append((name, dem.get(name, name), g, "resolved by the host link"))
+        with open(out / "host-check.tsv", "w") as f:
+            f.write("mangled\tsymbol\tgroup\thost link\n")
+            for r in host_check:
+                f.write("\t".join(r) + "\n")
+    with open(out / "port-resolved.tsv", "w") as f:
+        f.write("symbol\tmangled\tdefined by\tgame objects\n")
+        for n in port_resolved:
+            f.write("%s\t%s\t%s\t%d\n" % (dem.get(n, n), n, ", ".join(sorted(
+                obj_src.get(o, o) for o in defined_in[n])), len(refs[n] - port_objs)))
+    with open(out / "shadows.tsv", "w") as f:
+        f.write("symbol\tmangled\thost library\tdefined by\n")
+        for n in shadows:
+            f.write("%s\t%s\t%s\t%s\n" % (dem.get(n, n), n, host.runtime.get(n, ""), ", ".join(
+                sorted(obj_src.get(o, o) for o in defined_in[n])[:4])))
 
     # types of globals, from debug information (gcc only: clang does not
     # describe the globals a file only declares)
@@ -1812,7 +2118,10 @@ def main():
         return src
 
     dups = []
-    for name, ds in strong.items():
+    # COFF objects (the msvc target) keep shared inline code in COMDAT
+    # sections that nm lists as plain definitions, so no duplicate list
+    elf_objects = bool(objects) and is_elf(objects[0])
+    for name, ds in (strong.items() if elf_objects else ()):
         if len(ds) > 1:
             sizes = set(s for _, s in ds)
             dups.append((name, "strong", ds, len(sizes) == 1))
@@ -1830,6 +2139,41 @@ def main():
                 ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
                 "; ".join(sorted(set(def_sites(name, o) for o, _ in ds)))))
 
+    # comparison with an earlier run
+    compare_lines = []
+    if args.compare:
+        old_dir = ROOT / "build" / "port" / args.compare
+        try:
+            old_res = json.loads((old_dir / "results.json").read_text())
+            old_rows = list(csv.reader(open(old_dir / "undefined.tsv"), delimiter="\t"))[1:]
+        except (OSError, ValueError) as e:
+            compare_lines.append("compare: no earlier run in %s (%s)" % (os.path.relpath(old_dir, ROOT), e))
+        else:
+            old_built = set(r["file"] for r in old_res.get("files", []) if r["status"] == "built")
+            now_built = set(r["file"] for r in built)
+            old_group = dict((r[2], r[0]) for r in old_rows if len(r) > 2)
+            new_group = dict((r[2], r[0]) for r in rows)
+            gained = sorted(now_built - old_built)
+            lost = sorted(old_built - now_built)
+            compare_lines.append("compare with %s: objects %d -> %d (%d now build, %d no longer build); "
+                                 "undefined %d -> %d" % (args.compare, len(old_built), len(now_built),
+                                                        len(gained), len(lost), len(old_group), len(new_group)))
+            for g in GROUPS:
+                a = set(n for n, x in old_group.items() if x == g)
+                b = set(n for n, x in new_group.items() if x == g)
+                if a or b:
+                    compare_lines.append("  %-22s %5d -> %5d (%d new, %d gone)" % (g, len(a), len(b),
+                                                                             len(b - a), len(a - b)))
+            with open(out / "compare.txt", "w") as f:
+                f.write("\n".join(compare_lines) + "\n")
+                f.write("\n# files that now build\n" + "".join(x + "\n" for x in gained))
+                f.write("\n# files that no longer build\n" + "".join(x + "\n" for x in lost))
+                for title, names in (("new undefined names", sorted(set(new_group) - set(old_group))),
+                                     ("undefined names now resolved", sorted(set(old_group) - set(new_group)))):
+                    f.write("\n# %s\n" % title)
+                    for n in names:
+                        f.write("%s\t%s\t%s\n" % (new_group.get(n) or old_group.get(n), dem.get(n, n), n))
+
     # summary
     lines = []
     lines.append("port link (%s%s), tag %s: %s" % (
@@ -1844,29 +2188,50 @@ def main():
         for k, v in kinds.items():
             if k not in KINDS:
                 lines.append("  %-30s %d" % (k, v))
+    if port_results:
+        lines.append("port sources: %d built of %d (%s); they define %d names game objects need "
+                     "(port-resolved.tsv)" % (len(port_built), len(port_results), ", ".join(
+                         r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"])
+                         for r in port_results), len(port_resolved)))
     lines.append("link: %s" % link_note)
+    if host_note:
+        nres = sum(1 for r in host_check if r[3] == "resolved by the host link")
+        nmis = len(host_check) - nres
+        lines.append("host link (-no-pie, host libraries): %s; check against the groups: %s" % (
+            host_note, "agrees" if not host_check else
+            "%d grouped as missing are resolved, %d grouped runtime/helper are still missing "
+            "(host-check.tsv)" % (nres, nmis)))
+    lines.append("game definitions that take a host runtime name: %d (shadows.tsv)" % len(shadows))
     lines.append("undefined symbols: %d (weak references %d)" % (len(undefined), len(weak_refs & set(undefined))))
     for g in GROUPS:
         lines.append("  %-22s %d" % (g, by_group[g]))
     nstrong = sum(1 for d in dups if d[1] == "strong")
-    lines.append("duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes that differ"
-                 % (nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
-                    sum(1 for d in dups if d[1] != "strong")))
+    if elf_objects:
+        lines.append("duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes "
+                     "that differ" % (nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
+                                      sum(1 for d in dups if d[1] != "strong")))
+    else:
+        lines.append("duplicate definitions: not checked (objects are not ELF; nm does not mark their "
+                     "COMDAT sections); runtime groups need the host's object format too")
     lines.append("type check: %s; %d globals whose objects disagree (%s)" % (
         types_note, len(clashes), ", ".join("%s %d" % (k, v) for k, v in
                                             collections.Counter(c[1] for c in clashes).items()) or "none"))
     lines.append("type check from the source text (every file, unverified): %d globals declared "
                  "with two or more types (type-clashes-text.tsv)" % len(tclash))
-    lines.append("platform names to implement: %d (platform-todo.tsv)" % len(plat))
+    lines.append("platform names to implement: %d (platform-todo.tsv; by declaring header: "
+                 "platform-by-header.tsv)" % len(plat))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
+    lines.extend(compare_lines[:1 + len(GROUPS)])
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.time() - t0))
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)
     with open(out / "results.json", "w") as f:
         json.dump({"compiler": args.compiler, "target": args.target if args.compiler == "clang" else None,
                    "flags": flag_source, "command": syntax_cmd, "files": results,
-                   "link": link_note, "undefined_by_group": dict(by_group)}, f, indent=1)
+                   "link": link_note, "host_link": host_note, "undefined_by_group": dict(by_group),
+                   "port_sources": port_results, "port_resolved": len(port_resolved),
+                   "shadows": shadows, "host_check": len(host_check)}, f, indent=1)
     sys.stdout.write(summary)
     return 0
 
