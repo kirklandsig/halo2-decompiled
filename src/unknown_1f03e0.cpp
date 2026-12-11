@@ -2431,6 +2431,13 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // extraction moves to EDX but the gravity spill and the input address still change places; declaration order, under
 // the bar). Retail's first arm shares the general arm's out.k store (`jmp 0x1f0f58`), which needs that arm's k row to
 // end in XMM0 as its i and j rows do. Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). The flag bits read as masks (`(state->flags & 0x10) != 0`) for damping, for damping and
+// direct, and for all three 198 each (same code: the mask folds to the shift form, so the expression count ahead of
+// the first cross does not move and its facing products keep the facing component first). Both speed-band products
+// with their factors written the other way round 198 (other code, same count), and 60 on lane 11 r219's held lead,
+// which re-measures 60 at 3048 B (was 52): retail puts the first factor of each band's product in XMM0, ours in
+// XMM2 whichever way it is written. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
