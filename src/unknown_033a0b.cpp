@@ -181,33 +181,33 @@ void function_33980(long selector, vector3f *out)
 		copy_vector(out, &g_485768);
 		break;
 	case 26:
-		out->i = g_485768.i * g_485774;
-		out->j = g_485768.j * g_485774;
-		out->k = g_485768.k * g_485774;
+		out->i = g_485774 * g_485768.i;
+		out->j = g_485774 * g_485768.j;
+		out->k = g_485774 * g_485768.k;
 		break;
 	case 27:
 		copy_vector(out, &g_485780);
 		break;
 	case 28:
-		out->i = g_485780.i * g_48578c;
-		out->j = g_485780.j * g_48578c;
-		out->k = g_485780.k * g_48578c;
+		out->i = g_48578c * g_485780.i;
+		out->j = g_48578c * g_485780.j;
+		out->k = g_48578c * g_485780.k;
 		break;
 	case 29:
 		copy_vector(out, &g_485798);
 		break;
 	case 30:
-		out->i = g_485798.i * g_4857a4;
-		out->j = g_485798.j * g_4857a4;
-		out->k = g_485798.k * g_4857a4;
+		out->i = g_4857a4 * g_485798.i;
+		out->j = g_4857a4 * g_485798.j;
+		out->k = g_4857a4 * g_485798.k;
 		break;
 	case 31:
 		copy_vector(out, &g_4857ec);
 		break;
 	case 32:
-		out->i = g_4857ec.i * g_4857f8;
-		out->j = g_4857ec.j * g_4857f8;
-		out->k = g_4857ec.k * g_4857f8;
+		out->i = g_4857f8 * g_4857ec.i;
+		out->j = g_4857f8 * g_4857ec.j;
+		out->k = g_4857f8 * g_4857ec.k;
 		break;
 	case 33: copy_vector(out, (vector3f *)(g_4e6950.unknown00 + 0x00)); break;
 	case 34: copy_vector(out, (vector3f *)(g_4e6950.unknown00 + 0x0c)); break;
