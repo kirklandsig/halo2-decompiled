@@ -2187,6 +2187,14 @@ struct s_actor_looking_structure_view
 // horizontal forward built ahead of the sector test, with the length test joined to it by `&&` 16 (first +0x76); the
 // selected pointer declared inside the selected test, the test reading the array element 142 (927 B); the
 // specification's vector stored by memcpy 145 (928 B). Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4), each on the 4 form:
+// the trace record typed as the header's named sector-trace view with `trace.blocked` for the first-byte read 4; the
+// loop's trace through the eight-argument declaration 4 (the two 4s the same code); the first trace so 20 (first
+// +0x13b: cross i's `v.k * axis.j` then loads v.k first as retail, but the dot's j product and the j row turn), both
+// traces so 20; the clamped sum named `dot` ahead of the clamp 14. On the first-trace 20 form: the named `dot` 30; the
+// sector-trace view 20; the angle ahead of the copy 20; the fraction ahead of the copy 20; the angle constant first 20;
+// the score written forward first 20; `directions + i` at the rotation 20 (the 20s that form's code); the best score
+// declared ahead of the best index 22. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
