@@ -3165,6 +3165,11 @@ real function_30bf0(vector3f *vector);
 // normal's copy declared ahead of the mobile flag 469 (r211's score with it ahead of the length); the limited colour
 // brace-initialised from three pins of the base colour 424 (1848 B, the code of r248's direct base-field pins);
 // colour2's floors written `x < 0.0f ? 0.0f : x` 215 (same code). Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted,
+// 0xd37f0 501; control 215). Forms: the mobile test as `type == 2 || type == 1 || type == 0` 216 (first +0x16);
+// colour1's copy after the direction1 negate 239; colour0's copy beside colour1's 450 (0x3db00 12, 0x3dfe0 24); the
+// angle written into both trig calls with no `angle` local 209 (a two-use value written at each use, under the bar);
+// the `value1c` store at the top of the fallback block 371. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

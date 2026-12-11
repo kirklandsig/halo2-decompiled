@@ -8567,6 +8567,10 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 414 at 2195 B (aligned 121, masked 56: left are the stack-byte `still` head, the b75a0 arm's block order, the
 // 0x1427f0 result copy, the crouch-toggle arms, the two separate high-flag ORs and the early path's own epilogue at the
 // end). On main the s_biped_flags_10a_view test alone 577 (2259 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0xe0dc0, 0x1c4a80, 0x1e67a0, 0x1427f0 and 0x1cd8a0 MATCH, 0xe0c70 63; control 474). Forms,
+// each the same code as main (474): the early exit's +0x10a bit 2 through the file's field_bit_test; the animation-flags
+// bit 2 through field_bit_test; `still` declared at its query after the flag clear; the idle tick test as
+// `idle * rate < 0.1f`; the idle test with the `unknown34a == 1` term first. Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

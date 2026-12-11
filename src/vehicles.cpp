@@ -1844,6 +1844,15 @@ long function_10f5f0(long object_index);
 // writes (bit 1 on `alternate && fast`, bit 0 on `!alternate && fast`) 581 (2244 B); the existing byte_flags_set for
 // bit 1 in the alternate arm and bit 0 in the plain arm 573 (2248 B); the unattached test written into the 0xbba20
 // condition (no local) 574 (2252 B, aligned 365). Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320 and 0xefc30, MATCH each run; control 561).
+// Frame reading from the call set-ups: retail keeps the bounds buffer, every linear velocity and the names in one 0x18
+// home at +0x20 with the kill-volume scalars above it (radius 0x1c, rate 0x38, upper 0x3c, lower 0x44); ours gives the
+// velocity its own home at +0x24 (rate 0x20, upper 0x30, lower 0x38, buffer and names 0x3c), the 12-byte gap. Re-measured
+// lane 12 r237's per-block velocities 561: the falling block's then shares the buffer's home and the names the else
+// arm's, frame still 0x1990. Forms: the point sum indexed by a `short` 630 (2196 B, rolled, with an imul); `flags_c0` as
+// `dword` 561 (same code); `names` declared at function scope 561 (same code); per-block velocities with `names` and
+// its two calls in a block of their own 561; per-block velocities with the else arm's declared just ahead of its first
+// fetch 561 (frame 0x1990 in each). Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -7093,6 +7102,13 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // component, read as velocity[2], [1] and [0], 569 (same code); 0x14000599's two clamps as one nested expression 569
 // (same code); 0x10000594's square through a named `side` local, `result = side * side;`, 569 (same code). Body
 // unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 569 at 2977 B). About 60
+// of the 82 aligned rows are the zero and result numbering: retail makes its zero again inside the blend arm (a fresh
+// zero in XMM1 for the clamp, XMM2 cleared after it), so it treats both 0xf8070 calls as clobbering the scratch
+// registers, while this build knows they keep them and holds the zero across that arm in XMM4. Forms on main: the
+// blend computed first in the 0xb000597 else arm 601 (2980 B); `driven` ahead of `moving` 585; 0xb000713's gear test,
+// 0xe000583's flag test and 0xf000584's count test each positive with the result inside it 569/569/569 (same code).
+// Body unchanged; still BLOCKED-BY 0xf8070.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

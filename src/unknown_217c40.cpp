@@ -562,6 +562,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // the quadrant centre, called for both sticks, 410 (2028 B), with the axes by value 552 (2068 B); the two angles as a
 // `real [2]` array 36; the angles and the offsets as two-element arrays 90; angles, offsets and magnitudes as
 // two-element arrays 90 (first +0x8). Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
+// M3 lane 2 r224 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Reading: the scale's
+// and 1.0's first uses share one block (the reciprocal and the products), so the entry pair follows the constants'
+// symbol order; only a use in an earlier block flips it. Forms: both quadrants `char` 27; both angles declared
+// second-first at the top of the controller block and assigned at the atan2 25 (same code); every sign factor as
+// `x >= 0.0f ? 1 : -1` 85; the layout preference in a `long` local 137; both fallback tests as `fabs(y) < fabs(x)` 278
+// (2016 B). Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
