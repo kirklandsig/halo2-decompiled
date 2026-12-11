@@ -3608,6 +3608,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // dot3f on the copy 468 (2432 B); case 12's selector switch as an if / else-if chain 608 (first +0x9); case 5's rate as
 // an if/else (not inverted) 635 (first +0x9); the result zeroed at its declaration with the tail's store dropped 707
 // (2468 B, first +0x2). Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Retail copies case 2's turn facing into 0x424 with three integer moves through
+// one address (an aggregate copy, not the float moves of the three-value assign). Allocator reading: on main the state
+// pointer is split into two webs in a later colouring pass (91 and a two-reference piece), which leaves it under the
+// actor (184, EBX); with the aggregate copy it stays one web (178) and outranks the actor (167), so the actor takes
+// EDI. Forms: the aggregate copy 607 (2400 B, first +0x9; 88 rows with registers masked against main's 72), the same
+// through the existing turn-facing pointer 607 (same code), with case 4's facing read from the state at each use 623
+// (2384 B), with the pointer formed ahead of the 2-D copy and used for both 607, with the state view declared first
+// 607. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

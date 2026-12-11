@@ -1509,6 +1509,17 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // +0x100). Forms: the length local `real const` 456 (same code); the flip as `local_21 ^= !local_22;` 657 (3500 B) and
 // as `if (!local_22) local_21 ^= true;` 657 (3501 B); the copy of the input into local_5 made right after the 0x26c180
 // call 527; the listed closing `dot3f(&local_7, &local_9)` re-measured 456 (same code). Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH, 0x2922b0 219 each run; control 456 at
+// 3504/3499 B, +0x100). The held repeated-offset-arms form (157, match-only) rebuilt on today's body gives 157 at 3499 B.
+// On it: the 0x654 arm's turn test with the planar heading first in both products (`local_17.i * local_15.i +
+// local_17.j * local_15.j < 0.99`, retail's x87 loads) 141; that plus the turn weight's floor as `dot > 0.0f ? dot :
+// 0.0f` (retail's `comiss dot, zero; ja`) 139; the floor as `if (!(local_27 > 0.0f)) local_27 = 0.0f;` 160; the 139
+// form with the up-axis pointer local restored 157; with cross3f_staged 410 (3518 B, +0x60). Today's body with only the
+// heading-first turn test 459 (3507 B). Operand ranks on the 141 form: the normalized input's members rank i 0x14540,
+// j 0x147c0, k 0x147e0, the second zero vector's i/j/k 0x14400/0x14440/0x14480; ours squares k, j, i and the closing
+// dot loads the input first in all three products. Retail's i, k, j squares and zero-vector-first closing dot need the
+// input's i above its k above its j and all three below the zero vector's; moving the input's declaration to the top
+// leaves every rank unchanged. Body unchanged.
 // M3 lane 1 r234 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219 each run; control 456 at
 // 3504/3499 B, +0x100). Retail's frame-velocity cross product loads the up axis first in five of its six products
 // (ours in four, at other places), and its closing dot loads the zero-vector copy first. Forms: the normalized input
