@@ -1550,6 +1550,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // declared once ahead of the first loop 1386 (6265 B); the normaliser's velocity copy declared bare and then assigned
 // 1291 (same code); the linear and angular velocity outputs declared separately, angular first, 1291 (same code).
 // Body unchanged.
+// M3 lane 11 r232 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B). With the magnitude helper reading its argument directly (re-measured 1596, 5996 B) the first
+// normalise squares local_56 from retail's own cells (+0x80, +0x7c, +0x78), so retail's helper takes no copy; among the
+// bytes then missing are two aggregate copies retail makes at the second projection (field_4c into +0x84 and the
+// contact normal into +0xd0, the projection reading that normal copy) and the final search loop, which retail lays out
+// after the tail. Forms: the helper's input bound by const reference with the squares in double 1548 (6044 B); the
+// magnitude-only sites reading directly while the normaliser keeps its copy 1472 (6108 B); the direct helper with the
+// second projection's dot taken from local_58 1599 (5996 B); local_99 initialised by an aggregate select of local_58
+// or local_60 1346 (6265 B), with the direct helper 1584 (6012 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

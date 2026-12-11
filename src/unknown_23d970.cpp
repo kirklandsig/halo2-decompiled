@@ -1540,6 +1540,11 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // field-of-view store 47 (1262 B); function_1f087b's rows computed k, j, i 217 (1270 B, the staged code; 0x1f0870
 // stays 198); the else arm through the pointer-taking direction_from_angle_pair of src/unknown_0350e0.cpp on the
 // yaw's address 47 (1264 B, the fog helper's code). Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B). Forms: the second product reading the `direction` local 224 (1268 B); the first product through
+// function_1f087b with the second still through it 49 (1264 B); the first product through function_1f087b and the
+// second through cross3f 222 (1273 B); the else arm's facing products written cosine first 45 (same code); `direction`
+// declared ahead of previous_up 45 (same code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

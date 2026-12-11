@@ -25,7 +25,8 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-11)
 
-`python tools/game_build.py` on `main` at `517220034` (after batch 581, #2011):
+`python tools/game_build.py` on `main` at `d16935fe1` (batch r1434, after #2014
+and #2018; every number is the same as after batch 581, #2011):
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,7 +75,7 @@ functions have source, but nothing in the build points at them yet:
 Of the 2752 named `g_` globals in the game image, 2649 hold retail's starting
 value, 93 match except for a pointer value that is not verified yet, 3
 differ, and 7 are zero where retail's value is not (2026-12-11, after batch
-581, #2011). Its Claude lane 11 round 229 reaches 22 retail addresses through
+581, #2011, and the same after #2014 and #2018). Batch 581's Claude lane 11 round 229 reaches 22 retail addresses through
 the objects that hold them (cast table slots, a count kept beside its table,
 an asynchronous task's field, the reset storage, the arena, and widget, HUD
 and video player views) instead of separate globals, so the named globals go
@@ -237,6 +238,8 @@ game build adds globals of its own, such as the static initializer in #1917.
   (batch 581) reaches 22 more retail addresses through the objects that hold
   them, so the named globals go from 2774 to 2752 with no compared value
   changed.
+  Lanes 1 and 11 went back to matching on 2026-12-11, and lanes 4, 7, 12
+  and 14 work on the [native port](#native-port).
 - **Contributors:**
   - @coldspear: the network lifecycle object at `0x528000` as one global
     (#1841), the network page heap as a real page heap (#1857), the item type
@@ -335,8 +338,10 @@ Roughly in order of how much of the game each item brings into the image:
    yet, and most of the 5 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
-   size. Codex lane B works through the largest groups; a single table or
-   class is a good claim. The open tables, with their entries, class files and
+   size. Codex lane B finished its pass on 2026-12-11: the 9 left are in five
+   tables (four in the physics library, one game class) whose classes sit in
+   contributors' finished files or wait on a maintainer's decision, so each
+   needs its owner first; a single table or class is a good claim. The open tables, with their entries, class files and
    owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
    since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
@@ -351,7 +356,8 @@ Roughly in order of how much of the game each item brings into the image:
    another global or function, or a structure with its fields in retail's
    order. The 93 that match except for a pointer need that pointer checked
    against retail's target; a check by content finds all of them right
-   (see [The globals](#the-globals)). Done so far: `g_47d8f0`, the
+   (see [The globals](#the-globals)). The 3 that differ are claimed on
+   [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9). Done so far: `g_47d8f0`, the
    juggernaut engine's virtual table, slot for slot (#1985), `g_480bb8`,
    now zero in the image and built at startup (#1992), the
    six pointers to the animation table,
@@ -365,7 +371,9 @@ Roughly in order of how much of the game each item brings into the image:
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land
    where retail's do. Codex lane P works on these; claim a whole object, not
-   single fields.
+   single fields. The render-state cache at `0x4b81fc` is claimed on #9, and
+   the postgame results object at `0x510cb0` is one object in both builds
+   since #2018.
 4. **Functions with no known caller.** None are left. The five referenced
    from initialised data are in the image since #1909, and `0x2c55c4` came in
    with @Roasted-Codes' F2 work (#1966). Every function still left out is

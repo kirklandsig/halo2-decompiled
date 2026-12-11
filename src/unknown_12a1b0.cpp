@@ -856,6 +856,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // the test and the call 160 (281 B); main's walk with the spatial-block pointer in the arm 72 at 217 B (a one-use
 // pointer, lead only); with the source pointer 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged;
 // still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 15 r218 (H2M_FAST with 0x11bed0, 0x11be90, 0x21dde0, 0x125920, 0x14a280, 0x16bc00, 0x219d90, 0x219cc0,
+// 0x21cf80 and 0x1d48f0, all MATCH each run; control 77 at 217/217 B, +0x1). On round 88's datum walk: the sound
+// pointer declared at function scope 148 (271 B); the call through a block-local reference to the sound's source 148
+// (271 B); the absolute index named once and used for the element and the next scan's start 116 (249 B). On this
+// body: the reference to the source in the audible arm 77 (same code); the first sound's NULL initialiser ahead of the
+// first scan 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's inline
+// decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4213,6 +4220,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // kept); the listener-gain clear as four integer zero stores through the elements' bits (diagnostic) 710 (2501 B);
 // `result` declared ahead of `alternate` 495 (same code); no `alternate` local, `(flags & 1) != 0` written at its two
 // uses 762 (2505 B, aligned 386). Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B). On lane 6 r274's lead (the sound_class store after the source copy, re-measured 488) the
+// parameter homes are retail's, but the track definition still wins EBP (120 against the track's pieces) and the track
+// is the object spilled to sound_flags' home, where retail spills the definition there and keeps the track in EBP.
+// Forms: the track pointer and seed computed after the track-alternate test 601 (2535 B), on the lead 596; on the lead,
+// the start arm's phase zero stored at the end of each arm with next_state copied after the arms 663 (2500 B: each arm
+// keeps its own store, no merged store and reload), `alternate` inside the definition guard 654 (2488 B, aligned rows
+// 697 of 767), that with the short-counted gain clear and the creation arm's `if (index == NONE) result = false;`
+// (r104's lead) 585 (2500 B, aligned 700). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

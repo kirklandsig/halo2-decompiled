@@ -1270,6 +1270,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // moves to +0x39); the four bit flags declared together ahead of the rigid body fetch 654 (4249 B); both 659 (4252 B);
 // the marker record declared at the top of the matched-slot block 626 and at the top of the loop body 626 (same code
 // each: the scope moves no load). Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550
+// MATCH each run; control 626 at 4250/4259 B, aligned 139; body unchanged). The loop head's tables as named locals
+// ahead of the loop: the limit table pointer 649 (4275 B, first difference +0x9: the hoisted pointer takes a register
+// across the loop), the node table pointer 649 (4275 B), both 647 (4272 B); the entry and limit rows formed by pointer
+// addition instead of `&a[i]` 626 (same code); the node's limit index read into a short local in place of the node
+// pointer 626 (same code). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
