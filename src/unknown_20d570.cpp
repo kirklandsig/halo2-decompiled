@@ -149,7 +149,6 @@ void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
 			event.unknown00 = 0;
 			event.unknown02 = 1;
 			event.data = data;
-			/* the callers pass the mode and the filter as longs */
 			function_1fbac0(object->actor_index, arg_2,
 				mode, 1, &event);
 		}

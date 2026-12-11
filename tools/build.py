@@ -120,9 +120,11 @@ INLINE_THRESHOLD = 81
 # entries of the cycles it reaches, so that calling it first does not move theirs.
 #   0xdbc80: the cycle around 0xd6800 (130 functions); with 0xb8540 decompiled the file order enters it at 0xb8540
 #     (ai.cpp), and 0x1ed340 or 0xe18d0, custom in retail, becomes the target of the closing call.
-#   0xbab40, 0xcbf60, 0x20d0c0, 0x25d020: the entries the file order already gives the cycles 0xdbc80 reaches.
-#   0x1fbac0: the cycle 0x1fb7e0 -> 0x1fbac0 -> ... -> 0x25b620 -> 0x1fb7e0; entered at 0x1fb7e0, 0x1fb7e0 takes /Gr's
-#     default convention where retail's is custom, and its callers follow.
+#   0xbab40, 0xcbf60: the entries the file order already gives the cycles 0xdbc80 reaches.
+#   0x1fbac0: the cycle 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 -> 0x25b620 -> 0x1fb7e0. Entered at 0x1fb7e0,
+#     0x1fb7e0 takes /Gr's default convention where retail's is custom, and its callers follow. With 0x1fbac0 live, the
+#     cycles around 0x20d0c0 and 0x25d020 join this one (about 33 functions), so their own entries below are passed over;
+#     they stay listed for the trees where those cycles are separate.
 ENTRY_FIRST = [0x1fbac0, 0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
 BALLAST_FUNCTIONS = 9000  # comfortably past the size where inlining changed
 TOOL_TIMEOUT = max(1, int(os.environ.get('HALO2_TOOL_TIMEOUT') or 600))

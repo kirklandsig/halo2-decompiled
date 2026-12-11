@@ -45,38 +45,3 @@ struct s_prop_node_view;
 
 
 struct s_squad_choice;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-struct s_1fb7e0_data;
-struct s_1fbac0_event;
-
-
