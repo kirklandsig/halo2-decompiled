@@ -579,6 +579,11 @@ struct s_2fd90_projection
 // used by the j row 98 each (same code); the else arm k, d, then the zeroes 87 (same code). On the half-size order
 // with the else arm k first: the rows as an ascending two-step loop 95 (+0x12, the first cross product's operands
 // flip), descending 98; the plain rows 111. Body unchanged (each lead form is match-only).
+// M3 lane 1 r234 (fast screen with 0x2fb70, 0x141590 and 0x2c790, MATCH each run; control 122 at 1278 B, +0x28a).
+// Forms: the near-plane rows summed forward first (`forward.i * i + left.i * j + up.i * k`) 122 (same code); the
+// cutting plane's distance read into a local beside i, j and k 122 (same code); its normal copied into a vector local
+// first 355 (1313 B, first +0x3); the plane as four scalar locals 195 (1278 B, first +0x2: the frame grows to 0x78 and
+// the entry's loads move), declared k, d, i, j 195 (the same code). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
