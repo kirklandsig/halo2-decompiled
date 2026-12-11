@@ -1739,6 +1739,32 @@ void function_1e3b60(long actor_index);
 // of the next link 404; `sampled_one` typed `char` 404; the walk index `long const` 404; `sampled_one` declared ahead
 // of the actor lookup 404 (all five the same code); the listed `if (!0x2641c0(...)) sample = false;` re-measured 460
 // (1652 B). 25 here in every form; the index is still pushed. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r258 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x2641c0 and 0x264210, MATCH each
+// run): the one difference is still 0x262ba0's argument, pushed where retail passes it in EAX. Forms in 0x262ba0's
+// body: `sample` and `update` in separate declarations with `sample` first 404 (same code); `update` declared first
+// in the loop, ahead of the walk index, 402 (1620 B); the sampling arm as `sampled_one = update = sample = true;`
+// after the counter reset 405; the counter test written `*(short *)(actor + 0x50) <= *(short *)(p + 0xc)` 404 (same
+// code); the sampling block's test written `sample == true` 414 (1620 B). 25 here in every form. Body unchanged;
+// still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r222 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680,
+// 0x264b50, 0x264210, 0x2641c0 and 0x25c820, MATCH each run unless said; 25 here in every form). Forms in 0x262ba0:
+// the release pair through a plain file-local helper (no `__forceinline`) 404 (same code: 0x25c820 is still expanded
+// inside it); the same helper declared `inline` 404; that helper with 0x2641c0's noinline declaration dropped 509
+// (1696 B; 0x264210 then expands 0x2641c0, 114); retail's expanded walk (index and next in iterator cells, the index
+// copied once per node) 443 (1616 B). Lead, no gain: retail's release site sets the prop index up in EAX before it
+// pushes the actor, so 0x25c820's parameters read (actor, prop); declared that way with every call swapped, 0x25c820
+// and its four other callers still match and 0x262ba0 is the same code (404). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r224 (reduced-image screen with 0x262ba0 (404 at 1624 B), 0x264210, 0x2641c0, 0x263210 and 0x264330; 25
+// here in every form). Allocator reading in 0x262ba0: the actor index's whole-function candidate (17) colours after the
+// `update` byte (30, EBX), and with the flags in memory (diagnostic) it is still not coloured ("weighted cost <= 0":
+// its loop uses are mostly pushes, free from memory), so the prop index takes EBX; retail's index lives in EBX and is
+// passed there to 0x1e2150, 0x2683f0 and 0x25ac00 as ours reloads it for. Retail also tail-merges case 1's 0x25c820 call
+// into the release block's call. Forms in src/unknown_265cb0.cpp: 0x2641c0's noinline declaration dropped with its body
+// as one result local (single exit) 0x262ba0 489 at 1684 B, 0x2641c0 15; dropped with 0x264210's call result in a named
+// bool 509 at 1696 B; dropped with 0x2641c0 reading its point parameter directly (no pointer to it) 509, 0x2641c0 still
+// MATCH; 0x264210's prop reference through the existing prop_ref_get, noinline kept, 404 (0x264210 MATCH, same code);
+// that with the noinline dropped 509 (0x264210 114 at 139 B in each dropped form: it still expands 0x2641c0). Body
+// unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

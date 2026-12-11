@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11165 retail functions now match byte for
+Decompilation is under way, and 11171 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11165 of 11326 game functions (2490253 of 2786206 bytes, 89.38%)
+matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12634 of 17654 functions in scope (2785040 of 3904218 bytes, 71.33%)
+matched 12640 of 17654 functions in scope (2792729 of 3904218 bytes, 71.53%)
 ```
 
 Matched code so far includes:
@@ -91,9 +91,9 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-10 every object compiles and
-the game links with the stub files; 31 functions with source are not
-reachable yet, and 10 of 2774 named globals are not at retail's starting value
+The whole-game build is tracked too. On 2026-12-11 every object compiles and
+the game links with the stub files; 17 functions with source are not
+reachable yet, and 10 of 2752 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
 ## Recompiling
@@ -128,6 +128,8 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-09, after #1979 and #1985 | all 1887 | yes | 17 | 31 | 10 of 2783 |
 | 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
 | 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
+| 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -382,7 +384,8 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
-  addresses (#1988).
+  addresses (#1988); and the postgame results object as one object in both
+  builds (#2018).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
   0xa5a60 (#1995), the last unmatched function in its file, and macOS
   support (through Wine) in both Xbox SDK build launchers (#1979).

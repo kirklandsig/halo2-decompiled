@@ -869,6 +869,19 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // argument without the short cast 534 (2663 B), as a shift by 6 102, as a sizeof product 102 (same code); on main the
 // size argument without the short cast 287 (2663 B); the count sum and the strip base given descriptive names, in
 // both name orders, 91 (same code: the cells follow references, not names). Body unchanged.
+// M3 lane 1 r235 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91). The block allocation through
+// a file-local forceinline wrapper taking only the size (the pool and the type inside it) 91 (same code: the size still
+// takes ECX); that with the short count-loop index 102 (same code as the short index alone); the tint call's mode
+// argument without the `(dword)` cast 91 (same code); the luminance default declared ahead of the maximum 94; the
+// maximum as one `||` test with the short count-loop index 123. Body unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x180b60 and 0x17cfa0, MATCH each run; control 91). 58 of the 91 rows are substantive:
+// the entry's fifth-argument register (ECX for retail's EAX, the scratch rotation one step off), the count loop's
+// 32-bit index (retail tests the strip count in 16 bits and zero-extends it), the count-sum and vertex-index slot pair,
+// the luminance sum's operand order and the four transform copies' x-row products. Forms on main: the running maximum
+// as one test (`local_12 == 0 || local_18 > local_9`, the two identical arms merged) 112; the luminance default as an
+// else arm 590 (2663 B); the definition's type read once into a named short for the 0x17cfa0 argument and the luminance
+// test 643 (2696 B); the count sum declared just ahead of the count loop 625; the vertex index declared in its for 142.
+// Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

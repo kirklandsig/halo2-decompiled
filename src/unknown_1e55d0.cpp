@@ -971,6 +971,40 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 0x1ed340 45 and 0x2901e0 29); the shape match tested directly with no `same` bool 267 (1196 B); the position rows
 // with the input's point first 262 (same code); the match as `same = current == shape;` widened under
 // `if (compound)` 282 (1224 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane AO r15 (fast screens with the twelve matched peers above, all MATCH each run; control 262 at 1192/1164 B).
+// Retail's shape block: the input's shape loaded once into ESI for the null test, a direct branch on the compound
+// type call, the compound arm re-reading the body's shape for both compares, and the plain arm comparing the body's
+// shape through a `sete` bool; the type calls re-read the input's field. Forms: the shape in a local for the null test
+// and the compares with the result set by `if (compound) { ... } else ...` (current read inside the compound arm) 280
+// (1224 B; the whole shape block is then retail's row for row, but the capsule arm grows: a lead); that with no shape
+// local 297; that with the 0x20 flag as `(... >> 5) & 1` 280 (same code); with velocity stored before the reference
+// is bound 286 (1228 B); with the type calls reading the shape local too 261 (1204 B; retail re-reads the field there,
+// and 1 is under the bar); the result as one conditional on the compound test 306 (1228 B); on main's body the shape
+// local for the null test and the compares 269, and for the compares only 269. Still BLOCKED-BY 0xb7430. Body
+// unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 308 by this lane's
+// counter, which masks stack offsets). With 0x1ec690 live the head now agrees through the 0x1e5b50 call; the first
+// difference is the shape block. Forms: lane AO r15's shape block (the input's shape in a local for the null test and
+// the compares, the result set by `if (compound) { ... } else ...`) 280 (1224 B, aligned 85); that with the capsule
+// radius as if/else on a `reduced` local 280 (aligned 74), as a conditional on it 280 (aligned 74); the radius if/else
+// alone on main's body 262 (aligned 297); the moved object's component index in a named local for the test and the
+// call 262 (same code); the velocity test with its sum written out 262 (same code). Left on the aligned-74 form: the
+// 0x20 flag's shift test, the velocity NULL test, 0x1c4a80 expanded (retail calls it from the expanded 0xb7430 with a
+// non-constant argument), the rate and object-index reloads, and 0xdc370 called at both capsule exits. Still
+// BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with the twelve matched peers above plus 0xa9f70 and 0xdc370, all MATCH unless noted;
+// control 262 at 1192/1164 B). Question: is the capsule destructor expanded only because the `__forceinline` helper
+// carries its nested calls in with it? Written in place (retail's two 0xdc370 calls come back), the in-place arm 333
+// (1188 B), the in-place arm with the capsule in its own block and a `hit` result tested after it, as matched 0xa9f70 does, 321 (1180
+// B; one destructor call, not retail's two); in both this function's register parameter moves (the input arrives in
+// EAX) and six peers change with it, as round 254 saw: 0x1c4b00 then takes a parameter on the stack where retail passes
+// it in ESI (133), 0xb77d0 49, 0x118700 92, 0x1eb6f0 31, 0x1ed340 45, 0x2901e0 29. With `&position == NULL` at the
+// 0x1c4a80 call as well, so that the call set is retail's exactly (0xdc370 called, 0x1c4a80 out of line), the same six
+// still change (342, 1120 B, diagnostic), so the peers follow the order in which the link reaches the capsule's
+// callees, not the call set: a lead for a link-order model, not a spelling. Also: the velocity as a pointer local at
+// the top (tests, calls and the position rows through it) 262 (same code); the radius passed to the capsule as a
+// conditional on the reduced value 262 (same code). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-11: 11171 functions match
+
+```
+matched 11171 of 11326 game functions (2497942 of 2786206 bytes, 89.65%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, `0x24cf66` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
+- @Scarlet-Noble's #2018: the results object at 0x510cb0 is declared once for both builds, with the input-device block kept as its field in the game build; `0x54590`, `0xc2d00` and `0x185be0` matched as accepted link-time coin flips (their source is unchanged).
+
+## 2026-12-11: 11169 functions match
+
+```
+matched 11169 of 11326 game functions (2494445 of 2786206 bytes, 89.53%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 583 (#2016): `0x48ee0`, `0x4cbf0` and `0x91f00` match.
+
+## 2026-12-11: 11166 functions match
+
+```
+matched 11166 of 11326 game functions (2491572 of 2786206 bytes, 89.43%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x41640` and `0x185be0` lost (layout flippers whose matches come and go; their source is unchanged; both accepted):
+- @andrewnakas's #2014: 0x10cf80 matched with machine 3's held support-plane helper form, and `random_unit_vector` takes its arguments in retail's order (seed, then result) at its definition and every caller; 0x41640 and 0x185be0 lost as accepted link-time coin flips (their source is unchanged).
+
+## 2026-12-10: 11167 functions match
+
+```
+matched 11167 of 11326 game functions (2494814 of 2786206 bytes, 89.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 581 (#2011): `0x185be0` and `0x239e50` match.
+
 ## 2026-12-10: 11165 functions match
 
 ```

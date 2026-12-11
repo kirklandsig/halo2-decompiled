@@ -2530,6 +2530,26 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // checksum compare through the header type's `map_value` on both sides (the file's stored header viewed as the header
 // type) 7; `written` declared ahead of the resize call 7; `resized` declared at the size-mismatch block's top 7; `written`
 // declared at that block's top 7 (the four 7s the same code). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B; the named write-handle copy just ahead of the call rebuilt 114 at 917 B). On main: the write's handle through
+// `s_file_handle const &` bound to `*handle` 7 (same code). On the copy form, a file-local inline that emits no code
+// between the write and the close, aimed at the scratch temporary the close is missing: the count test through it 114,
+// the close's open test through it 114, the close's handle argument returned by value from it 114, `written = true`
+// through a setter 114 (917 B each: the close still pushes the tested EAX). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The write's handle in a named copy (0x2141f0's spelling) gives retail's write block exactly, but one scratch
+// temporary fewer is handed out before the close: the close's handle copy coalesces into EAX (`push eax` for retail's
+// `mov ecx, eax; push ecx`), the checksum load moves to ECX and two loop-head pads shift, 114 (917 B). Forms: the copy at
+// the top of the resized block 114; with a named flags object after it 114; the copy after the header's string clears
+// 114; with the stored checksum read into a local bound to a `long const &` 114; with the close's handle in a named copy
+// in the close arm 114 (917 B each). Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B). Forms on main: the header-read arm taking the file record again from the table by index
+// (`&g_557c90.files[index]`) for the validation path and the stored checksum 7 (same code: the address merges with the
+// handle pointer); the validation call and the checksum compare in one `&&` expression 78; the checksum compare written
+// header first 7 (same code). With the write's handle in a named copy just ahead of the call (114 at 917 B): plus the
+// re-fetched record 114. One named handle copy taken ahead of the resize and passed to the resize and the write (the close
+// keeps `*handle`) 139 (917 B). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

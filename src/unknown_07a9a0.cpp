@@ -971,8 +971,8 @@ long function_193400(s_surface_description *variant);
 long network_session_get_maximum_players(c_class_58d20 *session);
 bool balance_teams_by_count(long player_count, const long *parties, long team_count, long maximum_team_size,
 	bool flag_parties, long minimum, long maximum, bool use_parties, long *imbalance);
-bool balance_teams_can_add(long player_count, const long *parties, long extra_count, long team_count,
-	long maximum_team_size, bool flag_parties, long minimum, long maximum, bool use_parties, long maximum_imbalance);
+bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,
+	long minimum, long maximum, bool use_parties, long maximum_imbalance, long player_count, const long *parties);
 
 struct s_session_summary;
 long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index);
@@ -1033,7 +1033,8 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 {
 	return (variant->type == 4 && variant->flag_604) || variant->type == 5;
 }
-// score 832 (was 841): The frame is 0xd0 versus 0xb4, 2812/2828 B. The opening variant lookup expands and the
+// score 855 (was 832; 841 earlier): The frame is 0xd0 versus 0xb4, 2796/2828 B (2812 B and 832 until lane 13 r223
+// put the 0x91f00 call's arguments in that function's matching order). The opening variant lookup expands and the
 // upper-capacity selector remains a call; imbalance now uses existing matched function_193400 with retail's false-first
 // excess ternary (0x7ea40..0x7ea92) and add_mask minimum matches 0x7eaea..0x7eb08. Earlier score 841, 871, 964.
 // Frame 0xd0 versus 0xb4. The opening lookup expands and the upper-capacity selector remains a call.
@@ -2491,6 +2492,34 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // variant lookup after the summary and capacity reads 818 (2816 B) but 0x73530 1 (the session then arrives in ECX, not
 // EAX; lead only); the player's adjusted value started from `rating` in place of a second `summary->first[i]` read 844
 // (2800 B). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 15 r216 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH unless noted;
+// control 832 at 2812/2828 B, +0x2): the write-only group id copy dropped 958 (2676 B, first difference +0x0: the frame
+// shrinks below retail's); the result flag declared after the opening test 851; the output cleared ahead of the flag 832
+// (same code); the adding-group flag declared at the party-mask block 856 (2792 B); the top lookup taking the getter
+// directly with the variant index read again ahead of the player loop 894 (2744 B; 0x73530 8). Still BLOCKED on the
+// link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 2 r219 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH each run;
+// control 832 at 2812/2828 B, aligned 973). The opening tests, the player loop's copies and the group loop already
+// follow one order statement by statement; forms: the adding-group flag declared right after `available` 843 (aligned
+// 972); the identity's two-bit exclusion test through a file-local inline predicate at both loops 832 (same code); the
+// group loop's rating read into a local ahead of the exclusion test 866 (2784 B, aligned 944); the first and third
+// together 866; the first and second together 843. Still BLOCKED on the link's inline choice for the top 0x192e60.
+// Body unchanged.
+// M3 lane 13 r223 (fast screens, then the plain check): 0x91f00 now matches with its parameters as (extra count, team
+// count, team size, party flag, minimum, maximum, use-parties flag, maximum imbalance, player count, party list), so
+// the one call here passes them in that order. The call's set-up is then retail's instruction for instruction (the
+// party list's base loaded first, the seven pushes with their two reloads, the player count read, `add ecx, 0x194`,
+// the extra count moved last; one register and the frame offsets apart), where it used to form the list with one
+// `lea` after the pushes. The positional count rises 832 -> 855 because the body is now 2796 B (was 2812; retail
+// 2828) and the rows after the call shift; aligned with branch targets masked, 285 rows agree where 277 did.
+// Nothing else in this body changed. Still BLOCKED on the link's inline choice for the top 0x192e60.
+// M3 lane 2 r221 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH unless noted;
+// control 855 at 2796/2828 B, +0x2). The call list differs in three choices: ours expands the top 0x192e60 and calls
+// 0x193300 and 0x631f0, retail calls the top lookup and expands the other two (its loop copy of 0x192e60 sits in the
+// expanded player value). Forms: the result flag declared first 855 (same code); the output cleared first 843 (2812 B,
+// 0x73530 8); the capacity read first 842 (2812 B, 0x73530 8); the summary read first 844 (2812 B, 0x73530 8); the
+// type-5 machine scan as a `while` loop 855 (same code). Each 0x73530 loss is the session arriving in another register.
+// Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
@@ -2657,8 +2686,8 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 				if (variant->type == 4 && variant->flag_604) maximum = ratings_party_minimum(variant) - 1;
 				for (long count = minimum; count <= maximum; count++)
 				{
-					if (count <= available && balance_teams_can_add(out->player_count, out->groups, count, teams, team_size,
-						ratings_party_limited(variant), ratings_party_minimum(variant), ratings_party_maximum(variant), true, function_193400(variant)))
+					if (count <= available && balance_teams_can_add(count, teams, team_size,
+						ratings_party_limited(variant), ratings_party_minimum(variant), ratings_party_maximum(variant), true, function_193400(variant), out->player_count, out->groups))
 						out->add_mask |= 1 << (count - 1);
 				}
 			}

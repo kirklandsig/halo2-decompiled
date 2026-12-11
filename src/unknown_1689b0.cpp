@@ -2938,6 +2938,37 @@ real magnitude3d(vector3f const *v);
 // (2908 B), positive first 143 (the lead's code); on the lead both reconstruction points as `prism->points + index` 143
 // (same code), the second point reconstructed first 585 (2861 B), `inside` set ahead of the nearest reset 143 (same
 // code). A forced-ranking search on the lead (16 single decisions) found nothing below 143. Body unchanged.
+// M3 lane 16 r258 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 343 at 2896 B).
+// Retail's edge arm keeps the negative point in XMM0..2 as the sum's destination (`addss xmm0, xmm3`), with the
+// negative copy and the negative hit sharing one tail; ours adds into a copy of the positive point and leaves the
+// negative z in memory. Forms: `negative` declared ahead of `positive` 343 (same code); the normal arm's `negative =
+// *point;` ahead of its ray 409 (2893 B), with the declarations swapped as well 409; the nearest distance seeded from
+// the existing FLT_MAX global 343 (same code); the tallies initialised count then radius per kind (edge count, edge
+// radius, face count, face radius) 341 (a declaration order under the bar). Body unchanged.
+// M3 lane AO r16 (fast screen with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH; control 343 at 2896 B). Retail
+// stores the FLT_MAX reset right after the plane distance, ahead of the projection: the reset moved there 328, with
+// `inside = true` after it 325 (the reset's store then sits at retail's row; only the inside store and the face/edge
+// tally stores stay swapped), `inside` ahead of it 325, the reset declared there as a loop local 325, the reset at the
+// prism loop's top 343 (NOT kept: order, 18 under but not a match); both averages through a named reciprocal 640 (2921 B,
+// frame moves); with the reset form 639; the reset form plus the middle written positive first 204 (2864 B; both are
+// order leads, held). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B). Retail's prologue stores the tallies edge count, edge radius, face count, face radius, and the nearest
+// reset right after the plane distance. Forms: the tallies per kind (count then radius) with the reset right after the
+// plane distance 326; that with `inside = true` ahead of the projection 323; with `inside = true` at the prism loop's
+// top 321 (the prism loop's opening exact); the middle computed in place of the negative end 616 on that form, 617 on
+// main (2917 B); the 321 form with the middle's sums written positive first 200 (2864 B; arms, middle, half and
+// tallies exact; left: the vertex-loop cursor in EBX against retail's EBP with its cross and candidate XMM colours, and
+// the exits' reciprocal products load the reciprocal first where retail loads the sum first); that with both exits
+// through vector3f_scale by the reciprocal of the count 579 (2877 B). A forced-ranking search on the 321 form (16
+// single decisions of 2837) found none under 321. The 321 and 200 forms are order and operand-order leads (not a
+// match), so not kept. Body unchanged.
+// M3 lane 13 r224 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B). The radius test as an early return ahead of the tallies (the point and radius stored, false returned) 648
+// (2899 B, first difference +0x13); both average arms storing the radius ahead of the three components 343 (2896 B,
+// first difference unchanged); each component multiplied by an inline reciprocal of the count 611 (2909 B); the
+// normal flag assigned from the direction's magnitude compare 617 (2918 B); the negative end set to the point ahead
+// of the arm test (the normal arm without its copy) 465 (2903 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

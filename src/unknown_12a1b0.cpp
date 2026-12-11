@@ -850,6 +850,19 @@ void function_11bed0(s_location *location, point3f const *point);
 // code); the first index tested `>= 0` 78; the pool local const 77 (same code); the first sound through the existing
 // datum_get_absolute_inlined 106 (240 B). 0x11bed0 stays expanded in all five; still BLOCKED-BY its inline decision.
 // Body unchanged.
+// M3 lane 5 r317 (H2M_FAST with 0x11bed0, 0x21dde0, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control 77). Whether
+// a pointer variable at the call cools the site as it does elsewhere: round 88's walk re-measured 148 (271 B); with
+// the call's two addresses taken through a spatial-block pointer in the arm 136 (265 B); with a source pointer for
+// the test and the call 160 (281 B); main's walk with the spatial-block pointer in the arm 72 at 217 B (a one-use
+// pointer, lead only); with the source pointer 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged;
+// still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 15 r218 (H2M_FAST with 0x11bed0, 0x11be90, 0x21dde0, 0x125920, 0x14a280, 0x16bc00, 0x219d90, 0x219cc0,
+// 0x21cf80 and 0x1d48f0, all MATCH each run; control 77 at 217/217 B, +0x1). On round 88's datum walk: the sound
+// pointer declared at function scope 148 (271 B); the call through a block-local reference to the sound's source 148
+// (271 B); the absolute index named once and used for the element and the next scan's start 116 (249 B). On this
+// body: the reference to the source in the audible arm 77 (same code); the first sound's NULL initialiser ahead of the
+// first scan 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's inline
+// decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4191,6 +4204,31 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // : false` 495 (both the same code); the two gates as one `definition_index != NONE && looping_sound_system_available()`
 // test 768 (2510 B; 0x18a7b0 27, 0x21d630 120); the definition pointer formed ahead of the availability test 509;
 // `created` declared at the top beside `result` 567. Body unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, MATCH each run; control 495 at 2504/2518 B, aligned 269, masked 127). Forms: the
+// start arm's fade-in duration read once at the top of the faded branch and passed to the fade-in call as well 617
+// (exactly 2518 B, aligned 273, masked 133); that with `(bool)` on the two post-walk alternate compares 606 (2508 B,
+// masked 123; every opcode count then within two of retail's); the two `(bool)` compares alone 628 (2496 B, masked
+// 119); those with the listener-gain clear as a counted loop of zero stores 715 (2508 B); the duration form with the
+// counted clear 706 (2518 B); the duration and `(bool)` forms with the alternate bit computed inside the NONE guard 659
+// (2492 B, aligned 252, masked 110, retail's EBX = 1), plus four element zero stores 686 (2508 B), the four stores
+// without the guard form 725. Body unchanged.
+// M3 lane 13 r222 (reduced-image screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B, aligned 269). Forms: the sound_class parameter typed `short` (definition and both
+// declarations; its two uses already narrow it) 495 (same code); `created = true` ahead of the creation call on main's
+// body 494 (aligned 269: the flag store moves ahead of the pushes, not retail's compare-first order; one point, not
+// kept); the listener-gain clear as four integer zero stores through the elements' bits (diagnostic) 710 (2501 B);
+// `result` declared ahead of `alternate` 495 (same code); no `alternate` local, `(flags & 1) != 0` written at its two
+// uses 762 (2505 B, aligned 386). Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B). On lane 6 r274's lead (the sound_class store after the source copy, re-measured 488) the
+// parameter homes are retail's, but the track definition still wins EBP (120 against the track's pieces) and the track
+// is the object spilled to sound_flags' home, where retail spills the definition there and keeps the track in EBP.
+// Forms: the track pointer and seed computed after the track-alternate test 601 (2535 B), on the lead 596; on the lead,
+// the start arm's phase zero stored at the end of each arm with next_state copied after the arms 663 (2500 B: each arm
+// keeps its own store, no merged store and reload), `alternate` inside the definition guard 654 (2488 B, aligned rows
+// 697 of 767), that with the short-counted gain clear and the creation arm's `if (index == NONE) result = false;`
+// (r104's lead) 585 (2500 B, aligned 700). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

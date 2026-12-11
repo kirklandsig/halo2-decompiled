@@ -2444,6 +2444,43 @@ PRIVATE inline long score_string_list_1608e0()
 // (2856 B); the name width as a short 707 (2856 B); x built in 16-bit steps (`x = width / 2; x -= ...; x += left;
 // x -= 0x86;`) 679 (same code, left still read once); x in two statements 679; the width as a long 679; both 679;
 // the width truncated implicitly (no cast) 679. Body unchanged at 679.
+// M3 lane 15 r216 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). The held 41 form re-measured: 41 (2879 B, first
+// +0x9e). The allocator's ranking on it: the panel pointer scores 34 with the hoisted false store (one reference in the
+// 0x188 test's block, where three values are referenced) and 28 with that store in the else arm, where it ties with the
+// origin's x and y (28 each, referenced in the title's alpha and initialise blocks); they were created later and win the
+// tie, so the panel loses EBP (686). Retail keeps the else-arm store and EBP, so retail's panel scores at least one
+// point more somewhere. The 41 form's other difference past the opening is one scratch rotation (ours ECX, EDX, EAX
+// where retail has EAX, ECX, EDX) from the score label's inlined string lookup to the time label's test. On the 686 form:
+// the else arm's two stores swapped 686; the alternate flag as `function_15eaf0() == false` 686; the score flag's false
+// store both ahead of the test and in the else arm 316 (2879 B, first +0x9e: the panel keeps EBP but both stores stay,
+// four bytes more in that block); the 0x188 test held in a named bool 686; the time flag's test negated with its arms
+// swapped 686. Body unchanged at 679.
+// M3 lane 2 r219 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). Held 41 form re-measured 41 (aligned 30). On
+// it, the opening flags pocket is a ranking: the inlined team test's result scores 32 and the options pointer 28, so
+// the result takes EAX; a forced decision putting the options pointer first gives 35 (first difference +0xc4), one
+// unit either way does not. Forms: the alternate flag as `function_15eaf0() == false` 41, as a conditional 41, through
+// a named bool 41; the options pointer in a named local for its four reads 41 (all the same code); both flags preset
+// false with one arm 672; the row sum named once 41; the two counts in named locals 327 (first +0x73); the height
+// ahead of the row total 48; the team count named with the row sum 327. With the score flag's false store back in
+// the else arm (686), the panel's opening piece scores 28 and ties with the origin's dword piece (28, created later),
+// which then takes EBP; a forced decision lowering that piece by one, or raising the panel's, gives 34 (first +0x9e),
+// so retail's panel wins that tie by one unit somewhere in its blocks. Forms on the 686 form: the row copy taken after
+// the title block 280 (the panel keeps EBP, but the copy then leaves retail's place); the title bounds as an aggregate
+// initialiser 686; right and bottom from the bounds' own left and top 686; the header row as `+= 0x18` 686; the
+// display's team count at the team gap 683; the 0x188 test through a named value 686; the row total as one float
+// local ahead of the title 682, at the top 658; the scroll element through a reference 604 (2847 B); the header
+// widths in main's order 684, time first 684, name/score/time 686, score/name/time 684; the height after the flags
+// block 698 (2863 B); the row total ahead of the title 357, after the flags block 294; both late 710. The 0x19eae0
+// conditional argument on main's body 706. Body unchanged at 679.
+// M3 lane 2 r221 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). Held 41 form re-measured 41 (2879 B, first
+// +0x9e) and the 686 form 686. Aimed at the origin's dword piece that wins the panel's tie: on the 686 form, the title
+// bounds taken from the row position 686; left and top from the row position with right and bottom from the bounds'
+// own 686; x from the row position and y from the origin 686; that bounds form on the 41 form 41; the title bounds
+// from the row position with the header row as `+= 0x18` 686. Each time the copy folds back to the origin and its
+// piece keeps its references, so the tie is unchanged. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -2182,6 +2182,25 @@ struct s_actor_looking_structure_view
 // `directions + i` 4; the score as one flat sum i, k, j 141 (927 B); the direction array declared ahead of the trace
 // record 4; the normalizer's test written `0.f < ...` 4; the score's product written `fraction * (...)` 4 (the 4s the
 // same code). Body unchanged.
+// M3 lane 13 r221 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4):
+// the selected vector stored into the specification member by member 134 (925 B); the loop counter a `word` 5; the
+// horizontal forward built ahead of the sector test, with the length test joined to it by `&&` 16 (first +0x76); the
+// selected pointer declared inside the selected test, the test reading the array element 142 (927 B); the
+// specification's vector stored by memcpy 145 (928 B). Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4), each on the 4 form:
+// the trace record typed as the header's named sector-trace view with `trace.blocked` for the first-byte read 4; the
+// loop's trace through the eight-argument declaration 4 (the two 4s the same code); the first trace so 20 (first
+// +0x13b: cross i's `v.k * axis.j` then loads v.k first as retail, but the dot's j product and the j row turn), both
+// traces so 20; the clamped sum named `dot` ahead of the clamp 14. On the first-trace 20 form: the named `dot` 30; the
+// sector-trace view 20; the angle ahead of the copy 20; the fraction ahead of the copy 20; the angle constant first 20;
+// the score written forward first 20; `directions + i` at the rotation 20 (the 20s that form's code); the best score
+// declared ahead of the best index 22. Body unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4): the clamped,
+// fraction-scaled score named `weight` (compared and stored) 14; the clamp as `if (0.6f > score) score = 0.6f;` then
+// `real weight = score * fraction;` 72 (first +0x55); `real weight = fraction * (...)` with the clamp inside 14; the
+// dot named `alignment` with the weighted product `weight` 14 (the 14s keep both rotation operand swaps and turn the
+// tail's products); the loop's hit test written `!= 0` 4 (same code); re-measured, the structure global held in a view
+// pointer local for the count test and the pathfinding read 123 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2781,6 +2800,20 @@ struct s_actor_looking_turn_request
 // or the 0x10f630 result also read through a const reference 544 each (same code); on main, the 0x10f630 result, the
 // current side or the animation state through a const reference 442 each (same code); the actor pointer bound through
 // `s_actor_looking_view *const &` 547 (2000 B, masked 198). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x1fdd90, MATCH each run; control 442, aligned 355 / masked 180). Diagnostic
+// base (not counted): an implied `animation_state != 6 &&` ahead of the 0x1fdd90 test keeps retail's 0x1fdd90 call,
+// 591 (1952 B). On that base: the three entry flags as `bool` 606 (1936 B); the looking output flag store repeated in
+// each aiming arm 532 (1996 B, masked 144: retail cross-jumps the identical stores into one tail, its shared aiming
+// test follows the marker arm and the state stays in DI); that store form with the aiming chain nested under `if
+// (animation_state != 6) {...} else {marker arm}` 576 (2064 B). On main: the per-arm stores with `bool` flags 562
+// (2056 B); the aiming chain nested under `animation_state != 6` with the marker arm as its else 531 (2028 B, aligned
+// 390 / masked 219). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 13 r225 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442 at
+// 2016/2020 B). 438 of 542 listing rows differ, all fallout of the expanded 0x1fdd90's register pressure from the entry
+// on. Forms: the target-point local renamed (same-size slot name order) 442 (same code); the 0x297600 call ahead of the
+// three flag declarations 445; `forced` declared with the three entry flags 445; the four cosine locals declared first
+// 442 (same code); the turn block reading the unit index at each use 442 (same code, as m3 lane 9 r76 measured). Still
+// BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

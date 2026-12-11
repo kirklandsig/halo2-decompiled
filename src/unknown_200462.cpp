@@ -796,6 +796,28 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // (`= span * height; *= 0.5f;`) 12; both half extents so 12; the first step's product in a named one-use local 12; the
 // half-height local declared `register` 12; the closing x step's product written pulse first 12 (the five the 12 form's
 // code: the half height still colours ahead of the stepped x). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms on main: the draw extents
+// read through `s_float_rect const &` bound to the rectangle 14; the corners read through `point2f const &` bound to the
+// running position 14; the four corners through a file-local inline (corners, centre, half width, half height) 14 (the
+// three the same code); the queried point in a local of its own with the running position a by-value copy of it 165
+// (861 B); the rectangle copied from a `s_float_rect const &` bound to the sprite's bounds, in a block of its own, 100
+// (851 B). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). On the 12 form the half height's copy (stamp 240) and the step product's
+// piece (stamp 234) both rank 162 in the draw block; a forced-ranking search over 16 decisions found nothing else below
+// 12. Forms: on the 12 form the four corner y values written ahead of the x step and the x corners 35 (first +0x119), the
+// same on main 37; on the 12 form both x steps with the pulse first 12, the first x step as `x = product + x` 12 (both the
+// 12 form's code); on main the bounds copied with memcpy 14 (same code). Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Every tag-block element read in
+// both passes (the entry table, the sequence, the frame and the sprite) through one file-local element accessor
+// taking the block's address, the index and the element size: returning the sum directly 14 (same code: the frame's
+// address still folds into the load, `add esi, 8`); with the element held in a local inside 12 (the bounds copy becomes
+// retail's `lea esi, [eax + 8]`; the XMM3/XMM4 pair is left); that accessor on a typed two-member block view (count,
+// address) 12 (same code); on the 12 accessor form, the `value20` seconds through a file-local ticks-to-seconds inline
+// taking a `real` with a local inside, then doubled, 12 (same code); the corners' shared values written as chained
+// assignments (`[0].x = [3].x = x - half width` and so on) 87 (846 B). Allocator reading on the accessor form: the
+// `h + y` sum (pass 1, 9 units x 18 candidates, stamp 240) still ties the stepped x's draw piece (pass 2, 9 x 18, stamp
+// 234). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

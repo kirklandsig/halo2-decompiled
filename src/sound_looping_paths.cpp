@@ -1742,6 +1742,22 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `&targets.elements[targets.count++]` 626 (first +0x27); the listener and cluster stores between the bit-7 and bit-4
 // sets 302; the source store ahead of the gain approach 503; the audible test named once ahead of the bit-9 set 302;
 // in the fade scan, the gain approach ahead of the decibel approach 389. Body unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6, aligned 103). Aimed at the fade scan's gain approach, where retail loads the
+// gain, adds the pinned delta to it and stores it back while ours adds the gain into the delta: the gain copied into a
+// local for the approach and stored back 296 (first difference +0x259, aligned 127: the load is hoisted ahead of the
+// pin instead, a steering local, not kept); the approach's change as `-sound->gain` 302 and the decibel change as
+// `-gain` 302 (same code each, re-measured on this body); in the target loop the listener and cluster stores ahead of
+// the bit-9 set 312; re-measured on this body: the flag test as `!(sound->flags & 0x200)` 525 (3312 B) and the gain
+// read ahead of its step 385. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6, aligned 103). Both starts through the existing 0x18a5a0 (`function_18a5a0(tag,
+// NONE, gain)`, the body loop_path_start copies) 705 (3149 B: it stays a call, as its other callers have it, where
+// retail expands it here); the fade scan's done flag set through `sound` instead of the pool lookup 555 (3290 B: retail
+// looks the datum up again there, as main's body does); the blend's degenerate-range test spelled as 0x12aff0 spells
+// it, `!(0.0001f > fabs(0.0f - range))`, 302 (same code); the target's gain in a two-use local for the start and the
+// gain approach 535 (3305 B); the target's step in a two-use local for both approaches 513 (3302 B). Still BLOCKED-BY
+// 0x12aff0 and 0x188f90. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

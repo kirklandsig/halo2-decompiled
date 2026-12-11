@@ -720,7 +720,7 @@ void function_b75a0(long object_index, point3f const *point, vector3f const *for
 	s_location const *location, bool unknown);
 void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 void __stdcall function_b93b0(long parent_index, long object_index, short node_index);
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 void __stdcall function_1e2930(long object_index, long actor_index);
 void function_a83e0(long object_index, long parent_index, point3f const *point, short node_index,
 	vector3f const *forward);
@@ -759,7 +759,7 @@ void function_fa820(long projectile_index, vector3f const *impulse)
 		vector3f_add(&projectile->linear_velocity, impulse, &projectile->linear_velocity);
 
 		vector3f axis;
-		random_unit_vector(&axis, &g_4e7408->unknown0);
+		random_unit_vector(&g_4e7408->unknown0, &axis);
 		real spin = function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__);
 		spin *= (real)sqrt(length_sq3f(impulse));
 
@@ -2684,6 +2684,12 @@ real game_time_get_seconds(void);
 // direct `257`, `mk=16`; `rot_vfirst_out` `257`, `mk=35`; inline `to_target` `328`, `fr=0x2c`; retail-order inline cross
 // `329`, `+0x51`); 1-stmt `speed` `280..290` (`mk=14` with `distance = PIN` + pointer helper, `279` inline `sin/cos`,
 // `280` `if/else if` drift clamp or `function_x84d9e8`). Body unchanged at 332.
+// M3 lane 13 r224 (H2M_FAST with 0xf86f0, 0xf8db0, 0xfa580 and 0xfbd40 MATCH and 0xf8eb0 982 each run; control 332 at
+// 1463 B, first difference +0x4). The projectile speed taken ahead of the lead test and both tests joined in one
+// `&&` 349 (1463 B); the wander amount starting at zero with the last else dropped 356 (1466 B); the drift cosine
+// taken ahead of the sine 331 (1463 B; a statement order, under the bar); the wander's pitch cosine leading the yaw
+// terms in the first two components 332 (1463 B); the wander's second clock (salt times 7) computed ahead of the
+// first 330 (1463 B; a statement order, under the bar). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3165,6 +3171,14 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the origin 4 (same code); the scale statements in z, y, x order 8 (the scale stores follow the statement order); the
 // child position declared beside the centre at the block's top 4 (same code); the member-by-member origin with the
 // add's inputs as (child, centre) and the scale through vector3f_scale 471 (2219 B). Body unchanged.
+// M3 lane 16 r261 (reduced-image screen with 0x1ca690 MATCH; control 4). Both child walks as `while` loops 4; the
+// six raw parent-index reads through the projectile's typed parent field 4; one child pointer declared at the parent
+// block for both walks 4; the child position and its add in a nested block of their own 4 (the same code each); on
+// the 2 form (the centre scaled through vector3f_scale, the add's inputs as (child, centre)) that nested block 2.
+// Diagnostic (a reference that only renames the centre, not keepable without a match): the add and the scale through
+// a `vector3f &` bound to the centre, the add's inputs (child, sum), 2: x and y retail's, z loads the centre; its
+// ranks x centre 0x146c0 over child 0x14580, y 0x14700 over 0x14500, z centre 0x14740 over child 0x14620 (main's
+// form: child 0x14200/0x14140/0x142a0 over the named centre 0x102c0/0x10300/0x10340). Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -3630,6 +3644,13 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // through the existing magnitude3d 982 (same code; retail's square root there is inline as well); the guidance
 // basis crosses through the header cross3f (forward x up, then left x forward) 1031 (4664 B); the movement block's
 // crosses through it 982 (aligned 912); both 997. BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 11 r233 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4; control 982). The movement
+// distance site is one halving hotter than retail's: one extra enclosing test around it (diagnostic) makes magnitude3d
+// a call there as retail (1037, 4699 B), and so does the loop condition's action test written as a conditional (1047,
+// 4710 B), so the loop condition's shape weighs on that site. Forms: the average velocity copied from the velocity
+// local 982 (same code); the distance named first 1048 (4706 B); the loop written with a `for (; ...; )` header 982
+// (same code, still expanded); the end point through vector3f_add_scaled 1061 (4722 B). BLOCKED-BY 0xfaa30. Body
+// unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -4268,6 +4289,12 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // scales-ahead normalize3d, the falloff and the index at each use 1160 (4788 B, aligned 713): eight points, but it
 // needs two declaration moves and the falloff fraction held in damage_scale, so not kept. Without the moves:
 // normalize3d with the index at each use 1198, plus the falloff 1206. Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 11 r233 (H2M_FAST with 0xf8eb0 982 and 0xfaa30, 0xfd7d0, 0xfd4c0, 0xf8200 MATCH; control 1168 at 4796 B).
+// Retail holds a constant 1 in EBX across both impact-effect sites (`or eax, ebx` for the hit-object flag) and keeps
+// the projectile's table offset in ESI through the effect loop. Forms: both noise ranges through the header's
+// function_259d0 1168; the sound request filled in 0x1895f0's own store order 1168; the vitality arm's flag test as
+// `!(object[0x10a] & 4)` 1174 (4792 B); the drift test through the flags bitfield 1168; the impact cosine through the
+// header dot3f 1185 (4828 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

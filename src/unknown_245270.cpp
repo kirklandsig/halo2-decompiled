@@ -1582,6 +1582,25 @@ void function_245400(s_source_245400 const *source, long index,
 // B), with the two plane pointers declared second-first 158, with the named k as the i row's first operand 162 and the
 // pointers swapped 158. Only the shared first-plane load moves anything. Body unchanged; still BLOCKED-BY 0x142640 (its
 // file's /Ob1).
+// M3 lane 13 r223 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, MATCH unless said; control
+// 163 at 783/783 B). Reading of retail's listing: `lea edx, [ecx + edx*8]` at the top forms the second material
+// element's address and never reads through it, so the source held both elements as pointers; both codes are widened
+// into dword homes and each side bit is `shr 15; and 1` on a reload. Forms: element pointers with the codes read at
+// each use, the plane decode ahead of the edge, the vector and the point through the existing 0x142640 and 0x142570
+// and the result pointers picked in an if/else 541 (438 B, both stay calls; 0x245aa0 3); element pointers, codes read
+// through them at each use, named masked indices, sides as `((dword)code >> 15) & 1` and the edge formed after the
+// plane decode 136 (787 B, +0x35, frame 0x2c: retail's first 20 instructions and every row to `pop ebp; je` but XMM
+// numbers), the same with main's statement order (the edge ahead of the plane decode) 190 (783 B), so the 136 is a
+// statement-order form and stays a lead; the 136 form with the facing value from a file-local inline taking both
+// normals and the edge 159, with that helper's dot written i, j, k 159 (same code); the 136 form with the vector part
+// through a file-local copy of 0x142640's body 170 (791 B), with the result pointers picked in an if/else 170 (same
+// code). Body unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1 keeps it a call here).
+// M3 lane 11 r233 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, MATCH unless said; control 163
+// at 783/783 B, aligned 48). Forms: the plane test as a compare of the two plane pointers 224 (766 B, 0x245aa0 108);
+// the transformed point declared at function scope 163; the cross result declared beside the edge 163 (the same code
+// each); the first material's index read after the second material's code 165; the cross taking both normals
+// straight from the plane table (no plane pointer locals) 207 (0x245aa0 43). Body unchanged; still BLOCKED-BY
+// 0x142640 (its file's /Ob1).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

@@ -1755,6 +1755,28 @@ struct s_physical_block_iterator
 // (1217 B); the `case 2` form with `better` uninitialised 201 (same code), with the dual clamp 209; case 0 as an
 // if / else-if / else chain 201 (same code), with `better` uninitialised 201; `better` initialised true and the take
 // test `if (better)` 201 (same code). Cases 0 and 1 stay past the loop in every form. Body unchanged.
+// M3 lane 8 r303 (fast with 0x13d320 and 0x13d830, both MATCH each run; control 201). All forms on the held 35 lead
+// (a size-to-pages helper, a `__forceinline` age test for case 0, `MAX(x, 0)` for the best age, the two-stage
+// insertion, the ring step written inline), which rebuilt at 35 (1213 B, first +0x338). Its two swaps are the deletion
+// walk's high-water value with the bit and the insertion result with NONE (ours EBX/EDI, retail EDI/EBX): the result
+// ranks 72 and avoids EDI because the function-wide pages piece (cost 6, uncoloured) leaves EDI as its last free
+// register. A forced-ranking search matches the whole function when the outer walk's block index ranks above the
+// result in that pass (20 -> 137); at 35 it gives 31. Forms: the clamp through a `limit` local 35 (same code); the
+// pages helper's local renamed 35; `long pages;` then the call 35; the walk index declared first 40 (first +0x87),
+// after `head` 40; `previous` ahead of it 185; pages computed inline 95; the result declared first 395. Ablations: case
+// 0 back to the plain expression 227 (1242 B), the best age as `MAX(0, x)` 219 (1196 B), the ring step through a
+// `next` local 39. Body unchanged (the lead's helpers are match-only).
+// M3 lane 11 r230 (fast screens with 0x13d320 and 0x13d830, both MATCH each run; control 201). Forms: the best copy
+// written in both arms of the have-best test (`if (!have_best)` copy, else the switch and `if (better)` copy) 224
+// (1216 B, first +0x4e); case 0 with the candidate's time in a named local used twice 201 (same code); case 0 written
+// best first (`best.time > candidate->time || ...`) 201 (same code); lane 7 r291's 194 form rebuilt 194 (1229 B), on
+// it the case 0 time local 194 and an explicit `case 2:` label on the age arm 194 (same code each). Body unchanged.
+// M3 lane 3 r377 (fast screen with 0x13d320 and 0x13d830, both MATCH each run; control 201). Lane 8 r301's 35 lead
+// rebuilt 35 (+0x338); the allocator log still has the insertion result at 72 against the outer walk's block index at
+// 20. Forms on the lead: the limit update tested `type == limit_index` first 370 (1235 B, first +0x6b); the expiry
+// test as a plain `if` after the busy store (no `else`) 35 (same code); the new entry's offset, pages and time stored
+// between the two link stages 89 (1227 B); the limit update nested under `if (result == NONE)` 35 (same code); the
+// oldest time stored ahead of the oldest index 37 (+0x18c). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

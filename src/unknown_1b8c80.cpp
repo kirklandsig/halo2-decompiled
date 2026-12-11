@@ -1407,6 +1407,24 @@ extern "C" void _ReadWriteBarrier(void);
 // repeated in each arm's condition, with/without the barrier 52 (215 B) / 57 (218 B); no state local, the slot cast at the
 // flags test and at the point copy, with the barrier 6 (same code); the barrier alone at the very top, ahead of the state
 // and the lookup, 44 (208 B); the barrier alone between the state and the lookup 44 (208 B). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x1ba3f0/0x1ba5c0/0x1f8640, all MATCH; control 6). The 0x50c arm as a call
+// to the existing getter function_1f8640(actor_index) (a file-scope declaration), with the barrier, 48 (209 B: the call
+// stays out of line); with `inline` on function_1f8640's one definition (match-only) 44 (208 B: inlined and folded into
+// the first lookup, the barrier-free code; 0x1f8640 still MATCH), that without the barrier 44, with the state formed
+// after the barrier 44, without the barrier and with the state formed at the head of the NONE block 44 (208 B each: the
+// slot still loads after the jne). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view: the slot is
+// candidate 1 over the NONE block and the flags arm only; a forced-ranking search over 24 scheduler decisions finds
+// nothing below 6, so only a reference to the slot in the entry block can move its load. Forms: the slot parameter
+// typed as the state pointer with no local (the table entry cast to t_slot_list), with the barrier 6 (same code),
+// without it 44 (208 B), with the barrier ahead of the lookup 44 (208 B); the parameter as `s_slot_4c &` with the
+// barrier 6 (same code); the 0x50c arm through the existing function_1f8640(actor_index), no barrier, 52 (212 B: the
+// call stays out of line). Body unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags arm's point copied
+// member by member x, y, z 33; the 0x86 and 0x50c arms nested in an `else` under the flags test, without the barrier,
+// 44 (208 B); the 0x50c arm storing 0x420 before 0x41c 8; the flags arm storing 0x41c before 0x420 6; the barrier at
+// the head of the flags arm in place of the top 44 (208 B, the barrier-free code). Re-measured: the 0x50c flag through
+// a second `actor_get(actor_index)` 44; the nested arms with the barrier 6; the 0x86 test `> 6` 8. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3073,6 +3091,20 @@ void function_1f86a0(long actor_index);
 // nothing below 3. Forms: the default test written `(selection->flags & 0x20) == 0` 3; the head's unit pointer `*const`
 // 3; the waiting test written `(selection->flags & 0x20) != 0` 3; the waiting arm's seat in a named `short` stored on
 // the next line 3 (all the same code). Body unchanged.
+// M3 lane 13 r223 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: the
+// fallback element creation in a file-local inline taking the actor and the slot 3; the iterator set-up in a
+// file-local inline taking the actor, the type and the iterator 3; the selection flags through a byte bit-field
+// overlay with the default arm's `|= 0x29` as three bit sets after the far radius 3, those sets placed where retail's
+// load, `or` and store sit (after the object store, the near radius and the far radius) 3, in the order 5, 3, 0 there
+// 3, and with the arm's tests and the bit-6 copy through the bit-fields as well 3 (the same code each); bit 5 set
+// ahead of the object store with the object stored through the selection 145 (865 B, first difference +0x51). The
+// missing rotating step still has to come from something between the waiting arm's seat block and the default arm that
+// leaves no instruction. Body unchanged.
+// M3 lane 16 r262 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: both arm
+// tests folded into the slot test (`waiting && 0x20` / `!waiting && !0x20`) 146 (862 B, +0x51); the waiting arm's seat
+// read through the actor fetched again by index 176 (874 B, +0xc); `result` declared first, ahead of the actor 10
+// (+0x7); the joint index declared at function scope beside `result` 3 (same code); the default arm first under a
+// negated slot test with the waiting arm as its else-if 34 (+0x16e). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

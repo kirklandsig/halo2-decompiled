@@ -1009,6 +1009,29 @@ long g_55e6c0;
 // clamp (diagnostic) 33; on the lead, the packing accumulated from the width term (`packed = width - 1; packed |= ...`)
 // 29 (same code); a redundant `if (levels > 0)` around the level loop 160 (511 B); `if (entry->element_count > 0)`
 // around it 36 (484 B); the select as `-(long)linear & packed` 125 (492 B; 0x1dc40 9). Body unchanged.
+// M3 lane 16 r258 (reduced-image screen with 0x1dc40, MATCH each run; control 29; r122's lead re-measured 31 with the
+// header pointer formed after the flag store, 29 ahead of it). Allocator view of the select-first form (38, 483 B, its
+// top block retail's): there the height's piece holds three references (store, packing, the format call's push) at 48
+// and takes EAX ahead of the clamp (36, EDX), so the select moves to EBX; on the lead the clamp carries no EAX score at
+// all, so EAX has to be taken over its range by something ranked above it. Forms: on the select-first form the format
+// call given the stored height field 38 (same code); on the lead the levels store after the flag store 29 (same code),
+// after the header word 35; the clamp as `long levels = 0; if (count >= 0) levels = count > 4 ? 4 : count;` 43; as
+// `count >= 0 ? (count > 4 ? 4 : count) : 0` 32. A forced-ranking search over 16 builds on the select-first form found
+// nothing below 38. Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x1dc40, 0x1db10 and 0x1d770, all MATCH each run; control 29; r122's lead
+// re-measured 29 at 484 B): the clamp through the existing PIN_126660 macro 29; the register call in the SDK's member
+// form on the header 29; on the lead the member-form call 29, the levels local through the macro 29, both 29 (all the
+// same code as their base: the macro is the ternary, and the member form expands to the same inline call). Body
+// unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x1dc40, 0x1db10 and the file's other ten functions, all MATCH each run;
+// control 29): the entry's first, +0x7c and +0x8c words declared as `long` members (kind, total bytes, handed-out
+// bytes) in place of `*(long *)` casts of byte arrays, every use in the file, 29 (same code); r122's lead on those
+// members 29 (484 B, the lead's code); the header and level words also as the platform's texture and surface records
+// (members in place of the `sub_header[n]` and `elements[i][n]` casts) 29 (same code); the lead on those records 29
+// (484 B); that with a texture-record pointer local for the header word, the select, the format store, the register
+// call and the loop 159 (469 B). Allocator view of the lead: the levels value (36: three arm definitions and its store
+// in the 12-candidate join block) is coloured in the first pass and takes EAX; a forced-ranking search over 24 builds
+// on the lead found one match, with the levels value given EDX, and nothing else below 29. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

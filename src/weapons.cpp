@@ -4778,6 +4778,38 @@ struct s_weapon_projectile_creation
 // way round 844 (declaration orders, 1 under the bar each); the average declared beside the synchronized point 845
 // (same code: the scale still multiplies the reciprocal first, retail the sum first); the two marker-count resets
 // joined in one test 1167 (5187 B). Body unchanged.
+// M3 lane AO r15 (fast with 0x1055b0, 0x101fb0 and 0x138880, MATCH each run; control 845 at 5200/5212 B). Retail's
+// mode block reads the mode once with `movsx eax, byte` and makes the default case's mode-4 test on that widened value
+// (`xor cl, cl; cmp eax, 4; jne; mov cl, 1; test cl, cl; sete`); ours expands 0x138880 there, whose byte compare
+// merges with the range test's load (`mov al` / `movsx ecx, al` / `cmp al, 4`), so the inlined helper is not what
+// retail compares. The default case's result as a false-then-set bool tested on the `mode` local gives retail's whole
+// mode block row for row, but 968 (5200 B; the slot homes move: a lead, NOT kept: a helper's body written out). Other
+// forms: the default as `!(mode == 4)` 1152 (the range rows become retail's, the result a `setne`); the mode local
+// typed `char` 1000 (5192 B), `short` 965; the range test reading the field at each use 863 (5192 B); the existing
+// 0x138860 called for the result 845 and `function_138880() ? false : true` 845 (same code); the switch as nested
+// `if`s on the barrel's synchronize type 1078 (5197 B). Body unchanged.
+// M3 lane 8 r304 (H2M_FAST with 0x1055b0, 0x101fb0 and 0x138880 MATCH each run; control 845 at 5200/5212 B; masked
+// aligned rows 630). Retail's byte homes form two triples (synchronize, dual, network flag at the bottom cell; create,
+// tracer and player-controlled flags in a later cell) where ours packs three pairs, which is the frame's extra 4 bytes.
+// Forms: the unit tag and projection flag read after the parent walk 1124 (5187 B), with the tracer as one `||` test
+// setting the flag and clearing the counter 1124; the projection flag alone after the walk 1109 (5212 B); the two aim
+// tests in the other order 777 (masked 524: our code then tests the parent slot first, against retail's actor-first
+// order, and one instruction fewer realigns the projectile loop; an order picked by score, not kept), that with the
+// tracer `||` 1108; the aim tests swapped with the tag after the walk 1103 (5212 B); `use_aim` declared after the walk
+// 1061. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980 MATCH each run; control 845, 5200/5212 B).
+// Frame model: slots of a frame over 0x80 bytes sort by density (references x 1000 / size) in a middle-pivot
+// quicksort; replayed on the packer's slot lists it gives our layouts exactly. On the tracer `||` form with the
+// indexed marker the order is retail's (synchronize, tracer/dual, network flag, the 4-byte slot at +0x14, then the barrel definition,
+// projectile count, create, player and motion flags, direction) exactly when the slot shared by the projectile index,
+// `actor_index` and the two rotation cosines has 16 references instead of 17; no other one-slot change gives it.
+// Likely extra reference: on the no-parent path ours reloads `actor_index` from its home after the walk, where retail
+// keeps it in EDX (retail reads the unit tag, then the player and actor fields). Forms: the tracer `||` block 1111
+// (frame 0x1ea0); the indexed marker 708 (5212 B; match-only per the earlier review); the marker selection as a
+// `bool` started true 1139 (5197 B), with the indexed marker 698 (a flag set inside a test, match-only); the indexed
+// marker with the tracer `||` 1096 (0x1ea0); either with the walk through a `long const *` parent slot 1125 / 1100;
+// the unit tag declared first, with the indexed marker and tracer `||` 1096 (same code), with the projection flag
+// first too 1115 (5193 B), with the indexed marker alone 708 (same code). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

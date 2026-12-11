@@ -1757,6 +1757,30 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `marker` pointer like the other two loops 720; that with the sphere gate's local dropped 718 (same code as main:
 // one local fewer and one more give back retail's length, and the radius rank does not move with the extra use).
 // Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B). Retail's caller 0x2c41b0 computes the ECX argument between the unit index push and
+// the direction push, which under the link-time setup order puts the previous direction right after `direction`.
+// Measured on today's body (definition, three declarations and three calls together; 0x29a190 MATCH, 0x2c41b0 625 ->
+// 624, 0x29cbb0 378): 764 at 3733 B. The entry dot is then retail's (direction loaded first), but every later dot
+// with `direction` (the vehicle actor's and the object's velocity dots, the sphere's moving test, the marker left
+// dots) turns from retail's (k + j) + i into (j + k) + i; the same with those dots' arguments written the other way
+// round 764 (same code), with the entry dot written previous direction first 764 (same code), with the object radius
+// gate nested as `if (distance_squared <= object_radius * object_radius)` 764. With the no-actor `else straight =
+// true;` lead 541 (3733 B, first +0x157; the store alone is 544). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x2c0d00, 0x29a190 and 0x29c860, all MATCH each run; control 718 at 3731 B,
+// aligned 165, masked 68). Forms: `straight` and `aligned` declared as the function's first locals 726 (first +0x21);
+// the unit/ignore skip test ahead of the object fetch and the per-object initialisers 891 (3713 B); `local_4d3867`
+// set ahead of the previous-direction block 906; the skip test right after the object fetch, ahead of
+// the four per-object initialisers, 598 at 3731 B but aligned 174, masked 76 (retail stores the four initial values
+// before that test; only the loop-top pad moves, a positional gain, not kept); the object index array declared ahead
+// of the location 718 (same code). Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x2c0d00, 0x29a190 and 0x29c860, all MATCH each run; control 718 at 3731 B, the
+// no-actor `else straight = true;` lead re-measured 544). On that lead the next rows are scratch picks: the location
+// copy (retail's object pointer in EDX, the two words in EAX/ECX), the object search's argument setup and the loop
+// head, where retail compares the index with the unit index before loading the object pool. Forms: the four
+// per-object initialisers ahead of the object fetch 718 (same code), with the store lead 549; the unit's location
+// copied through a named object pointer 718 (same code), with the store lead 544 (same code); the loop's object
+// fetched through the header getter (`object_header_get(index)->object`) 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

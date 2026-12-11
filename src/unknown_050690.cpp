@@ -214,7 +214,8 @@ struct s_liquid_collision
 	point3f point;
 	dword start_location[2];
 	s_location end_location;
-	dword material;
+	short material;
+	byte unknown26[2];
 	plane3f plane;
 	byte unknown38[0x5c - 0x38];
 };
@@ -302,6 +303,29 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // chosen by a conditional 649 (same code); the arc skip test written as a block around the arc body 649 (same
 // code); the point time written `step * k` 649 (same code); the point fields stored through a pointer to the point
 // 649 (same code). Body unchanged; still BLOCKED-BY 0x131e50.
+// M3 lane AO r15 (fast with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, MATCH each run; control 649 at
+// 3565/3578 B). With stack offsets and addresses masked 527 rows still differ, most of them homes moved by the
+// packer's missing locals; the rest is order: retail tests the arc's flag bit ahead of the scale store, loads the arc
+// length ahead of the basis copy, and computes the in-loop first cone step j, k, then i (the i term from a copy of
+// the length times `first->i` in memory) where ours goes i, j, k. Kept: the collision's material typed as the short
+// it is read as (with its pad), cleared as `NONE` in place of a word cast (same code, 649). Forms: the copy clamp as
+// `copies < 8 ? copies : 8` 652; the fraction clamp tested `fraction < 0.0f` 649; the strip seed as `j * 256` 649;
+// the strip pointer dropped for `arc->strips[m]` at each use 871 (3492 B); the strip draw flag as `== 0` 649; the arc
+// skip test as two `if`s 649 (all three the same code); the 0x507e0 call moved into the default draw's arm 790.
+// Still BLOCKED-BY 0x131e50.
+// M3 lane 8 r304 (H2M_FAST with 0x507e0, 0x50690, 0x516d0 and 0x13be80 MATCH each run; control 649 at 3565/3578 B).
+// The allocator ranks the payload's first-direction pointer above the arc in the basis setup (74 against 36), so the
+// pointer takes EBX and the arc EBP where retail has them the other way round. Forms: the scale and origin stores moved
+// after the flag test 746, into each arm 779 (3597 B); the four pointer locals declared ahead of those stores 649
+// (same code); the first-direction pointer declared only at the strip loop, the setup reading `payload->first` 649
+// (same code); no first-direction pointer at all 701 (3562 B). Body unchanged; still BLOCKED-BY 0x131e50.
+// M3 lane 8 r305 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13be80 and 0x13bb90, MATCH each run; control 649 at
+// 3565/3578 B). Forms: the arc walked by a pointer stepped with the index 773; the strip-invariant opacity product
+// named ahead of the strip loop 677 (3595 B); the facing dot computed ahead of the strip loop 639 (3578 B: positional
+// only, retail computes it inside the strip loop just before its curve call; not kept); the cone radius as a real 649
+// (same code); the point block under `if (count > 1)` in place of the continue 649 (same code). Retail expands the
+// packer only here, four loops deep, and calls it at top level in 0x224550 and 0x19ca0. Body unchanged; still
+// BLOCKED-BY 0x131e50.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
@@ -404,7 +428,7 @@ void __stdcall function_508d0(void *payload_data)
 			else if (arc->flags & 4)
 			{
 				vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
-				*(word *)&collision.material = 0xffff;
+				collision.material = NONE;
 				if (function_1697c0(0x680000d, &bases[0].position, &ray,
 					function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
 				{

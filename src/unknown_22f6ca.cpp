@@ -732,6 +732,24 @@ void function_22fba9(c_class_1473c9 *screen)
 // ESI and the screen is read from its home); the model declared in its `if` condition 23; the text declared in its `if`
 // condition with the flag tested in a nested `if` 23 (both the same code); the block-18 element as a pointer stepped
 // beside the counter 136 (412 B). Body unchanged.
+// M3 lane 16 r258 (reduced-image screen with 0x22facd, MATCH each run; control 23 at 416 B). Allocator view: the
+// screen's pieces in the text and model loops are all left uncoloured (weighted cost <= 0), so the model loop's push
+// base is a scratch copy of ESI where retail's piece holds ESI; a forced-ranking search over 16 builds found nothing
+// below 23. Forms: the text array read into a local ahead of its loop and indexed 41 (415 B); the model array
+// likewise 38 (407 B); one shared widget result variable for all five loops 23 (same code); the text test written
+// `text != NULL && animating != false` 23 (same code); `long i = 0;` ahead of the pane declared in the `if`
+// condition 25; the listed split model start re-measured 23. Body unchanged.
+// M3 lane 5 r316 (reduced-image screen with 0x22facd, 0x22fa5b and 0x22f9bf, all MATCH each run; control 23 at 416 B):
+// the pane pointer `*const` 23; the block-18 element bound as a reference (`block.count`, `&block` at the call) 23; a
+// redundant `if (0 < block->count)` around the block-18 inner loop 91 (421 B: the guard keeps its own compare); a
+// redundant `if (0 < pane->bitmap_count)` around the bitmap loop 23 (folds; the same code); both guards 91 (421 B).
+// Body unchanged.
+// M3 lane 1 r236 (reduced-image screen with 0x22facd, MATCH each run; control 23 at 416 B): the three index stores cast
+// `(word)i` 23 (same code); the text body as `if (!text || !animating) continue;` with every other loop's body in the
+// same `continue` form 23 (same code); the model loop's result named `widget` as in the bitmap and block loops 23,
+// every loop's result so 23; the model loop's bound read once into a `long model_count` ahead of its `for` 156 (424 B).
+// Re-measured: the text test nested flag first 26; the text and model bodies in the `continue` form 23, with the model
+// loop on its own `for` counter 23. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

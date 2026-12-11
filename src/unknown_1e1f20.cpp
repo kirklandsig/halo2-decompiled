@@ -1659,6 +1659,29 @@ void swarm_leader_detach(long actor_index);
 // reference on that form: the prop walk with two step calls 204 (982 B: the loop is bottom-tested where retail's
 // jumps back to its head test); the prop scan by hand through data_next_absolute_index_inlined with the record
 // tested for null 189 (964 B, first difference +0x19a; not the held form's exact spelling). Body unchanged (59).
+// M3 lane AO r15 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59 at 974 B; the listed 4 form rebuilt, 4 at
+// 980 B). Reading: retail's type load already folds the slot address into its operand, as ours does, so the `lea` is a
+// separate value in both; the difference is which scratch register the handler gets (ours EDX once the offset is
+// consumed, retail ECX with the offset still live), not a shared address temporary. On the 4 form: a slot pointer
+// local set after the stop read and selected in the call 297 (996 B, the whole-allocation flip; the `lea` still
+// comes first); the slot pointer set first with the type read through it 297; the selected argument computed into a
+// local ahead of the stop read 298; the loop bound as `actor->current + 1` with `<` 295; the select as
+// `slot_index <= 3` 6 (`cmp si, 3; setg`); the counted flag declared ahead of the definition lookup 4 and the actor
+// pointer declared const 4 (same code). On main's body the slot pointer after the stop read 289 (990 B). Body
+// unchanged (59).
+// M3 lane 6 r312 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B, aligned 6).
+// Question: do the counts block or the memory walk's per-entry release, written as routines with the plain
+// arguments they need, change the code? The counts block as a file-local `__forceinline` routine taking (actor index,
+// value), called under main's `&&` test 59; the memory walk's release as a file-local `__forceinline` routine taking
+// (actor index, entry index), called under the walk's type test 59; both together 59 (all 974 B, the same code as
+// main's body); on the 4 form, the counts routine under the false-then-set flag 4, the release routine 4 (980 B, the
+// same code). So neither routine boundary is a lever: both expand to the statements written here. Body unchanged (59).
+// M3 lane 8 r305 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59 at
+// 974/980 B). Tail forms: the group index (+0x7c) named for its test and call 59; the unit object index (+0x18) named
+// for its test and lookup 59; the walked prop index named per iteration 59 (all the same code); the closing release
+// reading the cached actor in place of a fresh lookup 276 (984 B); the memory entry's record index named for its two
+// stores 108 (958 B). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

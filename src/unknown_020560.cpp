@@ -2156,6 +2156,27 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // brace-initialised delta, with the brace-initialised offset, 439 (2088 B); the brace-initialised offset with its
 // distance computed ahead of the dot test (nested tests) 644 (2195 B); the offset built ahead of a joined
 // `i != nearest &&` dot test 665 (2024 B, a repeat of an earlier reading). Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at
+// 2094 B). Retail has one copy of the first sample, reached three ways (no opposite index, a null second sample, a
+// fraction of 0 or less). Forms: the tail as `if (second) { fraction ...; three-way pick } else` the first sample's copy
+// 416 (2099 B: the copy appears twice in source, ours still materialises the null second sample before its test);
+// that with the first-sample pointer formed ahead of the second 423 (2103 B), with the ternary written `opposite ==
+// NONE ? NULL : ...` 416 (same code), with scan 2's distance as length_sq3f(&offset) 646 (2039 B); that tail on the
+// scan-2 `source->entries[i]` form 544 (2122 B, frame 0x20; the form alone is 549). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x22750, 0x22c30 and 0x23690, all MATCH each run; control 418 at 2094 B).
+// Lane 13 r219's scan-2 `source->entries[i]` form rebuilt 549 (2122 B, aligned 223, masked 122: the nearest index
+// stays in memory through both scans where retail keeps it in EDI). On it: the first-sample pointer formed after
+// scan 1 and used for the delta 554 (2112 B); the delta read through `source->entries[nearest]` 619 (2180 B);
+// `opposite` and its distance declared ahead of the samples local 549 (same code). On main: the first-sample pointer
+// formed after scan 1 and used for the delta 439 (2088 B); `nearest` and its distance declared ahead of the
+// single-sample test 461. Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x22750, 0x22c30, 0x24550 and 0x146020, all MATCH each run; control 418 at
+// 2094 B). Lane 13 r219's scan-2 `source->entries[i]` form rebuilt 549 (2122 B, frame 0x20). Allocator log on it:
+// the nearest index's function-wide piece is left uncoloured (its weighted cost falls to 0 or less) and scan 2's step
+// pieces take EDI, where main colours the index into EDI (rank 24). Forms on that form: the scan-2 test written
+// `nearest != i` 548 (2122 B, one row under); delta declared ahead of the nearest index 549 (same code); scan 1's
+// update storing the index before the distance 549 (same code); scan 2's update storing the index first 549 (same
+// code); on main, scan 1's update storing the index first 428 (2094 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -1532,6 +1532,28 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // test with an empty then-arm and the work in the else 22; the player loop's two tests as two `continue`s 22 (the three
 // the same code); the variant named at the function's top, ahead of the state test, 52 (callers 69/94); no variant local,
 // `session->data4db0` passed at the call, 55 (callers 69/94). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH; control 22).
+// Forms on main's body: the 0x49c8 value through the existing get_value_49c8() into a named local after the summary
+// getter, ahead of the clears, passed at the call, 141 (493 B); the variant as `session_state_is_live(session) ?
+// session->data4db0 : NULL` 22; the address copy through a file-local inline copy routine (source, destination) 22; the
+// member count through a file-local inline accessor 22; the summary held as the getter's `byte *` and cast at the call
+// 22 (the four 22s the same code). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH on main; control
+// 22; rebuilt: main's opening on the plain `for` copy with the reference-bound mask 8, the NULL-preset pair on the guarded
+// copy 36 (callers 69/94), with `stored_machines + 1` 4). Ledger on the 36 form: the session 97 (the pair block and the
+// variant/summary-flag block +16 each) against the player index 90. Forms on the 36 form: the pair declared and preset
+// at the function's top 36; the summary fetched at the top of the work block, the variant named after it, 36; an output
+// cursor stepped beside the index and passed to the call 40; a source player cursor stepped beside the index for the
+// slot test and the call 37; the mask bound by const reference straight to the session's field 108 (477 B: the read
+// folds); callers 69/94 in all five. Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Aimed at the
+// machine mask word as the dropped argument (0x6e910 given an unread second parameter fed `machines.data[0]`, re-read
+// from the buffer at each call), where earlier rounds fed the player mask: on main's body 22 (same code, all MATCH); on
+// the plain `for` copy 100 (477 B, the player mask read still folds); on the NULL-preset pair with the plain `for` copy
+// 108; added to the 36 form (the pair, the plain `for` copy and the unread player-mask argument) 36 (callers 69/94);
+// that with the pair through a file-local bool getter taking two out pointers (both preset NULL, set under the flag,
+// tested `!get(...) || !machines || !players`) 36 (callers 69/94). The machine-mask use moves neither the fold nor the
+// session-over-index ranking. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

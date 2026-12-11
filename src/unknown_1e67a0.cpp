@@ -1801,6 +1801,19 @@ struct s_physics_initial_state
 // sums it (j + i) + k) 206 (1382 B, first +0x2, aligned 177), with the flag preset false and set in its test 204
 // (1375 B, aligned 171); the up pointer itself const 75 (same code); the new cross computed ahead of the old one 94
 // (1382 B, aligned 96); the rotation angle as a double 93 (1385 B, aligned 69). Body unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, aligned 58). Rank reading of the rotation: retail needs the copy's j and k above the
+// axis's +4/+8 loads (0x14008) and its i below them; ours numbers i, j, k 0x11f00, 0x11f60, 0x11fa0, so every j/k
+// product loads the axis first. Unused reads of one member of the copy after its declaration (diagnostics, reverted):
+// i 133, j 134, k 133. Forms: the copy filled by memcpy 75 (same code); the rotation call taking `&state->up` with the
+// up pointer named after it for the side dots 192 (1363 B); the snap arm storing the goal into the state and
+// returning 92 (1385 B); the two crosses declared each at its own call 75 (same code); the scale read ahead of the
+// movement call 363 (1392 B). Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Forms: the up vector copied into a local for the rotation and both side dots 280
+// (1433 B); the facing goal copied into a local for the turn block 230 (1429 B); the velocity rows stored through a
+// pointer to the state's velocity 133 (1382 B); the enabled flag cleared ahead of the speed 77; the bit-6 test with
+// its arms swapped 78. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

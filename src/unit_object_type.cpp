@@ -8143,6 +8143,19 @@ public:
 // index named once for the three definition-match tests 501 (1785 B, 0x106030 still expanded at the slot loop);
 // `weapon_empty = empty && !loaded;` 495 (same code); the dual-wield flags as one mask test 505 (1799 B); the weapon's
 // definition index named once for its four compares 506 (1793 B); both names 502 (1785 B). Body unchanged.
+// M3 lane 5 r317 (H2M_FAST with 0x106030, 0x1008f0 and 0xcbd50, MATCH each run; control 495). The 4 lead rebuilt on
+// today's tree (with 0x106030's argument-only local): 4 at 1785 B, the same four address sums (retail adds the pool's
+// data pointer first, ours the shared offset temporary). Whether expression nodes ahead of the first sum move them
+// (they moved 0x4cbf0's key): the first pass's two zero tests as `!(a || b)` 4 (same code); its count test `>= 1` 6;
+// the second-hand bit as `(x & 0x800000) != 0` 4 (same code); `weapon_empty = empty && !loaded;` 503 (1801 B, the
+// helpers then change); the first pass as a `for` 563 (1849 B). The four sums follow symbols, not nodes. Body
+// unchanged at 495.
+// M3 lane 16 r262 (fast screen with the fifteen peers, all MATCH each run; control 495). Forms: the held-total loop's
+// infinite arm as the slot loop's `count <= m` continue 501 (1785 B by coincidence: 0x106030 is still expanded at both
+// sites); the slot weapon looked up once per slot after the definition compare, ahead of the magazine loop 523; the
+// held magazine count read in the loop condition with no count local 488 (-7, under the bar); `second_hand_only`
+// through TEST_FIELD_BIT 495 (same code); the dual pair cleared as `dual[0] = dual[1] = false;` 545 (1831 B); the
+// first and third together 501. Body unchanged; 0x106030's file was another lane's this round.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9916,6 +9929,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // lead 50 (the same code each); range, minimum and maximum named ahead of the range test 124 (1598 B); minimum and
 // maximum named inside the in-range block 124 (1598 B); the stun rate (+0x34) named for its test and its product, on
 // main 62 (masked 28), on the lead 48 (masked 20). Body unchanged.
+// M3 lane 16 r262 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60 and 0x1c9e10, all MATCH each run;
+// control 62). Forms: the damage record's type byte stored ahead of the owner copy 60 (retail stores it between the
+// owner's second and third dwords; that pair of rows then agrees); the unit's +0x13c named for the 0x15cbf0 test and
+// call 62 (re-measured, same code); the owner in 0xbc190's own order (object, player, team) with the type byte first 56
+// (first difference +0x2e2: the grenade block is then retail's row for row); that with 0xc98a0 as (unit_index, type,
+// value, direction) 50 (+0x2fb). Statement orders and a parameter order picked by score: leads only. The definition
+// pointer to const 62 (same code); the final 0xcaa60 test reading the report's hard bit again 89 (1598 B). Body
+// unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11017,6 +11038,13 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // with the weapon block's locals 127 (same code); the collision call's result as an if block around the hit handling
 // instead of `continue` 127 (same code); case 4's material written ahead of the hit index 131. Still BLOCKED-BY 0xcbd50
 // (contributor) for the entry. Body unchanged.
+// M3 lane 16 r262 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH each run; control 127).
+// Past the entry the rows from the 0xcafc0 call on are retail's shifted by the entry's two extra rows; what differs
+// there is the ray rows' operand order and the self-damage tail's store order. Forms: the self-damage position copied
+// from the origin just stored 127 (same code); the direction negated with unary minus 127 (same code); origin and
+// position as one chained assignment 131; the ray declared with the weapon block's locals 149; the ray and the
+// collision record both declared there 522 (2235 B). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body
+// unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

@@ -1476,6 +1476,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // (2961 B); maximum_height declared ahead of flags 625 (same code); the cache read and reset ahead of the object-index
 // clear 624 (a statement order, under the bar); the flag clear ahead of the cache lines 626. Body unchanged; still
 // BLOCKED-BY 0x2c0d60 (its file is on this round's avoid list) and 0x2c0d00.
+// M3 lane 1 r235 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625 at 2986 B).
+// Forms: the settings mask read from the state at each test (no local) 625; the flags typed short 625 (the same code
+// each); the global bit test written `((g_557c40[0] >> 9) & 1) != 0` 635; the slot-table compare written global first
+// 626; the start pair's arms swapped with `step == 0` 627. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r233 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625 at 2986 B).
+// Reading of the step block: ours holds a zero in ESI from the cache test through the list clears and reuses it as
+// the first transform loop's index, so the cache and actor tests compare against it; retail tests both with `test`,
+// keeps the start pointer in ESI across the normalize call and the 0x2104b0 call, and makes its zero in EDI only after
+// that call, for the clears. Forms: the segment trace through a file-local inline forwarder that supplies the NULL
+// location 693; the trace record and the segment delta declared at function scope 625; `count - 1` named once ahead
+// of the step loop for both last-step tests 646; the count copied to a local for the loop bound and both tests 625;
+// the step loop as a `while` with the increment at its end 625. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

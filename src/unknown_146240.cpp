@@ -1065,7 +1065,7 @@ dword function_1462b0(void)
 }
 
 // @retail 0x1462e0
-vector3f *random_unit_vector(vector3f *result, dword *seed)
+vector3f *random_unit_vector(dword *seed, vector3f *result)
 {
 	*seed = 1664525 * *seed + 1013904223;
 	short index = (short)(((*seed >> 16) * 0x402) >> 16);
@@ -1106,7 +1106,7 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 	vector3f *unit = &axis;
 
 	*result = *forward;
-	random_unit_vector(&random_vector, seed);
+	random_unit_vector(seed, &random_vector);
 	cross3f(forward, &random_vector, unit);
 	if (normalize3d(unit) > 0.0f)
 	{

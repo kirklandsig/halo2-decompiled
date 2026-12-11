@@ -1809,6 +1809,26 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // at the return 188 (same code); the request bits as `(bool)((flags >> n) & 1)` 188 (same code); the load result, the
 // waited flag or the priority declared at the top 188 each (same code); the scale's first sum written bias first 188
 // (same code); the mode-bit test nested under the result test 188 (same code). Body unchanged at 188.
+// M3 lane 8 r303 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0, all
+// MATCH each run; control 188 at 651/658 B, +0x16). Reading: retail's candidate loop masks the block index twice (the
+// entry lookup and the time store) where retail's own 0x12c990 and 0x12ccf0 mask it once, so the loop's lookup is not
+// the plain inline of 0x12c990's else branch as we build it; retail sets the priority's 2 between the restricted test
+// and its branch. Forms: the loop passing priority 2 (dead on that path) 188 (same code); the restricted and failed flags
+// declared ahead of the result 197; the result declared first 189; the failed flag declared ahead of the restricted
+// flag 189; `long priority = 2;` with the chain under `if (!restricted)` 193 (645 B). Body unchanged.
+// M3 lane 1 r234 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0,
+// all MATCH each run; control 188 at 651/658 B, +0x16). Forms: the scale overrides as `if (g_46883c) scale = 1.0f; else
+// if (g_46883d) scale = 0.0f;` 204 (653 B); the throttle arm's wait store written ahead of the restricted store 188
+// (the two stores swap, retail has ours); the minimum-scale test as `bitmap->minimum_scale <= bias` 188 (same code);
+// the throttle mode tests as `(mode == 1 && format == 3) || mode == 0` 191 (651 B); the shared texture in its own
+// local with the load call's result taken as the result and the shared texture copied in on a miss 211 (655 B, first
+// +0x2). Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Forms: the level as `long level = 0; if (!unscaled)
+// level = ...;` 186 (649 B; under the bar), but on GC r8's both-arm lead (rebuilt from its note: 65 at 656 B) the same
+// form gives 122 at 658 B: retail's level keeps the ternary's layout (`xor eax, eax; jmp` past the level call); the
+// load-result test inverted with the miss arm first 190 (654 B); the fallback loop's calls given their own unused
+// waited flag 188, on the both-arm lead 65 (same as the lead). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

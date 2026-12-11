@@ -1525,6 +1525,26 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // forward copy 123; the byte pointer for the previous-up read 43 (1262 B, aligned 24: the else arm's stores are then
 // retail's and only the two products' registers and the second product's schedule remain, the same 43 as the listed
 // else-arm forward pointer; match-only). Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B). Declaration placement on main's body, to move the function's
+// own local numbering ahead of the products: `right` declared at the function's top after `advance` 45, as its first
+// local 45; `direction` declared ahead of previous_up 45; the else arm's cosine declared at the top 45; the tail's
+// delay bound as one conditional expression 45 (same code each). The existing include/vector_angles.h helper in the
+// else arm re-measured 156 (1264 B). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x1f0870 (198), 0x1c3770 and 0x23dda0, MATCH each run; control 45 at 1262 B,
+// masked 12). A forced-ranking search (20 single decisions) gives 44 at best (right.i ranked below right.j), so the
+// colours are one point and the second product's schedule and the else arm's stores the rest; with the staged second
+// product (217, 1270 B) the three right components tie at 108 and none is multiplied in place. Forms: both products
+// reading the `direction` local 229; the first product alone from it 43 (1261 B, masked 37: positional only); the else
+// arm's distance store after the facing call 62; the else arm's facing written k, i, j 55; the up normalize after the
+// field-of-view store 47 (1262 B); function_1f087b's rows computed k, j, i 217 (1270 B, the staged code; 0x1f0870
+// stays 198); the else arm through the pointer-taking direction_from_angle_pair of src/unknown_0350e0.cpp on the
+// yaw's address 47 (1264 B, the fog helper's code). Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B). Forms: the second product reading the `direction` local 224 (1268 B); the first product through
+// function_1f087b with the second still through it 49 (1264 B); the first product through function_1f087b and the
+// second through cross3f 222 (1273 B); the else arm's facing products written cosine first 45 (same code); `direction`
+// declared ahead of previous_up 45 (same code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

@@ -750,6 +750,20 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // 36 B (96, padding as before); the store in each arm of a `palette != NULL` test and `return palette != NULL;` 99
 // (96); the call's result kept in the result pointer with the flag preset true and cleared on NULL 104 at 25 B (77).
 // The creation stays out of line in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 15 r216 (fast screens with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70, the six peers
+// MATCH each run; control 99 at 30/95 B, 0x1d3f0 77): the output cleared and the flag preset ahead of one success arm 97
+// at 32 B (77); the palette pointer initialised NULL and then assigned 99 (77); the output as `palette ? palette : NULL`
+// and the result read back through it 99 (96); the output written through a reference 99 (96); the size named ahead of
+// the call with the result and flag preset and one success arm 90 at 38 B (72: the two saved registers' pushes again,
+// as lane 14 r218's 90, not retail's body). The creation stays out of line in each: still BLOCKED by the link-wide
+// inlining threshold. Body unchanged.
+// M3 lane 2 r219 (fast screens with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70, the six peers
+// MATCH each run; control 99 at 30/95 B, 0x1d3f0 77). Status-code tails through the SDK's out-parameter creation: the
+// failure test storing the palette and returning false, then the store and `palette != NULL`, 86 at 43 B (77); a flag
+// started false and set from the NULL test on success 89 at 40 B (77); the store first, then the failure test and the
+// NULL test 77 at 51 B (96); the palette cleared on failure with one store and the NULL test 81 at 48 B (96); a
+// failure / NULL / success chain on a flag 88 at 41 B (77). Each gain is the status code's padding (`setne; dec; and`)
+// with the creation still out of line, NOT kept: still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
