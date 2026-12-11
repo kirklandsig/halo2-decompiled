@@ -1696,6 +1696,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // point); index and other_index declared one per line ahead of `valid` 238; the key adjustment as `(data - 1) * 8`
 // 238; the distance summed radius first 238 (same code each); the key range as one `key < 0 || key > count - 1`
 // test with no clamp 306 (1243 B). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x1829b0, 0x1821d0, 0x183670 and 0x182b90, all MATCH each run; control 238 at
+// 1247 B, aligned 180, masked 104). Forms: the hit copy after the fraction test 306 (1245 B); origin and hit both
+// after it 306; `plane` declared beside `valid` 238 (same code); the material out-value declared beside `valid` 230
+// (1247 B, first +0x1a, aligned 168, masked 102: the frame is then retail's 0x44 with the out-value at retail's slot;
+// a declaration placement, lead only); the two indices declared ahead of `valid` with friction and restitution ahead
+// of the entity lookup 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -1669,6 +1669,14 @@ void swarm_leader_detach(long actor_index);
 // `slot_index <= 3` 6 (`cmp si, 3; setg`); the counted flag declared ahead of the definition lookup 4 and the actor
 // pointer declared const 4 (same code). On main's body the slot pointer after the stop read 289 (990 B). Body
 // unchanged (59).
+// M3 lane 6 r312 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B, aligned 6).
+// Question: do the counts block or the memory walk's per-entry release, written as routines with the plain
+// arguments they need, change the code? The counts block as a file-local `__forceinline` routine taking (actor index,
+// value), called under main's `&&` test 59; the memory walk's release as a file-local `__forceinline` routine taking
+// (actor index, entry index), called under the walk's type test 59; both together 59 (all 974 B, the same code as
+// main's body); on the 4 form, the counts routine under the false-then-set flag 4, the release routine 4 (980 B, the
+// same code). So neither routine boundary is a lever: both expand to the statements written here. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

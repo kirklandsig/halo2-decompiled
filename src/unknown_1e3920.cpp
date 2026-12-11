@@ -1746,6 +1746,14 @@ void function_1e3b60(long actor_index);
 // after the counter reset 405; the counter test written `*(short *)(actor + 0x50) <= *(short *)(p + 0xc)` 404 (same
 // code); the sampling block's test written `sample == true` 414 (1620 B). 25 here in every form. Body unchanged;
 // still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r222 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680,
+// 0x264b50, 0x264210, 0x2641c0 and 0x25c820, MATCH each run unless said; 25 here in every form). Forms in 0x262ba0:
+// the release pair through a plain file-local helper (no `__forceinline`) 404 (same code: 0x25c820 is still expanded
+// inside it); the same helper declared `inline` 404; that helper with 0x2641c0's noinline declaration dropped 509
+// (1696 B; 0x264210 then expands 0x2641c0, 114); retail's expanded walk (index and next in iterator cells, the index
+// copied once per node) 443 (1616 B). Lead, no gain: retail's release site sets the prop index up in EAX before it
+// pushes the actor, so 0x25c820's parameters read (actor, prop); declared that way with every call swapped, 0x25c820
+// and its four other callers still match and 0x262ba0 is the same code (404). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
