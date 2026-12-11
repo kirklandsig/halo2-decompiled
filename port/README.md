@@ -10,9 +10,11 @@ The console's libraries are replaced as follows: Vulkan for graphics, a native
 audio backend for the sound device, the host system for files, threads,
 timers and input, and stand-ins for Xbox Live and voice chat at first.
 
-So far there is a syntax-and-types probe over every game source file, an
-object-code survey of the files that pass it, and the port's C runtime with a
-test that runs. Nothing is linked into a game yet.
+So far there is a syntax-and-types probe over every game source file, which
+can also read the platform lanes' headers from their branches before they are
+merged (an integration probe), an object-code survey of the files that pass
+it, and the port's C runtime with a test that runs. Nothing is linked into a
+game yet.
 
 ## Layout
 
@@ -43,7 +45,9 @@ same layout in ELF objects) for a Linux build. The flags, and why:
 | `-fno-exceptions -fno-rtti` | The game has no `throw`, `try`, `typeid` or `dynamic_cast`, and the console build has no `/GR`. |
 | `-fcheck-new` | A new-expression tests the allocation for null before it constructs, as the console's code does; without it clang drops that test and the game's own. |
 | `-Wno-error=address-of-temporary` | Microsoft's compiler lets the game take the address of a temporary (2 files). |
+| `-Wno-c++11-narrowing` | The game switches on an `HRESULT` with cases written as unsigned constants (`case 0x8007000e:`, `unknown_0b3d30.cpp`). C++98, the console compiler's language, converts them to the switch's type; clang's C++11 rejects that as narrowing unless told not to. |
 | link with `-no-pie` (msvc-elf) | Code for Microsoft's targets is not position-independent. |
+| `-DGAME_BUILD=1` (the probe's `--game-build`) | The port builds the whole game, as `tools/game_build.py` does: drafts that do not match yet are in, the checker's stand-ins for them out. The same files compile either way; the objects then define 3 more game functions. |
 
 GCC cannot be the port's compiler: it cannot parse Microsoft's `__asm`
 blocks (149 source files and 10 headers have them; the float-to-integer
@@ -91,8 +95,12 @@ ABI):
 - the 16-bit wide calls above (the C locale's rules);
 - what clang's code for Microsoft's ABI calls by itself: `_chkstk` (the
   stack probe of a frame over 4 KB, keeping the register arguments),
-  `_purecall`, and `operator new`/`delete` and their array forms under
-  Microsoft's names (null on failure, as on the console).
+  `_alldiv` and `_aulldiv` (64-bit signed and unsigned division, which
+  that code calls instead of dividing inline: a standard call, the
+  dividend and divisor on the stack, the quotient in EDX:EAX; two game
+  files divide 64-bit values, and no other such helper is called at -O0,
+  -O1 or -O2), `_purecall`, and `operator new`/`delete` and their array
+  forms under Microsoft's names (null on failure, as on the console).
 
 **Printed floats, Microsoft's way.** `%e`, `%f` and `%g` follow
 Microsoft's C library of the console's compiler generation (before its 2015
@@ -122,15 +130,18 @@ value; the console's works in extended precision and may differ in the
 checks these forms, and `probe.py --runtime` then prints 20,000 random
 values in 24 formats through the runtime and compares each with a model of
 these rules written apart from the C code (exact decimal arithmetic in
-Python); the rules themselves have not been checked against the console's
-library yet. Microsoft's C library of today prints by its 2015 rules
+Python); the rules come from Microsoft's published behaviour, and the
+console's own library is not read (libraries are replaced, never
+decompiled). Microsoft's C library of today prints by its 2015 rules
 (exact digits, `inf` and `nan`), so a Windows build needs this print too
 if it is to print as the console does.
 
-The paths the game opens are the console's drive paths; mapping them is
-the platform layer's work, as is the text-mode file the game opens
-(`game_loop.cpp`, `fopen(..., "r")`: Microsoft's library turns a CR LF
-into LF there, the host's does not).
+The paths the game opens are the console's drive paths; mapping them
+belongs to the system services part of the platform layer (its runtime),
+as does the text-mode file the game opens (`game_loop.cpp`,
+`fopen(..., "r")`: Microsoft's library turns a CR LF into LF there, the
+host's does not, so that runtime should open it in a way that keeps the
+console's reading).
 
 ## Running the probe
 
@@ -142,20 +153,33 @@ From any checkout, with GCC and clang:
     python port/probe.py --compiler clang --target msvc-elf --objects
     python port/probe.py --compiler clang --target msvc-elf --runtime
 
+With the platform lanes' headers before they are merged (each branch's
+`port/platform` is read with `git show` into `build/port/<tag>/platform`;
+nothing is checked out, and `port/platform` is not touched):
+
+    python port/probe.py --compiler clang --platform-from <branch> [<branch> ...]
+    python port/probe.py --compiler clang --target msvc-elf --platform-from <branch> ... --objects
+
 Options: `--tag` (log folder under `build/port/`, default `probe`), `--jobs`
 (files compiled at once, default 8), `--files` (files or globs, default
 `src/*.cpp`), `--compiler gcc|clang`, `--target msvc|msvc-elf|linux` (clang
 only), `--std` (default gnu++98 for GCC, gnu++11 for clang), `--cc
 cdecl|fastcall` (default fastcall for clang; GCC has no fastcall default),
+`--game-build` (define `GAME_BUILD=1`, as the whole game's build does),
 `--strip-asm` (GCC: preprocess, drop Microsoft-style `__asm` statements, then
 compile; shows what else a file needs), `--host-headers` (clang msvc
 targets: search the host's headers after port/compat), `--compare TAG` (files
 that passed in an earlier run and fail now, and the reverse), `--list` (every
 failing file with its first error), `--compat DIR` (try a changed copy of
-the compiler layer), `--objects` (compile to object code and list the
+the compiler layer), `--platform DIR` (try a changed copy of the platform
+layer), `--platform-from REF ...` (the platform layer as these branches or
+commits have it, a later one's header replacing an earlier one's of the
+same name), `--objects` (compile to object code and list the
 external names the objects need, in `undefined.txt`: the port's runtime, the
-host's C library, compiler support, and the console's libraries or game
-files that do not compile yet), `--runtime` (build and run the runtime test
+host's C library, compiler support, the console's libraries, the platform
+layer's own `port_` names and game files that do not compile yet, and any
+console library function that files call under two calling conventions,
+which no single file shows), `--runtime` (build and run the runtime test
 in this mode, then the float print check; the msvc target makes COFF
 objects, so use msvc-elf here), `--print-cases N` (the print check's random
 cases, default 20,000; 0 skips it).
@@ -164,7 +188,11 @@ It writes one log per file to `build/port/<tag>/`, plus `results.json` and
 `summary.txt`, and prints the files that compile and the failing files grouped
 by the kind of their first error: platform layer, C library, SSE, keyword,
 inline assembly, jump past an initialisation, Microsoft language rule, layout
-and other. Headers that no platform lane has written yet (`xtl.h`,
+and other. "Platform layer" covers a name the platform layer does not
+declare, an error inside a platform header, and a game declaration or call
+that disagrees with a platform header's declaration (the compiler's note
+points into the platform folder: a calling convention, a parameter type).
+Headers that no platform lane has written yet (`xtl.h`,
 `xonline.h`, `xhv.h`) get empty stand-ins in `build/port/shim/`, last on the
 include path, so a real one in `platform/` wins as soon as it exists.
 
@@ -177,42 +205,65 @@ The GCC command for one file is:
 The clang command is the flags in the table above with `-fsyntax-only`, the
 same include path, and for the linux target `-fshort-wchar -malign-double`.
 
-## Current numbers (2026-12-11, 1,824 files, platform layer not written yet)
+## Current numbers (2026-12-11, 1,824 files)
 
-| Compiler | Files that compile |
-| --- | --- |
-| GCC 13, the probe's command | 286 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,559 |
-| GCC 13, `--strip-asm --std gnu++11` | 1,557 (`ui64` read; 2 files lose `false` as a null pointer) |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,563 |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,563, and all 1,563 compile to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,562 |
+With the empty stand-ins (`port/platform` is not merged here yet), and with
+the two platform lanes' headers read from their branches (`--platform-from`:
+system services, sound and graphics from one, Xbox Live, voice and
+networking from the other; integration):
 
-In every mode 256 to 259 of the remaining files fail first on the platform
-layer, which is the platform lanes' work. The runtime test passes all 60
-checks, and all 20,000 random float prints agree with the model, built with
-GCC, with clang for the linux target, and with clang for msvc-elf with the
-fastcall default (game-style objects in Microsoft's layout, linked with the
-host's C library).
+| Compiler | Stand-ins | Platform lanes' headers |
+| --- | --- | --- |
+| GCC 13, the probe's command | 286 | 336 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,559 | 1,810 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,563 | **1,817** |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,563 | **1,817**, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,562 | 1,813 |
+
+With the stand-ins, 256 to 259 of the remaining files fail first on the
+platform layer in every mode. With the platform lanes' headers, clang's
+7 are: 3 files that declare a system call `__stdcall` themselves where the
+platform header gives it no convention (so the fastcall default applies),
+a compile-time assertion macro the platform layer does not define yet, a
+graphics call whose declared parameter type does not take the game's
+argument, and the two game-source questions below (`unknown_2d7aa0.cpp`,
+`unknown_12a1b0.cpp`). GCC adds its own: the asm blocks, the explicit
+constructor calls, `wchar_t`, `ui64` and the member-pointer size (see
+the next section).
+
+The object survey of the integration (msvc-elf) finds every name clang's
+code calls by itself in the runtime, and one console library function
+called under two conventions (one file declares it `__stdcall` itself,
+the platform header gives it none). The runtime test passes all 67
+checks, and all 20,000 random float prints agree with the model, built
+with GCC, with clang for the linux target, and with clang for msvc-elf
+with the fastcall default (game-style objects in Microsoft's layout,
+linked with the host's C library).
 
 ## What each compiler does with Microsoft's rules
 
 The game's source relies on these, and Microsoft's compiler accepts them.
-For GCC the compiler layer reaches two of them (the jumps, and `ui64` from
-C++11); the others need a compiler that has the rule, or a change to the
-game source, which the port does not make.
+For GCC the compiler layer reaches three of them (the jumps, placement
+array new, and `ui64` from C++11), and for clang one flag reaches the case
+values; the others need a compiler that has the rule, or a change to the
+game source, which the port does not make. Two (a pointer compared with
+zero by `>`, a function declared `inline` after its definition) no
+compiler here accepts.
 
 | Rule (files) | GCC 13 | clang 18 linux | clang 18 msvc |
 | --- | --- | --- | --- |
 | `__asm { }` and `__asm op` statements (149 source files and 10 headers) | cannot parse them | parses them (`-fasm-blocks`) | parses them |
 | fastcall as the default calling convention (`/Gr`, every file) | no option | `-fdefault-calling-conv=fastcall` | the same, and the convention is part of each C++ name, so a mismatch fails to link |
 | a `goto` past an initialised variable (about 20 files fail on it first) | error, even with `-fpermissive` (it covers only a variable with a destructor); `msvc.h` makes every `goto label;` a computed `goto *&&label;`, which GCC does not check and compiles as the plain jump | accepted (`-fms-compatibility`) | accepted |
-| a pointer to a member function of a single-inheritance class (`c_screen_delegate::method` in `include/screen_widgets.h`, so the lobby and dialog screens' size checks) | 8 bytes, 2 files fail; no option or attribute changes GCC's representation, and the member's type is the game's own declaration | 8 bytes, 2 files fail | 4 bytes, as on the console (the game marks the class `__single_inheritance`) |
+| a pointer to a member function of a single-inheritance class (`c_screen_delegate::method` and `list_item_method` in `include/screen_widgets.h`, `session_choice_method` in `include/session_lobby_screen.h`; the screen classes hold them, so the lobby, dialog and message-send screens' size and offset checks) | 8 bytes, 2 files fail, 4 with the platform layer in place (`session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98`, `window_manager_events.cpp:43`, `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105`: `c_screen_with_menu` is 1,560 bytes, not 1,556); no option or attribute changes GCC's representation, and the members' types are the game's own declarations | 8 bytes, the same files fail | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`) |
 | `wchar_t` as `unsigned short` | distinct type; 1 file fails, the rest pass by `-fpermissive` (a `wchar_t` macro for `unsigned short` costs 2 files: `L""` text stays GCC's own type) | the same type with `-fno-wchar` | the same |
 | an explicit constructor call, `p->T::T()` (3 files) | error | accepted | accepted |
 | the `ui64` literal suffix (1 file) | error in C++98 (part of the number's token, so no macro reaches it); from C++11 `msvc.h` gives a literal operator for it | accepted | accepted |
 | a `__stdcall` destructor declared in its class and defined outside (1 file, `unknown_215541.cpp`) | accepted | accepted | error in C++98, accepted from C++11 (Microsoft's ABI makes it `__thiscall`, in every file alike) |
 | a `FILE *` compared with `0` by `>` (1 file, `unknown_2d7aa0.cpp`) | error | error | error |
+| a function declared `inline` after its non-inline definition (1 file, `unknown_12a1b0.cpp:2460`-`2462`) | accepted | error, no option reaches it | error, no option reaches it |
+| a case value that does not fit the switch's type (`case 0x8007000e:` on an `HRESULT`, 1 file) | accepted in C++98 (an error from C++11) | accepted with `-Wno-c++11-narrowing` (the port's flags) | the same |
+| placement array new, `new (address) T[count]` (1 file) | needs the standard placement form, which `compat/new` declares | accepted (Microsoft mode falls back to the single-object form; `compat/new` now gives the array form) | the same |
 
 ## What is left outside the platform layer
 
@@ -222,20 +273,33 @@ game source, which the port does not make.
   are a pointer and a literal; no operator can be declared for them). Only a
   game source change can (`file != 0`, which a matching lane would have to
   check against retail), and the game source does not change for the port.
+- `src/unknown_12a1b0.cpp:2460`-`2462` declares three functions `inline`
+  (`looping_sound_get_permutations`, `looping_sound_set_permutations`,
+  `looping_sound_get_previous_permutation`) after their non-inline
+  definitions at lines 1443, 1459 and 1472, so that Microsoft's compiler
+  expands one of them where retail does. clang rejects that in every mode
+  (tested: `-std=gnu++98`, `-fms-compatibility-version=19.40`, `inline`
+  as `__inline`); GCC accepts it. Only defining `inline` away for that one
+  file gets it through, which would turn every header `inline` function
+  in it into an ordinary definition, so it is not done. A game-source
+  question, like the one above, for the maintainer; the file shows only
+  once the platform layer is in place.
 - `src/unknown_215720.cpp` calls `memset` and includes only `<xtl.h>`: the
-  platform layer's `xtl.h` has to include `<string.h>` (as do
-  `src/files.cpp` and `src/unknown_07a8a0.cpp`, which fail on platform
-  names first).
+  platform layer's `xtl.h` includes `<string.h>` for it (as do
+  `src/files.cpp` and `src/unknown_07a8a0.cpp`); with the empty stand-in
+  it fails.
 - **The order `qsort` leaves equal elements in.** The game sorts with 13
   `qsort` calls, and some compare functions return 0 for different
   elements (the lobby's and matchmaking's team compares, for players on one
   team). Microsoft's `qsort` and the host's (glibc's is a merge sort) leave
   such elements in different orders, so the port's lobby and team lists can
-  differ from the console's where players tie. The console's order needs
-  the console's `qsort` in the runtime, worked out from retail's bytes.
+  differ from the console's where players tie. The port's libraries are
+  replaced, never decompiled: the console's `qsort` is not read from
+  retail, so this stays a recorded difference.
 - **The math functions' last bits.** The game's 26 math calls come from
   the host's C library, whose results may differ from the console's in the
-  last bits; not checked yet.
+  last bits. Recorded, not checked: the console's math library is not read
+  either.
 
 ## Rules
 
@@ -247,8 +311,14 @@ game source, which the port does not make.
   retail's bytes.
 - **Nothing from the console SDK's headers or documentation**, copied,
   paraphrased or recalled.
+- **Libraries are replaced, never decompiled.** The console's C library
+  (its `qsort`, math functions and print) is not read from retail; where
+  the host's library behaves differently, the difference is recorded
+  here.
 - The compiler layer follows the same rule: it declares only names the game
   uses. Platform headers should name 16-bit text `wchar_t` (or the game's own
-  types), give every function a calling convention of its own (the game's
-  default is `__fastcall`), and be tested with `--compiler clang` as well as
-  GCC.
+  types) and give every function a calling convention of its own (the
+  game's default is `__fastcall`): where the game declares a function
+  itself, the convention it gives it, since Microsoft's targets put the
+  convention into the C name and two conventions make two names. Test them
+  with `--compiler clang` as well as GCC, together (`--platform-from`).

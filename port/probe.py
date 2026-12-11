@@ -11,9 +11,15 @@ worktree: paths are taken relative to the repository this script lives in.
 One log per file goes to build/port/<tag>/, with results.json (every file's
 status and first error) and summary.txt (what is printed).
 
+--platform-from reads port/platform as other branches have it (the platform
+lanes' work, before it is merged) with git show into build/port/<tag>/
+platform and probes with that: an integration probe that checks nothing out
+and never writes to port/platform.
+
 Two other modes: --objects compiles to object code instead and lists the
 external names the objects need (the port's runtime, the host's C library,
-the console's libraries, compiler support); --runtime builds the port's C
+the console's libraries, compiler support, and any console library function
+called under two calling conventions); --runtime builds the port's C
 runtime test (port/compat/msvc_runtime_test.cpp) as a game file, links it
 with the runtime and the host's C library, and runs it; then it prints
 random floats in random formats through the runtime and compares each with
@@ -22,7 +28,9 @@ a model of Microsoft's rules for printing them (--print-cases).
 Kinds of first error:
   platform layer   a type, call, constant or header of the console's
                    libraries (system services, Xbox Live, networking, sound,
-                   graphics) that port/platform does not declare yet
+                   graphics) that port/platform does not declare yet, an
+                   error inside a platform header, or a game declaration or
+                   call that disagrees with a platform header's declaration
   C library        a C library name or header the host's C library lacks,
                    or one the game gets only through a platform header
   SSE              the SSE or MMX vector types and intrinsics (port/compat)
@@ -34,7 +42,8 @@ Kinds of first error:
                    another rule Microsoft's compiler relaxes: an explicit
                    constructor call, wchar_t as unsigned short, a pointer
                    compared with 0 by < or >, a calling convention on a
-                   definition only
+                   definition only, a function declared inline after its
+                   definition
   layout           one of the game's own size or offset checks fails
   other            anything else
 """
@@ -72,8 +81,12 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
 # exceptions or run-time type information (the game uses neither; the
 # console build has no /GR), and a new-expression that tests the allocation
 # for null before constructing, as the console's code does (-fcheck-new;
-# without it clang drops the test and the game's own). By default clang also gets the console build's
-# fastcall default (--cc) and C++11 (--std); see main(). "msvc" follows
+# without it clang drops the test and the game's own), and a narrowing
+# constant accepted as C++98 accepts it (-Wno-c++11-narrowing: the game
+# switches on an HRESULT with cases written as 0x8007000e, which clang's
+# C++11 rejects as narrowing by default and Microsoft's compiler, of C++98's
+# time, converts; unknown_0b3d30.cpp). By default clang also gets the
+# console build's fastcall default (--cc) and C++11 (--std); see main(). "msvc" follows
 # Microsoft's object layout: a pointer to a member function of a
 # single-inheritance class is 4 bytes, as the game's size checks expect.
 # "linux" is the host's 32-bit target, with GCC's layout. "msvc-elf" is
@@ -83,6 +96,7 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
 CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
                 "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
+                "-Wno-c++11-narrowing",
                 "-fno-exceptions", "-fno-rtti", "-fcheck-new",
                 "-w", "-ferror-limit=50",
                 "-fno-color-diagnostics"]
@@ -135,6 +149,7 @@ MS_RULE_RE = re.compile(
     r"cannot call constructor .* directly|explicit constructor call|"
     r"ordered comparison (of|between) pointer (with integer|and) zero|"
     r"previously declared without calling convention|"
+    r"inline declaration of .* follows non-inline definition|"
     r"ambiguating new declaration of .*\b(word|wchar_t)\b|"
     r"functions that differ only in their return type.*\b(word|wchar_t)\b")
 LAYOUT_RE = re.compile(r"size '-1' of array|array with a negative size|"
@@ -320,7 +335,31 @@ def name_kind(name, defined):
     return None
 
 
-def classify(log, defined):
+def declared_name(msg, line_text):
+    """The function a declaration or call error is about: the name quoted in
+    the message, or else the first name followed by ( on the line."""
+    for quoted in re.findall(r"'([^']*)'", msg):
+        m = re.search(r"(\w+)\s*\(", quoted) or re.match(r"^(\w+)$", quoted)
+        if m and m.group(1) not in CXX_WORDS and not re.match(r"^_*(std|c|fast|this|vector)call$",
+                                                             m.group(1)):
+            return m.group(1)
+    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", line_text):
+        if m.group(1) not in CXX_WORDS and not m.group(1).startswith("__"):
+            return m.group(1)
+    return ""
+
+
+def platform_note(log, pos, platform):
+    """True when the notes that follow the first error (up to the next
+    error) point into the platform layer's folder: the game's own
+    declaration or call disagrees with the platform layer's declaration."""
+    nxt = ERROR_RE.search(log, pos + 1)
+    notes = log[pos:nxt.start() if nxt else len(log)]
+    prefix = re.escape(platform.rstrip("/") + "/")
+    return re.search(r"^(?:\./)?%s[^:\n]+:\d+:(?:\d+:)? note:" % prefix, notes, re.M) is not None
+
+
+def classify(log, defined, platform="port/platform"):
     """Return (kind, name, message, location) for a failing file's log."""
     path, line, msg, pos = first_error(log)
     where = "%s:%d" % (path, line) if path else ""
@@ -328,6 +367,12 @@ def classify(log, defined):
     last = src.splitlines()[-1] if src else ""
     if JUMP_RE.search(msg):
         return "jump past an initialisation", "", msg, where
+    # a game declaration or call that disagrees with the platform layer's
+    # declaration (a calling convention, a parameter type): the platform
+    # layer's to settle, whatever the message's own kind
+    in_platform = bool(path) and path.lstrip("./").startswith(platform.rstrip("/") + "/")
+    if in_platform or (path and platform_note(log, pos, platform)):
+        return "platform layer", declared_name(msg, last), msg, where
     hm = HEADER_RE.search(msg)
     if hm:
         header = hm.group(1)
@@ -361,7 +406,7 @@ def classify(log, defined):
     # A parse error at an unknown name ("expected class-name before '{'",
     # "expected initializer before 'f'"): the first library-style name on
     # the line (one with a capital letter that the game does not define).
-    if re.search(r"^expected ", msg):
+    if re.search(r"^expected |^a type specifier is required|requires a type specifier", msg):
         lines = src.splitlines()[::-1]
         for ident in [i for text in lines for i in re.findall(r"\b[A-Za-z_]\w*\b", text)]:
             if re.search(r"[A-Z]", ident) and name_kind(ident, defined) == "platform layer":
@@ -391,10 +436,44 @@ def ensure_shims():
 
 
 def includes(args):
-    """INCLUDES, with --compat's folder in place of port/compat."""
-    if args.compat == "port/compat":
-        return INCLUDES
-    return ["-include", args.compat + "/msvc.h", "-I" + args.compat] + INCLUDES[3:]
+    """INCLUDES, with --compat's folder in place of port/compat and
+    --platform's (or --platform-from's) in place of port/platform."""
+    platform = getattr(args, "platform", "port/platform")
+    return ["-include", args.compat + "/msvc.h", "-I" + args.compat, "-I" + platform] + \
+        INCLUDES[4:]
+
+
+def read_platform(refs, dest):
+    """--platform-from: copy port/platform as each git branch or commit has
+    it into dest (git show, read-only; nothing is checked out and
+    port/platform is not touched). A header in a later ref replaces one of
+    the same name from an earlier ref. Returns lines saying what came from
+    where."""
+    if dest.exists():
+        for old in sorted(dest.rglob("*"), reverse=True):
+            old.rmdir() if old.is_dir() else old.unlink()
+    dest.mkdir(parents=True, exist_ok=True)
+    origin, notes = {}, []
+    for ref in refs:
+        rev = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", ref + "^{commit}"],
+                             capture_output=True, text=True)
+        if rev.returncode != 0:
+            sys.exit("--platform-from: no branch or commit %s" % ref)
+        listing = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only", ref,
+                                  "--", "port/platform"], capture_output=True, text=True)
+        names = [n for n in listing.stdout.splitlines() if n.startswith("port/platform/")]
+        for name in names:
+            rel = name[len("port/platform/"):]
+            data = subprocess.run(["git", "-C", str(ROOT), "show", "%s:%s" % (ref, name)],
+                                  capture_output=True).stdout
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if rel in origin:
+                notes.append("  %s from %s replaces %s's" % (rel, ref, origin[rel]))
+            target.write_bytes(data)
+            origin[rel] = ref
+        notes.append("platform layer from %s (%s): %d files" % (ref, rev.stdout.strip(), len(names)))
+    return notes
 
 
 def with_std(flags, std):
@@ -405,9 +484,13 @@ def with_std(flags, std):
 
 
 def command(args, src, out_dir):
+    # --game-build: the whole game's build, as tools/game_build.py compiles
+    # it (GAME_BUILD=1: drafts that do not match yet in, the checker's
+    # stand-ins for them out)
+    defines = ["-DGAME_BUILD=1"] if getattr(args, "game_build", False) else []
     if args.compiler == "gcc":
-        return ["g++"] + with_std(GCC_FLAGS, args.std) + includes(args) + [src]
-    extra = []
+        return ["g++"] + with_std(GCC_FLAGS, args.std) + defines + includes(args) + [src]
+    extra = list(defines)
     if args.cc == "fastcall":
         # the console build's /Gr: functions without a calling convention of
         # their own are __fastcall (clang applies it only with SSE2 on)
@@ -513,6 +596,7 @@ def symbol_survey(args, out_dir):
     host = host_library_names()
     groups = {"port runtime": [], "host C library": [], "compiler support": [],
               "console library (C names)": [],
+              "platform layer's own port_ names": [],
               "game C++ functions this run did not compile": []}
     # names the compiler itself calls on the msvc targets (stack probes,
     # 64-bit division, the floating-point marker, pure virtual calls, ...)
@@ -524,8 +608,10 @@ def symbol_survey(args, out_dir):
     for name in sorted(undefined):
         if name in defined:
             continue
-        if name in runtime or name.startswith("port_"):
+        if name in runtime:
             groups["port runtime"].append(name)
+        elif name.startswith("port_"):
+            groups["platform layer's own port_ names"].append(name)
         elif support_re.match(name) and name not in ("memcpy", "memset", "memmove", "atexit"):
             groups["compiler support"].append(name)
         elif name in host:
@@ -536,13 +622,28 @@ def symbol_survey(args, out_dir):
             groups["console library (C names)"].append(name)
     lines = ["objects: %d object files; %d external names no compiled game file defines"
              % (len(objects), sum(len(v) for v in groups.values()))]
+    # A console library function that some files call under one calling
+    # convention and others under another (Microsoft's targets put the
+    # convention into a C name: _f@8 is __stdcall, @f@8 __fastcall, f
+    # __cdecl): its declarations disagree, which no single file shows, and
+    # one implementation cannot serve both names.
+    bases = {}
+    for name in groups["console library (C names)"]:
+        m = re.match(r"^[_@]?([A-Za-z]\w*?)(@\d+)?$", name)
+        if m:
+            bases.setdefault(m.group(1), []).append(name)
+    clashes = sorted((b, n) for b, n in bases.items() if len(n) > 1)
+    groups["console library names called under two conventions"] = \
+        ["%s: %s" % (b, ", ".join("%s (%s)" % (x, ", ".join(sorted(undefined[x])[:6]))
+                                  for x in sorted(n))) for b, n in clashes]
     text = []
     for kind, names in groups.items():
         lines.append("  %-52s %4d" % (kind, len(names)))
         if names and not kind.startswith("game"):
             lines.append("      " + ", ".join(names[:60]) + (", ..." if len(names) > 60 else ""))
         text.append("## %s (%d)" % (kind, len(names)))
-        text.extend("%s  (%d files)" % (n, len(undefined[n])) for n in names)
+        text.extend("%s  (%d files)" % (n, len(undefined[n])) if n in undefined else n
+                    for n in names)
     (out_dir / "undefined.txt").write_text("\n".join(text) + "\n")
     lines.append("  (every name, with the number of files using it: %s)"
                  % os.path.relpath(out_dir / "undefined.txt", ROOT))
@@ -858,6 +959,20 @@ def main():
     ap.add_argument("--compat", default="port/compat", metavar="DIR",
                     help="the compiler layer's folder, relative to the repository, to try "
                          "a changed copy (default: port/compat)")
+    ap.add_argument("--platform", default="port/platform", metavar="DIR",
+                    help="the platform layer's folder, relative to the repository, to try "
+                         "headers that are not in port/platform yet (default: port/platform)")
+    ap.add_argument("--platform-from", nargs="+", metavar="REF",
+                    help="probe with port/platform as these git branches or commits have it: "
+                         "each one's port/platform is read with git show (nothing is checked "
+                         "out or written to port/platform) into build/port/<tag>/platform, a "
+                         "later REF's header replacing an earlier one's of the same name, and "
+                         "used in place of port/platform: the platform lanes' work together, "
+                         "before it is merged")
+    ap.add_argument("--game-build", action="store_true",
+                    help="define GAME_BUILD=1, as tools/game_build.py compiles the whole game: "
+                         "drafts that do not match yet in, the checker's stand-ins for them out "
+                         "(the port builds the whole game)")
     ap.add_argument("--keep-ii", action="store_true", help="with --strip-asm, keep the stripped files")
     ap.add_argument("--compare", metavar="TAG",
                     help="list files that passed in an earlier run's results but fail now")
@@ -891,6 +1006,10 @@ def main():
         sys.exit("--objects and --strip-asm do not go together: stripped code means nothing")
     out_dir = ROOT / "build" / "port" / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
+    platform_notes = []
+    if args.platform_from:
+        platform_notes = read_platform(args.platform_from, out_dir / "platform")
+        args.platform = os.path.relpath(out_dir / "platform", ROOT)
     if args.objects:
         (out_dir / "obj").mkdir(exist_ok=True)
     files = expand_files(args.files)
@@ -907,14 +1026,18 @@ def main():
     for src, r in results.items():
         if r["status"] == 0:
             continue
-        kind, name, msg, where = classify(r["log"], defined)
+        kind, name, msg, where = classify(r["log"], defined, args.platform)
         failing[src] = {"kind": kind, "name": name, "msg": msg, "where": where}
 
     passed = len(files) - len(failing)
     mode = args.compiler + ("" if args.compiler == "gcc" else " " + args.target) + \
         (" " + args.std if args.std else "") + " " + args.cc + \
-        (" host headers" if args.host_dirs else "") + (" --strip-asm" if args.strip_asm else "")
-    lines = ["probe %s (%s): %d of %d files compile" % (args.tag, mode, passed, len(files))]
+        (" host headers" if args.host_dirs else "") + (" --strip-asm" if args.strip_asm else "") + \
+        (" GAME_BUILD=1" if args.game_build else "") + \
+        (" platform from " + " ".join(args.platform_from) if args.platform_from else
+         " platform " + args.platform if args.platform != "port/platform" else "")
+    lines = platform_notes + \
+        ["probe %s (%s): %d of %d files compile" % (args.tag, mode, passed, len(files))]
     for kind in KINDS:
         group = sorted(f for f, v in failing.items() if v["kind"] == kind)
         if not group:

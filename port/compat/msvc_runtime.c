@@ -10,16 +10,18 @@
      them: the game's text is 16 bits a character and the host's wcslen and
      kin read 32.
    - What clang's code for the msvc targets calls by itself: _chkstk (the
-     stack probe of a frame over 4 KB), _purecall (a call through a pure
-     virtual function's slot) and the C++ allocation functions under
-     Microsoft's names. port/probe.py --objects lists them.
+     stack probe of a frame over 4 KB), _alldiv and _aulldiv (64-bit
+     division), _purecall (a call through a pure virtual function's slot)
+     and the C++ allocation functions under Microsoft's names.
+     port/probe.py --objects lists them.
 
    It is host code: compile it for the host's own 32-bit ABI (clang
    --target=i686-linux-gnu, or gcc -m32 for a GCC build, which leaves out
    the Microsoft-named C++ functions), not with the game's flags or headers. Every
    function is a plain cdecl C function, which the game's objects call the
    same way whichever target they were built for (va_list is a plain pointer
-   on 32-bit x86 in both). A Windows build uses Microsoft's C library,
+   on 32-bit x86 in both), except _chkstk and the two division helpers,
+   which follow the conventions clang's code calls them with. A Windows build uses Microsoft's C library,
    which has all of these; but today's library prints floats by its 2015
    rules (exact digits, inf and nan), so a Windows build that must print as
    the console does needs this file's _vsnprintf and _vsnwprintf too. */
@@ -922,6 +924,32 @@ __asm__(
 	"\tpushl 4(%eax)\n"           /* the return address */
 	"\tret\n"
 	".size _chkstk, . - _chkstk\n");
+#endif
+
+/* _alldiv and _aulldiv: 64-bit signed and unsigned division, which clang's
+   code for the msvc targets calls instead of dividing inline (two game files
+   divide 64-bit values; no other 64-bit helper is called at -O0, -O1 or
+   -O2). The caller pushes the dividend and then the divisor, each 8 bytes,
+   the helper takes them off the stack itself (a standard call, ret 16) and
+   returns the quotient in EDX:EAX, rounded toward zero. The host's compiler
+   does the division (its own helper). */
+#if defined(__i386__)
+long long __attribute__((stdcall)) port_alldiv(long long dividend, long long divisor)
+	__asm__("_alldiv");
+unsigned long long __attribute__((stdcall)) port_aulldiv(unsigned long long dividend,
+                                                         unsigned long long divisor)
+	__asm__("_aulldiv");
+
+long long __attribute__((stdcall)) port_alldiv(long long dividend, long long divisor)
+{
+	return dividend / divisor;
+}
+
+unsigned long long __attribute__((stdcall)) port_aulldiv(unsigned long long dividend,
+                                                         unsigned long long divisor)
+{
+	return dividend / divisor;
+}
 #endif
 
 /* _purecall: a pure virtual function's slot; reaching it is a bug in the

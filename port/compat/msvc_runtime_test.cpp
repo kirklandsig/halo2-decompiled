@@ -262,6 +262,33 @@ int main()
 		delete[] array;
 		delete object;
 	}
+	/* 64-bit division, which clang's code for the msvc targets leaves to
+	   _alldiv and _aulldiv (two game files divide 64-bit values); volatile
+	   so that no compiler works the quotients out itself */
+	{
+		volatile __int64 negative = -7000000000LL, big = 0x123456789ABCDEF0LL;
+		volatile __int64 three = 3, minus_three = -3, two = 2, minus_nine = -9;
+		volatile __int64 wide_divisor = 0x100000001LL;
+		volatile unsigned __int64 all_ones = ~0ULL, ten = 10, unsigned_big = 0x123456789ABCDEF0ULL;
+		volatile unsigned __int64 unsigned_wide_divisor = 0x100000001ULL;
+		CHECK(negative / three == -2333333333LL);   /* toward zero */
+		CHECK(-negative / minus_three == -2333333333LL);
+		CHECK(minus_nine / two == -4);
+		CHECK(big / wide_divisor == 0x12345678LL);
+		CHECK(all_ones / ten == 1844674407370955161ULL);
+		CHECK(unsigned_big / unsigned_wide_divisor == 0x12345678ULL);
+		int right = 0;
+		for (long divisor = 1; divisor <= 100; divisor++) {
+			volatile __int64 d = divisor;
+			volatile unsigned __int64 ud = (unsigned __int64)divisor;
+			__int64 q = big / d;
+			unsigned __int64 uq = all_ones / ud;
+			if (q * divisor <= big && big - q * divisor < divisor &&
+			    uq * divisor <= all_ones && all_ones - uq * divisor < (unsigned __int64)divisor)
+				right++;
+		}
+		CHECK(right == 100);
+	}
 
 	/* the standard calls, __cdecl under any default */
 	{

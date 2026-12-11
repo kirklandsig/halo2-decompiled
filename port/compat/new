@@ -1,9 +1,16 @@
 /* port/compat/new: placement new, which the game uses to construct objects
-   in memory it has already allocated (new (address) T(...)), and the
-   matching delete the language calls if such a constructor throws. Only
-   these two: the game's other uses of operator new and operator delete are
-   the global allocation functions the compiler declares by itself. The game
-   includes this header as <new> and as <new.h>. */
+   in memory it has already allocated: new (address) T(...) for one object,
+   and new (address) T[count] for an array (player_slots.cpp constructs its
+   four slots that way). Each form has the matching delete the language
+   calls if a constructor throws. Only these: the game's other uses of
+   operator new and operator delete are the global allocation functions the
+   compiler declares by itself. The game includes this header as <new> and
+   as <new.h>.
+
+   The array form is the C++ standard's own placement form, so no compiler
+   stores an element count in front of the array (GCC rejects the
+   expression without it; clang's Microsoft mode falls back to the
+   single-object form). */
 
 #ifndef PORT_NEW
 #define PORT_NEW
@@ -12,5 +19,7 @@
 
 inline void *__cdecl operator new(size_t, void *where) { return where; }
 inline void __cdecl operator delete(void *, void *) {}
+inline void *__cdecl operator new[](size_t, void *where) { return where; }
+inline void __cdecl operator delete[](void *, void *) {}
 
 #endif /* PORT_NEW */
