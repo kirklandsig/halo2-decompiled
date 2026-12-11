@@ -3848,6 +3848,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // argument and `local_6` 638 (2591 B); the `channel_dc` block reading the channel through `local_1` at each use 646
 // (2604 B); the pelvis lookup reading the definition through `local_0` 725 (2537 B; caller 0xdd360 16); case
 // 0xc000043's two flag stores state first 557. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 3 r378 (fast screens; control 557 at 2573/2577 B). Retail forms the bit owner's address afresh after the
+// 0x1c7380 call and keeps the unit index in EBX for the tail, where the allocator gives EBX to
+// the control pointer's tail range (priority 3) and splits the unit index (its longest tail piece -4). Forms: the
+// decision as `!(!local_6 && local_28)` 557 (same code); the 0xdc channel's flag7 read as a plain bit-field 625
+// (2568 B); the 0xe5840 argument's two tests in the other order 614 (2579 B); the transform and point locals declared
+// ahead of the bit count 557; the point declared ahead of the transform 557 (same code each). Still BLOCKED-BY 0xe6a20.
+// Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

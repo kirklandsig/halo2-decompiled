@@ -1032,6 +1032,10 @@ long g_55e6c0;
 // call and the loop 159 (469 B). Allocator view of the lead: the levels value (36: three arm definitions and its store
 // in the 12-candidate join block) is coloured in the first pass and takes EAX; a forced-ranking search over 24 builds
 // on the lead found one match, with the levels value given EDX, and nothing else below 29. Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29): the clamp
+// as an if / else-if / else storing the element count field in each arm 140 (495 B); as `__min(__max(count, 0), 4)` 140
+// (484 B); as `__max(__min(count, 4), 0)` 145 (495 B); the raw count stored into the field and clamped there in place
+// by an if / else-if 34 (485 B); the +0x8c clear moved after the two sub-header clears 36. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

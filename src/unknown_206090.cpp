@@ -1559,6 +1559,13 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // magnitude-only sites reading directly while the normaliser keeps its copy 1472 (6108 B); the direct helper with the
 // second projection's dot taken from local_58 1599 (5996 B); local_99 initialised by an aggregate select of local_58
 // or local_60 1346 (6265 B), with the direct helper 1584 (6012 B). Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control 1291
+// at 6238 B, frame 0x5cc, register-masked aligned 877). Retail's second projection copies the contact normal into a
+// frame cell (+0xd0) beside the field_4c copy (+0x84) and subtracts from the copy's cells. Forms: a named copy of the
+// normal used for the three subtractions 1512 (6335 B, masked 905); the copy taken ahead of the dot and used by it as
+// well 1510 (6335 B, masked 882); the normaliser squaring its argument directly while the magnitude-only sites keep
+// the copy 1449 (6150 B, frame 0x5b4, masked 819); that with the named normal copy 1331 (6223 B, frame 0x5c4, masked
+// 884); the magnitude helper's squares summed i, j, k 1292 (masked 872). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
