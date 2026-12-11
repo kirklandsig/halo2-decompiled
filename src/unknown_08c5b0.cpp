@@ -849,6 +849,24 @@ static inline long bungienet_user_voice_setting(short kind)
 // Inferred, strongly supported but not established: in the compiler paths examined nothing can come between a word
 // split through a pointer and its compare before the rejoin, so the split cannot give retail's kind load, which comes
 // from an allocated kind as in matched 0x8c790 and 0x194260. Body unchanged.
+// Claude round 8 (2026-12-11; recorded the same way as round 7), on two matched controls. Correction to round 7: every
+// word split that survived in the traced whole-game build followed the load and shift; ten of those 36 were
+// read-modify-write updates, not a second kind. The 127 functions were those whose pairs also passed a check that the
+// loaded register is not read again on the fall-through path, and the count covered every word split in those
+// functions; in all 380 traced matched functions with such pairs, one of 532 word splits survived, behind a load and
+// shift as above. Measured: in matched 0x194260 the compiler inlines the accessor into a variable that keeps its word
+// load (the read written out instead folds into the compare: 105 there); allocated, that is a 2-byte temporary copied
+// into the short, the construction this function's volatile read already has (request 20 and kind 20, the tie going to
+// the request); compared with that function's allocation when the read is written out, no other value's register or
+// order changed. In matched 0x2959c0 a value loaded from memory and used once by the very next instruction became a
+// memory operand before registers were chosen: the second clamp's `cmp word [esi+4],ax`. In the first clamp the
+// constant 5000 is materialised for its first use between the load and the compare, so the field stayed a register
+// value (`mov ax,[esi+2]; cmp ax,0x1388`); given its own constant, the second clamp took that form too (diagnostic).
+// Inferred, strongly supported but not established: the kind's load here already has other operations before its
+// compare, so it survives into allocation and that rule does not apply to it. Removing a candidate could in principle
+// affect others' allocation through interference, eligibility or preference, but neither control showed a mechanism for
+// changing the order of the request and the kind in this function. No other acceptable mechanism was identified. Body
+// unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
