@@ -820,6 +820,12 @@ bool g_47f05b;
 // arm reload and join lea, the 1 as immediates), `static __forceinline` 36 (same code); with a `block` local, the fixed
 // creator typed to the fixed allocator 34; without the size function 34; untyped with the size function 34 (same code
 // as main each). The 0x453760 store drops in all five. Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0x146b80 and 0x22c3e0, MATCH each run; control 34). New: the storage as a first base
+// ahead of the fixed allocator (multiple inheritance; the allocator stays at offset 0 and the bytes land at +0x30), its
+// constructor passing that member and its size, placed through g_479888 35 (140 B), through `block` with an empty
+// constructor on the storage base 35; a 16-byte-aligned derived storage type with static create and size members and
+// a pool creator 35 (140 B). Re-measured lane 11 r228's creators: place-only creator with the size function 36 (146 B),
+// with a `block` local 34, the pool creator alone 34. The 0x453760 store drops in all six. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

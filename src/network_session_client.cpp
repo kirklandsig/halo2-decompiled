@@ -1554,6 +1554,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // that with the pair through a file-local bool getter taking two out pointers (both preset NULL, set under the flag,
 // tested `!get(...) || !machines || !players`) 36 (callers 69/94). The machine-mask use moves neither the fold nor the
 // session-over-index ranking. Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH on main; control
+// 22): the player index typed `char` (passed without the cast) 128 (488 B, callers 69/94); 0x6e910's 0x49c8 parameter
+// moved to third place, after the machines (definition and call) 22 (same code, 0x6e910 MATCH); the NULL-preset pair
+// re-measured 46 (callers 69/94), with that parameter order 46, with the `char` index 124 (488 B); the mask test written
+// `(1 << i) & session->player_mask` 22 (same code), on the plain `for` copy 100 (477 B, the mask read still folds into
+// the test). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

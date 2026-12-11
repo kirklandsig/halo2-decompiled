@@ -178,6 +178,8 @@ void WINAPI D3DPalette_Unlock(struct D3DPalette *palette);
 }
 #endif
 
+#ifdef __cplusplus
+
 inline void D3DDevice::GetBackBuffer(int index, DWORD type, struct D3DSurface **out)
 {
 	D3DDevice_GetBackBuffer(index, type, out);
@@ -189,6 +191,8 @@ inline void D3DDevice::Release()
 {
 	D3DDevice_Release();
 }
+
+#endif
 
 /* the interface form of the clear: function_13c20's build calls the plain
    clear with the other six arguments, so this forwards to it */

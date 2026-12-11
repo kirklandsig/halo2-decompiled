@@ -1024,6 +1024,16 @@ __forceinline bool function_184448(long arg_0)
 // with the getter 1012 (4629 B), with the axes 1051, with both 1043 (4650 B); lane 11 r131's structural lead with the
 // getter (held as a patch; match-only forms) 900 at retail's 4590 B, where it read 952 without the keyword. Body
 // unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0x9cca0, 0x184060, 0x48e70 and 0x48ee0, all MATCH each run; control 1014 at 4623 B).
+// Per-call segments against retail: head to the first call 561 instructions where retail has 546, the cell block
+// between the two 0x48e70 calls and the inside test 136 where retail has 147, the next block 97 where retail has 88.
+// Retail stores the four face bounds at the top of each face iteration: the face bounds declared there (constant
+// initialiser) 1012 at three placements (ahead of or after the cursor read, after the plane local; stores aligned,
+// under the bar); the in-plane axis through the existing cross3f (normal, edge) 1025 (4635 B); the start face's plane
+// distance through the existing plane_distance_to_point 1014 (same code); that distance named in a local before its
+// negation 989 (4607 B; a one-use call result, match-only: lead), also with the bounds at the loop top 989; the axis
+// pair typed long 1037 (4643 B); the foot point through the existing point_offset_along_vector 1034 (4647 B), with the
+// distance helper 1034, both in one call 1028. Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

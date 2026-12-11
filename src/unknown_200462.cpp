@@ -818,6 +818,13 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // assignments (`[0].x = [3].x = x - half width` and so on) 87 (846 B). Allocator reading on the accessor form: the
 // `h + y` sum (pass 1, 9 units x 18 candidates, stamp 240) still ties the stepped x's draw piece (pass 2, 9 x 18, stamp
 // 234). Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). Aimed at the tie's stamp (a value defined twice takes its last
+// definition's stamp): the half height assigned the span times the pixel height ahead of the first x step and halved
+// in place (`*= 0.5f`) after it 20, on the 12 form 18 (the step product then takes retail's XMM3 and the half-height
+// copy XMM4, but the whole height chain is scheduled after the product, the 0.5 moves to XMM7 and the running x to XMM4);
+// the `value20` product stored and then doubled in place (`value20 *= 2.0f;`) 14, on the 12 form 12; written
+// `2.0f * (delay * rate)` 14 (the three the same code as their base). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

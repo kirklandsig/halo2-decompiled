@@ -334,8 +334,10 @@ game build adds globals of its own, such as the static initializer in #1917.
     actor behaviour handler objects at retail's addresses (#1988), the
     postgame results object at `0x510cb0` as one object in both builds
     (#2018), the render-state cache at `0x4b81fc` with its 20 entries in its
-    one array (#2020), and the window manager at `0x54d598` with its nine
-    words as its fields (#2024).
+    one array (#2020), the window manager at `0x54d598` with its nine
+    words as its fields (#2024), and retail's store and load order in three
+    matched functions, `0x40e90` (#2025), `0x33980` (#2026) and `0x1c810`
+    (#2029), so that more of the globals they use sit where retail's do.
 
 ### Drafts in the game image
 
@@ -589,6 +591,14 @@ README:
 - `port/runtime/` is native code behind the system services: the clock,
   threads and waits, files, memory, the console's settings, saved games and
   input, with a gamepad backend on the host's input devices.
+- `port/graphics/` is the graphics device, headless for now: it keeps the
+  device's state, its push buffer and its memory the way the game expects,
+  paces frames at the interval the game asks for, and draws nothing yet.
+- `port/sound/` is the sound device and its mixer: silent by default, or
+  written to a WAV file or played through the host's sound server.
+- `port/library/` answers the other library calls: a movie never opens, the
+  compressed blocks are read and written from the public format
+  descriptions, and the network page heap has its own allocator.
 - `port/online/` answers every networking, Xbox Live and voice call the way
   a console with no network cable would, and replaces those answers with
   native networking one family at a time.
@@ -616,17 +626,21 @@ rewriting them would change matched source, which the port does not do.
 
 The two files clang does not take are questions about the game source
 itself: three `inline` declarations after their functions' definitions
-(`src/unknown_12a1b0.cpp`, lines 2466 to 2468), and a `FILE *` compared with
+(`src/unknown_12a1b0.cpp`, lines 2473 to 2475), and a `FILE *` compared with
 0 by `>` (`src/unknown_2d7aa0.cpp`, lines 27 and 59). They hold 17 of the
 names the port's image lacks, among them the controllers the sound start-up
 needs.
 
 With clang and Microsoft's layout, the 1,822 objects link into one 9 MB image
 on the Linux host, with the host's C library. Every file that compiles also
-produces code. Linked without the host's libraries, the image lacks 310
-names: 162 are platform calls with no native code yet (most of them graphics
-and sound), 120 are supplied by the host's C and C++ libraries when they are
-linked in, 17 are in the two files above, and the rest are small. Run,
-it starts and stops where the graphics device would be created, the next
-layer to write. These are the link's numbers of 2026-12-11; `port/README.md`
-and `port/link/README.md` keep them current.
+produces code. Since #2034 the port's own code defines every platform name
+the game's objects call, so the image lacks no platform name. Linked without
+the host's libraries, it lacks only the host's C and C++ library names (the
+host's libraries supply them), a few small helpers, and the 17 names in the
+two files above. Run, it creates the graphics device, runs the whole
+graphics start-up, and stops at the looping-sound initializers, which are in
+the first of those two files. With both files changed in a scratch copy, it
+runs its frame loop at 60 frames a second and then waits for the game's own
+data files, which the port does not have. The next graphics layer is a
+drawing backend. These are the numbers of 2026-12-11; `port/README.md` and
+`port/link/README.md` keep them current.
