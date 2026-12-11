@@ -1,0 +1,110 @@
+/* port: the input devices of the console's system services (gamepads and
+   their rumble, device insertion and removal), as the game uses them.
+   Part of the platform layer's xtl.h; declarations only.
+
+   Field offsets and values were read from the game's own compiled code:
+   function_1248b0 (device table), input_update_device_changes (open,
+   capabilities and their sub-types), function_124c00 (gamepad state) and
+   function_124ee0 (rumble feedback, 0x46 bytes each). */
+#ifndef PORT_SYSTEM_INPUT_H
+#define PORT_SYSTEM_INPUT_H
+
+#include "system_types.h"
+
+/* a device type is the address of a description the system owns: the
+   game's build pushes data addresses for the gamepad, memory unit and voice
+   device types */
+struct port_xdevice_type;
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern struct port_xdevice_type port_xdevice_gamepad;
+extern struct port_xdevice_type port_xdevice_memory_unit;
+extern struct port_xdevice_type port_xdevice_voice_microphone;
+extern struct port_xdevice_type port_xdevice_voice_headphone;
+#ifdef __cplusplus
+}
+#endif
+#define XDEVICE_TYPE_GAMEPAD (&port_xdevice_gamepad)
+#define XDEVICE_TYPE_MEMORY_UNIT (&port_xdevice_memory_unit)
+#define XDEVICE_TYPE_VOICE_MICROPHONE (&port_xdevice_voice_microphone)
+#define XDEVICE_TYPE_VOICE_HEADPHONE (&port_xdevice_voice_headphone)
+
+#define XDEVICE_NO_SLOT 0
+
+/* one row of the device table the game sets up at startup: a type and how
+   many of it to prepare for (8 bytes) */
+typedef struct port_device_prealloc
+{
+	struct port_xdevice_type *port_type;
+	DWORD port_count;
+} XDEVICE_PREALLOC_TYPE;
+
+/* a gamepad's sub-type, the byte at +0 of its capabilities */
+#define XINPUT_DEVSUBTYPE_GC_GAMEPAD 0x01
+#define XINPUT_DEVSUBTYPE_GC_GAMEPAD_ALT 0x02
+
+typedef struct port_input_capabilities
+{
+	BYTE SubType;
+} XINPUT_CAPABILITIES;
+
+/* a gamepad's buttons and sticks: the button bits at +0, eight analog
+   buttons at +2, the four stick axes at +0xa */
+struct port_input_gamepad
+{
+	WORD wButtons;
+	BYTE bAnalogButtons[8];
+	short sThumbLX;
+	short sThumbLY;
+	short sThumbRX;
+	short sThumbRY;
+};
+
+/* a gamepad's state: the gamepad at +4 */
+typedef struct port_input_state
+{
+	DWORD port_unknown00;
+	struct port_input_gamepad Gamepad;
+} XINPUT_STATE;
+
+/* a rumble request: its status first (ERROR_IO_PENDING while the device is
+   busy with it), the two motor speeds at +0x42 and +0x44; 0x46 bytes, so
+   packed */
+#pragma pack(push, 1)
+struct port_input_feedback_header
+{
+	DWORD dwStatus;
+	BYTE port_unknown04[0x3e];
+};
+
+struct port_input_rumble
+{
+	WORD wLeftMotorSpeed;
+	WORD wRightMotorSpeed;
+};
+
+typedef struct port_input_feedback
+{
+	struct port_input_feedback_header Header;
+	struct port_input_rumble Rumble;
+} XINPUT_FEEDBACK;
+#pragma pack(pop)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types);
+BOOL XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insertions, DWORD *removals);
+HANDLE XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters);
+void XInputClose(HANDLE device);
+DWORD XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capabilities);
+DWORD XInputGetState(HANDLE device, XINPUT_STATE *state);
+void XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

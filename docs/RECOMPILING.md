@@ -485,12 +485,14 @@ The game and Havok call about 432 SDK functions directly:
 
 The port replaces these with native code: Vulkan for graphics, a native audio
 backend for DirectSound, and the host system for files, threads and input,
-with Xbox Live and voice stubbed at first. The port will live in a `port/`
-folder in this repository. It does not change the decompiled game source,
-which stays byte-matched to retail.
+with Xbox Live and voice stubbed at first. The port lives in the
+[`port/`](../port/README.md) folder of this repository. It does not change the
+decompiled game source, which stays byte-matched to retail.
 
-A first measure of the distance to another compiler, taken on 2026-12-07:
-GCC in 32-bit mode, told to accept Microsoft's language extensions, with
+A first measure of the distance to another compiler, taken on 2026-12-07 on
+a copy of the source with Microsoft's inline assembly blocks emptied out
+(GCC cannot read them): GCC in 32-bit mode, told to accept Microsoft's
+language extensions, with
 Microsoft's calling-convention and declaration keywords defined away and
 Microsoft's wide-character and `double` alignment rules. That checks syntax
 and types only, not code generation.
@@ -522,3 +524,44 @@ Apart from the platform layer:
   so under GCC it grows by 4 bytes and the lobby screen's size checks fail.
   The port needs a 4-byte form for those callbacks, or a compiler that
   follows Microsoft's layout.
+
+### The `port/` folder (2026-12-11)
+
+The port's first layers are in [`port/`](../port/README.md), with
+[`port/README.md`](../port/README.md) describing them:
+
+- `port/compat/` is the compiler layer: what another compiler needs to read
+  the source the way Microsoft's compiler does (keywords, `__declspec` forms,
+  the SSE vector type and its intrinsics, and the few C library calls the
+  source uses under Microsoft's names).
+- `port/platform/` is the platform layer: the console's system services
+  (files, threads, memory, input, settings), networking, Xbox Live and voice,
+  declared the way the game uses them. Every name in it is one the game's
+  source already uses, and its layouts and constants come from the game's
+  own matched functions, named beside each field. Nothing in it comes from
+  the console SDK's headers or documentation.
+- `port/probe.py` compiles every game source file for syntax and types
+  against these headers and groups the failures by their first error.
+
+| Compiler | Game source files that compile (of 1,824) |
+| --- | --- |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,753 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,750 |
+| GCC 13, the source as it is | 330 |
+| GCC 13, Microsoft's assembly blocks removed first | 1,723 |
+
+The port will use clang with Microsoft's layout. It reads the game's
+assembly blocks, its jumps past initialisations and its other Microsoft forms
+as they are, and it keeps every class at the console build's size, so the
+game's own size and offset checks hold. On the host's layout a pointer to a
+member function takes 8 bytes, and four files fail their size checks for
+it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
+rewriting them would change matched source, which the port does not do.
+
+Of the 71 files clang does not take yet, 65 fail first on graphics and sound,
+the next platform headers. Three need fixes in the platform layer (two calls
+declared without their calling convention, and the compile-time assertion
+macro). Three fail on Microsoft rules clang does not follow: a `__stdcall`
+destructor whose declaration in its class leaves the keyword out, a `FILE *` compared
+with 0 by `>`, and a `__fastcall` function pointer set from a function
+declared without a convention. Nothing is built or linked for the port yet.

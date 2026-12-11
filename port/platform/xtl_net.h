@@ -1,0 +1,298 @@
+/* port: the networking part of the console's system services header, as
+   the game uses it: sockets, the secure network layer (addresses, key
+   exchange, connections) and quality-of-service probes. Declarations only;
+   the native implementation comes later. xtl.h includes this file at its
+   end when it is present.
+
+   Every layout and constant here was read from the game's own code: field
+   offsets and widths from the matched functions named beside them (in our
+   own build, which is byte-identical to retail for those functions), the
+   constants from the values those functions compare against or pass.
+   Fields the game never touches are padding named for their offsets. */
+#ifndef PORT_XTL_NET_H
+#define PORT_XTL_NET_H
+
+#include "xtl.h"
+
+/* the base types, in case the system services header has not supplied
+   them yet; the same definitions as its own, so either may come first */
+#ifndef PORT_SYSTEM_TYPES_H
+typedef int BOOL;
+typedef unsigned char BYTE;
+typedef unsigned short WORD;
+typedef unsigned long DWORD;
+typedef long LONG;
+typedef unsigned long long ULONGLONG;
+typedef void *HANDLE;
+typedef unsigned short WCHAR;
+typedef long HRESULT;
+#endif
+
+/* ---- sockets ---------------------------------------------------------- */
+
+/* a 32-bit internet address (online_result_describe 0xb3b70 prints s_addr
+   as one dword; the game stores and compares it as a dword) */
+typedef struct port_in_addr
+{
+	DWORD s_addr;
+} IN_ADDR;
+
+/* the game passes its own socket address structure (family, port,
+   address; 0x10 bytes for IPv4, 0x1c for IPv6) cast to this, and never
+   reads it through this name */
+struct sockaddr;
+
+/* the start-up data: function_8d840 zeroes 0x190 bytes and reads nothing */
+typedef struct port_wsadata
+{
+	WORD port_unused00;
+	BYTE port_unused02[0x190 - 2];
+} WSADATA;
+
+/* function_8d840 pushes 2 for MAKEWORD(2, 0): the first byte is the low one */
+#define MAKEWORD(low, high) ((WORD)(((BYTE)(low)) | (((WORD)(BYTE)(high)) << 8)))
+
+/* error codes (function_b5110 0xb5110 compares WSAGetLastError's result) */
+#define WSAEWOULDBLOCK 0x2733
+#define WSAEHOSTUNREACH 0x2751
+
+/* address family, socket types and protocols (function_b53e0 0xb53e0,
+   transport_address_to_socket_address 0xb5470) */
+#define AF_INET 2
+#define SOCK_STREAM 1
+#define SOCK_DGRAM 2
+#define IPPROTO_TCP 6
+#define IPPROTO_UDP 0x11
+#define IPPROTO_VDP 0xfe       /* the console's voice-and-data datagrams */
+
+/* socket options (transport_endpoint_option_name 0xb4da0, and the level
+   transport_endpoint_get_option 0xb4e00 pushes) */
+#define SOL_SOCKET 0xffff
+#define SO_REUSEADDR 4
+#define SO_BROADCAST 0x20
+#define SO_LINGER 0x80
+#define SO_SNDBUF 0x1001
+#define SO_RCVBUF 0x1002
+
+/* the non-blocking request (function_b51b0 0xb51b0 pushes 0x8004667e) */
+#define FIONBIO ((long)0x8004667e)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+int WSAStartup(WORD version, WSADATA *data);
+int WSACleanup(void);
+int WSAGetLastError(void);
+int ioctlsocket(long s, long command, DWORD *argument);
+int closesocket(long s);
+#ifdef __cplusplus
+}
+#endif
+
+/* The game keeps a socket in a long and compares it with -1 (NONE); every
+   call takes it back the same way. Each returns 0 or a count on success
+   and -1 on failure, with the reason from WSAGetLastError. These share
+   their names with the host C library's own socket calls, so they keep
+   C++ linkage: a native implementation then cannot replace the host's. */
+long socket(int family, int type, int protocol);
+int bind(long s, const struct sockaddr *address, int length);
+int connect(long s, const struct sockaddr *address, int length);
+int send(long s, const char *buffer, int length, int flags);
+int recv(long s, char *buffer, int length, int flags);
+int sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length);
+int recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length);
+int setsockopt(long s, int level, int name, const char *value, int length);
+int getsockopt(long s, int level, int name, char *value, int *length);
+int shutdown(long s, int how);           /* the game passes 2: both directions */
+
+/* byte order (connection setup in unknown_0b66c0.cpp) */
+DWORD htonl(DWORD value);
+WORD htons(WORD value);
+
+/* Waiting on sockets: transport_endpoint_test_connection 0xb52b0 is the
+   only user. Its sets are a count followed by 64 sockets (0x104 bytes;
+   FD_SET appends a socket that is not already there while the count is
+   below 64), its time limit is two zero longs, and it passes 0 for the
+   first argument of select, which the console ignores. The host's C
+   library already declares these names through <stdlib.h> on hosts that
+   have <sys/select.h>, so there they are the host's; a native select must
+   then compute the first argument itself. */
+#if defined(__has_include)
+#if __has_include(<sys/select.h>)
+#include <sys/select.h>
+#define PORT_HOST_SELECT 1
+#endif
+#endif
+#ifndef PORT_HOST_SELECT
+typedef struct port_fd_set
+{
+	DWORD port_count;
+	long port_sockets[64];
+} fd_set;
+struct timeval
+{
+	long port_seconds;
+	long port_microseconds;
+};
+int port_fd_isset(long s, fd_set *set);
+#define FD_SET(s, set) \
+	do { \
+		DWORD port_i; \
+		for (port_i = 0; port_i < (set)->port_count; port_i++) \
+			if ((set)->port_sockets[port_i] == (long)(s)) \
+				break; \
+		if (port_i == (set)->port_count && (set)->port_count < 64) \
+			(set)->port_sockets[(set)->port_count++] = (long)(s); \
+	} while (0)
+#define FD_ISSET(s, set) port_fd_isset((long)(s), (set))
+int select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
+#endif
+
+/* ---- the secure network layer ----------------------------------------- */
+
+/* a machine's address: 0x24 bytes (s_online_cached_result, whose size the
+   game asserts, holds one at +0xa; online_result_describe 0xb3b70 reads
+   ina +0, inaOnline +4, wPortOnline +8, abEnet +0xa (6 bytes) and
+   abOnline +0x10 (20 bytes)) */
+typedef struct port_xnaddr
+{
+	IN_ADDR ina;
+	IN_ADDR inaOnline;
+	WORD wPortOnline;
+	BYTE abEnet[6];
+	BYTE abOnline[20];
+} XNADDR;
+
+/* the same 0x24 bytes under the name the address translation takes
+   (online_result_register 0xb3a70 casts an XNADDR to it) */
+typedef XNADDR TSADDR;
+
+/* a key's identifier, 8 bytes (s_online_cached_result +0x30); its first
+   byte's top bit marks an online peer's key */
+typedef struct port_xnkid
+{
+	BYTE ab[8];
+} XNKID;
+
+/* a key, 16 bytes (s_online_cached_result +0x3a) */
+typedef struct port_xnkey
+{
+	BYTE ab[16];
+} XNKEY;
+
+/* transport_security_create_key 0x7a8a0 ORs 0x80 into the identifier's
+   first byte for an online peer and nothing for system link */
+#define XNET_XNKID_SYSTEM_LINK 0x00
+#define XNET_XNKID_ONLINE_PEER 0x80
+
+/* the start-up parameters: 12 bytes, every field one byte, written by
+   function_8d840 0x8d840 in this order at +0 to +0xb */
+typedef struct port_xnet_startup_params
+{
+	BYTE cfgSizeOfStruct;
+	BYTE cfgFlags;
+	BYTE cfgPrivatePoolSizeInPages;
+	BYTE cfgEnetReceiveQueueLength;
+	BYTE cfgIpFragMaxSimultaneous;
+	BYTE cfgIpFragMaxPacketDiv256;
+	BYTE cfgSockMaxSockets;
+	BYTE cfgSockDefaultRecvBufsizeInK;
+	BYTE cfgSockDefaultSendBufsizeInK;
+	BYTE cfgKeyRegMax;
+	BYTE cfgSecRegMax;
+	BYTE cfgQosDataLimitDiv4;
+} XNetStartupParams;
+
+/* what XNetGetTitleXnAddr returns (function_07a9b0 0x7a9b0): 0 while the
+   address is still pending, 1 when there is none, and otherwise flags of
+   how it was obtained. The game tests only the union of the last three
+   (test al, 0x1c), so each is declared as that union: the game's one test
+   stays exact, and no split is invented. */
+#define XNET_GET_XNADDR_PENDING 0x00
+#define XNET_GET_XNADDR_NONE 0x01
+#define XNET_GET_XNADDR_STATIC 0x1c
+#define XNET_GET_XNADDR_DHCP 0x1c
+#define XNET_GET_XNADDR_PPPOE 0x1c
+
+/* the link-status bit the transport tests (function_8d690 0x8d690) */
+#define XNET_ETHERNET_LINK_ACTIVE 0x01
+
+/* Each of these returns 0 on success unless noted; arguments the game
+   always passes as 0 are declared DWORD. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+int XNetStartup(const XNetStartupParams *parameters);
+int XNetCleanup(void);
+DWORD XNetGetEthernetLinkStatus(void);            /* flags, see above */
+DWORD XNetGetTitleXnAddr(XNADDR *address);        /* flags, see above */
+int XNetRandom(BYTE *buffer, DWORD count);
+int XNetCreateKey(XNKID *kid, XNKEY *key);
+int XNetRegisterKey(const XNKID *kid, const XNKEY *key);
+int XNetUnregisterKey(const XNKID *kid);
+int XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADDR *result);
+int XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid);
+int XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result);
+int XNetConnect(IN_ADDR address);
+/* the game maps 0, 1, 2 and 3 to its own states (function_07acf0 0x7acf0) */
+DWORD XNetGetConnectStatus(IN_ADDR address);
+#ifdef __cplusplus
+}
+#endif
+
+/* ---- quality-of-service probes ---------------------------------------- */
+
+/* one target's result: 0x18 bytes (qos_target_result 0x7b7b0 and
+   qos_target_status 0x7b720) */
+typedef struct port_xnqosinfo
+{
+	BYTE bFlags;
+	BYTE port_unused01;
+	WORD cProbesXmit;
+	WORD cProbesRecv;
+	WORD cbData;
+	BYTE *pbData;
+	WORD wRttMinInMsecs;
+	WORD wRttMedInMsecs;
+	DWORD dwUpBitsPerSec;
+	DWORD dwDnBitsPerSec;
+} XNQOSINFO;
+
+/* bFlags (the same two functions) */
+#define XNET_XNQOSINFO_COMPLETE 0x01
+#define XNET_XNQOSINFO_TARGET_CONTACTED 0x02
+#define XNET_XNQOSINFO_TARGET_DISABLED 0x04
+#define XNET_XNQOSINFO_DATA_RECEIVED 0x08
+#define XNET_XNQOSINFO_PARTIAL_COMPLETE 0x10
+
+/* a probe's results: the target count at +0 (read by unknown_0b3570.cpp),
+   the count still pending at +4 (qos_is_complete 0x7b6c0) and one entry
+   per target from +8 */
+typedef struct port_xnqos
+{
+	DWORD cxnqos;
+	DWORD cxnqosPending;
+	XNQOSINFO axnqosinfo[1];
+} XNQOS;
+
+/* XNetQosListen's last argument (network_session_set_key 0x5fb00 passes 1,
+   network_session_release_key 0x5fb60 passes 0x10; function_731d0 also
+   passes 5 and 9, which are these flags combined with others it writes as
+   numbers) */
+#define XNET_QOS_LISTEN_ENABLE 0x01
+#define XNET_QOS_LISTEN_RELEASE 0x10
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+int XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWORD bits_per_second, DWORD flags);
+int XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID **kids, const XNKEY **keys,
+	DWORD zero4, DWORD zero5, DWORD zero6, DWORD probes, DWORD bits_per_second, DWORD zero9,
+	DWORD zero10, XNQOS **result);
+int XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result);
+int XNetQosRelease(XNQOS *qos);
+#ifdef __cplusplus
+}
+#endif
+
+#endif

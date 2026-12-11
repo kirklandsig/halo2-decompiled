@@ -1,0 +1,152 @@
+/* port: files, directories, file searches, saved games, downloaded content
+   and save signatures of the console's system services, as the game calls
+   them. Part of the platform layer's xtl.h; declarations only.
+
+   Values and field offsets were read from the game's own compiled code:
+   function_136970 (access, sharing, attribute and flag words, the error
+   switch), function_1a0b40 (creation dispositions, no-buffering), file_ref_seek
+   and function_136970 (seek methods), function_137000 (search data),
+   file_ref_modified_time and file_ref_size (attribute data), function_2164c0
+   (saved-game search data), content_item_from_find_data (content search
+   data) and function_121120 (signature flag). */
+#ifndef PORT_SYSTEM_FILES_H
+#define PORT_SYSTEM_FILES_H
+
+#include "system_types.h"
+
+/* access */
+#define GENERIC_READ 0x80000000
+#define GENERIC_WRITE 0x40000000
+
+/* sharing */
+#define FILE_SHARE_READ 0x00000001
+
+/* creation dispositions */
+#define CREATE_NEW 1
+#define CREATE_ALWAYS 2
+#define OPEN_EXISTING 3
+#define OPEN_ALWAYS 4
+#define TRUNCATE_EXISTING 5
+
+/* attributes and flags */
+#define FILE_ATTRIBUTE_DIRECTORY 0x00000010
+#define FILE_ATTRIBUTE_NORMAL 0x00000080
+#define FILE_ATTRIBUTE_TEMPORARY 0x00000100
+#define FILE_FLAG_DELETE_ON_CLOSE 0x04000000
+#define FILE_FLAG_SEQUENTIAL_SCAN 0x08000000
+#define FILE_FLAG_RANDOM_ACCESS 0x10000000
+#define FILE_FLAG_NO_BUFFERING 0x20000000
+
+/* seeking */
+#define FILE_BEGIN 0
+#define FILE_END 2
+#define INVALID_SET_FILE_POINTER ((DWORD)-1)
+#define INVALID_FILE_SIZE ((DWORD)-1)           /* file_copy_open: cmp eax, -1 */
+
+/* the attribute query's one level */
+enum port_file_info_level
+{
+	GetFileExInfoStandard = 0
+};
+
+/* a file's attributes: last write time at +0x14, size (low half) at +0x20 */
+typedef struct port_file_attribute_data
+{
+	DWORD dwFileAttributes;
+	BYTE port_unknown04[0x10];
+	FILETIME ftLastWriteTime;
+	DWORD port_unknown1c;
+	DWORD nFileSizeLow;
+} WIN32_FILE_ATTRIBUTE_DATA;
+
+/* one search result: attributes at +0, last write time at +0x14, the name
+   at +0x2c; 0x140 bytes in all (a saved-game search result's directory
+   follows it at +0x140, and function_136770's 0x388-byte search state holds
+   it at +0x248) */
+typedef struct port_find_data
+{
+	DWORD dwFileAttributes;
+	BYTE port_unknown04[0x10];
+	FILETIME ftLastWriteTime;
+	BYTE port_unknown1c[0x10];
+	char cFileName[MAX_PATH];
+	BYTE port_unknown130[0x10];
+} WIN32_FIND_DATA;
+
+/* saved games: the search data first, the save's directory at +0x140, its
+   display name at +0x244 (function_2164c0 has 0x104 bytes of stack for the
+   name before its next local) */
+typedef struct port_game_find_data
+{
+	WIN32_FIND_DATA wfd;
+	char szSaveGameDirectory[MAX_PATH];
+	WCHAR szSaveGameName[0x104 / 2];
+} XGAME_FIND_DATA;
+
+/* downloaded content: its directory at +0x14c, its display name at +0x250 */
+#define MAX_CONTENT_DISPLAY_NAME 128
+typedef struct port_content_find_data
+{
+	BYTE port_unknown00[0x14c];
+	char szContentDirectory[MAX_PATH];
+	WCHAR szDisplayName[MAX_CONTENT_DISPLAY_NAME];
+} XCONTENT_FIND_DATA;
+
+/* save signatures: 20 bytes (the game's preferences put their version
+   at 0x14, right after the signature) */
+#define XCALCSIG_FLAG_NON_ROAMABLE 0x00000001
+typedef struct port_signature
+{
+	BYTE port_bytes[20];
+} XCALCSIG_SIGNATURE;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* files */
+HANDLE CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security, DWORD creation_disposition, DWORD flags, HANDLE template_file);
+#define CreateFile CreateFileA                  /* the game's build calls CreateFileA for it */
+BOOL ReadFile(HANDLE file, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped);
+BOOL WriteFile(HANDLE file, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped);
+DWORD SetFilePointer(HANDLE file, LONG distance, LONG *distance_high, DWORD method);
+BOOL SetEndOfFile(HANDLE file);
+DWORD GetFileSize(HANDLE file, DWORD *size_high);
+void FlushFileBuffers(HANDLE file);
+BOOL DeleteFileA(const char *path);
+DWORD GetFileAttributesA(const char *path);
+BOOL SetFileAttributesA(const char *path, DWORD attributes);
+BOOL GetFileAttributesExA(const char *path, enum port_file_info_level level, void *information);
+
+/* directories and drives */
+BOOL CreateDirectoryA(const char *path, void *security);
+BOOL RemoveDirectoryA(const char *path);
+BOOL GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available, ULARGE_INTEGER *total, ULARGE_INTEGER *free_bytes);
+DWORD XGetDiskClusterSize(const char *root);    /* the narrow-character form in the game's build */
+void XMountSecondaryUtilityDrive(void);
+
+/* searches */
+HANDLE FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data);
+BOOL FindNextFileA(HANDLE find, WIN32_FIND_DATA *data);
+
+/* saved games */
+DWORD XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags, char *path, UINT path_size);
+void XDeleteSaveGame(const char *root, const WCHAR *name);
+HANDLE XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data);
+BOOL XFindNextSaveGame(HANDLE find, XGAME_FIND_DATA *data);
+void XFindClose(HANDLE find);
+
+/* downloaded content */
+HANDLE XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data);
+BOOL XFindNextContent(HANDLE find, XCONTENT_FIND_DATA *data);
+
+/* save signatures */
+HANDLE XCalculateSignatureBegin(DWORD flags);
+DWORD XCalculateSignatureUpdate(HANDLE signature, const BYTE *data, DWORD size);
+DWORD XCalculateSignatureEnd(HANDLE signature, XCALCSIG_SIGNATURE *result);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
