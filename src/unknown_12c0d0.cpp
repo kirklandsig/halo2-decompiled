@@ -1823,6 +1823,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // the throttle mode tests as `(mode == 1 && format == 3) || mode == 0` 191 (651 B); the shared texture in its own
 // local with the load call's result taken as the result and the shared texture copied in on a miss 211 (655 B, first
 // +0x2). Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Forms: the level as `long level = 0; if (!unscaled)
+// level = ...;` 186 (649 B; under the bar), but on GC r8's both-arm lead (rebuilt from its note: 65 at 656 B) the same
+// form gives 122 at 658 B: retail's level keeps the ternary's layout (`xor eax, eax; jmp` past the level call); the
+// load-result test inverted with the miss arm first 190 (654 B); the fallback loop's calls given their own unused
+// waited flag 188, on the both-arm lead 65 (same as the lead). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

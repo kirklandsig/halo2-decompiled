@@ -5798,6 +5798,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // through the existing cross3f(&side, &biped->up, &facing) 544 (2727 B); the side rows written k, j, i 556 (2712 B,
 // retail's length); with the facing rows k, j, i as well 559 (2712 B); the side rows written j, i, k 607 (2701 B).
 // Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e, register-masked aligned 110). Forms: the planar facing's `k = 0` moved into an `else` of
+// the normalize test 579 (2720 B); a forward-vector pointer used for exactly the reads retail makes through EBX (the
+// wall sine, both cosines and the 0.98 test) 597 (2701 B); `bool changed = biped->physics_mode != 3;` 581 (2712 B,
+// first +0x47); the half-turn key tests as a switch on the +0x7c key 414; the clamp's up reset written between the
+// turned j and k stores 408 (the clamp's stores then follow retail's order, masked 109; a statement-order tie, not
+// kept). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
