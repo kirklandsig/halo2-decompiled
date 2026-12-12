@@ -1283,6 +1283,11 @@ extern point2f *g_468778;
 // zero at its declaration 399 (1569 B, first difference +0x2); the first arm's field_15 store after the two copy
 // components 279 (a gain of 1, under the bar); the 0x30bf0 limit test written positively with the goto in its else 280
 // (same code). Body unchanged.
+// M3 lane 11 r235 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B). Forms: the datum's point named as a point pointer for both prediction blocks 383 (1560 B);
+// the actor's position named the same way 383 (1560 B); the field_12 test written `if (!field_12) { if (prop) ... }
+// else` with the index arm last 389 (1563 B); the copy vector declared at the top of the prop arm 280; the 0.866 dot
+// written point-first (`y * j + x * i`) 280 (the same code each). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
