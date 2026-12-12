@@ -3153,6 +3153,11 @@ void function_1f86a0(long actor_index);
 // stored through a file-local inline element setter 2, the join's element pointer declared in the outer block beside
 // the joint index 2 (the three 2s the same code), the default arm's object store through a file-local inline setter on
 // the selection 141 (+0x51). The default arm's EDX load is not chosen by the pass after allocation. Body unchanged.
+// M3 lane 1 r241 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). The two arms
+// nested under the selection's 0x20 test instead of the slot byte (`if (0x20) { if (slot byte) waiting } else if (!slot
+// byte) default`) 142 (868 B, first +0x51: the flags byte is no longer hoisted); the same with the default arm first
+// under the negated 0x20 test 157 (866 B); each of those on the release-result lead 142 and 157; the first with the
+// default arm's object store through the selection 131 (865 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
