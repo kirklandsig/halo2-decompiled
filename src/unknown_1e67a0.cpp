@@ -1814,6 +1814,10 @@ struct s_physics_initial_state
 // (1433 B); the facing goal copied into a local for the turn block 230 (1429 B); the velocity rows stored through a
 // pointer to the state's velocity 133 (1382 B); the enabled flag cleared ahead of the speed 77; the bit-6 test with
 // its arms swapped 78. Body unchanged.
+// AC676: the rotated j and k products still load the axis first. Taking the memcpy result for all
+// heading uses or just the vector operations 190/190, with direct axis reads 123 and also presetting
+// moved_away 168. Horizontal then vertical goal dot via dot_product2d or dot_product2d_stepwise
+// 102/101 on the turned heading, 100/154 on both, 128/125 on the turned heading with moved_away preset.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

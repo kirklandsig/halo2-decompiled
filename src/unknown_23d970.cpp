@@ -1546,6 +1546,11 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // function_1f087b with the second still through it 49 (1264 B); the first product through function_1f087b and the
 // second through cross3f 222 (1273 B); the else arm's facing products written cosine first 45 (same code); `direction`
 // declared ahead of previous_up 45 (same code). Body unchanged.
+// AC676: the first cross still exchanges XMM1 and XMM2. With a forward pointer in the angle arm,
+// cross_product2d for k and two planar_scale calls for i and j gave 224 on the up vector, 214 on
+// the side vector and 230 on both. On up, vector3f_assign 224, both scales before the determinant
+// 59 (1261 bytes, first +0x1f4), in-place planar copies 297, horizontal product pairs 232 and
+// staged differences 230. The original two crosses remain closest.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
