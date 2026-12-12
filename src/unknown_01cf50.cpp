@@ -9720,7 +9720,8 @@ void function_020eb0();
 extern dword g_468848[256];
 extern long g_4b72c0;
 #define g_485a88 (g_unknown_485a88.flag)
-long g_4670f8 = NONE;
+// 0x4670f8 is the vertex format field of the one shader program at 0x4670ec
+#define g_4670f8 (g_4670ec[0].field_0c)
 point3f g_4b72b4;
 
 __declspec(noinline) bool function_1d3f0(long index, void const *colors, D3DPalette **out);
