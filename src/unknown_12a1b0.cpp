@@ -863,6 +863,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // body: the reference to the source in the audible arm 77 (same code); the first sound's NULL initialiser ahead of the
 // first scan 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's inline
 // decision.
+// M3 lane 16 r264 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0, 0x219cc0,
+// 0x21cf80 and 0x11be90, all MATCH each run; control 77 at 217 B; round 88's datum walk re-measured 148 at 271 B).
+// Forms: the sound pointer added ahead of the audible test 77 (same code: the loop's own test folds it); the location
+// filled through a block-local copy stored back after the call, as matched 0x125920 spells its site, 96 (234 B); on
+// round 88's walk, the sound pointer ahead of the audible test 161 (281 B: the test is emitted), the local copy 170
+// (287 B), and `index != NONE` after the audible test 161 (281 B, emitted). 0x11bed0 stays expanded in all five.
+// Body unchanged; still BLOCKED-BY 0x11bed0's inline decision (calibration).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

@@ -1693,6 +1693,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // named as a real offset ahead of the add, all three rows, 820 (-2); the culling radius's inner maximum named 871
 // (3467 B); the exclusion distance named ahead of its compare 822 (same code); the spawn positions from the camera
 // global with no camera copy 877 (3457 B). Body unchanged.
+// M3 lane 16 r264 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// aligned 741): the three jitter rows through a file-local helper taking the drift and the three fields' addresses
+// (z, x, y) 826 (aligned 739); through a value helper called once per field 858 (3499 B); the exclusion hit and the
+// scan as one if/else (deltas computed ahead, the scan a for loop that sets the flag and breaks on a hit) 840 (3491
+// B); that with the three-address helper 835 (3483 B); the nearby count declared beside the array, after the radius,
+// 855. The 0x38390 call expands in every form (`ret 8`, the state on the stack). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
