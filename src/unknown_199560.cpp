@@ -94,6 +94,10 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // the destination size in ESI, and this function gets worse). Within this file there is no route: a stub is compiled
 // without /GL, so its callers use a standard convention, and none of the compiler's four conventions passes an argument
 // in EAX. Library bodies stay out of scope, so this stays BLOCKED-BY 0x2cb510.
+// AC676: the stub call still pushes all eight arguments. Advance a byte or dword cursor 51/51,
+// consume capacity alone or with the cursor 51/51, separate payload bounds 51, memcpy the header
+// with fixed/advanced destination 51/51, chain the pool flags 51. Conditional pool allocation
+// alone or with separate payload bounds 78/78 (389 bytes, EBP and ESI saved before the guard).
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

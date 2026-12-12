@@ -1784,6 +1784,17 @@ struct s_physical_block_iterator
 // pages and time declared once at the search scope 201 (same code); case 0 as `better = time < best.time;` then `if
 // (times equal) better = pages < best.pages;` 235 (1178 B); the policy result typed `byte` 201 (same code); the found
 // arm's offset summed `block->offset + block->pages` 201 (same code). Body unchanged.
+// M3 lane 6 r315 (fast with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, first +0x1cc,
+// aligned 118, masked 86). The held 35 form rebuilt (its code without its note rewrite) 35 (first +0x338, aligned 29,
+// masked 9). Colouring on it: the insertion result (72, the tail's eight references) picks EBX because EDI scores 600
+// there, the cost of an uncoloured neighbour whose last free register is EDI (the pieces showing that score run from
+// the size at entry to the limit clamp, the page count's span, as an earlier round read it); the walk's index (20: +108
+// referenced, -88 over the candidate push, the empty-segment arm and the busy test) is coloured long after, so the
+// ranking that matched needs +53 on the index, out of reach of a spelling. Ours also compares the allocation's result
+// against the NONE register where retail uses an immediate, so retail's NONE piece starts after that test. Forms on
+// the 35 form: the walk's block index declared after `oldest` 41 (first +0x81); `result` declared after the limit
+// index 179 (first +0x38); `previous` declared first 336 (+0x6f); `have_best` ahead of `best` 37 (+0xcc); `result`
+// declared inside the size test, NONE returned after it 397 (1230 B). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
