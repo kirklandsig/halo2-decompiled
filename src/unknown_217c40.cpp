@@ -602,6 +602,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // in place 470, dividing x or both by the edge 497/497, x before selection 534, x by full-travel
 // division with gain first 4. NOT kept: the 4s reverse the entry loads and the first x multiplies
 // and repeat the angular absolutes. The 131s load y ahead of the x clamp.
+// M3 lane 15 r223 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; on the kept 25 body): the first
+// snap test on `fabs(first_offset)` with the absolute named inside the arm 366 (2024 B); the same for the second stick
+// 384 (2024 B); the clamp helper as plain `inline` 25 (same code); case 0 folded into the default 574 (1939 B: the
+// table loses an arm); the active flag stored without its test 125 (2032 B). Body unchanged; still BLOCKED-BY the
+// link's inputs for the two entry loads.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
