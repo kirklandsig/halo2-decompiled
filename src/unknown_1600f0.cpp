@@ -2481,6 +2481,12 @@ PRIVATE inline long score_string_list_1608e0()
 // own 686; x from the row position and y from the origin 686; that bounds form on the 41 form 41; the title bounds
 // from the row position with the header row as `+= 0x18` 686. Each time the copy folds back to the origin and its
 // piece keeps its references, so the tie is unchanged. Body unchanged at 679.
+// M3 lane 13 r226 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0; all
+// MATCH but 0x1603f0, 253 as in the control; control 679). Retail reads the viewer's local index once in each arm of
+// the scroll clamp (and again for y) where ours hoists one read above the branch. Forms: the scroll cells through a
+// `real *` local to the array 722 (2856 B); the cells indexed as `((real *)&...[4])[index]` 679 (same code); the
+// viewer's index in a named short for its four uses 730 (2840 B); the screen height ahead of the width and x 680; the
+// row position brace-initialised from x and y 679 (same code). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

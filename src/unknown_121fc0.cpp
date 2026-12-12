@@ -12,7 +12,17 @@ extern bool g_51ea00;
 extern bool g_4ed39e;
 extern bool g_4ed39d;
 extern dword g_4ed3a0;
-extern char const *g_4687f0;
+struct s_font_directories
+{
+	char disc[16];
+	char cache[10];
+};
+
+extern s_font_directories const g_453380 = { "d:\\maps\\fonts\\", "z:\\fonts\\" };
+
+char const *g_4687f0 = g_453380.cache;
+char const *g_4687f4 = g_453380.disc;
+long g_4687f8 = NONE;
 bool function_121b00(void);
 char *font_table_get_name(char *arg_0, long arg_1);
 char *function_122810(char *arg_0, char const *arg_1);

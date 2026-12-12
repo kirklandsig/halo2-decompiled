@@ -45,8 +45,8 @@ extern long g_4d87c8;
 extern long g_4d87cc;
 
 /* the sizes of the page heap for the two kinds of stage */
-long g_4cf760;
-long g_4cf764;
+#define g_4cf760 (g_network_configuration.value1720)
+#define g_4cf764 (g_network_configuration.value1724)
 /* the size of the page heap at g_4d87fc */
 long g_4d87f4;
 

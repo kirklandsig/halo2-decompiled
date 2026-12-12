@@ -2456,6 +2456,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // with their factors written the other way round 198 (other code, same count), and 60 on lane 11 r219's held lead,
 // which re-measures 60 at 3048 B (was 52): retail puts the first factor of each band's product in XMM0, ours in
 // XMM2 whichever way it is written. Body unchanged.
+// M3 lane 13 r226 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). Forms: the history's stored input copied from `state->input` 198 (same code); the first arm's
+// gravity clear ahead of its cross 197 (statement order, one point: not kept); the input pointer declared `const`
+// 198; the direct arm's gravity product written rate first 198 (same code); the result bit's test negated with its
+// arms swapped 200. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3125,6 +3130,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // top of the iteration body 410; the one-contact arm through a named normal pointer (three uses) 410; the count arms
 // tested one first (`if (collected == 1) ... else if (collected == 2)`) 417; the contact formed ahead of the count's
 // store-back 410 (masked 113). Body unchanged.
+// M3 lane 1 r238 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 410 at 2089 B). On the
+// `collected` body: `long count = 0;` declared between the surface and object NONE stores 408 (retail's store order
+// there; a declaration move two points under the bar); that with the first loop's contact count read in its head 408;
+// with `indices` declared beside it as well 408; `candidate` renamed `scan` 410 and `minimum` renamed `closest` 410
+// (names do not move the inner loop's cursor and minimum cells). Allocator reading: the float colouring has no
+// candidate for any of direction's components (the inner dot reads all three from the stack), so XMM6/XMM7 go to the
+// normalized desired.i/j (163 each, referenced in the fallback and both count arms) without a contest. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

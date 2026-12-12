@@ -1606,6 +1606,19 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // that with the pragma 453 (1580 B); the sampler's failure as `if (!0x2641c0(...)) sample = false; else if (update &&
 // ...)` 453 (1644 B); the array typed `char` 395 (same code). Every form keeps `ret 4`: the actor index stays a stack
 // argument. Body unchanged.
+// M3 lane 15 r220 (fast screen with 0x1e34e0, 25 each run, and 0x2641c0, 0x263210, 0x264330, 0x265680, 0x264b50 and
+// 0x25c820, MATCH each run; 0x264210 MATCH unless said; control 404 at 1624 B). Retail expands 0x2641c0 here,
+// its failure arm clearing the sample flag. Diagnostics with 0x2641c0's existing noinline declaration
+// dropped (0x264210 then 114 at 139 B each time; restored): the sampler call as `if (!0x2641c0(...)) sample = false;
+// else if (update && ...)` 504 (1700 B); as `if (0x2641c0(...)) { update test } else sample = false;` 502 (1704 B: the
+// expanded sampler block is then retail's row for row, the 0x28fa60 failure arm last and the copy jumping back to the
+// update test; only registers and slots differ); that with the 0x26be00/0x26be30 walk 529 (1696 B, retail's 0xa0 frame,
+// the loop un-rotated as in retail and retail's 34 calls: the 80 extra bytes are the actor index's stack reloads, the
+// update flag holding BL); with the prior state typed `short` as well 529; with the cases in retail's block order
+// 0/4/2/1/3 as well 540 (1712 B). The noinline declaration moved to just ahead of 0x264210 (after the definition) 441
+// (1628 B, 0x264210 MATCH: the declaration still applies to every call). Lead: the expanded sampler with the walk is
+// retail's shape; a match still needs 0x2641c0 expanded here but called from 0x264210, and the actor index in EBX.
+// Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

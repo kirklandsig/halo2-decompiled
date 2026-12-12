@@ -24,7 +24,7 @@ struct query_2ed2a0
 
 typedef lane_b_flip_cast_collector swapped_collector_2ed2a0;
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // the query with its direction turned around
 inline void swap_query_2ed2a0(query_2ed2a0 *swapped, query_2ed2a0 const *query)

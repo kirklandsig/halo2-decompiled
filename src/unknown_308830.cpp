@@ -222,11 +222,15 @@ __m128 g_4801e0;
 
 // for each set of weights inside the triangle (a bit per corner), the corner
 // to measure from (0 to 2), or the edge (-8 to -6), or -1
-static const signed char g_4136a8[8] = {-1, 0, 1, -6, 2, -7, -8, -1};
-
 // corner indices: the corner before a corner at [i], and after it at [i + 2]
 // The zero-mask path also reads entries 7 and 9.
-static const signed char g_4136b0[10] = {2, 0, 1, 2, 0, 0, 0, 0, 0, 0};
+const s_triangle_corner_tables g_triangle_corner_tables =
+{
+	{-1, 0, 1, -6, 2, -7, -8, -1},
+	{2, 0, 1, 2, 0, 0, 0, 0, 0, 0}
+};
+#define g_4136a8 (g_triangle_corner_tables.choices)
+#define g_4136b0 (g_triangle_corner_tables.indices)
 
 // the dot product of two vectors' first three terms
 __forceinline float dot3_308d90(__m128 const &a, __m128 const &b)

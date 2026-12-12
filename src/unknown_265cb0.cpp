@@ -2907,6 +2907,16 @@ real function_2683f0(long actor_index, long node_index, short type)
 // keeps every other caller a call, as retail does, so retail's 0x1c8180 most likely carried that keyword in its /Ob1
 // file; the keyword stays match-only here. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's
 // own symbol count.
+// M3 lane 15 r220 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82). Round 179's lead rebuilt on this body (the `__forceinline` object_get_forward and
+// ai_player_index_get declarations, the vehicle type read three times, both player searches through ai_player_get and
+// ai_player_index_get, the forward vector's zero initialiser, `inline` on 0x1c8180) 18; without the zero initialiser
+// 17 (the same head row and 16 dot rows, so that dead store is not needed). Forms on the 17 lead: a range-checked
+// short value from the object and the other actor in the type-2 arm, kept alive by an `__assume` (diagnostic, removed
+// at once) 36 (first +0x13: the opening schedule moves too); the other-actor lookup tested `!= NONE` 25;
+// `prop->unknown23` from the first lookup 652 (2848 B: retail looks the prop up twice); `close` and `very_close` in one
+// declaration 17 (same code). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol
+// count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
