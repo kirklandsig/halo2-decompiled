@@ -600,6 +600,28 @@ struct s_2fd90_projection
 // with plane.k set after 124 (the product stays shared); that header included alone 122 (same code); the half sizes
 // written `0.5f * (size * scale)` 122 (same code); the scalars declared ahead of the projection pointer 122 (same
 // code); the reciprocal computed ahead of the far distance 122 (same code). Body unchanged.
+// F542: the frame and inverse call match. At +0x28a the bounds load precedes the width product, then the
+// two rows share one reciprocal times scale. Separate slopes 184, a slope point 188, divide in place 184,
+// separate planes 122, vector3f_assign for scaled rows 124, vector3f_rotate_into_axes 355 (0x2c790 to 83).
+// Direct d/k and fabs(i/k), fabs(j/k), with scale * component / k in each row, reproduce the reciprocal
+// copy and both pairs of multiplies (j extent first 95, i first 93). Scale after the quotient 186, original
+// reciprocal in the rows 121. One distance sum 64, split bounds and matrix by index 40, separate default
+// zero stores 27, vector3f_assign for the default 19. Both half sizes before the copy and i extent first 13,
+// far after near 10, position pointer 9, both 6. Also 6 with the distance accumulated as in 0x168b40.
+// NOT kept: order and length. At 1279 B the last x product loads [ebx+28h] then multiplies by xmm2.
+// Retail copies xmm2 to xmm4 and multiplies by memory, saving the byte that moves the branch at +0x2e2.
+// On the quotients, dot3f 10, matrix_transform_vector with one sum 12, with dot3f 30. A plane transform
+// helper saving d before matrix_transform_vector and using dot3f 23 at 1278 B, with the right x product
+// but y before z and the rows multiplied early. Saving d in the caller 48, using the destination d 114.
+// With that helper, vector3f_assign on the scaled normal 156, separate i and j zero stores on the default
+// plane 2 at 1278 B. Only +0x3e differs: movss loads up.i before mulss by forward.k, retail the reverse.
+// On 2, cross3f_staged for right 14, up 8, both 24. A shared forward pointer 14, both axis pointers 18.
+// Original zero chain 18, i written first in the chain 2, distance first 2, a plane member in the view 2,
+// a source plane pointer 10, named depth range 10, inverse field directly 6 (the long x multiply returns),
+// a shared normal pointer 8, scaling the saved distance before rotating 2.
+// A view up pointer 6, camera pointer 168, rotation pointer 196, camera pointer and direct inverse 165,
+// matrix pointer 325, camera and matrix pointers 324 (both matrix forms cost 0x2c790), camera helper 902.
+// NOT kept: one-caller helper and order. The two-difference form is held as a patch.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1699,6 +1721,20 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // scan as one if/else (deltas computed ahead, the scan a for loop that sets the flag and breaks on a hit) 840 (3491
 // B); that with the three-address helper 835 (3483 B); the nearby count declared beside the array, after the radius,
 // 855. The 0x38390 call expands in every form (`ret 8`, the state on the stack). Body unchanged.
+// Compare each axis loop on the original and on a while loop collecting volumes, a for loop
+// breaking at the first hit, two speed-limit reads, zero-based partition and float draws.
+// Initial velocity 822/956, speed clamp 822/956,
+// scale acceleration 823/885, add to velocity 854/887, both 823/887, reciprocal inside
+// the loop 854/887, inverse transform 822/948, all velocity loops 823/887. The gather with
+// spawn, clamp or transform keeps EBX and the 0x38390 call but is 142 bytes short and raises
+// 0x36b50 to 249. Acceleration loops restore the extra stack argument and expand the call.
+// M3 lane 5 r321 (fast screen with 0x38390, 0x391f0, 0x27aa0 and 0x22bbca MATCH, 0x36b50 242 each run; control 822).
+// Retail's 0x38390 has this function as its only caller and still calls it. Forms: the scan under `if (!inside &&
+// volume_count > 0)` (implied by the scan's own count) 879 (3499 B, frame 0xd4; 0x38390 still expands, unlike the
+// nearby-count guard above); the exclusion distance computed ahead of one `if (exclusion > 0.0f && ...) inside = true;
+// else` with the scan as a `for` that sets the flag and breaks 840 (3491 B); the spawn arm's lifetime and size draws
+// through random_real_range_28580 847 (3491 B); `inside` initialised from the whole exclusion test 822; the scan
+// index declared at the top of the particle loop 822. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -6,3 +6,4 @@
 #include "unknown_21e230.h"
 
 s_decibel_constant const g_44a0b4 = { -64.0f };
+extern real const g_45dbc0 = 1.0f;

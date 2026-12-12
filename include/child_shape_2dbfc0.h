@@ -155,7 +155,7 @@ public:
 	virtual long get_vertices();
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void support_batch(__m128 const *directions, int count, __m128 *out) const;
-	virtual long vertex_count();
+	virtual void get_first_vertex(__m128 *out) const;
 	virtual long slot_15() const { return -1; }
 	virtual void slot_16(long a, const s_2dbe90_input *input, long c);
 

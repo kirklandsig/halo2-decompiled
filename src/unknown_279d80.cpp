@@ -2703,6 +2703,12 @@ void function_27dd10(void)
 // function_288573's method-1 arms with the vector arm tested first 2 / 2 (the four the same code everywhere);
 // orientation_scale_blend's destination scale read once into a `real const` 42 (1729 B) / 2 (0x288570 120). Body
 // unchanged.
+// M3 lane 11 r236 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/
+// 0x2898b0; control 2 / 2; scores here / 0x281b60): node_destination_get written with early returns for the unmapped bit
+// and the out-of-range index 2 / 2 (same code everywhere); the mask and interpolation flags of function_288571 and
+// function_288572 typed `long` 2 / 2 (0x288570 120); the output target stored as `&g_504430`, then overridden by the
+// output for the in-place methods, 2 / 2 (0x288570 3, 0x289580 78); the early-return lookup with that output target
+// 2 / 2 (0x288570 3, 0x289580 78); the early-return lookup with the `long` flags 2 / 2 (0x288570 120). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3401,6 +3407,7 @@ void function_2818e0(void)
 // arms with the vector arm tested first 2 / 2; the method-2 arm tested ahead of method 1 2 / 2; the method-2
 // translation rows through a `vector3f &` bound to the destination's vector 2 / 2 (the last three the same code
 // everywhere). Body unchanged.
+// M3 lane 11 r236: the five shared forms of this round are listed above 0x27dff0, each 2 here. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

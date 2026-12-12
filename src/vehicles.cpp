@@ -3906,6 +3906,12 @@ real g_47ff30 = 2.5f;
 // not). Left: the state pointer outranks the vehicle index by one point (29 against 28), so it takes EDX and the 0x22c
 // pointer EBX where retail has them the other way round; 1.0 sits in XMM6 against retail's XMM7, and retail reloads
 // each clamp's field in the last arm where ours copies it.
+// M3 lane 1 r240 (H2M_FAST with 0x2056e0, 0x2053c0, 0xef4f0, 0xba1d0, 0xeec90 and 0xef070, all MATCH each run;
+// control 672 at 3244 B, frame 0x100 against 0xfc). Retail's projected left speed sums k, j, i as ours does. Forms: the
+// approach helper given a scale that it passes on as the step direction (minus it, then it), every caller passing 1.0,
+// 672 (same code; the callers keep their match); the facing pointer declared after the 0xba1d0 call 711; the bank sine
+// taken ahead of the cosine 673; the current transform's up copied ahead of its forward 673; the desired up stored
+// ahead of the desired left's cross product 672. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5697,6 +5703,13 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // i unchanged); the sine renamed to sort ahead of the cosine 118 (same code: the trig homes do not follow the names);
 // the projection's dot named ahead of the scale 118 (same code; the i term still loads forward.i first). Body
 // unchanged.
+// M3 lane 1 r240 (H2M_FAST with 0xf4250 and 0x30bf0 MATCH each run and the caller 0xf4800 948; control 118 at
+// 797/806 B, +0x99). Retail returns the flag byte with `mov al, dl` where ours normalises it (`test`, `setne`) on both
+// exits. Forms, each with two new file-local `__forceinline` helpers (a perpendicular turn of up about forward through
+// the staged cross, the roll arms; a forward and up pair turn, the default arm) and the left cross after the switch:
+// sine and cosine taken in the call's arguments 422 (1055 B); taken into the arm's locals first 412 (1050 B, first
+// +0x108); the turn's cross through cross3f 224 (893 B); case 1 jumping to case 2's call 214 (885 B); the angle a
+// `real` 420 (1057 B). The two expansions no longer merge into one tail. Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8445,6 +8458,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // of the tail, so the tail rows stop lining up); that with the reversal loop as lane GC r2's rolled do-while 1035 (5094
 // B) [972, 412]; the do-while alone 1045 (5077 B) [919, 412]. Lead, not kept: a new one-caller helper, match-only. Body
 // unchanged.
+// M3 lane 5 r321 (fast screen with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each
+// run; control 948 at 5094 B, frame 0xf8). Forms: the reverse arm's limit read once into a named local for its three
+// uses 1075 (5077 B); the forward arm's test as `0.001f > (real)fabs(maximum_speed)` 1092; the horizontal speed summed
+// j first 948 (same code); the turn-rate limit declared just ahead of the rate 1035; the j row of the mass-scaled
+// acceleration as `mass_scale * acceleration.j` like the other two rows 948 (same code). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

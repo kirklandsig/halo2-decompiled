@@ -419,9 +419,16 @@ Roughly in order of how much of the game each item brings into the image:
    maintainer to decide. For the other 20 (487 references) the references
    disagree, which means the object's layout differs from retail's: that is
    layout work like item 3.
-7. **Reporting in the tools.** `tools/game_build.py` reports compile failures
-   and unresolved symbols. The reachability and starting-value numbers on this
-   page are measured by machine 3 for now and will move into the tool.
+7. **Game-build measurements.** Add `--data` to `python tools/game_build.py --stubs`
+   to write every named global to `build/game/data.tsv` after linking. The summary
+   counts each retail address once and gives both globals and bytes for `same`,
+   `differs`, `zero` (only retail has nonzero bytes) and `pointer unverified`
+   (the other bytes agree, but a pointer lacks a known retail address). Map
+   extents and known retail starts bound the comparison, with narrower bounds
+   for scalars. Pointer totals show right, wrong and unverified targets and the
+   globals holding wrong pointers. Named targets match by object and offset.
+   The `by content` subtotal checks unplaced targets against the full string
+   or each linked virtual-table slot. Reachability is still measured separately.
 
 Library code is not on this list: the 17 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
@@ -598,9 +605,13 @@ README:
 - `port/runtime/` is native code behind the system services: the clock,
   threads and waits, files, memory, the console's settings, saved games and
   input, with a gamepad backend on the host's input devices.
-- `port/graphics/` is the graphics device, headless for now: it keeps the
-  device's state, its push buffer and its memory the way the game expects,
-  paces frames at the interval the game asks for, and draws nothing yet.
+- `port/graphics/` is the graphics device, headless by default: it keeps
+  the device's state, its push buffer and its memory the way the game
+  expects, paces frames at the interval the game asks for, and draws the
+  clears and the game's first geometry (its vertex programs and immediate
+  triangles) with a software rasteriser. Behind a switch
+  (`HALO2_PORT_GRAPHICS=vulkan`) a Vulkan backend draws the same frames;
+  without the switch nothing of Vulkan is loaded. No window is opened.
 - `port/sound/` is the sound device and its mixer: silent by default, or
   written to a WAV file or played through the host's sound server.
 - `port/library/` answers the other library calls: a movie never opens, the
@@ -616,12 +627,12 @@ README:
   image still lacks, and can run it (`port/link/start.cpp` is the port's
   `main`).
 
-| Compiler | Game source files that compile (of 1,824) |
+| Compiler | Game source files that compile (of 1,825) |
 | --- | --- |
-| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,824 |
-| clang 18, the host's layout (`i686-linux-gnu`) | 1,820 |
-| GCC 13, the source as it is | 337 |
-| GCC 13, Microsoft's assembly blocks removed first | 1,814 |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,825 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,821 |
+| GCC 13, the source as it is | 338 |
+| GCC 13, Microsoft's assembly blocks removed first | 1,816 |
 
 The port will use clang with Microsoft's layout. It reads the game's
 assembly blocks, its jumps past initialisations and its other Microsoft forms
@@ -639,7 +650,7 @@ every function in them still matches, so clang now takes every game file.
 They held the 17 game names the image lacked, among them the controllers the
 sound start-up needs.
 
-With clang and Microsoft's layout, the 1,824 objects link into one 9 MB image
+With clang and Microsoft's layout, the 1,825 objects link into one 9 MB image
 on the Linux host, with the host's C library. Every file that compiles also
 produces code. Since #2034 the port's own code defines every platform name
 the game's objects call, so the image lacks no platform name. Linked without
@@ -652,6 +663,16 @@ same run also starts the game's network transport on the host. To go
 further the game needs its own data files (its fonts and maps). They are
 not in this repository: the port reads them from a folder the user supplies
 from their own copy of the game (`HALO2_PORT_DRIVE_D`, see
-`port/link/README.md`). The next graphics layer is a drawing backend. These
+`port/link/README.md`).
+
+With the user's data files on `d:`, the run reads the fonts and the main
+menu's map and shows the loading screen at 60 frames a second. The stops
+after that are questions about the game source, and `port/link/README.md`
+lists each with its owner. The first was the loading text's vertex format:
+the shader program's field at 0x4670f8 was declared as its own global
+instead of a field of the table at 0x4670ec, so the selector read the row
+before its table. The game source declares it as that field since
+2026-12-12, with every function still matched. The furthest stop measured
+is in the Havok memory's restart when the map's physics starts. These
 are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
 keep them current.
