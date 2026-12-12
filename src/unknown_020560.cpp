@@ -2216,6 +2216,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // with `source->entries[i]` and the squared length 572 (2109 B); the delta through the array member as well 418
 // (main's code). Aligned instruction distance: main 205, the entries form 190, the array-member form 235, so the
 // larger home does not bring the instructions nearer. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x22750, 0x22c30, 0x24550 and 0x23690, all MATCH each run; control 418 at 2094 B).
+// Forms: the fraction's zero declared at the top of the scans, beside the nearest index, 418 (same code); the
+// single-sample copy as the if arm of an if/else around the scans, no return, 418 (same code); scan 2's offset and
+// distance through `source->entries[i]` with the first-sample copy in the null-second arm and the fraction's zero
+// at the top of the scans 544 (2122 B); every sample address (scan 1, the delta, scan 2, first and second) through a
+// file-local inline element getter 549 (2122 B, the same code as the `source->entries[i]` form); that with one best
+// distance for both scans, reset ahead of scan 2, 549 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
