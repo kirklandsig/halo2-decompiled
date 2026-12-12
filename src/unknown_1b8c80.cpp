@@ -1433,6 +1433,13 @@ extern "C" void _ReadWriteBarrier(void);
 // parameter while the flags test reads the state 6 (same code); the point copied through a `point3f` value local in
 // the arm 41 (209 B); the barrier, then the lookup, then the state 44 (208 B); the flags test as `(state->flags & 4)
 // == 4` 6 (same code); the 0x86 test written `7 <= actor->unknown086` 6 (same code). Body unchanged.
+// M3 lane 5 r320 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), none with the barrier, aimed at a second
+// definition of an inlined routine's own state parameter (earlier rounds redefined only this function's parameter):
+// the arms in an always-inline (actor, state) routine whose state parameter is advanced to the point in the flags arm
+// 44 (208 B); the same routine with the parameter cleared in an else for a busy actor 44; an always-inline routine
+// taking (actor index, state) that looks the actor up, runs the arms and returns the actor for the final store 44; the
+// NONE test held in a named bool 44; an always-inline (actor, slot) routine that casts the slot and then clears its own
+// slot parameter 44 (all 208 B, the barrier-free code: the inlined parameter's copy is still propagated). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
