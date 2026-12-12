@@ -826,6 +826,12 @@ bool g_47f05b;
 // constructor on the storage base 35; a 16-byte-aligned derived storage type with static create and size members and
 // a pool creator 35 (140 B). Re-measured lane 11 r228's creators: place-only creator with the size function 36 (146 B),
 // with a `block` local 34, the pool creator alone 34. The 0x453760 store drops in all six. Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x146b80 and 0x22c3e0, and for header forms also 0x146ac0, 0x146bf0, 0x1470f0,
+// 0x147110 and 0x22c0a0, MATCH each run, 0x146e30 120 unless given; control 34; header and body restored each time).
+// Shared header: the fixed base's count cleared ahead of its buffer and size 32 (141 B, 0x146e30 121; a statement
+// order, not kept); the refcount header with an empty non-virtual destructor 34; the abstract loop's NONE test as
+// `i >= 3` 34; the abstract loop as `for (long i = -1; ++i < 4;)` 34 (same code each). Body: the two publications in
+// one comma expression 34 (same code). The 0x453760 store drops in all five. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

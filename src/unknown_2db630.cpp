@@ -4,7 +4,8 @@
 // non-negative scalar part, and a vector rotated by one.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long sign_mask_2db630[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+#define sign_mask_2db630 g_4124a0
 
 // a vector of four copies of a float
 inline __m128 splat_2db630(float value)

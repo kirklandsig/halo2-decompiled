@@ -1723,6 +1723,11 @@ struct s_133f70;
 // or 382 with the returned flag. Three geometry sources or separate fill/shade bits give 286/323,
 // 392 with the staged flag and three sources, 399 with the inclusive bound and fill/shade bits.
 // None recovers the EAX distance load before the force push.
+// AC676: selecting the view in the cached arm restores its lea, still ECX for distance. Candidate
+// inside/outside or clearing the invalid view 83/378/83. Nullable typed pool record for level, cache
+// and stamp 345, selecting the level array 343, guarding the batch 353, direct object column 344,
+// long previous 343. With the view selected, conditional/guarded batch 331/341. Testing only the
+// index for each member 74 (both adds folded), with the object snapshot at the refresh 321.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)

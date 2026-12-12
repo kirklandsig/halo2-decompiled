@@ -3,8 +3,19 @@
 #ifndef UNKNOWN_181A10_H
 #define UNKNOWN_181A10_H
 
+#include "query_node.h"
 #include "unknown_0259d0.h"
 #include "impacts.h"
+
+struct s_query_hit;
+
+class c_query_callback
+{
+public:
+	virtual void query(s_node *node, s_query_hit const *hit) = 0;
+	virtual ~c_query_callback() {}
+	union { real fraction; real field_04; };
+};
 
 struct s_query_batch_result
 {

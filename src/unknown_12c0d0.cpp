@@ -1829,6 +1829,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // form gives 122 at 658 B: retail's level keeps the ternary's layout (`xor eax, eax; jmp` past the level call); the
 // load-result test inverted with the miss arm first 190 (654 B); the fallback loop's calls given their own unused
 // waited flag 188, on the both-arm lead 65 (same as the lead). Body unchanged.
+// M3 lane 1 r238 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Forms: the result declared after the early return
+// 213 (652 B); restricted and failed declared after the early return 203; the loaded path as its own exit (the failure
+// global stored there on failed, then `return loaded;`) 196 (672 B); the wait test as `!result && wait` 188 (same
+// code); the fallback switch with case 1 written ahead of case 0 188 (same code). Allocator ranking on the control:
+// unscaled 29 takes EBX in the entry block, priority 26 takes EBX again later, the early-range result 8 gets EBP.
+// Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
