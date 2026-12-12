@@ -1036,6 +1036,13 @@ long g_55e6c0;
 // as an if / else-if / else storing the element count field in each arm 140 (495 B); as `__min(__max(count, 0), 4)` 140
 // (484 B); as `__max(__min(count, 4), 0)` 145 (495 B); the raw count stored into the field and clamped there in place
 // by an if / else-if 34 (485 B); the +0x8c clear moved after the two sub-header clears 36. Body unchanged.
+// With signed pitch and the bounded count stored after packing, a count pointer through the loop or just
+// through the store scored 28/28 (NOT kept: 484 bytes, count still in EAX). Packing from the height
+// destination or both dimension destinations 143/173. Layout pointer for the size test 146, store alone
+// 31, both format calls 160, all layout uses 155. Parent size, format or data/lock pointers 29/29/29.
+// Selecting size before layout 29, storing size through its pointer before the common word 48 (height
+// in EAX and count in EDX, but EBX saved before the clears). Seeding capacity in the nonnegative arm
+// 138, separate upper then lower or lower then upper limits testing the raw count 43/166.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
