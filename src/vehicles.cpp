@@ -3922,6 +3922,15 @@ real g_47ff30 = 2.5f;
 // left, up 672 (same code but one stack offset); that with the state factor second 672; all three together 709.
 // Retail's rows here keep the interleaved clamp-times-reciprocal fractions and one mass load for the three products,
 // as the earlier rounds read. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B). Allocator
+// reading: the 0x22c rates pointer (a web from the approach to the turn fraction) ranks -19 against the state
+// pointer's 29, being live but unread across the force block; ranked above the state pointer it would take EDX (it
+// prefers EDX as 0x2053c0's argument) and leave the state EBX, retail's pair. A forced-ranking search (10 single
+// decisions) gave best 667. Forms: up brace-initialised at its declaration 672 (same code); a named rates pointer for
+// the approach and the turn fraction with planar copies of the facing and velocity ahead of the turn fraction, the
+// slip read from them, 757 (3280 B); the unused angular-velocity output scoped to its call 672 (same code); the mass
+// field read at each use 693 (frame 0xfc, first +0x66); the friction limit computed ahead of the force in
+// vehicle_friction 671 (3247 B, under the bar). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {

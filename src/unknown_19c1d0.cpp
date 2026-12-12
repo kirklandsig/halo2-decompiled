@@ -907,6 +907,14 @@ struct s_flagged_keys
 // leave a saved register unused across the scan (EBP there, EDI here) and still compare from memory at the guard
 // and load again ahead of the latch's increment; the walks that keep the bound in a register (0x6b4a0, 0x123970)
 // load it at the same guard. Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run unless named; control 65 at 400/393 B, +0x91).
+// Forms: the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, same first difference: the scan still
+// holds the bound in a register, the walk index moves to EDI and the flag store re-reads the pool's base); the same
+// store through the pool base plus the index times the element size 57 (the same code; both re-fetch the datum, so
+// they are not kept); the walk as a `for` with the iterator step in its header and latch 241 (476 B, first +0x0, and
+// 0x19c190 lost at 6); the flagged key taken from `keys[count - 1]` 134 (first +0x12); the key count bumped after the
+// flagged arm instead of in the store 87 (first +0x35); the sorter declared at function scope 65 (the same code).
+// Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

@@ -104,6 +104,12 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // release instead of two), before the status test 85, selecting the final length 133. Allocate
 // into the callback slot and save the release address 142, release through the slot 78, carry
 // status across release 140.
+// The library call still pushes eight arguments. The reader's function_80e14 or release by
+// its returned address 51/51. Carry the native status from both guards through release with
+// the original, shared or address form 172 each. Scope the prefix and compressor together,
+// with or without pool setup, under either allocator 131 each (0x14 frame at 407 bytes).
+// Publish the count in separate success and failure paths under the original / shared
+// allocation 97/97. BLOCKED-BY 0x2cb510.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {
