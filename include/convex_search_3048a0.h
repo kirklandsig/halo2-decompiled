@@ -15,7 +15,7 @@ struct closest_3048a0
 	__m128 point;
 };
 
-class class_3048a0
+class __declspec(align(16)) class_3048a0
 {
 public:
 	char unknown0[0xc];

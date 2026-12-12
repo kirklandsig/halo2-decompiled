@@ -2428,6 +2428,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the scan's test written mask first 501 (same code: the operands follow rank, not spelling). Lane 2 r223's held 138
 // form rebuilt 138 (aligned 93, 48 hunks of colouring and schedule left); with the mask-first scan test 138 (same code).
 // Body unchanged.
+// Consuming i++ at the entry lookup 554, next++ 566, a shared flags read 506/545, same four scores
+// skipping failed rows. On this body / the earlier 138 order, shifting the flags 516/554, combining
+// the shifted and default bits 468/502, naming the masked type bits 501/380, comparing the whole
+// one-bit mask 546/561, a shifted bool 517/559. NOT kept: the 468 frame shrinks to 0x24 and the
+// body grows to 2203 B. The 380 needs statement order and still tests EBX before EAX.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

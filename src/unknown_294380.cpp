@@ -83,13 +83,7 @@ struct s_294384
     s_295600_state field_18;
 };
 
-PRIVATE __forceinline void function_294669(vector3f *arg_0, real arg_1,
-    vector3f const *arg_2)
-{
-    arg_0->i += arg_1 * arg_2->i;
-    arg_0->j += arg_2->j * arg_1;
-    arg_0->k += arg_2->k * arg_1;
-}
+inline void flock_add_direction(vector3f *direction, vector3f const *axis, real scale);
 PRIVATE __forceinline void function_2949aa(s_294384 *arg_0, vector3f const *arg_1)
 {
     if (dot3f(&arg_0->field_18.current, arg_1) < 0.0f)
@@ -102,15 +96,16 @@ PRIVATE __forceinline void function_294b56(vector3f *arg_0, vector3f *arg_1,
 {
     if (*arg_2 + *arg_3 > 3.0f) *arg_3 = 3.0f - *arg_2;
     function_30bf0(arg_1);
-    function_294669(arg_0, *arg_3, arg_1);
+    flock_add_direction(arg_0, arg_1, *arg_3);
     *arg_2 += *arg_3;
 }
 
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-// score 212 (was 252): every stack slot is now retail's (each steering step has its own direction vector and strength, see
-// m3 lane 16 r213 just above the marker); left are product operand sides at the walk's alignment i term, the two steering
-// helper sites and the scaled centre, the entry schedule, the reload order after the walk and the tail stores. Earlier:
+// score 164 (was 212): flock_add_direction replaces the private scaled add. The walk now multiplies
+// the alignment weight by forward.i in memory, giving retail's 3716 bytes. All stack slots agree with
+// separate directions and strengths. The first store order at +0x14c, the reloads after the walk,
+// both previous-direction dots, the scaled centre and the request stores still differ. Earlier:
 // three slot pairs swapped against retail (walk position/offset, record spill/centroid sum, object spill/nearest distance).
 // MiniMax C (11-11): no new form, no lower score; the fast check scores this function 280 at 3717 bytes, where the
 // note's 252 is the full build's count, and retail's dead store of zero to the speed vector's i is still missing, so
@@ -658,6 +653,16 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // A single initial weight with aggregate or setter 214/565, scale before sums or after zero stores 11/11.
 // Return the saved positive test or assign in both arms 388/388, negative guard or vector3f_add_scaled
 // inside the successful query 5/5, add outside the query 385.
+// F544. Leaving the path query in the caller on the reordered entry, request and centroid form, the
+// second reset still loads previous.i separately and the walk reloads k, j, i. Named projections at
+// each reset 461, both ahead of the resets 475, both as tests 851, both on the state 522. Reset each
+// vector separately 391 with either dot order or the projection at the call. State shared with the
+// wander call 543. Separate scale and add for the path 489, including the scale result passed to the add,
+// with a direct centre weight or one neighbour view 414. Avoidance alone 526, both 521. Member pointers
+// or projections through one state 514/523.
+// Separate weighted forward and steering outputs 770, copy on the planar arm 763, accumulate in the
+// wander result 762, reuse the scale result at both sums 486. Using the existing flock_add_direction
+// throughout gives 164 on the original body, 411 with the earlier centroid and store changes.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
@@ -710,12 +715,12 @@ void function_294380(long arg_0, long arg_1)
                     {
                         real local_27 = 1.0f / (local_26 * local_26);
                         real local_28 = local_1->field_40 * local_27;
-                        function_294669(&local_13, local_28, &local_22->forward);
+                        flock_add_direction(&local_13, &local_22->forward, local_28);
                         local_16 += local_28;
                         if (local_1->field_38 * local_1->field_38 > local_26 * local_26)
                         {
                             real local_29 = (local_27 - 1.0f / (local_1->field_38 * local_1->field_38)) * local_1->field_44;
-                            function_294669(&local_14, -local_29, &local_25);
+                            flock_add_direction(&local_14, &local_25, -local_29);
                             local_17 += local_29;
                         }
                         local_9.x += local_24.x;
@@ -742,7 +747,7 @@ void function_294380(long arg_0, long arg_1)
         {
             if (wander_strength > 3.0f) wander_strength = 3.0f;
             function_30bf0(&wander_direction);
-            function_294669(&local_19, wander_strength, &wander_direction);
+            flock_add_direction(&local_19, &wander_direction, wander_strength);
             local_5 = wander_strength;
         }
     }
@@ -754,7 +759,7 @@ void function_294380(long arg_0, long arg_1)
     vector3f avoid_direction;
     real avoid_strength;
     function_293d30((s_scenario_flock *)local_1, &local_4, &avoid_strength, &avoid_direction, local_7, &local_32);
-    function_294669(&local_19, avoid_strength, &avoid_direction);
+    flock_add_direction(&local_19, &avoid_direction, avoid_strength);
     local_5 += avoid_strength;
     if (local_32) function_b75a0(arg_1, &local_4, NULL, NULL, NULL, false);
     if (avoid_strength > 0.0f) function_2949aa(local_3, &avoid_direction);
@@ -765,7 +770,7 @@ void function_294380(long arg_0, long arg_1)
         &local_4, &path_direction, &path_strength, &local_18);
     if (path_strength > 0.0f)
     {
-        function_294669(&local_19, path_strength, &path_direction);
+        flock_add_direction(&local_19, &path_direction, path_strength);
         local_5 += path_strength;
         function_2949aa(local_3, &path_direction);
     }
@@ -805,7 +810,7 @@ void function_294380(long arg_0, long arg_1)
         vector3f nearest_offset;
         vector3d_from_points3d(&local_4, &local_11, &nearest_offset);
         function_30bf0(&nearest_offset);
-        function_294669(&local_19, local_1->field_5c, &nearest_offset);
+        flock_add_direction(&local_19, &nearest_offset, local_1->field_5c);
         local_12 = local_1->field_58;
     }
     else local_12 = local_1->field_54;
