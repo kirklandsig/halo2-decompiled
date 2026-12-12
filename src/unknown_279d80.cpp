@@ -1544,8 +1544,9 @@ __forceinline void function_288573(long arg_0, long arg_1, s_animation_output *a
 			if (node_flags_test(g_55e550, arg_3))
 			{
 				s_animation_output *local_0 = g_5044c0;
+				real local_1 = g_502430[arg_3].position.x;
 
-				local_0->vector.i = g_502430[arg_3].position.x + local_0->vector.i;
+				local_0->vector.i = local_1 + local_0->vector.i;
 				local_0->vector.i = g_502430[arg_3].position.y + local_0->vector.i;
 				local_0->vector.i = g_502430[arg_3].position.z + local_0->vector.i;
 			}
@@ -1600,9 +1601,25 @@ __forceinline void function_288572(long arg_0, long arg_1, bool arg_2,
 				if (local_2 & 1)
 				{
 					long local_4;
+					/* the mask, the inheritance on the masked path and (below) the component index as one-use locals,
+					   and position.x read into one in function_288573's blend-4 translation arm, match 0x27dff0 and
+					   0x281b60 with every other walk user (0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530, 0x2898b0)
+					   still matching; any one alone moves a user off its match */
+					dword const *local_14 = g_sampling_settings.destination_node_mask;
+					bool local_25;
 
-					if (node_destination_get(arg_8, arg_1, arg_5, &local_4) &&
-						(!arg_2 || node_flags_test(g_sampling_settings.destination_node_mask, local_4)))
+					if (arg_2)
+					{
+						s_graph_inheritance const *local_16 = arg_8;
+
+						local_25 = node_destination_get(local_16, arg_1, arg_5, &local_4);
+					}
+					else
+					{
+						local_25 = node_destination_get(arg_8, arg_1, arg_5, &local_4);
+					}
+					if (local_25 &&
+						(!arg_2 || node_flags_test(local_14, local_4)))
 					{
 						if (arg_1 != 0)
 						{
@@ -1633,7 +1650,9 @@ __forceinline void function_288572(long arg_0, long arg_1, bool arg_2,
 							{
 								root_offset_scale(arg_1, arg_4, arg_5);
 							}
-							function_288573(arg_0, arg_4, local_1, arg_1 == 0 ? arg_5 : local_4);
+							long local_8 = arg_4;
+
+							function_288573(arg_0, local_8, local_1, arg_1 == 0 ? arg_5 : local_4);
 							g_sampling_settings.frame_index = local_5;
 							g_sampling_settings.next_frame_index = local_6;
 							g_sampling_settings.frame_fraction = local_7;
