@@ -1016,6 +1016,13 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // bounds block through an attachment index read from a fresh lookup 262 (same code); the last two shape arms swapped
 // with the test negated 262 (same code); the plain-type arm tested ahead of the capsule arm 271 (1200 B); the
 // velocity bound through a pointer local and a reference 267 (1196 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// AC693: whole shape test through the live root slot, direct / single address read of state.
+// Grouped motion 302/302, nested contact and motion 302/298, both in one block 381/381 (five
+// matches lost), integration through the active checks 302/302. Using c_311ba0::shape restores
+// ESI. Direct position, const reference, shared present or absent test, real_point3d_set and
+// point_offset_along_vector 223 each. Late unchanged argument, final update outside, named
+// unchanged 223 each, separate bounds predicate 223. NOT kept: one-caller helper and order.
+// At 223 the first position product, reloads after 0xb87b0 and expanded 0x1c4a80 remain.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

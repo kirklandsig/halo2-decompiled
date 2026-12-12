@@ -2440,6 +2440,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // at the top with the normal as an aggregate copy 459 (2197 B; 0xd4080 stays 239; a declaration moved past a store,
 // match-only lead); the lightmap copy at the top with the length taken ahead of the normal copy 514 (2193 B); the
 // aggregate normal copy alone re-measured 467 (0xd4080 414). Body unchanged.
+// M3 lane 1 r241 (fast screen with 0x3db00 and 0x3dfe0 MATCH and 0xd4080 239 each run; control 501 at 2189 B). On main:
+// the direction-1 turn angle named at its rotation call, after the colour-1 store, 504 (first +0x19); the two limited
+// colours in one declaration 501 (same code); the biased colour built channel by channel from the lightmap and the bias
+// (no aggregate copy) 573 (2152 B, +0x19: retail copies the lightmap as words first); the lightmap's limited colour
+// renamed to sort ahead of the base's 501; the biased colour renamed to sort ahead of the normal 501 (both the same
+// code: these stack homes do not follow the names). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3197,6 +3203,63 @@ real function_30bf0(vector3f *vector);
 // on the wrong side and two comparisons lag the previous store. NOT kept: order and test-set flag.
 // On the original body, interpolating brightness in place or subtracting the lower endpoint in place
 // 208/208 at 1870 B including one int3 (under the bar). Attenuating the response or the running brightness 223/223 at 1871 B.
+// AC693: opposing direction built with rotate_vector_170d70, opening / early square with
+// test-set mobile, split factor, intensity, delta and one final colour pointer. Record 215/51,
+// copied direction 291/132, two directions 291/283, record and degrees 398/269, vectors with
+// axis and angle 297/291. On the early form with lighting_pin / pinned_real products, three
+// colour pointers throughout 235/307, final pins from vector3f_scale results 405/405, both
+// 230/302. The first and last pairs lose 0x3db00 and 0x3dfe0. NOT kept: order and one-caller helper.
+// At 51 the axis products, first primary scale and two compares across colours still differ.
+// AC694: On the opposing record with an early square and split factor, a shared RGB macro
+// with lighting_pin / pinned_real products gave 42/207 for direct fields and 46/206 through
+// one pointer, raising 0xd37f0 to 505. A common scalar range for the limited and final colours
+// gave 46, axis local 54, named sine and cosine 26, both 47. One destination for the copy
+// and turn 134, with axis or trig locals 131/131, function_x84d9e8 on the record 81.
+// On 26, directional gains together or at use 33/33, direct 228, vector pointers 47,
+// separate attenuation and response 34, blend complement 41, pinned_real products 38,
+// paired or all scales in one operation 44/41. Including the blend with the turn, square
+// alone / named complement 27/40, from the floors 63/40, products 74/49, limits 80/55.
+// Blend pointers for primary 285/86, secondary 307/303, both 309/306. On 40, direct scales
+// 52, separate response 48. The 40 gets all dot and cross operands, the first primary scale
+// and both compares across colours. Blend red and the projection sums still differ. The 26
+// first differs at +0x3f8 on the last cross term. NOT kept: one-caller helper and order.
+// AC695: Early square and literal per-channel pins. With the blend before the turn,
+// function_131c20 516 (loses both callers), separate blend operation with square, both
+// weights or direct complement 35/35/26, inside the turn 40/40/27. Both weights passed
+// to the turn 40, computed before the quarter limits 368. Separate blend / inside with
+// a named complement, rotate_vector_146320 26/40, rotate_direction 26/40, function_x84d9e8
+// 82/65, cosine first 37/51. Direct rotate_vector_146320 without / with complement 43/45.
+// Using interpolate_linear on all channels before the turn, within it or with no separate
+// turn, rotate_vector_170d70 26/27/43, rotate_vector_146320 26/21/43. Trig calls directly
+// on the former 46/25, on 21 reach 19 (1870 B). Cosine first 32, sinf/cosf 216, axis local 41,
+// radians, degrees, both trig values, axis, axis and direct trig, axis and angle as inputs
+// 286/319/288/35/29/288.
+// On 19, vector3f_negate_ab on direction1, direction2 or both 38/38/215. Doubled products
+// through pinned_real 38. Include floors or products in the turn with lighting_pin 55/76,
+// pinned_real 77/71. Reuse the directional gain 27, all gains 19, both gains from delta
+// 38 or length 47.
+// Base direction with the turn 42, also its response 34, separate 26. Direct or named
+// trig with intensity, brightness or luminance returned 38/38/332 each, all scales
+// inside 41 each. At 34 all dot and cross products agree through +0x405, but the base
+// scale flips. At 19 the entire tail agrees, with the last cross and the three projection
+// sums left. Held as a patch. NOT kept: one-caller helper, order and test-set flag.
+// AC696: On the 19 with interpolate_linear and rotate_vector_146320, separate
+// source, destination, both directions or all four fields 21/135/138/297.
+// Copy and negate before the blend 308 or 304 with a destination input,
+// copy only 19/130. Taking the axis after or before angle conversion 33/35,
+// before the copy or blend 240 each. Taking the turn destination after or
+// before conversion 20/16, taking both pointers 45/29. Convert in place,
+// keep degrees separate or hold a double 234/208/50. angle_radians_112e20
+// with direct trig, both values or an axis local 19/21/33.
+// On 16, named trig, sine or cosine 16/16/27, in-place conversion or double
+// 207/30, function_x84d9e8 or rotate_vector_170d70 78/34. Supply the primary
+// direction, primary colour or secondary colour separately 20/291/307.
+// Take the axis after angle conversion, before the destination or after trig
+// 29/47/31, axis before angle with destination after it 47, axis input 31.
+// Return the negated direction with direct trig, named trig or named axis
+// 25/25/35. At 16 (1870 B) the j dot operands and the first and last
+// projection sums still reverse. Held as a patch. NOT kept: one-caller
+// helper, order, test-set flag and one-use destination pointer.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

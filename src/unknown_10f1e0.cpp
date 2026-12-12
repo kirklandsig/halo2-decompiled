@@ -3894,6 +3894,16 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // change into restart 616/642, accumulate only on change 618/644, filter the request directly 629/653,
 // restart first after permission 630/653. All keep 47 calls and reuse +0x11 for the restart decision.
 // Retail clears +0x1b before reading +0x11 and reserves 0x80 bytes. These still reserve 0x7c.
+// In one operation for both name changes and restart, clear the two flags together and set them
+// from their tests. Returning either flag, writing both, including permission in the result or returning
+// early on permission all gave 704 with the channel checked first, 526 with the names first. Both
+// get the 0x80 frame. On 526 the channel check is late, on 704 the first name takes ESI. Direct
+// restart with the channel first 691 for both return choices and both permission forms, frame 0x7c.
+// Shared event test and call via the channel or both words 557/557. With restart cleared just before
+// its test, saved active word / field reads / both words 527/579/527. Save the two later channel names
+// around dispatch, include their updates or also share all three event tests 527/527/527. Retail
+// widens the event words for 0xe6a20 where the boolean calls mask them. NOT kept: one-caller
+// helpers, order and a flag set in a test.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

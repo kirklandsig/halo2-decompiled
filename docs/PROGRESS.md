@@ -2,6 +2,66 @@
 
 The newest entry comes first.
 
+## 2026-12-12: 11193 functions match
+
+```
+matched 11193 of 11326 game functions (2523526 of 2786206 bytes, 90.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 609 (#2068): `0x1f1460` and `0x24cf66` match.
+
+## 2026-12-12: 11191 functions match
+
+```
+matched 11191 of 11326 game functions (2520408 of 2786206 bytes, 90.46%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 608 (#2067): `0x46230` match.
+
+## 2026-12-12: 11190 functions match
+
+```
+matched 11190 of 11326 game functions (2518986 of 2786206 bytes, 90.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 607 (#2066): `0x180d80` match.
+
+## 2026-12-12: 11189 functions match
+
+```
+matched 11189 of 11326 game functions (2516303 of 2786206 bytes, 90.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 605 (#2064): `0x3ddd0` match.
+
+## 2026-12-12: 11188 functions match
+
+```
+matched 11188 of 11326 game functions (2515785 of 2786206 bytes, 90.29%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 604 (#2062): `0x2fd90` and `0xc2d00` match.
+
+## 2026-12-12: 11186 functions match
+
+```
+matched 11186 of 11326 game functions (2513480 of 2786206 bytes, 90.21%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 603 (#2061): `0x12a50` match.
+
 ## 2026-12-12: 11185 functions match
 
 ```

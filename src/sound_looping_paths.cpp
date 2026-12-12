@@ -1795,6 +1795,15 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `-64.0f` 595, as `s_decibels(-64.0f)` 592, into its value as `-64.0f` 541, as the floor's value 508. The references
 // are steering locals (match-only), so none is kept; still needed: a natural form that takes the floor's address,
 // plus a constant store that is not hoisted. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 639 at 3218/3327 B, +0x259). Reading: all 34 of retail's references to the floor's word are memory operands
+// (14 in this body), none an immediate address, and the word sits in read-only data like the 1.0f this body loads
+// for unity, so whatever took the floor's address in retail was inlined away. At +0x259 this build holds the floor
+// in XMM5 from the fraction loop on, and unity moves from retail's XMM5 to XMM6 and the fraction from XMM0 to XMM2.
+// Forms: the log helper's gain clamp through the file's loop_path_pin 639 (same code); the decibel pin as one
+// conditional expression 769 (3391 B, first +0x2); the inside gain as one conditional return 790; the decibel pin
+// taking its level by const reference with a return per arm 728 (3247 B, first +0x2e); the linear helper without its
+// pinned local 639 (same code). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -2714,6 +2714,16 @@ void function_27dd10(void)
 // three separate ifs on the component (no else) 2 / 2; the destination lookup and the mask test as two nested ifs 2 / 2;
 // the destination cursor as `&outputs[index]` 2 / 2; node_destination_get's range test as `0 <= index && index < count`
 // 2 / 2; the separate counter ifs with the nested tests 2 / 2 (all the same code everywhere). Body unchanged.
+// With checked transform and decoder layouts, blending position by axis directly,
+// with interpolate_real or with the scale blend scored 370 each. The same loop for
+// both translation stages scored 374/414/374. Scalar accumulation on position and
+// scale 370, also on the decoded vector 374. Scalar interpolation 368/412.
+// Double precision for the saved, incoming or both frame fractions 304/268/254.
+// The rotation join still needs the packet in EBX before the count in ECX.
+// NOT kept: changed mask registers and lost sampler matches.
+// M3 lane 3 r382 (H2M_FAST with 0x281b60 and the six matched walk users, all MATCH each run; control 2 / 2): the same
+// five parameter-order forms on the shared walk as 0x281b60's r382 entry, each 2 / 2 (the count reload still ahead of
+// the flags reload). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3415,6 +3425,18 @@ void function_2818e0(void)
 // M3 lane 11 r236: the five shared forms of this round are listed above 0x27dff0, each 2 here. Body unchanged.
 // M3 lane 16 r266: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2.
 // Body unchanged.
+// A checked 5-bit selector and signed 27-bit word index for the inherited map,
+// destination or both 2 each, likewise with only the selector or word as a field.
+// These cost 3/4/7 matches. Product mask with integer lanes and a scalar sign field 2.
+// Real lanes or vector with scalar mask or sign field 256 each. These restore both
+// reloads but use XORPS and MOVSS in place of EAX, adding 16 bytes. Empty lane or
+// vector initializer 6 each, one explicit zero 298 each, value-initialized vector
+// 283. NOT kept: peer losses or the same count-first rotation reload.
+// M3 lane 3 r382 (H2M_FAST with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH each run; control 2 / 2). Parameter orders on the shared walk, each changed in the
+// definition and at every call: function_288572's count first 2 / 2; its component first 2 / 2; function_288573's
+// output pointer first 2 / 2; node_destination_get's out-parameter first 2 / 2; node_flags_test's index taken by
+// `long const &` 2 / 2 (all five leave pass 0's count reload ahead of the flags reload). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
