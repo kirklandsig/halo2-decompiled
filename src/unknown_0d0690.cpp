@@ -3203,6 +3203,13 @@ real function_30bf0(vector3f *vector);
 // on the wrong side and two comparisons lag the previous store. NOT kept: order and test-set flag.
 // On the original body, interpolating brightness in place or subtracting the lower endpoint in place
 // 208/208 at 1870 B including one int3 (under the bar). Attenuating the response or the running brightness 223/223 at 1871 B.
+// AC693: opposing direction built with rotate_vector_170d70, opening / early square with
+// test-set mobile, split factor, intensity, delta and one final colour pointer. Record 215/51,
+// copied direction 291/132, two directions 291/283, record and degrees 398/269, vectors with
+// axis and angle 297/291. On the early form with lighting_pin / pinned_real products, three
+// colour pointers throughout 235/307, final pins from vector3f_scale results 405/405, both
+// 230/302. The first and last pairs lose 0x3db00 and 0x3dfe0. NOT kept: order and one-caller helper.
+// At 51 the axis products, first primary scale and two compares across colours still differ.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
