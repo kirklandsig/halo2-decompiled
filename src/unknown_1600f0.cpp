@@ -2515,6 +2515,13 @@ PRIVATE inline long score_string_list_1608e0()
 // no longer matches, 41/39 B); 0x15eaf0 with both tests in one `&&` 661 (2859 B; 0x15eaf0 43/39 B); the title fade's
 // divisor converted from the display's two counts 313 (first +0x94), and on the else-arm form 686 -> 343 (first +0x20:
 // the panel then takes EDI and the height EBP). Body unchanged.
+// M3 lane 5 r322 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). The held 41 form re-measured 41 (2879 B, first
+// +0x9e) and its else-arm form 686 (first +0x20, the panel in EDI); a forced-ranking search of 30 single decisions on the
+// 41 form found nothing below 41. Forms on the 41 form: the row total summed player count first 43 (first +0x7d); the
+// scores pointer as one conditional initialiser 701; the alternate flag as `function_15eaf0() == false` 41 (same
+// code); the hoisted false store kept with both false stores also in the else arm 316; the score block ahead of the
+// time flag 674. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
