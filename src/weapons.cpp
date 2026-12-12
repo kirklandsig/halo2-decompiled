@@ -4817,6 +4817,18 @@ struct s_weapon_projectile_creation
 // test 854; on the indexed-marker lead (708, re-measured): with the fraction local 912 (5216 B), with the
 // synchronized declarations after the scale test 717; the aim flag as one direct expression after the walk (no
 // `true` start and two clears) 1155 (5176 B). Body unchanged.
+// M3 lane 13 r228 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212 B,
+// frame 0x1e9c, aligned exact/offset-masked/register-masked 468/181/71). Forms: the primary weapon test through the
+// existing function_cbd50 on the slot (as this file's 0x101690 calls it) 1107; re-measured on this body: the
+// player flag set directly (`player_controlled = player_index != NONE;`) 1111 (5188 B, first +0x75), the mode range as
+// `mode == 4 || mode == 5` 989 (5192 B), the average loop's adds as `+=` 845 (same code); the target type byte held in
+// a `byte` local 1144 (5192 B). Body unchanged.
+// The 0x1e9c frame splits the dual and tracer bytes at +0x12 and +0x1b. Retail shares +0x12 in 0x1e98.
+// Typed unit and driver 845, named driver slot 784, holder walk 989. Final holder for aim 1170, player and aim
+// 1168, all three fields 1136 (+0x75, frame 0x1e98), player alone 1133. Keeping the first driver alongside the
+// slot 732. NOT kept: a new field pointer, 5197/5212 B and the no-driver edge still reloads the actor.
+// Tracer suppression by conjunction or default false 995/900, refining the zero test 888, reset on the other
+// arm 993, nonzero ternary 888, suppression from both arms 995.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

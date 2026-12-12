@@ -2998,6 +2998,13 @@ real magnitude3d(vector3f const *v);
 // negative ray as the positive ray scaled in place by -1 603 (2905 B). On the 117 lead: the averages through
 // vector3f_scale 580 (2876 B); the radius square named before the loop 625 (2909 B); the negative ray scaled in place
 // 573 (2884 B). Body unchanged.
+// M3 lane 1 r240 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Forms on main: the edge rays written inside the normalize test (`use_normal = false;` then both rays there, the
+// normal rays under `if (use_normal)` after the block) 383 (2884 B); the tally arms as `if (!use_normal)` edge first
+// 343; the nearest test written `separation < nearest_squared_local` 343 (both the same code); the clamped end chosen
+// as a pointer to first, second or candidate 645 (2833 B, first +0x1); the available span as distance3d of the
+// positive end and the middle 520 (2904 B). A forced-ranking search on main (12 single decisions) found nothing
+// under 343. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
