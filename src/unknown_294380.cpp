@@ -637,6 +637,13 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 408 (3716 B, the second site's previous dot still loads first); that with the strength by pointer 412; a sum and
 // reset helper after the plain add, alias dropped 348; the add-and-reset helper with the sum after it 397 (3709 B);
 // the add alone through a forwarding helper 212 (same code). Body unchanged.
+// M3 lane 1 r238 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B). Forms on main: the walk's alignment weight written `local_27 * field_40` 212 (same code);
+// the walk's neighbour assigned straight from the iterator's step as the slot-object view (no second pointer local)
+// 408 at retail's 3716 B (the walk's i term still loads the forward first; the second reset site then loads its
+// previous i and the clamp block below it moves one row); the `3 - total` value written into the centre strength
+// with no local 408 (3716 B); both 410 (3716 B); the walk's range test with the zero test first 216 (3717 B). Body
+// unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

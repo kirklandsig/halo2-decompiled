@@ -8,7 +8,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // a packed vector with native copy operations
 struct vector_3093e0
