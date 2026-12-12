@@ -1440,6 +1440,12 @@ extern "C" void _ReadWriteBarrier(void);
 // taking (actor index, state) that looks the actor up, runs the arms and returns the actor for the final store 44; the
 // NONE test held in a named bool 44; an always-inline (actor, slot) routine that casts the slot and then clears its own
 // slot parameter 44 (all 208 B, the barrier-free code: the inlined parameter's copy is still propagated). Body unchanged.
+// M3 lane 3 r381 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). The pool's data read into a
+// local ahead of the state, then the barrier and the index arithmetic, 10 (205 B, first +0x0: the data loads first;
+// lane 4 r320's order with the state first re-measured 10); the state first, the data local, the lookup and then the
+// barrier 6 (same code); a second barrier between the actor and the state declared after it 6 (same code); a `state &&`
+// guard ahead of the busy test 48 (209 B: the slot loads in the entry block but after the add, with a test); the actor
+// declared `register` 6 (same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
