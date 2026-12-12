@@ -462,6 +462,10 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // with the maximum 117/125, separate read and write checks 108. Applying the same selection to
 // the team 111/118/120/122/111. Choosing the writable slot or row after the increment 105/100.
 // Independent checks still keep the enable byte in DL across the increment.
+// AC693: compare the maximum with the preincrement, saved/fresh enable, byte row 76/103,
+// short row 86/106, indexed scores 85/107, player record 86/106. PIN_126660 after the increment
+// with direct/descriptor bounds 108/111 on bytes and 112/119 indexed. Indexed scores reach 434
+// bytes but exchange player and kind at +0x16. The byte row still carries enable across the store.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {
