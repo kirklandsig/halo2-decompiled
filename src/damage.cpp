@@ -3245,6 +3245,14 @@ struct s_unit_event
 // the end, which the folded controller hid; that through the existing event_player_get and its local_index 450 (same
 // code); the controller local through event_player_get 420 (the body's code); the region state update indexed through
 // region_reference 420 (same code), and that with the player pointer 450. Body unchanged.
+// M3 lane 2 r225 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH each run; control 420).
+// Reading: the permutation pointer (66) still colours ahead of the region index (58); with only EBX and EBP free the
+// index scores EBX higher, so the pointer takes EBP. Forms: the info parameter read once through its address for the
+// region pointer 420 (same code); the region index copied once into a named local for the region, the 0xa8360 call
+// and the update 420; the accumulator read once through its address into a local for the 0x400 store 420; the region
+// pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
+// its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
+// ahead of the mode test, 451 (first difference +0x4). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6792,6 +6800,13 @@ struct s_damage_object_creation
 // & 1)` 169 (793 B); `if (section_mask_a != 0)` 167 (same code); the piece guard written `0 < detached_nodes` 217
 // (811 B, first +0xb: the operand order alone turns the entry block); the section loop's test as `section_count > i`
 // 167 (same code). Body unchanged.
+// M3 lane 5 r320 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, aligned 41,
+// masked 11; lane 3 r373's 29 lead rebuilt 29 at 808 B, aligned 24, masked 10, 13 hunks: the first mask's load ahead of
+// the count guard and its test operands, the search's NONE start, the creation block's scratch registers). On 29: the
+// search on its own `node` variable (a while loop, then the `==` select) 29 (same code); the search as a `for` over its
+// own `node` variable that stores the index and breaks, with `first_node` starting at NONE, 248 (776 B, frame 0x13dc);
+// the same reusing `i` with `first_node` declared after `creation` 248; `forward` copied ahead of `up` 34, with the own
+// `node` while loop as well 34. On main: the own-variable for/break search 223 (793 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

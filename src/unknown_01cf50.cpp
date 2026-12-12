@@ -357,6 +357,8 @@ void __stdcall function_15ec0(long index)
 
 __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 const long g_43e8e8[4] = { 32, 64, 128, 256 };
+// score 77 (was 58): 0x15b10 takes its output in ESI here and EBX in retail, so the index rides in EDI
+// and the frame starts one push deeper. Retail delays the EDI save until the lock.
 // MiniMax R (11-17): no new form, no lower score (77): retail's palette pointer still arrives in ebx where this build takes it in esi, and 0x15b10's body is in src/unknown_0158f0.cpp, which this lane may not edit: BLOCKED-BY 0x15b10.
 // MiniMax E (11-16): no new form tried this round, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in
 // esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in
@@ -395,14 +397,11 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // push deeper and the copy count rides in EDI; retail keeps the size in ebp across the copy and
 // reads the callback from its stack slot late, which the callee's register choice fixes here.
 // MiniMax E (11-01): the copy count read at the copy site instead of before the allocation
+// gave 76 (was 62).
 // MiniMax G (11-06): no new form, no lower score: the allocation callee takes its out pointer in ESI here and
 // in EBX in retail, and 0x15b10 is in src/unknown_0158f0.cpp, so the frame stays one push deeper and the
 // copy count rides in EDI; the convention cannot be changed from this file.
 // MiniMax I (11-15): no new form, no lower score (58): the allocation callee still takes its out pointer in esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep movsb tail; that callee lives in another file, which this lane may not edit.
-// score 77 (was 58), full build: this round found no gain - the allocation callee takes its out
-// pointer in ESI here and in EBX in retail, and 0x15b10 is in src/unknown_0158f0.cpp, so the convention cannot be
-// changed here.
-// scores 76 (was 62); no lower score.
 // MiniMax E (11-01): the copy count read before the allocation reaches retail's 178 bytes;
 // the earlier round dropped this form on the difference count alone (62 against 58).
 // MiniMax C (11-08): no new form, no lower score.
@@ -414,8 +413,6 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // MiniMax S (11-16): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi where retail takes it in ebx,
 // so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep
 // movsb tail; that callee's body is in src/unknown_0158f0.cpp, which this lane may not edit: BLOCKED-BY 0x15b10.
-// score 58 (was 77): the allocation callee takes its out pointer in ESI here and in EBX in
-// retail, so the frame is one push deeper and the copy count rides in EDI.
 // MiniMax B (11-13): no new form, no lower score (58): retail reads the palette count at the memcpy site, which needs the index live across the call to 0x15b10; that callee takes its out pointer in esi where retail takes it in ebx, and its body is in another file.
 // MiniMax G (11-13): no new form, no lower score (58): the allocation callee takes its out pointer in esi here
 // and in ebx in retail, and that callee's body is in another file, so the frame stays one push deeper and the
@@ -440,6 +437,11 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // after the test, an early return. Retail needs the callee fixed first (0x15b10 is in src/unknown_0158f0.cpp, not
 // touched): BLOCKED-BY 0x15b10.
 // b13A (11-17): with 0x15b10's CreatePalette2 written out (out in ebx, as retail), not kept, this is 64 (fast, was 76).
+// Choosing the source on success 73, clearing it on failure 77, colors first 84, a typed source 77,
+// selecting the palette for the copy by success or by colors 96/75, the member lock 77. Count just
+// before locking 73 at 178 bytes, keeping the count pointer through allocation or lock 77/77.
+// NOT kept: testing the palette 59 saves EBP at entry and tests the pointer where retail tests BL.
+// Choosing colors by the palette 74, carrying the successful palette to the output 72 at 178 bytes.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -526,121 +528,49 @@ bool function_0159b0(long edge, short format, long levels, long usage_index,
 // usage_index first (11-17): the register setup order of 0x1d0e0 and 0x1d000 (see 0x15a60's note)
 bool function_015a60(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
-// MiniMax D (11-14): no new form, no lower score (72): the call to 0x359e0 still passes its arguments in another order than retail (retail keeps the height in dx, stores it as a word and passes the width in ecx with the depth in ax, ours keeps the width in di), and that callee's parameter order is declared in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax H (11-11): no new form, no lower score (72); the height is still spilled as a dword where retail stores a word, the depth still lands in AL so the linear flag has to be reloaded from the stack, and the texture pointer still sits in a register where retail keeps it in EDI; this round typing the texture slot as a texture pointer shrinks the frame to retail's 0xc and moves the pointer into EBX but leaves the score at 72, dropping the volatile height stops the spill altogether (80), and a copy of the flags byte folds away (72), so the body stands.
-// MiniMax I (11-10): no new form, no lower score (72); the width still lives in DI where retail keeps it in BX, and the first 16-bit height store is still a dword in ours.
-// MiniMax R (11-09): no new form, no lower score; the width still lives in di where retail keeps it in bx, the first height store is still a dword where retail stores a word, and the mipmap call still hands the callee the texture pointer where retail hands it the width.
-// MiniMax R (11-09): no new form, no lower score; the width still lives in di where retail keeps it in
-// bx, and the height is still stored as a dword where retail stores a word. This round: the linear flag
-// and the depth byte swapped in the declaration order score 72 again, and the permuter's best of 69
-// swaps the height and the depth between two callees, which the callees' own order forbids, so it is
-// dropped and the body stands.
-// MiniMax A (11-06, run 52), not kept (72 -> 70, under the keep bar) - the texture slot is cleared and handed over through
-// the bitmap itself and the mipmap limit is named; the mipmap call now hands the callee the height
-// and the depth in the order the callee reads them, so the depth byte reaches the call in eax and
-// the height word in the first stack slot as retail does; the width still lives in di where retail
-// keeps it in bx and the texture pointer in ebx where retail keeps edi.
-// MiniMax A (11-12): no new form, no lower score (72): retail keeps the height in dx and stores it on the stack as a word at [esp+8] where ours zeroes eax first and stores a dword at [esp+0x10], and retail keeps the width in bx and passes it in ecx with the depth in ax to 0x359e0 while ours keeps the width in di; that callee lives in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
 
-// MiniMax C (11-15): no new form, no lower score (72): retail keeps the height in dx and the width in bx and passes the width in ecx with the depth in ax to 0x359e0, where this build zeroes eax first and keeps the width in di; that callee lives in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax B (11-13): no new form, no lower score (72): retail's copy ends with the byte tail that this build's memcpy does not have, and the flag this function waits on is still held in a stack slot where retail keeps it in a register; the volatile local's shape is only allowed with a byte match.
-// MiniMax H (11-12): no new form, no lower score (72); retail keeps the height in DX and stores it on the stack as a
-// word at [esp+8] where ours zeroes EAX first and stores a dword at [esp+0x10], and retail keeps the width in BX and
-// passes it in ECX with the depth in AX to 0x359e0 while ours keeps the width in DI; that callee lives in
-// src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax G (11-11): no new form, no lower score (72); this round re-read the diff: retail keeps the height in DX
-// and stores it on the stack as a word at [esp+8] where ours zeroes EAX first and stores a dword at [esp+0x10], and
-// retail keeps the width in BX and passes it in ECX with the depth in AX to 0x359e0 while ours keeps the width in
-// DI; that callee lives in src/unknown_0359e0.cpp, which this lane may not edit, so its parameter order cannot be
-// moved from here and the body stands. BLOCKED-BY 0x359e0.
-// MiniMax C (11-11): no new form, no lower score (72); the width still lives in di where retail keeps it in bx, and the call's arguments follow the callee 0x359e0 in src/unknown_0359e0.cpp.
-// MiniMax R (11-10): no new form, no lower score (72); the callee's first argument must arrive in ECX, but the volatile height's reload takes ECX and the width is dropped, and the height is stored as a dword where retail stores a word; the twenty forms tried this round score 71 or more.
-// MiniMax E (11-09): no new form, no lower score; the width still lives in di where retail
-// keeps it in bx, and the first 16-bit height store is still a dword in ours.
-// MiniMax C (11-06): no new form, no lower score - the width still lives in di where retail keeps it in
-// bx, and the first 16-bit height store is a dword in ours; the forms tried this round scored 70, 71 and
-// 72, and a later sweep of ten declaration shapes (unsigned and int heights, volatile flag and depth,
-// byte depths, the depth before or after the width and the format, the texture pointer declared first)
-// scored 72 or more, so the body stands as it was.
-// MiniMax D (11-05): no new form, no lower score - retail keeps the width in bx and the texture slot in
-// edi, ours keeps the width in di and spills the texture pointer; dropping the texture local and
-// naming the mipmap limit scores 70, under the keep bar.
-// MiniMax I (11-15): no new form, no lower score (72): retail still keeps the height in dx and the width in bx and passes the width in ecx with the depth in ax to 0x359e0, where this build zeroes eax first and keeps the width in di; that callee lives in another file, which this lane may not edit.
-// score 72 (was 72): this round adds the mipmap limit read into a named local ahead of the texture
-// pointer (70) and the texture cleared after the count call (71); both are under the keep bar, so
-// the original body stands - the width still lives in di where retail keeps it in bx.
-// MiniMax E (11-16): no new form tried this round, no lower score (72): the call to 0x359e0 still takes its arguments in another
-// order than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into
-// bx, the format into bp and the depth into ax), and that callee's body is in src/unknown_0359e0.cpp, which this lane may not
-// edit. BLOCKED-BY 0x359e0.
-// score 72 (was 72): this round found no gain - the texture pointer is taken from a local again, and the
-// first 16-bit height store and the width and texture register lifetimes still differ.
-// MiniMax A (11-11): no new form, no lower score (72); retail reads the bitmap's words and bytes into DX (the
-// height), BX (the width), BP (the format) and AX (the depth) and passes the width in ECX and the depth in AX to
-// 0x359e0, ours zeroes EAX first and keeps the width in DI, so the call's arguments do not line up; the callee
-// 0x359e0 lives in src/unknown_0359e0.cpp, which this lane may not edit, so its parameter order cannot be moved
-// from here. BLOCKED-BY 0x359e0.
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (72): retail still reads the bitmap's words into DX (the height), BX (the width), BP (the format) and AX (the depth) and passes the width in ECX and the depth in AX to 0x359e0, where this build zeroes EAX first and keeps the width in DI, so the call's arguments do not line up; the callee 0x359e0 lives in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax D (11-15): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order
-// than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width
-// into bx, the format into bp and the depth into ax), and that callee's body is in another file.
-// MiniMax R (11-16): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into bx, the format into bp and the depth into ax), and that callee's body is in another file. BLOCKED-BY 0x359e0.
-// MiniMax S (11-16): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order than retail (this build
-// zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into bx, the format into bp and the depth into
-// ax), and that callee's body is in src/unknown_0359e0.cpp, which this lane may not edit: BLOCKED-BY 0x359e0.
-// The permuter (annealing, 429 s, 35 tries, the first run over this body) found no variant below 72.
-// score 72 (was 68): the texture pointer is taken from a local again and the flags are read
-// in the test itself: the four points the bitmap's own address won are under the keep bar,
-// so the body of the earlier round is restored.
-// Tried (MiniMax S run 10): the mipmap limit at bitmap + 0x14 read into a local before the
-// texture pointer is cleared scores 70 against 72; under the keep bar.
-// MiniMax B (11-13): no new form, no lower score (72): the call to 0x359e0 still passes its arguments in another order than retail; that callee is in src/unknown_0359e0.cpp.
-// MiniMax G (11-13): no new form, no lower score (72): the call to 0x359e0 still passes its arguments in
-// another order than retail, and that callee's parameter order is declared in another file, so the call's
-// arguments cannot be lined up from here. BLOCKED-BY 0x359e0.
-// MiniMax D (11-17): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order than
-// retail (this build zeroes eax first and keeps the width in di where retail reads the height into dx and the width into
-// di); that callee's parameter order is declared in src/unknown_0359e0.cpp: BLOCKED-BY 0x359e0.
-// b12J (11-17) walk against retail, fast build on r846: no logic difference. Checked the field offsets (+4 width,
-// +6 height, +8 depth, +0xa type, +0xc format, +0xe flags >> 4 & 1, +0x14 levels, +0x50 slot), the slot cleared
-// before the 0x359e0 call, the levels store (0x1d04c), the device test (je at 0x1d058), the switch (sub/je, dec/je,
-// else 0x159b0) and each callee's register and stack arguments (0x1d06f-0x1d073, 0x1d093-0x1d097, 0x1d0b5-0x1d0bb):
-// all match. What is left is register allocation (width in bx and the slot in edi in retail) and retail's raw
-// 16-bit pushes of the height and the format (0x1d012, 0x1d018, 0x1d043) where ours does xor + mov for both and
-// spills the height as a dword. New forms, none better: all 120 orders of the six locals with the volatile height
-// (best 72, 60 of them 72, the rest 89-94); an early return for a missing device (82); one result variable (80); a
-// byte flag (76); long or word levels (80, 72); long, int or word format (73, 73, 72); long or word width (84, 72);
-// volatile format or width (89, 94); the height and format re-read at the call (93); const locals, a chained levels
-// store, a dword slot, the slot declared just before the call (all 72); the slot as &bitmap[0x50] (73). A match
-// needs retail's raw push of a 16-bit local, which no source form produced: no match-only recipe.
-// @retail 0x1d000
-// MiniMax C (11-17): no new form, no lower score (72): the call to 0x359e0 takes its arguments in another order than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into bx, the format into bp and the depth into ax), and that callee's parameter order is declared in src/unknown_0359e0.cpp, which this lane may not edit; the earlier rounds' spellings (the texture slot typed as a texture pointer, the volatile height dropped, a copy of the flags byte) keep the same 72 or score worse.
-bool function_1d000(byte *bitmap)
+/* Bitmap layout used by function_1358e0. */
+struct s_type_7ba8e9
 {
-	volatile short height = *(short *)(bitmap + 6);
-	bool linear = (bitmap[0xe] & 0x10) != 0;
-	char depth = *(char *)(bitmap + 8);
-	short width = *(short *)(bitmap + 4);
-	short format = *(short *)(bitmap + 0xc);
-	void **texture = (void **)(bitmap + 0x50);
-	*texture = NULL;
-	short levels = bitmap_get_mipmap_count(width, height, depth, format, linear,
-		*(short *)(bitmap + 0x14));
-	*(short *)(bitmap + 0x14) = levels;
+	dword signature;
+	short width;
+	short height;
+	char depth;
+	byte more_flags;
+	short type;
+	short format;
+	word flags;
+	short registration_point[2];
+	short mipmap_count;
+	byte unknown16[0x50 - 0x16];
+	D3DResource *resource;
+	void *base_address;
+	byte unknown58[0x74 - 0x58];
+};
+
+// @retail 0x1d000
+bool function_1d000(byte *data)
+{
+	s_type_7ba8e9 *bitmap = (s_type_7ba8e9 *)data;
+
+	bitmap->resource = NULL;
+	short levels = bitmap_get_mipmap_count(bitmap->width, bitmap->height, bitmap->depth,
+		bitmap->format, (bitmap->flags & 0x10) != 0, bitmap->mipmap_count);
+	bitmap->mipmap_count = levels;
+
 	if (g_5093b0)
 	{
-		switch (*(short *)(bitmap + 0xa))
+		switch (bitmap->type)
 		{
 		case 0:
-			return function_0158f0(format, linear, width, height, levels, 0,
-				(D3DTexture **)texture);
+			return function_0158f0(bitmap->format, (bitmap->flags & 0x10) != 0,
+				bitmap->width, bitmap->height, levels, 0, (D3DTexture **)&bitmap->resource);
 		case 1:
-			return function_015a60(0, format, width, height, depth, levels,
-				(D3DVolumeTexture **)texture);
+			return function_015a60(0, bitmap->format, bitmap->width, bitmap->height,
+				bitmap->depth, levels, (D3DVolumeTexture **)&bitmap->resource);
 		default:
-			return function_0159b0(width, format, levels, 0,
-				(D3DCubeTexture **)texture);
+			return function_0159b0(bitmap->width, bitmap->format, levels, 0,
+				(D3DCubeTexture **)&bitmap->resource);
 		}
 	}
 	return true;

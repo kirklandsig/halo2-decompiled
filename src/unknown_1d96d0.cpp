@@ -640,6 +640,16 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // (3691 B, masked 94); only the force entry's source index read from the component 1024 (masked 80); the type test
 // through an inline type getter returning `long` 825 (same code); the force block's impulse as its own copy beside
 // the fixed copy (impulse first, bonus added to both copies) 833 (masked 62). Body unchanged.
+// M3 lane 2 r225 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B). Reading: retail's contact loop
+// starts the immovable flag from the null test (a `sete` into its byte cell), sets the damageable flag true (`mov bl,
+// 1`) before the component test, and stores 1 into the immovable flag only on the fixed-or-keyframed path, one
+// rigid-body lookup serving both tests. Forms: that shape (the damageable flag declared true ahead of the component
+// test, the immovable flag set true under the fixed-or-keyframed test) 897 (3707 B); the mass reciprocal named once
+// after the mass loop and passed to the impulse helper at its three sites 1045 (3643 B); the immovable flag as one
+// `||` expression over the null test and the two body tests 1079 (3691 B); the fixed maximum update after the
+// damageable block 837; the effective impulse computed ahead of the other component lookup 945 (3643 B). Body
+// unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

@@ -562,6 +562,20 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // the quadrant centre, called for both sticks, 410 (2028 B), with the axes by value 552 (2068 B); the two angles as a
 // `real [2]` array 36; the angles and the offsets as two-element arrays 90; angles, offsets and magnitudes as
 // two-element arrays 90 (first +0x8). Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
+// AC676: with snap absolutes at use, converting both coordinates between edge selection and the
+// reciprocal still loads 1.0 into XMM7. Unit axes/separate point 540/540, both multiplied in place
+// 576, both divided in place on axes/separate point 575/522. Applying the gain with planar_scale
+// from the unit point/in place 576/576, scaling raw counts from a point/in place 559/571, both
+// stages through planar_scale 575.
+// Vertical scale before the reciprocal and x at the clamp 504, x scaled just after the reciprocal
+// 506, x corrected before its final scaling 504. All three get XMM7 then XMM6 with the right
+// values at 2012 bytes, but also hoist -1.0 into XMM5 at +0x19.
+// Early y only on the first stick 473 (entry loads agree, x reuses ESP+0x24 at +0x71). Both early
+// y samples in scalars or converted by division 504/504.
+// With only the first y early, read raw x into the point first 131 (both slots correct, first
+// +0xbd at the loaded sine magnitude), raw point shared with atan2 72 (0x48 frame).
+// From the 131 form, first gain applied in place on x/both axes 131/521, scalar x count and y
+// fraction 473. The x-only correction generates the same extra copy before the x clamp.
 // M3 lane 2 r224 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Reading: the scale's
 // and 1.0's first uses share one block (the reciprocal and the products), so the entry pair follows the constants'
 // symbol order; only a use in an earlier block flips it. Forms: both quadrants `char` 27; both angles declared

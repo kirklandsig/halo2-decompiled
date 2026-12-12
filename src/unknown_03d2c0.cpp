@@ -583,6 +583,19 @@ s_lighting_record *function_3db00(long object_index, real priority)
 // r270 held form MATCH (applied with all ten call sites in seven files). Reading: a scalar exit is either folded or
 // needs a second home; the aggregate copy is neither. Not kept: a one-member return record that changes the code is a
 // wrapper (coordinator ruling 11-28); a plain `long` return that matches would land.
+// Pairing the oldest age with its index, testing before or after publication, returning the allocation
+// or testing the resolved slot 163/164/163/174, with a separate miss guard 170/170/170/174.
+// Pairing the index with the setup flag, testing after the scan, on the resolved slot, on the result
+// or leaving the flag clear on failure 86/80/80/93, with the miss guard 91/22/147/93. The frame grows to 16.
+// NOT kept: plain long result = NONE, a hit sets it, then if (result == NONE) allocate into cache_index
+// and copy to result. On allocation failure scan into result and close the scan with cache_index = result.
+// Close the miss with if (cache_index != NONE) initialize = true; else return result; keep the result guard.
+// 4 at 519 bytes, only the trailing return folds to -1 (+0x1fb). The conditional flag needs a match.
+// A distinct acquired slot also 4, assigning the flag then testing it 95 either way. Returning the slot 4,
+// one exit 85, unsigned result 136, both handles unsigned 4, returning the allocation 4.
+// Testing against the exhausted cursor 10 at 518 bytes returns ESI but compares it with ECX instead of -1.
+// Allocation or changed selection with one or two slots 83/83, separate eviction flag 80. Packed handle
+// below all ones, complemented or XOR with NONE 78/79/79.
 // @retail 0x3ddd0
 long __stdcall function_3ddd0(long object_index)
 {

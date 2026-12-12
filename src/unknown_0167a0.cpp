@@ -1537,7 +1537,15 @@ void function_19ca0(byte *state, word const *range)
             dword mask = g_467068[component];
             function_1b2c0(state, values, entry[3], entry[2] & 7, 0, (entry[2] >> 3) & 7);
             if (*(word const *)entry & 0x800)
-                for (long j = 0; j < 4; ++j) values[j] = (values[j] + 1.0f) * 0.5f;
+            {
+                // a while loop: with a for loop here 0x131e50 below expands, where retail calls it
+                long j = 0;
+                while (j < 4)
+                {
+                    values[j] = (values[j] + 1.0f) * 0.5f;
+                    ++j;
+                }
+            }
             values[0] = values[0] < 0.0f ? 0.0f : values[0] > 1.0f ? 1.0f : values[0];
             values[1] = values[1] < 0.0f ? 0.0f : values[1] > 1.0f ? 1.0f : values[1];
             values[2] = values[2] < 0.0f ? 0.0f : values[2] > 1.0f ? 1.0f : values[2];
@@ -1566,7 +1574,15 @@ void function_19ca0(byte *state, word const *range)
             dword mask = g_467068[component];
             function_1b2c0(state, values, entry[3], entry[2] & 7, 0, (entry[2] >> 3) & 7);
             if (*(word const *)entry & 0x800)
-                for (long j = 0; j < 4; ++j) values[j] = (values[j] + 1.0f) * 0.5f;
+            {
+                // a while loop: with a for loop here 0x131e50 below expands, where retail calls it
+                long j = 0;
+                while (j < 4)
+                {
+                    values[j] = (values[j] + 1.0f) * 0.5f;
+                    ++j;
+                }
+            }
             values[0] = values[0] < 0.0f ? 0.0f : values[0] > 1.0f ? 1.0f : values[0];
             values[1] = values[1] < 0.0f ? 0.0f : values[1] > 1.0f ? 1.0f : values[1];
             values[2] = values[2] < 0.0f ? 0.0f : values[2] > 1.0f ? 1.0f : values[2];

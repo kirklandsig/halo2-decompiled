@@ -4817,6 +4817,12 @@ struct s_weapon_projectile_creation
 // test 854; on the indexed-marker lead (708, re-measured): with the fraction local 912 (5216 B), with the
 // synchronized declarations after the scale test 717; the aim flag as one direct expression after the walk (no
 // `true` start and two clears) 1155 (5176 B). Body unchanged.
+// M3 lane 13 r228 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212 B,
+// frame 0x1e9c, aligned exact/offset-masked/register-masked 468/181/71). Forms: the primary weapon test through the
+// existing function_cbd50 on the slot (as this file's 0x101690 calls it) 1107; re-measured on this body: the
+// player flag set directly (`player_controlled = player_index != NONE;`) 1111 (5188 B, first +0x75), the mode range as
+// `mode == 4 || mode == 5` 989 (5192 B), the average loop's adds as `+=` 845 (same code); the target type byte held in
+// a `byte` local 1144 (5192 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
