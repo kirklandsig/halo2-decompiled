@@ -6,18 +6,27 @@
    it; it prints one line per failed check and exits nonzero on any.
    Built with PORT_ONLINE_NATIVE, it leaves out the checks of the families
    online_native.cpp answers natively (online_native_test.cpp checks
-   those) and checks that every other call still answers offline. */
+   those) and checks that every other call still answers offline. It also
+   checks the stand-ins' record of online service calls, which
+   online_service_test.cpp reads (online_service_calls.h names them). */
 
 #include "xhv.h"
 #include <stdio.h>
 #include <string.h>
 
-extern "C" long __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
-	DWORD flags, DWORD maximum_results, DWORD attribute_count,
-	const void *attributes, DWORD parameter_count, const void *parameters,
-	void *event, void **task);
-extern "C" long __stdcall XOnlineQuerySearchGetResults(void *task,
-	DWORD *returned_size, DWORD *count, DWORD *buffer_size, void *buffer);
+#include "online_service_calls.h"
+
+/* how often the record says the function was called (0: not in it) */
+static unsigned long recorded(const void *function)
+{
+	const void *functions[128];
+	unsigned long counts[128];
+	int count = port_online_offline_calls(functions, counts, 128, 0);
+	for (int i = 0; i < count && i < 128; i++)
+		if (functions[i] == function)
+			return counts[i];
+	return 0;
+}
 
 static int failures;
 static int checks;
@@ -125,6 +134,10 @@ int __cdecl main(void)
 
 	/* sign-in and the online service */
 	{
+		/* the record: empty after a reset, and each call counted under its
+		   own name, in the order of the first calls */
+		port_online_offline_calls(NULL, NULL, 0, 1);
+		check(port_online_offline_calls(NULL, NULL, 0, 0) == 0, "the record is empty after a reset");
 		XONLINE_USER users[16];
 		memset(users, 0xab, sizeof(users));
 		DWORD count = 123;
@@ -136,6 +149,16 @@ int __cdecl main(void)
 #endif
 		XONLINETASK_HANDLE task = (XONLINETASK_HANDLE)-1;
 		check(FAILED(XOnlineLogon(users, NULL, 0, NULL, &task)) && task == NULL, "logon fails, no task");
+		task = (XONLINETASK_HANDLE)-1;
+		check(FAILED(XOnlineLogon(users, NULL, 0, NULL, &task)) && task == NULL, "logon fails again, no task");
+		{
+			const void *first[3];
+			unsigned long counts[3];
+			check(port_online_offline_calls(first, counts, 3, 0) == 3 && first[0] == (const void *)&XOnlineGetUsers &&
+				counts[0] == 1 && first[1] == (const void *)&XOnlineGetLogonUsers &&
+				first[2] == (const void *)&XOnlineLogon && counts[2] == 2,
+				"the record: XOnlineGetUsers, XOnlineGetLogonUsers, then XOnlineLogon twice");
+		}
 		task = (XONLINETASK_HANDLE)-1;
 		check(FAILED(XOnlineFriendsStartup(NULL, &task)) && task == NULL, "friends start-up fails, no task");
 		task = (XONLINETASK_HANDLE)-1;
@@ -392,6 +415,21 @@ int __cdecl main(void)
 		DWORD returned_size = 7, buffer_size = sizeof(bytes);
 		count = 7;
 		check(XOnlineQuerySearchGetResults(NULL, &returned_size, &count, &buffer_size, bytes) < 0 && returned_size == 0 && count == 0, "query results fail, none");
+
+		/* every online service stand-in has been called once at least (the
+		   start-up and clean-up are not recorded), each under its own name */
+		const void *functions[128];
+		int recorded_count = port_online_offline_calls(functions, NULL, 128, 0);
+		bool known = recorded_count <= 128;
+		for (int i = 0; i < recorded_count && i < 128; i++)
+			known = known && port_online_service_call_name(functions[i]) != NULL;
+		check(recorded_count == port_online_service_call_count && port_online_service_call_count == 89 && known,
+			"the record holds all 89 online service stand-ins, each once");
+		check(recorded((const void *)&XOnlineLogon) == 2 && recorded((const void *)&XOnlineTaskClose) == 1 &&
+			recorded((const void *)&XOnlineGetLogonUsers) == 1,
+			"the record counts each call (XOnlineLogon twice)");
+		check(port_online_offline_calls(NULL, NULL, 0, 1) == 89 && port_online_offline_calls(NULL, NULL, 0, 0) == 0,
+			"a reset empties the record");
 	}
 #undef CHECK_NO_TASK
 

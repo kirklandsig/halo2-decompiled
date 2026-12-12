@@ -327,6 +327,54 @@ void port_forget_kid(const XNKID *kid)
 
 const unsigned char port_frame_magic[4] = { 'p', 'o', 'r', 't' };
 
+/* ---- broadcasts ---- */
+
+/* the game's broadcast address, 255.255.255.255: function_b2ea0 0xb2ea0
+   writes 0xffffffff and function_093fa0 0x93fa0 NONE, the same bytes */
+bool port_is_broadcast(const port_net_address *plain)
+{
+	static const unsigned char all[4] = { 0xff, 0xff, 0xff, 0xff };
+	return plain->family == PORT_NET_FAMILY_IPV4 && memcmp(plain->address, all, 4) == 0;
+}
+
+/* sends one plain datagram to the host's broadcast address at the game's
+   port plus each base (port_net_broadcast): the byte count when one is
+   sent, or the last failure. Without a host address there is no route. */
+int port_send_broadcast(int s, const port_net_frame *frame, const char *buffer, int length,
+	const port_net_address *to)
+{
+	unsigned char host[4];
+	unsigned int bases[PORT_NET_LINK_BASES_MAX];
+	int count = port_net_broadcast(host, bases, PORT_NET_LINK_BASES_MAX);
+	if (count < 0)
+		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+	int sent = -1;
+	int reason = PORT_NET_ERROR_OTHER, detail = 0;
+	for (int i = 0; i < count; i++)
+	{
+		port_net_address one = *to;
+		memcpy(one.address, host, 4);
+		if (!port_add_base(&one, bases[i]))
+			continue;
+		int result = port_net_send_frame(s, frame, buffer, length, &one);
+		if (result >= 0)
+			sent = result;
+		else
+		{
+			reason = port_net_last_reason();
+			detail = port_net_last_detail();
+		}
+	}
+	if (sent < 0)
+	{
+		if (detail)
+			port_net_set_last(reason, detail);
+		else
+			port_net_fail(reason);
+	}
+	return sent;
+}
+
 }
 
 /* ---- sockets ------------------------------------------------------------
@@ -450,9 +498,14 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
    console address. To a peer's secure address (first byte 0): the
    peer's host address and ports, the header marked secure with the
    association's key; an unknown secure address has no route
-   (WSAEHOSTUNREACH: function_b5110 0xb5110 gives -1). To any other address
-   (a host address, 127.0.0.1 or the broadcast address function_b2ea0
-   0xb2ea0 uses): as it is, with this machine's base, marked plain. */
+   (WSAEHOSTUNREACH: function_b5110 0xb5110 gives -1). To the broadcast
+   address 255.255.255.255 (the system link query of function_b2ea0
+   0xb2ea0 and the answer of function_093fa0 0x93fa0, both on the game's
+   port 1001): to the host's broadcast address for the port's network
+   (online_host.h, port_net_broadcast), once for this machine's base and
+   once for each other copy's base the settings name, marked plain; it
+   succeeds when one of them is sent. To any other address (a host address
+   or 127.0.0.1): as it is, with this machine's base, marked plain. */
 int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length)
 {
 	port_net_address plain;
@@ -478,6 +531,8 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
 		frame.kind = PORT_NET_FRAME_SECURE;
 		memcpy(frame.kid, &entry->kid, sizeof(frame.kid));
 	}
+	else if (port_is_broadcast(&plain))
+		return port_send_broadcast((int)s, &frame, buffer, length, &plain);
 	if (!port_add_base(&plain, base))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	return port_net_send_frame((int)s, &frame, buffer, length, &plain);

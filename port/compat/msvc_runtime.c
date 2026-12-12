@@ -1,40 +1,45 @@
-/* port/compat/msvc_runtime.c: the port's C runtime for an ELF host (Linux):
-   the definitions behind the C library names that port/compat declares and
-   the host's C library lacks or reads differently.
+/* port/compat/msvc_runtime.c: the port's C runtime: the definitions behind
+   the C library names that port/compat declares and the host's C library
+   lacks or reads differently. Most of it is for an ELF host (Linux); a
+   Windows build takes the part marked for every host.
 
    - The six Microsoft names the game calls: _control87 and _clearfp (x87
      control), _vsnprintf and _vsnwprintf (formatted print into a bounded
      buffer, floats printed as Microsoft's library prints them), _strnicmp
-     and _wcsicmp (case-blind compares).
+     and _wcsicmp (case-blind compares). Every host.
    - The wide (16-bit) text calls, under the port_ names port_crt.h gives
-     them: the game's text is 16 bits a character and the host's wcslen and
-     kin read 32.
+     them: the game's text is 16 bits a character and an ELF host's wcslen
+     and kin read 32. ELF host only.
    - The standard calls whose host behaviour differs from Microsoft's in a
      way the game relies on, also under port_ names: rand (Microsoft's
-     sequence and range), memcpy (overlapping blocks copied as memmove does)
-     and fopen (the console's drive paths, through the platform layer's
-     mapping when it is linked).
+     sequence and range) and memcpy (overlapping blocks copied as memmove
+     does), ELF host only; and fopen (the console's drive paths, through the
+     platform layer's mapping when it is linked), every host.
    - What clang's code for the msvc targets calls by itself: _chkstk (the
      stack probe of a frame over 4 KB), _alldiv, _aulldiv, _allrem and
-     _aullrem (64-bit division and remainder), _purecall (a call through a
-     pure virtual function's slot) and the C++ allocation functions under
-     Microsoft's names. port/probe.py --objects lists them.
+     _aullrem (64-bit division and remainder), ELF host only; _purecall (a
+     call through a pure virtual function's slot) and the C++ allocation
+     functions under Microsoft's names, every host. port/probe.py --objects
+     lists them.
 
    It is host code: compile it for the host's own 32-bit ABI (clang
    --target=i686-linux-gnu, or gcc -m32 for a GCC build, which leaves out
-   the Microsoft-named C++ functions), not with the game's flags or
-   headers. Every function is a plain cdecl C function, which the game's
-   objects call the same way whichever target they were built for (va_list
-   is a plain pointer on 32-bit x86 in both), except _chkstk and the four
-   64-bit helpers, which follow the conventions clang's code calls them
-   with and are built for an ELF host only.
+   the Microsoft-named C++ functions; clang --target=i686-pc-windows-msvc
+   for Windows), not with the game's flags or headers. Every function is a
+   plain cdecl C function, which the game's objects call the same way
+   whichever target they were built for (va_list is a plain pointer on
+   32-bit x86 in both), except _chkstk and the four 64-bit helpers, which
+   follow the conventions clang's code calls them with.
 
-   A Windows build uses Microsoft's C library, which has all of these
-   names; but today's library prints floats by its 2015 rules (exact
-   digits, inf and nan) and its operator new throws on failure, so a
-   Windows build that must behave as the console does needs this file's
-   _vsnprintf, _vsnwprintf and allocation functions too, linked as objects
-   ahead of the C library (port/README.md, "Linking"). */
+   A Windows build uses Microsoft's C library, which has the six Microsoft
+   names and the allocation functions too; but today's library prints
+   floats by its 2015 rules (exact digits, inf and nan) and its operator
+   new throws on failure, so a Windows build that must behave as the
+   console does needs this file's _vsnprintf, _vsnwprintf and allocation
+   functions, linked as objects ahead of the C library (port/README.md,
+   "Linking"). On Windows this file calls only plain C library functions
+   (no header's form of stderr, no thread-local storage), so any C
+   library's headers for 32-bit x86 compile it the same. */
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -193,7 +198,12 @@ int _wcsicmp(const port_wchar *a, const port_wchar *b)
    Standard calls whose host behaviour differs from Microsoft's in a way the
    game relies on, under the port_ names port_crt.h gives them. The rest of
    the host C names the game's objects call behave the same for the game's
-   uses (port/README.md, "The host's C library", lists each). */
+   uses (port/README.md, "The host's C library", lists each).
+
+   These and the wide calls below are for an ELF host only, where
+   port_crt.h gives the game the port_ names: a Windows C library has the
+   game's own names, with 16-bit wide text and Microsoft's rand. */
+#if defined(__ELF__)
 
 /* rand as Microsoft documents it: a value from 0 to 32767 (its RAND_MAX),
    the seed kept per thread, and a thread that never seeds it starts as if
@@ -221,33 +231,6 @@ int port_rand(void)
 void *port_memcpy(void *destination, const void *source, size_t count)
 {
 	return memmove(destination, source, count);
-}
-
-/* fopen of a console path. The game opens files by the console's drive
-   paths ("d:\launch.txt", src/game_loop.cpp), which a host's C library
-   cannot open. The platform layer's runtime maps such paths to host paths
-   (port_host_path, port/runtime/paths.c on the system services lane's
-   branch: 0 on success); when it is linked, every fopen of the game goes
-   through it, and without it (this file's own test) the name is opened as
-   given. The modes the game uses are "r", "rb" and "wb", read the same by
-   both libraries but for one rule: in text mode ("r") Microsoft's library
-   turns CR LF into LF and stops at a Ctrl-Z, and the host's does neither.
-   The game's one text-mode file is read with fscanf's "\n" directive,
-   which skips any white space, CR too, and an fgets line that the game cuts
-   at its first CR, LF or tab itself, so it reads the same either way (the
-   runtime test reads a CR LF file the game's way). */
-extern int port_host_path(const char *console_path, char *host_path, size_t size)
-	__attribute__((weak));
-
-FILE *port_fopen(const char *name, const char *mode)
-{
-	char host_path[4096];
-	if (port_host_path) {
-		if (port_host_path(name, host_path, sizeof(host_path)) != 0)
-			return NULL;
-		name = host_path;
-	}
-	return fopen(name, mode);
 }
 
 /* ------------------------------------------------------------------------
@@ -328,6 +311,38 @@ int port_iswspace(unsigned short c)
 int port_iswalnum(unsigned short c)
 {
 	return (c >= '0' && c <= '9') || port_lower(c) - 'a' < 26u;
+}
+#endif /* ELF host */
+
+/* ------------------------------------------------------------------------
+   fopen of a console path, on every host (port_crt.h gives the game's
+   fopen this name everywhere). The game opens files by the console's drive
+   paths ("d:\launch.txt", src/game_loop.cpp), which no host's C library
+   opens, Windows's included (its d: is another drive). The platform
+   layer's runtime maps such paths to host paths (port_host_path,
+   port/runtime/paths.c on an ELF host: 0 on success); when it is linked,
+   every fopen of the game goes through it, and without it the name is
+   opened as given (this file's own test links a stand-in that maps d:\
+   to build/port/). The modes
+   the game uses are "r", "rb" and "wb", read the same by both kinds of
+   library but for one rule: in text mode ("r") Microsoft's library turns
+   CR LF into LF and stops at a Ctrl-Z, and an ELF host's does neither. The
+   game's one text-mode file is read with fscanf's "\n" directive, which
+   skips any white space, CR too, and an fgets line that the game cuts at
+   its first CR, LF or tab itself, so it reads the same either way (the
+   runtime test reads a CR LF file the game's way). */
+extern int port_host_path(const char *console_path, char *host_path, size_t size)
+	__attribute__((weak));
+
+FILE *port_fopen(const char *name, const char *mode)
+{
+	char host_path[4096];
+	if (port_host_path) {
+		if (port_host_path(name, host_path, sizeof(host_path)) != 0)
+			return NULL;
+		name = host_path;
+	}
+	return fopen(name, mode);
 }
 
 /* ------------------------------------------------------------------------
@@ -1134,13 +1149,28 @@ unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long divi
 #endif
 
 /* _purecall: a pure virtual function's slot; reaching it is a bug in the
-   program, so it stops there. */
+   program, so it stops there. The message goes to the standard error
+   stream: through the host's stderr on an ELF host, and on Windows
+   through the C library's _write to handle 2, which needs no header's
+   form of stderr (msvcrt.dll and ucrtbase.dll spell it differently). */
+#if defined(__ELF__)
 int _purecall(void)
 {
 	fputs("pure virtual function called\n", stderr);
 	abort();
 	return 0;
 }
+#else
+int _write(int handle, const void *data, unsigned int count);
+
+int _purecall(void)
+{
+	static const char message[] = "pure virtual function called\n";
+	_write(2, message, sizeof(message) - 1);
+	abort();
+	return 0;
+}
+#endif
 
 /* The C++ allocation functions under the names the msvc targets give them:
    operator new and operator delete, and their array forms. As on the

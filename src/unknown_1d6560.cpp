@@ -1372,6 +1372,25 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 0 through havok_object_get) 132 (220 B) [213]; that with a long type 135 (216 B) [213]; case 1 so instead of case 7
 // 132 (220 B) [213]; on round 60's 24 form (re-measured 28 [0] with case 0 through the header array) 95 [9]; that form
 // with no rigid-body local and both flag cases through the owner 97 (260 B) [122]. Body unchanged.
+// M3 lane 3 r380 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). Forms on the current body: the case-1 and case-7 flag tests as conditional
+// expressions 98 (272 B) [0]; the case-1 test alone so 97 [0]; the case-7 test alone so 96 [0] (same code); case 11 as
+// one nested conditional 96 [0] (same code); the main switch's cases in value order (0, 1, 11) 104 [0]; the object
+// index held as an unsigned 16-bit local and the type reads indexed by it without the mask 100 (260 B) [208]. Body
+// unchanged.
+// With one type read and the object bitfield, long/byte type scores for a shared body byte offset
+// used in cases 1 and 7 were 94/99, with the array base 115/120, with the model 120/120, offset after
+// the type 126/98. Selecting case 1's body early with the same offset gave 94/96 at 256 bytes, ECX
+// still scaling the index. Offset then typed selection 93/95, typed selection then offset or case 7
+// indexed directly 115/120 each. NOT kept: at best two fewer with 0x1d5bf0 matched, 93 costs it 9.
+// M3 lane 8 r309 (fast, caller 0x1d5bf0 in brackets; control 96 [0]). Forms with no one-use local: the type read once
+// at the top through `component->object_index`, then the rigid body, case 0 as main's: the kind-7 route setting
+// `result` with the main switch in its else 101 (256 B) [0], with a long type 110 (240 B) [0]; the switch first under
+// `kind != 7` and the kind-7 result in the else 94 (256 B) [0] (left: the type and case 0 share one element address,
+// the byte type loads `mov cl` + `movzx`, the kind test is inverted), with a long type 102 [0]; the rigid body first,
+// byte/long type, 140 (212 B) / 144 (208 B) [213]; type first with the kind-7 route returning directly, byte/long, 137
+// (216 B) / 141 (212 B) [213]; the type read indexed by `(word)component->object_index` on the 94 form 104 (264 B)
+// [183] and on the 101 form 85 (260 B) [183]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -885,6 +885,17 @@ struct s_flagged_keys
 // the loop with NONE after it 65; that loop as a `while` with the increment at its end 65; the scan given the iterator's
 // pool field directly 65; the bitmap pointer named ahead of the loop 64 (the bound still merged); in the body, the
 // iterator's pool set through a read of the parameter by its address 65 (the same code). Body unchanged.
+// AC r677 (fast, key snapshot in the flagged arm): data_find_index and data_next_absolute_index_inlined
+// with data_datum_iterator_set_current both give 51 carrying the iterator index or a separate previous index,
+// 26 carrying the next candidate from zero (393 B, first +0x114). The latter saves index + 1 and loses the
+// alignment jump but still holds the bound in EDI. Both scans with the pool stride and next candidate updated
+// before or after the search give 137/142. NOT kept: one-use key and different walk position.
+// M3 lane 1 r240 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400/393 B, +0x91). Forms:
+// the flagged arm's key read through a `long const &` bound to the entry's key 65; the flagged count passed to the sort
+// and the search through a `long const &` bound to it 65 (both the same code: the reference folds back to the field);
+// a redundant `if (0 < count)` guard around the refill loop 139 (393 B, first +0x0: the globals pointer takes EBX for
+// the whole first loop and the pool moves to ESI, the bound still hoisted into EDI); the search result named and
+// tested through a `long const &` 139 (the same code); both the key reference and the guard 139. Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
