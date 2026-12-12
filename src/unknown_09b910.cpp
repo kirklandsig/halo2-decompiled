@@ -1263,7 +1263,7 @@ bool c_weapon_fire_event::v10(long a, void *data, s_bitstream *stream)
 
 
 
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 void function_a8dd0(long unit_index);
 void function_107840(long device_index, long unit_index);
 bool __stdcall function_cd4e0(long unit_index, short hand, bool flag);
@@ -1301,8 +1301,8 @@ bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const
         s_z_event_header *header = (s_z_event_header *)g_4e0300->data + (index & 0xffff);
         if (((1 << header->type) & 3) && !((bool)((s_unit_flags *)header->object)->suppressed))
         {
-            function_e68c0(0, index);
-            function_e68c0(10, index);
+            function_e68c0(index, 0);
+            function_e68c0(index, 10);
             function_a8dd0(index);
             result = true;
         }
@@ -1416,7 +1416,7 @@ bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *
             {
                 long weapon = *(long *)(header->object + 0x218 + slot * 4);
                 if (weapon != NONE && *(long *)(event + 4) == *(long *)headers[weapon & 0xffff].object)
-                    function_e68c0(hand ? 19 : 9, unit);
+                    function_e68c0(unit, hand ? 19 : 9);
             }
         }
     }

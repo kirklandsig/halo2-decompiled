@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "unknown_0259d0.h"
+#include "unknown_181a10.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -8,24 +9,10 @@ bool function_1691a0(long arg_0, dword arg_1, dword arg_2, point3f const *arg_3,
 	vector3f const *arg_4, s_collision_result_1697c0 *arg_5);
 #include "instance_marks_storage.h"
 
-struct s_244c10
-{
-	long field_00;
-	long field_04;
-};
-
-class c_244c10_base
+class c_244c10 : public c_query_callback
 {
 public:
-	virtual void function_244c10(s_244c10 const *arg_0, void const *arg_1) = 0;
-	virtual ~c_244c10_base() {}
-	real field_04;
-};
-
-class c_244c10 : public c_244c10_base
-{
-public:
-	virtual void function_244c10(s_244c10 const *arg_0, void const *arg_1);
+	virtual void query(s_node *arg_0, s_query_hit const *arg_1);
 	virtual ~c_244c10() {}
 	dword field_08;
 	dword field_0c;
@@ -36,7 +23,7 @@ public:
 };
 
 // @retail 0x244c10
-void c_244c10::function_244c10(s_244c10 const *arg_0, void const *arg_1)
+void c_244c10::query(s_node *arg_0, s_query_hit const *arg_1)
 {
 	long local_0 = arg_0->field_04;
 	if (g_4e7c20[(short)local_0] != g_4e7c1c)

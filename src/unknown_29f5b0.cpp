@@ -3982,7 +3982,7 @@ void __stdcall function_2a3e90(short function_index, long thread_index, bool ini
 			s_object *unit = object_get(unit_index);
 
 			if (unit->parent_index != NONE && ((s_unit *)unit)->index_1fc != NONE)
-				function_e68c0(0x1d, unit_index);
+				function_e68c0(unit_index, 0x1d);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}

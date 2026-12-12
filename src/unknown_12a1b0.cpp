@@ -863,6 +863,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // body: the reference to the source in the audible arm 77 (same code); the first sound's NULL initialiser ahead of the
 // first scan 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's inline
 // decision.
+// M3 lane 16 r264 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0, 0x219cc0,
+// 0x21cf80 and 0x11be90, all MATCH each run; control 77 at 217 B; round 88's datum walk re-measured 148 at 271 B).
+// Forms: the sound pointer added ahead of the audible test 77 (same code: the loop's own test folds it); the location
+// filled through a block-local copy stored back after the call, as matched 0x125920 spells its site, 96 (234 B); on
+// round 88's walk, the sound pointer ahead of the audible test 161 (281 B: the test is emitted), the local copy 170
+// (287 B), and `index != NONE` after the audible test 161 (281 B, emitted). 0x11bed0 stays expanded in all five.
+// Body unchanged; still BLOCKED-BY 0x11bed0's inline decision (calibration).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -2469,10 +2476,14 @@ __declspec(noinline) void __stdcall function_127320(long datum, long count);
 void function_128500(long sound_index, s_looping_voice_counts *counts);
 short function_128a60(long sound_index, short count, short const *voice_indices);
 
-/* retail expands the permutation getter in function_21c190 and calls it elsewhere */
+/* retail expands the permutation getter in function_21c190 and calls it elsewhere; these inline
+   redeclarations give the compiler that freedom. clang rejects an inline declaration after a
+   non-inline definition, so the port build leaves them out. */
+#ifndef __clang__
 inline dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_type_5ef569 *sound, looping_sound_definition *definition, long track_index, short arg_58ecd0, bool clear);
 inline void looping_sound_set_permutations(s_type_5ef569 *sound, looping_sound_definition *definition, s_looping_playback_definition *playback, long track_index, short arg_58ecd0, dword permutations, short permutation);
 inline long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long arg_58ecd0);
+#endif
 
 // MiniMax C (11-10): no new form, no lower score (35); a permuter run over the body (35 tries) stayed at 35, `int previous` for retail's movsx measures 101 (618 bytes) and the set path's store written through a pointer local 35 (0x21cbe0 still matched); all restored.
 // score 35 (was 35): the get path is retail's since 0x21cb90's shared-state test is two bit tests; left:

@@ -2177,6 +2177,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `nearest != i` 548 (2122 B, one row under); delta declared ahead of the nearest index 549 (same code); scan 1's
 // update storing the index before the distance 549 (same code); scan 2's update storing the index first 549 (same
 // code); on main, scan 1's update storing the index first 428 (2094 B). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run; control 418
+// at 2094 B). Forms: the default-light test the other way round (the three table copies first) 591 (2083 B); the
+// fraction pick as `<= 0` first copy, `< 1` interpolate, else second copy 419 (2102 B); scan 2's dot test as `0.0f >=
+// dot` 418 (same code); both scans' distance tests written best-first 418 (same code); the first-sample pointer formed
+// ahead of the second, its ternary as `opposite == NONE ? NULL : ...`, 440 (2088 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

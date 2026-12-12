@@ -357,6 +357,8 @@ void __stdcall function_15ec0(long index)
 
 __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 const long g_43e8e8[4] = { 32, 64, 128, 256 };
+// score 77 (was 58): 0x15b10 takes its output in ESI here and EBX in retail, so the index rides in EDI
+// and the frame starts one push deeper. Retail delays the EDI save until the lock.
 // MiniMax R (11-17): no new form, no lower score (77): retail's palette pointer still arrives in ebx where this build takes it in esi, and 0x15b10's body is in src/unknown_0158f0.cpp, which this lane may not edit: BLOCKED-BY 0x15b10.
 // MiniMax E (11-16): no new form tried this round, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in
 // esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in
@@ -395,14 +397,11 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // push deeper and the copy count rides in EDI; retail keeps the size in ebp across the copy and
 // reads the callback from its stack slot late, which the callee's register choice fixes here.
 // MiniMax E (11-01): the copy count read at the copy site instead of before the allocation
+// gave 76 (was 62).
 // MiniMax G (11-06): no new form, no lower score: the allocation callee takes its out pointer in ESI here and
 // in EBX in retail, and 0x15b10 is in src/unknown_0158f0.cpp, so the frame stays one push deeper and the
 // copy count rides in EDI; the convention cannot be changed from this file.
 // MiniMax I (11-15): no new form, no lower score (58): the allocation callee still takes its out pointer in esi where retail takes it in ebx, so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep movsb tail; that callee lives in another file, which this lane may not edit.
-// score 77 (was 58), full build: this round found no gain - the allocation callee takes its out
-// pointer in ESI here and in EBX in retail, and 0x15b10 is in src/unknown_0158f0.cpp, so the convention cannot be
-// changed here.
-// scores 76 (was 62); no lower score.
 // MiniMax E (11-01): the copy count read before the allocation reaches retail's 178 bytes;
 // the earlier round dropped this form on the difference count alone (62 against 58).
 // MiniMax C (11-08): no new form, no lower score.
@@ -414,8 +413,6 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // MiniMax S (11-16): no new form, no lower score (58): the allocation callee 0x15b10 still takes its out pointer in esi where retail takes it in ebx,
 // so the frame stays one push deeper and the copy count rides in edi, and the copy still ends in a bare rep movsd where retail ends it with a rep
 // movsb tail; that callee's body is in src/unknown_0158f0.cpp, which this lane may not edit: BLOCKED-BY 0x15b10.
-// score 58 (was 77): the allocation callee takes its out pointer in ESI here and in EBX in
-// retail, so the frame is one push deeper and the copy count rides in EDI.
 // MiniMax B (11-13): no new form, no lower score (58): retail reads the palette count at the memcpy site, which needs the index live across the call to 0x15b10; that callee takes its out pointer in esi where retail takes it in ebx, and its body is in another file.
 // MiniMax G (11-13): no new form, no lower score (58): the allocation callee takes its out pointer in esi here
 // and in ebx in retail, and that callee's body is in another file, so the frame stays one push deeper and the
@@ -440,6 +437,11 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // after the test, an early return. Retail needs the callee fixed first (0x15b10 is in src/unknown_0158f0.cpp, not
 // touched): BLOCKED-BY 0x15b10.
 // b13A (11-17): with 0x15b10's CreatePalette2 written out (out in ebx, as retail), not kept, this is 64 (fast, was 76).
+// Choosing the source on success 73, clearing it on failure 77, colors first 84, a typed source 77,
+// selecting the palette for the copy by success or by colors 96/75, the member lock 77. Count just
+// before locking 73 at 178 bytes, keeping the count pointer through allocation or lock 77/77.
+// NOT kept: testing the palette 59 saves EBP at entry and tests the pointer where retail tests BL.
+// Choosing colors by the palette 74, carrying the successful palette to the output 72 at 178 bytes.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -526,121 +528,49 @@ bool function_0159b0(long edge, short format, long levels, long usage_index,
 // usage_index first (11-17): the register setup order of 0x1d0e0 and 0x1d000 (see 0x15a60's note)
 bool function_015a60(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
-// MiniMax D (11-14): no new form, no lower score (72): the call to 0x359e0 still passes its arguments in another order than retail (retail keeps the height in dx, stores it as a word and passes the width in ecx with the depth in ax, ours keeps the width in di), and that callee's parameter order is declared in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax H (11-11): no new form, no lower score (72); the height is still spilled as a dword where retail stores a word, the depth still lands in AL so the linear flag has to be reloaded from the stack, and the texture pointer still sits in a register where retail keeps it in EDI; this round typing the texture slot as a texture pointer shrinks the frame to retail's 0xc and moves the pointer into EBX but leaves the score at 72, dropping the volatile height stops the spill altogether (80), and a copy of the flags byte folds away (72), so the body stands.
-// MiniMax I (11-10): no new form, no lower score (72); the width still lives in DI where retail keeps it in BX, and the first 16-bit height store is still a dword in ours.
-// MiniMax R (11-09): no new form, no lower score; the width still lives in di where retail keeps it in bx, the first height store is still a dword where retail stores a word, and the mipmap call still hands the callee the texture pointer where retail hands it the width.
-// MiniMax R (11-09): no new form, no lower score; the width still lives in di where retail keeps it in
-// bx, and the height is still stored as a dword where retail stores a word. This round: the linear flag
-// and the depth byte swapped in the declaration order score 72 again, and the permuter's best of 69
-// swaps the height and the depth between two callees, which the callees' own order forbids, so it is
-// dropped and the body stands.
-// MiniMax A (11-06, run 52), not kept (72 -> 70, under the keep bar) - the texture slot is cleared and handed over through
-// the bitmap itself and the mipmap limit is named; the mipmap call now hands the callee the height
-// and the depth in the order the callee reads them, so the depth byte reaches the call in eax and
-// the height word in the first stack slot as retail does; the width still lives in di where retail
-// keeps it in bx and the texture pointer in ebx where retail keeps edi.
-// MiniMax A (11-12): no new form, no lower score (72): retail keeps the height in dx and stores it on the stack as a word at [esp+8] where ours zeroes eax first and stores a dword at [esp+0x10], and retail keeps the width in bx and passes it in ecx with the depth in ax to 0x359e0 while ours keeps the width in di; that callee lives in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
 
-// MiniMax C (11-15): no new form, no lower score (72): retail keeps the height in dx and the width in bx and passes the width in ecx with the depth in ax to 0x359e0, where this build zeroes eax first and keeps the width in di; that callee lives in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax B (11-13): no new form, no lower score (72): retail's copy ends with the byte tail that this build's memcpy does not have, and the flag this function waits on is still held in a stack slot where retail keeps it in a register; the volatile local's shape is only allowed with a byte match.
-// MiniMax H (11-12): no new form, no lower score (72); retail keeps the height in DX and stores it on the stack as a
-// word at [esp+8] where ours zeroes EAX first and stores a dword at [esp+0x10], and retail keeps the width in BX and
-// passes it in ECX with the depth in AX to 0x359e0 while ours keeps the width in DI; that callee lives in
-// src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax G (11-11): no new form, no lower score (72); this round re-read the diff: retail keeps the height in DX
-// and stores it on the stack as a word at [esp+8] where ours zeroes EAX first and stores a dword at [esp+0x10], and
-// retail keeps the width in BX and passes it in ECX with the depth in AX to 0x359e0 while ours keeps the width in
-// DI; that callee lives in src/unknown_0359e0.cpp, which this lane may not edit, so its parameter order cannot be
-// moved from here and the body stands. BLOCKED-BY 0x359e0.
-// MiniMax C (11-11): no new form, no lower score (72); the width still lives in di where retail keeps it in bx, and the call's arguments follow the callee 0x359e0 in src/unknown_0359e0.cpp.
-// MiniMax R (11-10): no new form, no lower score (72); the callee's first argument must arrive in ECX, but the volatile height's reload takes ECX and the width is dropped, and the height is stored as a dword where retail stores a word; the twenty forms tried this round score 71 or more.
-// MiniMax E (11-09): no new form, no lower score; the width still lives in di where retail
-// keeps it in bx, and the first 16-bit height store is still a dword in ours.
-// MiniMax C (11-06): no new form, no lower score - the width still lives in di where retail keeps it in
-// bx, and the first 16-bit height store is a dword in ours; the forms tried this round scored 70, 71 and
-// 72, and a later sweep of ten declaration shapes (unsigned and int heights, volatile flag and depth,
-// byte depths, the depth before or after the width and the format, the texture pointer declared first)
-// scored 72 or more, so the body stands as it was.
-// MiniMax D (11-05): no new form, no lower score - retail keeps the width in bx and the texture slot in
-// edi, ours keeps the width in di and spills the texture pointer; dropping the texture local and
-// naming the mipmap limit scores 70, under the keep bar.
-// MiniMax I (11-15): no new form, no lower score (72): retail still keeps the height in dx and the width in bx and passes the width in ecx with the depth in ax to 0x359e0, where this build zeroes eax first and keeps the width in di; that callee lives in another file, which this lane may not edit.
-// score 72 (was 72): this round adds the mipmap limit read into a named local ahead of the texture
-// pointer (70) and the texture cleared after the count call (71); both are under the keep bar, so
-// the original body stands - the width still lives in di where retail keeps it in bx.
-// MiniMax E (11-16): no new form tried this round, no lower score (72): the call to 0x359e0 still takes its arguments in another
-// order than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into
-// bx, the format into bp and the depth into ax), and that callee's body is in src/unknown_0359e0.cpp, which this lane may not
-// edit. BLOCKED-BY 0x359e0.
-// score 72 (was 72): this round found no gain - the texture pointer is taken from a local again, and the
-// first 16-bit height store and the width and texture register lifetimes still differ.
-// MiniMax A (11-11): no new form, no lower score (72); retail reads the bitmap's words and bytes into DX (the
-// height), BX (the width), BP (the format) and AX (the depth) and passes the width in ECX and the depth in AX to
-// 0x359e0, ours zeroes EAX first and keeps the width in DI, so the call's arguments do not line up; the callee
-// 0x359e0 lives in src/unknown_0359e0.cpp, which this lane may not edit, so its parameter order cannot be moved
-// from here. BLOCKED-BY 0x359e0.
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (72): retail still reads the bitmap's words into DX (the height), BX (the width), BP (the format) and AX (the depth) and passes the width in ECX and the depth in AX to 0x359e0, where this build zeroes EAX first and keeps the width in DI, so the call's arguments do not line up; the callee 0x359e0 lives in src/unknown_0359e0.cpp, which this lane may not edit. BLOCKED-BY 0x359e0.
-// MiniMax D (11-15): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order
-// than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width
-// into bx, the format into bp and the depth into ax), and that callee's body is in another file.
-// MiniMax R (11-16): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into bx, the format into bp and the depth into ax), and that callee's body is in another file. BLOCKED-BY 0x359e0.
-// MiniMax S (11-16): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order than retail (this build
-// zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into bx, the format into bp and the depth into
-// ax), and that callee's body is in src/unknown_0359e0.cpp, which this lane may not edit: BLOCKED-BY 0x359e0.
-// The permuter (annealing, 429 s, 35 tries, the first run over this body) found no variant below 72.
-// score 72 (was 68): the texture pointer is taken from a local again and the flags are read
-// in the test itself: the four points the bitmap's own address won are under the keep bar,
-// so the body of the earlier round is restored.
-// Tried (MiniMax S run 10): the mipmap limit at bitmap + 0x14 read into a local before the
-// texture pointer is cleared scores 70 against 72; under the keep bar.
-// MiniMax B (11-13): no new form, no lower score (72): the call to 0x359e0 still passes its arguments in another order than retail; that callee is in src/unknown_0359e0.cpp.
-// MiniMax G (11-13): no new form, no lower score (72): the call to 0x359e0 still passes its arguments in
-// another order than retail, and that callee's parameter order is declared in another file, so the call's
-// arguments cannot be lined up from here. BLOCKED-BY 0x359e0.
-// MiniMax D (11-17): no new form, no lower score (72): the call to 0x359e0 still takes its arguments in another order than
-// retail (this build zeroes eax first and keeps the width in di where retail reads the height into dx and the width into
-// di); that callee's parameter order is declared in src/unknown_0359e0.cpp: BLOCKED-BY 0x359e0.
-// b12J (11-17) walk against retail, fast build on r846: no logic difference. Checked the field offsets (+4 width,
-// +6 height, +8 depth, +0xa type, +0xc format, +0xe flags >> 4 & 1, +0x14 levels, +0x50 slot), the slot cleared
-// before the 0x359e0 call, the levels store (0x1d04c), the device test (je at 0x1d058), the switch (sub/je, dec/je,
-// else 0x159b0) and each callee's register and stack arguments (0x1d06f-0x1d073, 0x1d093-0x1d097, 0x1d0b5-0x1d0bb):
-// all match. What is left is register allocation (width in bx and the slot in edi in retail) and retail's raw
-// 16-bit pushes of the height and the format (0x1d012, 0x1d018, 0x1d043) where ours does xor + mov for both and
-// spills the height as a dword. New forms, none better: all 120 orders of the six locals with the volatile height
-// (best 72, 60 of them 72, the rest 89-94); an early return for a missing device (82); one result variable (80); a
-// byte flag (76); long or word levels (80, 72); long, int or word format (73, 73, 72); long or word width (84, 72);
-// volatile format or width (89, 94); the height and format re-read at the call (93); const locals, a chained levels
-// store, a dword slot, the slot declared just before the call (all 72); the slot as &bitmap[0x50] (73). A match
-// needs retail's raw push of a 16-bit local, which no source form produced: no match-only recipe.
-// @retail 0x1d000
-// MiniMax C (11-17): no new form, no lower score (72): the call to 0x359e0 takes its arguments in another order than retail (this build zeroes eax first and keeps the width in di, where retail reads the height into dx, the width into bx, the format into bp and the depth into ax), and that callee's parameter order is declared in src/unknown_0359e0.cpp, which this lane may not edit; the earlier rounds' spellings (the texture slot typed as a texture pointer, the volatile height dropped, a copy of the flags byte) keep the same 72 or score worse.
-bool function_1d000(byte *bitmap)
+/* Bitmap layout used by function_1358e0. */
+struct s_type_7ba8e9
 {
-	volatile short height = *(short *)(bitmap + 6);
-	bool linear = (bitmap[0xe] & 0x10) != 0;
-	char depth = *(char *)(bitmap + 8);
-	short width = *(short *)(bitmap + 4);
-	short format = *(short *)(bitmap + 0xc);
-	void **texture = (void **)(bitmap + 0x50);
-	*texture = NULL;
-	short levels = bitmap_get_mipmap_count(width, height, depth, format, linear,
-		*(short *)(bitmap + 0x14));
-	*(short *)(bitmap + 0x14) = levels;
+	dword signature;
+	short width;
+	short height;
+	char depth;
+	byte more_flags;
+	short type;
+	short format;
+	word flags;
+	short registration_point[2];
+	short mipmap_count;
+	byte unknown16[0x50 - 0x16];
+	D3DResource *resource;
+	void *base_address;
+	byte unknown58[0x74 - 0x58];
+};
+
+// @retail 0x1d000
+bool function_1d000(byte *data)
+{
+	s_type_7ba8e9 *bitmap = (s_type_7ba8e9 *)data;
+
+	bitmap->resource = NULL;
+	short levels = bitmap_get_mipmap_count(bitmap->width, bitmap->height, bitmap->depth,
+		bitmap->format, (bitmap->flags & 0x10) != 0, bitmap->mipmap_count);
+	bitmap->mipmap_count = levels;
+
 	if (g_5093b0)
 	{
-		switch (*(short *)(bitmap + 0xa))
+		switch (bitmap->type)
 		{
 		case 0:
-			return function_0158f0(format, linear, width, height, levels, 0,
-				(D3DTexture **)texture);
+			return function_0158f0(bitmap->format, (bitmap->flags & 0x10) != 0,
+				bitmap->width, bitmap->height, levels, 0, (D3DTexture **)&bitmap->resource);
 		case 1:
-			return function_015a60(0, format, width, height, depth, levels,
-				(D3DVolumeTexture **)texture);
+			return function_015a60(0, bitmap->format, bitmap->width, bitmap->height,
+				bitmap->depth, levels, (D3DVolumeTexture **)&bitmap->resource);
 		default:
-			return function_0159b0(width, format, levels, 0,
-				(D3DCubeTexture **)texture);
+			return function_0159b0(bitmap->width, bitmap->format, levels, 0,
+				(D3DCubeTexture **)&bitmap->resource);
 		}
 	}
 	return true;
@@ -3717,325 +3647,7 @@ void __stdcall function_1e930(long opaque)
 }
 
 bool g_55e6bc;
-// MiniMax S (11-14): no new form, no lower score (17): the far clip plane is still loaded into xmm1 after the near store where retail loads it into xmm2 before the near multiply, and the middle products of three of the four columns still load the row-relative factor into the register where retail loads the fixed one; reading the near and the far plane into a local of their own reaches 10, but that form reads each value once and so is kept only for a byte match, and the two factors of the near-plane product change nothing in the code.
-// MiniMax D (11-14): no new form, no lower score (17): this round measured the depth-clip block and the matrix loop against retail. The far clip plane is still loaded into xmm1 after the near store where retail loads it into xmm2 before the near multiply: the near factor in a local of its own gives 133 (the multiply becomes a register-register mul), the far plane in a local gives 18 (its load is hoisted to the function entry above the scale branch) and both planes in locals gives 18 as well, while swapping the two factors of the near-plane product changes nothing. The middle products of three of the four columns still load the row-relative factor into the register where retail loads the fixed one, and that split does not follow the source order here, so it cannot be reached by swapping the operands. The permuter (600 s) found no variant below its own baseline.
-// MiniMax C (11-11): no new form, no lower score (76 with this file's other addresses, 17 on its own); the far plane is still loaded after the near-plane multiply and the three row products are still summed in a rotated order, and the inlined depth-clip call in this image pushes the segment size and its half where retail pushes only the half.
-// MiniMax D (11-10): no new form, no lower score; the body is unchanged at 87 measured on its own (587 bytes),
-// but in a reduced image that holds other addresses as well it is 127 at 571 bytes, so the score of this function
-// depends on what else is checked beside it.
-// MiniMax S (11-09): no new form, no lower score (87): retail keeps the near-plane product at the
-// source position with the depth-clip global folded into the multiply, ours sinks the product into
-// the inlined call and keeps the global in a register of its own; the six near-plane spellings
-// tried this round all score 87, and the matrix loop's row base, cursor and counter still sit in
-// different registers from retail's.
-// MiniMax D (11-09): no new form, no lower score (87); retail still sums the three products of each
-// output row in the source order while this build sums them rotated with one operand swapped, and retail
-// still loads the far plane before the near-plane multiply while this build multiplies first.
-// MiniMax A (11-06, run 52): no new form, no lower score (87) - retail sums the three products in
-// source order and pops esi after the matrix loop, ours sums them rotated and pops esi early.
 
-// score 17 (was 87): left: the far plane's load (retail before the near multiply, into xmm2) and three middle
-// products whose factors load the other way round (columns 0, 2 and 3). Earlier first lines (merged here): 10 (was 87);
-// 10 (was 17).
-// MiniMax E (11-16): no new form, no lower score (17): the near and far plane values still load in the other order, and MSVC canonicalises the multiply's operands, so the source order does not reach the three products.
-// MiniMax C (11-15): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one; measured this round, swapping the two factors of a product leaves the code unchanged, the three products written as one expression score 25, and the near plane's factor swapped leaves 17, so the operand choice is not the source's to make; the last test split into two nested tests measures 17 as well, and a permuter run with annealing (900 s) left the body at 17, its best variant holding the constant 4 in a local, which measures 19 here and is a form the rules do not allow.
-// MiniMax B (11-13): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one.
-// MiniMax D (11-05): no new form, no lower score - retail sums the three products in source order and pops esi after the matrix loop, ours sums them rotated and pops esi early; rotating the terms, an accumulator and the near-plane spelling all score 87.
-// MiniMax H (11-04): no new form, no lower score; the output stores written through an index give
-// 143, 144, 143 and 145, and the near-plane block in six orders gives 119, 109, 93, 87, 131 and 117
-// against 87, so retail's split of the output into a row base and a cursor still stands.
-// MiniMax H (11-03): no new form, no lower score; retail keeps the projection base in ecx, the row counter in edi and the row base in esi, where ours uses one cursor in ecx and the counter in edx, and retail folds the depth-clip global into the multiply where ours keeps it in a register.
-// MiniMax E (11-01): index-based output stores score 143 and a separate near factor ties 87;
-// no new form, no lower score.
-// MiniMax C (11-06): no new form, no lower score - the near-plane product still folds the global into
-// the multiply only in retail, and the three matrix products are still summed in a rotated order with esi
-// popped early; the source forms tried this round scored 117, 109 and 87, and a later sweep of the
-// near-plane as a matrix-shaped local (150), the same with a row base and an advancing cursor (the body
-// grew to 1307 bytes) and the near-plane product with the global first (119) scored no better, so the
-// body stands as it was.
-// MiniMax E (11-10): no new form, no lower score (87 alone, 127 with this file's other addresses); the near
-// plane folded into one product with the global (114), the far plane declared first (122) and a row base with
-// constant indices (951) all score worse, and the row's three products are still summed in a rotated order.
-// MiniMax H (11-12): no new form, no lower score (17): retail still loads the far clip plane into xmm2 before the near-plane multiply while this build loads it after the near store, and retail still loads the fixed factor of the middle product of three of the four columns into the register where this build loads the row-relative factor.
-// MiniMax H (11-13): no new form, no lower score (17); the far clip plane is still loaded after the near-plane multiply here and before it into xmm2 in retail, and the three middle products still load the row-relative factor where retail loads the fixed one.
-// MiniMax D (11-14, run 90): no new form, no lower score (17): the far clip plane is still loaded after the
-// near-plane multiply here and into xmm2 before it in retail, and the middle products of three of the four columns
-// still load the row-relative factor where retail loads the fixed one; eleven variants were measured this round (the
-// far plane and the near plane each read into a local, the factor selected into a local, the products' operands
-// swapped): all give 17 or worse, and the only form that reached 10 reads each plane into a local used once, which
-// is a match-only form the coordinator rejected; the body stands at 17 (587 bytes, as retail's).
-// MiniMax D (11-15): no new form, no lower score (17): retail still loads the far clip plane into xmm2 from before the
-// near-plane multiply where this build loads it after, and the middle products of three of the four columns still load
-// the row-relative factor where retail loads the fixed one; a run of the source permuter over this body (30 tries) found
-// nothing below 17.
-// MiniMax I (11-15): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one; a permuter run (600 s, --anneal) reached 8 only by exchanging the two clip-plane arguments and by a local holding the constant 4, so it was reverted (retail's own code stores the scaled near plane in the first plane slot).
-// MiniMax I (11-15): 10 (was 17), not kept: the near and far planes are each read into a local of
-// their own before the depth-clip call, so the far plane's load lands in xmm2 at the branch join
-// where retail takes it and both plane stores match retail's; what still differs is that retail
-// loads the far plane just before the near-plane multiply and this build loads it just after it,
-// and four of the eight products load their operands the other way round (the middle products of
-// the first, second and fourth columns and the third product of the fourth column); swapping the
-// operands of those four products in the source leaves the code unchanged, so the order of a
-// product's two factors does not follow the source, and the far plane's load only lands before
-// the near-plane multiply if the near factor is split into a local of its own, which the rules
-// do not allow.
-// An earlier first line, 10 (was 87): the matrix base, the row base, the advancing cursor and the row counter sit
-// in the registers retail uses, each row's three products are summed in the source order, and the
-// near and far planes are now computed into locals of their own, so the far plane's load lands at
-// the branch join where retail takes it; what is left is that retail loads the far plane just
-// before the near-plane multiply and this build loads it just after, and four products whose
-// operands this build loads the other way round.
-// sit in the registers retail uses, and each row's three products are summed in the source order;
-// what is left is the far plane's load, which retail takes before the near-plane multiply into
-// xmm2 and ours takes afterwards into xmm1, and three products whose operands this build loads
-// the other way round.
-// MiniMax B (11-10): the projection matrix is now a local of its own, so the base lands in ECX
-// and the varying row pointer in EAX, the output is written through a row base and an advancing
-// cursor as retail does, each row's three products are summed through an accumulator so the sum
-// keeps the source order, the near plane is multiplied with the global at the call and the far
-// plane is passed as it stands: 87 -> 17, plain and fast alike.
-// the output into a row base (ESI) and an advancing cursor (EDX); ours uses one cursor in ECX, the
-// counter in EDX, and multiplies the near plane in a register where retail folds the global into
-// the multiply.
-// MiniMax E (11-09): no new form, no lower score (87); the order around the bounds check still differs:
-// retail multiplies the near plane before it reads the buffer's begin and end and writes the three shared
-// render globals (the near plane, the far plane and the flag word) after the check, where ours multiplies
-// after the compare and writes them before it.
-// MiniMax B (11-11): no new form, no lower score (17); retail keeps the far clip plane in xmm2 from before the
-// near-plane multiply while this build loads it after the near store, and retail loads the fixed factor of the
-// middle product of three of the four columns into the register while this build always loads the row-relative
-// factor there: swapping those products' operands, giving each column an accumulator of its own and moving the
-// scale into the selecting ternary all leave the score at 17 or worse.
-// MiniMax B (11-11): no new form, no lower score (17); the depth-clip arguments swapped score 10 but hand the
-// device the wrong plane (the inlined call stores its first argument in the lower plane register, as retail's own
-// stores show), so it was reverted; a local for the far plane hoists its load to the function entry (18), and the
-// three products stay as they are because this build keeps the higher-addressed factor in the register whatever
-// order the source uses (the swapped row scores the same 17, one row written as a single expression 27).
-// MiniMax B (11-11): no new form, no lower score (17); the operand order of a product does not come from the
-// source here: this build loads the row-relative factor first however the product is written (the first column's
-// middle product written with the fixed factor first scores the same 17), so retail's three products that load the
-// fixed factor first cannot be reached by swapping the operands; what still differs is that retail keeps the far
-// clip plane in xmm2 from before the near-plane multiply while this build loads it after the near store, and
-// retail loads the fixed factor of the middle product of three of the four columns into the register.
-// MiniMax B (11-11): the plain build gives 17 (587 bytes, the same length as retail); a reduced image that
-// holds this round's other nine functions as well builds this function differently (76 differences, 573
-// bytes), because link-time inlining changes with the set of functions in the image, so a fast measurement
-// of this function is only meaningful in an image that holds it alone.
-// MiniMax E (11-11), NOT kept (coordinator 11-11): 17 -> 10 only from the near and far planes each read into a local used once before the depth-clip call (match-only form); body at 17.
-// MiniMax A (11-12): no new form, no lower score (17); the far clip plane read into a local before the call is hoisted
-// to the function entry (18), the near and far planes each read into a local used once scores 10 but is a match-only
-// form, and selecting the depth-clip factor into a local before the call scores 133; the near plane in a local of its
-// own keeps the far load late (17), the depth-clip call after the projection selection gives 122 (573 bytes), and the
-// middle products written with pointer arithmetic (19, 25) move other columns' operands instead of this one's. What
-// still differs is that retail loads the far clip plane into xmm2 from before the near-plane multiply while this build
-// loads it after the near store, and that retail loads the fixed factor of the middle product of three of the four
-// columns into the register while this build always loads the row-relative factor there. Reading the fixed factor
-// through a second pointer name for the matrix gives 23, the product parenthesised gives 21, and the loop counter as
-// int, unsigned or short changes nothing; a toy compile with the SDK's compiler shows that the order of the two
-// factors of a product does not follow the source, so the three products retail loads the other way round are not
-// reachable from the source order.
-// MiniMax A (11-13): no new form tried this round, no lower score (17): the far clip plane is still loaded
-// after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products
-// still load the row-relative factor where retail loads the fixed one.
-// MiniMax I (11-16), NOT kept: 10 (was 17) with the depth clip planes in two one-use locals (near_plane = (scaled
-// ? 0.15f : 1.0f) * g_485adc; far_plane = g_485ae0) passed to D3DDevice_SetDepthClipPlanes; one-use locals are
-// kept only with a match.
-// MiniMax R (11-16): no new form, no lower score (17): retail still loads the far clip plane into xmm2 from before the
-// near-plane multiply where this build loads it after the near store, and retail still loads the fixed factor of the
-// middle product of three of the four columns into the register where this build loads the row-relative factor; a toy
-// compile with the SDK's compiler shows that the order of the two factors of a product does not follow the source, so
-// those three products are not reachable from the source order.
-// MiniMax C (11-16): no new form, no lower score (17): this round wrote every product with the constant operand first (matrix[3] *
-// MiniMax C (11-16): matrix[38 + i] and the rest) and the bytes did not move, so MSVC canonicalises the multiply's operands and keeps the
-// MiniMax C (11-16): row-varying one in the register where retail keeps the other; the divisor's reload and the call's setup order still
-// MiniMax C (11-16): differ.
-// MiniMax R (11-17): no new form, no lower score (17): writing every product with the constant operand first does not move the bytes, so MSVC canonicalises the multiply's operands and keeps the row-varying one in the register where retail keeps the other; the divisor's reload and the call's setup order still differ.
-// MiniMax S (11-17): no new form, no lower score (17): the far plane in a local of its own is hoisted to the function entry (18), the near and far planes each in a local used once score 10 (a match-only form, not kept), the two planes in locals with the far one first also score 18, and the depth-clip factor in a local of its own scores 129; what still differs is that retail loads the far plane into xmm2 from before the near-plane multiply while this build loads it after the near store, and that retail loads the fixed factor of the middle product of three of the four columns into the register while this build loads the row-relative one.
-// MiniMax C (11-17): no new form, no lower score (17): the far clip plane is still loaded into xmm1 after the near store where retail loads it into xmm2 before the near multiply, and three of the four middle products still load the row-relative factor into the register where retail loads the fixed one; the near and far planes each read into a local used once measure 10 but are a match-only form, and the products' operand order does not move the bytes.
-// m3 lane 13 r169 (fast, baseline 17): the twelve fixed-element addresses are hoisted out of the loop; which factor of
-// a middle product loads first follows an operand-rank phase set by the count of expression nodes (unused locals are
-// inert, 0..7 all 17). Diagnostics only (redundant float parentheses, not kept): on main's body one pair on the first
-// product 19, two 25, three 25; on the two-plane-locals form (10) one pair ahead of the loop 6 (only the first and
-// fourth middle products left), with one more on the first column's third product 8 (only the fourth left). Natural
-// forms on the two-plane-locals form: a column pointer `&matrix[i]` 1005; the projection defaulted in place 97; the
-// scale computed first 108; the output default as a ternary 10; the near plane scaled in an if 107; the far local
-// first 18. On main's body: the near product with the global first 17; the matrix defaulted by an if 19; the output
-// default first 24; the output default as a ternary 17.
-// M3 lane 13 r170 (fast; control 17). Reading: retail loads the far plane ahead of every device store here, in
-// 0x404b0 and in the matched 0x15720, while this build sinks it past the near store (0x404b0 too); retail never forms
-// either plane global's address, so its source took the address and folded it (with the globals address-exposed a
-// store through the device pointer may alias them). Diagnostic: 0x15720 reading the planes through pointers to the
-// globals gives 8 here but drops 0x15720's unused parameters (5) and moves 0x13630 (26). Forms (pointers to shared
-// globals: match only): pointers to both plane globals read at the call 6 (the far load then retail's; left only the
-// three middle products; all 19 matched readers of the two globals stay matched), the far pointer first 6, only the far
-// pointer 10, references in place of the pointers 6 (far only 10), a two-pointer array 6; on the 6 form: the near
-// factor's operands swapped 6, the pointers at the top 6, the output default as a ternary 6, the matrix defaulted by an
-// if 8, the output default first 13, one accumulator per column 6, the accumulator at function scope 6, each column a
-// single sum (the compiler orders the terms: columns 0 and 3 then sum k, i, j / k, j, i as retail) 14 (the same with
-// the terms in any source order); stores as `*out++` 991, indexed 170, through a per-row pointer 943. Diagnostics on
-// the 6 form (float parentheses, not kept): one pair on each product 6-10, on the scale 16/16/12, the scale pairs
-// crossed with one product pair 6-22; unused locals 0-7 inert. The depth-clip call through the SDK's static device
-// wrapper (the file's own idiom) 17 (same code). Diagnostic with the address taken outside this body (main's body
-// here): 8; with float parentheses round the scale 4 (only the middle products of columns 0 and 3 left), two or three
-// pairs 18/14; on that 4, one more pair on any product 6-10, two 10-22. Lead: the address taken by real code elsewhere
-// (the plane globals' writers) plus one expression node ahead of the loop.
-// M3 lane 8 r251 (fast screen; control 17). Reading: retail's loop stores through a running output index, not two
-// hand-walked pointers: `output[k++]` four times per row and then `output[k - 1] += ...` gives retail's whole skeleton
-// by itself (the first store through a second register, the cursor's delayed `add edx, 4` steps, `mov esi, edx` at
-// the bottom, the counter in EDI, the projection arriving in EAX), as a compiler-unrolled inner loop over the four
-// axes or as four written-out statements. Operand model (from the back end's operand-rank view): a product loads its
-// higher-ranked factor first and a three-term sum adds its products in falling rank (a product ranks high + 2 x low
-// over eight levels); a read at offset 0 through a pointer symbol takes that symbol's number mod 8, other reads a
-// running level. Retail's i factors (matrix[1] loaded first; [4], [7] and [10] second) are levels 7, 0, 1, 2: four
-// consecutive pointer symbols starting at the function's eighth symbol, which four named axis pointers declared
-// after `scale` give with nothing else changed. Forms: nested loop storing `*out++` 149 (570 B, no row register);
-// nested with `output[4 * i + j]` 150 (593 B); nested with a per-row cursor copy 155; nested with `row[j]` and
-// `row += 4` 164 (556 B); nested with `output[k++]` 31 (587 B, every column sums j, k, i); that with the sum's terms
-// in six orders and both operand orders 31 each (same code); with `k` short 120; with the product stored and then
-// scaled in place 21; with an inner axis pointer 31, a column pointer 33, both 27; four written-out sums with
-// `output[k++]` 31; main's accumulator rows with `output[k++]` 27; the written-out sums with the plane values in two
-// one-use locals 18; with named axis pointers (forward, left, up, position) declared after `scale` 19 (column 0 is
-// then retail's; left: the second column's sum order and the j factors of columns 2 and 3), the pointers declared
-// right after `matrix` 31, `k` declared ahead of them 25, `scale` after them 27; an inline dot helper taking
-// (column, axis) 31, (axis, column) 33, (matrix, i, axis) 25, the last called with the named pointers 19; the two
-// plane globals as one two-real object 17 (same code, no exposure), with the matched 0x15720 copying that object
-// whole 17 (0x15720 110 B). Match-only or diagnostic, not kept: with pointers to the two plane globals (the r170
-// exposure) the nested `output[k++]` form 10 and the four written-out sums 20; the named-pointer form with those
-// pointers and six unused locals ahead (the symbol phase the plain form has by itself) 8. Lead: the named-pointer
-// `output[k++]` form with the plane globals exposed from outside this body; it still needs the middle row's read
-// (`[eax]`) ranked under the j components of the up and position axes but not under those of forward and left.
-// Levels decoded per leaf from the same view (units of 0x2000), same round: on the named-pointer form the outer rows
-// read at 6, the middle row (the walking pointer's offset-0 read, which takes that temporary's own number) at 6, the
-// i components at 7, 0, 1, 2 and the j / k components at 2,2,2,2 / 0,2,2,2. Retail's twelve products need the outer
-// rows at 6, the middle row at 0 to 2 and the j and k components at 0 in columns 0 and 1 and higher in 2 and 3 (or
-// the outer rows at 2, the middle row at 0, k at 2 and j at 0, 0, 4 or 6, 6). One more grouped sum moves the outer
-// rows down 2 and the middle row up 2 and lifts the j / k levels of every later column by 2 (diagnostic, the sum
-// grouped twice in every column: j 2,4,6,0, k 0,4,6,0, 19). More forms on the named-pointer base: the scale
-// multiplied into each product 19 (k 0,0,6,4, j 2,0,6,4); a `real dot` named per column 19 (same code); the sum
-// stored and scaled in place 19 (same levels); the rows through one named `rows` pointer declared after the axis
-// pointers 27 (outer rows 2, middle 0, k 2,2,2,2, j 4,2,2,2: only the j levels are then off), declared ahead of them
-// 27, as a pointer to rows of four 27, with the scale per product 25, through four row pointers 948 (1291 B: the
-// outer loop is unrolled); the dot helper taking (rows, i, axis) 25.
-// M3 lane 8 r252 (fast; control 17): the matrix's first 13 reals read through the existing transform4x3f
-// (`view->forward.k` and so on) with main's accumulator rows 21; with `output[k++]` written-out sums 31, the view
-// declared right after `matrix` 31; `real const *const matrix` 17 and `constants` as a 4 x 4 array 17 (same code).
-// M3 lane 2 r167 (fast screens; control 17). Reading: no retail instruction anywhere forms the address of either
-// depth-plane global (all 31 references are plain loads and stores, the writers 0x12a50, 0x13450 and 0x13630
-// included), so an exposure would have to come from source whose address folds away during inlining. Forms: the row
-// accumulator declared at function scope 17 and `long i` at the top 17 (the same code each); each column as one sum
-// times the scale, no accumulator, 25; `next` declared ahead of `row` 19; `long i` at the top reused by the 0.15 loop 19.
-// M3 lane 15 r162 (fast; control 17). HELD lead (held as a patch, partial-block question for the coordinator): the two
-// depth-plane globals declared as one two-real array (defines keep the old names in the four files that use them): an
-// array is address-exposed, so the far plane's load stays ahead of the device stores as in retail, 8 (only four product
-// operand orders left: the middle products of columns 0, 1 and 3 and the last of column 3); all 19 matched readers stay
-// matched, 0x12a50 and 0x404b0 unchanged, 0x15720's plain call on it 5. On that array base: four named column
-// accumulators 8; each column one expression 20; the three row reads as named locals 919 (1243 B); `next` declared
-// ahead of `row` 10; `long i` at the top 8; the scale ahead of the matrix selection 17; the position term added before
-// the row step 107; the output default ahead of the matrix selection 15; the nested running-index form 10 (left: column
-// 0's middle product and the term order of columns 2 and 3); the named axis pointers with the running index 16. On the
-// nested running-index form with the array: the scale ahead of the matrix selection 19; `k` declared ahead of the scale
-// 10; an inner axis pointer 16; `scale *` first 10; the last two terms grouped 16; the terms written k, i, j 10; `long i`
-// outside the loop 10.
-// M3 lane 14 r173 (h2m fast; control 17). Reading: the matched 0x15720 loads both planes ahead of the device stores
-// and keeps two unused stack parameters (every caller pushes two zeros), so one inline getter storing both planes
-// through pointers was tried as the common source: called on 0x15720's own parameters it loses them (13 there, `ret`
-// for `ret 8`, the far load sunk again, and 0x13630 26), and called on two locals here 138 (589 B: the planes are
-// loaded at the entry). Loop forms on this body: a walking column pointer (`column[-4]`, `column[0]`, `column[4]`,
-// stepped once a row) 1013 (1339 B: the loop is unrolled whole), started at the first row instead 1013; the
-// projection's rows through a pointer to rows of four (`clip[2][i]`) 21; four named axis pointers after `scale`
-// with this body's two output pointers 19; the three axes through one pointer to the existing vector type
-// (`axes[1].j`) 25. Body unchanged.
-// M3 lane 1 r187 (h2m fast; control 17): 0x15720's local pair of plane values (both planes copied into a two-real
-// local, the near one scaled at the call) 138 (589 B: the planes load at the entry); the depth scale as
-// `(real)0xffffff / g_48565c` 17; column 2's middle product written with the row factor first like the other
-// columns 17; the projection parameter defaulted in place like the output (no `matrix` local) 103 (573 B);
-// `constants` declared after the matrix selection 17 (the 17s the same code). BLOCKED on the held plane-array
-// question: the planes sit in a block of over a hundred separately declared globals (0x485600 on), so the
-// whole-block model the review asks for is out of reach of one round. Body unchanged.
-// M3 lane 6 r264 (h2m fast with 0x15720 and 0x13630, MATCH each run; control 17 = the plane block's 11 rows and
-// three products). Levels of this body's leaves from the operand-rank view (a product loads its higher level first,
-// the row on a tie): rows 30+i / 34+i / 38+i at 6 / 4 / 6, and matrix[1..12] at 4, 2, 0, 6, 2, 4, 0, 4, 2, 6, 2, 0;
-// retail needs matrix[1] above its row and matrix[8], matrix[11] above the middle row, the other nine at or under
-// theirs. The running-index form with four named axis pointers after `scale` re-measured 19 (rows 6 / 6 / 6, the
-// axes at 7,2,0 / 0,2,2 / 1,2,2 / 2,2,2: column 0 is retail's; column 1 sums i, k, j because its k component is 2 and
-// not 0, and the j components of columns 2 and 3 are not above the middle row), the same with its terms spelled
-// axis-first or k, j, i 19 / 19 (same code). One natural change at a time on that form: the axis pointers as
-// pointers to the existing vector type 19 (same code); as members of the existing 4x3 transform 33; no axis
-// pointers (matrix[1..12] subscripts) 31; the pointers declared ahead of `scale` 27, ahead of the output default
-// 31; `k` declared ahead of the pointers 25, at the function's top 25; `scale` ahead of the matrix selection 28;
-// the matrix defaulted by an if 19; the output defaulted by a ternary 19 (same code each). On this body the near
-// and far planes in two one-use locals re-measured 10 (match-only, not kept). Body unchanged.
-// B537: one depth fraction shared with the output scale 142; separate clipping calls for the two modes 204,
-// ordinary mode through the existing plane setter 145. Scaling four shader vectors in place 176, sharing the
-// clip fraction 256. Shared, SDK and ordered dot products for the four components 140/157/140. Named shader
-// vector components 170, with vector scaling 223.
-// M3 lane 14 r178 (h2m fast; control 17 = the plane block's 11 rows and three middle products). Retail's data
-// sections hold no pointer to either plane global either, so the exposure is not a data table. Forms: the near plane
-// scaled inside the ternary's arm 102 (573 B); the clip factor as a named local used for the call and the final
-// scale loop 142; one accumulator per column (x, y, z, w) 17 (same code); the near plane in a local scaled by an
-// `if (scaled)` with the far plane read at the call 105 (573 B); the projection rows through one pointer to
-// matrix[30] (`clip[i]`, `clip[4 + i]` ...) 21. Body unchanged.
-// An effective clip interval 10. Caller output kept for the upload decision with scalar planes or the
-// interval 130/126. Scaling to the produced end with the existing buffer, explicit output ownership or
-// ownership and interval 244/235/235. Affine plane outputs, also preserving caller ownership, or with the
-// effective interval 170/136/129. Separate device plane arguments with a caller-owned output span 235.
-// Fixed coefficients from the camera fields, also using the SDK matrix or the matrix and clip interval
-// 21/23/8. The camera with separate plane arguments or the interval 8/8. The SDK matrix with the original
-// transform stream 21. Depth fraction before filling the far and near bounds or before scaling the raw
-// interval 129/131. The same fraction carried into coefficient scaling 142/142. Only adjusting the lower
-// bound on the scaled path 107. Complete projection record, also with effective bounds or with separate
-// camera and clip matrix views 17/10/8. Complete record with far-first or raw adjusted bounds 129/131. NOT
-// kept: one-use plane values and operand order. All four 8s keep retail length and load the far plane into
-// XMM2 after the near multiply, with three product orders still reversed.
-// Three directional coefficients followed by a separate origin coefficient scored 29, or 20
-// with effective clip bounds. Walking the axis span scored 229/227 without/with bounds. Reading
-// the three basis vectors scored 31, writing by shader row 170, writing the span to a moving
-// output 192, and writing basis vectors by row with effective bounds 170. The far load stays late.
-// M3 lane 4 r289 (fast screens with 0x15720 and 0x13630, MATCH each; control 17): the row counter as `short i` 27; a
-// `destination` local (`output ? output : constants`) for the rows, the 0.15 loop and the upload test 130 (598 B); the
-// 0.15 loop through a walking `value` pointer 108 (559 B); the depth scale ahead of the output default 21; the last
-// column's position term added through `*next` before `row = ++next` 114 (572 B). Body unchanged.
-// M3 lane 1 r195 (H2M_FAST with 0x15720 and 0x13630, MATCH each run; control 17 = the plane block's 11 rows and the
-// middle products of columns 0, 2 and 3). Operand view of main's body: the row leaves read 6 / 4 / 6 (30+i, 34+i,
-// 38+i) and matrix[1..12] 4, 2, 0, 6, 2, 4, 0, 4, 2, 6, 2, 0, so matrix[2] and matrix[11] sit at the same level while
-// retail needs one under and one over the middle row: no single shift of the matrix levels gives retail's three
-// products. Forms: the row subscripts written `matrix[i + 30]` and so on 17 (same code); the projection column copied
-// into a vector local whose components the products read 926 (1243 B: the loop is unrolled); the matrix default as
-// `!projection ? g_48568c : projection` 20; `real const scale` 17; each column scaled by `value *= scale;` before its
-// store 17 (same code each). Still BLOCKED on the held plane-block question. Body unchanged.
-// M3 lane 2 r184 (H2M_FAST with all 28 functions that read the planes or the depth range, the 24 matched ones MATCH each
-// run; control 17). HELD lead (held as a patch; the partial-block question): the two plane globals as two more members
-// of the depth-range record at 0x485ad4 (`lo`, `hi`, then the near and far planes; the old names kept as defines),
-// whose address the matched 0x27960 and 0x2b220 take in their own code: 8 (the far plane's load is then retail's; left:
-// the middle products of columns 0 and 1 and the j and i products of column 3); a one-function image with no reader
-// that takes the address stays 17. On that record: four named axis pointers (forward, left, up, position) declared
-// after `scale` 6 plain-confirmed (columns 0 and 3 retail's; left: column 1's j product and column 2's k / j order),
-// with the j terms spelled row first 6, `value` at function scope 6, `long i` outside the loop 6 (same code each); the
-// pointers ahead of `scale` 8, after `row` / `next` 12; the nested running-index `output[k++]` 16, four `output[k++]`
-// sums on the pointers 16; the axes read as the existing 4x3 transform's fields (`view->forward.i`, no pointers) 6
-// (left: column 0's j product and column 2's k and i products), with `view` declared after `matrix` 6, after `row` /
-// `next` 6, `long i` outside the loop 6; vector-typed pointers taken from the transform 8, cast from the matrix 6. On
-// main's body: the scale computed first 105 (589 B); `scale` after `row` / `next` 17 (same code); `next` initialised
-// from `row` 23. Body unchanged.
-// M3 lane 3 r346 (H2M_FAST with 0x15720 and 0x13630, MATCH each run; control 17). Operand ranks of the twelve
-// products (four levels): rows 30+i / 34+i / 38+i at 3 / 2 / 3, matrix[1..12] at 2, 1, 0, 3, 1, 2, 0, 2, 1, 3, 1, 0; a
-// tie keeps the first pass's order, which puts the row first. Retail needs matrix[1] over row 30 and matrix[8] and
-// matrix[11] over row 34 while matrix[5], level with matrix[11], stays under it. One to three dead initialised locals
-// at the top leave every level as it is (diagnostic). Forms: column 0's terms in natural order (30, 34, 38) 21;
-// column 3's as (38, 30, 34) 126 (573 B); all four columns in natural order 35; column 2's as (38, 30, 34) 19, in
-// natural order 21. Body unchanged.
-// M3 lane 3 r348 (plain check): 17 -> 8 with this body unchanged. 0x13450 now stores the two plane globals through
-// its clamp helper's pointer, so they are address-exposed as in retail (the far plane's load is retail's, as with the
-// held record lead) without a partial record; the plane-block blocker above is gone.
-// SDK clip endpoints constructed from the effective values 21, raw values scaled at the call or in place
-// 138/138, selecting the complete interval 217. Packed endpoints scaled in the low lane 226, packed after
-// the multiply 228. Scalar SSE endpoints 209, near alone 186, stores into the bounds 210, far store alone
-// 187, near product in the SDK pair or through a scalar store 186/186.
-// Two counted walks emit right/up then forward/origin. With direct planes/effective bounds, axis pointers
-// scored 31/20, triples 23/20, vector components 23/20, first two terms summed together 27/20. SDK and shared
-// planar dot products both 155/148. Direct local-array upload 30/23. Four shader registers through the
-// selected pointer 23/16, directly 36/29. Direct device matrix upload 30/23. NOT kept: the
-// one-point gain with four registers and effective bounds. The far load into XMM2 still follows the near multiply.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
@@ -4046,28 +3658,18 @@ void function_12d50(bool scaled, real const *projection, real *output)
     if (!output)
         output = constants;
     real scale = 16777215.0f / g_48565c;
-    real *row = output;
-    real *next = output;
+    real const (*axes)[3] = (real const (*)[3])(matrix + 1);
+    real const (*clip)[4] = (real const (*)[4])(matrix + 30);
+    long k = 0;
     for (long i = 0; i < 4; ++i)
     {
-        real value = matrix[38 + i] * matrix[3];
-        value += matrix[30 + i] * matrix[1];
-        value += matrix[34 + i] * matrix[2];
-        *row = value * scale;
-        value = matrix[38 + i] * matrix[6];
-        value += matrix[30 + i] * matrix[4];
-        value += matrix[34 + i] * matrix[5];
-        *++next = value * scale;
-        value = matrix[38 + i] * matrix[9];
-        value += matrix[8] * matrix[34 + i];
-        value += matrix[30 + i] * matrix[7];
-        *++next = value * scale;
-        value = matrix[38 + i] * matrix[12];
-        value += matrix[11] * matrix[34 + i];
-        value += matrix[30 + i] * matrix[10];
-        *++next = value * scale;
-        row = ++next;
-        next[-1] += matrix[42 + i] * scale;
+        for (long j = 0; j < 4; ++j)
+        {
+            output[k++] = (axes[j][0] * clip[0][i] +
+                axes[j][1] * clip[1][i] +
+                axes[j][2] * clip[2][i]) * scale;
+        }
+        output[k - 1] += clip[3][i] * scale;
     }
     if (scaled)
         for (long j = 0; j < 16; ++j)
