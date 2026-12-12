@@ -2709,6 +2709,11 @@ void function_27dd10(void)
 // function_288572 typed `long` 2 / 2 (0x288570 120); the output target stored as `&g_504430`, then overridden by the
 // output for the in-place methods, 2 / 2 (0x288570 3, 0x289580 78); the early-return lookup with that output target
 // 2 / 2 (0x288570 3, 0x289580 78); the early-return lookup with the `long` flags 2 / 2 (0x288570 120). Body unchanged.
+// M3 lane 16 r266 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/
+// 0x2898b0, all MATCH each run; control 2 / 2). Scores here / 0x281b60: in function_288572 the channel-counter step as
+// three separate ifs on the component (no else) 2 / 2; the destination lookup and the mask test as two nested ifs 2 / 2;
+// the destination cursor as `&outputs[index]` 2 / 2; node_destination_get's range test as `0 <= index && index < count`
+// 2 / 2; the separate counter ifs with the nested tests 2 / 2 (all the same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3408,6 +3413,8 @@ void function_2818e0(void)
 // translation rows through a `vector3f &` bound to the destination's vector 2 / 2 (the last three the same code
 // everywhere). Body unchanged.
 // M3 lane 11 r236: the five shared forms of this round are listed above 0x27dff0, each 2 here. Body unchanged.
+// M3 lane 16 r266: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2.
+// Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
