@@ -1721,6 +1721,13 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // scan as one if/else (deltas computed ahead, the scan a for loop that sets the flag and breaks on a hit) 840 (3491
 // B); that with the three-address helper 835 (3483 B); the nearby count declared beside the array, after the radius,
 // 855. The 0x38390 call expands in every form (`ret 8`, the state on the stack). Body unchanged.
+// Compare each axis loop on the original and on a while loop collecting volumes, a for loop
+// breaking at the first hit, two speed-limit reads, zero-based partition and float draws.
+// Initial velocity 822/956, speed clamp 822/956,
+// scale acceleration 823/885, add to velocity 854/887, both 823/887, reciprocal inside
+// the loop 854/887, inverse transform 822/948, all velocity loops 823/887. The gather with
+// spawn, clamp or transform keeps EBX and the 0x38390 call but is 142 bytes short and raises
+// 0x36b50 to 249. Acceleration loops restore the extra stack argument and expand the call.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
