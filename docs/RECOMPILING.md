@@ -419,9 +419,16 @@ Roughly in order of how much of the game each item brings into the image:
    maintainer to decide. For the other 20 (487 references) the references
    disagree, which means the object's layout differs from retail's: that is
    layout work like item 3.
-7. **Reporting in the tools.** `tools/game_build.py` reports compile failures
-   and unresolved symbols. The reachability and starting-value numbers on this
-   page are measured by machine 3 for now and will move into the tool.
+7. **Game-build measurements.** Add `--data` to `python tools/game_build.py --stubs`
+   to write every named global to `build/game/data.tsv` after linking. The summary
+   counts each retail address once and gives both globals and bytes for `same`,
+   `differs`, `zero` (only retail has nonzero bytes) and `pointer unverified`
+   (the other bytes agree, but a pointer lacks a known retail address). Map
+   extents and known retail starts bound the comparison, with narrower bounds
+   for scalars. Pointer totals show right, wrong and unverified targets and the
+   globals holding wrong pointers. Named targets match by object and offset.
+   The `by content` subtotal checks unplaced targets against the full string
+   or each linked virtual-table slot. Reachability is still measured separately.
 
 Library code is not on this list: the 17 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
@@ -577,7 +584,7 @@ Apart from the platform layer:
   The port needs a 4-byte form for those callbacks, or a compiler that
   follows Microsoft's layout.
 
-### The `port/` folder (2026-12-11)
+### The `port/` folder (2026-12-12)
 
 The port's layers are in [`port/`](../port/README.md), each folder with a
 README:
@@ -618,8 +625,8 @@ README:
 
 | Compiler | Game source files that compile (of 1,824) |
 | --- | --- |
-| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,822 |
-| clang 18, the host's layout (`i686-linux-gnu`) | 1,818 |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,824 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,820 |
 | GCC 13, the source as it is | 337 |
 | GCC 13, Microsoft's assembly blocks removed first | 1,814 |
 
@@ -631,23 +638,27 @@ member function takes 8 bytes, and four files fail their size checks for
 it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
 rewriting them would change matched source, which the port does not do.
 
-The two files clang does not take are questions about the game source
+Two files clang used to reject were questions about the game source
 itself: three `inline` declarations after their functions' definitions
-(`src/unknown_12a1b0.cpp`, lines 2473 to 2475), and a `FILE *` compared with
-0 by `>` (`src/unknown_2d7aa0.cpp`, lines 27 and 59). They hold 17 of the
-names the port's image lacks, among them the controllers the sound start-up
-needs.
+(`src/unknown_12a1b0.cpp`), and a `FILE *` compared with 0 by `>`
+(`src/unknown_2d7aa0.cpp`). Both are fixed in the source (2026-12-12), and
+every function in them still matches, so clang now takes every game file.
+They held the 17 game names the image lacked, among them the controllers the
+sound start-up needs.
 
-With clang and Microsoft's layout, the 1,822 objects link into one 9 MB image
+With clang and Microsoft's layout, the 1,824 objects link into one 9 MB image
 on the Linux host, with the host's C library. Every file that compiles also
 produces code. Since #2034 the port's own code defines every platform name
 the game's objects call, so the image lacks no platform name. Linked without
 the host's libraries, it lacks only the host's C and C++ library names (the
-host's libraries supply them), a few small helpers, and the 17 names in the
-two files above. Run, it creates the graphics device, runs the whole
-graphics start-up, and stops at the looping-sound initializers, which are in
-the first of those two files. With both files changed in a scratch copy, it
-runs its frame loop at 60 frames a second and then waits for the game's own
-data files, which the port does not have. The next graphics layer is a
-drawing backend. These are the numbers of 2026-12-11; `port/README.md` and
-`port/link/README.md` keep them current.
+host's libraries supply them) and a few small helpers; no game name is
+missing. Run, it creates the graphics device, runs the whole graphics and
+sound start-up, and runs its frame loop at 60 frames a second; it is still
+in the frame loop after 30 s. With the online switch (`--online-native`) the
+same run also starts the game's network transport on the host. To go
+further the game needs its own data files (its fonts and maps). They are
+not in this repository: the port reads them from a folder the user supplies
+from their own copy of the game (`HALO2_PORT_DRIVE_D`, see
+`port/link/README.md`). The next graphics layer is a drawing backend. These
+are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
+keep them current.

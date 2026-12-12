@@ -2206,11 +2206,23 @@ struct s_actor_looking_structure_view
 // pointer formed after the 0x210770 call 220 (first +0xb); a location pointer `&actor->location` named after the
 // 0x26c180 call for every location read 247 (898 B); the result flag declared after the pathfinding pointer 13 (first
 // +0x30); the clamp as `score > 0.6f ? score : 0.6f` 6. Body unchanged.
+// F539: +0x1ee still trades the sources of two axis-j products. With the shared rotation, basis_dot_xzy
+// for ranking candidate / forward first 55/60 (EDI follows j instead of k), direct eight-argument traces 55,
+// candidate pointer from the trace / facing copy 55/57, early axis with wrapped / direct traces 139/138,
+// post-rotation pointer and direct traces 55. All three products named with wrapped / direct traces 141/143,
+// i-k subtotal then j with direct traces 20, also naming the axis before the angle 137.
 // M3 lane 8 r307 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH unless noted; control
 // 4). In the shared rotation helper of 0x146320's file: its dot written j, k, i 4 (same code); its cross terms declared
 // j, k, i 4 (same code); declared i, k, j 20 (first +0x17b; 0x296e60 32, 0x146320 18); the three cross terms ahead of
 // the versine and projection 162 (934 B; 0x296e60 288, 0x146320 72). Here: the trig through sinf and cosf 139 (927 B).
 // Body unchanged.
+// M3 lane 16 r265 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH each run; control
+// 4). Left: the rotation's two axis-j products (retail's k cross term `axis.j * v.i`, i cross term `v.k * axis.j`). A
+// direction pointer local formed after the rotation call, used by the second path probe and the score (score written
+// flat) 127 (928 B: all nine rotation products in retail's order, the dot's first two products swap); on that form an
+// up-axis pointer local between the fraction and the angle 50 (924 B), at the loop body's top 39, after the direction
+// copy 172 (911 B), after the angle 39; the 127 form with the fraction after the angle 127 (same code), and with the
+// up-axis pointer local between the angle and the fraction 50. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

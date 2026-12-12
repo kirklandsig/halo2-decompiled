@@ -1546,6 +1546,11 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // function_1f087b with the second still through it 49 (1264 B); the first product through function_1f087b and the
 // second through cross3f 222 (1273 B); the else arm's facing products written cosine first 45 (same code); `direction`
 // declared ahead of previous_up 45 (same code). Body unchanged.
+// AC676: the first cross still exchanges XMM1 and XMM2. With a forward pointer in the angle arm,
+// cross_product2d for k and two planar_scale calls for i and j gave 224 on the up vector, 214 on
+// the side vector and 230 on both. On up, vector3f_assign 224, both scales before the determinant
+// 59 (1261 bytes, first +0x1f4), in-place planar copies 297, horizontal product pairs 232 and
+// staged differences 230. The original two crosses remain closest.
 // M3 lane 11 r234 (fast with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, the matched ones MATCH; control 45 at
 // 1262 B): the camera block's forward copy as three component assignments 227 (1269 B); the else arm reading yaw and
 // pitch through an angles pointer 45 (same code); the else arm's forward built in a local vector and copied 186 (1290 B);

@@ -1601,6 +1601,22 @@ void function_245400(s_source_245400 const *source, long index,
 // each); the first material's index read after the second material's code 165; the cross taking both normals
 // straight from the plane table (no plane pointer locals) 207 (0x245aa0 43). Body unchanged; still BLOCKED-BY
 // 0x142640 (its file's /Ob1).
+// M3 lane 11 r235 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850, 0x142640, 0x16c2f0, 0x109a00 and
+// 0x2105b0, all MATCH each run; control 163; lane 3 r364's 55 lead, 0x142640 moved unchanged into its own /O2 file, held
+// as a patch, rebuilt 55 at 787 B, first +0x35). Diagnostic on that lead: 0 to 7 unused initialised locals ahead of the
+// plane pointers by 0 to 3 extra parenthesis pairs on the first cross product: the locals change nothing, the pairs cycle
+// 55 / 117 / 138 / 55 (789 B), so no phase cell beats the lead. Forms on the lead: the second plane pointer declared first
+// 57; the three cross rows as named scalars (i, j, k) summed k, j, i 55 (same code: only a vector cross local moves the
+// edge's registers); the sides as `code < 0` 169 (767 B); each cross product written second-plane first 55 (same code);
+// the edge vector formed ahead of the plane table pointer 200 (first +0x2). Retail loads the first plane's k once and
+// reuses it for the i and j rows (`movaps`), every other product loads the second plane's component first. Body
+// unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1).
+// AC678. Project the cross in each side test. For the disjunction, conditional and two
+// rejection tests respectively, the original loads give 238/234/229. Decode before the
+// edge with the second record pointer or both pointers 164/206/246 each, early edge
+// 210/208/248, saved short codes decoded first 232/212/250. The 164s get the 0x2c frame
+// and the entry to +0x35 but reuse k from the other normal.
+// cross3f_staged ties all three tests with the original loads and both record forms.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

@@ -825,6 +825,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // copy XMM4, but the whole height chain is scheduled after the product, the 0.5 moves to XMM7 and the running x to XMM4);
 // the `value20` product stored and then doubled in place (`value20 *= 2.0f;`) 14, on the 12 form 12; written
 // `2.0f * (delay * rate)` 14 (the three the same code as their base). Body unchanged.
+// With a named first sprite in the draw pass, doubling integral/real ticks before
+// applying the rate 22/15, adding two periods in a local/inline 58/58. Across the colour call,
+// combined ticks 97, real ticks 86, seconds 84, full interval 88. Taking ticks/seconds with the
+// pulse 101/152, seconds before the pulse 151, ticks and both periods with the pulse 166.
+// The pointer fixes the copy. Real ticks move the multiply before the clock load but still swap XMM3/XMM4.
 // M3 lane 13 r227 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
 // named as the first pass names it rebuilt 12). Allocator view on the 12 form: the half height's copy (pass 1, stamp
 // 240) and the product/stepped x piece (pass 2, stamp 234) weigh 9 each (a copy or a store 1, a source operand 1, an
@@ -833,6 +838,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // ahead of the half width 24 (first +0x220); the three draw values declared bare ahead of the pulse call and assigned
 // in place 12; the closing x step through a product named after the corners 12; the corner array declared beside the
 // running position at function scope 12 (the 12s the 12 form's code). Body unchanged.
+// M3 lane 16 r265 (reduced-image screen with 0x200462 alone; control 14, first +0x1cb; the 12 form rebuilt 12, first
+// +0x257, where retail's x step product takes XMM4 and the half-height copy XMM3, ours the reverse). On the 12 form: the
+// half height kept unhalved and halved at each corner 17 (first +0x129); the corners' y members stored first 86 (846 B);
+// top and bottom named ahead of the x stores 30; the corners stored as chained pairs, bottom first, 41; the x step's
+// product named before the step 12; the step written `x = x + local_23 * local_24` 12 (both the 12 form's code). Body
+// unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

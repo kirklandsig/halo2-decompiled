@@ -826,6 +826,18 @@ bool g_47f05b;
 // constructor on the storage base 35; a 16-byte-aligned derived storage type with static create and size members and
 // a pool creator 35 (140 B). Re-measured lane 11 r228's creators: place-only creator with the size function 36 (146 B),
 // with a `block` local 34, the pool creator alone 34. The 0x453760 store drops in all six. Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x146b80 and 0x22c3e0, and for header forms also 0x146ac0, 0x146bf0, 0x1470f0,
+// 0x147110 and 0x22c0a0, MATCH each run, 0x146e30 120 unless given; control 34; header and body restored each time).
+// Shared header: the fixed base's count cleared ahead of its buffer and size 32 (141 B, 0x146e30 121; a statement
+// order, not kept); the refcount header with an empty non-virtual destructor 34; the abstract loop's NONE test as
+// `i >= 3` 34; the abstract loop as `for (long i = -1; ++i < 4;)` 34 (same code each). Body: the two publications in
+// one comma expression 34 (same code). The 0x453760 store drops in all five. Body unchanged.
+// AC678. The fixed base taking an end address and subtracting the stored start, subtracting
+// the incoming start, or taking an already aligned end gives 36 each, 38 with embedded storage.
+// End and length or a dword count give 34 each, 35 embedded. The count loses 0x146b80 (24).
+// Publishing from the buffer owner's constructor, as a base or a member, gives 34 with a
+// block guard and 35 testing placement failure. The 35s recover the arm reload and LEA.
+// The abstract table write at +0x29 is still missing in every form.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1105,6 +1117,12 @@ void function_146de0(void)
 // success arm ending the loop with `break` and the halving at the loop end 120 (same code); the retry as a `for`
 // loop from 0x800000 down with the in-loop adjustment and `break` 120 (same code), with the padding after it 145
 // (358 B); the result read into a named local at the one exit 120 (same code). Body unchanged.
+// AC678. The update stays out of line with its force-inline declaration before the retry
+// header (120, post-loop rounding 147). Original end minus aligned start after the loop,
+// per attempt and on success gives 145/160/143, trimming only on a remainder 136/136/133,
+// advancing by the short adjustment 124/127/115. The 115 puts size in EBP but keeps the
+// block in EBX. NOT kept: only five better and 384/411 B. Halving 16-byte units with
+// a final byte adjustment or the interval length gives 162/159.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

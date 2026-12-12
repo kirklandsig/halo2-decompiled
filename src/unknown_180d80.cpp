@@ -886,6 +886,15 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // expanded transforms' x-row product sides). Forms: the vertex loop index `long` 578 (2697 B); the strip loop index `long`
 // 409 (2692 B); the strip length `long` 333; the four transforms through a plain four-step loop 284 (2663 B); the third
 // random draw moved into the first unseeded block with the other two 558 (2695 B). Body unchanged.
+// AC r677 (fast on the 70 form with the centre loop): naming the tag instance, table, masked slot or
+// cursor fixes the vertex x sum, 68 each. Vertex count or byte size 68, sizeof a four-vertex array 70.
+// A local for the allocation manager with the tag byte member gives 43 at 2683 B. It fixes the 0x17cfa0
+// setup and following rotation. At +0x18f the count still takes EDX for EAX. The vertex pretest and the
+// four x rows still differ. With the manager, separate size in either order, published short, strip length
+// or pair methods, length table, signed pairs or vertices after the centre all give 43. Returning the
+// strip total moves the zero store later, 104 both ways. Three scoped values with vector3f_assign 401,
+// named coordinates 399, k beside the pack 127, assignment and four-vertex loop 403. NOT kept: one-use
+// manager, merged index and floating-point order.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

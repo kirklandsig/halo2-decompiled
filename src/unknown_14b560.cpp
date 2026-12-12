@@ -2929,6 +2929,13 @@ static __forceinline long player_round_ticks(real value)
 // call 681 (2721 B), the lunge count as a conditional 681 (2721 B). So this build's expansion of 0xccd20 follows from
 // the file-local weapon helper (with the real getter expanded at the nine reads it stays a call); left with it are the
 // stack byte flags and the 0x74 frame (21 bytes short).
+// M3 lane 2 r225 (H2M_FAST with 0x14e970, 0xccd20, 0x151b80, 0x151aa0 and 0xcbd50, all MATCH each run; control 649).
+// Reading: retail's idle block stores the weapon flag as 0 and then 0x101340's AL, and `moving` as 0 and then 1, each
+// in a frame cell of its own (+0x12, +0x13); ours puts them in the dead player-index and input homes. Forms: the
+// weapon helper through the existing 0xcbd50 676 (2719 B, re-measured); on it the weapon flag started false and
+// assigned 0x101340's result under `weapon != NONE` 680 (2715 B), and with `moving` also started false and set by its
+// three-test `if` 773 (2663 B); that weapon flag form alone on main's body 649 (same code); a block-scoped player
+// record pointer at each of the four 0x10 flag sets 656 (2727 B). Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
