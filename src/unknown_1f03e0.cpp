@@ -899,6 +899,18 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // the acceptance test as one triple-product expression (no cross local) 231 (1239 B); the rotation through
 // function_x84d9e8 with the sine and cosine calls as its arguments 233 (1240 B); `rotate = !(dot > 0.0f)` re-measured
 // 232. Body unchanged.
+// M3 lane 8 r307 (reduced-image screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH each run; control 232 at 1234 B,
+// aligned 236, 106 with registers masked). The rate read through the existing component_time_step() 234 (1238 B). Lead
+// (not kept, one point over the base): the limit rotation through include/axis_rotation.h's helper with the trig
+// passed straight, `function_x84d9e8(&limited, &axis, (real)sin(angle), (real)cos(angle));`, 233 (1240 B) but aligned
+// 188 and 82 masked: the sine and cosine then take retail's cells (0xc and 0x38) and both forward crosses load the old
+// forward's fields and multiply them by up's registers as retail does; left are the rotation block's schedule (ours
+// forms the k product of the dot first and both terms of the cross's j before the trig is stored, retail the j product
+// first and only the second product of the cross's j and k) and up in XMM4, XMM7, XMM6 for retail's XMM5-7. On that
+// lead: the rate through component_time_step() 233 (same code); the angle ahead of the `limited` copy 243; the
+// acceptance dot through dot3f 233; the state dot through dot3f 242 (1245 B, aligned 177); the outputs stored up first
+// 232 (1240 B, aligned 218); `limited` copied from the state's field 233; no old-forward pointer 233; the acceptance
+// cross into its own `side` vector 233; no settings local 233 (the 233s the lead's code). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
