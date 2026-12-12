@@ -777,6 +777,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // inside a one-pass `do { } while (0)` statement block (the shape of a status-checking statement macro), then the
 // two-arm tail, MATCHES (95/95 B; 0x1d3f0 65): the creation expands with retail's body, as in GB r16's dead-loop form.
 // Held as a patch, not kept: a one-pass loop that only lifts the call's inline weight. Body unchanged.
+// M3 lane 3 r380 (fast screens with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five peers MATCH
+// each run; control 99 at 30/95 B, 0x1d3f0 77): the size read through a cast to a reference of the palette-size
+// type 99; the creation through a local pointer to the SDK creator 98 at 31 B (the creator's address taken, so the
+// call takes its size as a pushed argument, still out of line); the index copied into a local slot 99; the result
+// and flag held in a two-member local record 99; the failure arm storing the NULL palette itself 99 (all 77). The
+// creation stays out of line in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
