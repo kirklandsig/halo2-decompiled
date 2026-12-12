@@ -770,6 +770,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // is then loaded ahead of the guard and kept in the offset's frame cell); the text and model loops' 52 (411 B); the
 // bitmap loop's 148 (421 B, first +0x9); the bitmap and text loops' 139 (423 B). `long i = 0;` above the pane lookup
 // with the pane test as an early return 25 (the listed counter-above-the-lookup code). Body unchanged.
+// M3 lane 3 r381 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// text and model loops stepped `i += 1` 23; the shared counter typed `int` 23; every loop, the block-18 inner one too,
+// pre-incremented 23; the flag as `function_22f0ff(...) ? true : false` 141 (419 B, the `!= false` code); the model
+// loop's flag test alone written `animating != false` 23 (the 23s the same code). Re-measured: the model definition
+// local 23; the text test nested 23; a screen copy declared in the model body for the call and the read 23. Body
+// unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

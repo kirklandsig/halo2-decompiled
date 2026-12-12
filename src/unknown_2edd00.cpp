@@ -37,3 +37,51 @@ list_2eda30::list_2eda30(description_2edd00 const *description, typed_2edd00 **o
 		}
 	}
 }
+
+#include "buffered_writer_2d9e40.h"
+class class_2eda00
+{
+public:
+	void function_2eda00();
+};
+
+void list_2eda30::get_penetrations(void const *a, description_2eda30 const *b, void const *input, void *collector)
+{
+	function_2edb60((description_2eda30 const *)a, (long)b, (long)input, (collector_2edb60 *)collector);
+}
+
+
+void list_2eda30::get_closest_points(void const *a, description_2eda30 const *b, void const *input, void *collector)
+{
+	function_2eda90((description_2eda30 const *)a, (long)b, (long)input, (long)collector);
+}
+
+
+void list_2eda30::cast_pair(void const *a, description_2eda30 const *b, query_2ee0a0 const *query, void *collector, void *start)
+{
+	function_2edaf0((description_2eda30 const *)a, (long)b, (long)query, (long)collector, (long)start);
+}
+
+
+void list_2eda30::process_contacts(void const *a, description_2eda30 const *b, void const *input, hits_2edf90 **hits)
+{
+	function_2eda30((description_2eda30 const *)a, (long)b, (long)input, (long)hits);
+}
+
+
+void list_2eda30::cleanup()
+{
+	((class_2eda00 *)this)->function_2eda00();
+}
+
+
+void list_2eda30::is_symmetric(bool *result)
+{
+	((stream_writer_2d9e40 *)this)->stream_writer_2d9e40::query(result);
+}
+
+
+void list_2eda30::update_filter(typed_2edbd0 **a, description_2eda30 const *b, context_2edbd0 const *context)
+{
+	function_2edbd0((description_2eda30 const *)a, (typed_2edbd0 **)b, context);
+}

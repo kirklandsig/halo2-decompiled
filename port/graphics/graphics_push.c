@@ -1,8 +1,10 @@
 /* port/graphics/graphics_push.c: the headless device's push buffer: the
    device pointer the game writes through, the buffer's size and segment
    size, the space requests, fences, callbacks, kicks and the visibility
-   tests. The device executes nothing: what the game writes is dropped
-   when the buffer wraps, as if the graphics unit had read it at once.
+   tests. Before each space request the words the game wrote are run (the
+   ones that draw; graphics_draw.c, port_push_run), and the reading goes
+   on from the room handed out; what is not run is dropped when the
+   buffer wraps, as if the graphics unit had read it at once.
    With the push recorder on (graphics_record.c, HALO2_PORT_PUSH_RECORD),
    the three space requests go through it instead, with the address the
    game called from.
@@ -49,6 +51,7 @@ int port_push_create(void)
 	device->push_limit = port_graphics.push_start + words - 2 * PORT_PUSH_SLACK_WORDS;
 	port_record_open();
 	port_record_start();
+	port_push_resync();
 	return 1;
 }
 
@@ -112,9 +115,14 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 PORT_GFX_EXPORT(D3DDevice_MakeSpace, "_D3DDevice_MakeSpace@0");
 DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 {
+	DWORD *room;
+	port_push_run();
 	if (port_record_active())
-		return port_record_reserve(__builtin_return_address(0), port_push_segment_size / 4);
-	return port_push_reserve(port_push_segment_size / 4);
+		room = port_record_reserve(__builtin_return_address(0), port_push_segment_size / 4);
+	else
+		room = port_push_reserve(port_push_segment_size / 4);
+	port_push_resync();
+	return room;
 }
 
 /* D3D::MakeRequestedSpace(fallback size, requested size): function_015d00
@@ -125,9 +133,14 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;
+	DWORD *room;
+	port_push_run();
 	if (port_record_active())
-		return port_record_reserve(__builtin_return_address(0), (bytes + 3) / 4);
-	return port_push_reserve((bytes + 3) / 4);
+		room = port_record_reserve(__builtin_return_address(0), (bytes + 3) / 4);
+	else
+		room = port_push_reserve((bytes + 3) / 4);
+	port_push_resync();
+	return room;
 }
 
 /* D3DDevice_BeginPush(count): function_4b220 asks for count words (fewer
@@ -137,9 +150,14 @@ DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD req
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 {
+	DWORD *room;
+	port_push_run();
 	if (port_record_active())
-		return port_record_reserve(__builtin_return_address(0), count);
-	return port_push_reserve(count);
+		room = port_record_reserve(__builtin_return_address(0), count);
+	else
+		room = port_push_reserve(count);
+	port_push_resync();
+	return room;
 }
 
 /* D3DDevice_EndPush(pointer): the pointer past the words written since
@@ -151,6 +169,8 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 	struct port_device_words *device = port_device_words();
 	if (device && push)
 		device->push = push;
+	/* the block is whole: its words are run now */
+	port_push_run();
 }
 
 /* D3D::SetFence(flags): function_1ef70 asks for one (flags 1) when the

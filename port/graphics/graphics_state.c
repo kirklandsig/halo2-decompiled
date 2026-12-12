@@ -43,6 +43,9 @@ DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT] = {
 
 static void port_render_state_set(DWORD state, DWORD value)
 {
+	/* the words the game wrote before this call draw with the states
+	   they had */
+	port_push_run();
 	if (state < PORT_RENDER_STATE_COUNT)
 		D3D__RenderState[state] = value;
 }
@@ -152,6 +155,7 @@ static void port_vertex_constants_set(int address, void const *data, DWORD count
 	DWORD i;
 	if (!data)
 		return;
+	port_push_run();
 	for (i = 0; i < count; i++)
 	{
 		long slot = (long)address + 96 + (long)i;
@@ -182,23 +186,32 @@ void WINAPI port_D3DDevice_SetVertexShaderConstantNotInline(int address, void co
 }
 
 /* D3DDevice_LoadVertexShaderProgram(program, address): function_1c590
-   loads a compiled program from the shader tags; nothing read back. The pointer
-   is kept (the tag data stays loaded while the map is). */
+   loads a compiled program at address 0 (from the shader tags, or the
+   game's built-in g_43f2b0 through function_1c2e0); nothing read back. The
+   pointer is kept, and the program's instructions go into the vertex
+   stage's program memory (graphics_program.c). */
 PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderProgram@8");
 void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD address)
 {
+	port_push_run();
 	port_graphics.vertex_program = program;
 	port_graphics.vertex_program_address = address;
+	port_program_load(program, address);
 }
 
 /* D3DDevice_SelectVertexShaderDirect(attributes, address) and
    D3DDevice_SetVertexShaderInputDirect(attributes, streams, inputs):
-   function_1c710 passes its own buffers, which nothing reads back. Kept. */
+   function_1c710 passes its own buffers, which nothing reads back, and the
+   address its last load used (field_84, set to 0 by function_1c590). Kept;
+   the address selects the program the vertex stage runs. */
 PORT_GFX_EXPORT(D3DDevice_SelectVertexShaderDirect, "_D3DDevice_SelectVertexShaderDirect@8");
 void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address)
 {
+	port_push_run();
 	port_graphics.vertex_attributes = attributes;
 	port_graphics.vertex_program_address = address;
+	port_program_select(address);
+	port_inline_attributes(attributes);
 }
 
 PORT_GFX_EXPORT(D3DDevice_SetVertexShaderInputDirect, "_D3DDevice_SetVertexShaderInputDirect@12");
@@ -207,7 +220,9 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 {
 	(void)stream_count;
 	(void)streams;
+	port_push_run();
 	port_graphics.vertex_attributes = attributes;
+	port_inline_attributes(attributes);
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns

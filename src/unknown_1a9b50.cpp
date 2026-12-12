@@ -1288,6 +1288,11 @@ extern point2f *g_468778;
 // the actor's position named the same way 383 (1560 B); the field_12 test written `if (!field_12) { if (prop) ... }
 // else` with the index arm last 389 (1563 B); the copy vector declared at the top of the prop arm 280; the 0.866 dot
 // written point-first (`y * j + x * i`) 280 (the same code each). Body unchanged.
+// The prop still spills at ESP+0x58. Separate prediction and request directions, reusing the
+// prediction for both limits or keeping two, with cached unit then direct unit reads and dot3f
+// for each pair: copy on success 384/372/384/372, select by length 361/314/361/316, only select
+// inside the first limit 380/322/380/324, start facing and replace on success 356/408/356/408.
+// The 314 has the 0x40 frame and EBX prop but loses 34 bytes. The 372 has a 0x44 frame.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

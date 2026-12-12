@@ -1751,6 +1751,14 @@ struct s_item_flags_view_10b850
 // correction ahead of the two type compares 873 (4115 B); the slow test spelled `item_dot(...) > -1.5f` 854; `floor`
 // declared at the settle test instead of beside `slow` 871 (4108 B, first difference +0x0); the spin axis stored ahead
 // of the angular projection 813 (same code). Body unchanged; still BLOCKED-BY 0x1c8df0.
+// End the marker scope before normalization 813, exit on disabled spin 813, direct turn
+// first 813. Choose the arm by count or success 842/848. Share the two rotations by
+// conditional arguments, paired pointers, redirected pointers or direction values 1356/1429/1414/1282.
+// The shared forms lose the separate item rotation. With original lifetimes / scoped ray,
+// cross3f and ordered magnitude, carry rest permission 900/916, flow eligibility 881/884, masked
+// byte 850/900, TEST_FIELD_BIT 881/884, flow after classification 882/885, separate slow tests 900/820,
+// shared world contact 881/900, world contact with permission and both slow tests 919/859.
+// The byte mask reaches DL with AND. Retail tests DL twice. Entry flag stores still differ.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

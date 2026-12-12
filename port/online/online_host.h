@@ -146,6 +146,25 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
 void PORT_NET_CALL port_net_reload(void);
 
+/* Where a broadcast goes. The game broadcasts its system link query and
+   the answer to it to 255.255.255.255 on its port 1001 (function_b2ea0
+   0xb2ea0 and function_093fa0 0x93fa0). Two more settings:
+   - PORT_ONLINE_BROADCAST: the host address a broadcast is sent to, in
+     dotted form. Without it: for a host address on the loopback network
+     (127.x.y.z), that network's broadcast address, 127.255.255.255, so a
+     broadcast stays on this machine; for any other, the broadcast address
+     of the interface holding the host address, or 255.255.255.255 when it
+     has none.
+   - PORT_ONLINE_LINK_BASES: the port bases of other copies of the port a
+     broadcast reaches as well, a list of numbers separated by commas
+     (copies on one machine need bases of their own). A broadcast always
+     reaches this copy's own base, as a console hears its own broadcasts.
+   port_net_broadcast gives the address (4 bytes, network order) and the
+   bases, this copy's own first, at most room of them; it returns how many
+   it gave, or -1 when there is no host address (the link is down). */
+#define PORT_NET_LINK_BASES_MAX 16
+int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases, int room);
+
 /* the host's steady clock, in milliseconds (it wraps) */
 unsigned int PORT_NET_CALL port_net_milliseconds(void);
 

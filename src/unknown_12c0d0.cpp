@@ -1850,6 +1850,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // patch). A forced-ranking search on it (12 single decisions): none below 124; six register pairs differ (the
 // priority in ECX, retail's zero register in EBX after the load call, the loop's pointer and pool global). Body
 // unchanged.
+// M3 lane 8 r309 (H2M_FAST with 0x12c960, 0x12c990 and 0x12c820, all MATCH each run; control 188 at 651/658 B). On
+// lane 3 r380's 124 lead (rebuilt 124, first +0xcd; left: retail copies the shared texture into the result inside
+// the throttle test's block, computes the priority in ECX with `mov ecx, 2` ahead of the restricted test and tests
+// the flags in BL; ours copies at the join, uses EDX and CL and makes the last arm branchless): `long priority = 2;`
+// with the chain's restricted arm repeating it and no final else 210 (651 B, first +0x16); the same with an empty
+// restricted arm 221 (645 B); `short priority` 136 (648 B). The lead without its getter change (main's getter, the
+// shared local copied at the end, the flat chain) 164 (648 B, first +0x97). On main: the chain ending
+// `else if (flags & 16) priority = 1; else priority = 2;` 214 (653 B). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
