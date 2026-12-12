@@ -4,18 +4,22 @@
 #include "sized_reference_a9ef0.h"
 #include "stream_holder_2d8e70.h"
 
+void function_175f40();
+
 class class_2da270 : public reference_base_318970
 {
 public:
 	REFERENCED_NEW_2D88A0(0x13)
+	virtual void initialize() { function_175f40(); }
 };
 class debug_writer_2d7c00;
 class stream_writer_2d9e40;
 
 // The stateless factory has three operations after its deleting destructor.
-class debug_stream_factory_2d76f0 : public class_2da270
+class debug_stream_factory_2d76f0 : public reference_base_318970
 {
 public:
+	REFERENCED_NEW_2D88A0(0x13)
 	virtual debug_writer_2d7c00 *open(long stream_id);
 	virtual c_sized_reference_a9ef0 *open_reader(char const *name);
 	virtual stream_writer_2d9e40 *open_writer(char const *name);
