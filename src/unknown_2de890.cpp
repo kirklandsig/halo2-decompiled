@@ -1,29 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): an object placing a child object by
 // a transform, constructed from the child alone with the identity transform.
-#include "shape_2de750.h"
-#include "havok_reference.h"
+#include "child_transform.h"
 #include <stddef.h>
-
-// a 3x4 transform of SSE columns
-struct transform_2de890
-{
-	__m128 columns[4];
-
-	// the element in a row of a column
-	float &element(int row, int column) { return ((float *)columns)[column * 4 + row]; }
-
-	void load_unit_columns()
-	{
-		columns[0] = _mm_setzero_ps();
-		columns[1] = _mm_setzero_ps();
-		columns[2] = _mm_setzero_ps();
-		element(0, 0) = 1.0f;
-		element(1, 1) = 1.0f;
-		element(2, 2) = 1.0f;
-		columns[3] = _mm_setzero_ps();
-	}
-};
 
 // a point taken into the transform's frame: the position subtracted, then the
 // transposed axes applied
@@ -69,15 +48,6 @@ struct hit_2de9e0 : public vector_2da6e0
 {
 };
 
-// the one-byte answer of a cast, returned through a hidden pointer
-class answer_2de9e0
-{
-public:
-	answer_2de9e0() {}
-
-	char value;
-};
-
 // a placement of a shape: two vectors, then its transform (0x2da450)
 struct s_extent_transform
 {
@@ -100,19 +70,6 @@ struct description_2deb20
 	long field_4;
 	placement_2deb20 const *placement;
 	description_2deb20 const *parent;
-};
-
-// the declaration game code calls (src/unknown_1ee340.cpp)
-class c_child_transform : public shape_2de750
-{
-public:
-	c_havok_reference_counted *child;
-	transform_2de890 transform;
-
-	c_child_transform(c_havok_reference_counted *child);
-	float function_2de8e0(__m128 const &direction) const;
-	answer_2de9e0 function_2de9e0(ray_2de9e0 const *ray, hit_2de9e0 *hit) const;
-	void function_2deb20(ray_2de9e0 const *ray, description_2deb20 const *description, void *collector) const;
 };
 
 // the child seen through its vtable: slot 7 takes a direction in the child's
