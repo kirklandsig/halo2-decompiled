@@ -6125,6 +6125,14 @@ dword g_4b8430;
 // conversion 13. Default transform first 137, flag bitfield or direct page bounds 2/2.
 // Scope the draw by sign, upper bound, variant or count 2 each. NOT kept: grouped lookup,
 // order and one-caller helpers.
+// F561 (127). On typed geometry the grow at +0x728 still restores XMM3 before XMM2.
+// Strip at the join or after attribute 11 as in the other three-row draw 290/258.
+// Translation scalars there 2/2. Read the next row's position, forward, up or all
+// components before each preceding attribute 2/255/269/424. Angle, size, both
+// bitfields or both with the normal 2 each. Decode both codes ahead of lighting in
+// dwords, words or bytes 481/478/478. Paired trig outputs from the code or a real
+// or double angle 369/26/34, round both after cosine 8/12/16. NOT kept: grouped
+// lookup, order and one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6858,6 +6866,14 @@ extern dword g_4e6494;
 // pass, kind predicate before material 201/201, eligibility bool or combined guard 126/3
 // each. First two exclusions together 3. Construct or fill a typed selection through the
 // header / program 48/3 each, return it by value 109/113. NOT kept: grouping and order.
+// F561 (129). At +0x266 the pass header still takes EAX until the record load.
+// Named tag slot, table, entry tag reference, data reference or its address 3 each.
+// Instances, data references, slots or field addresses along all three tag reads 3 each.
+// Separate table, element index and tag at or before support with grouped / plain /
+// block lookup 3/126/126 each, table outside the pass loop 119/162/162. Material
+// base before the part, its index or NONE test, or offset before NONE 3/126 each
+// with grouped / plain lookup. Long material subscript 137/182 (extends before
+// comparing). NOT kept: grouping and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -9054,6 +9070,11 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // Rectangle returned or filled by output pointer 187/2, clip by axis 266. Expand
 // all edges before field-order or paired clamps 292/290. NOT kept: combined changes
 // and one-caller helpers.
+// F561 (328). The checked cell still adds the lock last at +0x352. Backward fill
+// 317, byte endpoints from zero or the row 313/346. Short relative X with short
+// or promoted span 332/311, short absolute X from the first word 165. Signed
+// coordinates from right by column or end pointer 118/118, bottom 133, both 286.
+// Relative to the glyph in X, Y or both 318/321/320. NOT kept: combined changes.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
