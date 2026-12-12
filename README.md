@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11175 retail functions now match byte for
+Decompilation is under way, and 11178 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
+matched 11178 of 11326 game functions (2499809 of 2786206 bytes, 89.72%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12644 of 17654 functions in scope (2794841 of 3904218 bytes, 71.59%)
+matched 12647 of 17654 functions in scope (2794596 of 3904218 bytes, 71.58%)
 ```
 
 Matched code so far includes:
@@ -91,12 +91,13 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-11 every object compiles and
+The whole-game build is tracked too. On 2026-12-12 every object compiles and
 the game links with the stub files; 17 functions with source are not
-reachable yet, and 10 of 2732 named globals are not at retail's starting value
+reachable yet, and 10 of 2741 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose).
-There are fewer named globals than the 2752 before because the render-state
-cache and the window manager are now one object each. The table is under [Recompiling](#recompiling).
+There are more named globals than the 2732 before because Codex lane P's
+rounds 738 to 740 give shared strings and tables their own named globals at
+retail's addresses. The table is under [Recompiling](#recompiling).
 
 ## Recompiling
 
@@ -134,6 +135,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
 | 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 | 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -201,12 +203,12 @@ So the work runs in stages:
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
 7. **Native port (started).** The game and Havok code from stages 3 and 5,
    with the Xbox SDK, Bink and the other libraries replaced. Its layers are
-   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
-   game files, and the objects link into one image that lacks no platform
-   name. The image starts, runs the whole graphics start-up on a headless
-   graphics device, and stops at the sound start-up, in one of the two game
-   files the port's compiler does not take yet
-   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
+   in [port/](port/README.md): with them clang compiles all 1,824 game
+   files, and the objects link into one image that lacks no platform or game
+   name. The image starts, runs the whole graphics and sound start-up on
+   headless devices, and runs its frame loop at 60 frames a second; going
+   further needs the game's own data files, which are not in this repository
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
 
 ## Build and check
 
@@ -401,8 +403,9 @@ Thank you to everyone who has contributed to this project so far:
   0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
   globals they use sit where retail's do.
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
-  0xa5a60 (#1995), the last unmatched function in its file, and macOS
-  support (through Wine) in both Xbox SDK build launchers (#1979).
+  0xa5a60 (#1995), the last unmatched function in its file, macOS
+  support (through Wine) in both Xbox SDK build launchers (#1979), and notes
+  recording the trials on 0x8c5f0 (#1998).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
