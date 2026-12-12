@@ -718,6 +718,15 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // Reading: retail's stack total (0x1e0: the frame with its pushes and return address) is a multiple of 8, ours (0x1dc)
 // is not, and retail gives sine and cosine their own cells at 0x8c/0x90; a double here pads the frame but takes those
 // cells. Body unchanged.
+// M3 lane 5 r322 (fast screens; control 1509 at 7132 B, frame 0x1ac). Reading: retail's whole stack use (0x1e0 with
+// its pushes, return address and 28 argument bytes) is a multiple of 8 but its only caller's is not, so the missing 4
+// bytes are no alignment need passed up from a callee; they are the weave cosine's own cell. Grid of the weave's trig
+// spellings: `(real)sin((double)angle)` and `(real)cos((double)angle)` 1503 (the arguments evaluate right to left, so
+// the cosine is computed first, as the listed cosine-first form; frame still 0x1ac); double sine with `cosf` 1575;
+// double sine with the float overload of cos 1592 (7116 B); `sinf` with the double cosine 1579; `sinf`/`cosf` 1596
+// (7116 B); `sinf` with the float overload of cos 1591 (7120 B); the float overload of sin with the double cosine 1596
+// (7116 B); the float overload of sin with `cosf` 1591 (7120 B); sine and cosine named as reals from the double forms,
+// sine first, 1509; named as `double` locals converted at the call 1598. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
