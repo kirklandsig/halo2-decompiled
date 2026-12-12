@@ -1,6 +1,7 @@
 /* port/graphics/frame_test.cpp: tests of the frame's pixels: the clear
    within the viewport, the pixels the game writes into the back buffer
-   itself, and the frame that is presented. port/graphics/test.py runs it
+   itself, the depth and stencil buffer's clear, and the frame that is
+   presented. port/graphics/test.py runs it
    on the headless device, which keeps the pixels in the back buffer's
    memory, with the Vulkan drawing backend on (HALO2_PORT_GRAPHICS=vulkan),
    which keeps them in an image of its own, and with the backend's check
@@ -34,6 +35,9 @@ static DWORD g_width, g_height;
 static DWORD *g_expected;
 static unsigned char *g_read;
 static int g_frames;
+/* the test's own copy of the depth and stencil buffer (format 0x2a: a
+   24-bit depth above an 8-bit stencil in each word) */
+static DWORD *g_depth_expected;
 
 static D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
 {
@@ -63,6 +67,25 @@ static void expect_clear(DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask
 		{
 			DWORD *pixel = &g_expected[row * g_width + column];
 			*pixel = (*pixel & ~mask) | (color & mask);
+		}
+}
+
+/* a depth word: the clear's depth (0 to 1) as the nearest of the 24-bit
+   steps, above the stencil byte */
+static DWORD depth_word(float z, DWORD stencil)
+{
+	DWORD depth = !(z > 0.0f) ? 0 : z >= 1.0f ? 0xffffffu : (DWORD)((double)z * 16777215.0 + 0.5);
+	return (depth << 8) | (stencil & 0xff);
+}
+
+static void expect_depth_clear(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, float z, DWORD stencil)
+{
+	DWORD mask = ((flags & 1) ? 0xffffff00u : 0) | ((flags & 2) ? 0xffu : 0), word = depth_word(z, stencil);
+	for (DWORD row = y; row < y + height && row < g_height; row++)
+		for (DWORD column = x; column < x + width && column < g_width; column++)
+		{
+			DWORD *pixel = &g_depth_expected[row * g_width + column];
+			*pixel = (*pixel & ~mask) | (word & mask);
 		}
 }
 
@@ -112,6 +135,15 @@ static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD fl
 	set_viewport(x, y, width, height);
 	D3DDevice_Clear(0, NULL, flags, color, 1.0f, 0);
 	expect_clear(x, y, width, height, mask, color);
+}
+
+/* function_14b60's clear of the depth (flag 1) and the stencil (flag 2)
+   alone, within the viewport */
+static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, float z, DWORD stencil)
+{
+	set_viewport(x, y, width, height);
+	D3DDevice_Clear(0, NULL, flags, 0, z, stencil);
+	expect_depth_clear(x, y, width, height, flags, z, stencil);
 }
 
 /* function_13d80: the back buffer found and waited for, its memory
@@ -190,6 +222,37 @@ static bool memory_holds_expected(void)
 	return same;
 }
 
+/* the depth and stencil buffer as the backend holds it (its image, or the
+   device's memory) against the test's copy */
+static bool depth_holds_expected(void)
+{
+	unsigned bytes = g_width * g_height * 4;
+	return port_backend_read_depth_buffer(g_read, bytes) == bytes && memcmp(g_read, g_depth_expected, bytes) == 0;
+}
+
+/* the depth buffer's memory, as a lock gives it, against the copy */
+static bool depth_memory_holds_expected(void)
+{
+	D3DLOCKED_RECT locked;
+	bool same = true;
+	D3DSurface_LockRect(g_depth, &locked, NULL, 0);
+	for (DWORD y = 0; y < g_height && same; y++)
+		same = memcmp((BYTE *)locked.pBits + y * locked.Pitch, g_depth_expected + y * g_width, g_width * 4) == 0;
+	return same;
+}
+
+struct depth_counts
+{
+	unsigned long software_clears, backend_clears, uncleared, checked, different;
+};
+
+static depth_counts read_depth_counts(void)
+{
+	depth_counts c;
+	port_backend_depth_counts((unsigned long *)&c);
+	return c;
+}
+
 struct counts
 {
 	unsigned long software_clears, backend_clears, uncleared, uploads, downloads, frames_written;
@@ -250,8 +313,9 @@ int main()
 	g_height = 480;
 	g_expected = (DWORD *)malloc(720 * 480 * 4);
 	g_read = (unsigned char *)malloc(720 * 480 * 4);
+	g_depth_expected = (DWORD *)malloc(720 * 480 * 4);
 	for (DWORD i = 0; i < 720 * 480; i++)
-		g_expected[i] = 0;
+		g_expected[i] = g_depth_expected[i] = 0;
 
 	/* function_14600: the frame buffers */
 	D3DSurface *front;
@@ -312,10 +376,17 @@ int main()
 		clear_viewport(20, 20, 0, 30, 0xf0, 0xffffffff);
 		TEST_CHECK("frame", "a viewport outside the target, or an empty one, clears nothing", backend_holds_expected());
 		counts before = read_counts();
+		depth_counts depth_before = read_depth_counts();
 		clear_viewport(0, 60, 640, 360, 3, 0x12345678);
+		expect_depth_clear(0, 60, 640, 360, 3, 1.0f, 0);
 		counts after = read_counts();
+		depth_counts depth_after = read_depth_counts();
 		TEST_CHECK("frame", "depth and stencil alone (flags 3) leave the colour as it is",
 			backend_holds_expected() && after.uncleared == before.uncleared + 1);
+		TEST_CHECK("depth", "and clear the depth buffer's viewport to depth 1 and stencil 0, where the backend keeps it",
+			depth_holds_expected() &&
+			depth_after.backend_clears == depth_before.backend_clears + (drawing ? 1 : 0) &&
+			depth_after.software_clears == depth_before.software_clears + (!drawing || checking ? 1 : 0));
 		/* function_14b60(0x10, 0xffffff, 0.0f, 0): one channel (0x80) */
 		clear_viewport(0, 60, 320, 180, 0x80, 0x00ffffff);
 		clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
@@ -347,6 +418,72 @@ int main()
 		TEST_CHECK("frame", "and in the back buffer's memory", memory_holds_expected());
 	}
 
+	/* ---- frame 5: the depth and stencil buffer: each part alone keeps
+	   the other, viewports at and past the edges, every stencil byte and
+	   a depth step for each, the game's own words in its memory, and 40
+	   clears in a fixed pseudo-random order; compared at every step with
+	   the backend's copy and through a lock ---- */
+	{
+		clear_depth(100, 100, 200, 100, 1, 0.5f, 0x77);
+		TEST_CHECK("depth", "a clear of the depth alone (flag 1) keeps the stencil", depth_holds_expected());
+		clear_depth(150, 120, 300, 200, 2, 0.75f, 0x5a);
+		TEST_CHECK("depth", "a clear of the stencil alone (flag 2) keeps the depth", depth_holds_expected());
+		clear_depth(0, 0, 64, 64, 3, 0.25f, 0xa5);
+		clear_depth(600, 440, 100, 100, 3, 0.0f, 0xff);
+		clear_depth(700, 10, 50, 50, 3, 0.5f, 1);
+		clear_depth(20, 20, 0, 30, 3, 0.5f, 1);
+		TEST_CHECK("depth", "both parts; a viewport past the edges stops at them, one outside or empty clears nothing",
+			depth_holds_expected());
+		/* 256 clears side by side: every stencil byte, and depths from 0
+		   to 1 in 255 steps; at the host's precision and at the game's */
+		for (DWORD i = 0; i < 256; i++)
+			clear_depth(i * 2, 300, 2, 8, 3, (float)i / 255.0f, i);
+		TEST_CHECK("depth", "256 clears: every stencil byte and 256 depths come back as the nearest 24-bit step",
+			depth_holds_expected());
+		x87_precision(0x200);
+		for (DWORD i = 0; i < 256; i++)
+			clear_depth(i * 2, 320, 2, 8, 3, 1.0f - (float)i / 300.0f, 255 - i);
+		bool same = depth_holds_expected();
+		x87_precision(0x300);
+		TEST_CHECK("depth", "the same at the game's floating-point precision (53 bits)", same);
+		/* words the game would write into the depth buffer's memory itself
+		   (a lock, as function_13f10 reads it): kept, and a later clear
+		   of part of it keeps the rest */
+		D3DLOCKED_RECT locked;
+		D3DSurface_LockRect(g_depth, &locked, NULL, 0);
+		for (DWORD y = 400; y < 420; y++)
+			for (DWORD x = 0; x < 640; x++)
+			{
+				DWORD word = (x * 2654435761u) ^ (y * 40503u);
+				((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = word;
+				g_depth_expected[y * g_width + x] = word;
+			}
+		D3DSurface_UnlockRect(g_depth);
+		clear_depth(320, 410, 100, 30, 1, 0.125f, 0);
+		clear_depth(500, 395, 100, 30, 2, 0.0f, 0x3c);
+		TEST_CHECK("depth", "the game's own words in the depth buffer's memory stay, and clear around them",
+			depth_holds_expected());
+		bool all_same = true;
+		for (int i = 0; i < 40; i++)
+		{
+			DWORD x = next_random(700), y = next_random(520);
+			float z = (float)next_random(0x1000001) / 16777216.0f;
+			clear_depth(x, y, next_random(400), next_random(300), 1 + next_random(3), z, next_random(256));
+			if (!depth_holds_expected())
+				all_same = false;
+		}
+		TEST_CHECK("depth", "40 clears in a fixed pseudo-random order, compared after each", all_same);
+		TEST_CHECK("depth", "and the depth buffer's memory holds the same, through a lock", depth_memory_holds_expected());
+		/* after the lock the memory is newer: a clear goes to the image
+		   with the memory's words around it */
+		clear_depth(0, 0, 640, 30, 3, 1.0f, 0);
+		TEST_CHECK("depth", "a clear after the lock keeps what the memory held", depth_holds_expected());
+		D3DDevice_SetRenderTarget(g_back, g_depth);
+		present();
+		TEST_CHECK("frame", "the colour is untouched by the depth clears: the fifth frame is the fourth, byte for byte",
+			backend_holds_expected());
+	}
+
 	/* ---- the game's colour view of the depth buffer as the target
 	   (function_14600's g_509370: the back buffer's words over the depth
 	   buffer's data; function_14bc0's case 3), and a target the device
@@ -368,6 +505,16 @@ int main()
 		TEST_CHECK("frame", "a clear on the game's own view of other memory lands in that memory",
 			*first == 0x01020304 && *inner == 0xa1b2c3d4 && *last == 0x01020304);
 		TEST_CHECK("frame", "and leaves the back buffer as it was", backend_holds_expected());
+		/* that memory is the depth buffer's: its words are now the
+		   colour view's, and a depth clear after it starts from them */
+		for (DWORD y = 0; y < 480; y++)
+			for (DWORD x = 0; x < 640; x++)
+				g_depth_expected[y * 640 + x] = (x >= 8 && x < 24 && y >= 8 && y < 24) ? 0xa1b2c3d4 : 0x01020304;
+		TEST_CHECK("depth", "the depth buffer holds what the colour view cleared", depth_holds_expected());
+		D3DDevice_SetRenderTarget(&view, g_depth);
+		clear_depth(16, 16, 32, 32, 1, 0.5f, 0);
+		TEST_CHECK("depth", "and a depth clear after it changes the depth part of those words alone",
+			depth_holds_expected() && depth_memory_holds_expected());
 
 		/* a 64 x 64 texture's level as the target (function_14850's render
 		   textures): not a linear 32-bit surface, so the clear is counted */
@@ -397,7 +544,7 @@ int main()
 			after.uncleared == before.uncleared + 1 && backend_holds_expected());
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		present();
-		TEST_CHECK("frame", "the fifth frame is the fourth again, byte for byte", backend_holds_expected());
+		TEST_CHECK("frame", "the sixth frame is the fourth again, byte for byte", backend_holds_expected());
 	}
 
 	/* ---- 40 more frames: the same calls in a fixed pseudo-random order
@@ -449,9 +596,12 @@ int main()
 		D3DDevice_Reset(&parameters);
 		g_width = 720;
 		for (DWORD i = 0; i < 720 * 480; i++)
-			g_expected[i] = 0;
+			g_expected[i] = g_depth_expected[i] = 0;
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		TEST_CHECK("frame", "after the reset the back buffer is 720 wide and black", backend_holds_expected());
+		clear_depth(0, 0, 720, 480, 3, 1.0f, 0);
+		clear_depth(700, 0, 20, 480, 2, 0.0f, 0x81);
+		TEST_CHECK("depth", "the new depth buffer (720 x 480) clears to its edges", depth_holds_expected());
 		clear_viewport(40, 30, 640, 420, 0xf0, 0xff336699);
 		bool same = game_writes_rectangle(680, 440, 720, 480, 3, true);
 		TEST_CHECK("frame", "the clear and the lock on the new back buffer", same);
@@ -472,6 +622,14 @@ int main()
 				: total.backend_clears == 0 && total.uploads == 0 && total.downloads == 0);
 		TEST_CHECK("frame", "with the check, every presented frame's image was compared with the memory and none differed",
 			total.frames_checked == (checking ? (unsigned long)g_frames : 0) && total.frames_different == 0);
+		depth_counts depth = read_depth_counts();
+		printf("depth software_clears %lu backend_clears %lu uncleared %lu checked %lu different %lu\n",
+			depth.software_clears, depth.backend_clears, depth.uncleared, depth.checked, depth.different);
+		TEST_CHECK("depth", "the drawing backend did the depth clears (it is on), or the memory did (headless)",
+			drawing ? depth.backend_clears > 500 && depth.software_clears == (checking ? depth.backend_clears : 0)
+				: depth.backend_clears == 0 && depth.software_clears > 500);
+		TEST_CHECK("depth", "with the check, depth images were compared with the memory at presented frames and none differed",
+			(checking ? depth.checked > 0 : depth.checked == 0) && depth.different == 0);
 		D3DResource_Release(g_back);
 		D3DResource_Release(front);
 		D3DResource_Release(g_depth);

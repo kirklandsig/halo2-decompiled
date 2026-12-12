@@ -74,9 +74,19 @@ extern "C" int __cdecl port_video_has_write_combined_view(void);
    and the target layer's eight counts (clears in memory, clears by the
    drawing backend, clears not drawn, copies to its image, copies back,
    frame files written, frames checked against the memory, frames that
-   differed) */
+   differed); the depth and stencil buffer's words as the backend holds
+   them (width words a row) and its five counts (clears in memory, by the
+   backend, not done, depth buffers checked against the memory, and
+   different); and the draws' seven counts (primitives drawn in memory,
+   by the backend, not drawn, triangles, pixels drawn in memory, vertices
+   through the vertex stage, program operations it did not know, frames
+   the check found one step apart in a few blended pixels, push words read
+   and passed over) */
 extern "C" char const *__cdecl port_backend_name(void);
 extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
 extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
+extern "C" unsigned int __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned int room);
+extern "C" void __cdecl port_backend_depth_counts(unsigned long counts[5]);
+extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
 
 #endif

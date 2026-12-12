@@ -1,5 +1,6 @@
 /* port/graphics/graphics_target.c: the pixels of the device's colour
-   targets and the frame that is presented. The headless device does the
+   targets and of its depth and stencil buffer, and the frame that is
+   presented. The headless device does the
    clear in the target's own memory, so the memory the game locks holds what
    a working device would show for a clear and the game's own writes; the
    drawing backend (graphics_vulkan.c, off by default) does the clear on an
@@ -35,7 +36,16 @@
    - The back buffer is linear, 32 bits a pixel, and the game makes its
      own headers over the frame buffers' memory (function_14600: the back
      buffer's words over the depth buffer's data as a colour target), so a
-     target is known by where its data is, not by its header. */
+     target is known by where its data is, not by its header.
+   - The depth and stencil buffer is format 0x2a (function_12490, and
+     function_128c0 unless g_485ac8 asks for 0x2b), 32 bits a pixel
+     (function_13f10 reads it at 4 bytes a pixel); the clear's depth is a
+     float from 0 to 1 (every caller passes 1.0, function_14b60 passes its
+     caller's) and its stencil a byte (function_14b60's argument). The
+     public register descriptions of the graphics unit give a 24-bit
+     depth above an 8-bit stencil in each word of such a buffer, the depth
+     as a fraction of the largest 24-bit number; the device keeps that
+     word. The floating-point depth (0x2b) is counted, not cleared. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -77,7 +87,36 @@ int port_target_describe(struct D3DPixelContainer const *surface, struct port_ta
 	out->height = level.height;
 	out->pitch = level.pitch;
 	out->format = format;
+	out->depth = 0;
 	return 1;
+}
+
+int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+{
+	struct port_level level;
+	if (!surface || !surface->Size || !surface->Data || ((surface->Format >> 8) & 0xff) != PORT_DEPTH_FORMAT ||
+		!port_container_level(surface, 0, 0, &level))
+		return 0;
+	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
+		!port_video_contains(surface->Data, (size_t)level.pitch * level.height))
+		return 0;
+	out->physical = surface->Data;
+	out->bits = (BYTE *)port_video_pointer(surface->Data);
+	out->width = level.width;
+	out->height = level.height;
+	out->pitch = level.pitch;
+	out->format = PORT_DEPTH_FORMAT;
+	out->depth = 1;
+	return 1;
+}
+
+DWORD port_depth_of(float z)
+{
+	if (!(z > 0.0f))
+		return 0;
+	if (z >= 1.0f)
+		return PORT_DEPTH_MAX;
+	return (DWORD)((double)z * PORT_DEPTH_MAX + 0.5);
 }
 
 /* ---- the clear ---- */
@@ -106,24 +145,65 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 	}
 }
 
-void port_target_clear(DWORD flags, D3DCOLOR color)
+/* the viewport's rectangle, kept inside the target */
+static void port_viewport_rectangle(struct port_target const *target, DWORD *x0, DWORD *y0, DWORD *x1, DWORD *y1)
+{
+	D3DVIEWPORT8 const *viewport = &port_graphics.viewport;
+	*x0 = viewport->X < target->width ? viewport->X : target->width;
+	*y0 = viewport->Y < target->height ? viewport->Y : target->height;
+	*x1 = viewport->Width < target->width - *x0 ? *x0 + viewport->Width : target->width;
+	*y1 = viewport->Height < target->height - *y0 ? *y0 + viewport->Height : target->height;
+}
+
+/* the depth (flag 1) and stencil (flag 2) parts on the depth target,
+   within the viewport, as the colour part: in memory, or by the backend
+   on its image (which clears either part alone, keeping the other) */
+static void port_depth_clear(DWORD flags, float z, DWORD stencil)
 {
 	struct port_target target;
-	D3DVIEWPORT8 const *viewport = &port_graphics.viewport;
+	DWORD aspects = flags & 3, word, mask, x0, y0, x1, y1;
+	if (!aspects)
+		return;
+	if (!port_depth_describe((struct D3DPixelContainer const *)port_graphics.depth_target, &target))
+	{
+		/* no depth target, the floating-point depth (0x2b), or memory
+		   that is not the device's: counted */
+		if (port_graphics.depth_target &&
+			((((struct D3DPixelContainer const *)port_graphics.depth_target)->Format >> 8) & 0xff) == 0x2b)
+			port_graphics_note("graphics: the floating-point depth buffer (0x2b) is not cleared: counted");
+		port_target_counts.depth_uncleared++;
+		return;
+	}
+	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
+	word = PORT_DEPTH_WORD(port_depth_of(z), stencil);
+	if (port_vulkan_on())
+	{
+		int done = port_vulkan_clear_depth(&target, x0, y0, x1 - x0, y1 - y0, aspects, word);
+		if (done)
+			port_target_counts.depth_backend_clears++;
+		if (done == 1)
+			return;
+	}
+	mask = ((aspects & 1) ? 0xffffff00u : 0) | ((aspects & 2) ? 0xffu : 0);
+	port_software_clear(&target, x0, y0, x1 - x0, y1 - y0, mask, word);
+	port_target_counts.depth_software_clears++;
+}
+
+void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
+{
+	struct port_target target;
 	DWORD mask = port_clear_mask(flags);
 	DWORD x0, y0, x1, y1;
+	port_depth_clear(flags, z, stencil);
 	if (!mask || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
 	{
-		/* depth and stencil alone, or a target the device cannot work on
-		   (a 16-bit or swizzled render texture): counted */
+		/* no colour asked (depth and stencil alone), or a target the
+		   device cannot work on (a 16-bit or swizzled render texture):
+		   counted */
 		port_target_counts.uncleared++;
 		return;
 	}
-	/* the viewport, kept inside the target */
-	x0 = viewport->X < target.width ? viewport->X : target.width;
-	y0 = viewport->Y < target.height ? viewport->Y : target.height;
-	x1 = viewport->Width < target.width - x0 ? x0 + viewport->Width : target.width;
-	y1 = viewport->Height < target.height - y0 ? y0 + viewport->Height : target.height;
+	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
 	if (mask == 0xffffffffu && port_vulkan_on())
 	{
 		int done = port_vulkan_clear(&target, x0, y0, x1 - x0, y1 - y0, color);
@@ -141,6 +221,67 @@ void port_target_clear(DWORD flags, D3DCOLOR color)
 		port_vulkan_memory_access(target.physical);
 	port_software_clear(&target, x0, y0, x1 - x0, y1 - y0, mask, color);
 	port_target_counts.software_clears++;
+}
+
+/* ---- drawing ---- */
+
+/* the colour word's bytes the game lets a draw write: one bit per byte of
+   the word in D3DRS_COLORWRITEENABLE (the game writes 0x1010101 for all
+   four and 0x10101 for the colours without the alpha, the top byte:
+   function_023540's passes) */
+static DWORD port_write_mask(void)
+{
+	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & 0x01010101u) * 0xffu;
+}
+
+void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
+{
+	static struct port_triangle *triangles;
+	static unsigned room;
+	struct port_target target;
+	DWORD x0, y0, x1, y1, mask = port_write_mask();
+	unsigned made;
+	if (!count || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
+	{
+		port_target_counts.undrawn++;
+		return;
+	}
+	/* a list of n vertices makes at most n triangles, whatever its kind */
+	if (room < count)
+	{
+		struct port_triangle *more = realloc(triangles, (size_t)count * sizeof(*more));
+		if (!more)
+		{
+			port_target_counts.undrawn++;
+			return;
+		}
+		triangles = more;
+		room = count;
+	}
+	made = port_assemble(primitive, vertices, count, triangles, room);
+	if (!made)
+	{
+		/* points and lines are not drawn yet */
+		if (primitive != D3DPT_TRIANGLELIST && primitive != D3DPT_TRIANGLESTRIP && primitive != D3DPT_TRIANGLEFAN &&
+			primitive != D3DPT_QUADLIST)
+			port_graphics_note("graphics: points and lines are not drawn yet: counted");
+		port_target_counts.undrawn++;
+		return;
+	}
+	port_target_counts.triangles += made;
+	/* the draw stays within the viewport, as the clear does */
+	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
+	if (port_vulkan_on())
+	{
+		int done = port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask);
+		if (done)
+			port_target_counts.backend_draws++;
+		if (done == 1)
+			return;
+		/* 2: the check draws in the memory as well */
+	}
+	port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask);
+	port_target_counts.software_draws++;
 }
 
 /* ---- the game's own reads and writes ---- */
@@ -196,6 +337,50 @@ unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room)
 	for (row = 0; row < target.height; row++)
 		memcpy(pixels + (size_t)row * target.width * 4, target.bits + (size_t)row * target.pitch, target.width * 4);
 	return (unsigned)bytes;
+}
+
+static int port_depth_buffer_target(struct port_target *out)
+{
+	return port_graphics.exists && port_graphics.depth_buffer &&
+		port_depth_describe(&port_graphics.depth_buffer->header.container, out);
+}
+
+unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
+{
+	struct port_target target;
+	DWORD row;
+	size_t bytes;
+	if (!words || !port_depth_buffer_target(&target))
+		return 0;
+	bytes = (size_t)target.width * target.height * 4;
+	if (room < bytes)
+		return 0;
+	if (port_vulkan_on() && port_vulkan_read(&target, words))
+		return (unsigned)bytes;
+	for (row = 0; row < target.height; row++)
+		memcpy(words + (size_t)row * target.width * 4, target.bits + (size_t)row * target.pitch, target.width * 4);
+	return (unsigned)bytes;
+}
+
+void port_backend_depth_counts(unsigned long counts[5])
+{
+	counts[0] = port_target_counts.depth_software_clears;
+	counts[1] = port_target_counts.depth_backend_clears;
+	counts[2] = port_target_counts.depth_uncleared;
+	counts[3] = port_target_counts.depth_checked;
+	counts[4] = port_target_counts.depth_different;
+}
+
+void port_backend_draw_counts(unsigned long counts[10])
+{
+	counts[0] = port_target_counts.software_draws;
+	counts[1] = port_target_counts.backend_draws;
+	counts[2] = port_target_counts.undrawn;
+	counts[3] = port_target_counts.triangles;
+	counts[4] = port_target_counts.pixels;
+	port_program_counts(&counts[5], &counts[6]);
+	counts[7] = port_target_counts.frames_near;
+	port_push_counts(&counts[8], &counts[9]);
 }
 
 void port_backend_counts(unsigned long counts[8])
@@ -288,6 +473,31 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	fprintf(file, "frames checked against the memory\t%lu\n", port_target_counts.frames_checked);
 	fprintf(file, "frames that differed\t%lu\n", port_target_counts.frames_different);
+	fprintf(file, "frames that differed by one step in a byte, in few pixels\t%lu\n", port_target_counts.frames_near);
+	fprintf(file, "depth clears in memory\t%lu\n", port_target_counts.depth_software_clears);
+	fprintf(file, "depth clears by the drawing backend\t%lu\n", port_target_counts.depth_backend_clears);
+	fprintf(file, "depth clears not done (no depth target, or one not worked on)\t%lu\n",
+		port_target_counts.depth_uncleared);
+	fprintf(file, "depth buffers checked against the memory\t%lu\n", port_target_counts.depth_checked);
+	fprintf(file, "depth buffers that differed\t%lu\n", port_target_counts.depth_different);
+	{
+		unsigned long runs, faults;
+		port_program_counts(&runs, &faults);
+		fprintf(file, "vertices through the vertex stage\t%lu\n", runs);
+		fprintf(file, "vertex program operations not known\t%lu\n", faults);
+	}
+	fprintf(file, "primitives drawn in memory\t%lu\n", port_target_counts.software_draws);
+	fprintf(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
+	fprintf(file, "primitives not drawn (no program, no target worked on, points or lines)\t%lu\n",
+		port_target_counts.undrawn);
+	fprintf(file, "triangles\t%lu\n", port_target_counts.triangles);
+	fprintf(file, "pixels drawn in memory\t%lu\n", port_target_counts.pixels);
+	{
+		unsigned long read, passed;
+		port_push_counts(&read, &passed);
+		fprintf(file, "push words the game wrote, read\t%lu\n", read);
+		fprintf(file, "of them passed over (methods not run yet)\t%lu\n", passed);
+	}
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);
 }
@@ -348,6 +558,13 @@ void port_target_present(void)
 	   wrote into the memory since the backend last worked on its image
 	   goes to the image now */
 	if (port_vulkan_on())
+	{
+		struct port_target depth;
 		port_vulkan_settle(&target);
+		/* with the check, the depth and stencil image is compared with
+		   the memory at every frame as well */
+		if (port_vulkan_checking() && port_depth_buffer_target(&depth))
+			port_vulkan_settle(&depth);
+	}
 	port_frame_file(&target);
 }

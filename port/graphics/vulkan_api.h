@@ -33,6 +33,10 @@ typedef uint64_t VkDeviceMemory;
 typedef uint64_t VkRenderPass;
 typedef uint64_t VkFramebuffer;
 typedef uint64_t VkFence;
+typedef uint64_t VkShaderModule;
+typedef uint64_t VkPipelineLayout;
+typedef uint64_t VkPipeline;
+typedef uint64_t VkPipelineCache;
 
 typedef uint64_t VkDeviceSize;
 typedef uint32_t VkFlags;
@@ -57,6 +61,17 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO 12
 #define VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO 14
 #define VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO 15
+#define VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO 16
+#define VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO 18
+#define VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO 19
+#define VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO 20
+#define VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO 22
+#define VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO 23
+#define VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO 24
+#define VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO 26
+#define VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO 27
+#define VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO 28
+#define VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO 30
 #define VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO 37
 #define VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO 38
 #define VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO 39
@@ -85,6 +100,10 @@ typedef uint32_t VkBool32;
 #define VK_IMAGE_TYPE_2D 1
 #define VK_IMAGE_VIEW_TYPE_2D 1
 #define VK_FORMAT_B8G8R8A8_UNORM 44
+/* depth and stencil: 24-bit fixed-point depth and 8-bit stencil, or a
+   32-bit floating-point depth and 8-bit stencil */
+#define VK_FORMAT_D24_UNORM_S8_UINT 129
+#define VK_FORMAT_D32_SFLOAT_S8_UINT 130
 #define VK_SAMPLE_COUNT_1_BIT 0x1
 #define VK_IMAGE_TILING_OPTIMAL 0
 #define VK_SHARING_MODE_EXCLUSIVE 0
@@ -92,15 +111,20 @@ typedef uint32_t VkBool32;
 #define VK_IMAGE_USAGE_TRANSFER_DST_BIT 0x2
 #define VK_IMAGE_USAGE_SAMPLED_BIT 0x4
 #define VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT 0x10
+#define VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT 0x20
 #define VK_IMAGE_ASPECT_COLOR_BIT 0x1
+#define VK_IMAGE_ASPECT_DEPTH_BIT 0x2
+#define VK_IMAGE_ASPECT_STENCIL_BIT 0x4
 #define VK_IMAGE_LAYOUT_UNDEFINED 0
 #define VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL 2
+#define VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL 3
 #define VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL 6
 #define VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL 7
 
 /* buffers */
 #define VK_BUFFER_USAGE_TRANSFER_SRC_BIT 0x1
 #define VK_BUFFER_USAGE_TRANSFER_DST_BIT 0x2
+#define VK_BUFFER_USAGE_VERTEX_BUFFER_BIT 0x80
 
 /* render passes */
 #define VK_ATTACHMENT_LOAD_OP_LOAD 0
@@ -110,14 +134,39 @@ typedef uint32_t VkBool32;
 #define VK_PIPELINE_BIND_POINT_GRAPHICS 0
 #define VK_SUBPASS_CONTENTS_INLINE 0
 
+/* pipelines */
+#define VK_SHADER_STAGE_VERTEX_BIT 0x1
+#define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
+#define VK_FORMAT_R32G32B32A32_SFLOAT 109
+#define VK_VERTEX_INPUT_RATE_VERTEX 0
+#define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
+#define VK_POLYGON_MODE_FILL 0
+#define VK_CULL_MODE_NONE 0
+#define VK_FRONT_FACE_COUNTER_CLOCKWISE 0
+#define VK_LOGIC_OP_COPY 3
+#define VK_COLOR_COMPONENT_RGBA 0xf     /* red 1, green 2, blue 4, alpha 8 */
+#define VK_DYNAMIC_STATE_VIEWPORT 0
+#define VK_DYNAMIC_STATE_SCISSOR 1
+
 /* what a barrier waits for and lets through */
+#define VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT 0x4
+#define VK_ACCESS_HOST_WRITE_BIT 0x4000
 #define VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 0x80
 #define VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 0x100
+#define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT 0x200
+#define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT 0x400
 #define VK_ACCESS_TRANSFER_READ_BIT 0x800
 #define VK_ACCESS_TRANSFER_WRITE_BIT 0x1000
 #define VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT 0x1
+#define VK_PIPELINE_STAGE_VERTEX_INPUT_BIT 0x4
+#define VK_PIPELINE_STAGE_HOST_BIT 0x4000
+#define VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT 0x100
+#define VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT 0x200
 #define VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT 0x400
 #define VK_PIPELINE_STAGE_TRANSFER_BIT 0x1000
+
+/* what a format can do (with optimal tiling) */
+#define VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT 0x200
 
 /* ---- small shapes ---- */
 
@@ -175,6 +224,13 @@ typedef struct VkQueueFamilyProperties
 	uint32_t timestampValidBits;
 	VkExtent3D minImageTransferGranularity;
 } VkQueueFamilyProperties;
+
+typedef struct VkFormatProperties
+{
+	VkFlags linearTilingFeatures;
+	VkFlags optimalTilingFeatures;
+	VkFlags bufferFeatures;
+} VkFormatProperties;
 
 typedef struct VkMemoryType { VkFlags propertyFlags; uint32_t heapIndex; } VkMemoryType;
 typedef struct VkMemoryHeap { VkDeviceSize size; VkFlags flags; } VkMemoryHeap;
@@ -454,6 +510,174 @@ typedef struct VkRenderPassBeginInfo
    per call and fills it from the loader by the call's name. The allocator
    argument (always null here) is declared as a plain pointer. ---- */
 
+/* ---- pipelines (the drawing backend's one pipeline: window positions
+   and colours in, colours out) ---- */
+
+typedef struct VkShaderModuleCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t codeSize;              /* a size_t: bytes */
+	const uint32_t *pCode;
+} VkShaderModuleCreateInfo;
+
+typedef struct VkPipelineShaderStageCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t stage;
+	VkShaderModule module;
+	const char *pName;
+	const void *pSpecializationInfo;
+} VkPipelineShaderStageCreateInfo;
+
+typedef struct VkVertexInputBindingDescription
+{
+	uint32_t binding;
+	uint32_t stride;
+	uint32_t inputRate;
+} VkVertexInputBindingDescription;
+
+typedef struct VkVertexInputAttributeDescription
+{
+	uint32_t location;
+	uint32_t binding;
+	uint32_t format;
+	uint32_t offset;
+} VkVertexInputAttributeDescription;
+
+typedef struct VkPipelineVertexInputStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t vertexBindingDescriptionCount;
+	const VkVertexInputBindingDescription *pVertexBindingDescriptions;
+	uint32_t vertexAttributeDescriptionCount;
+	const VkVertexInputAttributeDescription *pVertexAttributeDescriptions;
+} VkPipelineVertexInputStateCreateInfo;
+
+typedef struct VkPipelineInputAssemblyStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t topology;
+	VkBool32 primitiveRestartEnable;
+} VkPipelineInputAssemblyStateCreateInfo;
+
+typedef struct VkViewport { float x, y, width, height, minDepth, maxDepth; } VkViewport;
+
+typedef struct VkPipelineViewportStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t viewportCount;
+	const VkViewport *pViewports;
+	uint32_t scissorCount;
+	const VkRect2D *pScissors;
+} VkPipelineViewportStateCreateInfo;
+
+typedef struct VkPipelineRasterizationStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	VkBool32 depthClampEnable;
+	VkBool32 rasterizerDiscardEnable;
+	uint32_t polygonMode;
+	VkFlags cullMode;
+	uint32_t frontFace;
+	VkBool32 depthBiasEnable;
+	float depthBiasConstantFactor;
+	float depthBiasClamp;
+	float depthBiasSlopeFactor;
+	float lineWidth;
+} VkPipelineRasterizationStateCreateInfo;
+
+typedef struct VkPipelineMultisampleStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t rasterizationSamples;
+	VkBool32 sampleShadingEnable;
+	float minSampleShading;
+	const uint32_t *pSampleMask;
+	VkBool32 alphaToCoverageEnable;
+	VkBool32 alphaToOneEnable;
+} VkPipelineMultisampleStateCreateInfo;
+
+typedef struct VkPipelineColorBlendAttachmentState
+{
+	VkBool32 blendEnable;
+	uint32_t srcColorBlendFactor;
+	uint32_t dstColorBlendFactor;
+	uint32_t colorBlendOp;
+	uint32_t srcAlphaBlendFactor;
+	uint32_t dstAlphaBlendFactor;
+	uint32_t alphaBlendOp;
+	VkFlags colorWriteMask;
+} VkPipelineColorBlendAttachmentState;
+
+typedef struct VkPipelineColorBlendStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	VkBool32 logicOpEnable;
+	uint32_t logicOp;
+	uint32_t attachmentCount;
+	const VkPipelineColorBlendAttachmentState *pAttachments;
+	float blendConstants[4];
+} VkPipelineColorBlendStateCreateInfo;
+
+typedef struct VkPipelineDynamicStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t dynamicStateCount;
+	const uint32_t *pDynamicStates;
+} VkPipelineDynamicStateCreateInfo;
+
+typedef struct VkGraphicsPipelineCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t stageCount;
+	const VkPipelineShaderStageCreateInfo *pStages;
+	const VkPipelineVertexInputStateCreateInfo *pVertexInputState;
+	const VkPipelineInputAssemblyStateCreateInfo *pInputAssemblyState;
+	const void *pTessellationState;
+	const VkPipelineViewportStateCreateInfo *pViewportState;
+	const VkPipelineRasterizationStateCreateInfo *pRasterizationState;
+	const VkPipelineMultisampleStateCreateInfo *pMultisampleState;
+	const void *pDepthStencilState;
+	const VkPipelineColorBlendStateCreateInfo *pColorBlendState;
+	const VkPipelineDynamicStateCreateInfo *pDynamicState;
+	VkPipelineLayout layout;
+	VkRenderPass renderPass;
+	uint32_t subpass;
+	VkPipeline basePipelineHandle;
+	int32_t basePipelineIndex;
+} VkGraphicsPipelineCreateInfo;
+
+typedef struct VkPipelineLayoutCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t setLayoutCount;
+	const void *pSetLayouts;
+	uint32_t pushConstantRangeCount;
+	const void *pPushConstantRanges;
+} VkPipelineLayoutCreateInfo;
+
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
@@ -461,6 +685,7 @@ typedef struct VkRenderPassBeginInfo
 	X(vkGetPhysicalDeviceProperties, void, (VkPhysicalDevice, port_vk_physical_device_properties *)) \
 	X(vkGetPhysicalDeviceQueueFamilyProperties, void, (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *)) \
 	X(vkGetPhysicalDeviceMemoryProperties, void, (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *)) \
+	X(vkGetPhysicalDeviceFormatProperties, void, (VkPhysicalDevice, uint32_t, VkFormatProperties *)) \
 	X(vkCreateDevice, VkResult, (VkPhysicalDevice, const VkDeviceCreateInfo *, const void *, VkDevice *)) \
 	X(vkDestroyDevice, void, (VkDevice, const void *)) \
 	X(vkGetDeviceQueue, void, (VkDevice, uint32_t, uint32_t, VkQueue *)) \
@@ -496,6 +721,18 @@ typedef struct VkRenderPassBeginInfo
 	X(vkCmdEndRenderPass, void, (VkCommandBuffer)) \
 	X(vkCmdClearAttachments, void, (VkCommandBuffer, uint32_t, const VkClearAttachment *, uint32_t, const VkClearRect *)) \
 	X(vkCmdCopyBufferToImage, void, (VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *)) \
-	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *))
+	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *)) \
+	X(vkCreateShaderModule, VkResult, (VkDevice, const VkShaderModuleCreateInfo *, const void *, VkShaderModule *)) \
+	X(vkDestroyShaderModule, void, (VkDevice, VkShaderModule, const void *)) \
+	X(vkCreatePipelineLayout, VkResult, (VkDevice, const VkPipelineLayoutCreateInfo *, const void *, VkPipelineLayout *)) \
+	X(vkDestroyPipelineLayout, void, (VkDevice, VkPipelineLayout, const void *)) \
+	X(vkCreateGraphicsPipelines, VkResult, (VkDevice, VkPipelineCache, uint32_t, const VkGraphicsPipelineCreateInfo *, \
+		const void *, VkPipeline *)) \
+	X(vkDestroyPipeline, void, (VkDevice, VkPipeline, const void *)) \
+	X(vkCmdBindPipeline, void, (VkCommandBuffer, uint32_t, VkPipeline)) \
+	X(vkCmdBindVertexBuffers, void, (VkCommandBuffer, uint32_t, uint32_t, const VkBuffer *, const VkDeviceSize *)) \
+	X(vkCmdSetViewport, void, (VkCommandBuffer, uint32_t, uint32_t, const VkViewport *)) \
+	X(vkCmdSetScissor, void, (VkCommandBuffer, uint32_t, uint32_t, const VkRect2D *)) \
+	X(vkCmdDraw, void, (VkCommandBuffer, uint32_t, uint32_t, uint32_t, uint32_t))
 
 #endif
