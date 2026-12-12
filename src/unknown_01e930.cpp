@@ -1018,6 +1018,29 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // 275/277, with function_80e13 286/288. Short-circuit skip or true before the second query with that
 // reader 286/260 (260 grows to 1114 B). Direct queries or short-circuit skip with function_80e14 245/280.
 // The 245s also have four int3 bytes after the return. Body restored.
+// M3 lane 3 r381 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x1564e0, 0x156b30 and 0x156960,
+// all MATCH each run; in place control 274 at 1101 B). In the existing /arch:SSE file (the allowed move, screened only),
+// on lane 3 r376's 280 form (function_80e14, one `loading` result, the skip flag started true): the texture data output
+// zero-initialised at the top and set to NULL again 282 (1098 B, frame 0x44: the second store is merged away); a dead
+// `__int64 start = 0;` at the top 280 (same code); both outputs zero-initialised at the top with the size zeroed again
+// 265 (1098 B, frame 0x48: two `ebx` stores at the entry as retail, but to the outputs' own homes, and merged to one
+// each); the size's second zero after the memory-status update 270 (1098 B); the status record as `= {0}` with no memset
+// 291 (1082 B). Retail's two entry `ebx` stores go to one dword (status+0x18) and survive, so they are not two plain
+// stores to one local, which merge here. Body unchanged.
+// M3 lane 6 r316 (in a file of its own with /arch:SSE, screened only; the file's other 14 matched functions MATCH each
+// run). M3 lane 1 r99's 150 lead re-measured 150 (frame 0x44 against 0x40). On it: the counter reader's zero not
+// volatile 297 (1054 B, frame 0x38: its zero stores vanish and the top `start = 0` is packed into the status record at
+// +8/+0xc); that with both texture outputs zero-initialised 295 (1065 B); the outputs zero-initialised alone 288 (1101
+// B); the outputs zeroed with no top start zero 278 (1074 B); the top start zero declared after the outputs 150 (same
+// code); `start = 0` placed after the memory-status update 155. Reading: retail's two entry `ebx` stores fit the top
+// `start = 0`'s two dead halves, both packed into status+0x18 ahead of the status clear, and retail's live high half
+// of start shares the reader's high zero cell; the lead stores both halves after the clear in two cells of their own
+// and keeps start's high half apart, which is the 4 bytes. In place unchanged at 274; body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0x155e50/0x1565e0/0x1566c0/0x156620/0x1568d0, all MATCH each run; control
+// 274): the elapsed test as `(real)timing_ticks_to_seconds(elapsed) < 0.1f` 274 (same code); the direct-sound pointer
+// read once into a local for its two uses 279 (1098 B, retail's size); both 279; the large flag and size declared at
+// the top 288 (1100 B); the attempt counter declared at the top 287 (1101 B). In place unchanged at 274; body
+// unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

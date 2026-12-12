@@ -1440,6 +1440,17 @@ extern "C" void _ReadWriteBarrier(void);
 // taking (actor index, state) that looks the actor up, runs the arms and returns the actor for the final store 44; the
 // NONE test held in a named bool 44; an always-inline (actor, slot) routine that casts the slot and then clears its own
 // slot parameter 44 (all 208 B, the barrier-free code: the inlined parameter's copy is still propagated). Body unchanged.
+// M3 lane 3 r381 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). The pool's data read into a
+// local ahead of the state, then the barrier and the index arithmetic, 10 (205 B, first +0x0: the data loads first;
+// lane 4 r320's order with the state first re-measured 10); the state first, the data local, the lookup and then the
+// barrier 6 (same code); a second barrier between the actor and the state declared after it 6 (same code); a `state &&`
+// guard ahead of the busy test 48 (209 B: the slot loads in the entry block but after the add, with a test); the actor
+// declared `register` 6 (same code). Body unchanged.
+// M3 lane 8 r310 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). The final 0x450 store moved up
+// after the barrier, ahead of the busy test, 52 (189 B); the barrier moved from the top to after the final store 51
+// (190 B); the point copied with `memcpy` (12 bytes) 6; the state formed from `&slot[0]` 6; the state formed after the
+// barrier through `static_cast` via `void *` 6 (the 6s the same code). Body unchanged; the only difference is still the
+// slot parameter's load, retail's in the entry block ahead of the index mask, ours after the busy test.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3128,6 +3139,20 @@ void function_1f86a0(long actor_index);
 // About 25 forms leave it at 2 or worse (the store through the selection view 141), and every spelling that adds one
 // cursor step there also moves the waiting arm (19 to 33). The form moves a store, so it is kept only inside a byte
 // match. Body unchanged.
+// M3 F545 (fast, control 3 at 861 B). Left at +0x1cb and +0x1d6, EDX for EAX copying the default
+// object, then the failure jump at +0x345. On the release-result form (2), a typed slot payload with creation
+// byte and separate final short 2. Seat pointer across updates and dispatch from the selection 7, from the
+// slot 188, object pointer from admission through dispatch 2, flags pointer after joint lookup 122, seat and
+// object pointers together 7. Flags read or updated between target read and copy 141/140. Flags captured after
+// the copy and updated at the near radius, built bit by bit, or read between radii 2 each. One target index
+// for both transfers 2, through validation 130 (EAX copy but DX seat and CL flags), through the range call 60,
+// selecting the source by address 191. NOT kept: order, only one point.
+// M3 lane 6 r316 (fast screens with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the release-result
+// lead rebuilt at 2). Forms: the waiting arm's seat read through a file-local typed getter taking the type mask 3
+// (same code); on the lead, the waiting arm's seat store through a file-local inline setter 2, the 0x1b8c80 result
+// stored through a file-local inline element setter 2, the join's element pointer declared in the outer block beside
+// the joint index 2 (the three 2s the same code), the default arm's object store through a file-local inline setter on
+// the selection 141 (+0x51). The default arm's EDX load is not chosen by the pass after allocation. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

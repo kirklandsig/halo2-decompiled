@@ -749,6 +749,115 @@ static void peers(void)
 	set_base(0);
 }
 
+/* the link's broadcast endpoint as network_link_open_endpoint 0x92ae0
+   opens it (any address, the game's port 1001, no blocking, broadcast on)
+   under the base set now; -1 when it cannot be */
+static long broadcast_endpoint(bool broadcast)
+{
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	LONG one = 1;
+	test_socket_address any = test_ipv4(0, 1001);
+	if (s != -1 && ((broadcast && setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one)) != 0) ||
+		bind(s, (const sockaddr *)&any, 0x10) != 0))
+	{
+		closesocket(s);
+		s = -1;
+	}
+	return s;
+}
+
+/* a base whose game port 1001 is free on this machine */
+static bool free_link_base(unsigned *base)
+{
+	unsigned short port = 0;
+	for (int tries = 0; tries < 20; tries++)
+		if (port_test_free_udp_port(&port) == 0 && port > 1001)
+		{
+			*base = port - 1001u;
+			return true;
+		}
+	return false;
+}
+
+/* The system link broadcasts: function_b2ea0 0xb2ea0 sends its session
+   query, and function_093fa0 0x93fa0 the answer, to 255.255.255.255 on
+   the game's port 1001. Natively a broadcast goes to the host's broadcast
+   address for the port's network (127.255.255.255 for 127.0.0.1), at this
+   copy's base and each base PORT_ONLINE_LINK_BASES names. Three copies'
+   endpoints in one process: this one's, a listed copy's and an unlisted
+   one's. (system_link_test.py runs the game's own query and answer
+   between two processes.) */
+static void broadcasts(void)
+{
+	unsigned own = 0, listed = 0, unlisted = 0;
+	check(free_link_base(&own) && free_link_base(&listed) && free_link_base(&unlisted) &&
+		own != listed && own != unlisted && listed != unlisted, "broadcasts: three bases with port 1001 free");
+	set_base(listed);
+	long s_listed = broadcast_endpoint(true);
+	set_base(unlisted);
+	long s_unlisted = broadcast_endpoint(true);
+	char list[64];
+	sprintf(list, "x,%u,70000,%u", listed, listed);
+	port_test_setenv("PORT_ONLINE_LINK_BASES", list);
+	set_base(own);
+	long s_own = broadcast_endpoint(true);
+	check(s_own != -1 && s_listed != -1 && s_unlisted != -1, "broadcasts: three endpoints on port 1001, one per base");
+
+	static const char query[] = "session query";
+	test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query),
+		"sendto 255.255.255.255:1001: all the bytes");
+	char buffer[64];
+	test_socket_address from;
+	memset(buffer, 0, sizeof(buffer));
+	check(receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
+		memcmp(buffer, query, sizeof(query)) == 0, "a listed copy's base gets it (PORT_ONLINE_LINK_BASES; junk entries skipped)");
+	check(from.port == htons(1001) && from.ipv4_address == htonl(test_loopback),
+		"from the sender's game port 1001 (less the sender's base) at 127.0.0.1");
+	check(receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+		"this copy's own base gets it too, as a console hears its own broadcast");
+	check(!wait_readable(s_listed, 50), "the listed base gets it once (a base listed twice is sent once)");
+	check(!wait_readable(s_unlisted, 300), "a base not listed does not get it");
+
+	/* PORT_ONLINE_BROADCAST names the address; one that does not read is
+	   left out */
+	port_test_setenv("PORT_ONLINE_BROADCAST", "127.0.0.1");
+	set_base(own);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query) &&
+		receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
+		receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+		"PORT_ONLINE_BROADCAST=127.0.0.1: sent there, to both bases");
+	port_test_setenv("PORT_ONLINE_BROADCAST", "next door");
+	set_base(own);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query) &&
+		receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
+		receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+		"an unreadable PORT_ONLINE_BROADCAST is left out (127.255.255.255 again)");
+	port_test_setenv("PORT_ONLINE_BROADCAST", NULL);
+
+	/* without the broadcast option the host refuses (the game always sets
+	   it, 0x92ae0) */
+	port_test_setenv("PORT_ONLINE_LINK_BASES", NULL);
+	set_base(own);
+	long quiet = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address any = test_ipv4(0, 0);
+	check(quiet != -1 && bind(quiet, (const sockaddr *)&any, 0x10) == 0 &&
+		sendto(quiet, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == -1 && other_reason(),
+		"without SO_BROADCAST a broadcast fails with the host's own reason");
+	closesocket(quiet);
+
+	/* with the link down there is nowhere to send it */
+	port_test_setenv("PORT_ONLINE_ADDRESS", "off");
+	set_base(own);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == -1 &&
+		WSAGetLastError() == WSAEHOSTUNREACH, "with the link down a broadcast has no route (WSAEHOSTUNREACH)");
+	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	closesocket(s_own);
+	closesocket(s_listed);
+	closesocket(s_unlisted);
+	set_base(0);
+}
+
 static void link_down(void)
 {
 	XNADDR address;
@@ -778,6 +887,7 @@ int __cdecl main(void)
 	addresses();
 	qos();
 	peers();
+	broadcasts();
 	link_down();
 	check(XOnlineCleanup() == S_OK && WSACleanup() == 0 && XNetCleanup() == 0, "the three clean-up calls (transport_shutdown 0x8d970)");
 	printf("%d of %d checks pass\n", checks - failures, checks);

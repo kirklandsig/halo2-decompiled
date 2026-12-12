@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11180 retail functions now match byte for
+Decompilation is under way, and 11185 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11180 of 11326 game functions (2504879 of 2786206 bytes, 89.90%)
+matched 11185 of 11326 game functions (2512722 of 2786206 bytes, 90.18%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12649 of 17654 functions in scope (2799666 of 3904218 bytes, 71.71%)
+matched 12654 of 17654 functions in scope (2807509 of 3904218 bytes, 71.91%)
 ```
 
 Matched code so far includes:
@@ -91,13 +91,14 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-12 every object compiles and
-the game links with the stub files; 17 functions with source are not
-reachable yet, and 10 of 2741 named globals are not at retail's starting value
-yet (7 of them are the physics library's license data, left out on purpose).
-There are more named globals than the 2732 before because Codex lane P's
-rounds 738 to 740 give shared strings and tables their own named globals at
-retail's addresses. The table is under [Recompiling](#recompiling).
+The whole-game build is tracked too. On 2026-12-12, after batch 602, every
+object compiles and the game links with the stub files; 11 functions with
+source are not reachable yet, and 14 of 2740 named globals are not at
+retail's starting value yet. Seven of them are the physics library's license
+data, left out on purpose. Four are the view limits: retail's image leaves
+them at zero and its startup code sets them, while the source gives them the
+same values when the game is built. The table is under
+[Recompiling](#recompiling).
 
 ## Recompiling
 
@@ -136,6 +137,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 | 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 | 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
+| 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -203,11 +205,14 @@ So the work runs in stages:
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
 7. **Native port (started).** The game and Havok code from stages 3 and 5,
    with the Xbox SDK, Bink and the other libraries replaced. Its layers are
-   in [port/](port/README.md): with them clang compiles all 1,824 game
+   in [port/](port/README.md): with them clang compiles all 1,825 game
    files, and the objects link into one image that lacks no platform or game
    name. The image starts, runs the whole graphics and sound start-up on
-   headless devices, and runs its frame loop at 60 frames a second; going
-   further needs the game's own data files, which are not in this repository
+   headless devices, and runs its frame loop at 60 frames a second. With the
+   game's own data files, which are not in this repository and come from the
+   user's own copy, it reaches the title screen and waits for START: the
+   logo, its text in the game's own font and the 3D scene behind them, drawn
+   headless (the pixel stage still runs in software)
    ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
 
 ## Build and check

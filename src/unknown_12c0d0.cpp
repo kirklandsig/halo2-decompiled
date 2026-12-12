@@ -1850,6 +1850,26 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // patch). A forced-ranking search on it (12 single decisions): none below 124; six register pairs differ (the
 // priority in ECX, retail's zero register in EBX after the load call, the loop's pointer and pool global). Body
 // unchanged.
+// M3 lane 8 r309 (H2M_FAST with 0x12c960, 0x12c990 and 0x12c820, all MATCH each run; control 188 at 651/658 B). On
+// lane 3 r380's 124 lead (rebuilt 124, first +0xcd; left: retail copies the shared texture into the result inside
+// the throttle test's block, computes the priority in ECX with `mov ecx, 2` ahead of the restricted test and tests
+// the flags in BL; ours copies at the join, uses EDX and CL and makes the last arm branchless): `long priority = 2;`
+// with the chain's restricted arm repeating it and no final else 210 (651 B, first +0x16); the same with an empty
+// restricted arm 221 (645 B); `short priority` 136 (648 B). The lead without its getter change (main's getter, the
+// shared local copied at the end, the flat chain) 164 (648 B, first +0x97). On main: the chain ending
+// `else if (flags & 16) priority = 1; else priority = 2;` 214 (653 B). Body unchanged.
+// M3 lane 2 r226 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80
+// and 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Reading on the body with the getter setting its
+// result ahead of the build call, the repeated priority arm and the fallback switch setting `failed` (220, 669 B):
+// the inlined getter's own result already has retail's EDI over the getter block and the else-if tests it there; what
+// differs is that the function's result is never coloured after it. Its whole-function candidate ranks -22 in the
+// first pass and the bitmap's -40, both under the loop's hoisted pool global (-1), which takes EBP first; retail has
+// the result in ESI from the entry block and the bitmap in EBP until the loop's pool global takes EBP over. Forms on
+// that body: the loop's calls passing priority 2 220 (same code); `bool waited = false;` declared with the other two
+// flags 220 (same code); `failed = true;` ahead of the fallback switch 220 (same code); the fallback test as two
+// nested ifs 220 (same code); the load's miss arm written first 222 (672 B); that body with main's priority chain
+// 232 (679 B); without the getter order 191 (664 B). On main: the loop's calls passing priority 2 188 (same code);
+// `waited` initialised with the flags 188 (same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
