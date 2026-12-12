@@ -2559,6 +2559,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // copy 119 (914 B); the named copy with the close's argument as an explicit `s_file_handle(*handle)` temporary 114
 // (917 B: the copy still coalesces); `empty_header` declared ahead of `bytes_written` 7; the header, its clears and
 // the write in a `{}` block of their own 7 (both the same code). Body unchanged.
+// F539: the query and transfer slots agree. At +0x1e1 the write zero takes EAX ahead of the handle, and the
+// checksum loads into EDX. Copying the stored word from the byte array with memcpy at offsetof(s_cache_header,
+// map_value) and comparing header.map_value gives 5 at 930 B (EAX checksum). NOT kept: two-point gain.
+// Raw handle copied by memcpy at write / close / both 114/119/114, close copy also tested 119, with a write
+// snapshot 114, all four calls on copies 118. Path and checksum via the stored header's current_map view 7.
+// One transfer handle reassigned at close, before or after its test, 114/114. With the checksum copy and a write
+// snapshot, closing via a copied scalar, member, record test or rewrapped scalar 114 each. The positioned-write
+// record or a copied write member with that checksum 114 each. The 114s lose the close copy and end at 917 B.
 // @retail 0x213970
 void function_213970(void)
 {

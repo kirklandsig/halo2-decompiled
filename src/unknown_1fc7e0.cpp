@@ -516,6 +516,12 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // decides across files); the 0x73b store as an if/else 1115; the 0x738 test as one unsigned compare 1126 (5100 B); the
 // target arm's two lookups declared first and assigned after 1102 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
 // (its file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B). Forms: the projectile radius test and its proximity call as two nested ifs 1101 (same
+// code); the blocked-tick bound written `60 * rate` 1101 (same code); the squared distance summed x, y, z 1101 (same
+// code); the ramp chosen by an if/else-if chain in place of the switch 1120 (5104 B); the transition switch and the
+// ramp test reading the state field at each use (no state local) 1105 (5108 B). Body unchanged; still BLOCKED-BY
+// 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

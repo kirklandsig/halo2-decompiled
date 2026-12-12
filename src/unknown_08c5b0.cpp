@@ -867,6 +867,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // affect others' allocation through interference, eligibility or preference, but neither control showed a mechanism for
 // changing the order of the request and the kind in this function. No other acceptable mechanism was identified. Body
 // unchanged.
+// Reading the controller between validation and the commit test, the kind field vs a word copy gave
+// active flag 39/41, selected block kind 36/40, saved flags 31/34, requested mask 42/44,
+// inactive completion mapped to missing 40/40, active request pointer 39/44. Reading the
+// controller on each path with the commit test 32/34, with the saved flags 36/39.
+// The inactive result gives ECX and AX but tests AX twice before loading the controller.
 // M3 lane 13 r227 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator reading on
 // main: the tie stamps run against statement order inside a block (entry block: the request's parameter load 8, the
 // kind's copy 6, the index 5; the controller block likewise, controller 22 over `changed` 21) and rise from block to

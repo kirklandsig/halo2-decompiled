@@ -1051,6 +1051,13 @@ long g_55e6c0;
 // height part as `+ 0xfffff000` 29; the pitch part as `+ 0xff000000` 29 (the three the same code: our build still
 // emits `add 0xfffff; shl 0xc` for the height where retail has `shl 0xc; sub 0x1000`); the factored pitch with the
 // signed height 31 (479 B); pitch, height and packed all signed 151 (495 B). Body unchanged.
+// With signed pitch and the bounded count stored after packing, a count pointer through the loop or just
+// through the store scored 28/28 (NOT kept: 484 bytes, count still in EAX). Packing from the height
+// destination or both dimension destinations 143/173. Layout pointer for the size test 146, store alone
+// 31, both format calls 160, all layout uses 155. Parent size, format or data/lock pointers 29/29/29.
+// Selecting size before layout 29, storing size through its pointer before the common word 48 (height
+// in EAX and count in EDX, but EBX saved before the clears). Seeding capacity in the nonnegative arm
+// 138, separate upper then lower or lower then upper limits testing the raw count 43/166.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
