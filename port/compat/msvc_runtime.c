@@ -345,9 +345,12 @@ int port_iswalnum(unsigned short c)
    narrow in both, which the game uses to put 8-bit names into 16-bit text.
    Integer sizes h, l, I32, I64 (and ll) and the I for a 32-bit size; L
    reads a double (long double is double on the console). %p prints eight
-   upper-case hex digits. Integers are formatted by the host's snprintf;
-   floating-point numbers by port_format_float below, Microsoft's way. A
-   missing string prints as (null). */
+   upper-case hex digits. Integers are formatted by port_format_integer
+   below, by the C standard's rules; floating-point numbers by
+   port_format_float, Microsoft's way. A missing string prints as (null).
+   Nothing here calls the host's own print functions, so the file needs
+   no C99 library (an older Windows C library has no snprintf, and reads
+   %lld its own way). */
 
 struct port_output {
 	void *buffer;
@@ -414,6 +417,74 @@ static void port_put_number(struct port_output *out, const struct port_spec *spe
 		for (i = 0; i < length; i++)
 			port_put(out, (unsigned char)text[i]);
 	}
+}
+
+/* An integer conversion (d, i, o, u, x, X) into text, width included, by
+   the C standard's rules, which are the ones the runtime took from the
+   host's snprintf before (probe.py --runtime compares the two): the
+   precision is the fewest digits, and a zero value with precision 0 has
+   none; # puts 0x or 0X before a non-zero hex value and makes an octal
+   value start with 0; + or a space go before a signed value that is not
+   negative; 0 pads with zeros after the sign and prefix, unless - or a
+   precision is given; - pads on the right. magnitude is the value without
+   its sign. The text is cut at size - 1 characters, as the host's
+   snprintf into a buffer of that size did. */
+static void port_format_integer(char *text, size_t size, const struct port_spec *spec,
+                                unsigned int conversion, unsigned long long magnitude,
+                                int negative)
+{
+	char digits[24];
+	char prefix[3];
+	const char *letters = conversion == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+	unsigned int base = conversion == 'o' ? 8 : conversion == 'x' || conversion == 'X' ? 16 : 10;
+	int is_signed = conversion == 'd' || conversion == 'i';
+	int count = 0, zeros, spaces, length, prefix_length = 0;
+	size_t at = 0;
+	int i;
+
+	for (; magnitude; magnitude /= base)
+		digits[count++] = letters[magnitude % base];
+	if (!count && spec->precision != 0)
+		digits[count++] = '0';
+	zeros = spec->precision > count ? spec->precision - count : 0;
+	if (conversion == 'o' && port_has_flag(spec, '#') && !zeros &&
+	    (!count || digits[count - 1] != '0'))
+		zeros = 1;
+
+	if (is_signed && negative)
+		prefix[prefix_length++] = '-';
+	else if (is_signed && port_has_flag(spec, '+'))
+		prefix[prefix_length++] = '+';
+	else if (is_signed && port_has_flag(spec, ' '))
+		prefix[prefix_length++] = ' ';
+	else if (base == 16 && port_has_flag(spec, '#') && count && digits[count - 1] != '0') {
+		prefix[prefix_length++] = '0';
+		prefix[prefix_length++] = (char)conversion;
+	}
+
+	length = prefix_length + zeros + count;
+	if (spec->zero && !spec->minus && spec->precision < 0 && spec->width > length) {
+		zeros += spec->width - length;
+		length = spec->width;
+	}
+	spaces = spec->width > length ? spec->width - length : 0;
+
+#define PORT_EMIT(c) do { if (at + 1 < size) text[at++] = (c); } while (0)
+	if (!spec->minus)
+		for (i = 0; i < spaces; i++)
+			PORT_EMIT(' ');
+	for (i = 0; i < prefix_length; i++)
+		PORT_EMIT(prefix[i]);
+	for (i = 0; i < zeros; i++)
+		PORT_EMIT('0');
+	for (i = count - 1; i >= 0; i--)
+		PORT_EMIT(digits[i]);
+	if (spec->minus)
+		for (i = 0; i < spaces; i++)
+			PORT_EMIT(' ');
+#undef PORT_EMIT
+	if (size)
+		text[at] = 0;
 }
 
 /* a string argument of either kind, put out with precision and width */
@@ -779,7 +850,6 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 
 	for (;;) {
 		struct port_spec spec;
-		char host[64];
 		char number[512];
 		char *text;
 		int n;
@@ -859,13 +929,6 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			break;
 		i++;
 
-		/* the host's own conversion, without the size, for numbers */
-		n = snprintf(host, sizeof(host), "%%%s", spec.flags);
-		if (spec.width >= 0 && !(c == 'e' || c == 'E' || c == 'f' || c == 'g' || c == 'G'))
-			n += snprintf(host + n, sizeof(host) - n, "%d", spec.width);
-		if (spec.precision >= 0)
-			n += snprintf(host + n, sizeof(host) - n, ".%d", spec.precision);
-
 		switch (c) {
 		case '%':
 			port_put(&out, '%');
@@ -903,16 +966,26 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		case 'o':
 		case 'u':
 		case 'x':
-		case 'X':
-			if (spec.size == '6') {
-				snprintf(host + n, sizeof(host) - n, "ll%c", (int)c);
-				snprintf(number, sizeof(number), host, va_arg(arguments, long long));
-			} else {
-				snprintf(host + n, sizeof(host) - n, "%s%c", spec.size == 'h' ? "h" : "", (int)c);
-				snprintf(number, sizeof(number), host, va_arg(arguments, int));
-			}
+		case 'X': {
+			/* 64 bits for I64 and ll, 16 for h, 32 for any other size */
+			int is_signed = c == 'd' || c == 'i';
+			long long value;
+			unsigned long long magnitude;
+			if (spec.size == '6')
+				value = va_arg(arguments, long long);
+			else if (spec.size == 'h')
+				value = is_signed ? (long long)(short)va_arg(arguments, int)
+				                  : (long long)(unsigned short)va_arg(arguments, int);
+			else
+				value = is_signed ? (long long)va_arg(arguments, int)
+				                  : (long long)va_arg(arguments, unsigned int);
+			magnitude = is_signed && value < 0 ? 0 - (unsigned long long)value
+			                                   : (unsigned long long)value;
+			port_format_integer(number, sizeof(number), &spec, c, magnitude,
+			                    is_signed && value < 0);
 			port_put_number(&out, &spec, number, 0);
 			break;
+		}
 		case 'e':
 		case 'E':
 		case 'f':
@@ -926,10 +999,12 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			}
 			break;
 		case 'p':
-			/* eight upper-case hex digits, as an unsigned number */
-			snprintf(host + n, sizeof(host) - n, spec.precision >= 0 ? "lX" : ".8lX");
-			snprintf(number, sizeof(number), host,
-			         (unsigned long)(size_t)va_arg(arguments, void *));
+			/* eight upper-case hex digits (a %X of precision 8 unless the
+			   format gives one) */
+			if (spec.precision < 0)
+				spec.precision = 8;
+			port_format_integer(number, sizeof(number), &spec, 'X',
+			                    (unsigned long)(size_t)va_arg(arguments, void *), 0);
 			port_put_number(&out, &spec, number, 0);
 			break;
 		case 'n':
