@@ -1036,6 +1036,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `start = 0`'s two dead halves, both packed into status+0x18 ahead of the status clear, and retail's live high half
 // of start shares the reader's high zero cell; the lead stores both halves after the clear in two cells of their own
 // and keeps start's high half apart, which is the 4 bytes. In place unchanged at 274; body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0x155e50/0x1565e0/0x1566c0/0x156620/0x1568d0, all MATCH each run; control
+// 274): the elapsed test as `(real)timing_ticks_to_seconds(elapsed) < 0.1f` 274 (same code); the direct-sound pointer
+// read once into a local for its two uses 279 (1098 B, retail's size); both 279; the large flag and size declared at
+// the top 288 (1100 B); the attempt counter declared at the top 287 (1101 B). In place unchanged at 274; body
+// unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

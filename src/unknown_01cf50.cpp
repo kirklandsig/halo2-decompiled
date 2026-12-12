@@ -193,6 +193,19 @@ void __stdcall function_1c710(void *state);
 // two positions. Returning a screen point from the texture write for all or the last three
 // 551/496, with the setters 436/433. Separate texture mapping 297/297 or 198/204 with the setters.
 // NOT kept: one-caller helper. Retail expands one pair and all four positions.
+// Advancing UV or screen coordinates 188, with the state and blend setters 199/251.
+// Opposing edge loops 119 at 1422 bytes but only two pairs and two positions expand.
+// Mapping the last three UVs from pixels 89 or screen points 100 expands one pair and
+// four positions but calls the mapper three times. All four from pixels 156, forced 297.
+// Direct texture calls with a separate position calculation from UVs, pixels, a point
+// table or edge selection 246/233/295/173 with the setters and member positions.
+// NOT kept: one-caller helper. The 173 still expands three pairs and three positions.
+// Both attributes from pixel edges, normalized edges or biased screen bounds
+// 188. With state and blend setters and texture members 246/251/199, two
+// calls to the member instead of the SDK setter. Mapping each perimeter axis
+// before submission 297, with the setters 297 or 281 (first difference
+// +0x446, four pairs still expand). Short axis mapping and member calls
+// 297/218. NOT kept: one-caller helper. No form calls the SDK setter three times.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -489,6 +502,15 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // read before the lock. NOT kept: one-caller helpers and order.
 // Publishing the palette on success and NULL on failure 71 at 162 bytes. The allocator
 // still needs ESI for the output. NOT kept: six points and a different failure path.
+// Selecting a nonzero entry or byte count for locking 113/99, by success alone
+// 113, by colors after or before creation 73/81. Choosing the copy index after
+// or before creation 93/111. Snapshot for the lock pair or through publication
+// 77/77, returning palette presence 103, keeping failure 91. Available bytes
+// or entries from the destination 89/107. A conditional lock and separate
+// unlock by request, source, status or active palette 93/93/95/96. All four
+// lose 0x12560. The request form delays the EDI save but pops 12 bytes.
+// Letting the allocator clear the slot 76, returning palette presence then 108.
+// NOT kept: early count read at 73, output still in ESI and index in EDI.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -4828,6 +4850,14 @@ void function_48010(real const *color);
 // Comparisons with the current setters 211, cached mode states only 209 or 228 with comparisons,
 // cached head only 207/211. All cached with comparisons and two texture stores 226, single stores
 // for each flag output 277 or 308 via the device. The latter two lose the mode in EBP at +0xa.
+// With the single bind, function_1cbe0 for both formats 268, cached states 250, comparisons
+// zero first 255 or last 242, identity first 241. Typed slots and identity first 229,
+// with cached comparisons 251/236. One alpha write 218, shared texture choice 277,
+// selecting from PSTextureModes 269, with cached comparisons 243/221, 253/239, 241/232.
+// Shared disable, alpha test and clear 235/231. Inline nonzero program, blend selection
+// or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
+// and order. At 204 four state calls remain out of line and all five returns remain.
+// Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
 // Nonzero first / zero first with cached states and comparisons, tag and descriptor chosen
 // together 287/293, slot pointer and descriptor 273/286, format pairs 267/271 (frame 0x40).
 // Three identity rows 204/226, zero matrix with diagonal set 271/291. At submission, select
@@ -7399,6 +7429,17 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // translation 548, with intensity first 569. vector3f_scale in place or separate 548,
 // both phases before PIN 548 with or without vector3f_scale.
 // PIN on successful projection 584 (0x2df00 loses its match).
+// With the product vector, PIN and fractional passes, J after the subtotal
+// 548, aggregate or vector3f_assign 543. Component-initialized view axis
+// with dot3f 543, basis_dot_xzy 542 or subtotals 546/545. Successful projection
+// as the outer branch, nested visibility or scoped query 543. Quotient before
+// PIN 549 or before intensity 463, in-range branch first after the lower
+// limit 245, zero default 466. Three live scalar coordinates scaled before
+// translating as at 0x205be0 543, also with a setter or point initializer.
+// Using the projected point for the products and scale 560. Origin by
+// components for point_offset_along_vector before the products 543, over
+// PIN 569 in place or separate, after the quotient 564. Both MOVAPS remain.
+// NOT kept: copies, order and counter width.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -7864,6 +7905,28 @@ void function_47ea0(short stage, byte flags);
 // Direction or screen outside the loop 182, next endpoint as base 189, also
 // for the midpoint 356. normalize3d 182, rotation defaults before projection 347.
 // The 182 with one height pointer is held as a patch. K still stays in st(0).
+// On the single-radius form, scaled_difference3f with normalize_inline 340,
+// with normalize3d 335. Endpoint setters for start, end or both 313/310/172
+// (both use SSE for the differences). vector3f_assign before normalization
+// 275, after 285. The latter gets FSTP at 0x4f8e0 and FLD at 0x4f8ec, then
+// uses a second slot and branches around the scale. Whole vector copy after
+// 319, aggregate 206. K before I with one or two radius loads 182/177,
+// accumulated 182, named terms 192, K scaled in place 190, one sum 184.
+// Axis loops for delta, correction or both 309/314/320, in place 278/308,
+// copied position 287, products 187 or with differences 288. The 309 and
+// 288 cost 0x4f010. Moving the projection target or shortening the scope
+// of the normalized input 285. NOT kept: order, flag and combined changes.
+// Transfer after dot and scale 283, const projection 212, component
+// initialization before normalization 295, block copies after/before
+// 319/360. Rotation by value or pointer 318, by components 299 (K pops
+// and reloads, but separate output after the length test), with a setter
+// 261 or internal normalization 380. Scalar view differences across the
+// query 182, I K J 188, direct radius bounds 177 (two loads), corrected
+// point setter, leading axes or separate scales 182. Incremental depth
+// 186, horizontal pair 249, aggregate 182. Swapping depth and offset
+// names, splitting the declaration, K first or naming the axes 182
+// (depth still at ESP+0x40), one expression 184. NOT kept: one-caller
+// helpers and order.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -9089,6 +9152,21 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // from first pixel 94. Guard then end by equality 2, with relative column 308
 // or relative row subscript 97. Left edge inside the store with word or byte
 // distance 2. NOT kept: combined changes. Still adds the buffer last at 0x1f913.
+// A signed distance test on X 315, with a cursor 337, typed row 312. Span
+// countdown from a fixed column 308, relative index plus left in the test
+// 334/357. Word lock at entry, on success or after clipping, pitched rows or
+// moving origin 2. Signed span then index to equality 45 (lock first, two LEAs,
+// width hoisted), last index 121, end pointer 312. Compare edges first then
+// index words or bytes to equality 93 (extra JE), absolute subscript 317.
+// Pitched index or signed count-up 94, advancing address 162. NOT kept: combined
+// changes and order. At 2, ECX is still added last instead of being the LEA base.
+// With both signed extents before the rows as at 0x13d80, relative indices
+// 328, absolute X 310, absolute Y 329, both signed distance tests 336,
+// typed row 307. Top plus relative Y in the test 130, both axes 313.
+// Advancing Y in the pitch product with a word lock 287, also advancing
+// X or the origin at the store 287, with a column cursor 332 or signed
+// span 290. Postincrement in the row test 304, both tests 334. NOT kept:
+// combined changes. The matched copy at 0x13d80 also adds the buffer last.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
