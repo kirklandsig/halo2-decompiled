@@ -711,6 +711,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // the cosine for the j and k rows 1592 (7120 B) [833, 377], still component-first (the copy is propagated); the cross
 // terms ahead of the projection 1592 (7120 B) [845, 366]; i and j named as well 1814 (6904 B) [806, 408]. Body
 // unchanged.
+// M3 lane 6 r316 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100; control 1509). Forms: the
+// override axis read ahead of the actor's own axis 1507 (order only); the element angle held as a `double` 1615 (7156
+// B, frame 0x1b8); sine and cosine named as `double` locals ahead of the turn call 1598 (frame 0x1b8); the throttle
+// local renamed 1509, the movement block pointer renamed 1509 (same code each: names do not move these homes).
+// Reading: retail's stack total (0x1e0: the frame with its pushes and return address) is a multiple of 8, ours (0x1dc)
+// is not, and retail gives sine and cosine their own cells at 0x8c/0x90; a double here pads the frame but takes those
+// cells. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

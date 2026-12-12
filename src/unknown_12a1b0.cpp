@@ -4256,6 +4256,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the definition guard 567 (2519 B, first +0x1c) [194, 95]; `(bool)` on the two post-walk alternate compares 593 (2527 B)
 // [196, 98]; both 580 (2511 B) [184, 85]. Other forms: the element as `definition->tracks + i` 495 (same code); the
 // transition test through 0x21a050 re-measured 666 (2484 B, called, as listed). Body unchanged.
+// M3 lane 6 r316 (fast screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80; control 495). Forms: the
+// walk's next state through one transition-table pointer chosen once by the track's alternate flag 658 (2496 B); the
+// listener-gain clear as one chained assignment of 0.0f to the four elements 594 (2518 B, zeros through XMM); the
+// creation block clearing the sound index itself, with the reset under the sound-index test alone 495 (2504 B, a tie);
+// both 594; that creation form with `alternate` computed inside the definition guard 656 (2488 B, first +0x1c).
+// Allocator reading on main: the track definition (120) takes EBP; the track itself is cut into pieces of 156, 132 and
+// 116. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
