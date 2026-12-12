@@ -537,6 +537,14 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // 402, test clipped first 416. In-place point_offset_along_vector 381, real_point3d_set for the displaced
 // vertex 381, dot_product2d_stepwise for clip distance 381. The original still carries iteration in EDX
 // and stores the secondary count at +0x18. Body unchanged.
+// F556. Break at a closed ring with a do or while loop, break on empty at the latch, or copy the
+// previous point with memcpy 381 each. Load the corners on the first projection 379 (pass in memory
+// but frame 0x58), carry the point as soon as the normal is formed 379. Take the successor value
+// with the orientation in clipping or both walks 432/442 (edge table in EDX but frame 0x60).
+// Initialize the plane with zero distance 382. Set the count, mask, corners and count, or all three
+// on the first projection 324/379/400/419. Select the prior output before taking the next bank 440.
+// NOT kept: order. The 324 moves the four past the loop head and still tests DX. Retail sets four
+// before the loop and tests the pass at +0x18, where the original still saves the secondary count.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1683,6 +1691,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // (axes base +0x74 but five padding bytes). Input memcpy or initial point setter with early defaults
 // 353/353, late defaults and world record first 245/245. NOT kept: order, repeated test and parameter type.
 // Still +0x4e on 245, late index stores, copy reuses ECX, neighbour products and axes base differ.
+// F556 on the scoped bool form with both -1 indices before seeding and the world record first.
+// Begin the collision record before seeding 354 or before normalization 350, scope the initial
+// point with the record 350, assign the cluster only on a hit 316 (1774 B), unsigned indices 350.
+// Set the material only for a new query 344, select a const hit on success 354, copy the seed
+// words with memcpy 420, save the seed only in deterministic mode 313, separate query directions
+// 350. NOT kept: type, order and repeated test. The 313 frame is 0x1170 but EBP still carries -1
+// through the query instead of the input vector. The original frame remains 0x1178.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
