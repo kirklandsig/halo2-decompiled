@@ -2779,6 +2779,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // loop's channel_play expansion, the default angles copied through integer registers in retail, the projection input
 // through a stack copy, and the tail's 0xcd660 call); with the default angles copied as one aggregate as well 672
 // (3357 B). Body unchanged; BLOCKED-BY 0xcd660 and the overlay loop's inline decision.
+// M3 lane 13 r228 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Forms: the first activity cleared by an `if`
+// after the 0x111590 call (in place of the `&=` step) 669 at 3403 B, NOT kept: the aligned rows rise to 268/188/92, so
+// the gain is only the length; the definition's two flag tests through TEST_FIELD_BIT 677 (same code); the seat-scaled
+// channel's scale chosen by a conditional into one sample call 796. The overlay ratio: this build factors every
+// one-expression spelling to `(x + 1) * 0.5` where retail multiplies by 0.5 and adds 0.5 from one register:
+// `x / 2.0f + 0.5f`, `0.5f + x * 0.5f`, `0.5f * x + 0.5f` and `(x + 1.0f) / 2.0f` 677 each (same code); only the
+// product then `ratio += 0.5f` (two statements) gives retail's rows, 656 at 3403 B (aligned 261/181/87), a split
+// expression, match-only lead. Body unchanged; BLOCKED-BY 0xcd660 (contributor) and the overlay loop's inline decision.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

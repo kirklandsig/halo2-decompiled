@@ -2567,6 +2567,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // One transfer handle reassigned at close, before or after its test, 114/114. With the checksum copy and a write
 // snapshot, closing via a copied scalar, member, record test or rewrapped scalar 114 each. The positioned-write
 // record or a copied write member with that checksum 114 each. The 114s lose the close copy and end at 917 B.
+// M3 lane 16 r265 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The write through a new file-local inline wrapper taking the handle by value, the flags built inside, 114
+// (917 B: the write block is retail's, the close's `mov ecx, eax` copy is lost); the same wrapper taking the handle by
+// pointer 7 (main's code); the by-value wrapper with the close's handle copied into a local in the close arm and pushed
+// as `s_file_handle(local)` 114 (917 B: the checksum loads into EAX as in retail, only the close copy and two pads left);
+// that local formed under `if (!written)` with the open test nested 114; a blocking write helper returning
+// `bytes_written == 0x800` 355 (not expanded, frame 0x940). A forced-ranking search on main and one on the two-local
+// form found no single decision that matches. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
