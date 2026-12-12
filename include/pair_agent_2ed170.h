@@ -78,6 +78,14 @@ class pair_agent_2ed170 : public sized_2ed170
 public:
 	long result;
 
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
+	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);
+	virtual void process_contacts(void const *a, void const *b, void const *input, void *hits);
+	virtual void cleanup();
+	virtual void is_symmetric(bool *result);
+	virtual void update_filter(void const *a, void const *b, void *input);
+
 	__forceinline pair_agent_2ed170(description_2ed170 const *description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3) :
 		sized_2ed170(arg_3)
 	{
