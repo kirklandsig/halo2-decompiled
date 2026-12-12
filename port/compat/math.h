@@ -33,17 +33,39 @@ double __cdecl floor(double x);
 double __cdecl ceil(double x);
 double __cdecl fabs(double x);
 
-/* the float functions the game calls by name */
-float __cdecl sqrtf(float x);
-float __cdecl sinf(float x);
-float __cdecl cosf(float x);
-float __cdecl tanf(float x);
-float __cdecl expf(float x);
-float __cdecl logf(float x);
-float __cdecl powf(float x, float y);
-float __cdecl fmodf(float x, float y);
-float __cdecl floorf(float x);
-float __cdecl fabsf(float x);
+/* the float functions the game calls by name, defined here on every host:
+   in double, rounded to float, as the C++ float forms below compute.
+   Windows's 32-bit C libraries do not export them (msvcrt.dll and
+   ucrtbase.dll have none of these but powf, in ucrtbase only), so a Windows
+   build would otherwise leave them unresolved (port/README.md, "Linking");
+   and an ELF host's own float functions are other algorithms, whose result
+   differs from the double function's rounded to float in about one call in
+   70 for sinf, cosf and tanf on this host (probe.py --host-differences), so
+   Linux and Windows builds would not compute the same. The console's code
+   for them is not read; its library has no float sine or cosine of its own
+   (port/README.md, "Host differences"). */
+#ifdef __cplusplus
+#define PORT_MATH_INLINE inline
+#else
+#define PORT_MATH_INLINE static __inline
+#endif
+#define PORT_MATH_F1(name) \
+	PORT_MATH_INLINE float __cdecl name##f(float x) { return (float)name((double)x); }
+#define PORT_MATH_F2(name) \
+	PORT_MATH_INLINE float __cdecl name##f(float x, float y) { return (float)name((double)x, (double)y); }
+PORT_MATH_F1(sqrt)
+PORT_MATH_F1(sin)
+PORT_MATH_F1(cos)
+PORT_MATH_F1(tan)
+PORT_MATH_F1(exp)
+PORT_MATH_F1(log)
+PORT_MATH_F2(pow)
+PORT_MATH_F2(fmod)
+PORT_MATH_F1(floor)
+PORT_MATH_F1(fabs)
+#undef PORT_MATH_F1
+#undef PORT_MATH_F2
+#undef PORT_MATH_INLINE
 
 PORT_EXTERN_C_END
 
