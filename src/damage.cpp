@@ -3260,6 +3260,16 @@ struct s_unit_event
 // test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
 // update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
 // block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420 at 1868 B, +0xc). Reading: past the destroy block ours already cross-jumps the two 0xdb110 calls as
+// retail does; what is left is the EBX/EBP exchange (the permutation pointer and, later, the object pointer). Every
+// candidate coloured ahead of the permutation pointer carries an EBX score of 1100 to 1700, so the pointer takes EBP
+// as soon as it colours ahead of the region index. Forms: the ejection seat as a typed seat-definition pointer 420
+// (same code); the region state through a pointer to its element, `+ region_index`, 420 (same code); the damage
+// source passed as the call's argument with a `(byte)` cast 459; the body vitality cleared through a fresh object
+// lookup in both destroy arms 608 (1940 B); the region reference declared ahead of the object lookup 420 (same code).
+// Re-measured: both notifications through a named object pointer fetched again before each test 416 (lane 12 r240's
+// form). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
