@@ -4245,6 +4245,17 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the gain total declared ahead of the scale 496; both gain loops as `for` loops over the one index 495; the resume
 // test nested (`if (flags & 0x10) { if (state == 0) ... }`) 495; the shared-source test with `!= 0` on the
 // definition bit 495 (each the same code). Body unchanged.
+// M3 lane 6 r315 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, MATCH each run; control 495 at 2504/2518 B, brackets = [aligned, registers and slots
+// masked], control [269, 127]). The track definition walked as a pointer from the block's first element (stepped in the
+// loop's increment) gives retail's register roles for the whole loop: the track takes EBP, the definition stays in its
+// stack home and is reloaded into EDX, and the first alternate test becomes retail's `mov eax, [edx + 0x44]; or esi, -1;
+// cmp eax, esi`: 639 (2535 B) [206, 108]. Retail forms the element from the index in each pass (`imul edx, edx, 0x58`),
+// so the walk is a lead, not retail's form: what it changes is the 160 points the loop-top block gives the definition
+// when its address is formed in place (definition 120 against the track's 100 on main). On the walk: `alternate` inside
+// the definition guard 567 (2519 B, first +0x1c) [194, 95]; `(bool)` on the two post-walk alternate compares 593 (2527 B)
+// [196, 98]; both 580 (2511 B) [184, 85]. Other forms: the element as `definition->tracks + i` 495 (same code); the
+// transition test through 0x21a050 re-measured 666 (2484 B, called, as listed). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
