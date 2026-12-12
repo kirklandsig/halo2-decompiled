@@ -3120,6 +3120,14 @@ void function_1f86a0(long actor_index);
 // read through the actor fetched again by index 176 (874 B, +0xc); `result` declared first, ahead of the actor 10
 // (+0x7); the joint index declared at function scope beside `result` 3 (same code); the default arm first under a
 // negated slot test with the waiting arm as its else-if 34 (+0x16e). Body unchanged.
+// andrewnakas (#2030, 2026-12-12; full build with stand-in headers on r1434, only this function changed): in the
+// failed block, the result set to the joint index first and cleared to NONE only inside the `if` that releases the slot
+// 2 (the same behaviour; retail's `je` there then reaches the shared `mov eax, ebx` / `ret 8` epilogue at +0x345, as
+// retail does). Left at 2: at +0x1ca the default arm's `element->object_index` copy goes through EDX where retail uses
+// EAX, a scratch temporary that takes the rotating cursor's next register after the seat block's four temporaries.
+// About 25 forms leave it at 2 or worse (the store through the selection view 141), and every spelling that adds one
+// cursor step there also moves the waiting arm (19 to 33). The form moves a store, so it is kept only inside a byte
+// match. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
