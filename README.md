@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11190 retail functions now match byte for
+Decompilation is under way, and 11191 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11190 of 11326 game functions (2518986 of 2786206 bytes, 90.41%)
+matched 11191 of 11326 game functions (2520408 of 2786206 bytes, 90.46%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12659 of 17654 functions in scope (2813773 of 3904218 bytes, 72.07%)
+matched 12660 of 17654 functions in scope (2815195 of 3904218 bytes, 72.11%)
 ```
 
 Matched code so far includes:
