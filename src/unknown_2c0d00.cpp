@@ -1802,6 +1802,16 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // alone 715, relationship alone 715. One permission through both relationship and motion 882, using the
 // skip flag for motion 865, for settings and motion 865. NOT kept: three points. Both 715s set DL by
 // comparison. Retail loads 1. The +0x4a branch still skips the no-actor store.
+// M3 lane 15 r222 (fast screens with 0x2c0d00, 0x29a190 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a).
+// On the lead's 377 (retail's no-actor store plus `enabled` declared with the motion defaults, where the rows line
+// up; both match-only) a forced-ranking search (40 single decisions) gets no lower than 371, so many decisions are
+// still missing there (the loop head's pool load, the location and query scratch picks, the marker loops'
+// position/direction pair, the sphere radius/z pair).
+// Forms on main: the first two marker loops reading `first_markers[m]` / `second_markers[m]` at each use (no marker
+// pointer) 899 (3793 B); the unit/ignore skip as two `if`s 718 (same code); the object index read from the index
+// array at each use (no object index local) 863 (3713 B); the sphere radius and `local_4d3867` given descriptive
+// names 718 (same code); the other actor's facing test on `local_4d3867` (`&& !local_4d3867`) 882 (3718 B).
+// Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

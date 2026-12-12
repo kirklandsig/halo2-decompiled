@@ -3253,6 +3253,13 @@ struct s_unit_event
 // pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
 // its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
 // ahead of the mode test, 451 (first difference +0x4). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
+// each run; control 420 at 1868 B, +0xc, 187 rows unaligned by difflib, 32 with registers masked). Forms: the
+// damage-source block's tests with the NONE test first 358 (1868 B), but retail reads the mode first and the aligned
+// count rises to 196 (masked 35), so the drop is positional only: not kept; the seat-eject bool as a `0x80000` mask
+// test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
+// update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
+// block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
