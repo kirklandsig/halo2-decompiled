@@ -3245,6 +3245,14 @@ struct s_unit_event
 // the end, which the folded controller hid; that through the existing event_player_get and its local_index 450 (same
 // code); the controller local through event_player_get 420 (the body's code); the region state update indexed through
 // region_reference 420 (same code), and that with the player pointer 450. Body unchanged.
+// M3 lane 2 r225 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH each run; control 420).
+// Reading: the permutation pointer (66) still colours ahead of the region index (58); with only EBX and EBP free the
+// index scores EBX higher, so the pointer takes EBP. Forms: the info parameter read once through its address for the
+// region pointer 420 (same code); the region index copied once into a named local for the region, the 0xa8360 call
+// and the update 420; the accumulator read once through its address into a local for the 0x400 store 420; the region
+// pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
+// its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
+// ahead of the mode test, 451 (first difference +0x4). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
