@@ -1714,6 +1714,25 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // output declared at the top of the kind-24 arm 238 (same code); the hit copy declared ahead of the origin copy 237
 // (a declaration order, under the bar); the two entity indices declared ahead of the valid flag 238 (same code); the
 // friction and restitution outputs declared in the other order 238 (same code). Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x1829b0, 0x1821d0, 0x183670, 0x182b90 and 0x1c5400, all MATCH each run;
+// control 238 at 1247/1243 B, frame 0x40, aligned 138). The array-member write that gives 0x22cf0's offset its
+// first-member home does not split this origin: every form below keeps frame 0x40 with x, y and z in one 12-byte
+// home. Forms: the origin's `n[0]`, `n[1]`, `n[2]` assigned from a position pointer's x, y, z 312 (1248 B); assigned
+// `n[2]` first 311; that with both side tests reading `origin.n[]` 312 (same code); three reals read z, y, x and
+// then stored through `n[0..2]` 312 (same code); the hit's `n[]` assigned x, y, z with the position published as one
+// aggregate 309 (1249 B); both 349; the origin through a file-local setter storing `n[0..2]` 251 (1260 B, the same
+// code as real_point3d_set), the hit through it too with the aggregate publish 334; x stored through a `real *` to
+// the first member with y and z assigned directly 312 (1252 B); a three-real store helper taking `&origin.x` or
+// `origin.n` 251 (same code as the setter), with the hit through it as well 334; a helper reading z, y, x from a
+// `real const *` and storing through a `real *` 251, for both 334. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH each run;
+// control 238 at 1247 B). Lane 3 r380's 229 lead rebuilt (the material out-value beside `valid`, the hit copied ahead
+// of the origin, the decode as a switch with the instance arm as the default): 229 at 1243 B, first +0x1a, still
+// 229 rows apart (the root type compare, the 1..16 clamp and the origin copies all differ), so no byte match is near.
+// Forms on main: the hit set member by member and published by aggregate assignment 310 (1249 B); the origin read
+// member by member from the transform 308 (1245 B); one entity local for the root guard (`type == 1 ? entity :
+// NULL`, tested) reused by the else arm's lookup 238 (same code); the plane declared inside each decode arm 238
+// (same code); the next node's shape in a named local inside an `if (first->next)` block 307 (1245 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -1487,6 +1487,17 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // oscillation * 0.15f` 114 (same code); the flag set as `g_55e714 = !(fabs(...) < 0.0001f)` 171 (891 B); the frame
 // count stored from a plain `g_4ba034` read 211 (890 B; 0x118140 also moves, 53 at +0xa); the clamp's upper test
 // first 119 (886 B). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B). The time as two statements (`time = (real)game_time; time *= rate;`): with main's order 114 (same
+// code); read ahead of the fraction with no rate local 147 (884 B); the clock first, then the oscillation, then the
+// fraction and the angle 142 (880 B: the rate's `movsx` and the clock's `fild` become retail's rows, but the random
+// state pointer still loads after the clock reads and the time is kept with `fst` where retail stores and reloads
+// it, frame 0x1c); the rate local first and the time's multiply after the fraction 206 (891 B); no rate local with
+// the multiply after the fraction 161 (889 B). On the 142 order, a `dword *seed` local for the three draws declared
+// after the definition 141 (880 B; the state pointer still loads after the clock), declared ahead of the
+// definition 141 (same code), declared after the time 166 (884 B); the one-statement time with a rate local 141 and
+// 166 for the same two places; the fraction first with the seed local ahead of the definition, one-statement time
+// 158 (881 B), two-statement time 158. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

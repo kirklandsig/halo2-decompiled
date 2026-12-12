@@ -2162,6 +2162,13 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // arm or at one join scored 390/428. Per-path correction availability or carrying lookup success
 // scored 452/476. The two-point difference scored 313 with either output type. Changing the
 // output type alone or naming just the two rotation terms scored 323 each.
+// Completing both horizontal sums in a vector or in delta before storing either gives 80. A pair store
+// 337, the early change flag with scalar stores 77. With that flag, an indexed subtraction or the
+// first subtraction through output 75 each, the latter first differs at +0x113. NOT kept: order and
+// mixed access. Initial memcpy 83, both saved samples via memcpy 215 or vector3f_assign 496.
+// The support handle resolved at both uses 103. Scaled surface loop 92, indexed capture then scale
+// or indexed scaling alone 81. With both sums, an inline support sample and delta test 359, returning
+// false on no body 450, with a previous-sample pointer 446. The support component still needs EDX.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

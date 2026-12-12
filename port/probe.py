@@ -21,17 +21,22 @@ external names the objects need (the port's runtime, the host's C library,
 the console's libraries, compiler support, and any console library function
 called under two calling conventions); --runtime builds the port's C
 runtime test (port/compat/msvc_runtime_test.cpp) as a game file, links it
-with the runtime and the host's C library, and runs it; then it prints
+with the runtime and the host's C library, and runs it; where the test's
+operator delete is the runtime's (clang's msvc targets) it runs the test
+once more in its second mode, which releases an object in a pool with
+delete, and checks that the runtime refuses it with its message and stops
+the program; then it prints
 random floats in random formats through the runtime and compares each with
 a model of Microsoft's rules for printing them (--print-cases), and random
 integers, which it compares with the host's snprintf. With --target msvc
 it builds the test as a Windows program instead (COFF objects, lld-link,
 import libraries made from the export lists of Windows DLLs) and, with
---wine, runs it and the two print checks under Wine. --host-differences
-builds and runs port/compat/host_differences_test.c, short tests of what
-the port leaves as the host's C library has it (the order qsort leaves
-equal elements in, the math functions' last bits, the game's 53-bit x87
-precision). --windows-link (clang, msvc target) links the COFF objects with
+--wine, runs it, its second mode and the two print checks under Wine.
+--host-differences builds and runs port/compat/host_differences_test.c,
+short tests of what the host's C library does where it could differ from
+the console's (the order its own qsort leaves equal elements in, which the
+game no longer meets; the math functions' last bits; the game's 53-bit
+x87 precision). --windows-link (clang, msvc target) links the COFF objects with
 the runtime for Windows with lld-link, against import libraries made from
 the Windows C library DLLs' export lists, and reports what is missing and
 whether the runtime's own names win over the C library's.
@@ -1062,12 +1067,43 @@ def run_integer_check(args, out_dir, compiler, runtime_obj, env, log):
     return 1 if wrong else 0
 
 
+# The runtime test's second mode (msvc_runtime_test.cpp): with this in the
+# environment the test releases an object that lies in a pool with delete,
+# which the runtime's operator delete must refuse.
+POOL_OBJECT_MODE = {"PORT_RUNTIME_TEST": "delete-pool-object"}
+REFUSAL_RE = re.compile(r"port runtime: operator delete of 0x([0-9A-F]{8}), called from "
+                        r"0x([0-9A-F]{8}): operator new did not return this address")
+
+
+def refusal_check(returncode, stdout, stderr):
+    """What the test's second mode did: (passed, a line to print). It
+    passes when the runtime's message names the address the test printed
+    first, the program ended with a failure status (abort: a signal on an
+    ELF host, status 3 from a Windows C library) and operator delete did
+    not return."""
+    text = (stdout + "\n" + stderr).replace("\r", "")
+    address = (stdout.replace("\r", "").split("\n") or [""])[0].strip()
+    m = REFUSAL_RE.search(text)
+    if "operator delete returned" in text or returncode == 0:
+        why = "operator delete took the pool's address and returned"
+    elif not m:
+        why = "the program stopped without the runtime's message"
+    elif m.group(1) != address:
+        why = "the message names 0x%s, the object is at 0x%s" % (m.group(1), address)
+    else:
+        return True, ("operator delete refuses an object in a pool: the message names its address "
+                      "(0x%s) and the call (0x%s), and the program stops there (exit %d)"
+                      % (m.group(1), m.group(2), returncode))
+    return False, "FAIL operator delete of an object in a pool: %s (exit %d)" % (why, returncode)
+
+
 def run_runtime_test(args):
     """--runtime: build port/compat/msvc_runtime_test.cpp as a game file is
     built in this mode (object code, not syntax only), the port's runtime
     (msvc_runtime.c) for the host's own 32-bit ABI, link them with the host's
-    C library and run the test, then the float print check (--print-cases).
-    Returns the exit status."""
+    C library and run the test; where the test's operator delete is the
+    runtime's (clang's msvc targets), run its second mode too (refusal_check);
+    then the float print check (--print-cases). Returns the exit status."""
     out_dir = ROOT / "build" / "port" / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
     compat = args.compat
@@ -1110,6 +1146,15 @@ def run_runtime_test(args):
             break
         if name == "run":
             print(p.stdout.strip())
+            if args.compiler == "clang" and args.target == "msvc-elf":
+                # the test's operator delete is the runtime's here
+                q = subprocess.run(cmd, cwd=ROOT, env=dict(env, **POOL_OBJECT_MODE), capture_output=True,
+                                   text=True, errors="replace")
+                log.append("$ %s %s\n" % (" ".join("%s=%s" % kv for kv in POOL_OBJECT_MODE.items()),
+                                           " ".join(cmd)) + q.stdout + q.stderr)
+                passed, line = refusal_check(q.returncode, q.stdout, q.stderr)
+                print(line)
+                status = status or (0 if passed else 1)
     # the print check needs only the runtime, so it runs whatever the test did
     if built and args.print_cases > 0:
         status = run_print_check(args, out_dir, runtime_cmd[:runtime_cmd.index("-c")],
@@ -1512,7 +1557,8 @@ def run_windows_runtime_test(args):
     once with each Windows C library, from import libraries made from the
     DLLs' export lists (ntdll.dll's standing in for the static part of
     Microsoft's library: the stack probe, the 64-bit helpers). With --wine
-    each program that links runs under Wine (wine_ready), and then the
+    each program that links runs under Wine (wine_ready), then once more in
+    the test's second mode (refusal_check), and then the
     float and integer print checks run through the runtime in a Windows
     program: floats against the model, integers against the host's
     snprintf. Returns the exit status."""
@@ -1590,6 +1636,11 @@ def run_windows_runtime_test(args):
         print("  %-9s links; under Wine (exit %d): %s" % (library, p.returncode,
                                                           out.replace("\n", "\n            ")))
         status = status or p.returncode
+        # the test's second mode: an object in a pool released with delete
+        q = run([wine, str(image)], env=dict(wine_env, **POOL_OBJECT_MODE))
+        passed, line = refusal_check(q.returncode, q.stdout, q.stderr)
+        print("  %-9s under Wine: %s" % (library, line))
+        status = status or (0 if passed else 1)
     if not wine:
         print("  (not run: %s)" % why_not)
         return done(status if linked else 1)
@@ -1734,12 +1785,15 @@ def main():
     ap.add_argument("--host-differences", action="store_true",
                     help="instead of the probe: build port/compat/host_differences_test.c for "
                          "the host's own 32-bit ABI (gcc -m32, or clang for i686-linux-gnu) and "
-                         "run it: the host's qsort with equal elements, the math functions' "
-                         "last bits, and the game's 53-bit x87 precision")
+                         "run it: the host's own qsort with equal elements (the game's is the "
+                         "port's), the math functions' last bits, and the game's 53-bit x87 "
+                         "precision")
     ap.add_argument("--runtime", action="store_true",
                     help="instead of the probe: build port/compat/msvc_runtime_test.cpp as a game "
                          "file in this mode, link it with the port's runtime and the host's C "
-                         "library, and run it; then check its float printing against a model "
+                         "library, and run it; on clang's msvc targets run it once more in "
+                         "its second mode (an object in a pool released with delete, which the "
+                         "runtime must refuse); then check its float printing against a model "
                          "of Microsoft's rules and its integer printing against the host's "
                          "snprintf (--print-cases). With --target msvc: a Windows program, "
                          "linked with lld-link against each Windows C library DLL, run under "

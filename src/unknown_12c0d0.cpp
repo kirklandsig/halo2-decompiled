@@ -1858,6 +1858,30 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // restricted arm 221 (645 B); `short priority` 136 (648 B). The lead without its getter change (main's getter, the
 // shared local copied at the end, the flat chain) 164 (648 B, first +0x97). On main: the chain ending
 // `else if (flags & 16) priority = 1; else priority = 2;` 214 (653 B). Body unchanged.
+// M3 lane 2 r226 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80
+// and 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Reading on the body with the getter setting its
+// result ahead of the build call, the repeated priority arm and the fallback switch setting `failed` (220, 669 B):
+// the inlined getter's own result already has retail's EDI over the getter block and the else-if tests it there; what
+// differs is that the function's result is never coloured after it. Its whole-function candidate ranks -22 in the
+// first pass and the bitmap's -40, both under the loop's hoisted pool global (-1), which takes EBP first; retail has
+// the result in ESI from the entry block and the bitmap in EBP until the loop's pool global takes EBP over. Forms on
+// that body: the loop's calls passing priority 2 220 (same code); `bool waited = false;` declared with the other two
+// flags 220 (same code); `failed = true;` ahead of the fallback switch 220 (same code); the fallback test as two
+// nested ifs 220 (same code); the load's miss arm written first 222 (672 B); that body with main's priority chain
+// 232 (679 B); without the getter order 191 (664 B). On main: the loop's calls passing priority 2 188 (same code);
+// `waited` initialised with the flags 188 (same code). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990 and 0x12c820, all MATCH each run; control 188 at
+// 651/658 B, +0x16). Reading on main: the result's entry NULL sits in EBP and also serves as the zero for the inlined
+// getter's three tests (`cmp eax, ebp`, `cmp [esi + 0x64], ebp`), so the getter's own NULL merges with it; the
+// result's piece from the getter to the load call is never coloured (its cost is not above zero) and the bitmap,
+// coloured late, takes ESI, the only register left (it is also the build call's argument register). Retail clobbers
+// ESI inside the getter (the lock count load and that argument), keeps the getter's NULL in EDI and colours the result
+// in ESI only after it; its zero register (EBX) starts after the load call, where ours tests the memory flags through
+// AL and switches with `sub eax, 0`. Forms: the restricted arm's two stores swapped 188; the cached flag tested as
+// `!((bitmap->flags >> 7) & 1)` 188; the early-return test as `!((bitmap->flags >> 9) & 1)` 188, both 188; the
+// priority chain's flag tests as `(flags >> 3) & 1` and `(flags >> 4) & 1` 188; the level as
+// `!unscaled ? texture_cache_bitmap_level(bitmap, scale) : 0` 188; the fallback loop's two stores swapped 188 (all the
+// same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
