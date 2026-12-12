@@ -455,6 +455,13 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // before locking 73 at 178 bytes, keeping the count pointer through allocation or lock 77/77.
 // NOT kept: testing the palette 59 saves EBP at entry and tests the pointer where retail tests BL.
 // Choosing colors by the palette 74, carrying the successful palette to the output 72 at 178 bytes.
+// C lock with output argument 77. Success after optional fill 75, assigned in both arms 89,
+// preserving the allocation byte only on the no-copy path 92. Common publication via one exit
+// 77, conditional NULL output 89, separate allocated and published objects 72 (150 bytes).
+// Inline size, fill or guarded copy 77 each. Count passed into the fill 73 at 178 bytes, but
+// read before the lock. NOT kept: one-caller helpers and order.
+// Publishing the palette on success and NULL on failure 71 at 162 bytes. The allocator
+// still needs ESI for the output. NOT kept: six points and a different failure path.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -4288,6 +4295,45 @@ long function_184000(long index, long bit);
 // 261, with separate result 243 (NOT kept: byte return and combined edits). Conditional instance sentinel 255.
 // Clearing a Boolean instead 263, 248 with separate result (NOT kept: seven points and 1000 bytes),
 // or with the early section return 295.
+// visible_entry_geometry by index fixes the first LEA (253), by entry 255. Separate result and
+// missing-section return 295 each. Clear visibility instead 246/248, first +0xa4 by index
+// (NOT kept: 1000 bytes). Viewing the 0/1 test through its Boolean byte or using one union
+// for visibility 263 each, guarded 258 each, separate result with early exits 302/303, guarded
+// 298/299, clearing visibility 243 each. No SETNE, but AL still reloads. NOT kept: type and
+// combined edits. Testing the plane flag on both copies restores TEST CL at 255, or 246 on
+// the indexed lookup with separate result and clear. real_point3d_set 264/242 (986/991 bytes).
+// Real indexing, four-component rows or s_shader_transform_table 255/246 each.
+// Indexed lookup with one result, set per material, from definition or copied before writes,
+// 295/293/296/308 with a missing-section return, 239/144/251/239 clearing the result instead.
+// True after visible writes 303 with or without helper. Guard with local visibility 255, clear 261.
+// One result or assigned per material alone 241/146. Per material with plane flags 132, with
+// low byte 245. NOT kept: flag assigned in the branches and tested later. Tag as initial result 248.
+// On the 239 the two material shifts and final CL return agree. Low byte 125, union result 127.
+// Default before priority 229 or 115 with low byte, valid section first 247/107. The instance
+// stays in ECX and section arithmetic follows table_entry_data. NOT kept: order, type and length.
+// Direct short circuit with material branches or base selection 197/262, shared return
+// 260/257, separate 265/264, positive section 263/264. Both sentinels in the expression 262/258.
+// On the 107 with early default and both plane flags 89. Instance first 92, promoted bit 229,
+// instance at call 91, both sentinels there 231. Section field twice, inline stride lookup of the
+// section or all blocks, or s_tag_array 89 each. Separate packed and selected instance or field
+// twice 212 each, model and section pair 223. Pair with either instance form 9 at 997 bytes.
+// Ordinary Boolean conversion 210. At 9 the X normal load follows two matrix loads at +0x2c4
+// and the distance terms rotate. NOT kept: grouped model lookup, low-byte view and order.
+// On the 9, accumulated distance 16, named scaled distance 7, translation or its products 9.
+// dot3f first or last 40, scale in place 94. Normal copy 158, inputs YZX/ZYX/XZY/YXZ/ZXY
+// 18/23/24/15/26. Plane and transform fields 18, staged projection 16, field sum 86,
+// scale and Z together either way 16. Staged rows 9, vector3f_assign 26, in-place
+// vector3f_rotate_into_axes 214, normal factors first 9. Switching scale, translation or
+// all factors 9, with scale product named 7. Four named terms in DZYX, XYZD or ZDYX order
+// or just the scale or distance named 9 each.
+// All six axis orders 9. Vector initializer, component stores or distance with input scalars 9,
+// whole plane 169, plane assignment 18. function_184446 479 unresolved, 222 resolved (four callers lost).
+// Three rows into vector3f_assign 47, named results stored or passed to vector3f_assign 46/43.
+// Scaled distance with named fields 16, staged rows 7, separate projection 9.
+// matrix_transform_vector with plane fields 18, with dot3f 9, named scale product or scalar
+// or pointer accumulation 16 each, pointer terms 18, raw plane address 39, function_2477b1 221.
+// On the original paths the matrix helper alone, also with dot3f or with typed pointers
+// 257/257/254, with visible_entry_geometry 255/255/253. NOT kept: two points.
 // @retail 0x45ce0
 bool function_45ce0(short index, byte *out, short part, short transform_index)
 {
@@ -6041,6 +6087,20 @@ dword g_4b8430;
 // With the reference and Fast call, function_1c8a0 with word locals or direct arguments 59/59.
 // Entry pointer local bound by reference or both pointers as at function_4ebd0 2, block first 25.
 // Word draw range 2, scope by count or valid geometry 2/2. NOT kept: reference binding and order.
+// A byte-stride block reader for the model, three setup blocks or all seven 125 each. Tag memcpy 508,
+// block cursor 125. With the split sign test, s_lookup_4b2d0 for entry and definition gives 2 without
+// a pointer reference, adding placement 441. A typed entry and definition pair assigned, initialized
+// together or constructed also gives 2. Only the +0xd8 and +0x54 reloads after 0x4e988 are reversed.
+// On the typed pair, perpendicular result into cross3f 172, PIN in place or at call 256/2, scale in
+// place or vector4f constant 2/2, sine, cosine or both terms named 22/2/22. Up first, up then left or
+// all three products named in argument order 2 each. Row vectors 77, reused 208. Inline scalar rows
+// 424, scaled in place 2. Fade pair copied or applied by member 431/431.
+// Phase index in the trig arm 19, double angle 18, direction first 294. Separate blend weights 2,
+// accumulated size 6, inline interpolation 2, separate lit color 439. Scoped angle 18, inline trig
+// 34, double in both arms 14, one shared angle 364, phase and angle 18, named phase product 15,
+// general upload with double angle 17. The double changes all four reload groups.
+// Alternate arm alone, phase or real angle 2 each, double angle or product 5/6, inline angle 2,
+// double phase 7. NOT kept: grouped lookup, order and one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6709,6 +6769,14 @@ extern dword g_4e6494;
 // 126/140/140/144. NOT kept: lookup grouping, reference binding and order.
 // Member transform, indexed draw, states or all three 3 each. Member path with record in the call
 // 48 or plain pass locals 126. General transform upload 215 or 213 with record in call.
+// Geometry grouped with the section, part or both 31/36/39, final record at setup 70/75/77.
+// Selection shared by counts and setup 190/192. Pass-local header and geometry, with or without
+// the part, 62 or 126 at setup. Include the pass definition 3 or 48 at setup. Strip count and
+// indices assigned together, aggregate-initialized or first index named 126 each with plain
+// pointers, 3 each with early record, 48 each at setup.
+// Nine-bit first and seven-bit count on the pass or both ranges, or pass index before the
+// support test, 3 each or 48 at setup. Plain pointers and original strip order 129 for either
+// range form. At 3 the header still takes EAX at +0x266. NOT kept: grouping and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
