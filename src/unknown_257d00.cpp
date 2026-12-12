@@ -3642,6 +3642,20 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // that with case 1's target address taken from the cast state view instead of the argument 607 (same code); the
 // argument form alone 399 (same code); case 7/8 ending on `if (!(flags & 4)) break;` and falling into case 0's test
 // 399 (same code: the build already merges the two tests), with the aggregate copy 607. Body unchanged.
+// M3 lane 8 r309 (fast; control 399 at 2416/2396 B, +0x51). Aimed at the tail's first scratch rotation (the facing
+// pair copied into the 2-D local through EAX/ECX with the store ahead of the `lea`, where retail loads ECX/EDX and forms
+// the address first): the 2-D local from the two members in an initialiser list 463 (2420 B, float moves); declared and
+// then assigned 399 (same code); the command index read into a named local for its test and the call 399 (same code);
+// copied through a pointer to const 399 (same code); the 2-D local as the planar vector type 399 (same code); the
+// pending flag cleared ahead of the facing call 585 (2408 B); the pending test and the busy call as nested ifs 399
+// (same code). Body unchanged.
+// M3 lane 16 r266 (reduced-image screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Combinations on lane 1 r238's case-0-after-case-20 form (on today's body that move
+// alone no longer gives its 432): with the second publish's 0x456 flag stored ahead of its 0x458 copy 510 (2436 B);
+// with the 0x465 flag as `? 1 : 0` 511 (2436 B); with case 7/8's flag as `a == b ? member : true` 496 (2420 B); with
+// the publish flag first and the 0x465 conditional 509 (2436 B); all four together 498 (2424 B). Reading: the tail's
+// first two-member copy (0x6d4) is the first integer scratch pair the allocator hands out (EAX, ECX from a reset
+// cursor), where retail's starts one step later (ECX, EDX). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

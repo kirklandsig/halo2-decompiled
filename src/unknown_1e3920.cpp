@@ -1778,6 +1778,17 @@ void function_1e3b60(long actor_index);
 // body cut to its two entry calls plus a release-and-notify pair 1985 (73 B), where 0x262ba0 takes the index in EAX
 // (`mov ebx, eax`) and this function MATCHES: the block is only 0x262ba0's colouring of its parameter. 25 here in the
 // other forms. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 11 r236 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680,
+// 0x264210 and 0x2641c0, MATCH each run; control 25): the global index store ahead of the actor lookup 25; the actor
+// pointer `byte const *` 25; the swarm flag read into a named bool 25; the short field's NONE store cast `(short)` 25;
+// the parameter `long const` 25 (all the same code; 0x262ba0 404 in each, still taking the index on the stack). The
+// callee has this function as its only caller, so the push is its own colouring of the parameter. Body unchanged;
+// still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r266 (reduced-image screen with 0x262ba0, control 404 at 1624 B in every run; control 25). 0x262ba0 is now
+// a contributor's finished function, so only caller forms: the active test written `!= 0` 25; the closing NONE store
+// written in each arm of the active test (an else arm added) 26; the actor pointer as `char *` 25; the swarm field test
+// written `!= 0` 25; the second lookup and the reset in their own braces 25 (the 25s the same code). The index is
+// still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

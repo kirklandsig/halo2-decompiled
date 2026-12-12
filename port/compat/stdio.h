@@ -3,7 +3,7 @@
    ones; the port's runtime defines the two Microsoft names, _vsnprintf for
    narrow text and _vsnwprintf for wide text (buffer, the most characters to
    write, format, argument list; the int result is used in two places), and
-   on an ELF host fopen, which takes the console's paths. */
+   fopen, which takes the console's paths, on every host. */
 
 #ifndef PORT_STDIO_H
 #define PORT_STDIO_H
@@ -16,9 +16,9 @@ typedef struct port_file FILE;
 
 PORT_EXTERN_C_BEGIN
 
-/* the game opens files by the console's drive paths: on an ELF host the
+/* the game opens files by the console's drive paths: on every host the
    port's runtime maps them (see port_fopen there) */
-FILE *__cdecl fopen(const char *name, const char *mode) PORT_MICROSOFT(fopen);
+FILE *__cdecl fopen(const char *name, const char *mode) PORT_CONSOLE_PATH(fopen);
 int __cdecl fclose(FILE *file);
 size_t __cdecl fread(void *data, size_t size, size_t count, FILE *file);
 size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);

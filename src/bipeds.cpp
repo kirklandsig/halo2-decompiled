@@ -5839,6 +5839,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // (2693 B); the `changed` test with the flight arm's rate written in the call 581 (2698 B). The node count through
 // `sizeof` of the quaternion-transform record does not compile here (the type is incomplete in this file). Body
 // unchanged.
+// M3 lane 15 r222 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e). Forms: the look test's current weapon read through `biped` instead of a fresh biped
+// lookup 528 (2712 B, retail's length; retail does look the biped up again there); the yaw and pitch clamps as
+// `PIN(x, -limit, limit)` 408 (same code); the four facing copies as one chained assignment 408 (same code); the
+// half-turn key read once into a named `long` for both tests 573 (2717 B); the turn sine negated as `-turn_sine` 408
+// (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

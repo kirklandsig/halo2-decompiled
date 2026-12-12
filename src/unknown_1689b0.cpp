@@ -2998,6 +2998,20 @@ real magnitude3d(vector3f const *v);
 // negative ray as the positive ray scaled in place by -1 603 (2905 B). On the 117 lead: the averages through
 // vector3f_scale 580 (2876 B); the radius square named before the loop 625 (2909 B); the negative ray scaled in place
 // 573 (2884 B). Body unchanged.
+// M3 lane 1 r240 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Forms on main: the edge rays written inside the normalize test (`use_normal = false;` then both rays there, the
+// normal rays under `if (use_normal)` after the block) 383 (2884 B); the tally arms as `if (!use_normal)` edge first
+// 343; the nearest test written `separation < nearest_squared_local` 343 (both the same code); the clamped end chosen
+// as a pointer to first, second or candidate 645 (2833 B, first +0x1); the available span as distance3d of the
+// positive end and the middle 520 (2904 B). A forced-ranking search on main (12 single decisions) found nothing
+// under 343. Body unchanged.
+// M3 lane 6 r316 (fast screens with 0x120790, 0x2469b0, 0x16a440 and 0x17a380; control 343). Forms: the separation
+// assigned in each arm of the inside test (zero inside, the nearest value outside, the closest copy in the inside arm)
+// 338 (2896 B: the inside test now sits ahead of the radius reload at the loop exit; an initialiser moved into a
+// branch and under the bar, so not kept); both averages through the existing point-set helper 343 (same code); the
+// separation started at the nearest value and zeroed in the inside arm 355 (2897 B); the separation as a conditional
+// on `inside` with the closest copy in its own test 347. On lane 16 r263's 117 lead the both-arm separation gives 112
+// (2875 B; all left in the vertex loop's cursor and XMM colours). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
