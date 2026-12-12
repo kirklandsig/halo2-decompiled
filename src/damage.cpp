@@ -4604,6 +4604,11 @@ enum
 // of the definition and `kill = true` first 306 (both statement order, match-only); the reported block's shield
 // material through the accumulator's info, re-measured, 297 (1882 B); the three order forms with that read 291 (1882 B,
 // the lead, match-only); that lead with the pass loop as a pre-decrement `while` 291 (same code). Body unchanged.
+// M3 lane 15 r223 (fast screen with 0xdb210 MATCH each run; control 309 at 1885 B): the pass loop tested `0 <= i`
+// 309 (1885 B); the parent walk counting into a walk-local counter copied to the count after the walk 343
+// (1889 B); `reported` declared just ahead of the pass loop 316 (1889 B); the parent test written
+// `object_count - i > 1` 313 (1885 B); the definition formed from a named pointer to the tag element 309 (1885
+// B). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

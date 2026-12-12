@@ -1162,6 +1162,12 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // declared bare at the guard's top 51; one block local read at entry and refreshed after the loop 51 (16/18 unchanged);
 // the object time read once into a `long` 51; the time pointer taken straight from the getter 51. Body unchanged; still
 // BLOCKED-BY 0x223e00 (the arm's second use of the block).
+// M3 lane 15 r223 (reduced-image screen with 0x12e210/0x223e00/0x12de70, all MATCH each run; control 27): the loop's
+// block local typed as the fixup group, cast back for the linked test, 27; the same local declared `register` 27; the
+// block bound as an object reference, its address passed, 27 (the 27s the same code); the arm's physical block looked
+// up through the block's own index field, as matched 0x12de70 does for its apply, 71 (265 B, first +0x9: a real load
+// and mask, the loop's block still straight into ESI, the tail then retail's); the time fix's compare written
+// object time first 28 (first +0x41). Body unchanged; still BLOCKED-BY 0x223e00 (the arm's second use of the block).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

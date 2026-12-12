@@ -1451,6 +1451,18 @@ extern "C" void _ReadWriteBarrier(void);
 // (190 B); the point copied with `memcpy` (12 bytes) 6; the state formed from `&slot[0]` 6; the state formed after the
 // barrier through `static_cast` via `void *` 6 (the 6s the same code). Body unchanged; the only difference is still the
 // slot parameter's load, retail's in the entry block ahead of the index mask, ours after the busy test.
+// M3 lane 15 r223 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Aimed at the slot's
+// entry-block load through the seat-selection view at +0x1c that matched 0x1ba5c0 reads (its definition moved ahead
+// of this function for the trial): the flags through the view and the point through the slot, with/without the
+// barrier 6/44; the point read back through the view (`view - 0x1c`), the view after the actor, with/without the
+// barrier 31/49; the view first, then the actor and the barrier 29 (205 B: the slot now loads in the entry block, but
+// the pool goes to EDX, its data folds into the add and ESI is pushed at entry), without the barrier 50; the actor,
+// the barrier, then the view 29; the view, the barrier, then the actor 51 (210 B). The view grown by the point at its
+// +0x18 and every read through it: the view first with/without the barrier 29/50, after the actor 31/49; the state
+// cast with the view taken from its +0x1c field after the barrier 29, ahead of the actor 29, between the actor and
+// the barrier 31. A forced-ranking search on the 29 form (24 single decisions) gives nothing below 29: the folded data
+// load and the entry push are not register choices. Lead: the view is the first form here that loads the slot ahead
+// of the compare without a record; retail loads it after the pool's data load, which stays separate. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
