@@ -2550,6 +2550,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // at each loop use 885 (2876 B, 0x73530 8); the type-5 scan's exit as `return false;` 855 (same code); the opening test
 // split in two returning tests (summary/count/variant, then the capacity bounds) 855 (same code). Still BLOCKED on the
 // link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 1 r241 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0, MATCH unless noted; control 855 at
+// 2796/2828 B). The free-slot count `available` declared just ahead of the excess test instead of after the admission
+// tests 813 (2840 B) but 0x73530 then 8 (a declaration moved later and a matched caller lost: lead only); the rating
+// scan's `lower` walk as an empty-body `for` 855; the team size computed from the team count assigned inside its
+// division 855; the team-type test written 3, 4, 5 855; the rated extrema ternaries written rating first 855 (the 855s
+// the same code). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

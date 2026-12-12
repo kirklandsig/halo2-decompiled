@@ -1812,6 +1812,14 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // array at each use (no object index local) 863 (3713 B); the sphere radius and `local_4d3867` given descriptive
 // names 718 (same code); the other actor's facing test on `local_4d3867` (`&& !local_4d3867`) 882 (3718 B).
 // Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x2c0d00, 0x29a190 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a; the
+// no-actor store lead re-measured 544 and with `enabled` ahead of the settings test 377). On that 377 the object
+// distance block still computes the radius sum first (ours XMM3) where retail computes the offset z, y, x first and
+// the radius last (XMM0). Forms on main: the object offset through the existing vector3d_from_points3d 862 (3713 B);
+// the distance test as `length_sq3f(&offset) > object_radius * object_radius` with no squared local 863 (3713 B); the
+// squared length declared ahead of the radius with the test as `distance_squared > object_radius * object_radius`
+// 718; the same test with main's declaration order 718 (both the same code); the entry dot as
+// `dot3f(previous_direction, direction)` 720. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

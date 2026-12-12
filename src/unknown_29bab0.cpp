@@ -1561,6 +1561,10 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // read through the actor at each use) 471; the side distance read from the definition at each use (no local_23) 726
 // (3480 B, first +0x2); the side flip as `local_21 = local_22 == (... > 0.0f);` 661; the frame-velocity add through
 // vector3f_add(&local_6, &local_7, &local_6) 662 (3499 B, first +0x60). Body unchanged.
+// M3 lane 5 r322 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run; control 456 at 3504/3499 B,
+// +0x100). Forms on the input copy that feeds the opening normalize: copied member by member i, j, k 765 (3487 B, first
+// +0x60); i, k, j 765 (same code); j, i, k 770 (3482 B); the planar part as a vector2f copy and then k 764 (3488 B);
+// re-measured, through normalize_inline 762 (3503 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

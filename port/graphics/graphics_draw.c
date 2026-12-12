@@ -17,6 +17,7 @@
    Each call says above it what its callers rely on: none reads a result. */
 
 #define _GNU_SOURCE
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -145,27 +146,6 @@ void WINAPI port_D3DDevice_SetVertexDataColor(int index, D3DCOLOR color)
 {
 	port_vertex_data(index, (float)((color >> 16) & 0xff) / 255.0f, (float)((color >> 8) & 0xff) / 255.0f,
 		(float)(color & 0xff) / 255.0f, (float)(color >> 24) / 255.0f);
-}
-
-/* D3DDevice_DrawVertices(primitive, start, count) and
-   D3DDevice_DrawIndexedVertices(primitive, count, indices): two and three
-   game files draw from the streams they set; counted. */
-PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");
-void WINAPI port_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)
-{
-	(void)primitive;
-	(void)start;
-	port_graphics.draws++;
-	port_graphics.vertices += count;
-}
-
-PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@12");
-void WINAPI port_D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive, UINT count, void const *indices)
-{
-	(void)primitive;
-	(void)indices;
-	port_graphics.draws++;
-	port_graphics.vertices += count;
 }
 
 /* ---- the push words the game writes itself ---- */
@@ -304,6 +284,87 @@ static void port_inline_vertex(void)
 	port_vertex_end();
 }
 
+/* where a stream's vertices are: the buffer word is a resource header
+   whose data word is the vertices' physical address (function_43890 sets
+   it to the buffer & 0x0fffffff, function_439d0 reads the vertices at data
+   | 0x80000000); NULL when the header or its data cannot be the game's */
+static BYTE const *port_stream_base(DWORD buffer)
+{
+	struct D3DResource const *header = (struct D3DResource const *)(uintptr_t)buffer;
+	DWORD data;
+	if (buffer < 0x10000u)
+		return NULL;
+	data = header->Data & 0x0fffffffu;
+	if (data < 0x61000u || data >= PORT_VIDEO_PHYSICAL_END)
+		return NULL;
+	return (BYTE const *)port_video_pointer(data);
+}
+
+/* one vertex of a stream draw: each register the attribute table gives
+   parts is read from its stream (the table's stream, the place in the
+   vertex), in the types the inline array has (floats, a colour word,
+   bytes, shorts, three packed parts), and the others keep the values the
+   vertex data calls gave them; then the vertex program */
+static int port_stream_vertex(UINT index, struct port_vertex_out *out)
+{
+	float registers[PORT_VERTEX_REGISTERS][4];
+	unsigned r, k;
+	memcpy(registers, port_graphics.vertex_registers, sizeof(registers));
+	for (r = 0; r < 16; r++)
+	{
+		DWORD format = (DWORD)port_inline_table[r].format, type = format & 15, count = (format >> 4) & 15;
+		DWORD stream = (DWORD)port_inline_table[r].stream;
+		BYTE const *base, *p;
+		float value[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		if (!count)
+			continue;
+		if (stream >= 16 || stream >= port_graphics.stream_count || !(base = port_stream_base(port_graphics.streams[stream][0])))
+			return 0;
+		p = base + port_graphics.streams[stream][2] + (size_t)index * port_graphics.streams[stream][1] +
+			(DWORD)port_inline_table[r].offset;
+		if (count > 4)
+			count = 4;
+		switch (type)
+		{
+		case 2:
+			memcpy(value, p, count * sizeof(float));
+			break;
+		case 0:
+			value[0] = (float)p[2] / 255.0f;
+			value[1] = (float)p[1] / 255.0f;
+			value[2] = (float)p[0] / 255.0f;
+			value[3] = (float)p[3] / 255.0f;
+			break;
+		case 4:
+			for (k = 0; k < count; k++)
+				value[k] = (float)p[k] / 255.0f;
+			break;
+		case 1: case 5:
+			for (k = 0; k < count; k++)
+			{
+				int16_t part;
+				memcpy(&part, p + 2 * k, 2);
+				value[k] = type == 1 ? (float)part / 32767.0f : (float)part;
+			}
+			break;
+		case 6:
+		{
+			DWORD word;
+			memcpy(&word, p, 4);
+			value[0] = port_packed_part(word, 0, 11);
+			value[1] = port_packed_part(word, 11, 11);
+			value[2] = port_packed_part(word, 22, 10);
+			break;
+		}
+		default:
+			port_graphics_note("graphics: a stream attribute type the device does not read: the draw is not drawn");
+			return 0;
+		}
+		memcpy(registers[r], value, sizeof(value));
+	}
+	return port_program_run((float const (*)[4])registers, out);
+}
+
 static void port_push_method(DWORD method, DWORD value)
 {
 	float f;
@@ -432,4 +493,83 @@ void port_push_counts(unsigned long *read, unsigned long *passed)
 {
 	*read = port_push_words_read;
 	*passed = port_push_words_passed;
+}
+
+/* D3DDevice_DrawVertices(primitive, start, count) and
+   D3DDevice_DrawIndexedVertices(primitive, count, indices): the game draws
+   from the streams it set (graphics_state.c keeps them) with the attribute
+   table its program selection passed. Four game files call them
+   (unknown_01cf50.cpp, unknown_03bcb0.cpp, unknown_03f2b0.cpp,
+   unknown_224fd0.cpp): DrawVertices of quads and lists from a first
+   vertex, DrawIndexedVertices of strips and lists through 16-bit indices
+   the game passes itself (D3DDevice_SetIndices's base, which its one
+   caller gives as 0, is added). Each vertex is read from the streams
+   (port_stream_vertex above), goes through the vertex program, and the
+   primitive is drawn as an immediate one. */
+static unsigned long port_stream_draws, port_stream_vertices, port_stream_undrawn;
+
+static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
+{
+	UINT i;
+	port_push_run();
+	port_graphics.draws++;
+	port_graphics.vertices += count;
+	if (!count)
+		return;
+	if (!port_program_ready() || !port_inline_table)
+	{
+		port_stream_undrawn++;
+		port_graphics_note("graphics: a draw from vertex streams with no program or attribute table: not drawn");
+		return;
+	}
+	if (port_draw_room < count)
+	{
+		struct port_vertex_out *more;
+		if (count > PORT_DRAW_MOST)
+		{
+			port_stream_undrawn++;
+			return;
+		}
+		more = realloc(port_draw_vertices, (size_t)count * sizeof(*more));
+		if (!more)
+			return;
+		port_draw_vertices = more;
+		port_draw_room = count;
+	}
+	for (i = 0; i < count; i++)
+	{
+		UINT index = indices ? (UINT)indices[i] + port_graphics.index_base : start + i;
+		if (!port_stream_vertex(index, &port_draw_vertices[i]))
+		{
+			port_stream_undrawn++;
+			return;
+		}
+	}
+	port_stream_vertices += count;
+	port_stream_draws++;
+	port_target_draw(primitive, port_draw_vertices, count);
+}
+
+PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");
+void WINAPI port_D3DDevice_DrawVertices(D3DPRIMITIVETYPE primitive, UINT start, UINT count)
+{
+	port_stream_draw(primitive, count, start, NULL);
+}
+
+PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@12");
+void WINAPI port_D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive, UINT count, void const *indices)
+{
+	if (!indices)
+	{
+		port_stream_undrawn++;
+		return;
+	}
+	port_stream_draw(primitive, count, 0, (WORD const *)indices);
+}
+
+void port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn)
+{
+	*drawn = port_stream_draws;
+	*vertices = port_stream_vertices;
+	*undrawn = port_stream_undrawn;
 }

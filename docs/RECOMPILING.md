@@ -25,20 +25,25 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-12)
 
-`python tools/game_build.py` on `main` at `82b905460` (batch r1446, batch 587,
-#2036). The named globals go from 2732 to 2741 because Codex lane P's rounds
-738 to 740 give shared strings and tables their own named globals at retail's
-addresses; every other number is the same as after batch r1443 (#2025, #2026,
-#2028 and #2029) and batch r1439 (#2020, #2022 and #2024):
+`python tools/game_build.py` on `main` at `fcf58e61f` (batch r1464, batch 602,
+#2057). The 2026-12-12 column is this measurement. Since batch r1446 (batch
+587, #2036), one more object compiles, six more functions with source are
+reachable (retail method tables from Codex lane B round 628 and the batches
+since give them a place in the build), and the globals change as
+[The globals](#the-globals) says. After batch r1446 the column read 1887
+objects, 17 unreachable functions, 3 of 2741 globals that differ and 7 of 2741
+zero ones; there the named globals went from 2732 to 2741 because Codex lane
+P's rounds 738 to 740 give shared strings and tables their own named globals
+at retail's addresses:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile |
 | Link with the stub files | links | links | links | links | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 17 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 3 of 2741 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2741 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -60,24 +65,33 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 17 unreachable functions
+### The 11 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 9 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 5 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 3 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 |
 | referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2741 named `g_` globals in the game image, 2642 hold retail's starting
-value, 89 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-12, batch r1446).
+Of the 2740 named `g_` globals in the game image, 2637 hold retail's starting
+value, 89 match except for a pointer value that is not verified yet, 7
+differ, and 7 are zero where retail's value is not (2026-12-12, batch r1464).
+Batch 599 (#2054) answers two of the port's stops in the game source.
+`g_4e9c8c` becomes the local players' view state inside `g_4e9bd4`, where
+retail keeps it, so there is one named global fewer. The four view limits
+`g_54e854` to `g_54e860` get the values retail's startup code gives them: the
+default field of view of 70 degrees, its range of 1 to 110 degrees, and the
+largest scale. Retail's image holds zero there and its startup code stores
+the values; the game build stores them when it is built, so these four count
+as differing although the game sees the same values from its first frame.
+After batch r1446 the counts were 2642, 89, 3 and 7 of 2741.
 Codex lane P's rounds 738 to 740 (batch 587) give the matchmaking tables and
 shared strings their own named globals at retail's addresses, so the named
 globals go
@@ -676,3 +690,13 @@ before its table. The game source declares it as that field since
 is in the Havok memory's restart when the map's physics starts. These
 are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
 keep them current.
+
+Since #2058 (2026-12-12) the whole-game run goes further. Its pixel stage
+draws textures, the game's pixel programs, blending and the depth test, and
+the stream draws read the game's vertex streams. In a 30 s headless run with
+the user's data files the game reaches its title screen and waits for START:
+the logo, its text in the game's own font and the 3D scene behind them, about
+2,600 draws and 430,000 triangles by frame 147. The pixel stage still runs in
+software, so a title frame takes a few tenths of a second to seconds, and the
+stencil test, fog and two texture modes are not done yet;
+`port/graphics/README.md` keeps the list.

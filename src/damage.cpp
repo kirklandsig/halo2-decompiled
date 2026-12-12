@@ -3260,6 +3260,16 @@ struct s_unit_event
 // test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
 // update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
 // block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420 at 1868 B, +0xc). Reading: past the destroy block ours already cross-jumps the two 0xdb110 calls as
+// retail does; what is left is the EBX/EBP exchange (the permutation pointer and, later, the object pointer). Every
+// candidate coloured ahead of the permutation pointer carries an EBX score of 1100 to 1700, so the pointer takes EBP
+// as soon as it colours ahead of the region index. Forms: the ejection seat as a typed seat-definition pointer 420
+// (same code); the region state through a pointer to its element, `+ region_index`, 420 (same code); the damage
+// source passed as the call's argument with a `(byte)` cast 459; the body vitality cleared through a fresh object
+// lookup in both destroy arms 608 (1940 B); the region reference declared ahead of the object lookup 420 (same code).
+// Re-measured: both notifications through a named object pointer fetched again before each test 416 (lane 12 r240's
+// form). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6848,6 +6858,11 @@ struct s_damage_object_creation
 // 248 (776 B, frame 0x13dc). On 29: the piece's complement named once (`~` of the 0xdb810 result) for the mask update
 // and the creation's node mask 29 (same code; on main 167, same code); the search's test as `!((detached_nodes >> i) &
 // 1)` 113 (808 B). Body unchanged.
+// M3 lane 1 r241 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On main:
+// the second section test alone written `((word)section_mask_b >> i) & 1` 201 (811 B, +0x56); the first alone so 203
+// (811 B, +0x44); `info` declared in the `if` condition with the bound read at each test 179 (811 B); the count
+// `long const` 167; the count as a second declarator of the `for` initialiser 167 (both the same code); the info
+// lookup ahead of the definition lookup 227 (first +0x13: the definition load then follows the call). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
