@@ -421,6 +421,32 @@ def check_impulse(samples, markers):
     return stop - start
 
 
+def check_cached_packet(samples, output, channels):
+    markers = re.search(rf"^CACHED {channels} (\d+) (\d+)$", output, re.M)
+    if not markers:
+        raise RuntimeError(f"missing game cache interval for {channels} channels")
+    start, stop = map(int, markers.groups())
+    if not 0 <= start <= stop <= len(samples) or stop - start != 215 * 48:
+        raise RuntimeError(f"game cache interval differs for {channels} channels")
+
+    first, second = (4096, 4096), (-8192, -8192)
+    if channels == 2:
+        first, second = (4096, -2048), (-8192, 1024)
+    boundary, frames = 72 * 64, 144 * 64
+    for i, actual in enumerate(samples[start:stop]):
+        source, fraction = divmod(i * 44100, 48000)
+        if source == boundary - 1:
+            expected = tuple(a + round((b - a) * fraction / 48000) for a, b in zip(first, second))
+        elif source < boundary:
+            expected = first
+        elif source < frames:
+            expected = second
+        else:
+            expected = (0, 0)
+        if actual != expected:
+            raise RuntimeError(f"game cache frame {i} ({channels} channels): got {actual}, expected {expected}")
+
+
 def output_checks(env, log):
     expected = mix_reference()
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
@@ -456,6 +482,8 @@ def output_checks(env, log):
         if not markers:
             raise RuntimeError("missing game impulse interval")
         matched = check_impulse(samples, markers.groups())
+        for channels in (1, 2):
+            check_cached_packet(samples, result.stdout, channels)
         wave.replace(OUT / "game-impulse.wav")
         for args, frames in (([], []), (["samples"], expected["sum"] + stereo([0] * 257))):
             run([OUT / "mixer_test", "cut", *args], log, env=recording)
@@ -478,7 +506,7 @@ def output_checks(env, log):
         else:
             raise RuntimeError("host open/close check failed: " + host.stderr)
     return [f"mix: {len(expected)} of {len(expected)} stereo spans match ({end} frames)",
-            f"output: 7 of 7 passed (default silence, wave selection, two headers, {matched} game impulse frames, "
+            f"output: 9 of 9 passed (default silence, wave selection, two headers, {matched} game impulse frames, mono and stereo cache, "
             "interrupted empty and populated captures)",
             f"host: 2 of 2 passed (missing-library fallback and installed-library open/close: {pulse_result})"]
 
@@ -633,7 +661,7 @@ def measure(args, log):
     missing = sorted(expected - passed)
     if "mixer" in tests and ok and not failed:
         report.extend(output_checks(env, log))
-        total = fixture_checks + len(mix_reference()) + 9
+        total = fixture_checks + len(mix_reference()) + 11
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")

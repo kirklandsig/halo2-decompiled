@@ -5831,6 +5831,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // heading->j` 408 (same code; only that row loads in the other order); re-measured, the pitch rows on the field with no
 // heading pointer 458 (2733 B); the stationary limit written inside its test (no limit local) 438 (2721 B). Body
 // unchanged.
+// M3 lane 15 r221 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e, register- and offset-masked aligned rows 175 of 650). Forms: the walking block's test
+// written `if (changed && biped->physics_mode != 6)` on the false-then-set flag 573 (retail's 2712 B, masked 146: the
+// entry's tests thread as before, the byte homes stay exchanged); `special` typed bool from its comparison 600 (2719
+// B); both 598 (2704 B, masked 139); the `changed` test with the node count as `(long)(size / 0x20u) > 0` in place 591
+// (2693 B); the `changed` test with the flight arm's rate written in the call 581 (2698 B). The node count through
+// `sizeof` of the quaternion-transform record does not compile here (the type is incomplete in this file). Body
+// unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

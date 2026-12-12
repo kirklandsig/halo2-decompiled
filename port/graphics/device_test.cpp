@@ -640,6 +640,30 @@ int main()
 		IDirect3DDevice8_Clear(NULL, 0, 0, 0x80, 0, 1.0f, 0);
 		D3DDevice::Clear(0, NULL, 0xf0, 0, 1.0f, 0);
 		TEST_CHECK("D3DDevice_Clear", "returns (and the interface and member forms)", true);
+		/* function_14bc0's viewport, then function_14b60's clear: the
+		   colour word fills the viewport's rectangle of the target and no
+		   more (function_14ac0 clears the whole picture first for that
+		   reason); the game then finds it in the memory it locks */
+		D3DVIEWPORT8 part = { 16, 8, 32, 4, 0.0f, 1.0f };
+		D3DDevice_SetRenderTarget(back, depth);
+		D3DDevice_SetViewport(&part);
+		D3DDevice_Clear(0, NULL, 0xf0, 0xff112233, 1.0f, 0);
+		D3DDevice_SetViewport(&saved);
+		D3DLOCKED_RECT cleared;
+		D3DSurface_LockRect(back, &cleared, NULL, 0);
+		DWORD *above = (DWORD *)((BYTE *)cleared.pBits + 7 * cleared.Pitch);
+		DWORD *inside = (DWORD *)((BYTE *)cleared.pBits + 8 * cleared.Pitch);
+		DWORD *below = (DWORD *)((BYTE *)cleared.pBits + 12 * cleared.Pitch);
+		TEST_CHECK("D3DDevice_Clear", "the colour word fills the viewport's rectangle of the render target",
+			inside[16] == 0xff112233 && inside[47] == 0xff112233 &&
+			((DWORD *)((BYTE *)cleared.pBits + 11 * cleared.Pitch))[47] == 0xff112233);
+		TEST_CHECK("D3DDevice_Clear", "and nothing outside it (the clear before it left 0 there)",
+			inside[15] == 0 && inside[48] == 0 && above[16] == 0 && below[16] == 0);
+		D3DDevice_SetViewport(&part);
+		D3DDevice_Clear(0, NULL, 0x80, 0x00ffffff, 1.0f, 0);
+		D3DDevice_SetViewport(&saved);
+		TEST_CHECK("D3DDevice_Clear", "one channel's flag (function_14b60's 0x80) changes that byte of each pixel only",
+			inside[16] == 0x00112233 && inside[47] == 0x00112233 && inside[48] == 0);
 		D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 		TEST_CHECK("D3DDevice_SetBackBufferScale", "returns", true);
 		D3DDevice_SetFlickerFilter(3);

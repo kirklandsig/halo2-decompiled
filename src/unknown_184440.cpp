@@ -130,7 +130,8 @@ __forceinline real function_184443(real arg_0, real arg_1, real arg_2)
 
 __forceinline void function_184445(transform4x3f const *arg_0, point3f *arg_1)
 {
-    point3f local_0 = *arg_1;
+    point3f local_0;
+    real_point3d_set(&local_0, arg_1->x, arg_1->y, arg_1->z);
     if (arg_0->scale != 1.0f)
     {
         local_0.x *= arg_0->scale;
@@ -169,7 +170,10 @@ __forceinline bool function_184448(long arg_0)
     return true;
 }
 
-// score 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
+// score 973 (was 1014): real_point3d_set for the input of function_184445 restores the 0x11cc frame. The three
+// vertex coordinates reach XMM registers before the scale branch as at 0x184889. First difference +0x1d, start
+// surface in ESI for EDI, instance at +0x7c for +0x98. The plane normal still goes through memory. 4594/4590 B.
+// Earlier 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
 // the head's registers differ (retail: base in EDX, local_6 in ECX, arg_3 in EDI; ours: base in ECX, local_6 in
 // EBX, arg_3 in ESI) and the record and surface pointers' stack homes are exchanged.
 // MiniMax D (11-20): no new form, no lower score (965): the frame is still 0x11d4 against retail's 0x11cc, so every later slot sits
@@ -1043,6 +1047,12 @@ __forceinline bool function_184448(long arg_0)
 // +0xb8 and steps it with `inc esi`) 1086 (4674 B), with the long loop counter 1027 (4642 B), both lose 0x9cca0 and
 // 0x184060 (15 each); the sample point written as one sum per row 1024 (4531 B); the projection dots through 0x184441
 // 1014 (4629 B). Body unchanged.
+// vector3f_assign on the rotated normal from a copy 1014, directly or with saved distance or named rows 977
+// (12 padding bytes), through a local normal before or after distance 1016. Setting the input normal 995
+// (0x11dc), input point 973, both 1001. Using the setters on output too 995/973/1001. bsp3d_get_plane with
+// direct normal output 976, normal input 979, both inputs 1020. real_point3d_set on output from the scaled
+// copy, a scale-or-copy choice or three results 1014/1005/1014, with direct normal output 977/985/977. Direct normal
+// output and point input 1028. NOT kept: larger frame, shorter body or combined changes.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

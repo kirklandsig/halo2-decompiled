@@ -18,7 +18,7 @@ struct s_orientations_storage
     rigid_transform_scaled field_0[255];
 };
 
-extern s_orientations_storage g_orientations_storage;
+extern __declspec(align(16)) s_orientations_storage g_orientations_storage;
 #define g_4dc2f0 (g_orientations_storage.field_0)
 typedef char assert_orientations_offset_0[(offsetof(s_orientations_storage, field_0) == 0x0) ? 1 : -1];
 

@@ -1023,6 +1023,14 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // alone through it 430 (1581 B); the member scan counting with `+= (... != NONE)` 430 (1601 B); the kind-3 wait in
 // seconds named ahead of the flag clear 317; the ratings record declared ahead of the team array 317 (the same code
 // each). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// F544 (control 317, 1597/1589 B). The parameter and owner trade EBP and EBX at +0x7. Guard the ratings and
+// capacity block by the mode result or by the positive branch after joint missing-input handling 440/431,
+// separate handling 437/419 (all four recover those registers, +0x32). Carry ratings through a capacity rejection
+// 360, carry availability through eligibility 438, test their combined result 360, separate errors then failure
+// first 427. With the roster fetched only for a resolved description, positive admission 462, mode guard 466,
+// common failure 452, roster availability through eligibility 435, capacity decides after ratings with success
+// first 427 or failure first 416. The last three call 0x5b080 and expand both live tests (52 calls) but branch
+// between the lookups and keep the second session in a register. Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

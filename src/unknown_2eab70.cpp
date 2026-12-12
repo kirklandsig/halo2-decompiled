@@ -1,4 +1,4 @@
-// @flags /Od /Ob1 /GL- /GX
+// @flags /Od /Ob1 /GL- /GX /GF
 // Havok (third-party physics library): the unoptimised build (inline
 // functions expanded, nothing else optimised) of two queries of one shape
 // against a shape holding a tree of parts. The first is the same query as

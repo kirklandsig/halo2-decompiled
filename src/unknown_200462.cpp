@@ -838,6 +838,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // ahead of the half width 24 (first +0x220); the three draw values declared bare ahead of the pulse call and assigned
 // in place 12; the closing x step through a product named after the corners 12; the corner array declared beside the
 // running position at function scope 12 (the 12s the 12 form's code). Body unchanged.
+// M3 lane 16 r265 (reduced-image screen with 0x200462 alone; control 14, first +0x1cb; the 12 form rebuilt 12, first
+// +0x257, where retail's x step product takes XMM4 and the half-height copy XMM3, ours the reverse). On the 12 form: the
+// half height kept unhalved and halved at each corner 17 (first +0x129); the corners' y members stored first 86 (846 B);
+// top and bottom named ahead of the x stores 30; the corners stored as chained pairs, bottom first, 41; the x step's
+// product named before the step 12; the step written `x = x + local_23 * local_24` 12 (both the 12 form's code). Body
+// unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

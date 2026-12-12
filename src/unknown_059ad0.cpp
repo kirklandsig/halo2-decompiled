@@ -5243,6 +5243,14 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // that with the post-disconnect tail `if (result) goto done; return result;` 32 (the fall-through still folds to
 // `xor al, al`); that with the kept arms `return result;` 92 (a separate `mov al, 1` exit; retail stores the 1 from AL).
 // Body unchanged.
+// Separate silent success for the unknown state-8 sender and the channel exception, with refusal
+// handled first and no labels: a joint success test after sending or inside the fallback 105 each,
+// separate reply and silent results 96 either way. Including known state-8 senders in that flag 341,
+// also with host replies and an optional send. The 96 still stores an immediate and loses the test
+// after disconnection. Returning map success OR the other outcomes 353, selecting them 354/364/358.
+// Derive success from refusal before the masks 236, at their join 201, after disconnect 258, track
+// acceptance through the version test 276. session_state_is_live 320 on entry or 118 with separate
+// outcomes (extra call), inline depth one 433 (member lookup inlined). NOT kept: flags and order.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

@@ -399,7 +399,11 @@ s_record_pool *g_502114;
 void *g_51ebd8;
 void *g_51ebdc;
 void *g_51ebe0;
-void *g_47f0e4;
+class c_wma_codec;
+extern c_wma_codec g_47f0d0;
+
+// The codec stores the packet buffer pointer at offset 0x14.
+#define g_47f0e4 (*(byte **)((byte *)&g_47f0d0 + 0x14))
 
 void function_2186b0(void);
 void function_21eae0(void);
@@ -4383,6 +4387,12 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // constant first 336 (same code); the tail record declared ahead of the environment array 336 (same code); the listener
 // array read into a local before the loop 485 (2329 B). Re-measured lead: the tail record filled forward, up,
 // position, velocity (retail's store order) 327, a statement order, not kept. Body unchanged.
+// F544 (control 336, 2297/2290 B). Select the location for the zone test and final stores by cluster 520,
+// use the state location directly only in the ordinary arms 535, default to the computed location after the
+// query 454 or before the player test 481. Conditional mode mask 535, accumulate the accepted bits 555.
+// Select the seat by parent presence 487, with default index 485, across the state lookup 503. The last
+// and the early location default recover test bx, bx and both cmovne in 0xe8 but lose the loop-head
+// or esi, -1. The original still spills the first mode and carries NONE in EBX. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
