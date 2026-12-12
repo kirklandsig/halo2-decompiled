@@ -3646,6 +3646,17 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // if/else 49 (245 B, +0x38); the bound test nested inside the sign test with a NONE start 94 (262 B); the same NONE
 // start with no else arm on the reference form 94 (262 B); the reference written as a cast in the compare 52 (249 B).
 // Body unchanged.
+// M3 lane 11 r235 (H2M_FAST with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH each run; control 63;
+// lane 4 r290's lead rebuilt at 2, 245 B, +0x66). On the lead: the long made from the char in a sign test of its own
+// ahead of the full test (no reference) 52 (249 B: the extension follows the `jl`, but the size is loaded first into a
+// borrowed EBP); the test negated with the arms swapped 2 (same code); the bound compare made as a value inside the
+// sign test (`valid` false at the start, `valid = wide < size;` under `index >= 0` with the long declared there, then
+// the select on `valid`) 51 (250 B: the head is retail's, `jl` and then `movsx edx, al; cmp edx, [ecx + 0x74]` with
+// the size folded, but `setl dl; test dl, dl; je` stands where retail branches with `jge`); the whole test as a bool
+// initialiser 2 (same code); the rigid body as a short 47 (the NONE test threaded in 16 bits). Reading: a compare made
+// as a value folds the size after the `jl`, where a branch compare on an extension made in its own block loads the
+// size first; a spelling that keeps the value compare's code and branches on it directly is the open piece. Body
+// unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
