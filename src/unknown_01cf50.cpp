@@ -7680,6 +7680,14 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // pointer vertex submission both give 863, with one call site for the four-float vertex
 // where retail has four. A nested texture-attribute loop gives 856. Paired screen edges
 // give 579, both sets of edges 535, and keeping z and w in each vertex gives 503.
+// The 0x120 frame agrees. The three positive extents cost three movaps and the upload reads strength once.
+// point2f_set for texture pairs 548, positions 409, both 540, in a layer loop 707. The constant pair
+// through point2f_set or planar_scale 409. A while or do loop for either stage walk alone 409.
+// NOT kept: while for both or do for both 405 (2328 B, gain 4). Both restore the call to 0x1cbe0
+// without changing its definition. The two while loops with PIN on the input fields 526, also converting
+// spans at use, storing the enable after the products and testing stage <= 3 gives 527 (56 aligned rows).
+// Two strength reads in the initializer there 528 (EBX steps the input). Named negative extent 670,
+// signed pair 820, unary minus 540, chained diagonal x/y 591, unadjusted right and bottom 433.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
@@ -8348,6 +8356,15 @@ dword __cdecl function_131fc0(real alpha);
 // and the second switch's case 0 as an if/else with a store in each arm. Left: retail inlines
 // D3DDevice_SetRenderState_ZEnable at the top and function_15180 at the end and calls 0x222d0 for three
 // blend states (inline decisions), keeps 0 in edi across the function and passes 0x1c710 its argument on the stack.
+// Current build 670 at 3352 B with the 0xbc frame, depth enable expanded and the state pointer pushed.
+// The Y reciprocal precedes the X translation store. NOT kept: order, one reciprocal per row 416. Five-row
+// initializer 670, repeated reciprocal expressions 416 (same instructions as the order change). Slot 14
+// through function_1cbe0 twice 670, first only 683. NOT kept: extra calls, function_1cc30 twice 628,
+// after function_1cbe0 664. RGB loop with assignment or memcpy, rgb members, enabled block, while or for
+// over the stages, alpha kill via sampler_state_write 670. NOT kept: the alpha loop alone or with RGB
+// 659 loses the matching alpha stores, a pack loop 630 loses three call sites. The device method 699,
+// the direct program call 670. NOT kept: per-row reciprocals, separate final zeros, dimension locals,
+// RGB loop, first slot helper and device method 570, zero then in EBX. Two blend calls still expand.
 // @retail 0x52040
 void __stdcall function_52040(void const *request, void const *vertices)
 {
@@ -8956,62 +8973,20 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
     }
     g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
 }
+// score 328 (was 342): 1108/1133 bytes. Probe 0x201c for 0x2020, pixels at +0x2c for +0x30.
+// The index/sentinel use ESI/EBX for EBX/EBP and the pool EDI for EAX. Only the third removal
+// remains a call. The clipped fill still writes its rows in a different order.
+// MiniMax I (11-11): the scaled character offset used for the pointer and the later slot store added
+// the dword home (1092 -> 1108 bytes). Plain header 365. Rechecks found the two word slots missing
+// and the parameter and pool registers unchanged. Retail stores the flag at +0xf before pushing EDI,
+// then accesses it at +0x13. The probe labels __chkstk and __alloca_probe denote the same helper.
 // Lead (my stand-in image, not kept: match-only until the function matches): with glyph_remove_first_1f5c0
 // __forceinline (retail expands all three removal sites; the third was a call) and the glyph header not volatile,
 // 0x1f5c0 scores 270 (was 328; aligned rows 235 -> 117) at retail's 1133 bytes: with no call before the pixel copy
 // the font pool stays in eax as retail's does. Either change alone is worse (the plain header alone 365 in a full build,
 // the inline alone 348 in a reduced build). Left after both: the parameter in ebp with the -1 sentinel in edi (retail ebx/ebp), the clipped fill's
 // first x kept as a dword spill where retail stores a word at [esp+0x1e], and setne for the wait argument.
-// MiniMax E (11-17): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020, the stack parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, the font pool still rides in edi where retail loads it into eax before its first test, and the three removal sites are still called out of line where retail inlines them.
-// MiniMax G (11-13): no new form, no lower score (328): the diff re-read this round puts the first difference at the prologue's register plan - retail loads the pool into EAX before the pushes and holds the parameter in EBX with the -1 sentinel in EBP, ours in ESI and EBX - and none of the forms tried here moves it, so the body stands.
-// MiniMax I (11-11): score 328 (was 342): a named local for the scaled character offset, used by both the character pointer and the later slot store, adds the dword home retail has; our body is 25 bytes shorter than retail's 1133 and the frame is still 0x201c against retail's 0x2020, and a plain (non-volatile) header local gives 365 and is worse.
-// MiniMax I (11-11): no new form, no lower score (342): the body is 41 bytes shorter than retail's 1133 and the first difference is at +0x1; retail reads the stack parameter into ebx with the -1 sentinel in ebp, ours uses esi and ebx, and retail's text buffer keeps two word counters that are missing here.
-
-// MiniMax E (11-15): no new form, no lower score (328): our body is still shorter than retail's, the frame is still 0x201c against retail's 0x2020, and retail's two word counters are still missing here.
-// MiniMax H (11-13): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020, retail
-// reads the stack parameter into ebx with the -1 sentinel in ebp where ours uses esi and ebx, and retail loads the
-// font pool before its first test into eax where ours keeps it in edi; dropping the volatile on the glyph header, which
-// lets the build keep the pointer in a register, measures 365.
-// MiniMax B (11-11): no new form, no lower score (342); our body is still 41 bytes shorter than retail's 1133,
-// retail keeps the stack parameter in ebx with the -1 sentinel in ebp where ours uses esi and ebx, and retail
-// inlines the third removal site where ours calls the helper out of line.
-// MiniMax E (11-11, run 80): no new form, no lower score (342): our body is still 41 bytes shorter than retail's 1133,
-// retail still reads the stack parameter into EBX with the -1 sentinel in EBP where ours uses ESI and EBX, and retail
-// still loads the font pool before its first test and keeps it in eax where ours loads it later; the header lookup
-// needs the font character type in a header, outside this file.
-// MiniMax E (11-10, run 73): no new form, no lower score (342); retail loads the font pool before its first test and keeps it in eax, keeps the character index in EBX with the -1 sentinel in EBP, and probes the stack with the __chkstk label where our probe is the same helper's __alloca_probe label; our body is 41 bytes shorter than retail's 1133.
-// MiniMax D (11-11): no new form, no lower score (342): the body is still 41 bytes shorter than retail's 1133, and retail still reads the stack parameter into EBX with the -1 sentinel in EBP where ours uses ESI and EBX.
-// MiniMax G (11-11): no new form, no lower score (342): retail loads g_54d574 before its first test and keeps it in eax, spills ebx and ebp across the call, stores the first fill x as a word at [esp+0x1e] and inlines the third removal site where ours calls the helper out of line; our body is 41 bytes shorter than retail's 1133.
-// MiniMax S (11-10): no new form, no lower score (342): retail loads the font pool before its first test and keeps it in eax, keeps the character index in EBX with the -1 sentinel in EBP, and probes the stack with the __chkstk label where our probe is the same helper's __alloca_probe label; our body is 41 bytes shorter than retail's 1133.
-// MiniMax D (11-10): no new form, no lower score (342): retail keeps the stack parameter in EBX with the -1 sentinel in EBP where ours uses ESI and EBX, so the two homes still differ.
 // MiniMax A (11-04): the character pointer computed before the empty-slot test 374 (worse), reverted; no lower score.
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax B (11-13): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020 and the
-// 41 missing bytes stand; retail reads the stack parameter into ebx with the -1 sentinel in ebp where ours uses esi
-// and ebx, and loads the font pool before its first test.
-// MiniMax I (11-14): no new form, no lower score (328): retail's frame is 0x2020 against our 0x201c and retail's two small locals sit four bytes higher than ours (the header at frame+0x1c and the scaled character offset at frame+0x18, against ours at frame+0x18 and frame+0x14), so retail's frame carries four bytes of extra word-sized locals that this body does not declare; the parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp.
-// MiniMax C (11-14): no new form, no lower score (328): our body is 25 bytes shorter than retail's 1133
-// (1108 against 1133) and the frame is still 0x201c against retail's 0x2020; retail's two word-sized locals
-// sit four bytes higher than ours (the header at frame+0x1c and the scaled character offset at frame+0x18,
-// against ours at frame+0x18 and frame+0x14), the parameter still arrives in esi where retail keeps it in
-// ebx with the -1 sentinel in ebp, and retail inlines the three removal sites where this build calls the
-// helper out of line.
-// MiniMax R (11-15): no new form, no lower score (328): re-measured in the reduced image with 0x46ea0 and
-// 0x4f010 as controls; the body is still shorter than retail's, the frame is still 0x201c against retail's
-// 0x2020, the parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, and
-// the three removal sites are still called out of line where retail inlines them, so the body stands.
-// score 328 (was 342): our body is 41 bytes shorter than retail's (1092 against 1133); the
-// MiniMax B (11-12): no new form, no lower score (328): retail loads the font pool before its first test and keeps
-// it in eax, reads the stack parameter into ebx with the -1 sentinel in ebp, keeps the header at [esp+0x10] and the
-// scaled character offset at [esp+0x14], has a second flag byte at [esp+0xf] it never reads, inlines the three
-// removal sites where ours calls the helper out of line, and puts the pixel buffer at [esp+0x30] (frame 0x2020
-// against our 0x201c); earlier rounds' forced-inline helper and plain header local scored worse in the full build.
-// MiniMax C (11-16): score 328 (was 328): no new form, no lower score; the body is still 41 bytes shorter
-// than retail's (1092 against 1133), the frame is still 0x201c against retail's 0x2020, the parameter still
-// arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, and the three removal sites are
-// still called out of line where retail inlines them.
-// score 328 (was 342): our body is 41 bytes shorter than retail's (1092 against 1133); the
-// clipped fill still writes the rows in another order than retail's.
 // Round 2 of #1066: a forced-inline removal helper (all three sites expanded, retail's 1133 bytes), the volatile
 // header as a plain local, one read of the pool and guarded do-while loops gave 279 on the fast image but 342 in the full
 // build, so none of it is kept.
@@ -9020,7 +8995,7 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // +0x1c, the three removal sites, the 0x1ff ring, the clipped fill, the row copy, the prediction inline, the tail).
 // The header lookup is the body of font_cache_character_get_header (unknown_1406b0.cpp, static inline over
 // s_font_character): retail's null header is dereferenced when the state is not 4, as ours is. Using the helper needs
-// its type moved to a header, outside this edit. Retail keeps the pointer stack-homed, stored at 0x1f613 and reloaded from [esp+0x14] at
+// its type moved to a header, outside this edit. Retail keeps the pointer stack-homed, stored at 0x1f61c and reloaded from [esp+0x14] at
 // every use (0x1f797, 0x1f8bb, 0x1f8d2, 0x1f946, 0x1f98a, 0x1f9a0, 0x1f9fe); a plain local gives 379. Fast-check, nothing changed: 342. Tried and dropped: __forceinline removal
 // helper 348 (1172 bytes); `pool = g_54d574` local 342; the wait argument as `removed` or `(long)removed` 341;
 // `long wait = 0; if (removed) wait = 1;` 321 (retail has that xor/test/je/mov shape, but it is a value set before
@@ -9028,12 +9003,17 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // retail dec's in 32 bits and cmov's in 16, ours still dec's in 16). Differences left are all register choice:
 // retail loads g_54d574 before the first test and keeps it in eax, spills ebx/ebp across the call, stores the first
 // fill x as a word at [esp+0x1e], and inlines the third removal site where ours calls the helper out of line.
-// MiniMax A (11-12): no new form, no lower score (328): retail reads the stack parameter into ebx with the -1 sentinel in
-// ebp where ours uses esi and ebx, its text buffer keeps two word counters that are missing here, and our body is 25 bytes
-// shorter than retail's 1133 with the frame at 0x201c against retail's 0x2020.
-// MiniMax D (11-15): no new form, no lower score (328): the stack size is 0x201c against retail's 0x2020, the unit table pointer rides in edi where retail keeps it in eax, and the body is 25 bytes shorter than retail's.
-// MiniMax D (11-16): no new form, no lower score (328).
-// MiniMax R (11-17): no new form, no lower score (328): the stack allocation is 0x201c against retail's 0x2020 (four bytes of locals missing) and the unit table pointer rides in edi where retail keeps it in eax.
+// For loops on either or both removal scans, breaks at retained rows, one row for both bounds or a
+// positive placement test 328. Both scans in either form, the row local or positive test with plain header 365.
+// The 0x1f070 clip ternaries 328, four signed edge tests 338, short_rectangle2d alone 327 (gain 1).
+// NOT kept: combined changes. __forceinline on the removals, plain header and conditional wait 289. With
+// short_rectangle2d 290 (retail's 0x2020 frame and first x at +0x1e), also a short next slot 290.
+// Header before offset and chained resets 288. Reset x before advancing y, dimensions first in the
+// overlap and far edges 20 at 1133 bytes. A named row start for both ends 19, bitmap limits directly in
+// the upper clamps 2. Only 0x1f910 and 0x1f913 differ: retail adds twice the first x to the buffer then
+// the row offset, ours to the row offset then the buffer. Held as a patch. A 75-try permuter run
+// reached 2, including with both upper sums written at use. Row pointer 281, byte counter 285,
+// column relative to the left edge 35.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
