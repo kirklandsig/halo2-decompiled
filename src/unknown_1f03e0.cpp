@@ -3193,6 +3193,22 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // and saving desired from it 419 gets the inner dot's register order but k at +0x40 instead of +0x64.
 // With desired / direction normalized, a projection input copy 517/514, a separate projected result
 // 522/528, stopping on the third hit 470/454, projecting a fresh copy on the first two hits 444/423.
+// The shared (j + i) + k dot for length and candidate 410, also for tangent 422, stepwise
+// 424 (zero in XMM6), with the scaled normal and fallback 436 (direction in XMM6/7).
+// On the 279 dispatch, three stepwise dots 363, typed contacts 363, indexed candidates 472,
+// selecting the element before the output stores 72, both normals by index 81 (grouped 75).
+// Separate plane / tangent / both projections 60/235/54, separating the search too 633.
+// Reading every bound from the array with both projections 48 at 2084 B, held as a patch.
+// The loop through the two projections agrees. At 0x1f23e2 desired.j/k swap XMM1/2, then
+// an extra reciprocal copy, the height loads and the final i product differ. NOT kept: order,
+// count dispatch, one-use step test, one-caller helpers and changed float grouping.
+// On 48, step differences through vector3d_from_points3d 58, negative scales 77, closing
+// dot3f 50, normalization by setter / input copy / components 79/469/54. Separate preferred
+// search / adjustment / both 52/48/79. Last bound before height 163, base point 437,
+// height on acceptance 362, stepwise speed 50, separate final scan 233, state normal 48.
+// All vector subtractions through vector3d_from_points3d 58, vertical update in a scalar 67,
+// length from the adjustment 54. On the opening branches, typed fields 410, indexed
+// candidate 507, direct / cached array at all uses 525/538, all bounds from the array 523.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
