@@ -1818,6 +1818,12 @@ struct s_physics_initial_state
 // heading uses or just the vector operations 190/190, with direct axis reads 123 and also presetting
 // moved_away 168. Horizontal then vertical goal dot via dot_product2d or dot_product2d_stepwise
 // 102/101 on the turned heading, 100/154 on both, 128/125 on the turned heading with moved_away preset.
+// M3 lane 6 r314 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Retail's movement output and rotated copy share one stack home ([esp+0xc]), as ours do
+// by packing; one vector local for both (the movement written by the rate call, then the forward copied over it) 178
+// (1385 B: every rotation product changes, none to retail's sides). Forms: the side-dot product with its two dots in
+// the other order 75; the moved-away dot with its vectors swapped 75; the sine and cosine named ahead of the rotation
+// 75 (the same code each); the turn test as `turning && c` 77. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

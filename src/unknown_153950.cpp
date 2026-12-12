@@ -23,6 +23,40 @@ struct s_speed_result
 byte g_510c60;
 short g_468cec[7] = { 0, 1, 2, 3, 4, 5, 6 };
 
+/* Camera mode text at 0x45398c and its seven pointers at 0x468cfc. */
+struct s_camera_mode_names
+{
+	char synchronized_camera[16];
+	char camera[8];
+	char player_view[16];
+	char editor[8];
+	char flying[8];
+	char orbiting[12];
+	char following[10];
+};
+
+extern s_camera_mode_names const g_45398c =
+{
+	"xsync_camera",
+	"camera",
+	"first person",
+	"editor",
+	"flying",
+	"orbiting",
+	"following",
+};
+
+char const *g_468cfc[7] =
+{
+	g_45398c.following,
+	g_45398c.orbiting,
+	g_45398c.flying,
+	g_45398c.editor,
+	g_45398c.player_view,
+	g_45398c.camera,
+	g_45398c.synchronized_camera,
+};
+
 real function_17ca10(real x, short curve);
 real function_30bf0(vector3f *v);
 vector3f *random_unit_vector(dword *seed, vector3f *result);

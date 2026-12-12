@@ -1000,6 +1000,13 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // arm of the mask test 284 (1087 B), with the sound object read once into a local as well 304 (1077 B). Retail's two
 // entry stores write a dword nothing else in its frame uses (status+0x18; the surround bins end at status+0x0c), so
 // they read as a dead variable's zero stores kept by the inline asm that follows. Body unchanged.
+// M3 lane 2 r223 (fast screens with this file's other functions and 0x12bf90, all matched ones MATCH each run; control
+// 274 at 1101 B). Both not-loading tests through one new file-local inline predicate (two callers): its body as a
+// result started true and cleared when the loading query answers 252 (1106 B; a flag set by a test, so match-only: the
+// direct body `return !function_2148b0(0);` is 274, the same code as main); the predicate returning false or true from
+// two returns 274 (same code); with the size and the movie flags tested on `flags & 0x100` directly (no `large`): the
+// started-true body 280 (1106 B), the direct body 274 at retail's 1098 B. Lead: the started-true predicate (match-only),
+// whose stored true ahead of the call is retail's. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
