@@ -37,7 +37,11 @@ struct vector_2db7a0
 };
 
 // the first three lanes
+#ifdef MOTION_STEP_LOCAL_MASK
 static __declspec(align(16)) const unsigned long g_415120[4] = {0xffffffff, 0xffffffff, 0xffffffff, 0};
+#else
+extern __declspec(align(16)) const unsigned long g_415120[4];
+#endif
 
 // all four lanes set to one value
 inline __m128 broadcast_319f70(float value)

@@ -1746,6 +1746,11 @@ struct s_item_flags_view_10b850
 // point_offset_along_vector), so the inline choice follows the callee's file, not the caller's; 120 unused initialised
 // locals at the top 816 (frame still 0x154, the bools stay in registers, so the symbol count is not what keeps
 // retail's bools in stack bytes). Body unchanged; still BLOCKED-BY 0x1c8df0.
+// M3 lane 15 r220 (H2M_FAST with 0x10b360, 0x109a00, 0x10d5f0, 0x10ca80, 0x10b190 and 0x10d710, all MATCH each run;
+// control 813). Forms: the bounce correction's test spelled `dot < -1.0f` 874 (4110 B); the 15.0 cap tested on the
+// correction ahead of the two type compares 873 (4115 B); the slow test spelled `item_dot(...) > -1.5f` 854; `floor`
+// declared at the settle test instead of beside `slow` 871 (4108 B, first difference +0x0); the spin axis stored ahead
+// of the angular projection 813 (same code). Body unchanged; still BLOCKED-BY 0x1c8df0.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

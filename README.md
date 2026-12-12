@@ -69,9 +69,9 @@ Decompilation is under way, and 11175 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11175 of 11326 game functions (2500054 of 2786206 bytes, 89.73%)
+matched 11175 of 11326 game functions (2497123 of 2786206 bytes, 89.62%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12644 of 17654 functions in scope (2794841 of 3904218 bytes, 71.59%)
+matched 12644 of 17654 functions in scope (2791910 of 3904218 bytes, 71.51%)
 ```
 
 Matched code so far includes:

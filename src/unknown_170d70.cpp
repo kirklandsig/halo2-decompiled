@@ -1611,6 +1611,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // differences) 288 (1475 B); forward and up pointer locals everywhere 383 (1491 B; 0x1726d0 1 and 0x170fd0 442); the
 // ratio computed into a local ahead of the copy and stored after it 206 (1471 B), the same with the vertical field of
 // view stored between 206 (the ratio store stays ahead of the copy's loads in both). Body unchanged.
+// M3 lane 5 r319 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 124 each
+// run; control 199 at 1468/1464 B, aligned 176, masked 141). Retail's tail reads all three forward components through
+// the forward address; the second forward transform's returned pointer as a `vector3f const *` read by the dot and the
+// differences 288 (1475 B); that with the differences written k, j, i 290 (1475 B); the returned pointer read by the dot
+// only 288 (1475 B); the first forward transform's returned pointer as the cross product's first operand 218 (1467 B);
+// both returned pointers 335 (1467 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

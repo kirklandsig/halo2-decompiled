@@ -2987,15 +2987,15 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
         s_unit_definition *definition = (s_unit_definition *)g_4e3b44[*(long *)parent & 0xffff].bytes;
         byte *seat = (byte *)definition->unit.seats.address + seat_index*0xb0;
         if ((bool)((*(dword *)seat >> 11) & 1) && !function_0c7070(unit_index) &&
-            (g_4e6948->mode == 4 || !function_e68c0(0x1f, unit_index)) && (buttons & 0x4000000))
-            function_e68c0(0x16, unit_index);
+            (g_4e6948->mode == 4 || !function_e68c0(unit_index, 0x1f)) && (buttons & 0x4000000))
+            function_e68c0(unit_index, 0x16);
         if (actions & 6)
         {
             if (!function_0c7070(unit_index) || !(1.0f > function_10f690(unit_index, NULL)))
             {
                 bool accepted = true;
                 if (g_4e6948->mode == 4) function_a9390(unit_index);
-                else accepted = function_e68c0(0x1d, unit_index);
+                else accepted = function_e68c0(unit_index, 0x1d);
                 if (accepted)
                 {
                     player_get(player_index)->flags_word |= 0x10;

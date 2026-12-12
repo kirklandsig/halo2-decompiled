@@ -13,7 +13,7 @@ bool function_1b8d80(long actor_index, long object_index, short seat_index, bool
 
 struct s_object;
 s_object *function_badc0(long object_index, dword type_mask);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
 /* the slot tests 0x5b and 0x5c, and the slot types 0x5a, 0x59 and 0x51 */
@@ -79,7 +79,7 @@ short __stdcall function_1bc2a0(long actor_index, s_slot *slot)
 	}
 	goto done;
 trigger:
-	function_e68c0(0x1d, actor->unknown018);
+	function_e68c0(actor->unknown018, 0x1d);
 done:
 	return g_46fbe4;
 }
@@ -527,7 +527,7 @@ short __stdcall function_1bbf40(long actor_index, s_slot *slot)
             }
         }
         if (allow_exit && *(short *)actor->unknown2f4 <= 0)
-            function_e68c0(0x1d, actor->unknown018);
+            function_e68c0(actor->unknown018, 0x1d);
     }
 done:
     return g_46fbe4;
