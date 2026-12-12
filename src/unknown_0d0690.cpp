@@ -2433,6 +2433,13 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the shifted and default bits 468/502, naming the masked type bits 501/380, comparing the whole
 // one-bit mask 546/561, a shifted bool 517/559. NOT kept: the 468 frame shrinks to 0x24 and the
 // body grows to 2203 B. The 380 needs statement order and still tests EBX before EAX.
+// M3 lane 5 r321 (fast screen with 0x3db00 and 0x3dfe0 MATCH and 0xd4080 239 each run unless noted; control 501 at
+// 2189 B). Retail loads the lightmap copy and the bias ahead of the record's length store (they cannot cross that store
+// unless the source reads them first). Forms: the bias read at the top of the found block 539 (first +0x19); the
+// lightmap copy declared at the top of the found block 497 (2189 B, first +0x2b); both at the top 531; the lightmap copy
+// at the top with the normal as an aggregate copy 459 (2197 B; 0xd4080 stays 239; a declaration moved past a store,
+// match-only lead); the lightmap copy at the top with the length taken ahead of the normal copy 514 (2193 B); the
+// aggregate normal copy alone re-measured 467 (0xd4080 414). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

@@ -507,6 +507,17 @@ typedef struct port_xonline_feedback_params
    below: sign-in then fails (function_6c8b0 0x6c8b0 frees its task), and
    with nobody signed in the rest stays as it is offline.
 
+   After start-up with the transport up, the game makes these calls, each
+   answered offline (port/online/online_service_test.cpp checks them
+   through the game's own code, and online_offline.cpp names each answer's
+   readers): its frames make none (function_6b4a0 0x6b4a0 updates the
+   online tasks only with a sign-in task); sign-in calls XOnlineLogon once
+   per attempt and gets no task; the screens call XOnlineGetUsers,
+   XOnlineGetLogonUsers, XOnlineFriendsGetAcceptedGameInvite,
+   XOnlineFriendsGetTitleName and XOnlineTitleIdIsSameTitle; storage calls
+   XOnlineStorageCreateServerPath. Everything else is behind the sign-in
+   test and is not reached.
+
    Offline, from the callers. The transport never starts (xtl_net.h,
    XNetGetEthernetLinkStatus), so sign-in never starts (function_6c8b0
    0x6c8b0 needs the transport), the sign-in task g_467214 stays NONE and

@@ -1391,6 +1391,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // byte/long type, 140 (212 B) / 144 (208 B) [213]; type first with the kind-7 route returning directly, byte/long, 137
 // (216 B) / 141 (212 B) [213]; the type read indexed by `(word)component->object_index` on the 94 form 104 (264 B)
 // [183] and on the 101 form 85 (260 B) [183]. Body unchanged.
+// M3 lane 16 r266 (reduced-image screen with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). One-read forms through the existing object-header pointer getter of the actor slot
+// handlers' header (that header included, its result's type read as a byte, case 0 through havok_object_get, kind 7 as main's
+// one-case switch with returns): the component's field passed to both getters 117 (236 B) [213]; an object-index
+// local passed to both 117 [213]; the rigid body first, then that local and the type 132 (220 B) [213]; object index,
+// rigid body, type 133 (220 B) [213]; the field form with `long result = 2;` 117 [213]. The getter's parameter does
+// not keep the two masks apart: the element address is shared with case 0 and the convention moves (kind in ESI,
+// `ret 4`). Also the switch under `kind != 7` with the kind-7 result as a one-case switch in the else 119 (232 B)
+// [213]; main's kind-7 switch first on a one-read byte type 117 [213]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

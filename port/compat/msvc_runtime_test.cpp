@@ -3,8 +3,9 @@
    the game's compiler flags, the fastcall default where the compiler has
    one), linked with msvc_runtime.c and the host's C library, and run; it
    prints each failing check and exits non-zero if any fails. port/probe.py
-   --runtime builds and runs it in each mode. Only names the game itself uses
-   are called. */
+   --runtime builds and runs it in each mode, and with --target msvc as a
+   Windows program, linked with a Windows C library (--wine runs it). Only
+   names the game itself uses are called. */
 
 #include <string.h>
 #include <stdlib.h>
@@ -463,6 +464,23 @@ int main()
 			}
 			CHECK(read && !strcmp(name, "script_name"));
 		}
+	}
+
+	/* the game's binary file writer tests its FILE * before it closes it
+	   by converting it to an unsigned long and comparing that with 0
+	   (if ((unsigned long)file > 0 && owns_file), unknown_2d7aa0.cpp). The
+	   comparison is unsigned, so a pointer in the upper half of the address
+	   space, where a 32-bit program's memory can be, still counts as set; a
+	   signed one would leave such a file open. Every compiler reads the
+	   form. The pointers are volatile so that the comparison is made when
+	   the test runs. */
+	{
+		static FILE *volatile low = (FILE *)0x1000;
+		static FILE *volatile high = (FILE *)0x90000000;
+		static FILE *volatile none = 0;
+		CHECK((unsigned long)low > 0);
+		CHECK((unsigned long)high > 0);
+		CHECK(!((unsigned long)none > 0));
 	}
 
 	printf("%d of %d runtime checks pass\n", checks - failures, checks);
