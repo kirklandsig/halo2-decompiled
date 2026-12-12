@@ -120,6 +120,8 @@ public:
 struct description_2eda30;
 struct hits_2edf90;
 struct query_2ee0a0;
+struct collector_2edb60;
+struct query_2ee0a0;
 struct typed_2edbd0;
 struct context_2edbd0;
 
@@ -127,6 +129,21 @@ class list_2eda30 : public sized_2edd00
 {
 public:
 	children_2edd00 children;
+
+	virtual void get_penetrations(void const *a, description_2eda30 const *b, void const *input, void *collector);
+	virtual void get_closest_points(void const *a, description_2eda30 const *b, void const *input, void *collector);
+	virtual void cast_pair(void const *a, description_2eda30 const *b, query_2ee0a0 const *query, void *collector, void *start);
+	virtual void process_contacts(void const *a, description_2eda30 const *b, void const *input, hits_2edf90 **hits);
+	virtual void cleanup();
+	virtual void is_symmetric(bool *result);
+	virtual void update_filter(typed_2edbd0 **a, description_2eda30 const *b, context_2edbd0 const *context);
+
+	void function_2edb60(description_2eda30 const *a, long b, long input, collector_2edb60 *collector);
+	void function_2eda90(description_2eda30 const *a, long b, long input, long collector);
+	void function_2edaf0(description_2eda30 const *a, long b, long input, long collector, long start);
+	void function_2eda30(description_2eda30 const *a, long b, long input, long hits);
+	void function_2edbd0(description_2eda30 const *a, typed_2edbd0 **b, context_2edbd0 const *context);
+
 
 	list_2eda30(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3);
 

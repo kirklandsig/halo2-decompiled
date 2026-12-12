@@ -399,7 +399,11 @@ s_record_pool *g_502114;
 void *g_51ebd8;
 void *g_51ebdc;
 void *g_51ebe0;
-void *g_47f0e4;
+class c_wma_codec;
+extern c_wma_codec g_47f0d0;
+
+// The codec stores the packet buffer pointer at offset 0x14.
+#define g_47f0e4 (*(byte **)((byte *)&g_47f0d0 + 0x14))
 
 void function_2186b0(void);
 void function_21eae0(void);

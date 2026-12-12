@@ -1378,6 +1378,11 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // one nested conditional 96 [0] (same code); the main switch's cases in value order (0, 1, 11) 104 [0]; the object
 // index held as an unsigned 16-bit local and the type reads indexed by it without the mask 100 (260 B) [208]. Body
 // unchanged.
+// With one type read and the object bitfield, long/byte type scores for a shared body byte offset
+// used in cases 1 and 7 were 94/99, with the array base 115/120, with the model 120/120, offset after
+// the type 126/98. Selecting case 1's body early with the same offset gave 94/96 at 256 bytes, ECX
+// still scaling the index. Offset then typed selection 93/95, typed selection then offset or case 7
+// indexed directly 115/120 each. NOT kept: at best two fewer with 0x1d5bf0 matched, 93 costs it 9.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
