@@ -6858,6 +6858,11 @@ struct s_damage_object_creation
 // 248 (776 B, frame 0x13dc). On 29: the piece's complement named once (`~` of the 0xdb810 result) for the mask update
 // and the creation's node mask 29 (same code; on main 167, same code); the search's test as `!((detached_nodes >> i) &
 // 1)` 113 (808 B). Body unchanged.
+// M3 lane 1 r241 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On main:
+// the second section test alone written `((word)section_mask_b >> i) & 1` 201 (811 B, +0x56); the first alone so 203
+// (811 B, +0x44); `info` declared in the `if` condition with the bound read at each test 179 (811 B); the count
+// `long const` 167; the count as a second declarator of the `for` initialiser 167 (both the same code); the info
+// lookup ahead of the definition lookup 227 (first +0x13: the definition load then follows the call). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
