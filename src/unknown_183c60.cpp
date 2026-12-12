@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 #include "unknown_11c920.h"
 #include "crc.h"
+#include "query_node.h"
 #include "unknown_123b30.h"
 #include "globals.h"
 #include <string.h>
@@ -60,14 +61,6 @@ struct s_manager_entry
 };
 
 real const k_real_zero = 0.0f;
-
-struct s_node
-{
-	byte unknown00[0xc];
-	s_node *next;
-	s_node *function_965e0() const;
-	s_node *get_last();
-};
 
 struct s_scale_definition
 {

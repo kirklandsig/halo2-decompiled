@@ -65,13 +65,6 @@ c_query_array_collector::~c_query_array_collector()
 {
 }
 
-struct s_node
-{
-	byte unknown00[0xc];
-	s_node *next;
-	s_node *get_last();
-};
-
 class hkEntity;
 long havok_entity_component_index_get(hkEntity const *entity);
 
@@ -96,14 +89,6 @@ struct s_query_result
 	vector3f direction;
 	real fraction;
 	vector3f normal;
-};
-
-class c_query_callback
-{
-public:
-	virtual void query(s_node *node, s_query_hit const *hit) {}
-	virtual ~c_query_callback() {}
-	real fraction;
 };
 
 // @retail 0x181a60 deleting c_query_callback
