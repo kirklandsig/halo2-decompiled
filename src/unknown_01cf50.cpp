@@ -159,6 +159,25 @@ void __stdcall function_1c710(void *state);
 // positions. NOT kept: one-caller helper. Horizontal edge routine 297 forced, 695 ordinary, local/static short-pair
 // tables 280/284. Shared sampler setup 297 forced, 368 ordinary, 430 forced with the blend helper. Forced setup
 // through the shader 297/430, shader alone 297/297, selecting the bounds by corner 297/173 (original states / blend helper).
+// At 188 the second pair still expands and 1 goes into EDI at +0x335. Without the pragma pairs,
+// starting the fan at the first corner with computed positions or selected bounds 229/229,
+// with the state and blend helpers 227/178. End at the last corner 297/297 or 298/173.
+// Starting at the first corner leaves Begin out of line. At 173 only the last pair and
+// last position stay out of line, where retail calls the last three pairs and no positions.
+// Start and finish in the corner routine 229/229 or 227/178. UV from pixel midpoint or
+// normalization 297/297 or 173/198. Named corners with span or bounds 297/297 or 298/173.
+// Map UV separately, ordinary inline 119 with either setup (1414 B plus padding, four calls
+// to the mapping routine), forced 297/178. Map positions separately 297/188 or 297/222 forced.
+// Vertex record built from UV or position 297/297, with state helpers 300/173. Interleaved
+// table with a submission member 300 static or 190 local (frames 0x8c/0xbc, loop retained).
+// Open on the top row and close on the bottom, using span or bounds 297/297, with state
+// helpers 187/213. Screen pixels before bias, UV by division, far edge or midpoint 297 each,
+// with state helpers 233 each. Separate mapping 147/297/297.
+// Separate mapping with state helpers 189/201/201. Unbiased real positions scaled by
+// inverse extent 297/276, separate mapping 136/168.
+// Four pairs of vector4f shader constants 297/297, loop for the three unit mappings 326/244,
+// clear and set diagonals 377/381, first mapping initialized with remaining diagonals in a
+// loop 314/314. NOT kept: one-caller helpers, different calls and frame changes.
 // From pixel edges, a corner routine using integer or real scaling, screen scaling or edge
 // tests 297 with __forceinline, integer scaling 684 without it. With the state and blend setters, whole
 // pixels 233 and screen scaling 173. NOT kept: one-caller helper, three pairs and only three
@@ -4334,6 +4353,28 @@ long function_184000(long index, long bit);
 // or pointer accumulation 16 each, pointer terms 18, raw plane address 39, function_2477b1 221.
 // On the original paths the matrix helper alone, also with dot3f or with typed pointers
 // 257/257/254, with visible_entry_geometry 255/255/253. NOT kept: two points.
+// At 255 the EDI save still follows the base add. With the paired lookup, in-place plane helper,
+// returning the distance or saving the input distance before rotation, matrix_transform_vector
+// with dot3f or four terms 9 each, running sum 16 each, named scale product plus dot3f 7 each.
+// The latter directly in the caller 18. With dot3f, typed instance 9, caller context, both records
+// or plane assignment 7 each. Scale product named on any of those four 18. Direct fields with
+// either projection 39. The X load precedes the coefficients there but uses XMM0 instead of XMM1.
+// Keep just a matrix, plane or normal pointer, or the normal and position, 39/16/16/7.
+// With the scale product named 39/5/5/18. At 5 the X load still follows both matrix loads
+// at +0x2c4 and the scale is loaded before the plane distance. The other products agree.
+// Scale first, scale or distance named, both named or distance multiplied in steps 5 each
+// with either pointer.
+// Input as a vector, component initializer, vector3f_assign or whole plane 221/16/26/233.
+// Read distance, scale, both or scaled distance before rotation 5/41/41/41. Separate destination
+// normal, position or matrix with early scale 16/18/44.
+// Add dot3f to a scaled accumulator, add the scale to the projection, name the projection or
+// both contributions in either order 5/18/18/18/18. Projection first with named scale 5,
+// compound updates to the field 95, normal first in dot3f 5.
+// XY by dot_product2d with scale and Z, a combined vertical offset or named terms 9/16/16
+// in the plane helper, 16/16/16 in the caller. dot_product2d_stepwise 18/19/18 in either.
+// Share the plane copy, include the position or return the active state 120 each, named
+// scale product 114 each. Include the rotation with memcpy or assignment 116/116, named
+// product 116/120. NOT kept: grouped lookup, low-byte view, order and one-caller helpers.
 // @retail 0x45ce0
 bool function_45ce0(short index, byte *out, short part, short transform_index)
 {
@@ -6101,6 +6142,16 @@ dword g_4b8430;
 // general upload with double angle 17. The double changes all four reload groups.
 // Alternate arm alone, phase or real angle 2 each, double angle or product 5/6, inline angle 2,
 // double phase 7. NOT kept: grouped lookup, order and one-caller helpers.
+// With the typed model lookup the +0xd8 load still follows +0x54 at +0x736. Six scalar rotation
+// results or shared projection 2 each, vector results 355, copied axes 369, paired components,
+// paired accumulators or inline pair 170 each, rotated in place 308, six scalar inputs 22.
+// Size code as dword, real or double 2/9/13, normalized in place 9, double fraction 366.
+// Shared angle, normalization or interval in real 2 each, double 18/20/18. Single-precision
+// absolute value 2, stipple difference or magnitude in double 9/3, in real 2 each. Fade fields
+// initialized or assigned 49 each. Upload from components, index, pair or four fields 68/455/12/2.
+// Double stipple difference with fabsf or real error 5/2, double magnitude rounded to real 5.
+// Weighted endpoints as double or real 7/7, inputs as double or real 4/2, double blend, inverse
+// weight or accumulator 4/320/8. NOT kept: grouped lookup, order and one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6777,6 +6828,17 @@ extern dword g_4e6494;
 // Nine-bit first and seven-bit count on the pass or both ranges, or pass index before the
 // support test, 3 each or 48 at setup. Plain pointers and original strip order 129 for either
 // range form. At 3 the header still takes EAX at +0x266. NOT kept: grouping and order.
+// At 129 the section still goes through EAX. With the earlier pass lookup and strip count first,
+// snapshots of the outer, inner or both arrays 112/111/123, record at setup 150/111/123 (frame 0xb4).
+// Typed chain through the final tag reference 126/126, in a lookup 3/48. For record early / at setup,
+// residency as a bool 183/183, assigned on both branches 34/45, returned by an inline helper or read
+// through either array descriptor 3/48 each. Pass tag with or without the slot, table or instance
+// array in the lookup 37/39 each. Instance pointer with or without tag 90/90 (extra address add).
+// Selection shared with flags from support, header or setup 190, from support with late record 192.
+// Keep it with the lookup alone, geometry or part 190/192 each. Empty bounds first and flags
+// before the address 11/56, default bounds with one upload 91/131.
+// Both arguments from the bounds count 96/136, assigned on both branches 20/65. At 3 the header
+// still takes EAX at +0x266. NOT kept: grouped lookup, order and one-caller helper.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
