@@ -1595,6 +1595,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // Stored pointer pair 108/36 (session in ESI). On 36, also copying the variant index 41, member count,
 // publication byte or live limit 36 each. Copying the controller after the roster test 39/11 or the
 // count and address records together 36/8 with pair/direct tests. NOT kept: one-use roster copy.
+// M3 lane 2 r227 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH each run; control
+// 22, first +0x31: the opening's second address after the branch, then the scratch rotation one step behind retail from
+// the summary's lea to the copy loop). Forms on main: the mask computed from the field (`1 << session->member_count`)
+// with the local kept for the copy 22; the mask through a named `dword` 22; the addresses pointer named ahead of the
+// mask store 22, ahead of the memsets 22; the member copy through memcpy 22; the players buffer declared ahead of the
+// machines buffer 22 (the six the same code); the member count read at the block's top, ahead of the variant 126; early
+// returns in place of the result flag 142 (first +0xc). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
