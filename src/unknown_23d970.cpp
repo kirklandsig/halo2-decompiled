@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "shader_cache.h"
+#include "render_state_cache.h"
 #include "projection_storage.h"
 /* UNKNOWN_23D970.CPP: a view state and its default direction, player and
    object searches, and the vertex shader constant table / full screen quad
@@ -1478,6 +1479,100 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // product block right.i's candidate ranks 144 with 9 references and right.j's 108 with 7, so right.i takes XMM1
 // first; retail's second product (k, j, i, each right component copied once and destroyed once) gives the two the
 // other order, which main's staged helper cannot produce.
+// M3 lane 7 r289 (fast screens with 0x1f0870 (198) and 0x1c3770 (MATCH); control 45 at 1262 B; body unchanged). The
+// exact-schedule 203 form rebuilt on today's file: 203 at 1265 B, and a match again with 72 unused initialised locals
+// (diagnostic). Question: do calls of an empty inline (what a release build leaves of a debug draw) supply the local
+// symbols that state needs? On the 203 form, an empty four-parameter inline called with the position, an axis, a
+// length and a colour after the up normalize, 2, 8 and 18 calls: 203 each (the same code), and 24 calls at the
+// function's tail 203: the arguments of an empty inline number no symbols, so such calls are not where retail's count
+// comes from. Also on the 203 form: the tick length read once into a named local for its three uses 223 (1261 B,
+// first difference +0x4: retail reads it from the input at each use); the remaining delay named once for the clamp
+// 204 (1261 B, aligned 30 against the form's 19: retail computes the difference in both arms of the clamp).
+// M3 lane 14 r215 (fast screen with 0x1f0870 (198) and 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B, 26 rows apart by a line alignment). Question: does `right`
+// as a local of an inline helper (its symbols then numbered at the expansion, after all of this function's own) give
+// the symbol state retail's colours need? The two products in a new file-local inline taking (previous up, forward,
+// up) with `right` inside 223 (1272 B, 46 rows apart; `__forceinline` the same, with the up normalize moved inside it
+// too 223). `right` and the two products in a `{}` block of their own 45 (the same code); a forward pointer local for
+// the forward copy and both products 223 (1272 B). A forced-ranking search on this body (10 single decisions) found
+// nothing below 45. Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x1f0870 (198) and 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B, aligned 26, masked 12). Ranking read on main: right.k ranks
+// 162 (11 references), right.i 144 (9) and right.j 108 (7), so right.i takes XMM1 first. The two extra references
+// are the second product's in-place multiply on right.i's last use; retail multiplies right.j in place there (and
+// right.k), and only copies right.i, which would rank right.j above right.i. Forms: the second product through
+// cross3f_staged (k, j, i) 217 (1270 B), with a forward pointer in the else arm 217; both products staged 221
+// (1272 B); the first product through the file's staged helper and the second through cross3f_staged 221 (1272 B); the
+// forward pointer in the else arm alone 43 (1262 B, retail's ECX-based j and k stores; 2 under, not kept). Body
+// unchanged.
+// M3 lane 13 r219 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B). Forms: a camera-arm forward pointer for the copy and the
+// first product only 49; the first product the other way round into a left vector, with the second product as
+// function_1f087b(&left, &command->forward, &command->up) 224 (1270 B); the camera test's rounded tick count named in
+// a local 45 (same code); the else arm's forward bound by reference 43 (retail's ECX-based j and k stores, like the
+// listed pointer; a steering form, match-only); the else-arm pointer for the three stores only, the call still taking
+// &command->forward, 43. Body unchanged.
+// M3 lane 14 r218 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH each run; control 45 at 1262 B). The else arm's forward through a file-local
+// pointer-taking direction helper reading the observer (the orbit form of 0x23d790) alone 47 (1264 B); the three
+// rounding sites through the existing x87 rounding helper alone 45 (same code); both 47 (1264 B); the up output named
+// once for the second product and its normalize 45 (same code); previous_up copied through a typed vector pointer to
+// the player state's field 64 (1264 B). Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH each run; control 45 at 1262 B, aligned 26, masked 12). Forms: `right` declared
+// ahead of previous_up 45 (same code); previous_up read after the forward copy, just ahead of the first product, 121
+// (first +0x2); the player state's address in a named byte pointer for the previous-up read 45 (same code). On the
+// else arm through the existing angle helper of the fog file (re-measured 47 at 1264 B): previous_up read after the
+// forward copy 123; the byte pointer for the previous-up read 43 (1262 B, aligned 24: the else arm's stores are then
+// retail's and only the two products' registers and the second product's schedule remain, the same 43 as the listed
+// else-arm forward pointer; match-only). Body unchanged.
+// M3 lane 6 r311 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B). Declaration placement on main's body, to move the function's
+// own local numbering ahead of the products: `right` declared at the function's top after `advance` 45, as its first
+// local 45; `direction` declared ahead of previous_up 45; the else arm's cosine declared at the top 45; the tail's
+// delay bound as one conditional expression 45 (same code each). The existing include/vector_angles.h helper in the
+// else arm re-measured 156 (1264 B). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x1f0870 (198), 0x1c3770 and 0x23dda0, MATCH each run; control 45 at 1262 B,
+// masked 12). A forced-ranking search (20 single decisions) gives 44 at best (right.i ranked below right.j), so the
+// colours are one point and the second product's schedule and the else arm's stores the rest; with the staged second
+// product (217, 1270 B) the three right components tie at 108 and none is multiplied in place. Forms: both products
+// reading the `direction` local 229; the first product alone from it 43 (1261 B, masked 37: positional only); the else
+// arm's distance store after the facing call 62; the else arm's facing written k, i, j 55; the up normalize after the
+// field-of-view store 47 (1262 B); function_1f087b's rows computed k, j, i 217 (1270 B, the staged code; 0x1f0870
+// stays 198); the else arm through the pointer-taking direction_from_angle_pair of src/unknown_0350e0.cpp on the
+// yaw's address 47 (1264 B, the fog helper's code). Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B). Forms: the second product reading the `direction` local 224 (1268 B); the first product through
+// function_1f087b with the second still through it 49 (1264 B); the first product through function_1f087b and the
+// second through cross3f 222 (1273 B); the else arm's facing products written cosine first 45 (same code); `direction`
+// declared ahead of previous_up 45 (same code). Body unchanged.
+// AC676: the first cross still exchanges XMM1 and XMM2. With a forward pointer in the angle arm,
+// cross_product2d for k and two planar_scale calls for i and j gave 224 on the up vector, 214 on
+// the side vector and 230 on both. On up, vector3f_assign 224, both scales before the determinant
+// 59 (1261 bytes, first +0x1f4), in-place planar copies 297, horizontal product pairs 232 and
+// staged differences 230. The original two crosses remain closest.
+// M3 lane 11 r234 (fast with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, the matched ones MATCH; control 45 at
+// 1262 B): the camera block's forward copy as three component assignments 227 (1269 B); the else arm reading yaw and
+// pitch through an angles pointer 45 (same code); the else arm's forward built in a local vector and copied 186 (1290 B);
+// `right` with a zero initialiser 219 (1261 B); the pitch cosine as `double` 45 (same code). A forced-ranking search
+// colouring right.j ahead of right.i gives 38 with the rest of the block unchanged; right.i's two extra references come from
+// the shared second product multiplying it in place. Body unchanged.
+// M3 lane 1 r240 (fast screens with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B). Forms on main: the rounding helper taking the 0.33 seconds and reading the tick rate itself, at all three
+// sites, 45 (same code); that with the second product through cross3f_staged 217 (1270 B); that with the else arm's
+// forward written through a pointer that is also the facing call's argument 43 (1262 B, the else arm's stores
+// retail's; under the bar); `advance` declared just ahead of the player block 342 (1261 B, first +0x2); the target
+// typed as the existing object view with its type field read by name 45 (same code). The existing
+// include/vector_angles.h helper in the else arm re-measured 156 (the stores go through ECX as retail's, but the
+// angles are loaded once where retail reloads each after the store). Diagnostics, restored: 1 to 24 unused
+// initialised locals at the top give only three states on main, 45, 49 (1264 B) and 219 (1261 B), with 4, 5, 12 and
+// 20 at 219; on the else-arm pointer form 2, 4, 8 and 16 give 47, 219, 43, 43. Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B): the observer's saved point typed as a point3f member, no cast at its two uses, 45 (same code); previous_up
+// declared at function scope and assigned in the camera block 45 (same code); the typed saved point with the else arm's
+// forward through a pointer that is also the facing call's argument 43 (the listed pointer form's code, under the bar);
+// the player's controller index as a typed long member of the file's player view 45 (same code); the typed saved point
+// with the typed controller index 45 (same code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
@@ -1686,7 +1781,9 @@ void function_1c6b0(void *state);
 void __stdcall function_1c710(void *state);
 void function_1ccb0(long format);
 #define g_43f77a (g_43f408[42])
+#if !GAME_BUILD
 extern dword g_4b8348;
+#endif
 byte g_470a2c;
 byte g_470a39 = 1;
 

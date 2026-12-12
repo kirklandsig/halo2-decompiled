@@ -1,0 +1,225 @@
+/* Shared sound device storage and game-facing parameter records. */
+#ifndef PORT_SOUND_STATE_H
+#define PORT_SOUND_STATE_H
+
+#include <sound_device.h>
+
+struct sound_vector { float x, y, z; };
+
+struct listener_settings {
+    struct sound_vector position, forward, up;
+    float distance, doppler, rolloff;
+};
+
+struct source_settings {
+    struct sound_vector position;
+    float minimum, maximum, rolloff, doppler;
+    int own_rolloff, environment_set;
+    LONG cone_volume;
+    DSI3DL2BUFFER environment;
+};
+
+struct voice_settings {
+    LONG volume;
+    DWORD headroom;
+    DWORD count;
+    int routed;
+    DSMIXBINVOLUMEPAIR pairs[8];
+    DSFILTERDESC filter;
+};
+
+#ifndef __cplusplus
+
+#include <stdint.h>
+#include <string.h>
+#include "output.h"
+
+/* The object files from the eight sound callers supply the suffix on each
+   export. Redeclaring the header's type also checks the C definition. */
+#define ENTRY(name, bytes) __typeof__(name) name __asm__("_" #name "@" #bytes)
+#define METHOD __attribute__((thiscall))
+
+struct sound_format {
+    WAVEFORMATEX wave;
+    WORD samples_per_block;
+};
+
+struct sound_span {
+    const BYTE *data;
+    DWORD bytes;
+    uint64_t frames;
+};
+
+struct sound_block {
+    const BYTE *data;
+    unsigned count;
+    int16_t sample[64][2];
+};
+
+int sound_format_supported(const struct sound_format *format);
+struct sound_span sound_span(const struct sound_format *format, const BYTE *data, DWORD bytes);
+void sound_sample(const struct sound_format *format, const struct sound_span *span,
+                  uint64_t frame, struct sound_block *block, int16_t out[2]);
+
+/* The phase denominator preserves exact integer source rates on a 48 kHz clock. */
+enum { rate_scale = 4096, frame_unit = sound_output_rate * rate_scale };
+struct sound_player {
+    uint64_t phase, step;
+    struct sound_block block;
+};
+struct sound_pair { double left, right; };
+enum { sound_block_frames = 256, sound_rooms = 2 };
+struct sound_mix {
+    struct sound_pair dry[sound_block_frames];
+    struct sound_pair send[sound_rooms][sound_block_frames];
+};
+struct sound_split { double previous, low; };
+double sound_crossover(double hz);
+double sound_low_band(struct sound_split *state, double input, double coefficient);
+double sound_level(double volume);
+
+struct sound_biquad {
+    double b0, b1, b2, a1, a2;
+    double x1, x2, y1, y2;
+};
+struct sound_filter {
+    DSFILTERDESC applied;
+    double shift;
+    unsigned channels, stages;
+    struct sound_biquad section[2][2];
+};
+void sound_filter_apply(struct sound_filter *filter, const DSFILTERDESC *desc, unsigned channels,
+                        double shift, struct sound_pair *samples, unsigned frames);
+int sound_filter_tail(const struct sound_filter *filter);
+
+/* All contributors to a return share its filter and its frame history. */
+struct sound_bus {
+    struct sound_pair samples[sound_block_frames], room[sound_block_frames];
+    struct sound_filter direct_filter, room_filter;
+    struct sound_split bands[2][2];
+    LPDIRECTSOUNDBUFFER next;
+    int pending, ordered, consumed, tail;
+};
+
+struct IDirectSoundBuffer {
+    struct IDirectSoundBuffer *next;
+    struct sound_format format;
+    struct voice_settings voice;
+    struct source_settings spatial, staged;
+    DWORD flags, input_bin;
+    BYTE *allocation;
+    struct sound_span samples;
+    struct sound_player player;
+    struct sound_filter filter;
+    struct sound_bus bus;
+    struct sound_split bands[2][2];
+    int playing, paused, looping, source_tail;
+};
+
+struct stream_methods;
+struct sound_packet;
+struct IDirectSoundStream {
+    const struct stream_methods *methods;
+    struct IDirectSoundStream *next;
+    struct sound_format format;
+    struct voice_settings voice;
+    LONG pitch;
+    struct sound_player player;
+    struct sound_filter filter;
+    DSLFODESC lfo[2];
+    DSENVELOPEDESC envelope;
+    uint64_t age, lfo_start[2], envelope_start, release_frames;
+    double cutoff_shift, amplitude, release_gain;
+    LPDIRECTSOUNDBUFFER output;
+    port_dsstream_callback callback;
+    void *context;
+    DWORD flags, capacity, count, pause;
+    struct sound_packet *first, *last;
+    uint64_t flush_at, empty_at;
+    int flushing, closing, end_of_segment, source_tail;
+};
+
+/* function_191420 expects fifteen maps. function_21f960 adds a 16-bit
+   byte offset to a 16-bit byte length before checking a map's word count. */
+enum { effect_count = 15, state_bytes = 2 * 65536 };
+struct sound_image {
+    LPDSEFFECTIMAGEDESC descriptor;
+    DSEFFECTIMAGELOC location;
+    DWORD flags;
+    DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION settings[effect_count];
+    struct sound_reverb *rooms[sound_rooms];
+    DWORD state[effect_count][state_bytes / sizeof(DWORD)];
+};
+struct IDirectSound {
+    unsigned references;
+    uint64_t frame;
+    int light_spatial, flush_due;
+    DWORD headroom[32];
+    struct listener_settings listener, staged;
+    LPDIRECTSOUNDBUFFER buffers;
+    LPDIRECTSOUNDSTREAM streams;
+    struct sound_image *image;
+};
+
+extern struct IDirectSound sound_device;
+void sound_lock(void);
+void sound_pump(void);
+void sound_close_at_exit(void);
+void sound_unlock(void);
+uint64_t sound_now(void);
+void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave);
+void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins);
+void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins);
+void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties);
+
+void sound_mix_start(void);
+void sound_mix_stop(void);
+void sound_mix_update(int callbacks);
+uint64_t sound_rate(const struct sound_format *format, double pitch);
+uint64_t sound_seek(const struct sound_format *format, DWORD offset);
+DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const struct sound_span *span);
+unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
+                        const struct sound_span *span, const struct sound_span *next,
+                        struct sound_pair *samples, unsigned frames);
+void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
+                 LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
+                 const struct sound_pair *samples, unsigned frames);
+void sound_room_shape(const DSI3DL2BUFFER *environment, struct sound_split band[2], unsigned room,
+                       double distance, const struct sound_pair *input, struct sound_pair *output, unsigned frames);
+int sound_environment_tail(const struct sound_split bands[2][2]);
+void sound_room_set(struct sound_image *image, DWORD effect);
+void sound_room_reset(struct sound_image *image);
+double sound_room_rolloff(unsigned group);
+void sound_room_mix(struct sound_mix *mix, unsigned frames);
+void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet, unsigned frames);
+void sound_bus_mix(struct sound_mix *mix, unsigned frames);
+void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_mix *mix, unsigned frames);
+void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, unsigned frames);
+unsigned sound_stream_interval(LPDIRECTSOUNDSTREAM stream, unsigned frames);
+unsigned sound_modulate(LPDIRECTSOUNDSTREAM stream, unsigned frames);
+double sound_attack_gain(LPDIRECTSOUNDSTREAM stream, uint64_t age);
+void sound_shape(LPDIRECTSOUNDSTREAM stream, struct sound_pair *samples, unsigned frames);
+void sound_stream_notify(void);
+void sound_stream_sync(void);
+int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer);
+void sound_stream_release(LPDIRECTSOUNDSTREAM stream);
+void sound_image_dispose(void);
+
+/* An immediate write changes the committed and pending values together.
+   A deferred write becomes visible at the driver's next commit. */
+#define SPATIAL_WRITE(object, current, field, value, apply) do { \
+    sound_lock(); \
+    (object)->staged.field = (value); \
+    if ((apply) == DS3D_IMMEDIATE) \
+        (object)->current.field = (object)->staged.field; \
+    sound_unlock(); \
+} while (0)
+
+#define STORE(field, value) do { \
+    sound_lock(); \
+    (field) = (value); \
+    sound_unlock(); \
+} while (0)
+
+#endif
+#endif

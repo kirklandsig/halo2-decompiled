@@ -74,6 +74,18 @@ struct keyed_children_2ec680
 	}
 };
 
+// the two sides of a query and what the queries fill in (0x2ebc50's file and
+// 0x2ec820's)
+struct body_2ebc80;
+struct collector_2ebc80;
+struct hit_list_2ec940;
+struct query_2eca50;
+
+// Retail's table 0x412b60 (verified at 0x412b60): the deleting destructor
+// (0x2eca20), the four queries passed on to the object of every child
+// (0x2ec130, 0x2ebd60, 0x2ebf50, 0x2ebc80), the collection's shared release
+// (0x2ebc50, also slot 5 of the multisphere agents' tables), the shared
+// "not symmetric" answer (0x2fe820) and the refresh (0x2ec3d0).
 class keyed_list_2ec680 : public sized_2edd00
 {
 public:
@@ -95,7 +107,14 @@ public:
 	}
 
 	keyed_list_2ec680(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3);
-	void function_2ec3d0(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context);
+
+	virtual void function_2ec130(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, collector_2ebc80 *collector);
+	virtual void function_2ebd60(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, void *arg_3);
+	virtual void function_2ebf50(body_2ebc80 const *body, body_2ebc80 const *arg_1, query_2eca50 const *arg_2, void *arg_3, void *arg_4);
+	virtual void function_2ebc80(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, hit_list_2ec940 *arg_3);
+	virtual void cleanup();
+	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void function_2ec3d0(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context);
 };
 
 #endif

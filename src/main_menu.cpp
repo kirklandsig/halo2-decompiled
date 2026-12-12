@@ -3,6 +3,9 @@
    manager loads itself, and their lists */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
@@ -246,7 +249,9 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller_index);
 bool __stdcall dialog_callback_system_link_sign_in(long controller_index);
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 
+#if !GAME_BUILD
 extern bool g_54d5a0;
+#endif
 
 /* the main menu's last choice */
 long g_main_menu_last_item;
@@ -417,7 +422,9 @@ void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 	function_1483c3(1);
 }
 
+#if !GAME_BUILD
 extern bool g_54e7f8;
+#endif
 
 void function_199a03(long mode);
 short player_slot_count_active(void);

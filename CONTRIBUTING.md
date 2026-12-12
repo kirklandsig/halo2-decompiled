@@ -56,8 +56,8 @@ are responsible for complying with the law that applies to you.
   are obtained and used lawfully, and the maintainers cannot provide, link
   to, or help with obtaining proprietary SDK/XDK materials. Never commit any
   part of an SDK. Analysis, documentation and review don't need it.
-- Python 3 with `pip install -r requirements-dev.txt`. The build runs on
-  Windows, and on Linux under Wine.
+- Python 3 with `pip install -r requirements-dev.txt`. The matching checker
+  runs on Windows and under Wine on Linux and Apple Silicon Macs.
 
 The README's [Build and check](README.md#build-and-check) section has the
 setup steps.

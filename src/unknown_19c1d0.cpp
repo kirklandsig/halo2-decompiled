@@ -1,4 +1,7 @@
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "unknown_19c1d0.h"
 #include "data_array.h"
@@ -771,12 +774,147 @@ void function_19c6d0(s_record_pool *data, long key0)
 // passed through one pointer local 51 (same code). Reading: only a constant-offset store through the very pointer
 // local the scan reads its bound through stops the merge; the parameter and the iterator's field count as other
 // symbols. Body unchanged at 65.
+// M3 lane 11 r224 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65, the one-use key-local form
+// re-measured 51). On the key-local form: the found arm's flag set through `level_datum_get(data, iterator.index)` 43
+// (393 B; the bound still hoisted, the datum recomputed and the index in EDI), through `level_datum_get(iterator.data,
+// iterator.index)` 43 (same code); diagnostics: the key count kept live across the walk 51 (the same scan: extra
+// pressure does not stop the hoist), the pool passed to a call in the walk 66 (412 B, still hoisted). On main: the
+// entry key read once into a local at the top of loop 1 for the test and both stores 97 (393 B: retail re-reads it
+// for the flagged store); the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, the scan still
+// hoisted; a second path to the datum the step returned, a lead only). Body unchanged at 65.
+// M3 lane 13 r216 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH unless noted; on the one-use key-local 51
+// form). The bound re-read is decided inside the walk's step: a store through the step's own pool pointer stops the
+// merge, wherever it stands in the step (at its top or in its found arm the pool also becomes a register argument:
+// 130 and 135, 0x19c190 6). A store there that the optimiser later deletes as redundant gives a byte MATCH (the fast
+// check agrees) in a file-local copy of the header step: `data->valid = data->valid;` in the finished arm, the same
+// with a bitfield or another field, or `data->maximum_count = iterator->index;` after the arm reads it. Not kept: a
+// do-nothing statement in a copied helper, held as a patch; it says retail's step wrote through its pool pointer
+// something the optimiser found redundant. Other forms: a store through the parameter or the iterator's pool field
+// after the walk 56 and 56, a self-copy through either 51 and 51, a pool allocation call after the walk (either
+// pointer) 60, a release call in the copy's finished arm 60, an empty inline taking the pool 51, a field address
+// passed to an empty inline 51, the pool passed to the copy as its own parameter 51; the copy as plain `static
+// inline` is outlined (82). Body unchanged at 65.
+// M3 lane 16 r254 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65; on the one-use
+// key-local 51 form). A `data->actual_count++` / `data->actual_count--` pair around the scan in a file-local copy of
+// the header step (diagnostic) 151 (409 B, 0x19c190 6: the pair stays in the code and the pool becomes a register
+// argument, so a paired update is not the store the optimiser deleted). On the 51 form, 51 each (the same code, the
+// bound still in EDI): the step and its scan reading the pool through the iterator pointer at every use, with the walk
+// holding the iterator through a pointer local; the finished arm taking its end index from the bound itself
+// (diagnostic); the walk's flag store through a file-local inline setter taking the datum; that plus the second
+// loop's value store through an inline setter taking the pool and the handle. Reading from retail's other walks: the
+// re-reading walks sit beside walks in the same files that merge the bound (the two pending-read counters 0x123970
+// and 0x12dba0 match with the plain header step), and 0x1fb6f0 with a plain bound read (diagnostic, its file
+// restored) takes EBX for the pool and keeps the constant 1 in EAX (41), so retail's re-read there is not a register
+// shortage either. Body unchanged at 65.
+// M3 lane 1 r229 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B). On main's body, 65
+// each and identical code: the walk's iterator set up through a reference to it (`walk.data = data;` and the two NONE
+// stores through the reference), the walk (iterator, datum and loop) in a block of its own, the iterator declared at
+// the top ahead of `keys`, loop 1's NONE test as `if (entry->key == NONE) continue;`, the entry pointer typed const.
+// None of them moves the bound merge or loop 1's key load. Body unchanged at 65.
+// M3 lane 7 r291 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65 at 400/393 B). Forms: the
+// walk through the existing datum iterator (data_iterator.h) with its scan inlined 65 (same code: the do-while scan
+// still merges the bound); with its scan called 169 (350 B, 0x19c190 6); the existing calling step
+// data_iterator_next_calling 169 (the same); the counted stack declared ahead of the key array 65 (same code);
+// diagnostic, restored: the flagged element copied from the key array's new entry 134 (393 B). Body unchanged at 65.
+// M3 lane 4 r325 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH unless noted; control 65). On the one-use key-local
+// form: the walk through the remembering datum iterator (data_iterator.h, scan inlined) 51 (same scan, bound still
+// hoisted); the second loop's handle narrowed as `(word)datum_index` 28 (393 B: the walk's alignment pad and jump go,
+// leaving retail's latch re-read and the `movzx` for retail's `and eax, 0xffff`; two match-only forms, a lead only);
+// the walk by absolute index through data_next_absolute_index_inlined with level_datum_get 193 (435 B); the walk's
+// search and flag both through `level_datum_get(data, iterator.index)` 128 (393 B, 0x19c190 6); that with the narrowed
+// handle 125 (0x19c190 6). Body unchanged at 65.
+// M3 lane 11 r227 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Forms: the flagged push as
+// `long index = flagged.count++;` ahead of the element store 65 and loop 1's key store and count increment as two
+// statements 65 (both the same code); `long count = 0;` declared ahead of the table lookup 90 (393 B); the flagged
+// count cleared ahead of it 65 (same code); diagnostics, restored: the count member after the elements 98 (419 B),
+// the iterator started on the global pool the only caller passes 141 (the bound still merged, in ESI). Every matched
+// walk that re-reads the bound (0x123680, 0x1fb510/0x1fb6f0, 0x6b4a0, 0x6b950, 0x12ddd0) does it through a `volatile`
+// read already on main, and 0x123970 merges it in retail too, so the bound needs a ruling, not a spelling. Body
+// unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
 	long elements[50];
 };
 
+// M3 lane AO r13 (fast with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120, MATCH
+// each run; control 65): the entry key in a local used for the test and both stores 97 (393 B, +0x35); the flagged
+// index taken as `flagged.count++` 65 (same code); `flagged.count = 0` ahead of `count = 0` 65; the walk's datum
+// declared in the while condition 65; the pool released ahead of the qsort 72; the iterator's data set last 65; the
+// allocation test as `== NONE` with `continue` 65; the entry test as `== NONE` with `continue` 65 (all same code but the
+// qsort move). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B, aligned 20,
+// register-masked 12). On main's body: the second loop's handle narrowed as `(word)datum_index` 41 (393 B, aligned 19,
+// masked 13; NOT kept: a cast, and its own row becomes `movzx` where retail has `and eax, 0xffff`; the two bytes it
+// saves offset the hoisted bound's two, so the walk's alignment pad and jump go and the gain is positional); the
+// handle masked in place with `&=` ahead of the store 65 (same code); the flagged element read through the entry
+// lookup again 201 (448 B); the flagged element stored ahead of the count update 97 (393 B, first +0x11: the count
+// moves to a register across the arm); that with the narrowed handle 103. Body unchanged.
+// M3 lane AO r15 (fast with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B). Retail's scan keeps EDI
+// and EBP free inside the bitmap loop (both dead there) and still reads the bound from memory, so the re-read is not
+// register pressure. Forms, all 65 with the same code: the flag test as `(entry->flags & 1) != 0`; the sort and the
+// search passed `&flagged.elements[0]` with a NULL context; qsort's size as `sizeof(keys[0])`; the second loop's
+// element through a pointer to the datum; the search's miss as `== NONE` with `continue`; the walk's test without
+// `!= NULL`; the table test as `!= NULL`. The entry looked up through the cached table (no second table read) 164
+// (353 B). Diagnostics, restored: an __forceinline copy of the walk step with the scan written as a guard around a
+// do-while (the bound read after the bit test's exit) 65, and that storing the iterator's index on every step 65
+// (both the same code: the guard's and the latch's bound loads still merge into EDI, where retail reads memory at
+// both); the same copy left plain inline stays out of line 92 (368 B). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400 B). Retail's walks that
+// re-read the scan bound (0x123680 and this one) also leave both walk loops unaligned, while the hoisting walk
+// 0x123970 aligns them. Forms: a size preference around the function (diagnostic, restored) 266 (260 B; inlining
+// changes throughout, 0x19c190 at 6), so the unaligned re-reading walk is not a size build; the flagged keys as a
+// container with forceinline `new_element_index()` and `element(index)` (a two-step push) 65 (same code); that with
+// the key named just ahead of the push 51 (first difference +0x11d, all before the walk retail's; the known one-use
+// local lead); the accessor returning a pointer 65 (same code); the sort, release and refill as one forceinline helper
+// shared with 0x19c6d0 (a flag picks the sorter) 65 (same code, 0x19c6d0 MATCH). Body unchanged.
+// M3 lane 6 r313 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400 B). A forced-ranking search
+// that leaves the hoisted bound without a register spills it to a frame cell (no reload from the pool, the scan still
+// aligned), so retail's two bound reads are never hoisted at all: an optimizer decision, not a register pick. Forms:
+// a file-local walk step (diagnostic) with the bitmap read into a local ahead of a guarded do-while 65; the walk's
+// datum and iterator as one record, the found datum first (0x123680's walk) 65; the flagged push as one statement
+// through forceinline new-index and element accessors (the right side evaluated first in the slower build) 65; the
+// walk in its own block 65 (all four the same code); a file-local walk step with its result started NULL and set
+// only on the found path (diagnostic) 65; the flagged count read into a local ahead of the walk (a seventh value
+// live across the scan, diagnostic) 134 (393 B: the bound still hoisted with every register in use, but the scan's
+// alignment pad goes). Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B, +0x91). Still
+// blocked by the scan bound: retail reads it at the guard and again at the latch, ours keeps one load in EDI. Retail's
+// out-of-line scan 0x16bc00 hoists it (EDI) and 0x16b840 re-reads it beside a named copy with every register busy.
+// Forms, the first four in the shared scan helper (every user of it then rebuilt): the found index returned inside
+// the loop with NONE after it 65; that loop as a `while` with the increment at its end 65; the scan given the iterator's
+// pool field directly 65; the bitmap pointer named ahead of the loop 64 (the bound still merged); in the body, the
+// iterator's pool set through a read of the parameter by its address 65 (the same code). Body unchanged.
+// AC r677 (fast, key snapshot in the flagged arm): data_find_index and data_next_absolute_index_inlined
+// with data_datum_iterator_set_current both give 51 carrying the iterator index or a separate previous index,
+// 26 carrying the next candidate from zero (393 B, first +0x114). The latter saves index + 1 and loses the
+// alignment jump but still holds the bound in EDI. Both scans with the pool stride and next candidate updated
+// before or after the search give 137/142. NOT kept: one-use key and different walk position.
+// M3 lane 1 r240 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400/393 B, +0x91). Forms:
+// the flagged arm's key read through a `long const &` bound to the entry's key 65; the flagged count passed to the sort
+// and the search through a `long const &` bound to it 65 (both the same code: the reference folds back to the field);
+// a redundant `if (0 < count)` guard around the refill loop 139 (393 B, first +0x0: the globals pointer takes EBX for
+// the whole first loop and the pool moves to ESI, the bound still hoisted into EDI); the search result named and
+// tested through a `long const &` 139 (the same code); both the key reference and the guard 139. Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x19c6d0, 0x19c190, 0x19c7c0, 0x19c9a0 and 0x19c120, all MATCH each run;
+// control 65 at 400/393 B, +0x91, aligned 14). Forms: the flagged sort through a file-local four-argument sort
+// function that owns the sorter object 65; that function used by 0x19c6d0 as well 65; the sort, release and refill
+// as one helper taking the keys, the count, the pool and a flag that picks qsort or that sort function, used by
+// both 65 (all three the same code, 0x19c6d0 MATCH); the last two with the entry key read into a local in the
+// flagged arm (diagnostic) 51 each (first difference +0x11d, aligned 5: only the walk's bound is left). Reading from
+// retail's other walks that re-read the bound: 0x6b800 and 0x123680 hold seven values across the scan (every
+// register in use), 0x12c530 would need a register the function does not save, but 0x12d0a0 and this walk both
+// leave a saved register unused across the scan (EBP there, EDI here) and still compare from memory at the guard
+// and load again ahead of the latch's increment; the walks that keep the bound in a register (0x6b4a0, 0x123970)
+// load it at the same guard. Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH each run unless named; control 65 at 400/393 B, +0x91).
+// Forms: the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, same first difference: the scan still
+// holds the bound in a register, the walk index moves to EDI and the flag store re-reads the pool's base); the same
+// store through the pool base plus the index times the element size 57 (the same code; both re-fetch the datum, so
+// they are not kept); the walk as a `for` with the iterator step in its header and latch 241 (476 B, first +0x0, and
+// 0x19c190 lost at 6); the flagged key taken from `keys[count - 1]` 134 (first +0x12); the key count bumped after the
+// flagged arm instead of in the store 87 (first +0x35); the sorter declared at function scope 65 (the same code).
+// Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
@@ -875,7 +1013,9 @@ bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 bool __stdcall function_19bfd0(s_content_item *item);
 
+#if !GAME_BUILD
 extern bool g_54e7f8;
+#endif
 
 /* reads the map files the disc holds; remembers whether one failed */
 // @retail 0x19c120

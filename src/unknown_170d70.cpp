@@ -15,11 +15,12 @@
 #include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
-/* limits read by the range checks below (zero in the retail image; set at run time) */
-real g_54e854;
-real g_54e858;
-real g_54e85c;
-real g_54e860;
+/* Values assigned by retail startup initializers 377670, 377690, 3776b0, 3776d0: the default
+   field of view (70 degrees), its range (1 to 110 degrees) and the largest scale. */
+real g_54e854 = 1.22173047f;
+real g_54e858 = 0.0174532924f;
+real g_54e85c = 1.91986215f;
+real g_54e860 = 50000.0f;
 
 extern real g_4e9bd0;
 short g_468d3c[6] = { 3, 3, 2, 1, 1, 3 };
@@ -1544,6 +1545,120 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `(t * axis->j) * axis->i` alone 208 (`1469 B, 0x22850=177`; + `distance3d` 311, `0x22850=177`; + `forward.k`/
 // `left.k` first 269 at `1465 B, 0x22850=177`); `squares` in `j,k,i` order 337 (`1466 B, 0x22850=189`). Body and
 // header unchanged at 199.
+// M3 lane 7 r290 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH, and 0x22850 177 each run;
+// control 199). Retail's tail reads forward.j and .k through the forward address formed at entry (`[eax + 4]`); ours
+// through the view. Forms: the tail's dot and differences read through `(&view->forward)->` 199, the differences
+// only 199, the dot only 199 (all three the same code: the front end folds the address back into a field access);
+// the matrix declared after the angles 199, the difference vector declared at the top 199, the second axis declared
+// at the top 199 (all the same code). Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH unless named, and 0x22850 177
+// each run; control 199 at 1468 B). The second rotation applied to up before forward 196 (1468 B; a statement order, under
+// the bar); the first rotation so 372 (1484 B, first +0x4; 0x1726d0 1 and 0x170fd0 442), both rotations so 372; the cross
+// product taking the two transforms' returned pointers as its operands 367 (1482 B; 0x1726d0 1, 0x170fd0 442); the
+// ratio stored ahead of the original forward's copy 200 (1469 B). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH unless named, and 0x22850 177
+// each run; control 199 at 1468 B). The floor limit `real const` 199; the original copied through vector3f_assign of
+// the three forward components 393 (1503 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the second axis through
+// cross3f_staged 205 (1472 B); the half angle as `/ 2.0f` 199; the deviation as the root of dot3f of the difference
+// with itself 199 (the 199s the same code). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 177
+// each run; control 199 at 1468 B, aligned 176, masked 141). The second axis as up cross forward with the sine negated
+// 307 (1471 B, first +0x1c; the same matrix bit for bit); the first rotation's forward transformed from the original
+// copy 295 (1474 B; removes the alias copy); both 348; the world axis copied into a local vector 419 (1519 B, first
+// +0x2); the difference written as the negated forward plus the scaled original 199; the floor limit declared at the
+// top 199 (both the same code). Body unchanged.
+// M3 lane 1 r232 (fast screens; control 199 at 1468/1464 B, +0x2a): 76 register-masked rows differ, all scheduling or
+// allocation (the ratio store's slot, the up-row sum grouping, up.k kept in XMM0 where retail reloads it, the second
+// rotation's spill slots, the tail's read order); a forced-ranking search of 16 single decisions gives 196 at best, so
+// no single allocator decision is the lever. Forms: the second rotation's sine and cosine named ahead of the cross
+// product 280 (1464 B); the up vector's transform result kept as a pointer for the cross product and the second up
+// transform 320 (1485 B); the tail dot read through a `vector3f const *` 288 (1475 B); `vector3f const original` 199;
+// the difference vector brace-initialised 199 (both the same code). Body unchanged.
+// M3 lane AO r14 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run; 0x22850 now 124 in
+// the control and in every trial; control 199 at 1468 B, +0x2a). The floor as `1.f / (dot > limit ? dot : limit)` 303
+// (1466 B); the deviation as `sqrt` of the written-out squared sum 303 (1466 B); the differences divided by the dot (no
+// reciprocal) 330; the second angle copied into a local for its sine and cosine 287 (1474 B); the original direction
+// assigned in its own statement after the matrix declaration 199 (same code); the floor as a literal at both places
+// (no local) 330; the deviation through length_sq3f 199 (same code); the half angle's tangent in a named double 328
+// (1477 B). Body unchanged.
+// M3 lane 15 r216 (fast screens with 0x1726d0, 0x170fd0 and 0x22850; control 199 at 1468 B, 0x22850 124). The second
+// rotation's products differ because the cross product's j and k come out of the promoted axis vector with late symbol
+// numbers (i keeps an early one), so they outrank the cosine complement and its k product: ours multiplies k by the
+// complement and j by the k product in place (two extra references each, so j and k colour ahead of i), where retail
+// keeps the complement as each product's destination and computes (complement * j) * i. Forms: the axis as three named
+// reals with an aggregate-initialised vector 350 (1465 B; 0x1726d0 1 and 0x170fd0 442: the names number the components
+// early but move the view pointer); the cross product written out into the axis fields (diagnostic) 365 (1478 B, the
+// same two peers lost); the second rotation's sine and cosine through `(real)sin`/`(real)cos` 294 (1464 B); the axis
+// zero-initialised at its declaration, or at the top, 315 each (1470 B). Body unchanged.
+// M3 lane 2 r219 (fast screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 124;
+// control 199 at 1468 B, aligned 176). Opening statement orders with the vertical field of view computed first: then
+// the ratio, the original copy after both 200 (1469 B, aligned 165); then the original copy, then the ratio 200 (1469
+// B, aligned 165); the ratio first, the vertical field of view, then the copy 200 (1469 B, aligned 165); the copy, the
+// vertical field of view, then the ratio 199; the ratio after the half angle 199 (both the same code). The early ratio
+// store stays ahead of the copy's loads; the aligned gain is the tail's forward reads (i through the forward address,
+// j and k still through the view). With the differences written k, j, i on the two 200 forms 202 each (aligned 174).
+// Body unchanged.
+// M3 lane 2 r221 (fast screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run; control 199 at
+// 1468 B). The second axis's cross product uses up.k from the register the up transform's last store wrote (one load
+// fewer), where retail reloads it; its j and k components number late. Bare declarations moved to the top: the axis
+// after the matrix 199; the axis first 199; the axis and the difference vector after the matrix 199; the axis between
+// the copy and the matrix 199; the difference vector after the matrix 199 (all the same code: a local numbers at its
+// first use, not at its declaration). Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run unless noted, and
+// 0x22850 126 each run; control 199 at 1468/1464 B, first +0x2a, aligned 176). Retail's tail reads all three forward
+// components through the address the last forward transform wrote (EAX); ours reads i there and j, k from the view.
+// Forms: the differences written k, j, i 201 (the stores reorder, the reads stay); a forward pointer local used for
+// the copy, the transforms, the cross product and the tail 371 (1481 B); that pointer for the tail only (dot and
+// differences) 288 (1475 B); forward and up pointer locals everywhere 383 (1491 B; 0x1726d0 1 and 0x170fd0 442); the
+// ratio computed into a local ahead of the copy and stored after it 206 (1471 B), the same with the vertical field of
+// view stored between 206 (the ratio store stays ahead of the copy's loads in both). Body unchanged.
+// M3 lane 5 r319 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 124 each
+// run; control 199 at 1468/1464 B, aligned 176, masked 141). Retail's tail reads all three forward components through
+// the forward address; the second forward transform's returned pointer as a `vector3f const *` read by the dot and the
+// differences 288 (1475 B); that with the differences written k, j, i 290 (1475 B); the returned pointer read by the dot
+// only 288 (1475 B); the first forward transform's returned pointer as the cross product's first operand 218 (1467 B);
+// both returned pointers 335 (1467 B). Body unchanged.
+// F542: the +0x2a ratio store still splits the original copy. Using the view scales as the input to the
+// angle point 377, separate input and output points 373, read with the original direction 367 (ratio at
+// the right instruction but the frame grows to 0x58), with the half angle 375. Both projected slopes
+// before atan 344, scales multiplied in place 363, paired half angles 303. Existing planar_scale on the
+// input pair 396 in place, 406 with a separate output.
+// An inline helper applying the two in-place transforms at both turns 281, the first transform pair and
+// cross together 283. Building the moving-axis matrix from the view and angle 282, from the view and sine
+// and cosine 284. Both 283 and 284 reach 1464 B with 358 instructions against 359, still forwarding up.k.
+// With the whole second turn in its own helper 281 or 279.
+// Both turns from a projected angle point 350. Project the two angles through an output pointer 353
+// (with or without the field-of-view updates), return them by value 383 or 384. Measuring deviation
+// from the two directions in a helper 327, both turns and deviation from a projected point 351.
+// NOT kept: one-caller helpers, no gain. The second axis still needs i, j, k in xmm0, xmm1, xmm2.
+// M3 lane 1 r240 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30 and 0x24590, MATCH unless noted, and 0x22850 124 each run;
+// control 199 at 1468/1464 B, first +0x2a). Retail's second-axis cross product reads up.k from memory where ours reuses
+// the register the up transform's last store wrote, and it computes i, j and k each in full. Forms: the second-turn up
+// transform's returned pointer as the cross product's second operand only 246 (1464 B); the cross operands through
+// `vector3f const &` locals for forward and up 283 (1464 B); a one-caller inline returning the axis by value 426 (1533 B,
+// first +0x2); the cross product written out in retail's operand order (k as up.j * forward.i - forward.j * up.i) 365
+// (1478 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the closing dot with the original's components first 199 (1468 B).
+// Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30 and 0x24590, MATCH each run, and 0x22850
+// unchanged; control 199 at 1468/1464 B, +0x2a, aligned 139). The opening block's two swaps (the ratio store against
+// the original copy's first store, the half-angle multiply against the fixed axis's second load) do not follow the
+// statement order on this body: the ratio, the original copy and the vertical field of view in that order 200
+// (1469 B); the ratio, the vertical field of view, then the copy 200; the copy after the half angle 200; the copy
+// after the two angles 200; the vertical field of view, the ratio, then the copy 200; the vertical field of view,
+// the copy, then the ratio 200 (all six the same opening rows as main, the ratio store still ahead of the copy's
+// first store); the ratio assigned last, after the angles 199 (same code as main). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x1726d0, 0x170fd0 and 0x22850, the first two MATCH each run, 0x22850 124 unless
+// named; control 199 at 1468/1464 B, +0x2a). Reading from the allocator's priority ledger: the second axis's three
+// components rank j (12 refs) > k (11) > i (10), so they colour xmm0, xmm1, xmm2 as j, k, i, and the up.k reuse follows
+// from i not taking xmm0. The extra refs come from the rotation helper's tail: `tk = t * k` is formed in k's register
+// with t folded from its home, and `tkj` in j's register; retail reloads t into a register for tk, forms tki from a
+// copy and tkj in tk's own register, which leaves i = j > k and, by creation order, retail's i, j, k. Retail also
+// multiplies tij as t * j, then i. Forms in the shared helper: `axis->k * t`, `axis->j * tk` or both 199 (the same
+// code: the operands are put in order by the compiler); tij as `(t * axis->j) * axis->i` 208 (1469 B, 0x22850 142;
+// retail's arithmetic there, the colours unchanged); tki and tkj each from `t * axis->k` without the tk local
+// (diagnostic) 333 (1436 B, 0x22850 142), with that tij 333; t computed ahead of the squares 329 (1466 B, first +0x2,
+// 0x22850 149), with that tij 331; tij, tk, tki and tkj computed ahead of the matrix stores 351 (0x22850 218). Body
+// unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

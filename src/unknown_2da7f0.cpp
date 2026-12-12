@@ -4,9 +4,8 @@
 #include "matrix_compare_2da7f0.h"
 
 // every bit but the sign bit, in four lanes
-__declspec(align(16)) static const unsigned long absolute_mask_455940[4] = {
-    0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff
-};
+extern __declspec(align(16)) const unsigned long g_455940[4];
+#define absolute_mask_455940 g_455940
 
 // @retail 0x2da7f0
 bool_result_2da7f0 matrix_2da7f0::equal_within(matrix_2da7f0 const &other, float tolerance) const

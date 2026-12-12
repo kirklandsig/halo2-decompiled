@@ -920,6 +920,109 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `0xb7430` taking `point3f const *position` (alone or with `real_point3d_set`) scores 6 (`1164/1164 B, +0x29c,
 // 341/341 insns, ex=8, mk=0`), confirming the post-`0xb87b0` reload order stays tied to the disabled real `0xb7430`.
 // Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane 7 r289 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 309; body
+// unchanged). Question: does the written-out position move come closer when it is spelled as 0xb7430's own body
+// spells it? The component index of the moved object in a named local (two uses) 262 (the same code); the refused
+// position as an empty arm with the move in the else arm 262 (the same code); the 0x1c4a80 argument written
+// `&position == NULL` 267 (1120 B, aligned 288: 0x1c4a80 is then a call with its two pushed zeros as in retail, the
+// arms and registers around it as before); the object index read through the `physics` parameter 262 (the same
+// code); the countdown test as `if (state[1])` 263 (re-measured on this base, first difference +0xad). Still
+// BLOCKED-BY 0xb7430.
+// M3 lane 16 r254 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, plus 0xa9f70 and 0xdc370 for the capsule trials, all MATCH in the controls;
+// control 262 at 1192/1164 B, +0xbb; body unchanged). Question: is the one-caller capsule routine what keeps the
+// capsule's base destructor expanded? The capsule arm written in place, the shape named once in the arm: 334 (1188 B).
+// Each arm then calls 0xdc370 as retail does, but this function's own register parameter moves (the input arrives in
+// EAX, the output and the state on the stack, first difference +0xf) and six matched peers change with it (0x118700
+// 92, 0x1c4b00 133, 0xb77d0 49, 0x1ed340 45, 0x1eb6f0 31, 0x2901e0 29), so the routine stays. The same with the shape
+// read through the input at each of its three uses 333 (same losses); with the three pointer locals at the top
+// declared input, state, output 334, and output, input, state 334 (the same code as the in-place form each: the
+// parameter pick is not a tie that declaration order settles). On main's body, the position built by a brace
+// initialiser 262 (same code). Re-measured on today's base, as round 249 found it: the velocity step as a call to
+// the existing 0xb77d0 with that helper defined `inline` in its own file 267 (1196 B), and 0x2056e0 then expands the
+// helper too (434 at 1390 B) and 0x118700 becomes 6, so nothing of it is kept. Still BLOCKED-BY 0xb7430.
+// M3 lane 12 r248 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 168 with stack
+// offsets masked). The input's shape in one named local for the null test, the two compares and the type calls 263
+// (1180 B, aligned 144: retail's shape load into ESI at the head); the body's current shape not read again after the
+// compound test 260 (1192 B, aligned 167; retail reads it again); both 244 (1176 B, aligned 178: positional only, the
+// re-read retail has is gone); case 6's tick count stored straight from the conversion with no locals 262 (same code);
+// all three 244. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 4 r325 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 178 by this
+// lane's counter). The object index read again from the state into a second local for the position move 267 (1196
+// B); that with `&position == NULL` as the 0x1c4a80 argument (0xb7430's own `position == 0`: the call then stays out
+// of line with retail's two pushed zeros) 251 (1136 B, aligned 218); that with the input's shape in a local for the
+// null test and the compares and the match as one conditional on the compound test (`field == shape || child ==
+// shape` : `field == shape`, the type calls still reading the input) 212 (1172 B, aligned 307: the shape block and
+// the arms after the epilogue are then retail's; left are the 0x20 flag's shift test, the velocity NULL test, the
+// rate and index load order, the capsule radius preset and the capsule destructor called in each arm); plus the flag
+// tested as `(... >> 5) & 1` 212 (same code); plus the velocity as a pointer local at the top 212 (same code); with
+// that pointer bound in the flag block instead 215 (1176 B). Split: the shape local and the conditional alone 280
+// (1224 B); those with `&position == NULL` and no second index read 215 (1152 B). Not kept: `&position == NULL` is
+// an always-false test that only keeps a call out of line, and the second read fetches a value a local already
+// holds; both are reverted without a match, so 212 stays a lead. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH unless noted; control 262 at 1192/1164 B, +0xbb). The input's
+// shape in a local for the null test and the two compares only, the type calls still reading the input, 269 (the
+// shape then takes a stack cell and the body ESI; retail has the reverse); the capsule arm written in place with the
+// third parameter read once through its address 351 (diagnostic: 0xb77d0 49, 0x118700 130, 0x1c4b00 133, 0x1eb6f0 31,
+// 0x1ed340 45 and 0x2901e0 29); the shape match tested directly with no `same` bool 267 (1196 B); the position rows
+// with the input's point first 262 (same code); the match as `same = current == shape;` widened under
+// `if (compound)` 282 (1224 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane AO r15 (fast screens with the twelve matched peers above, all MATCH each run; control 262 at 1192/1164 B).
+// Retail's shape block: the input's shape loaded once into ESI for the null test, a direct branch on the compound
+// type call, the compound arm re-reading the body's shape for both compares, and the plain arm comparing the body's
+// shape through a `sete` bool; the type calls re-read the input's field. Forms: the shape in a local for the null test
+// and the compares with the result set by `if (compound) { ... } else ...` (current read inside the compound arm) 280
+// (1224 B; the whole shape block is then retail's row for row, but the capsule arm grows: a lead); that with no shape
+// local 297; that with the 0x20 flag as `(... >> 5) & 1` 280 (same code); with velocity stored before the reference
+// is bound 286 (1228 B); with the type calls reading the shape local too 261 (1204 B; retail re-reads the field there,
+// and 1 is under the bar); the result as one conditional on the compound test 306 (1228 B); on main's body the shape
+// local for the null test and the compares 269, and for the compares only 269. Still BLOCKED-BY 0xb7430. Body
+// unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 308 by this lane's
+// counter, which masks stack offsets). With 0x1ec690 live the head now agrees through the 0x1e5b50 call; the first
+// difference is the shape block. Forms: lane AO r15's shape block (the input's shape in a local for the null test and
+// the compares, the result set by `if (compound) { ... } else ...`) 280 (1224 B, aligned 85); that with the capsule
+// radius as if/else on a `reduced` local 280 (aligned 74), as a conditional on it 280 (aligned 74); the radius if/else
+// alone on main's body 262 (aligned 297); the moved object's component index in a named local for the test and the
+// call 262 (same code); the velocity test with its sum written out 262 (same code). Left on the aligned-74 form: the
+// 0x20 flag's shift test, the velocity NULL test, 0x1c4a80 expanded (retail calls it from the expanded 0xb7430 with a
+// non-constant argument), the rate and object-index reloads, and 0xdc370 called at both capsule exits. Still
+// BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with the twelve matched peers above plus 0xa9f70 and 0xdc370, all MATCH unless noted;
+// control 262 at 1192/1164 B). Question: is the capsule destructor expanded only because the `__forceinline` helper
+// carries its nested calls in with it? Written in place (retail's two 0xdc370 calls come back), the in-place arm 333
+// (1188 B), the in-place arm with the capsule in its own block and a `hit` result tested after it, as matched 0xa9f70 does, 321 (1180
+// B; one destructor call, not retail's two); in both this function's register parameter moves (the input arrives in
+// EAX) and six peers change with it, as round 254 saw: 0x1c4b00 then takes a parameter on the stack where retail passes
+// it in ESI (133), 0xb77d0 49, 0x118700 92, 0x1eb6f0 31, 0x1ed340 45, 0x2901e0 29. With `&position == NULL` at the
+// 0x1c4a80 call as well, so that the call set is retail's exactly (0xdc370 called, 0x1c4a80 out of line), the same six
+// still change (342, 1120 B, diagnostic), so the peers follow the order in which the link reaches the capsule's
+// callees, not the call set: a lead for a link-order model, not a spelling. Also: the velocity as a pointer local at
+// the top (tests, calls and the position rows through it) 262 (same code); the radius passed to the capsule as a
+// conditional on the reduced value 262 (same code). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 6 r314 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0,
+// 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B). The 0x20 flag tested as `(... >> 5)
+// & 1` on this body 267 (1196 B), held in a named bool 277 (1204 B); the placed flag as `(... >> 8) & 1` 262 (same
+// code); the world-bounds test spelled with the position on the left 262 (same code); the frame rate read at each of
+// the three position rows 266 (1196 B). Still BLOCKED-BY 0xb7430 and 0x1ec690. Body unchanged.
+// M3 lane 2 r225 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B). Forms: case 6's tick
+// count stored straight from the rounding call, no rounded local, 262 (same code); the attachment notification in the
+// bounds block through an attachment index read from a fresh lookup 262 (same code); the last two shape arms swapped
+// with the test negated 262 (same code); the plain-type arm tested ahead of the capsule arm 271 (1200 B); the
+// velocity bound through a pointer local and a reference 267 (1196 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// AC693: whole shape test through the live root slot, direct / single address read of state.
+// Grouped motion 302/302, nested contact and motion 302/298, both in one block 381/381 (five
+// matches lost), integration through the active checks 302/302. Using c_311ba0::shape restores
+// ESI. Direct position, const reference, shared present or absent test, real_point3d_set and
+// point_offset_along_vector 223 each. Late unchanged argument, final update outside, named
+// unchanged 223 each, separate bounds predicate 223. NOT kept: one-caller helper and order.
+// At 223 the first position product, reloads after 0xb87b0 and expanded 0x1c4a80 remain.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

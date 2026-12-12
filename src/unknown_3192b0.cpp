@@ -5,8 +5,6 @@
 #include "kind_object_3192b0.h"
 #include <new>
 
-kind_object_3192b0 g_480bb8;
-
 // @retail 0x3192b0
 kind_reference_3192b0::~kind_reference_3192b0()
 {

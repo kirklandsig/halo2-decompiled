@@ -1603,7 +1603,7 @@ bool function_151b80(long player_index, bool primary)
 				result = true;
 			}
 			else
-				result = function_e68c0(primary ? 9 : 0x13, player->unit_index);
+				result = function_e68c0(player->unit_index, primary ? 9 : 0x13);
 		}
 	}
 	return result;

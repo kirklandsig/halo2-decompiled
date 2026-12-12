@@ -1,4 +1,5 @@
 #include "filter_storage.h"
+#include "render_state_cache.h"
 #include "timed_effect.h"
 #include "material_records_storage.h"
 #include "render_source_storage.h"
@@ -8027,7 +8028,9 @@ void function_48ee0(byte const *state, byte const *matrix, byte const *tag);
 void __stdcall function_15720(real x, real y);
 
 extern byte g_4ba018;
+#if !GAME_BUILD
 extern dword g_4b843c;
+#endif
 
 // MiniMax B (11-19): no new form tried this round, no lower score (212): the 0x4a1e0 call still sets its arguments up
 // in this build's order (the resource index in eax, the source in ecx) where retail passes the source in eax, the
@@ -8846,7 +8849,7 @@ bool __stdcall function_32350(long index, real input_alpha)
             else
                 cross3f(&forward, g_4687b4, &up);
             function_30bf0(&up);
-            byte shape[0x74];
+            byte shape[0x7c]; // function_c1a80 writes the whole 0x7c-byte shape record
             function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
             function_c1a80((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_definition_ab *)g_47fda0);
             s_320b0_box box;

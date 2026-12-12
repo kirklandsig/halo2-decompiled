@@ -34,7 +34,7 @@ struct s_spawn_influence_globals
    only within 8 bytes of it */
 extern dword g_502250[0x29];
 
-PRIVATE const byte g_4709f0[48] =
+byte g_4709f0[48] =
 {
 	140, 7, 0, 5, 141, 7, 0, 6, 142, 7, 0, 13, 143, 7, 0, 16,
 	144, 7, 0, 13, 145, 7, 0, 17, 146, 7, 0, 17, 147, 7, 0, 14,

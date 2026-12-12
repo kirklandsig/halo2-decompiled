@@ -260,8 +260,7 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // returns, or one `&&` return) plus two ruler branches also stops them, and each compiles to the plain test's code when
 // alone, so earlier "same code" forms may still have moved the count. A nested `if`, a `MAX` ternary and the fixed-body
 // test's `||` held as a value do not count. So retail's loop holds about three more conditions as values (named bools
-// or small bool helpers, as the later build's many small callees here would give) than this body, with no trace in its
-// final code.
+// or small bool helpers) than this body, with no trace in its final code.
 // Diagnostics on that (reverted; one-use locals): the strongest-contact, link and damage conditions each as a named
 // bool 1033 at 3627 B, but masked 201: both entry addresses are formed by `imul`, the damage count steps by `inc dword
 // ptr` and the loop is retail's row for row. Any one or two of the three 976 (same code); the fixed-body test named
@@ -555,6 +554,115 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `mass` and `ratio = mass / total_mass`) after `impulse` in `contact_effective_impulse` `900` (`3707 B, im=2`);
 // De Morgan tail impulse test `854` (`3659 B, al=254, mk=113`); outer-scope `s_damage_owner` `823` (`3659 B`). Body
 // unchanged at 822.
+// M3 lane 1 r228 (fast with the same eleven callees, MATCH each run; control 822 at 3659 B). Body unchanged. The held
+// declaration-order lead rebuilt on today's body (the damage count's zero after the constructor, then the force count
+// and its array, the object, the definition, the speed, the damageable flag, the mass total and the recent test; the
+// immovable flag set by an `if` with the other flag's `true` ahead of it): 825 at 3707 B, frame 0xc5c, first
+// difference +0x2e, the top through the mass loop retail's but for three stack homes; with the damageable flag ahead
+// of the speed 852. What separates that lead from retail, each measured:
+// (1) XMM colours, one ranking. Retail has the contact's effective impulse in xmm3, 1.0f in xmm4, the search's best
+// impulse in xmm5, the zero in xmm6, the main loop's reciprocal in xmm7 and the third loop's reciprocals in xmm3. This
+// build colours 1.0f first (priority 169: +722 for its 47 references, -553 for 86 blocks it crosses unread) and the
+// impulse last (-390: +76 for its ten blocks, -466 for the 46 search-loop blocks it crosses unread). A diagnostic
+// compile with that one ranking reversed gives every one of retail's XMM registers and retail's exact 3691 B (735);
+// raising the impulse two steps (to -51) gives 823 and lowering 1.0f two steps (to 39) 825, so the gap is the whole
+// 559 points, not a tie.
+// (2) The four recency-bonus adds. Retail adds the field to the local in place (`addss xmm1, [ebp+0x14]`, `addss
+// xmm3, [ebp+0x14]`, and the same pair at the tail) where this build loads the field and adds the local. The field's
+// operand rank at those four sums is set by the count of expression nodes ahead of its first read (the speed's bonus
+// at the function top), not by anything in the loops: two more live integer operators anywhere from the component
+// lookup to that first read (diagnostic: an unrelated `(x >> 3) & 5` kept live to the end) rank the field below the
+// locals and all four adds are then retail's (seen in the image); one or three more do not, the same operators after
+// the first read move only the first add, and operators inside the main loop move none. Spellings that add no counted
+// node (rank read, same ranks as the lead): `!= 0` on the type-mask test, `<= 0` on the contact count, the body
+// array's `[]` for the first body, two-caller accessors for the speed (by component, by body pointer, by body
+// reference) and for the definition. Unused initialised locals do not move it: 1 to 32 ahead of the component 836
+// (the first speed's squares change order), 48 to 160 825 (the lead's code), 176 to 256 1114; 1 to 7 ahead of the
+// tail block 836. So retail's top holds two more operators (mod 4) than this one that leave no code.
+// (3) The damage count's bound: retail compares the count in memory and loads it again for the entry address; this
+// build loads it once into EAX for both. That one extra scratch step is what rotates the argument registers of the
+// last three calls (retail EAX/ECX/EDX where this build has ECX/EDX/EAX).
+// (4) The second speed's squares are summed in the other order (retail `fld st(1); fmul st(2); fld st(3); fmul
+// st(4)`), and six 4-byte homes differ: retail orders them speed, force count, contact index, definition,
+// reciprocal, impulse; the lead contact index, impulse, definition, speed, reciprocal, force count.
+// Also on the lead: redundant float parentheses on the mass sum, one to three pairs, 825 (same code); live operators
+// ahead of the main loop but after the first read 880 (one or two) and 863 (three or four), diagnostics.
+// M3 lane 12 r248 (fast screens with the same eleven callees, MATCH each run; control 822 at 3659/3691 B, aligned 206
+// with stack offsets masked). Element pointers named where an entry is used several times: the tail damage loop's
+// entry 834 (3646 B, aligned 209); the tail force loop's entry 823 (3659 B, aligned 209); both 834 (3646 B); the new
+// force entry in the contact loop (seven member stores) 891 (3659 B, aligned 210); all three 905 (3647 B). Body unchanged.
+// M3 lane 4 r325 (fast screens with the same eleven callees, MATCH each run; control 822 at 3659/3691 B, aligned 779
+// of retail's 1073 by this lane's counter, which masks addresses only). The other object's damageable test as one
+// `||` expression with no object or tag locals 822 (aligned 778); the best-object index, then the object impulse,
+// then the fixed impulse declared in that order 823 (aligned 778); the immovable flag started `true` ahead of the
+// component test 932 (3643 B); the other object's index read after the effective impulse instead of first in the
+// loop 739 (3659 B) but aligned 765 (positional only: one more instruction moves every later pair, and a moved
+// declaration is kept only with a match); the force guard's impulse threshold as `0.001f <= impulse` 822 (same code).
+// Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B, +0x2). The type test's mask as
+// `(1 << 0)` 822; `bool other_damageable = true;` declared right after the fixed-body flag's test, ahead of the MAX
+// update (retail's `mov bl, 1` place) 866 (3691/3691 B); the impulse helper reading the contact's impulse in its return
+// expression with no local 881 (3675 B); the fixed maximum as `if (other_immovable && effective_impulse >
+// max_fixed_impulse) max_fixed_impulse = effective_impulse;` 808 and `MAX(effective_impulse, max_fixed_impulse)` 814,
+// both positional only (retail loads the maximum and compares, `movss; comiss; ja`, as main's MAX does; these compare
+// the impulse against memory and run one instruction shorter, so later rows realign); the fixed-contact block's two bonus adds
+// impulse first 822; the best-object test as `max_object_impulse < effective_impulse` 822; the immovable flag
+// initialised `!other_component` 822; the empty-contact test as `!size` 822. Body unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B, aligned 256, register-masked 115).
+// Statement order at the top (match-only, declaration moves): both entry counts zeroed together after the damage
+// records' constructor (none ahead of the early returns) 789 (aligned 255); that with the speed computed ahead of the
+// object's damageable flag 776 (aligned 234); that with the mass total's zero beside them, ahead of the speed bonus,
+// 757 (aligned 219, masked 78); that with the listed immovable-flag form (the flag started from the null test, the
+// other object's damageable flag declared true ahead of `if (other_component)`, the flag set to true under the fixed
+// or keyframed test) 825 at 3707/3691 B but aligned 150, register-masked 34, frame 0xc5c and the first 230 rows retail's
+// (held as a patch). Left on it: the 1.0f constant, the reciprocal, the impulse and the running maximum in a rotated
+// XMM order (ours xmm3/xmm5/xmm7/xmm4, retail xmm4/xmm7/xmm3/xmm5); the impulse, the contact index and the force count
+// in permuted homes; both bonus adds with the field loaded first; the damage count compared in a register; the
+// other speed's x87 stack order; the two tail calls' argument schedule. On that form the speed bonus read through a
+// file-local inline accessor at all six sites 825 (aligned 152: the adds still load the field first). Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B, +0x2, aligned 350). Retail keeps
+// the other body's immovable flag in a stack byte (`sete [esp+0x13]`, then `mov byte [esp+0x13], 1` on the fixed and
+// keyframed paths) and the damageable flag in BL; ours has them the other way round. Forms: the other component
+// fetched by an `if` after a NULL initialiser instead of the conditional 866; the immovable flag set to true by an
+// `if` on the fixed-or-keyframed test (retail's shape, a flag set inside a test) 978 alone on main's body; the
+// collision-immunity bit read straight from its bitfield, without TEST_FIELD_BIT, 849; the mass loop's rigid body in a
+// named local 822 (same code); the object-type test joined with the object test in one `&&` early return 822 (same
+// code). Body unchanged.
+// M3 lane 16 r264 (H2M_FAST with the same eleven callees, MATCH each run; control 822 at 3659 B). On the held
+// declaration-order lead (counts zeroed after the constructor, speed ahead of the damageable flag, mass total beside
+// them, the immovable flag set by an `if` with the other flag's `true` ahead of it: 825 at 3707 B, aligned 167,
+// register-masked 34, the four causes lane 1 r228 lists): the damage records built by a real default constructor
+// (0x1da540 as the record's constructor, the array declared plainly, no explicit iterator call) 825 (the same code,
+// the iterator call still lands on 0x20670); the object index read from the component at every use, no local, 1036
+// (3691 B, masked 94); only the force entry's source index read from the component 1024 (masked 80); the type test
+// through an inline type getter returning `long` 825 (same code); the force block's impulse as its own copy beside
+// the fixed copy (impulse first, bonus added to both copies) 833 (masked 62). Body unchanged.
+// M3 lane 2 r225 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B). Reading: retail's contact loop
+// starts the immovable flag from the null test (a `sete` into its byte cell), sets the damageable flag true (`mov bl,
+// 1`) before the component test, and stores 1 into the immovable flag only on the fixed-or-keyframed path, one
+// rigid-body lookup serving both tests. Forms: that shape (the damageable flag declared true ahead of the component
+// test, the immovable flag set true under the fixed-or-keyframed test) 897 (3707 B); the mass reciprocal named once
+// after the mass loop and passed to the impulse helper at its three sites 1045 (3643 B); the immovable flag as one
+// `||` expression over the null test and the two body tests 1079 (3691 B); the fixed maximum update after the
+// damageable block 837; the effective impulse computed ahead of the other component lookup 945 (3643 B). Body
+// unchanged.
+// The damage bound still uses a register. Keep counts for insertion but stop at an end pointer in
+// the final damage, force or both walks 806/806/799. NOT kept: extra address calculations in place
+// of retail's countdown. Counts after construction with the earlier flag split 848/848/867.
+// On the original setup / counts after construction, prepare the force record before the search.
+// Adjust in place 899/884, select both speeds 913/815, search on the stored target 898/838, fill all
+// but position 905/861. Keep recency through the scan and select the speeds with one branch
+// 916/871 or two conditionals 920/888. NOT kept: 815 still has a 0xc58 frame and needs order.
+// Original / 0xc5c setup, share the impulse or contact index across outer walks or the candidate
+// across searches 822/825 each, share the strongest pair 825/833. In the damageability test,
+// complement before shifting 906/1051 or after shifting 896/810. The latter folds all four +0x14
+// adds and reaches 3691 bytes but differs at +0xd9 in the speed squares, still spills the impulse
+// and compares the damage count in a register. NOT kept: order. On 0xc5c, positive active test
+// 1072, named exclusion 836, scope the active path 825, defer the exclusion return 1444.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

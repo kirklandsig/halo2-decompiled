@@ -703,7 +703,7 @@ struct s_typed_object_header
 };
 
 /* 0xe68c0, src/unknown_0e68c0.cpp */
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 /* whether a unit has left the given seat of a vehicle */
 // @retail 0x9ee20
@@ -722,7 +722,7 @@ bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, lon
 			if (unit->parent_index != NONE && unit->parent_index == vehicle_index &&
 				unit->seat_index != NONE && unit->seat_index == *(long const *)data)
 			{
-				function_e68c0(0x1d, unit_index);
+				function_e68c0(unit_index, 0x1d);
 				result = true;
 			}
 		}
@@ -956,14 +956,14 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 								enter = true;
 							else if (unit->object.field14 != vehicle_index || unit->seat_index != *seat_index)
 							{
-								function_e68c0(0x1e, unit_index);
+								function_e68c0(unit_index, 0x1e);
 								enter = true;
 							}
 							if (!TEST_FIELD_BIT(vehicle->object.flag2) && enter)
 							{
 								long occupant = function_c8f60(vehicle_index, (short)*seat_index);
 								if (occupant != NONE && occupant != unit_index)
-									function_e68c0(0x1e, occupant);
+									function_e68c0(occupant, 0x1e);
 								s_unit_enter_seat_request request = { 0 };
 								request.type = 0x1c;
 								request.vehicle_index = vehicle_index;
@@ -974,7 +974,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 							}
 							if (unit->object.field14 == vehicle_index && unit->seat_index == *seat_index)
 							{
-								function_e68c0(0x1f, unit_index);
+								function_e68c0(unit_index, 0x1f);
 								result = true;
 							}
 						}

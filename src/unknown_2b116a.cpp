@@ -1,4 +1,7 @@
 #include <string.h>
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "material_records_storage.h"
 #include "visibility_storage.h"
 #include "unknown_11c920.h"
@@ -210,7 +213,8 @@ s_float_rect *function_22ea81(c_class_1a2c81 *widget, s_float_rect *rect, short_
 void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
 
-bool g_54d59f;
+/* the window manager's flag at +0x7 (0x54d59f), which its constructor 0x1476c7 clears */
+#define g_54d59f (*(bool *)&g_54d598.unknown05[2])
 color3f const *g_46873c = (color3f const *)&g_440a90.red;
 color4f const *g_4686f8 = &g_440a90;
 
@@ -715,7 +719,9 @@ void __stdcall function_2acab4(long a, long user_flags, long string_handle, bool
 void function_120d50(bool volatile *done, bool idle);
 long __stdcall function_2b186e(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
+#if !GAME_BUILD
 extern bool g_54e7cc;
+#endif
 
 // @retail 0x2b14dc
 c_campaign_options_list::c_campaign_options_list(word user_flags) :
@@ -3018,8 +3024,10 @@ struct s_playlist_item_view
 	long index;
 };
 
-/* the playlist index the list focuses when it is built */
-long g_510990;
+/* the playlist index the list focuses when it is built: a field of the preferences at 0x510818
+   (current.unknown170, 0x510990), which 0x121040 sets */
+#include "unknown_120d80.h"
+#define g_510990 (global_preferences_globals.current.unknown170)
 
 void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list);
 void record_pool_release_all(s_record_pool *data);
@@ -6122,7 +6130,9 @@ void c_widget_45adf0::v4(long frame)
 }
 
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 // @retail 0x2b0328
 void c_class_2b01eb::v3()

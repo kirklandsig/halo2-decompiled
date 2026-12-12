@@ -3087,6 +3087,27 @@ finish:
 // 2; that with its session pointer named `session` 2; the mask lookup's result named `mask` 2; the two lookups'
 // definitions exchanged 2; both lookups' locals renamed (players/mask, session) 2. Names and definition order do
 // not move the reload pair in this image. Body and lookups unchanged.
+// M3 lane 6 r308 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run): the players result typed as a
+// pointer to const 2; the scan ended by the flag in the loop's test (`!changed && i < 16`, no break) 201 (603 B); both
+// bit tests written `(1 << i) & mask` 2; the compare as `memcmp(...) != 0` 2; `changed` declared at the function's top
+// beside the mask 2 (first screened in the whole image; the 2s the same pair). Body unchanged.
+// M3 lane 6 r309 (reduced-image screen with 0x53610/0xc2d00, then plain checks, whole image; both MATCH each run):
+// the scan's flag dropped for an index test after the loop (`if (i == 16) return;`) 116 (reduced); the zero identity
+// as `= { 0, 0, 0 }` 108 (576 B, reduced); the copy loop's arms swapped on the negated bit test 62 (reduced); the zero
+// identity's declaration and clear ahead of the reason's 4 (reduced), 6 in the whole image (the pair stays, the two
+// clears' stores turn); the zero identity declared ahead of the reason with the statements in place MATCH in the
+// reduced image but 2 in the whole image (the same pair); both buffers declared at the function's top 2 (whole).
+// So the buffers' declaration order moves the arrangement in the reduced image only. Body unchanged.
+// M3 lane 13 r221 (plain checks, whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run; the
+// reduced image matches main's body with a CAVEAT; control 2): the session globals through one pointer local for the
+// two mask and two identity-table uses 4 (the pair, and the copy loop's first two stores turn); the identity pointer
+// set to the zero identity and overridden by the player's in an if 147 (first +0xd); the zero identity cleared by a
+// chained assignment of its three words 24 (first +0x3c); the mask test held in a named bool 2 (the same pair); the
+// identity ternary written on the negated bit test with its arms swapped 5. Body unchanged.
+// M3 lane 5 r316 (plain checks, whole image; 0x53610 MATCH each run; control 2): the first test written mask first
+// (`mask != unknown20`) 3 (first +0x68); the scan's identity chosen by an if / else in place of the ternary 2; a named
+// player pointer for the ternary's player arm 2 (the two 2s the same code); the arms swapped on `== mask` with the scan
+// first 45 (first +0x79); a player pointer stepped beside the scan's index 8 (first +0x9d). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

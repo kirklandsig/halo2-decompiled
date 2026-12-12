@@ -42,7 +42,7 @@ s_link_connection::s_link_connection()
 bool g_4d8ba0;                  /* the connection pool exists */
 s_connection_counter g_4e6398;  /* the counter every connection timer copies */
 
-s_connection_config g_4cf6d4;   /* the timeouts new connections use */
+#define g_4cf6d4 (g_network_configuration.connection)   /* the timeouts new connections use */
 
 void function_094bf0(s_network_stream_header *stream);
 void function_095cf0(s_network_stream_header *stream);

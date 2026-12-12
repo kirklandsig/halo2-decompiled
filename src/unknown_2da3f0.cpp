@@ -4,7 +4,7 @@
 #include "unknown_1cec30.h"
 #include "unknown_182d90.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 class class_2da7a0
 {
