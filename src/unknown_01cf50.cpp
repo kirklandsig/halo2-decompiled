@@ -181,6 +181,12 @@ void __stdcall function_1c710(void *state);
 // Direct texture calls with a separate position calculation from UVs, pixels, a point
 // table or edge selection 246/233/295/173 with the setters and member positions.
 // NOT kept: one-caller helper. The 173 still expands three pairs and three positions.
+// Both attributes from pixel edges, normalized edges or biased screen bounds
+// 188. With state and blend setters and texture members 246/251/199, two
+// calls to the member instead of the SDK setter. Mapping each perimeter axis
+// before submission 297, with the setters 297 or 281 (first difference
+// +0x446, four pairs still expand). Short axis mapping and member calls
+// 297/218. NOT kept: one-caller helper. No form calls the SDK setter three times.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -7344,6 +7350,17 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // translation 548, with intensity first 569. vector3f_scale in place or separate 548,
 // both phases before PIN 548 with or without vector3f_scale.
 // PIN on successful projection 584 (0x2df00 loses its match).
+// With the product vector, PIN and fractional passes, J after the subtotal
+// 548, aggregate or vector3f_assign 543. Component-initialized view axis
+// with dot3f 543, basis_dot_xzy 542 or subtotals 546/545. Successful projection
+// as the outer branch, nested visibility or scoped query 543. Quotient before
+// PIN 549 or before intensity 463, in-range branch first after the lower
+// limit 245, zero default 466. Three live scalar coordinates scaled before
+// translating as at 0x205be0 543, also with a setter or point initializer.
+// Using the projected point for the products and scale 560. Origin by
+// components for point_offset_along_vector before the products 543, over
+// PIN 569 in place or separate, after the quotient 564. Both MOVAPS remain.
+// NOT kept: copies, order and counter width.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -7820,6 +7837,17 @@ void function_47ea0(short stage, byte flags);
 // copied position 287, products 187 or with differences 288. The 309 and
 // 288 cost 0x4f010. Moving the projection target or shortening the scope
 // of the normalized input 285. NOT kept: order, flag and combined changes.
+// Transfer after dot and scale 283, const projection 212, component
+// initialization before normalization 295, block copies after/before
+// 319/360. Rotation by value or pointer 318, by components 299 (K pops
+// and reloads, but separate output after the length test), with a setter
+// 261 or internal normalization 380. Scalar view differences across the
+// query 182, I K J 188, direct radius bounds 177 (two loads), corrected
+// point setter, leading axes or separate scales 182. Incremental depth
+// 186, horizontal pair 249, aggregate 182. Swapping depth and offset
+// names, splitting the declaration, K first or naming the axes 182
+// (depth still at ESP+0x40), one expression 184. NOT kept: one-caller
+// helpers and order.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -9053,6 +9081,13 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // index words or bytes to equality 93 (extra JE), absolute subscript 317.
 // Pitched index or signed count-up 94, advancing address 162. NOT kept: combined
 // changes and order. At 2, ECX is still added last instead of being the LEA base.
+// With both signed extents before the rows as at 0x13d80, relative indices
+// 328, absolute X 310, absolute Y 329, both signed distance tests 336,
+// typed row 307. Top plus relative Y in the test 130, both axes 313.
+// Advancing Y in the pitch product with a word lock 287, also advancing
+// X or the origin at the store 287, with a column cursor 332 or signed
+// span 290. Postincrement in the row test 304, both tests 334. NOT kept:
+// combined changes. The matched copy at 0x13d80 also adds the buffer last.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
