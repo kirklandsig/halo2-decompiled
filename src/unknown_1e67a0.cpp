@@ -1814,6 +1814,10 @@ struct s_physics_initial_state
 // (1433 B); the facing goal copied into a local for the turn block 230 (1429 B); the velocity rows stored through a
 // pointer to the state's velocity 133 (1382 B); the enabled flag cleared ahead of the speed 77; the bit-6 test with
 // its arms swapped 78. Body unchanged.
+// AC676: the rotated j and k products still load the axis first. Taking the memcpy result for all
+// heading uses or just the vector operations 190/190, with direct axis reads 123 and also presetting
+// moved_away 168. Horizontal then vertical goal dot via dot_product2d or dot_product2d_stepwise
+// 102/101 on the turned heading, 100/154 on both, 128/125 on the turned heading with moved_away preset.
 // M3 lane 6 r314 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
 // control 75 at 1385/1382 B). Retail's movement output and rotated copy share one stack home ([esp+0xc]), as ours do
 // by packing; one vector local for both (the movement written by the rate call, then the forward copied over it) 178
