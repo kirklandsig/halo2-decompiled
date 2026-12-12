@@ -203,12 +203,12 @@ So the work runs in stages:
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
 7. **Native port (started).** The game and Havok code from stages 3 and 5,
    with the Xbox SDK, Bink and the other libraries replaced. Its layers are
-   in [port/](port/README.md): with them clang compiles 1,822 of the 1,824
-   game files, and the objects link into one image that lacks no platform
-   name. The image starts, runs the whole graphics start-up on a headless
-   graphics device, and stops at the sound start-up, in one of the two game
-   files the port's compiler does not take yet
-   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-11)).
+   in [port/](port/README.md): with them clang compiles all 1,824 game
+   files, and the objects link into one image that lacks no platform or game
+   name. The image starts, runs the whole graphics and sound start-up on
+   headless devices, and runs its frame loop at 60 frames a second; going
+   further needs the game's own data files, which are not in this repository
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
 
 ## Build and check
 
