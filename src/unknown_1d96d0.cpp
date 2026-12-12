@@ -650,6 +650,13 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `||` expression over the null test and the two body tests 1079 (3691 B); the fixed maximum update after the
 // damageable block 837; the effective impulse computed ahead of the other component lookup 945 (3643 B). Body
 // unchanged.
+// The damage bound still uses a register. Keep counts for insertion but stop at an end pointer in
+// the final damage, force or both walks 806/806/799. NOT kept: extra address calculations in place
+// of retail's countdown. Counts after construction with the earlier flag split 848/848/867.
+// On the original setup / counts after construction, prepare the force record before the search.
+// Adjust in place 899/884, select both speeds 913/815, search on the stored target 898/838, fill all
+// but position 905/861. Keep recency through the scan and select the speeds with one branch
+// 916/871 or two conditionals 920/888. NOT kept: 815 still has a 0xc58 frame and needs order.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
