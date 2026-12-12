@@ -409,10 +409,10 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 			next_action = 0xd00003f;
 			break;
 		case 0xa000066:
-			function_e68c0(0x37, unit_index);
+			function_e68c0(unit_index, 0x37);
 			break;
 		case 0xb00006d:
-			function_e68c0(0x37, unit_index);
+			function_e68c0(unit_index, 0x37);
 			break;
 		case 0xd000539:
 			function_e6960(unit_index, 0x12);
@@ -424,10 +424,10 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 			next_state = 0x6000086;
 			break;
 		case 0xf00067f:
-			function_e68c0(0x3a, unit_index);
+			function_e68c0(unit_index, 0x3a);
 			break;
 		case 0x1000067e:
-			function_e68c0(0x3a, unit_index);
+			function_e68c0(unit_index, 0x3a);
 			break;
 		}
 	}
@@ -440,7 +440,7 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 		if (weapon_index != NONE &&
 			*(short *)(g_4e3b44[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes + 0x292) == 3)
 		{
-			function_e68c0(0x37, unit_index);
+			function_e68c0(unit_index, 0x37);
 		}
 	}
 	else if (name == 0xb00053f)
@@ -451,7 +451,7 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 		if (weapon_index != NONE &&
 			*(short *)(g_4e3b44[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes + 0x292) == 3)
 		{
-			function_e68c0(0x3a, unit_index);
+			function_e68c0(unit_index, 0x3a);
 		}
 	}
 
@@ -1130,7 +1130,7 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 			function_e69c0(unit_index, 0);
 			function_e69c0(unit_index, 0xa);
 			function_e69c0(unit_index, 0x1b);
-			function_e68c0(0x13, unit_index);
+			function_e68c0(unit_index, 0x13);
 
 			if (throw_request->immediate)
 			{
@@ -2667,7 +2667,7 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 
 			if (!is_vehicle)
 			{
-				function_e68c0(0x13, unit_index);
+				function_e68c0(unit_index, 0x13);
 
 				long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), 0);
 
@@ -5019,7 +5019,7 @@ void function_ee680(long user_index, long state, long secondary, long weapon_ind
 					request_type = 0x39;
 				else
 					request_type = 0x36;
-				function_e68c0(request_type, unit_index);
+				function_e68c0(unit_index, request_type);
 				break;
 			}
 			case 15:
@@ -5029,7 +5029,7 @@ void function_ee680(long user_index, long state, long secondary, long weapon_ind
 					request_type = 0x3b;
 				else
 					request_type = 0x38;
-				function_e68c0(request_type, unit_index);
+				function_e68c0(unit_index, request_type);
 				break;
 			}
 			case 1:

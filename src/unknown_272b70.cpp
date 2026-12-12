@@ -1438,7 +1438,7 @@ long function_1b8c80(long object_index);
 long function_2116f0(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count);
 short actor_behavior_find_level(long owner_index, short type);
 bool function_1a80e0(long index, short type, s_slot *data, short slot);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 real distance_sq3f(point3f const *a, point3f const *b); /* unknown_023540.cpp */
 
@@ -2161,27 +2161,25 @@ void function_274a50(long ai_index, long vehicle_index, long filter_range, bool 
 		s_object_seat seats[64];
 		s_vehicle_load_candidate candidates[64];
 		short seat_count;
-		s_vehicle_enter_slot slot;
-		s_unit_request request;
+		struct { s_vehicle_enter_slot slot; s_ai_actor_iterator iterator; } walk;
 
 		function_b9dd0(unit_index, &position);
 		seat_count = function_2116f0(unit_index, filter_range, 4, 2, seats, sizeof(seats) / sizeof(seats[0]));
 		if (seat_count > 0)
 		{
-			s_ai_actor_iterator iterator;
 			s_actor_datum *actor;
 
-			ai_actor_iterator_new(ai_index, &iterator);
-			while ((actor = ai_actor_iterator_next(&iterator)) != NULL)
+			ai_actor_iterator_new(ai_index, &walk.iterator);
+			while ((actor = ai_actor_iterator_next(&walk.iterator)) != NULL)
 			{
 				if (actor->unknown26c != unit_index && candidate_count < sizeof(candidates) / sizeof(candidates[0]))
 				{
 					vector3f vector;
 
-					candidates[candidate_count].actor_index = iterator.actor_index;
+					candidates[candidate_count].actor_index = walk.iterator.actor_index;
 					vector3d_from_points3d(&actor->position, &position, &vector);
 					candidates[candidate_count].distance_squared = length_sq3f(&vector);
-					candidates[candidate_count].busy = actor_behavior_find_level(iterator.actor_index, 0x4c) != NONE;
+					candidates[candidate_count].busy = actor_behavior_find_level(walk.iterator.actor_index, 0x4c) != NONE;
 					candidate_count++;
 				}
 			}
@@ -2229,24 +2227,31 @@ void function_274a50(long ai_index, long vehicle_index, long filter_range, bool 
 					bool success;
 
 					if (unit->parent_index != NONE && unit->unknown1fc != NONE && unit->parent_index != seat->object_index)
-						function_e68c0(load ? 0x1e : 0x1d, candidate_actor->unit_index);
+						function_e68c0(candidate_actor->unit_index, load ? 0x1e : 0x1d);
 
 					if (load)
 					{
-						success = function_274a51(candidate_actor->unit_index, seat, &request);
+						s_unit_request request;
+
+						request.type = 0x1c;
+						request.type1c.object_index = seat->object_index;
+						request.type1c.seat_index = seat->seat_index;
+						request.type1c.unknowna = true;
+						request.type1c.unknownb = false;
+						success = function_e6900(candidate_actor->unit_index, &request);
 					}
 					else
 					{
-						memset(&slot, 0, sizeof(slot));
-						slot.flag0 = false;
-						slot.flag3 = false;
-						slot.flag5 = true;
-						slot.flag6 = true;
-						slot.seat_index = seat->seat_index;
-						slot.vehicle_index = seat->object_index;
-						slot.unknown28 = 3.4028235e38f;
-						slot.unknown2c = 3.4028235e38f;
-						success = function_1a80e0(candidate->actor_index, 0x4c, (s_slot *)&slot, 1);
+						memset(&walk.slot, 0, sizeof(walk.slot));
+						walk.slot.seat_index = seat->seat_index;
+						walk.slot.unknown28 = 3.4028235e38f;
+						walk.slot.unknown2c = 3.4028235e38f;
+						walk.slot.vehicle_index = seat->object_index;
+						walk.slot.flag0 = false;
+						walk.slot.flag3 = false;
+						walk.slot.flag5 = true;
+						walk.slot.flag6 = true;
+						success = function_1a80e0(candidate->actor_index, 0x4c, (s_slot *)&walk.slot, 1);
 					}
 
 					if (success)

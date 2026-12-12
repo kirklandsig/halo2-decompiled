@@ -2320,6 +2320,13 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // through the expanded normalize2d 324 (1210 B, the type-one site expands too). On the 129 lead the forward minimum
 // ranks 110 (104 of it in the thirteen-candidate join block) over the side's i at 105; retail needs the reverse.
 // Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// M3 lane 11 r235 (H2M_FAST with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH each run; control 198).
+// Forms: the result's zero declared first in the function 225 (first +0x3); the radius read ahead of the result's
+// zero 199. On the held 129 lead (`inline` on 0x210d10's definition, the trace radius named ahead of the call; re-measured
+// 129): the forward projection computed ahead of the lateral one 139 (1174 B); the lateral projection computed inside
+// the forward block 295 (1195 B; retail stores it ahead of the forward test); the side test with the side's members
+// first in each product 129 (same code). Reading of retail's trace call: the trace radius is stored into a dead
+// parameter home and pushed from there. Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

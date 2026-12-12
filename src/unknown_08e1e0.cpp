@@ -16,8 +16,8 @@ static inline void crc_new_inlined(dword *crc_reference)
 	*crc_reference = 0xffffffff;
 }
 
-long g_4d8ba8[2][16];
-s_pending_message g_4d8c28[32];
+long g_4d8ba8[2][16] = {};
+s_pending_message g_4d8c28[32] = {};
 
 // @retail 0x8e1e0
 long pending_message_find_free(void)

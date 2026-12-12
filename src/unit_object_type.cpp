@@ -361,7 +361,7 @@ bool function_a9440(long unit_index, long player_index);
 void function_a7bc0(long unit_index);
 bool function_a9500(long unit_index, long index);
 bool function_101640(long weapon_index);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 struct s_effect_owner;
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
@@ -1532,7 +1532,7 @@ void __stdcall function_d1540(long unit_index)
 
 		if (!function_101640(weapon_index) || !function_101640(other_weapon_index))
 		{
-			function_e68c0(0x13, unit_index);
+			function_e68c0(unit_index, 0x13);
 		}
 	}
 }
@@ -2565,7 +2565,7 @@ void function_d0c10(long unit_index)
 				if (!unit_action_active(unit_index, 0x1d) && !unit_action_active(unit_index, 0x1e) &&
 					!unit_action_active(unit_index, 0x20))
 				{
-					function_e68c0(0x1e, unit_index);
+					function_e68c0(unit_index, 0x1e);
 				}
 			}
 		}
@@ -3238,6 +3238,12 @@ void function_c5740(long unit_index, bool start)
 // (0xcf040 11); one pool local for the unit, the weapon's definition and the root, with the definition as a typed
 // object-definition pointer 97; the two default position and direction globals named once for both fallback calls
 // 106. Still BLOCKED-BY 0xcf040's call line (the material typed as the effect call's argument). Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, MATCH each run; control 97 at
+// 350/350 B, +0x0). Forms: the material argument as a named c_type_47f957 local in the weapon arm just before the
+// 0x188180 call 97; the root's 0x70 member as `(long)root + 0x70` 97; the unit pointer typed const 97; the weapon
+// object in a named pointer for its definition's tag 97 (same code each); the definition's NONE test taken into a bool
+// at entry 116 (359 B: the bool takes a register of its own across the body). Body unchanged; still BLOCKED-BY
+// 0xcf040's call line.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -3413,11 +3419,11 @@ void __stdcall function_c9d00(long unit_index, long weapon_index, long type)
 		{
 			return;
 		}
-		function_e68c0(action, unit_index);
+		function_e68c0(unit_index, action);
 		s_unit *unit = UNIT_GET(unit_index);
 		if (unit->unknown24c != NONE)
 		{
-			function_e68c0(action, unit->unknown24c);
+			function_e68c0(unit->unknown24c, action);
 		}
 	}
 }
@@ -4427,7 +4433,7 @@ void function_cc590(long unit_index)
 	}
 	if (unit->parent_seat_index != NONE)
 	{
-		function_e68c0(0x1e, unit_index);
+		function_e68c0(unit_index, 0x1e);
 		return;
 	}
 	point3f parent_center;
@@ -4566,7 +4572,7 @@ bool function_c5eb0(long unit_index)
 			unit->parent_seat_index != NONE)
 		{
 			bit_vector_set(&unit->flags_134, 26, false);
-			function_e68c0(0x1e, unit_index);
+			function_e68c0(unit_index, 0x1e);
 		}
 		for (long i = 0; i < *(long *)(definition + 0x1b8); i++)
 		{
@@ -7094,7 +7100,7 @@ bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode)
 
 				if (!function_cd7b0(unit_index, second_index, hands) || !hands[1] || !function_cd4e0(unit_index, 1, true))
 				{
-					function_e68c0(0x13, unit_index);
+					function_e68c0(unit_index, 0x13);
 				}
 			}
 			if (mode == 4)
@@ -7114,7 +7120,7 @@ bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode)
 				}
 				else
 				{
-					ready = function_e68c0(9, unit_index);
+					ready = function_e68c0(unit_index, 9);
 				}
 			}
 		}
@@ -7182,12 +7188,12 @@ bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode)
 	case 3:
 	case 4:
 		unit->unknown216 = slot_index;
-		function_e68c0(8, unit_index);
+		function_e68c0(unit_index, 8);
 		break;
 	case 5:
 	case 6:
 		unit->unknown217 = slot_index;
-		function_e68c0(0x12, unit_index);
+		function_e68c0(unit_index, 0x12);
 		break;
 	case 7:
 		s_unit_request request;
@@ -8650,8 +8656,8 @@ bool __stdcall function_c58f0(long unit_index)
 		{
 			if (--unit->unknown1f5 == 0)
 			{
-				function_e68c0(0x13, unit_index);
-				function_e68c0(9, unit_index);
+				function_e68c0(unit_index, 0x13);
+				function_e68c0(unit_index, 9);
 			}
 			changed = true;
 		}
@@ -8688,8 +8694,8 @@ bool __stdcall function_c58f0(long unit_index)
 	{
 		if (*((byte *)unit + 0x19) & 8)
 		{
-			function_e68c0(0x13, unit_index);
-			function_e68c0(9, unit_index);
+			function_e68c0(unit_index, 0x13);
+			function_e68c0(unit_index, 9);
 		}
 		else
 		{
@@ -8706,19 +8712,19 @@ bool __stdcall function_c58f0(long unit_index)
 				{
 					if (hand == 0)
 					{
-						function_e68c0(8, unit_index);
+						function_e68c0(unit_index, 8);
 					}
 					else if (hand == 1)
 					{
-						function_e68c0(0x12, unit_index);
+						function_e68c0(unit_index, 0x12);
 					}
 				}
 			}
 		}
 		if (unit->unknown148 & 0x10000000)
 		{
-			function_e68c0(0, unit_index);
-			function_e68c0(0xa, unit_index);
+			function_e68c0(unit_index, 0);
+			function_e68c0(unit_index, 0xa);
 		}
 		if (unit->next_grenade_index != unit->current_grenade_index && !function_110ab0(unit_index))
 		{

@@ -23,21 +23,22 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-11)
+## Latest whole-game build (2026-12-12)
 
-`python tools/game_build.py` on `main` at `3643999f3` (batch r1439, after #2020,
-#2022 and #2024). The named globals go from 2752 to 2732 because the
-render-state cache and the window manager are now one object each; every
-other number is the same as after batch 581, #2011:
+`python tools/game_build.py` on `main` at `82b905460` (batch r1446, batch 587,
+#2036). The named globals go from 2732 to 2741 because Codex lane P's rounds
+738 to 740 give shared strings and tables their own named globals at retail's
+addresses; every other number is the same as after batch r1443 (#2025, #2026,
+#2028 and #2029) and batch r1439 (#2020, #2022 and #2024):
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
-| Link with the stub files | links | links | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 17 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 3 of 2741 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2741 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -64,20 +65,26 @@ replaces it.
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 9 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 5 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 3 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2732 named `g_` globals in the game image, 2629 hold retail's starting
-value, 93 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-11, batch r1439).
-The render-state cache's 20 entries (#2020) and the window manager's nine
+Of the 2741 named `g_` globals in the game image, 2642 hold retail's starting
+value, 89 match except for a pointer value that is not verified yet, 3
+differ, and 7 are zero where retail's value is not (2026-12-12, batch r1446).
+Codex lane P's rounds 738 to 740 (batch 587) give the matchmaking tables and
+shared strings their own named globals at retail's addresses, so the named
+globals go
+from 2732 to 2741, the bytes that hold retail's starting values go from
+437601 to 452761, and the 3 that differ and the 7 zero ones are the same as
+before. After batch r1439 (#2020, #2022 and #2024; the same after batch
+r1443), the counts were 2629, 93, 3 and 7 of 2732. The render-state cache's 20 entries (#2020) and the window manager's nine
 words (#2024) are now parts of their objects instead of separate globals, and
 Codex lane P's round 737 places nine retail tables as retail stores them. So
 the named globals go from 2752 to 2732, the bytes that hold retail's starting
@@ -570,7 +577,7 @@ Apart from the platform layer:
   The port needs a 4-byte form for those callbacks, or a compiler that
   follows Microsoft's layout.
 
-### The `port/` folder (2026-12-11)
+### The `port/` folder (2026-12-12)
 
 The port's layers are in [`port/`](../port/README.md), each folder with a
 README:
@@ -611,8 +618,8 @@ README:
 
 | Compiler | Game source files that compile (of 1,824) |
 | --- | --- |
-| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,822 |
-| clang 18, the host's layout (`i686-linux-gnu`) | 1,818 |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,824 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,820 |
 | GCC 13, the source as it is | 337 |
 | GCC 13, Microsoft's assembly blocks removed first | 1,814 |
 
@@ -624,23 +631,27 @@ member function takes 8 bytes, and four files fail their size checks for
 it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
 rewriting them would change matched source, which the port does not do.
 
-The two files clang does not take are questions about the game source
+Two files clang used to reject were questions about the game source
 itself: three `inline` declarations after their functions' definitions
-(`src/unknown_12a1b0.cpp`, lines 2473 to 2475), and a `FILE *` compared with
-0 by `>` (`src/unknown_2d7aa0.cpp`, lines 27 and 59). They hold 17 of the
-names the port's image lacks, among them the controllers the sound start-up
-needs.
+(`src/unknown_12a1b0.cpp`), and a `FILE *` compared with 0 by `>`
+(`src/unknown_2d7aa0.cpp`). Both are fixed in the source (2026-12-12), and
+every function in them still matches, so clang now takes every game file.
+They held the 17 game names the image lacked, among them the controllers the
+sound start-up needs.
 
-With clang and Microsoft's layout, the 1,822 objects link into one 9 MB image
+With clang and Microsoft's layout, the 1,824 objects link into one 9 MB image
 on the Linux host, with the host's C library. Every file that compiles also
 produces code. Since #2034 the port's own code defines every platform name
 the game's objects call, so the image lacks no platform name. Linked without
 the host's libraries, it lacks only the host's C and C++ library names (the
-host's libraries supply them), a few small helpers, and the 17 names in the
-two files above. Run, it creates the graphics device, runs the whole
-graphics start-up, and stops at the looping-sound initializers, which are in
-the first of those two files. With both files changed in a scratch copy, it
-runs its frame loop at 60 frames a second and then waits for the game's own
-data files, which the port does not have. The next graphics layer is a
-drawing backend. These are the numbers of 2026-12-11; `port/README.md` and
-`port/link/README.md` keep them current.
+host's libraries supply them) and a few small helpers; no game name is
+missing. Run, it creates the graphics device, runs the whole graphics and
+sound start-up, and runs its frame loop at 60 frames a second; it is still
+in the frame loop after 30 s. With the online switch (`--online-native`) the
+same run also starts the game's network transport on the host. To go
+further the game needs its own data files (its fonts and maps). They are
+not in this repository: the port reads them from a folder the user supplies
+from their own copy of the game (`HALO2_PORT_DRIVE_D`, see
+`port/link/README.md`). The next graphics layer is a drawing backend. These
+are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
+keep them current.

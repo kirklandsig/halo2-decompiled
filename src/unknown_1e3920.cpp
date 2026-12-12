@@ -1769,6 +1769,15 @@ void function_1e3b60(long actor_index);
 // MATCH each run): six forms of 0x262ba0's flags on its recorded three-element array lead (listed in its note),
 // 0x262ba0 395 to 453; 25 here in every form, the index still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY
 // 0x262ba0.
+// M3 lane 13 r227 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x265680, 0x2641c0, 0x264210
+// and 0x25c820, MATCH each run). Allocator reading of 0x262ba0 on main, first pass: the actor index 17 (332 over 18
+// referenced blocks, less 315 over 62 blocks it only lives through) under `update` 30 (its `= false` in the loop's top
+// block, 11 candidates, gives 44) and the walk index 118. Forms in 0x262ba0: the parameter `long const` 404 (same code);
+// the first tracked-prop test through a fresh actor lookup 420 (1632 B); `update` declared after the 0x263670 call 405;
+// diagnostics, never kept: an extra guarded release call ahead of the walk with the loop disabled 456 (1600 B), and the
+// body cut to its two entry calls plus a release-and-notify pair 1985 (73 B), where 0x262ba0 takes the index in EAX
+// (`mov ebx, eax`) and this function MATCHES: the block is only 0x262ba0's colouring of its parameter. 25 here in the
+// other forms. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
