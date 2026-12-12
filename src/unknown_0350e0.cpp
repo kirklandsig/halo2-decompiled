@@ -8387,6 +8387,15 @@ bool function_13630();
 // non-2 result at first world phase 292.
 // NOT kept: The cleanup label, nested guards and selected arm first tied. Other forms raised the score. Original admission and pass structure restored.
 // MiniMax H (11-20): no new form, no lower score (269); the second 0x25dc0 call's flag diamond, the weapon tag read and the clear-call transport still differ (BLOCKED-BY 0x44370 and 0x14b60).
+// score 112 (was 269 above; 112 since 0x44370 and 0x14b60 matched): only two things still differ. The weapon tag
+// pointer named and read through at both uses (@kierzo89's form, #1683) now gives retail's esi load at
+// 0x2c25c/0x2c260, which leaves the second 0x25dc0 call's first flag: setle here, retail's branch diamond (5 bytes
+// longer, so everything after it shifts and the score stays 112). Two calls, `if (g_4c19ac > 0) f(false, true);
+// else f(true, true);` or the reverse, 219 (1725 B): 0x25dc0 with a constant false first flag is always inlined
+// here (also with /Ob1 on this file, auto_inline(off) around this function or more calls before it), and that
+// inlining was the November "tail duplicated" result; retail keeps the call. In retail's matched code a bool
+// diamond fed by one test comes from an `&&`/`||` chain whose other test was merged (0x23cbb0's
+// `(x & 1) || (x & 2)` tests `cl, 3` once), so the forms left need a test the enclosing condition already decides.
 // @retail 0x2bcd0
 void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects, bool finish,
     long context_mode, long filter_mode, real transition)
@@ -8478,10 +8487,10 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
                         long weapon = function_cbd50(unit, (signed char)unit_data[0x212]);
                         if (weapon != NONE)
                         {
-                            long tag = *(long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
-                            if (tag != NONE)
+                            long const *weapon_tag = (long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
+                            if (*weapon_tag != NONE)
                             {
-                                byte *definition = g_4e3b44[tag & 0xffff].bytes;
+                                byte *definition = g_4e3b44[*weapon_tag & 0xffff].bytes;
                                 if (*(real *)(definition + 0x314) != 0.0f && *(real *)(definition + 0x318) != 0.0f)
                                     function_2afa0((point2f *)(definition + 0x314));
                             }
