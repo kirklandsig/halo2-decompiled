@@ -405,7 +405,8 @@ void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 
 /* D3DDevice_SetGammaRamp(flags, ramp): function_12a50 builds a 0x300-byte
    ramp (red, green, blue, 256 steps each) on its stack and passes it with
-   flags 0. Copied (the caller's frame goes away). */
+   the immediate flag (graphics_setup.h). Copied (the caller's frame goes
+   away). */
 PORT_GFX_EXPORT(D3DDevice_SetGammaRamp, "_D3DDevice_SetGammaRamp@8");
 void WINAPI port_D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp)
 {
