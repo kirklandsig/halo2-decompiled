@@ -1630,6 +1630,14 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (with or without the field-of-view updates), return them by value 383 or 384. Measuring deviation
 // from the two directions in a helper 327, both turns and deviation from a projected point 351.
 // NOT kept: one-caller helpers, no gain. The second axis still needs i, j, k in xmm0, xmm1, xmm2.
+// M3 lane 1 r240 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30 and 0x24590, MATCH unless noted, and 0x22850 124 each run;
+// control 199 at 1468/1464 B, first +0x2a). Retail's second-axis cross product reads up.k from memory where ours reuses
+// the register the up transform's last store wrote, and it computes i, j and k each in full. Forms: the second-turn up
+// transform's returned pointer as the cross product's second operand only 246 (1464 B); the cross operands through
+// `vector3f const &` locals for forward and up 283 (1464 B); a one-caller inline returning the axis by value 426 (1533 B,
+// first +0x2); the cross product written out in retail's operand order (k as up.j * forward.i - forward.j * up.i) 365
+// (1478 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the closing dot with the original's components first 199 (1468 B).
+// Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

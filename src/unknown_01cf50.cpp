@@ -153,6 +153,12 @@ void __stdcall function_1c710(void *state);
 // call where retail expands it and this body already matches retail there; only the positional shift falls), not kept.
 // Retail inlines only the vertex write with two zero coordinates; ours inlines every one of them without the pragma
 // pairs, so this is the link's inline calibration, not a spelling.
+// AC682 (fast, control 188): +0x335 still holds one in EDI. Retail expands just the first texture pair and all four
+// positions. Without the inline-depth pairs, a corner routine with explicit or derived positions 297/297 forced,
+// 434/681 ordinary inline, 173/298 forced with the state and blend helpers. The 173 expands three pairs and three
+// positions. NOT kept: one-caller helper. Horizontal edge routine 297 forced, 695 ordinary, local/static short-pair
+// tables 280/284. Shared sampler setup 297 forced, 368 ordinary, 430 forced with the blend helper. Forced setup
+// through the shader 297/430, shader alone 297/297, selecting the bounds by corner 297/173 (original states / blend helper).
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -4765,6 +4771,13 @@ void function_48010(real const *color);
 // address the clear uses, so the constant 1 gets none and the five tails merge whole. One expansion model does not
 // fit both orders (with a per-site cost, the zero-first build needs the program setter to cost more than a state
 // setter and the non-zero-first build less).
+// AC682 (fast, control 228): +0x135 still lacks the separate format-zero path. Typed shader slots 228. With all
+// states through function_0222d0, function_142f0(10) for both disables 323, with a comparison chain 309, active
+// mode first 240. On the chain (state setter / blend helper), one clear with mode zero first 249/312 or active
+// first 258/312, shared format selection 279/307, common disable for modes 0-3 270/305. Typed slots and a program
+// bind per mode arm 208/244 via C or 258/309 via the member. NOT kept: repeated bind, five exits at 208 instead
+// of retail's one. Forced inline format, nonzero blend, depth and cull, or setup through flush 258/226/288/288.
+// NOT kept: one-caller helpers. The 226 is also only two points better.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5956,6 +5969,13 @@ dword g_4b8430;
 // parameter still folds into one load). On the reference form (9, aligned 6, reloads only): the alpha folded into the
 // clamp's argument 376 (2388 B); the decoded vector used through the returned pointer 404 (2428 B); the first-index
 // pointer formed before the flush call 45.
+// AC682 (fast, control 137): still a fused model read at +0xc2. s_tag_array for the model block 137, both blocks
+// with the split index test 132, the full 44-byte streaming record 132, with an inline rotation of the axes 446.
+// NOT kept: five-point gain. On the earlier reference and split test, the remaining nine are reloads at +0x617
+// and after the first three grow calls. vector3f_assign 9, real_point3d_set for center or translation 9 each,
+// both 15, also with vector3f_assign 15, cross3f_staged 9, separate or paired axis loops 302/280, a row submission
+// loop 766, shared phase code 318, typed mesh 9. Forced inline basis, packed arm, axes, scaled rows or whole vertex
+// 368/368/368/9/9. NOT kept: reference binding, one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6534,7 +6554,8 @@ void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
-// score 171 before this change (my stand-in image: 177 -> 48, aligned rows 24 -> 13, size 877 = retail): the table
+// score 184 (was 199): fast build history below. AC682 starts and ends at 129.
+// 171 before the handle change (my stand-in image: 177 -> 48, aligned rows 24 -> 13, size 877 = retail): the table
 // handle is tested with render_memory_handle_valid (include/render_memory.h, shared with 0x3e380 and 0x4b5d0), which
 // gives retail's NONE test followed by the sign test (0x4c727-0x4c72e), and the part type is read once into a long,
 // so the three type tests compare dwords after one movzx as retail does (0x4c833). Earlier (171, was 187; my stand-in
@@ -6562,7 +6583,7 @@ extern dword g_4e6494;
 // the context's dword (179), the outer counter, part counter and pass counter as int (179 each), the section index as
 // int (179) or byte (205), the transform as word (196), the handle as int (179), the availability flag as byte (179).
 // MiniMax R (11-16): no new form, no lower score (184): the table handle is still tested once against the zero register where retail tests NONE and then the sign, the zero lives in EBX where retail makes it in EDI, the section loop's counter is in EDI where retail keeps it in ESI, and the section itself is in ESI where retail uses EBX.
-// score 184 (was 199), fast build (b6L walk, 11-06): retail walked statement by statement. Fixed: (1) the
+// Fast build (b6L walk, 11-06): retail walked statement by statement. Fixed: (1) the
 // else branch of the transform test passes the section loop index to function_151e0, not NONE: retail's
 // call at 0x4c7ed loads no esi, and esi holds the loop counter there (xor esi,esi 0x4c74e ... inc esi
 // 0x4c9c7), while 0x151e3 compares esi with -1 (behaviour fix; alone 199 -> 221). (2) The part type and the
@@ -6590,6 +6611,21 @@ extern dword g_4e6494;
 // that the rules do not let a body keep; a 300 second permutation run on this body found nothing below the
 // base, and the part type held in a local of its own (188), the transform compared against the word's own
 // sentinel (191) and the three counts tested as not positive (195) all measure worse, so the body stands.
+// AC682 (fast, 129): the section index still goes through EAX into EBX and EDI holds the material instead of the
+// tables. function_151c0 205, function_4daa0 for an unfiltered strip 169, both 248 (not inlined). Typed section,
+// nonpositive or positive counts, material prefix, tag arrays for tables or parts, word pass index, separate record
+// levels and nesting by section, type, material or tag 129 each. Geometry ternary 126, selection pointer 178.
+// s_lookup_16610 with tag in the call / in the record 62/226, s_lookup_4b2d0 132/205. On the 62, local entry 125,
+// local pass 62, outer/inner lookup 164/104, shader only 110, pass contents only 104, direct program read 61,
+// count before vertices 58 (alone 126). Forced inline geometry, part loop or pass loop 166 each, draw 129.
+// Inner lookup, local entry and strip count first 3 (877 B): at +0x266 the header goes into EAX, then the record
+// into EDX before the geometry reload. Retail loads the header into ECX, geometry into EAX, then the record into EDX.
+// NOT kept: grouped lookup and order. Local header or definition, nested record or direct program 62, resolving
+// the program tag early 213-214. Typed block, pass scope, local record, tag in TAG_GET or s_lookup_4b2d0 inside
+// the loop 3 each. Record pointer in the call 48, typed header 62, tag lookup at the records 62. Range with all
+// record fields 19 (frame 0xd4), with local definition or header 75. Original section layout 3/3, word-indexed passes
+// with plain locals 126/126. Forced inline pass lookup returning tag from table or record from entry, with the lookup
+// 214/3 or plain locals 175/126. NOT kept: one-caller helpers.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7868,180 +7904,24 @@ void __stdcall function_214f0(real passes, real distortion, real strength, real 
     real scale, bool blend, bool preserve);
 bool function_022710();
 real scenario_ramp_evaluate_current(long index);
-// MiniMax I (11-16): no new form, no lower score (130): the frame is 0x5c here against retail's 0x58 - the blur block's two address-taken locals cost twelve bytes where retail's cost eight - with the frame pointer saved in the prologue where retail saves it around the filter loop, so every slot sits four bytes off; the grid's stores also come in another order and the blur block keeps its 0.9 constant in another register.
-// MiniMax C (11-14): no new form, no lower score (130): the permuter searched the body over the reduced image for 300 s and left the baseline where it was, and the grid's fields are still stored in this build's order.
-// MiniMax D (11-14): no new form, no lower score (130): retail's frame is 0x58 bytes with the grid filling it and the
-// frame pointer pushed around the filter loop, while this build reserves 0x5c with the pointer pushed in the prologue,
-// so every stack slot sits four bytes off; the earlier round's four bounds read straight from the globals reach 125, a
-// gain under the bar, and this round found no other form, so the body stands.
-// MiniMax H (11-13): no new form kept, no lower score (130): the four screen bounds read straight from the
-// globals score 125, a gain under the bar, so the body stands; the permuter ran on this function for 600 s over
-// the reduced image and left the baseline where it was (130 differing instructions in both the reduced and the
-// full image), so no permutation of the body beats it.
-// globals score 125, a gain under the bar, so the body stands.
-// MiniMax B (11-11), NOT kept (coordinator): 130 -> 120 stores the grid's fields in another order picked by score
-// (match-only). The lead as written: the grid is stored in the order retail stores it, the
-// two left values first, then the top, the right and the bottom, and only then the zero and one values,
-// so the sixteen stores fall in retail's order; what still differs is that this build reserves a frame
-// of 0x5c with the same twenty-two slots four bytes lower than retail's 0x58 and one slot unused at the
-// top, the frame pointer is saved in the prologue where retail saves it around the filter loop, and the
-// blur block loads the 0.9 and 1.0 constants into other registers and computes the distortion in
-// another order.
-// MiniMax C (11-11): no new form, no lower score (139); retail saves ebp around the filter loop (at 0x13a43) and frames 0x58, this build saves it in the prologue and frames 0x5c, so every stack slot sits four bytes off and the four unused bytes above the grid remain.
-// MiniMax D (11-10): no new form, no lower score (139); the frame is still 0x5c with a frame pointer pushed in
-// the prologue against retail's 0x58, where retail keeps ebp for the grid loop's counter and pushes it only around
-// that block, so every stack slot sits eight bytes off; the ramp function and the strength pair are called the
-// same way in both builds.
-// MiniMax S (11-09): no new form, no lower score (139): retail's frame is 0x58 bytes with the frame
-// pointer saved around the grid block and ours is 0x5c with the frame pointer saved in the prologue,
-// so every stack slot sits eight bytes off; the state local, the entry offset, the entry count and
-// the declaration order were tried this round and all leave the frame at 0x5c.
-// MiniMax D (11-09): no new form, no lower score (139); the frame is still 0x5c bytes here with the frame
-// pointer saved in the prologue, while retail's frame is 0x58 bytes and retail saves the frame pointer
-// around the grid block, so every stack slot sits four bytes off; inlining the four grid bounds, dropping
-// the byte-offset variable and moving the state pointer into the blur block all leave the frame at 0x5c.
-// MiniMax A (11-06, run 52): no new form, no lower score (139) - retail's frame is 0x58 bytes with the
-// grid filling it and the frame pointer pushed inside the loop.
+bool function_016ac0();
 
-// MiniMax C (11-06): no new form, no lower score - retail's frame is still 0x58 bytes with the frame
-// pointer pushed inside the grid block and every local four bytes higher than ours, while ours is still
-// 0x5c with the pointer pushed in the prologue; the six forms tried this round (separate locals for the
-// weights and the grid, a merged loop head, a while loop, an index-multiplied address and two others)
-// all leave the frame at 0x5c.
-// MiniMax D (11-05): no new form, no lower score - retail's frame is 0x58 bytes with the grid filling it and the frame pointer pushed inside the loop, ours is 0x5c with the pointer pushed in the prologue, so every stack slot sits four bytes off.
-// MiniMax B (11-11): improved to 130 (was 139); the entry address is now taken from the index
-// (base + i * 0x24), so the byte offset is an induction variable zeroed in the preheader the way
-// retail does it, and the filter loop from its head to its end now matches retail instruction for
-// instruction; what still differs is that this build reserves a frame of 0x5c with the same
-// twenty-two slots four bytes lower than retail's 0x58 and one slot unused at the top, the frame
-// pointer is saved in the prologue where retail saves it around the filter loop, the grid is
-// stored in another order (retail keeps the two left values, the top, the right and the bottom
-// before the zero and one values), and the blur block loads the 0.9 and 1.0 constants into other
-// registers and computes the distortion in another order.
-// MiniMax H (11-04): no new form, no lower score; the counter in the loop head gives 205, the entry
-// pointer as the induction variable 172 and both together 183 against 139, so retail's pushed frame
-// pointer and its 0x58 frame still stand.
-// MiniMax H (11-03): no new form, no lower score; retail saves edi in the prologue and keeps the scenario pointer in it across the loop's call with ebp as the counter, where ours saves edi inside the block and keeps the pointer in ecx, so every stack slot sits four bytes off; the scenario pointer in a local gives 148 and was dropped.
-// MiniMax E (11-01): no new form, no lower score; retail's first parameter is a float, not a bool.
-// MiniMax E (11-10): no new form, no lower score (139); the frame's four extra bytes sit above the grid and the
-// frame pointer's push inside the loop decides them.
-// MiniMax E (11-11): no new form, no lower score (139); retail's frame is 0x58 bytes with the frame pointer pushed
-// inside the filter loop, ours is 0x5c with it in the prologue, so every stack slot sits four bytes off.
-// MiniMax H (11-12): no new form, no lower score (130): this build still pushes ebp in the prologue and frames 0x5c while retail pushes ebx, esi and edi and frames 0x58, saving ebp around the filter loop instead, so every stack slot sits four bytes off and the grid's stores come in another order.
-// MiniMax B (11-14): score 125 (was 130): the grid's four bounds are read straight from the globals, so the
-// one-use left/top/right/bottom locals are gone; the grid's stores still come in the source order (grid[0].x,
-// grid[0].y and so on) where retail stores the two left values first, then the top, the right and the bottom,
-// then the zeros and the ones; what still differs is the frame, which is 0x5c here against retail's 0x58 with
-// four unused bytes above the grid (the blur block reserves a slot for the strength local and then keeps the
-// strength in the dead blur argument's slot), and ebp, which this build pushes in the prologue where retail
-// saves it around the filter loop, so every stack slot still sits four bytes off.
-// MiniMax B (11-14, later): no new form, no lower score (125); retail's blur block keeps the 0.9 in xmm5 across
-// the ramp call and stores it in the distortion slot before that call, and moving our initialisation above the
-// call reproduces that block instruction for instruction but scores 129, so the kept form stands; the clamp's own
-// local, the state local, the loop counter's type and the grid's scope each leave the frame at 0x5c; our
-// twenty-two slots sit at the same offsets from the frame's bottom as retail's (the distortion at the bottom, the
-// ramp result four above it, the weights eight to twenty and the grid twenty-four to eighty-four), so the whole
-// difference is the one unused slot at the top and the frame pointer saved in the prologue where retail saves it
-// around the filter loop; the grid's sixteen stores carry the same values on both sides, only their order differs.
-// MiniMax R (11-15): no new form, no lower score (130): this build still reserves a 0x5c frame and saves the frame pointer in the prologue where retail reserves 0x58 and saves it around the filter loop, so every stack slot sits four bytes off.
-// MiniMax E (11-17): score 125 (was 130): the grid's four bounds are read straight from the globals, as retail
-// does, so the one-use left/top/right/bottom locals are gone; what still differs is the frame, 0x5c here against
-// retail's 0x58 with four unused bytes above the grid, the frame pointer this build pushes in the prologue where
-// retail saves it around the filter loop, so every stack slot sits four bytes off, and the grid's sixteen stores,
-// which carry retail's values but come in the source order instead of retail's.
-// score 130 (was 139): retail's frame is 0x58 bytes with the grid filling it to the top and the
-// frame pointer pushed inside the loop; ours is 0x5c with four unused bytes above the grid and the
-// frame pointer in the prologue, so every stack slot sits four bytes off.
-// MiniMax E (11-09): no new form, no lower score (139); retail calls 0x137a0 for the ramp's value where our
-// build expands it into the float arithmetic, and the ramp's three results sit in different frame slots
-// (retail's esp+0xc, esp+0x6c and esp+0x10 against our esp+0x10, esp+0x14 and esp+0x74), so the difference
-// is not only the four-byte frame offset.
-// MiniMax B (11-11): no new form, no lower score (139); the blur block is instruction for instruction retail's
-// except that retail's 137a0 writes its first result at entry-0x54 and ours writes it at entry-0x58, so the
-// whole frame is four bytes out: retail reserves 0x58 with its twenty-two slots packed exactly (the distortion
-// at entry-0x58, the ramp result at entry-0x54, the weights at entry-0x50..entry-0x44 and the grid at
-// entry-0x40..entry-0x04) while this build reserves 0x5c with the same twenty-two slots four bytes lower and
-// one slot unused at the top; retail also stores the grid in a different order (the two left values first, then
-// the top, the right and the bottom, then the zero and one values) than this build's entry order; the forms
-// tried (the four bounds read straight from the globals, the counter hoisted out of the for statement, the
-// distortion and the extra swapped, the state local removed, the byte offset moved into the for statement and
-// the declaration orders) all leave the score at 139 or worse.
-// MiniMax B (11-11): no new form, no lower score (139); retail saves ebp around the filter loop (at 0x13a43, popped
-// at 0x13b72) and frames 0x58, while this build saves it in the prologue and frames 0x5c, so every instruction
-// after the prologue pairs against the wrong one and the rest of the function cannot be read off the diff.
-// MiniMax A (11-12): no new form, no lower score (130); this build pushes ebp in the prologue and frames 0x5c while
-// retail pushes ebx, esi and edi and frames 0x58, saving ebp around the filter loop instead, so every stack slot sits
-// four bytes off; the grid's fields stored in retail's order give 120, but that form was already rejected as a store
-// order picked by score.
-// MiniMax B (11-15), NOT kept: 125 (was 130), a 5-point gain, under the 8-point bar for a function above 30.
-// MiniMax S (11-14): no new form, no lower score (130): the frame contents are retail's (the ramp result in the
-// blur argument slot, the distortion, the weights and the grid), but this build still saves the frame pointer in
-// the prologue and reserves 0x5c, so every slot sits four bytes off and no source form tried here moves it.
-// MiniMax R (11-16): no new form, no lower score (130): the frame is 0x5c here against retail's 0x58, with the frame
-// pointer saved in the prologue where retail saves it around the filter loop, so the distortion, strength, weights
-// and grid homes all sit four bytes off.
-// MiniMax E (11-15): no new form, no lower score (130): the frame stays at 0x5c with the frame pointer saved in the prologue (retail reserves 0x58 and saves it around the filter loop), and removing the clamp's own local through the file's clamp_callback helper leaves both the frame and the score unchanged.
-// MiniMax S (11-16): no new form, no lower score (130): the frame stays 0x5c here against retail's 0x58 with the
-// frame pointer saved in the prologue where retail saves it around the filter loop, so the distortion, strength,
-// weights and grid homes sit four bytes off; reading the four grid bounds straight from the globals drops the
-// score to 125 but leaves the frame at 0x5c, and dropping the scaled local as well leaves the frame unchanged.
-// b8D (11-17) walk against retail, fast build on r836 (CAVEAT: 7 globals outside the reduced image): the whole body
-// agrees statement by statement: the g_485890 test and reload (0x13887..0x138ad), the 137a0 outputs with strength in
-// the blur argument's slot (0x138ce..0x138e9), distortion 0.9 before the call and (1 - (1 - range4)) * 0.9 after it
-// (0x138f0..0x1390d), the strength clamp (0x13938..0x13947), both blends (0x1395d..0x1398b), the 214f0 arguments and
-// their order (0x13991..0x139b5, constants 0x407f7cee and 0x3e800000), the g_485898 5..7 test, the grid and its
-// 16 stores' slots (0x13a0d..0x13a98), the per-entry tests and weights, and the two != 0.0 tests whose jp/jnp
-// (0x13b30, 0x13b3f) send NaN to the call. No behaviour difference. The frame's extra 4 bytes depend on the `finish`
-// parameter being read at the tail: an unconditional 0x2df00 call (793 bytes, 134) or a test of a global in its
-// place both give retail's 0x58 frame, with ebp still pushed in the prologue; a local copy of `finish` (at the top,
-// at the tail, or `!= 0`) stays 0x5c. Also 130 with the frame unchanged: strength as a reference to the blur
-// argument's slot, the weights and grid declared at the top, the grid as real[16]; the blur block alone frames 8
-// and the grid block alone 0x50, so the hole only exists with both and the live `finish` (retail reads it at 0x13b73,
-// after the pop of ebp at 0x13b72).
-// MiniMax E (11-17), NOT kept: 125 (was 130), a 5-point gain, under the 8-point bar for a function above 30.
-// @retail 0x13870
-void __stdcall function_13870(bool finish, bool blur)
+PRIVATE __forceinline void draw_filter_entries()
 {
-    g_4670bc = true;
-    function_16b10((s_render_reset_state *)g_485b48);
-    if (g_485890)
-    {
-        g_485890->index = g_485600;
-        function_245c0(g_485890, g_51ecf0, 0);
-    }
-    s_245c0_state *state = g_485890;
-    if (blur)
-    {
-        real strength = 0.0f;
-        real extra = 0.0f;
-        function_137a0(&strength, &extra);
-        real distortion = 0.9f;
-        if (state)
-            distortion = (1.0f - (1.0f - state->range[4])) * 0.9f;
-        if (strength > 0.0f)
-        {
-            real scaled = (extra + 1.0f) * strength * 0.5f;
-            strength = 0.0f > scaled ? 0.0f : scaled > 1.0f ? 1.0f : scaled;
-            if (g_4b9fd0 > 0.0f)
-            {
-                distortion = (g_4b9fd4 - distortion) * g_4b9fd0 + distortion;
-                strength = (g_4b9fd8 - strength) * g_4b9fd0 + strength;
-            }
-            function_214f0(3.992000102996826f, distortion, strength, 0.25f, 0.0f, true, g_485898 == 6);
-        }
-    }
-    if (g_4e0350 && !(g_485898 >= 5 && g_485898 <= 7) && !g_485607 && !g_4850c8 && function_022710())
+    if (g_4e0350 && !function_016ac0() && !g_485607 && !g_4850c8 && function_022710())
     {
         real weights[4];
         s_filter_vector grid[4];
-        real left = (real)g_4b9dd2;
-        real top = (real)g_4b9dd0;
-        real right = (real)g_4b9dd6;
-        real bottom = (real)g_4b9dd4;
-        grid[0].x = left; grid[0].y = top; grid[0].z = 0.0f; grid[0].w = 0.0f;
-        grid[1].x = right; grid[1].y = top; grid[1].z = 1.0f; grid[1].w = 0.0f;
-        grid[2].x = left; grid[2].y = bottom; grid[2].z = 0.0f; grid[2].w = 1.0f;
-        grid[3].x = right; grid[3].y = bottom; grid[3].z = 1.0f; grid[3].w = 1.0f;
+
+        grid[0].x = (real)g_4b9dd2; grid[0].y = (real)g_4b9dd0;
+        grid[1].x = (real)g_4b9dd6; grid[1].y = (real)g_4b9dd0;
+        grid[2].x = (real)g_4b9dd2; grid[2].y = (real)g_4b9dd4;
+        grid[3].x = (real)g_4b9dd6; grid[3].y = (real)g_4b9dd4;
+        grid[0].z = 0.0f; grid[0].w = 0.0f;
+        grid[1].z = 1.0f; grid[1].w = 0.0f;
+        grid[2].z = 0.0f; grid[2].w = 1.0f;
+        grid[3].z = 1.0f; grid[3].w = 1.0f;
+
         for (long i = 0; i < *(long *)((byte *)g_4e0350 + 0x3d0); ++i)
         {
             byte *entry = *(byte **)((byte *)g_4e0350 + 0x3d4) + i * 0x24;
@@ -8058,6 +7938,40 @@ void __stdcall function_13870(bool finish, bool blur)
             }
         }
     }
+}
+
+// @retail 0x13870
+void __stdcall function_13870(bool finish, bool blur)
+{
+    g_4670bc = true;
+    function_16b10((s_render_reset_state *)g_485b48);
+    if (g_485890)
+    {
+        g_485890->index = g_485600;
+        function_245c0(g_485890, g_51ecf0, 0);
+    }
+    s_245c0_state *state = g_485890;
+    if (blur)
+    {
+        real strength = 0.0f;
+        real extra = 0.0f;
+        real distortion = 0.9f;
+        function_137a0(&strength, &extra);
+        if (state)
+            distortion = (1.0f - (1.0f - state->range[4])) * 0.9f;
+        if (strength > 0.0f)
+        {
+            real scaled = (extra + 1.0f) * strength * 0.5f;
+            strength = PIN(scaled, 0.0f, 1.0f);
+            if (g_4b9fd0 > 0.0f)
+            {
+                distortion = (g_4b9fd4 - distortion) * g_4b9fd0 + distortion;
+                strength = (g_4b9fd8 - strength) * g_4b9fd0 + strength;
+            }
+            function_214f0(3.992000102996826f, distortion, strength, 0.25f, 0.0f, true, g_485898 == 6);
+        }
+    }
+    draw_filter_entries();
     if (finish) function_2df00();
 }
 
