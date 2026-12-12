@@ -2440,6 +2440,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // at the top with the normal as an aggregate copy 459 (2197 B; 0xd4080 stays 239; a declaration moved past a store,
 // match-only lead); the lightmap copy at the top with the length taken ahead of the normal copy 514 (2193 B); the
 // aggregate normal copy alone re-measured 467 (0xd4080 414). Body unchanged.
+// M3 lane 1 r241 (fast screen with 0x3db00 and 0x3dfe0 MATCH and 0xd4080 239 each run; control 501 at 2189 B). On main:
+// the direction-1 turn angle named at its rotation call, after the colour-1 store, 504 (first +0x19); the two limited
+// colours in one declaration 501 (same code); the biased colour built channel by channel from the lightmap and the bias
+// (no aggregate copy) 573 (2152 B, +0x19: retail copies the lightmap as words first); the lightmap's limited colour
+// renamed to sort ahead of the base's 501; the biased colour renamed to sort ahead of the normal 501 (both the same
+// code: these stack homes do not follow the names). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3197,6 +3203,26 @@ real function_30bf0(vector3f *vector);
 // on the wrong side and two comparisons lag the previous store. NOT kept: order and test-set flag.
 // On the original body, interpolating brightness in place or subtracting the lower endpoint in place
 // 208/208 at 1870 B including one int3 (under the bar). Attenuating the response or the running brightness 223/223 at 1871 B.
+// AC693: opposing direction built with rotate_vector_170d70, opening / early square with
+// test-set mobile, split factor, intensity, delta and one final colour pointer. Record 215/51,
+// copied direction 291/132, two directions 291/283, record and degrees 398/269, vectors with
+// axis and angle 297/291. On the early form with lighting_pin / pinned_real products, three
+// colour pointers throughout 235/307, final pins from vector3f_scale results 405/405, both
+// 230/302. The first and last pairs lose 0x3db00 and 0x3dfe0. NOT kept: order and one-caller helper.
+// At 51 the axis products, first primary scale and two compares across colours still differ.
+// AC694: On the opposing record with an early square and split factor, a shared RGB macro
+// with lighting_pin / pinned_real products gave 42/207 for direct fields and 46/206 through
+// one pointer, raising 0xd37f0 to 505. A common scalar range for the limited and final colours
+// gave 46, axis local 54, named sine and cosine 26, both 47. One destination for the copy
+// and turn 134, with axis or trig locals 131/131, function_x84d9e8 on the record 81.
+// On 26, directional gains together or at use 33/33, direct 228, vector pointers 47,
+// separate attenuation and response 34, blend complement 41, pinned_real products 38,
+// paired or all scales in one operation 44/41. Including the blend with the turn, square
+// alone / named complement 27/40, from the floors 63/40, products 74/49, limits 80/55.
+// Blend pointers for primary 285/86, secondary 307/303, both 309/306. On 40, direct scales
+// 52, separate response 48. The 40 gets all dot and cross operands, the first primary scale
+// and both compares across colours. Blend red and the projection sums still differ. The 26
+// first differs at +0x3f8 on the last cross term. NOT kept: one-caller helper and order.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

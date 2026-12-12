@@ -2710,6 +2710,13 @@ real game_time_get_seconds(void);
 // (1479 B: the index goes back to a register, 0xf8eb0 1019); after the distance 336 (1472 B); after the axis declaration
 // 106 (same code); after the aim-point declaration 374 (1479 B); ahead of the target-point call 374 (1479 B). So where
 // the up pointer is first named also decides the index's convention. Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0xf86f0 MATCH and 0xf8eb0 each run). Lane 4 r318's lead rebuilt at 106 (1463 B,
+// first +0x20d, 0xf8eb0 1025; aligned distance 77): what is left is the drift arm only (the axis cross loads up.k first
+// and multiplies a copy of to_target.k by up.j in memory, the amount clamp, the rotation's registers) and one
+// `pop edi`/`fcos` order in the wander arm. On it: the drift amount clamped in one statement at its definition 235 (1470
+// B, aligned 70: the clamp then stores in each arm as retail does); the drift cosine taken ahead of the sine 119; the
+// angle without the named time 106 (same code); the cross reading the up global with no up pointer 109; the clamp
+// written as an explicit conditional expression 106 (same code). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

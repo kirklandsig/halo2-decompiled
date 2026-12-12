@@ -18,9 +18,11 @@ It also runs record_test.cpp, the push recorder's checks (what the game
 writes into the push buffer itself, recorded when HALO2_PORT_PUSH_RECORD
 names a file), and frame_test.cpp, the frame's pixels (the clear within
 the viewport, the game's own writes into the back buffer, the frame
-presented) and draw_test.cpp, the first geometry (immediate primitives
+presented), draw_test.cpp, the first geometry (immediate primitives
 through the game's own built-in vertex program, drawn by the software
-rasteriser and by the Vulkan pipeline): once on the headless device and once with the Vulkan drawing
+rasteriser and by the Vulkan pipeline) and pixel_test.cpp, the pixel
+stage (textures, the game's pixel program words, the alpha test, the
+blend, the cull mode, drawn as the game draws its loading text): once on the headless device and once with the Vulkan drawing
 backend on (HALO2_PORT_GRAPHICS=vulkan, on the host's software Vulkan
 device unless HALO2_PORT_VULKAN_DEVICE names another; a third run adds
 the backend's own check, HALO2_PORT_GRAPHICS_CHECK), each run writing
@@ -59,7 +61,7 @@ RECORD_TESTS = ["record_test.cpp"]
 # graphics_vulkan.c): run on the headless device and with the backend on.
 # Each run writes the frame with this number (the fourth the test
 # presents: every byte value in every channel, and the game's pixels)
-FRAME_TESTS = ["frame_test.cpp", "draw_test.cpp"]
+FRAME_TESTS = ["frame_test.cpp", "draw_test.cpp", "pixel_test.cpp"]
 
 # the game's built-in vertex program, which draw_test.cpp runs: its words
 # are read from the game's source (the array function_1c2e0 hands out
@@ -399,7 +401,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
             backend = next((line[8:] for line in result["output"].splitlines() if line.startswith("backend ")), "?")
             if mode == "vulkan-refused":
                 checks = result["calls"].get("frame", []) + result["calls"].get("depth", []) + \
-                    result["calls"].get("draw", [])
+                    result["calls"].get("draw", []) + result["calls"].get("pixel", [])
                 good = sum(1 for state, _ in checks if state == "PASS")
                 noted = sum(1 for line in result["output"].splitlines() if line.startswith("stderr: graphics: Vulkan backend off"))
                 fine = backend == "headless" and checks and good == len(checks) and noted == 1 and \
@@ -418,9 +420,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     status = 1
                 continue
             # the frame's colour ("frame"), its depth and stencil buffer
-            # ("depth") and the draws ("draw")
+            # ("depth"), the draws ("draw") and the pixel stage ("pixel")
             checks = result["calls"].get("frame", []) + result["calls"].get("depth", []) + \
-                result["calls"].get("draw", [])
+                result["calls"].get("draw", []) + result["calls"].get("pixel", [])
             depth_checks = result["calls"].get("depth", [])
             drawn[mode] = [line for line in result["output"].splitlines() if line.startswith("drawn ")]
             apart[mode] = [line for line in result["output"].splitlines() if line.startswith("apart ")]
@@ -444,10 +446,11 @@ def run_frame_tests(objs, log, report, require_vulkan):
             wanted = frames.get(FRAME_FILE_NUMBER)
             held = picture is not None and wanted is not None and picture[:2] == wanted[:2] and \
                 checksum(picture[2]) == wanted[2]
-            report.append("frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws'), %d fail; "
-                          "frame file: frame %d %s" % (
+            report.append("frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', "
+                          "%d the pixel stage's), %d fail; frame file: frame %d %s" % (
                 test, backend, good, sum(1 for state, _ in depth_checks if state == "PASS"),
-                sum(1 for state, _ in result["calls"].get("draw", []) if state == "PASS"), len(checks) - good,
+                sum(1 for state, _ in result["calls"].get("draw", []) if state == "PASS"),
+                sum(1 for state, _ in result["calls"].get("pixel", []) if state == "PASS"), len(checks) - good,
                 FRAME_FILE_NUMBER,
                 "(%d x %d) holds the test's own frame byte for byte" % picture[:2] if held else "FAILS"))
             for state, what in checks:

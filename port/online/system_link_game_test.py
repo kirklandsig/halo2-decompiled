@@ -10,7 +10,8 @@ of the port's start-up. Then:
 
 4. Three copies at once (--mode all, the default): one that only loads
    the main menu, as the game does first, and a host and a client on
-   127.0.0.1 that leave the main menu out and start a system link game,
+   127.0.0.1 that load the main menu too (--way-in direct leaves it out)
+   and start a system link game,
    each with a port base of its own and the other's in
    PORT_ONLINE_LINK_BASES, so broadcasts go to 127.255.255.255 and nothing
    leaves this machine. --mode menu runs the first, --mode game the pair.
@@ -100,6 +101,9 @@ def main():
     ap.add_argument("--mode", choices=("all", "game", "menu"), default="all",
                     help="all (the default): the main menu copy and the game pair at once; "
                     "menu: the main menu copy; game: the host and the client")
+    ap.add_argument("--way-in", choices=("menu", "direct"), default="menu",
+                    help="menu (the default): the host and the client load the main menu first, as the "
+                    "game does; direct: they leave it out (round 228's way while its load stopped)")
     ap.add_argument("--map-id", type=int, default=0,
                     help="the id of the multiplayer map the host chooses, in the level tables (default: 0)")
     ap.add_argument("--map", default=None,
@@ -149,8 +153,9 @@ def main():
     if args.mode in ("all", "menu"):
         roles.append(("menu", ["menu", exchange], bases[2], None))
     if args.mode in ("all", "game"):
-        roles += [("host", ["host", exchange, str(args.map_id), args.map], bases[0], str(bases[1])),
-                  ("client", ["client", exchange], bases[1], str(bases[0]))]
+        direct = ["direct"] if args.way_in == "direct" else []
+        roles += [("host", ["host", exchange, str(args.map_id), args.map] + direct, bases[0], str(bases[1])),
+                  ("client", ["client", exchange] + direct, bases[1], str(bases[0]))]
     procs = []
     for name, argv, base, others in roles:
         folder = os.path.join(work, name)

@@ -1031,6 +1031,14 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // common failure 452, roster availability through eligibility 435, capacity decides after ratings with success
 // first 427 or failure first 416. The last three call 0x5b080 and expand both live tests (52 calls) but branch
 // between the lookups and keep the second session in a register. Body unchanged.
+// With both clock starts named, an inline operation for player-count growth alone, both ages and
+// progress, also fetching the roster, returning it, including the property clear, adding the description
+// or also its index gave 431/432/437/437/428/516/517. With one positive validation chain instead of
+// four failure exits these gave 439/443/439/439/439/529/531. The two late live tests expand but the
+// roster still expands too. Testing availability before the clocks via the roster as condition, both
+// pointers roster first, both description first, either missing or a pending mode gave 470/470/471/471/460
+// with that chain and 452/452/450/450/442 with separate exits. Still missing the call to 0x5b080 after
+// 0x192e60. State and owner still trade registers at +0x7 on the original.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

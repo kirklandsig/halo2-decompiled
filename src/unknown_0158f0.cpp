@@ -796,6 +796,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (77); the early-return tail inside such a block 103 at 26 B (77); the result pointer holding the call with the flag
 // set in an if/else 101 at 28 B (96); that inside a block 101 at 28 B (96). A block alone does not lift the call: only
 // the one-pass loop form (held) does. Still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 3 r382 (fast screens with 0x1d3f0 and the peers; control 99 at 30/95 B, 0x1d3f0 77). Empty compiled-out
+// statements (`do {} while (false);`, the release form of a checking statement used elsewhere in the tree) do not lift
+// the creation: two at the top 99; one at the top 99; one after the creation 99; one at the top of each NULL-test arm
+// 99; one before and one after the creation 99 (all 77). Only the one-pass block around the call itself (held) expands
+// it. Still BLOCKED by the creation's inline rating. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

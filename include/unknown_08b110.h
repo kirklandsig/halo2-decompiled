@@ -53,8 +53,8 @@ public:
 	virtual void v4(long a1, s_counter_450c94 *a2);
 	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_block_450c94 *blocks, long *count) { return 0; }
 	virtual void v6(s_block_450c94 *block) {}
-	virtual void v7() {}
-	virtual void v8() {}
+	virtual void v7(void *a1) {}
+	virtual void v8(long a1, bool a2) {}
 };
 
 /* the entries v1 of the 0x450c94 class writes (20 bytes) */
