@@ -2332,6 +2332,14 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // The radius stays in XMM4. Lateral via two cross_product2d calls, alone or with ordinary or stepwise
 // forward dots or with the side test also via cross_product2d, gave 209 for both point and vector
 // directions. NOT kept: one-caller helper, higher counts and a different sign on some zero distances.
+// With inline on 0x210d10 and a named trace radius, function_2994a1 for the normalized difference
+// gets XMM5 for the radius and the direction reloads, 125 at 1173 bytes including two padding bytes.
+// Facing and side still exchange XMM6/7 at +0xd7. Side only 256, both radial arms 244, side plus
+// difference or all centres 233, side and waypoint 129, all offsets 167. Naming the negative radius
+// left 125/233/233. Left y first on side, side plus difference or side and waypoint 138/239/243.
+// On 138, vector2d_from_points2d and normalization returning the unit vector, writing it, returning
+// the displacement, returning the centre or writing it gave 239/138/313/283/138, with a named negative
+// radius 248/135/313/287/135. NOT kept: declaration, order and one-caller helpers.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

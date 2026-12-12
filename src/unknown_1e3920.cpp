@@ -1784,6 +1784,16 @@ void function_1e3b60(long actor_index);
 // the parameter `long const` 25 (all the same code; 0x262ba0 404 in each, still taking the index on the stack). The
 // callee has this function as its only caller, so the push is its own colouring of the parameter. Body unchanged;
 // still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r266 (reduced-image screen with 0x262ba0, control 404 at 1624 B in every run; control 25). 0x262ba0 is now
+// a contributor's finished function, so only caller forms: the active test written `!= 0` 25; the closing NONE store
+// written in each arm of the active test (an else arm added) 26; the actor pointer as `char *` 25; the swarm field test
+// written `!= 0` 25; the second lookup and the reset in their own braces 25 (the 25s the same code). The index is
+// still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 1 r241 (fast screen; control 25, the one difference the index pushed for 0x262ba0 where retail passes it in
+// EAX). Caller forms: the reset's lookup assigned back to `actor` (no second pointer) 84 (first +0x1); the swarm tests
+// read through the reset's pointer 84; the global's actor store moved inside the active test 28 (+0x23); the reset's
+// two NONE stores as one chained store, the long first 25 (same code); the reset through a fresh lookup at each of its
+// three stores 69 (276 B). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

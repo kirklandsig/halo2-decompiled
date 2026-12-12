@@ -2581,6 +2581,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // wrapper 118 (917 B); the write wrapper with a close wrapper taking the handle by pointer 114 (917 B); the close
 // wrapper alone 119 (917 B: a by-value handle parameter alone loses the close copy); the first with `written =
 // bytes_written == 0x800;` 107 (930 B, the flag materialised by sete). Body unchanged.
+// AC690: the 0x1144 frame and both count slots agree. The write builds zero before the handle at +0x1e1.
+// Both header views on the slot 7, current-map or copy-header word via memcpy 5/5 (checksum now EAX).
+// Copy or map header cursor 210/225, separate copy pointer 171. Constructed write header with the copy
+// field 5, also saving the output file handle 114 (close copy lost). Complete output slot 102. Positioned
+// write with resize, query or both request records 6 each (resize, buffer and close registers).
+// NOT kept: two-point gain and one-use copy.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -67,6 +67,12 @@ extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, U
 /* the device's video memory in use (a host C call of the device's own) */
 extern "C" void __cdecl port_video_usage(unsigned int *used, unsigned int *free_bytes);
 extern "C" int __cdecl port_video_has_write_combined_view(void);
+/* a block of the device's video memory at its cached view, and the
+   physical address the game keeps for it (graphics.h) */
+extern "C" void *__cdecl port_video_alloc(unsigned int size, unsigned int alignment);
+extern "C" unsigned long __cdecl port_video_physical(void const *pointer);
+/* the draws from vertex streams: drawn, vertices read, not drawn */
+extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
 
 /* the frame's pixels (host C calls of the device's own, graphics.h):
    "headless" or "vulkan: <host device>"; the back buffer's pixels as the

@@ -23,7 +23,12 @@
    (the headless device is the reference: the same pixels, blended colours
    at most one step apart in a few). Frame 6 draws with the push words the
    game writes itself, in the forms function_4b220, function_23ed30 and
-   function_1ef70 write them. */
+   function_1ef70 write them. Frame 7 draws from vertex streams the way
+   the game sets them (function_1c620's buffer word, stride and offset,
+   function_1c710's call) with D3DDevice_DrawVertices and
+   D3DDevice_DrawIndexedVertices, and a quad through a program of the
+   test's own whose position needs a paired scalar result in temporary
+   1, as the game's programs end. */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -564,6 +569,128 @@ int main()
 		TEST_CHECK("draw", "the push words were all read and run (none passed over), 12 vertices",
 			after.read > before.read && after.passed == before.passed && after.runs == before.runs + 12);
 		printf("push words read %lu passed over %lu\n", after.read, after.passed);
+	}
+
+	/* ---- frame 7: draws from vertex streams ---- */
+	{
+		clear_viewport(0, 0, 640, 480, 0xff000000);
+		/* the vertices in a block of the console's memory: 16 of 20 bytes
+		   (the place, four floats, then a colour word), and in stream 1 a
+		   colour word each after a 4-byte gap */
+		struct stream_vertex { float place[4]; DWORD color; };
+		stream_vertex *vertices = (stream_vertex *)port_video_alloc(4096, 4096);
+		DWORD *colors = (DWORD *)(vertices + 16);
+		static float const corners[16][2] = {
+			{ 20, 20 }, { 60, 20 }, { 60, 60 }, { 20, 60 },          /* 0-3: not drawn */
+			{ 100, 120 }, { 220, 120 }, { 220, 200 }, { 100, 200 },  /* 4-7: a quad */
+			{ 300, 120 }, { 420, 120 }, { 300, 220 }, { 420, 220 },  /* 8-11: a strip's corners */
+			{ 480, 300 }, { 600, 300 }, { 600, 400 }, { 480, 400 } };/* 12-15: a list through indices */
+		DWORD const quad_color = 0xff20c040, strip_color = 0xffe0a020, list_color = 0xff4060f0;
+		for (int i = 0; i < 16; i++)
+		{
+			vertices[i].place[0] = (corners[i][0] - 320.0f) / 320.0f;
+			vertices[i].place[1] = (240.0f - corners[i][1]) / 240.0f;
+			vertices[i].place[2] = 0.5f;
+			vertices[i].place[3] = 1.0f;
+			vertices[i].color = i < 4 ? 0xffffffff : i < 8 ? quad_color : i < 12 ? strip_color : 0xff808080;
+			colors[1 + i] = list_color;
+		}
+		/* function_43890's header: the data word is the physical address */
+		static D3DResource header;
+		header.Common = 1;
+		header.Data = (DWORD)port_video_physical(vertices);
+		header.Lock = 0;
+		/* function_1c330's table: register 0 four floats at 0 of stream 0,
+		   register 9 a colour word at 16 */
+		static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
+		for (int i = 0; i < 16; i++)
+			table[i].format = 2;
+		table[0].format = 0x42;
+		table[9].format = 0x40;
+		table[9].offset = 16;
+		/* s_shader_cache's streams (function_1c620): buffer, stride, offset */
+		static DWORD streams[2][3];
+		streams[0][0] = (DWORD)&header;
+		streams[0][1] = sizeof(stream_vertex);
+		streams[0][2] = 0;
+		streams[1][0] = (DWORD)&header;
+		streams[1][1] = 4;
+		streams[1][2] = 16 * sizeof(stream_vertex) + 4;
+		unsigned long drawn0, read0, undrawn0;
+		port_stream_counts(&drawn0, &read0, &undrawn0);
+		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
+		D3DDevice_SetIndices(NULL, 0);
+		D3DDevice_DrawVertices(D3DPT_QUADLIST, 4, 4);
+		expect_rectangle(100, 120, 220, 200, 0xffffffffu, quad_color);
+		static WORD const strip[4] = { 8, 9, 10, 11 };
+		D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLESTRIP, 4, strip);
+		expect_rectangle(300, 120, 420, 220, 0xffffffffu, strip_color);
+		/* the colour from stream 1: two streams, one with an offset */
+		table[9].stream = 1;
+		table[9].offset = 0;
+		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 2, (D3DSTREAM_INPUT *)streams);
+		static WORD const list[6] = { 12, 13, 14, 12, 14, 15 };
+		D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
+		expect_rectangle(480, 300, 600, 400, 0xffffffffu, list_color);
+		/* a program of the test's own, in the instruction fields
+		   graphics_program.c decodes: a vector operation that writes
+		   only an output, paired with the reciprocal of v0.w into
+		   temporary 10, then the position as v0 times temporary 1's w.
+		   The game's programs end so (their window transform reads the
+		   reciprocal from temporary 1): the vertices land where the
+		   test puts them only when the paired scalar result goes to
+		   temporary 1 */
+		{
+			static DWORD own[1 + 3 * 4];
+			own[0] = 3u << 16;
+			/* 0: move v9 to the colour output (3) */
+			own[1 + 0] = 0;
+			own[1 + 1] = (1u << 21) | (9u << 9) | 0x1bu;
+			own[1 + 2] = 2u << 26;
+			own[1 + 3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+			/* 4: multiply v0 by v0 into output 9's x and y alone; with it the
+			   reciprocal of v0.w (operand C, wwww) into temporary 10's w */
+			own[5 + 0] = 0;
+			own[5 + 1] = (3u << 25) | (2u << 21) | (0u << 9) | 0x1bu;
+			own[5 + 2] = (2u << 26) | (2u << 11) | (0x1bu << 17) | (0xffu << 2);
+			own[5 + 3] = (2u << 28) | (10u << 20) | (1u << 16) | (0xcu << 12) | (1u << 11) | (9u << 3);
+			/* 8: the position: v0 times temporary 1, wwww; the last one */
+			own[9 + 0] = 0;
+			own[9 + 1] = (2u << 21) | (0u << 9) | 0x1bu;
+			own[9 + 2] = (2u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17);
+			own[9 + 3] = (0xfu << 12) | (1u << 11) | (0u << 3) | 1u;
+			D3DDevice_LoadVertexShaderProgram(own, 0);
+			D3DDevice_SelectVertexShaderDirect(NULL, 0);
+			DWORD const own_color = 0xffc040a0;
+			static float const own_corners[4][2] = { { 480, 40 }, { 600, 40 }, { 600, 100 }, { 480, 100 } };
+			D3DDevice_Begin(D3DPT_QUADLIST);
+			for (int i = 0; i < 4; i++)
+			{
+				D3DDevice_SetVertexDataColor(9, own_color);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, own_corners[i][0] * 4.0f, own_corners[i][1] * 4.0f, 2.0f,
+					4.0f);
+			}
+			D3DDevice_End();
+			expect_rectangle(480, 40, 600, 100, 0xffffffffu, own_color);
+			use_game_program();
+		}
+		/* a header whose data word cannot be the game's memory: not drawn */
+		static D3DResource empty;
+		empty.Common = 1;
+		streams[1][0] = (DWORD)&empty;
+		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 2, (D3DSTREAM_INPUT *)streams);
+		D3DDevice_DrawVertices(D3DPT_QUADLIST, 0, 4);
+		present();
+		unsigned long drawn1, read1, undrawn1;
+		port_stream_counts(&drawn1, &read1, &undrawn1);
+		TEST_CHECK("draw", "D3DDevice_DrawVertices and D3DDevice_DrawIndexedVertices read the vertices from the streams "
+			"(the buffer word's data, the stride, the offset, the table's stream and place) and draw a quad from a "
+			"first vertex, a strip and a list through indices", backend_holds_expected());
+		TEST_CHECK("draw", "three stream draws drawn (14 vertices read), the one whose buffer the device cannot read "
+			"counted and not drawn", drawn1 == drawn0 + 3 && read1 == read0 + 14 && undrawn1 == undrawn0 + 1);
+		TEST_CHECK("draw", "a scalar result paired with a vector operation that writes only an output goes to "
+			"temporary 1 (the test's own program places its quad through it)", backend_holds_expected());
+		printf("stream draws %lu vertices %lu undrawn %lu\n", drawn1, read1, undrawn1);
 	}
 
 	/* ---- the totals ---- */

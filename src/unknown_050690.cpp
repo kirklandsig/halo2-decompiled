@@ -356,6 +356,13 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // Positive arc count, valid tag, both nested, nested strip and copy tests, or those tests in a while loop 560.
 // Post-tested points 629, copies 794, both 768. Both bounds on the strip loop 711. The rgb member 560,
 // a separate color3f sample 632 (frame 0x19b0).
+// M3 lane 6 r317 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, all MATCH each run; control 560
+// at 3694 B). Forms: the two flag stores chained in retail's store order (`g_4670bc = g_46713c = true;`) 560 (the
+// scorer masks the addresses); the colour curve named once in the strip loop for both of its calls 629 (3671 B, the
+// unpack still expanded); the point fields stored through a pointer to the point 560 (same code); the point time
+// written `(real)k * step` at its three uses 560 (same code, so more code in the point loop does not stop the
+// expansion); 0x13be80 with its arms swapped (the white copy under the negated test, the unpack in the else arm) 560
+// (0x13be80, 0x246d80, 0x13bc00 and 0x131bb0 still MATCH, 0x2e9e0 281 as before). Body unchanged.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

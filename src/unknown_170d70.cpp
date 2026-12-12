@@ -15,11 +15,12 @@
 #include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
-/* limits read by the range checks below (zero in the retail image; set at run time) */
-real g_54e854;
-real g_54e858;
-real g_54e85c;
-real g_54e860;
+/* Values assigned by retail startup initializers 377670, 377690, 3776b0, 3776d0: the default
+   field of view (70 degrees), its range (1 to 110 degrees) and the largest scale. */
+real g_54e854 = 1.22173047f;
+real g_54e858 = 0.0174532924f;
+real g_54e85c = 1.91986215f;
+real g_54e860 = 50000.0f;
 
 extern real g_4e9bd0;
 short g_468d3c[6] = { 3, 3, 2, 1, 1, 3 };
@@ -1638,6 +1639,26 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // first +0x2); the cross product written out in retail's operand order (k as up.j * forward.i - forward.j * up.i) 365
 // (1478 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the closing dot with the original's components first 199 (1468 B).
 // Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30 and 0x24590, MATCH each run, and 0x22850
+// unchanged; control 199 at 1468/1464 B, +0x2a, aligned 139). The opening block's two swaps (the ratio store against
+// the original copy's first store, the half-angle multiply against the fixed axis's second load) do not follow the
+// statement order on this body: the ratio, the original copy and the vertical field of view in that order 200
+// (1469 B); the ratio, the vertical field of view, then the copy 200; the copy after the half angle 200; the copy
+// after the two angles 200; the vertical field of view, the ratio, then the copy 200; the vertical field of view,
+// the copy, then the ratio 200 (all six the same opening rows as main, the ratio store still ahead of the copy's
+// first store); the ratio assigned last, after the angles 199 (same code as main). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x1726d0, 0x170fd0 and 0x22850, the first two MATCH each run, 0x22850 124 unless
+// named; control 199 at 1468/1464 B, +0x2a). Reading from the allocator's priority ledger: the second axis's three
+// components rank j (12 refs) > k (11) > i (10), so they colour xmm0, xmm1, xmm2 as j, k, i, and the up.k reuse follows
+// from i not taking xmm0. The extra refs come from the rotation helper's tail: `tk = t * k` is formed in k's register
+// with t folded from its home, and `tkj` in j's register; retail reloads t into a register for tk, forms tki from a
+// copy and tkj in tk's own register, which leaves i = j > k and, by creation order, retail's i, j, k. Retail also
+// multiplies tij as t * j, then i. Forms in the shared helper: `axis->k * t`, `axis->j * tk` or both 199 (the same
+// code: the operands are put in order by the compiler); tij as `(t * axis->j) * axis->i` 208 (1469 B, 0x22850 142;
+// retail's arithmetic there, the colours unchanged); tki and tkj each from `t * axis->k` without the tk local
+// (diagnostic) 333 (1436 B, 0x22850 142), with that tij 333; t computed ahead of the squares 329 (1466 B, first +0x2,
+// 0x22850 149), with that tij 331; tij, tk, tki and tkj computed ahead of the matrix stores 351 (0x22850 218). Body
+// unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

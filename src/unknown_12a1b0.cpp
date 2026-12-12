@@ -4256,6 +4256,21 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the definition guard 567 (2519 B, first +0x1c) [194, 95]; `(bool)` on the two post-walk alternate compares 593 (2527 B)
 // [196, 98]; both 580 (2511 B) [184, 85]. Other forms: the element as `definition->tracks + i` 495 (same code); the
 // transition test through 0x21a050 re-measured 666 (2484 B, called, as listed). Body unchanged.
+// M3 lane 6 r316 (fast screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80; control 495). Forms: the
+// walk's next state through one transition-table pointer chosen once by the track's alternate flag 658 (2496 B); the
+// listener-gain clear as one chained assignment of 0.0f to the four elements 594 (2518 B, zeros through XMM); the
+// creation block clearing the sound index itself, with the reset under the sound-index test alone 495 (2504 B, a tie);
+// both 594; that creation form with `alternate` computed inside the definition guard 656 (2488 B, first +0x1c).
+// Allocator reading on main: the track definition (120) takes EBP; the track itself is cut into pieces of 156, 132 and
+// 116. Body unchanged.
+// M3 lane 5 r322 (fast screens; control 495 at 2504/2518 B). Allocator reading on main: the track definition ranks
+// 120 (the loop-top block alone +160) and takes EBP; the track ranks 100 (+600 where referenced, -500 over 76 live but
+// unreferenced blocks, the start arm's find and fade blocks among them). `alternate` inside the definition guard
+// re-measured 656 (2488 B, first +0x1c, the entry retail's up to the creation call). Forms: the track pointer stepped
+// in the loop's increment with the definition still indexed 606 (2518 B: the definition keeps EBP and the track goes to
+// memory); that with `alternate` inside the guard 584 (2497 B); the start arm's faded branch first (`if (flags & 1)`)
+// 506 (2503 B); the old-end fade's duration read at its conversion (no `duration` local) 543 (2500 B); the sound tables
+// global read at each use (no `tables` local) 495 (same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

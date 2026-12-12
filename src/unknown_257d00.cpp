@@ -3649,6 +3649,23 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // copied through a pointer to const 399 (same code); the 2-D local as the planar vector type 399 (same code); the
 // pending flag cleared ahead of the facing call 585 (2408 B); the pending test and the busy call as nested ifs 399
 // (same code). Body unchanged.
+// M3 lane 16 r266 (reduced-image screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Combinations on lane 1 r238's case-0-after-case-20 form (on today's body that move
+// alone no longer gives its 432): with the second publish's 0x456 flag stored ahead of its 0x458 copy 510 (2436 B);
+// with the 0x465 flag as `? 1 : 0` 511 (2436 B); with case 7/8's flag as `a == b ? member : true` 496 (2420 B); with
+// the publish flag first and the 0x465 conditional 509 (2436 B); all four together 498 (2424 B). Reading: the tail's
+// first two-member copy (0x6d4) is the first integer scratch pair the allocator hands out (EAX, ECX from a reset
+// cursor), where retail's starts one step later (ECX, EDX). Body unchanged.
+// M3 lane 3 r382 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). The tail's rotation localised with a throwaway byte copy (datum +0xd1 to actor
+// +0x6dc): placed after the 0x1f50e0 call, ahead of the index test, 579 (2432 B), or at the head of the pair's block 601
+// (2424 B), it turns every tail row from the 0x6d4 pair on into retail's (the pair in ECX/EDX with the `lea eax` ahead of
+// its stores, the first publish copy in EAX/EDX/ECX, CX for 0x454); placed at the entry ahead of the switch 641 with the
+// tail unchanged. So retail takes one more scratch step between the 0x1f50e0 call and the pair, where ours loads the
+// index straight into ESI. Forms (none takes the step): the pair copied through a pointer to the local 399; with memcpy
+// 399; memcpy inside normalize2d's argument (address formed first) 399 (all the same code); the result as `long`
+// returned as `(short)` 399 (same code), with case 13 as `{ local_30 = 1; goto local_31; }` 471 (2400 B). Body
+// unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
