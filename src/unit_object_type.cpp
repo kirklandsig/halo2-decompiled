@@ -3238,6 +3238,12 @@ void function_c5740(long unit_index, bool start)
 // (0xcf040 11); one pool local for the unit, the weapon's definition and the root, with the definition as a typed
 // object-definition pointer 97; the two default position and direction globals named once for both fallback calls
 // 106. Still BLOCKED-BY 0xcf040's call line (the material typed as the effect call's argument). Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, MATCH each run; control 97 at
+// 350/350 B, +0x0). Forms: the material argument as a named c_type_47f957 local in the weapon arm just before the
+// 0x188180 call 97; the root's 0x70 member as `(long)root + 0x70` 97; the unit pointer typed const 97; the weapon
+// object in a named pointer for its definition's tag 97 (same code each); the definition's NONE test taken into a bool
+// at entry 116 (359 B: the bool takes a register of its own across the body). Body unchanged; still BLOCKED-BY
+// 0xcf040's call line.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)

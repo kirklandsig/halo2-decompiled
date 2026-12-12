@@ -1560,6 +1560,10 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // re-measured 46 (callers 69/94), with that parameter order 46, with the `char` index 124 (488 B); the mask test written
 // `(1 << i) & session->player_mask` 22 (same code), on the plain `for` copy 100 (477 B, the mask read still folds into
 // the test). Body unchanged.
+// With an indexed machine copy and direct tests vs the stored pointer pair, restricting
+// the roster to one bit in place 100/108, testing free slots by complement 98/105, comparing the roster
+// with the slot removed 97/106, clearing the selected bit on controller failure 47/73 (0xec0 frame),
+// refining a presence bool by the controller check 108/116. Each pair form loses both callers (69/94).
 // M3 lane 13 r227 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; rebuilt: the
 // plain guarded `for` copy with the reference-bound mask 8, the NULL-preset pair on it 36 (callers 69/94), with
 // `stored_machines + 1` 4, callers MATCH: only `lea ecx, [eax + 0x6c]` against retail's `lea ecx, [ebx + 0x4f90]` and
