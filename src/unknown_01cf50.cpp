@@ -4831,6 +4831,13 @@ void function_48010(real const *color);
 // Shared blend enable 276/284, separate destinations with shared operation 277/310.
 // Common alpha and final RGB choice for one combiner 247/271, texture field as selector
 // 232/241. Still one format test at +0x135. NOT kept: order, 204 with five returns.
+// At +0x135, map formats outside the range or outside the named pair to zero before the
+// typed slots 234/246 each (nonzero/zero first). Both reload format in ECX. Using it as
+// descriptor offset 318/331 each, RET 4. Program pointer from clear through function_1ccf0
+// 218/232, device member or C call 239/232 each. One second alpha output on the pointer
+// path 225/239 or 249/239 via member. Choose count before texture modes and dispatch on it,
+// local or field 244/260 each, member 266/283 each. One device update in the latter two
+// where retail has five, still four or five state calls. NOT kept: order and field locals.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5662,6 +5669,16 @@ struct s_filter_coordinates
 // 656, signed divisor 687, mode field at each use 669 (0x98 frame). Area ratio 656, both reduced dimensions before
 // truncation 656, shared factor 652 (NOT kept: four points), inline dimension 651,
 // inline area correction 644 (NOT kept: one-caller helper).
+// At 656 the +4 weight copy still uses MOVSS. Saving mode and flags / reading both at
+// each use, s_lookup_16610 for both definitions 667/638 (0xb4 frame at 638). Through
+// s_lookup_4b2d0 to stage 15, 680/664 with the separate group address add, 679/693
+// reading material at each use. Typed pass and filter with both reloads 639, including
+// their owner 639 or 686 with material reread, through the stage lookup 664/693.
+// Save target 1 separately 737/771, target 27 separately 688/638 (0x98 frame and 2652
+// bytes), both apart from the middle pair 664/717. Begin and End still both expand.
+// Axis loop with saved words / both reloads / reloads and indexed source dimensions,
+// minimum 727/678/701, area reduction 711/671/679, both 712/681/702. The second
+// multiply still leaves the scale on the stack. NOT kept: grouping and field lifetimes.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -6096,6 +6113,16 @@ dword g_4b8430;
 // 173/50, color4f light 225. Inline direction, light or both 2 each. Cell origin initialized,
 // copied, vector3d_from_points3d, three scalars, vector3f_assign or indexed 2/481/94/35/2/568.
 // Separate fade distance or staged fade 2 each. NOT kept: grouped lookup and one-caller helpers.
+// At 127 the model address still folds into the load. With the typed lookup and split bounds,
+// the mesh through settings, draws and stream or the complete placement and page chain give 2.
+// The second grow still restores forward.j before the scaled up.i at +0x736. Separate axis
+// destinations, up only, rotation writes, read-only columns or matrix output in one or both
+// paths 2 each. Paired plane vectors or lighting outputs 105/117. Sine and cosine together
+// in a point, assigned or initialized 182/182, cosine first 197, with a double angle 187.
+// Common real angle with sin and cos 6, cosine first 22, real span and angle 8, unit turn 5.
+// Double distance, offset or fade product 346/110/107, narrowing after rotation 285, double
+// coefficients 432. Double stipple subtraction 13, double clamp endpoints or result 342/291,
+// size weight narrowed after normalization 5. NOT kept: grouped lookup, order and precision.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6796,6 +6823,14 @@ extern dword g_4e6494;
 // Typed material array indexed at each use 199, element reference or pointer 126/126, shader
 // reference or tag index bound at the element 156/76, typed owner with initial tag 126.
 // The best 3 still loads the header into EAX at +0x266. NOT kept: grouping and order.
+// At 129 the section still moves through EAX at +0x62. With the strip count first, the full
+// context, typed mesh and material, or typed pass and header chain each give 3/48/126 for
+// early program, program at setup or separate pointers. Per-material lookup 3/48. At 3,
+// +0x266 still takes the header in EAX and reloads geometry after the program.
+// Material with tables or range 131/131, tables with range 132, all three 137, with pass
+// lookup 16/16/14/24. Material prefix 126 or 3. Shader reference address in the lookup,
+// with the pass pair or separate 100/139/159, value 199/199/197, index address 99/138/159.
+// Array element reference with the pair or separate 62/126. NOT kept: grouped lookup and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
