@@ -1457,7 +1457,7 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 				   the kept copy of the memory gets it too */
 				struct port_target kept = *target;
 				kept.bits = image->shadow;
-				port_raster(&kept, triangles, count, x0, y0, x1, y1, mask);
+				port_raster(&kept, triangles, count, x0, y0, x1, y1, mask, NULL);
 			}
 			else
 				image->image_newer = 1;
@@ -1509,6 +1509,18 @@ int port_vulkan_settle(struct port_target const *target)
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return settled;
+}
+
+int port_vulkan_sync(struct port_target const *target)
+{
+	struct port_vulkan_image *image;
+	int synced = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	image = port_vulkan_state > 0 ? port_vk_image_of(target, 0) : NULL;
+	if (image)
+		synced = port_vk_bring_memory(image) && port_vk_flush();
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return synced;
 }
 
 int port_vulkan_read(struct port_target const *target, unsigned char *pixels)

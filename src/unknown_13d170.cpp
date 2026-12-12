@@ -1804,6 +1804,13 @@ struct s_physical_block_iterator
 // limit update as `if (limit > pages) limit = pages;` 344 (first +0x2f). On main: `long tail; long head; tail = head =
 // 0;` ahead of the offset 203 (1214 B, first +0xcc); case 0 as `if (...) better = true;` 201 (same code); the best
 // age as `MAX(x, 0)` re-measured 209 (1228 B). Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). The held 35
+// lead rebuilt (lane 5's code patch plus the size-to-pages helper by hand) 35 (+0x338, aligned 29); the allocator gives
+// the insertion result (priority 72) EBX because EDI scores 600 there, as listed. Forms on the lead: `oldest_time`
+// initialised to zero 364 (1228 B, first +0x6f); the busy test as `busy_proc != NULL &&` 35 (same code); `current`
+// declared bare and assigned just ahead of the walk 185 (first +0x1d); the busy and oldest tests reading the block's
+// time through the segment time just set from it 301 (1196 B); the oldest test with the time comparison first 39
+// (first +0x17e). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

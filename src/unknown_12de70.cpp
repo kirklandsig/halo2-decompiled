@@ -1154,6 +1154,14 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // place of a fresh lookup 87 (the pool data is no longer re-read); the loop's and the arm's tests written `!= false` 27;
 // the object time read once for the time fix's compare and store 27 (both the same code). Body unchanged; still
 // BLOCKED-BY 0x223e00 (the arm's second use of the block).
+// M3 lane 8 r310 (reduced-image screen with 0x12e210/0x223e00/0x12de70, all MATCH each run; control 27). Ranking: here
+// the cache block ranks 22 (EDI) over the index*24 product 18 (EBP), as retail; on the each-use loop with a tail block
+// local (re-measured 51; its tail is retail's exactly) the cache block drops to 16 (the tail's two pointer reads are
+// gone: +6 and +8 in the last two blocks against +4/+16) and the product takes EDI. On that form, aiming at one more
+// weight for the block or one less for the product: the physical block looked up at entry 51; the tail's block local
+// declared bare at the guard's top 51; one block local read at entry and refreshed after the loop 51 (16/18 unchanged);
+// the object time read once into a `long` 51; the time pointer taken straight from the getter 51. Body unchanged; still
+// BLOCKED-BY 0x223e00 (the arm's second use of the block).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

@@ -522,6 +522,13 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // code); the ramp chosen by an if/else-if chain in place of the switch 1120 (5104 B); the transition switch and the
 // ramp test reading the state field at each use (no state local) 1105 (5108 B). Body unchanged; still BLOCKED-BY
 // 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
+// Reusing the evaluated point for the base or the second prop sample shrinks the frame to 0xa0, both
+// 1109, also with the aim vector for both directions. All adjustments in that vector 1118. A separate
+// prop output copied to the evaluated point 1021 at 5136 B, NOT kept: extra copy absent in retail.
+// With the countdown resetting only the state, either reuse gives retail's 0xa4 and 5128 B, 1249
+// at +0xb, also with the shared direction or movement and unit getters. The copied output then 1243.
+// Clearing both pointers on the absent path 1184 at +0x15. A private entry and flag lookup with
+// the presence test outside or inside 1165/1258. The actor offset still dies before the alert cases.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

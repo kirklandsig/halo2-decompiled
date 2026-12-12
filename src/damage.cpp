@@ -3253,6 +3253,13 @@ struct s_unit_event
 // pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
 // its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
 // ahead of the mode test, 451 (first difference +0x4). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
+// each run; control 420 at 1868 B, +0xc, 187 rows unaligned by difflib, 32 with registers masked). Forms: the
+// damage-source block's tests with the NONE test first 358 (1868 B), but retail reads the mode first and the aligned
+// count rises to 196 (masked 35), so the drop is positional only: not kept; the seat-eject bool as a `0x80000` mask
+// test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
+// update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
+// block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4590,6 +4597,13 @@ enum
 // ahead of the parent walk 451 (1889 B); the walk's parent read through a named object pointer 309 (same code); the
 // walk index declared at function scope ahead of the walk test 318; the attacker's player index named for the event
 // test and call 312; the report declared at function scope 309 (same code). Body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0xd9b60/0xdb210/0xd8cb0/0xd82e0, all MATCH each run; control 309). Ranking:
+// the victim's player index (56, EAX) ranks above the event word (38, EBX); retail behaves as if the word is coloured
+// first. Evidence for the reported block's read: matched 0xd9110 reads the shield material through the accumulator's
+// info pointer, the path retail takes. `kill = true` ahead of the 0x84 store 307; the body flag first, friendly ahead
+// of the definition and `kill = true` first 306 (both statement order, match-only); the reported block's shield
+// material through the accumulator's info, re-measured, 297 (1882 B); the three order forms with that read 291 (1882 B,
+// the lead, match-only); that lead with the pass loop as a pre-decrement `while` 291 (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
