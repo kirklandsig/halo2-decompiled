@@ -378,6 +378,9 @@ struct D3DDevice
 		D3DDevice_SetVertexData4f(index, a, b, c, d);
 	}
 	static void SetVertexDataColor(int index, D3DCOLOR color) { D3DDevice_SetVertexDataColor(index, color); }
+	/* the pixel program (the member form function_52040 ends with,
+	   unknown_01cf50.cpp; function_15180 calls the plain form) */
+	static void SetPixelShaderProgram(D3DPIXELSHADERDEF const *program) { D3DDevice_SetPixelShaderProgram(program); }
 	/* defined in graphics_setup.h, beside the calls they forward to (the
 	   game also calls Release through its device pointer, function_12420) */
 	static void GetBackBuffer(int index, DWORD type, struct D3DSurface **out);

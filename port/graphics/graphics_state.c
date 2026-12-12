@@ -48,6 +48,12 @@ static void port_render_state_set(DWORD state, DWORD value)
 	port_push_run();
 	if (state < PORT_RENDER_STATE_COUNT)
 		D3D__RenderState[state] = value;
+	/* the final combiner's constants, when the game sets them as states
+	   after the program (function_18ee0) */
+	if (state == D3DRS_PSFINALCOMBINERCONSTANT0)
+		port_graphics.final_constants[0] = value;
+	else if (state == D3DRS_PSFINALCOMBINERCONSTANT1)
+		port_graphics.final_constants[1] = value;
 }
 
 /* D3DDevice_SetRenderState(state, value): 15 game files; function_12560
@@ -110,6 +116,7 @@ void WINAPI port_D3DDevice_SetRenderState_ZBias(DWORD value)
 PORT_GFX_EXPORT(D3DDevice_SetTextureStageState, "_D3DDevice_SetTextureStageState@12");
 void WINAPI port_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value)
 {
+	port_push_run();
 	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < 32)
 		D3D__TextureState[stage][state] = value;
 }
@@ -138,14 +145,22 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 }
 
 /* D3DDevice_SetPixelShaderProgram(definition): function_15180,
-   function_1b050, function_1ccf0 and others pass a 0xf0-byte definition (often on their stack), or
-   null. Copied. */
+   function_1b050, function_1ccf0 and others pass a 0xf0-byte definition
+   (often on their stack, or the shared g_484f68 they fill again for the
+   next draw), or null. Copied, so later changes to the caller's words do
+   not reach the draws already made; its final combiner constants become
+   the final combiner's (graphics_pixel.c runs the program per pixel). */
 PORT_GFX_EXPORT(D3DDevice_SetPixelShaderProgram, "_D3DDevice_SetPixelShaderProgram@4");
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)
 {
+	port_push_run();
 	port_graphics.has_pixel_shader_program = program != NULL;
 	if (program)
+	{
 		port_graphics.pixel_shader_program = *program;
+		port_graphics.final_constants[0] = program->PSFinalCombinerConstant0;
+		port_graphics.final_constants[1] = program->PSFinalCombinerConstant1;
+	}
 }
 
 /* the vertex shader constants: address -96 to 95, four floats each
@@ -201,7 +216,8 @@ void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD a
 
 /* D3DDevice_SelectVertexShaderDirect(attributes, address) and
    D3DDevice_SetVertexShaderInputDirect(attributes, streams, inputs):
-   function_1c710 passes its own buffers, which nothing reads back, and the
+   function_1c710 passes its own buffers (the attribute table, which the
+   inline arrays and the stream draws read, graphics_draw.c) and the
    address its last load used (field_84, set to 0 by function_1c590). Kept;
    the address selects the program the vertex stage runs. */
 PORT_GFX_EXPORT(D3DDevice_SelectVertexShaderDirect, "_D3DDevice_SelectVertexShaderDirect@8");
@@ -214,15 +230,25 @@ void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *at
 	port_inline_attributes(attributes);
 }
 
+/* function_1c710 passes the streams only when it has some (a count
+   above 0, else NULL): s_shader_cache's 12-byte entries, the buffer word,
+   the stride and the offset (function_1c620). They are copied, since the
+   game fills the same entries again for the next draw; the stream draws
+   (graphics_draw.c) read the vertices through them. */
 PORT_GFX_EXPORT(D3DDevice_SetVertexShaderInputDirect, "_D3DDevice_SetVertexShaderInputDirect@12");
 void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, UINT stream_count,
 	D3DSTREAM_INPUT *streams)
 {
-	(void)stream_count;
-	(void)streams;
 	port_push_run();
 	port_graphics.vertex_attributes = attributes;
 	port_inline_attributes(attributes);
+	if (streams && stream_count)
+	{
+		if (stream_count > 16)
+			stream_count = 16;
+		memcpy(port_graphics.streams, streams, (size_t)stream_count * 12);
+		port_graphics.stream_count = stream_count;
+	}
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns
@@ -262,10 +288,14 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 /* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage,
    palette): stages 0 to 3 (function_1cf50 and function_1cf80 set
    textures; function_12560 sets g_484dbc on all four palettes,
-   function_015c90 and function_015b70 a map's); nothing read back. Kept, without a reference (the game keeps its own). */
+   function_015c90 and function_015b70 a map's); nothing read back. Kept,
+   without a reference (the game keeps its own); the pixel stage reads the
+   texture's level 0 at each pixel, and a palette texture through the
+   stage's palette (graphics_pixel.c). */
 PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
 {
+	port_push_run();
 	if (stage < PORT_TEXTURE_STAGES)
 		port_graphics.textures[stage] = texture;
 }
@@ -273,6 +303,7 @@ void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *textur
 PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
 void WINAPI port_D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette)
 {
+	port_push_run();
 	if (stage < PORT_TEXTURE_STAGES)
 		port_graphics.palettes[stage] = palette;
 }
