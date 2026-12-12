@@ -2575,6 +2575,18 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // that local formed under `if (!written)` with the open test nested 114; a blocking write helper returning
 // `bytes_written == 0x800` 355 (not expanded, frame 0x940). A forced-ranking search on main and one on the two-local
 // form found no single decision that matches. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The write, close and resize through file-local inline wrappers: write (handle by value, flags built
+// inside) and close (handle by value) 114 (917 B: the close's `mov ecx, eax` copy coalesces); those two and a resize
+// wrapper 118 (917 B); the write wrapper with a close wrapper taking the handle by pointer 114 (917 B); the close
+// wrapper alone 119 (917 B: a by-value handle parameter alone loses the close copy); the first with `written =
+// bytes_written == 0x800;` 107 (930 B, the flag materialised by sete). Body unchanged.
+// AC690: the 0x1144 frame and both count slots agree. The write builds zero before the handle at +0x1e1.
+// Both header views on the slot 7, current-map or copy-header word via memcpy 5/5 (checksum now EAX).
+// Copy or map header cursor 210/225, separate copy pointer 171. Constructed write header with the copy
+// field 5, also saving the output file handle 114 (close copy lost). Complete output slot 102. Positioned
+// write with resize, query or both request records 6 each (resize, buffer and close registers).
+// NOT kept: two-point gain and one-use copy.
 // @retail 0x213970
 void function_213970(void)
 {

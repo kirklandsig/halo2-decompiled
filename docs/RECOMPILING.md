@@ -25,20 +25,25 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-12)
 
-`python tools/game_build.py` on `main` at `82b905460` (batch r1446, batch 587,
-#2036). The named globals go from 2732 to 2741 because Codex lane P's rounds
-738 to 740 give shared strings and tables their own named globals at retail's
-addresses; every other number is the same as after batch r1443 (#2025, #2026,
-#2028 and #2029) and batch r1439 (#2020, #2022 and #2024):
+`python tools/game_build.py` on `main` at `fcf58e61f` (batch r1464, batch 602,
+#2057). The 2026-12-12 column is this measurement. Since batch r1446 (batch
+587, #2036), one more object compiles, six more functions with source are
+reachable (retail method tables from Codex lane B round 628 and the batches
+since give them a place in the build), and the globals change as
+[The globals](#the-globals) says. After batch r1446 the column read 1887
+objects, 17 unreachable functions, 3 of 2741 globals that differ and 7 of 2741
+zero ones; there the named globals went from 2732 to 2741 because Codex lane
+P's rounds 738 to 740 give shared strings and tables their own named globals
+at retail's addresses:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile |
 | Link with the stub files | links | links | links | links | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 17 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 3 of 2741 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2741 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -60,24 +65,33 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 17 unreachable functions
+### The 11 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 9 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 5 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 3 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 |
 | referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2741 named `g_` globals in the game image, 2642 hold retail's starting
-value, 89 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-12, batch r1446).
+Of the 2740 named `g_` globals in the game image, 2637 hold retail's starting
+value, 89 match except for a pointer value that is not verified yet, 7
+differ, and 7 are zero where retail's value is not (2026-12-12, batch r1464).
+Batch 599 (#2054) answers two of the port's stops in the game source.
+`g_4e9c8c` becomes the local players' view state inside `g_4e9bd4`, where
+retail keeps it, so there is one named global fewer. The four view limits
+`g_54e854` to `g_54e860` get the values retail's startup code gives them: the
+default field of view of 70 degrees, its range of 1 to 110 degrees, and the
+largest scale. Retail's image holds zero there and its startup code stores
+the values; the game build stores them when it is built, so these four count
+as differing although the game sees the same values from its first frame.
+After batch r1446 the counts were 2642, 89, 3 and 7 of 2741.
 Codex lane P's rounds 738 to 740 (batch 587) give the matchmaking tables and
 shared strings their own named globals at retail's addresses, so the named
 globals go
@@ -605,9 +619,13 @@ README:
 - `port/runtime/` is native code behind the system services: the clock,
   threads and waits, files, memory, the console's settings, saved games and
   input, with a gamepad backend on the host's input devices.
-- `port/graphics/` is the graphics device, headless for now: it keeps the
-  device's state, its push buffer and its memory the way the game expects,
-  paces frames at the interval the game asks for, and draws nothing yet.
+- `port/graphics/` is the graphics device, headless by default: it keeps
+  the device's state, its push buffer and its memory the way the game
+  expects, paces frames at the interval the game asks for, and draws the
+  clears and the game's first geometry (its vertex programs and immediate
+  triangles) with a software rasteriser. Behind a switch
+  (`HALO2_PORT_GRAPHICS=vulkan`) a Vulkan backend draws the same frames;
+  without the switch nothing of Vulkan is loaded. No window is opened.
 - `port/sound/` is the sound device and its mixer: silent by default, or
   written to a WAV file or played through the host's sound server.
 - `port/library/` answers the other library calls: a movie never opens, the
@@ -623,12 +641,12 @@ README:
   image still lacks, and can run it (`port/link/start.cpp` is the port's
   `main`).
 
-| Compiler | Game source files that compile (of 1,824) |
+| Compiler | Game source files that compile (of 1,825) |
 | --- | --- |
-| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,824 |
-| clang 18, the host's layout (`i686-linux-gnu`) | 1,820 |
-| GCC 13, the source as it is | 337 |
-| GCC 13, Microsoft's assembly blocks removed first | 1,814 |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,825 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,821 |
+| GCC 13, the source as it is | 338 |
+| GCC 13, Microsoft's assembly blocks removed first | 1,816 |
 
 The port will use clang with Microsoft's layout. It reads the game's
 assembly blocks, its jumps past initialisations and its other Microsoft forms
@@ -646,7 +664,7 @@ every function in them still matches, so clang now takes every game file.
 They held the 17 game names the image lacked, among them the controllers the
 sound start-up needs.
 
-With clang and Microsoft's layout, the 1,824 objects link into one 9 MB image
+With clang and Microsoft's layout, the 1,825 objects link into one 9 MB image
 on the Linux host, with the host's C library. Every file that compiles also
 produces code. Since #2034 the port's own code defines every platform name
 the game's objects call, so the image lacks no platform name. Linked without
@@ -659,6 +677,26 @@ same run also starts the game's network transport on the host. To go
 further the game needs its own data files (its fonts and maps). They are
 not in this repository: the port reads them from a folder the user supplies
 from their own copy of the game (`HALO2_PORT_DRIVE_D`, see
-`port/link/README.md`). The next graphics layer is a drawing backend. These
+`port/link/README.md`).
+
+With the user's data files on `d:`, the run reads the fonts and the main
+menu's map and shows the loading screen at 60 frames a second. The stops
+after that are questions about the game source, and `port/link/README.md`
+lists each with its owner. The first was the loading text's vertex format:
+the shader program's field at 0x4670f8 was declared as its own global
+instead of a field of the table at 0x4670ec, so the selector read the row
+before its table. The game source declares it as that field since
+2026-12-12, with every function still matched. The furthest stop measured
+is in the Havok memory's restart when the map's physics starts. These
 are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
 keep them current.
+
+Since #2058 (2026-12-12) the whole-game run goes further. Its pixel stage
+draws textures, the game's pixel programs, blending and the depth test, and
+the stream draws read the game's vertex streams. In a 30 s headless run with
+the user's data files the game reaches its title screen and waits for START:
+the logo, its text in the game's own font and the 3D scene behind them, about
+2,600 draws and 430,000 triangles by frame 147. The pixel stage still runs in
+software, so a title frame takes a few tenths of a second to seconds, and the
+stencil test, fog and two texture modes are not done yet;
+`port/graphics/README.md` keeps the list.

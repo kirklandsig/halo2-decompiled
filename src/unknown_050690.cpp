@@ -351,6 +351,11 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // curve test as nested ifs with an early return 560 (0x13be80 still matches); the point loop as a `while` 560; the
 // copies and strip loops as `while` loops with the point block under `if (count > 1)` 560 (all five the same code).
 // BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// The frame is 0x19a4, but unpack_color3f still expands at 0x5147b and the definition spills to +0x3c for
+// +0x34. PIN_516D0 on the fade with a positive block or early exit, on the hit fraction or on both 560.
+// Positive arc count, valid tag, both nested, nested strip and copy tests, or those tests in a while loop 560.
+// Post-tested points 629, copies 794, both 768. Both bounds on the strip loop 711. The rgb member 560,
+// a separate color3f sample 632 (frame 0x19b0).
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

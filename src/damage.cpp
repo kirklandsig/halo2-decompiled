@@ -3253,6 +3253,13 @@ struct s_unit_event
 // pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
 // its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
 // ahead of the mode test, 451 (first difference +0x4). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
+// each run; control 420 at 1868 B, +0xc, 187 rows unaligned by difflib, 32 with registers masked). Forms: the
+// damage-source block's tests with the NONE test first 358 (1868 B), but retail reads the mode first and the aligned
+// count rises to 196 (masked 35), so the drop is positional only: not kept; the seat-eject bool as a `0x80000` mask
+// test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
+// update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
+// block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4570,6 +4577,33 @@ enum
 // flags renamed `children_take_shield` / `children_take_body` 309; `reported` renamed `damage_reported` 309;
 // `region_absorbs` renamed `absorbed` 309; `kill` renamed `object_killed` 309 (all the same code: the flags' homes here
 // do not follow their names). Body unchanged.
+// M3 lane 11 r236 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B,
+// aligned rows 92). Frame reading: the five byte flags share one density and land in the back end's quicksort order; the
+// first info lookup's result (7 refs) and the definition (6 refs) swap homes, and a simulation of that quicksort gives
+// retail's whole layout once the two tie on references. Forms (all match-only): the reported block's shield material
+// read through the accumulator's info field 297 (1882 B, aligned 53, retail's frame exactly); that with the body flag
+// declared first 295 (aligned 51); with the definition built in two steps from the tag base 297; with friendly declared
+// ahead of the definition 295; the accumulator read, body first and friendly first together 293 (aligned 49). On that
+// 293 form: the count declared ahead of the array 293; the parent walk as a `for` 606 (1941 B); the single-object arm
+// setting the count first 294; the pass index declared ahead of its loop 293; the walk's store and increment split 293.
+// A forced-ranking search placing the count in EDI on the 293 form gives 287 (the first index still decrements in
+// place). Left on 293: the definition load in ECX (retail loads EAX, then `lea ecx, [eax + 0x10]`), the 0x15cd90
+// block's colours, the node-field store order, the kill block's object register and the pop order. Body unchanged.
+// M3 lane 5 r321 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B).
+// Allocator reading: the kill block's object (two references, B82) takes ESI over EBX on register order because the
+// loop's info piece from B78 to the end ranks -46 (four references over 37 blocks) and is coloured last; retail keeps
+// info in ESI there, so its info range must end earlier (the reported block's accumulator-field read, above). The
+// head's count takes ESI because ESI and EDI both score 0 for it. Forms: the first info lookup and the child flags
+// ahead of the parent walk 451 (1889 B); the walk's parent read through a named object pointer 309 (same code); the
+// walk index declared at function scope ahead of the walk test 318; the attacker's player index named for the event
+// test and call 312; the report declared at function scope 309 (same code). Body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0xd9b60/0xdb210/0xd8cb0/0xd82e0, all MATCH each run; control 309). Ranking:
+// the victim's player index (56, EAX) ranks above the event word (38, EBX); retail behaves as if the word is coloured
+// first. Evidence for the reported block's read: matched 0xd9110 reads the shield material through the accumulator's
+// info pointer, the path retail takes. `kill = true` ahead of the 0x84 store 307; the body flag first, friendly ahead
+// of the definition and `kill = true` first 306 (both statement order, match-only); the reported block's shield
+// material through the accumulator's info, re-measured, 297 (1882 B); the three order forms with that read 291 (1882 B,
+// the lead, match-only); that lead with the pass loop as a pre-decrement `while` 291 (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
