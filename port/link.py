@@ -73,6 +73,13 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 ends the run, and a zero-filled stand-in
                                 for every missing global; with --run,
                                 run.log and run.txt say where a run stopped
+  files.tsv, files-trace.txt    with --run --trace-files: the run goes under
+                                strace, which records every file it opens by
+                                name (paths, flags and results; nothing a
+                                file holds), and files.tsv lists the ones in
+                                a console drive's folder (its root's or one a
+                                HALO2_PORT_DRIVE_<LETTER> names): opens,
+                                failed opens, opens for writing, size
   globals.tsv, globals/         the missing globals: each one's size (the
                                 compiler's sizeof in a unit that includes a
                                 game file using it), how it was sized, and
@@ -127,7 +134,10 @@ gives), or at a fault, and run.txt says which and where. A missing global
 reads as zero (--no-global-stand-ins leaves it at address 0, where its
 first use faults). A fault at a low address is named from the processor's
 error code: a read, a write, or a call through a null pointer (plus the
-field's offset), and a missing global only when some are left at 0. At the
+field's offset), and a missing global only when some are left at 0; a fault
+with no address is named from the faulting instruction: a general
+protection fault at an SSE instruction that needs an aligned operand, or
+the compiler's trap for code it treats as unreachable (ud2). At the
 time limit run.txt lists every thread: what it was waiting in and the
 image's code on its stack, read from /proc before the signal. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
@@ -1600,7 +1610,15 @@ STACK_WORDS = 64                   # the interrupted stack's words a fault repor
 FAULT_SIGNALS = (11, 7, 4, 8)      # segmentation, bus error, illegal instruction, arithmetic
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
+PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
+INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
 LOW_ADDRESSES = 0x10000            # never mapped on the host: an address below is a null pointer's
+# SSE moves that need their memory operand 16-byte aligned; any other SSE
+# instruction with a memory operand (an arithmetic one reading memory
+# directly) needs it too
+ALIGNED_SSE = ("movaps", "movapd", "movdqa", "movntps", "movntpd", "movntdq")
+SSE_MEMORY_OPERAND = re.compile(r"\b(?:add|sub|mul|div|min|max|and|andn|or|xor|cmp|sqrt|rsqrt|rcp|unpck[hl]|"
+                                r"shuf)p[sd]\b|\bp[a-z]+\b.*%xmm")
 FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})"
                       r"(?:, error 0x([0-9a-f]{8}), trap 0x([0-9a-f]{8}))?")
 
@@ -1617,14 +1635,60 @@ def fault_access(sig, err, trap):
     return "write" if err & 0x2 else "read"
 
 
-def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0):
+def instruction_at(image, addr):
+    """The instruction at addr in an image as objdump writes it (AT&T
+    syntax, without its bytes or comments), or None."""
+    tool = find_tool("objdump") or "objdump"
+    try:
+        p = subprocess.run([tool, "-d", "--no-show-raw-insn", "--start-address=0x%x" % addr,
+                            "--stop-address=0x%x" % (addr + 16), str(image)], capture_output=True,
+                           text=True, errors="replace", env=ENV)
+    except OSError:
+        return None
+    for line in p.stdout.splitlines():
+        m = re.match(r"\s*%x:\s+(.*)$" % addr, line)
+        if m:
+            return re.sub(r"\s+", " ", m.group(1).split("#")[0]).strip() or None
+    return None
+
+
+def has_memory_operand(insn):
+    """Whether an AT&T instruction has an operand in memory: one that is not
+    a register (%) or an immediate ($)."""
+    parts = insn.split(None, 1)
+    if len(parts) < 2:
+        return False
+    return any(o.strip() and not o.strip().startswith(("%", "$")) for o in split_top(parts[1]))
+
+
+def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None):
     """How the run's report names the address a fault touched. An address
     in the host's lowest 64 KB, which is never mapped, is a null pointer
     (plus the offset of the field read) unless a missing global is left
     at 0: at_zero is how many are (none when every missing global has a
     stand-in, the default), so the note names missing globals only when
     there are some at 0. The error code says whether it was a read, a
-    write, or a call or jump to the address."""
+    write, or a call or jump to the address. A general protection fault
+    (trap 13) and an invalid instruction (trap 6) give no address: they
+    are named from the faulting instruction, insn (instruction_at), when
+    the report has it."""
+    if trap == PROTECTION_TRAP and sig in (7, 11):
+        what = "a general protection fault (the processor gives no address)"
+        if insn:
+            op = insn.split()[0]
+            if has_memory_operand(insn) and (op in ALIGNED_SSE or SSE_MEMORY_OPERAND.search(insn)):
+                what += " at an SSE instruction that needs its memory operand 16-byte aligned, `%s`: " \
+                        "most likely the address is not (a type or global the console build aligns, " \
+                        "which this build does not)" % insn
+            else:
+                what += " at `%s`" % insn
+        return what
+    if sig == 4 and (trap == INVALID_OPCODE_TRAP or trap is None):
+        if insn and insn.split()[0] == "ud2":
+            return "the compiler's trap for code it treats as unreachable (`ud2`): reached, for example a " \
+                   "switch's `__assume(0)` default with a value outside its cases, or the end of a " \
+                   "function that returns no value"
+        return "an instruction the processor does not run%s" % (" (`%s`)" % insn if insn else "")
     access = fault_access(sig, err, trap)
     if addr >= LOW_ADDRESSES:
         return "%s address 0x%x" % ({"read": "a read of", "write": "a write to",
@@ -1873,15 +1937,23 @@ def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
     return snaps
 
 
-def run_image(image, cwd, seconds, extra=(), env=None, threads=None):
+def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
     was, and its stack), and it is killed if it is still going 10 s later.
     env: variables added to the run's environment. threads: a list that
-    gets thread_snapshot's rows, read at the time limit before the signal."""
+    gets thread_snapshot's rows, read at the time limit before the signal.
+    trace: a file for the file calls the run makes (--trace-files): the
+    run goes under strace, which writes every open of a file (its path,
+    flags and result, nothing the file holds) there; the signal and the
+    snapshot then go to the image, strace's child."""
+    cmd = [str(image)] + list(extra)
+    if trace:
+        cmd = [find_tool("strace") or "strace", "-f", "-qq", "-e", "trace=" + ",".join(TRACE_CALLS),
+               "-e", "signal=none", "-s", "4096", "-o", str(trace)] + cmd
     try:
-        proc = subprocess.Popen([str(image)] + list(extra), cwd=str(cwd), stdout=subprocess.PIPE,
+        proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
                                 stdin=subprocess.DEVNULL)
     except OSError as e:
@@ -1891,24 +1963,146 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None):
         outs, errs = proc.communicate(timeout=seconds)
     except subprocess.TimeoutExpired:
         timed_out = True
+        pid = proc.pid
+        if trace:
+            try:
+                kids = open("/proc/%d/task/%d/children" % (pid, pid)).read().split()
+                pid = int(kids[0]) if kids else pid
+            except (OSError, ValueError):
+                pass
         if threads is not None:
             # a thread that is running gives no registers: a main thread
             # caught between two waits is read again, up to SNAPSHOT_TRIES
             # times 20 ms apart, so a paced loop shows where it waits
             snap = []
             for _ in range(SNAPSHOT_TRIES):
-                snap = thread_snapshot(proc.pid)
+                snap = thread_snapshot(pid)
                 if not any(t[1] and t[2] is None for t in snap):
                     break
                 time.sleep(0.02)
             threads.extend(snap)
-        proc.send_signal(TIME_SIGNAL)
+        if pid != proc.pid:
+            try:
+                os.kill(pid, TIME_SIGNAL)
+            except OSError:
+                pass
+        else:
+            proc.send_signal(TIME_SIGNAL)
         try:
             outs, errs = proc.communicate(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
             outs, errs = proc.communicate()
     return (None if timed_out else proc.returncode), outs.decode("latin-1"), errs.decode("latin-1")
+
+
+# the system calls --trace-files records: the ones that open a file by name
+TRACE_CALLS = ("open", "openat", "openat2", "creat")
+TRACE_RE = re.compile(r'^(\d+)\s+(open|openat|openat2|creat)\((?:AT_FDCWD|-?\d+), "((?:[^"\\]|\\.)*)"'
+                      r'(?:, ([A-Z_|0-9]+))?.*?\)\s+=\s+(-?\d+)(?: (E[A-Z]+))?')
+TRACE_UNFINISHED_RE = re.compile(r'^(\d+)\s+(.*) <unfinished \.\.\.>$')
+TRACE_RESUMED_RE = re.compile(r'^(\d+)\s+<\.\.\. \w+ resumed>(.*)$')
+
+
+def drive_folders(proot):
+    """{letter: host folder} for the run's console drives: the folder a
+    HALO2_PORT_DRIVE_<LETTER> names, else <root>/<letter> (the platform
+    runtime's paths)."""
+    got = {}
+    for i in range(26):
+        letter = chr(ord("a") + i)
+        named = os.environ.get("HALO2_PORT_DRIVE_" + letter.upper())
+        got[letter] = os.path.realpath(named) if named else os.path.join(os.path.realpath(str(proot)), letter)
+    return got
+
+
+def traced_files(trace, proot):
+    """The files a traced run opened (--trace-files), from strace's record
+    of every open by name: [(drive, path in the drive's folder, opens,
+    failed opens, opens for writing, first failure, bytes now, file,
+    folder or missing)], in the
+    order the run first opened each, for the paths in a console drive's
+    folder (drive_folders); and the number of other host paths it opened
+    (its libraries, /proc, devices). Only names, flags and results are
+    read: nothing the files hold."""
+    folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))
+    rows, order, other = {}, [], set()
+    pending = {}
+    try:
+        lines = open(trace, errors="replace").read().splitlines()
+    except OSError:
+        return [], 0
+    for line in lines:
+        u = TRACE_UNFINISHED_RE.match(line)
+        if u:
+            pending[u.group(1)] = u.group(1) + " " + u.group(2)
+            continue
+        r = TRACE_RESUMED_RE.match(line)
+        if r and r.group(1) in pending:
+            line = pending.pop(r.group(1)) + r.group(2)
+        m = TRACE_RE.match(line)
+        if not m:
+            continue
+        path = m.group(3).encode("latin-1", "replace").decode("unicode_escape", "replace") \
+            if "\\" in m.group(3) else m.group(3)
+        full = os.path.normpath(os.path.join(ROOT, path)) if not path.startswith("/") else os.path.normpath(path)
+        flags = m.group(4) or ""
+        failed = int(m.group(5)) < 0
+        drive = next((d for d, f in folders if full == f or full.startswith(f + os.sep)), None)
+        if drive is None:
+            other.add(full)
+            continue
+        rel = os.path.relpath(full, dict(folders)[drive])
+        key = (drive, rel)
+        if key not in rows:
+            rows[key] = [0, 0, 0, ""]
+            order.append(key)
+        row = rows[key]
+        row[0] += 1
+        if failed:
+            row[1] += 1
+            row[3] = row[3] or (m.group(6) or "")
+        if m.group(2) == "creat" or any(f in flags for f in ("O_WRONLY", "O_RDWR", "O_CREAT")):
+            row[2] += 1
+    got = []
+    for key in order:
+        drive, rel = key
+        host = os.path.join(dict(folders)[drive], rel)
+        try:
+            size = os.stat(host).st_size
+            kind = "folder" if os.path.isdir(host) else "file"
+        except OSError:
+            size, kind = -1, "missing"
+        got.append((drive, rel) + tuple(rows[key]) + (size, kind))
+    return got, len(other)
+
+
+def files_summary(rows):
+    """One line for run.txt from traced_files's rows: by drive, the files
+    opened (and their bytes), the ones that failed to open, the ones opened
+    for writing."""
+    by = collections.OrderedDict()
+    for drive, rel, opens, failed, writes, why, size, kind in rows:
+        b = by.setdefault(drive, [0, 0, 0, 0, 0])
+        if failed < opens and kind == "folder":
+            b[4] += 1
+        elif failed < opens:
+            b[0] += 1
+            b[1] += max(size, 0)
+        if failed:
+            b[2] += 1
+        if writes:
+            b[3] += 1
+    parts = []
+    for drive, (n, size, failed, writes, folders) in by.items():
+        parts.append("%s: %d file%s opened (%s)%s%s%s" % (
+            drive, n, "" if n == 1 else "s",
+            "%.1f KB" % (size / 1e3) if size < 1e6 else "%.1f MB" % (size / 1e6) if size < 1e9
+            else "%.2f GB" % (size / 1e9),
+            ", %d folder%s listed" % (folders, "" if folders == 1 else "s") if folders else "",
+            ", %d not found or refused" % failed if failed else "",
+            ", %d for writing" % writes if writes else ""))
+    return ", ".join(parts)
 
 
 def drive_summary(proot):
@@ -1943,7 +2137,7 @@ def asm_string(s):
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def standins_text(functions, through=False, globals_=(), fills=None, names=None):
+def standins_text(functions, through=False, globals_=(), fills=None, names=None, words=STACK_WORDS):
     """stand-ins.s for [(mangled, demangled, group, bytes the callee pops or
     None, returns a float)]. A stand-in stops the run; in a run that goes
     through (--run-through), one whose argument bytes are known reports
@@ -1953,10 +2147,11 @@ def standins_text(functions, through=False, globals_=(), fills=None, names=None)
     fills {mangled: argument places} the stand-in objects a returning
     stand-in stores through its pointer-to-pointer arguments
     (--fake-objects). names {mangled: link name} gives the labels of a
-    renamed link (link_name_map); the messages keep the real names."""
+    renamed link (link_name_map); the messages keep the real names. words:
+    how many of the interrupted stack's words a fault report lists."""
     fills = fills or {}
     names = names or {}
-    text = STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT)).replace("@WORDS@", str(STACK_WORDS)).replace(
+    text = STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT)).replace("@WORDS@", str(int(words))).replace(
         "@TIMESIG@", str(TIME_SIGNAL)).replace(
         "@INSTALL@", "".join(INSTALL_ONE.replace("@SIGNAL@", str(s)) for s in FAULT_SIGNALS + (TIME_SIGNAL,)))
     body, data, flags = [], [], []
@@ -2892,6 +3087,14 @@ def main():
                          "runtime's HALO2_PORT_ROOT; default: a fresh run/root under the tag's "
                          "folder, so the start-up's files, cache partitions, saved games and "
                          "preferences, stay out of the user's data folder)")
+    ap.add_argument("--trace-files", action="store_true",
+                    help="with --run: run the image under strace, recording every file it opens by name "
+                         "(paths, flags and results only), and list them by console drive in files.tsv "
+                         "(opens, failed opens, opens for writing, size), with a summary in run.txt")
+    ap.add_argument("--stack-words", type=int, default=STACK_WORDS, metavar="N",
+                    help="with --run: how many of the interrupted stack's words a fault report lists "
+                         "(default %d; a deeper window reaches the callers of a function with a large "
+                         "frame, and may end the report early on a thread whose stack ends sooner)" % STACK_WORDS)
     ap.add_argument("--no-global-stand-ins", action="store_true",
                     help="leave the missing globals at address 0 in the run image (by default each "
                          "gets a zero-filled stand-in sized from its declaration: globals.tsv)")
@@ -3552,7 +3755,7 @@ def main():
                             x if isinstance(x, str) else "%d(%%esp)" % x for x in fills[fn[0]])))
         stand = out / "stand-ins.s"
         stand.write_text(standins_text(funcs, through=args.run_through, globals_=gstand, fills=fills,
-                                       names=link_names))
+                                       names=link_names, words=max(1, args.stack_words)))
         stand_obj = out / "stand-ins.o"
         asm = (["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \
             ["-c", "-o", os.path.relpath(stand_obj, ROOT), os.path.relpath(stand, ROOT)]
@@ -3590,8 +3793,16 @@ def main():
             proot.mkdir(parents=True, exist_ok=True)
             t_run = time.time()
             snaps = []
+            trace = None
+            if args.trace_files:
+                if find_tool("strace") or shutil.which("strace"):
+                    trace = out / "files-trace.txt"
+                    if trace.exists():
+                        trace.unlink()
+                else:
+                    say("--trace-files: strace is not installed; the run goes without the file trace")
             status, outs, errs = run_image(rimage, rdir, args.run, env={"HALO2_PORT_ROOT": str(proot)},
-                                           threads=snaps)
+                                           threads=snaps, trace=trace)
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             (out / "run.log").write_text("%s (in %s, drives in %s), %.1f s, exit %s\n# standard output\n%s\n"
                                          "# standard error\n%s" % (
@@ -3641,7 +3852,9 @@ def main():
                 sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
                 # a low address: a null pointer, or (only when some are left
                 # at 0) a missing global; the error code says read or write
-                near = fault_note(sig, ip, addr, ferr, ftrap, len(left))
+                insn = instruction_at(rimage, ip) if sig != TIME_SIGNAL and (
+                    ftrap in (PROTECTION_TRAP, INVALID_OPCODE_TRAP) or sig == 4) else None
+                near = fault_note(sig, ip, addr, ferr, ftrap, len(left), insn)
                 if sig == TIME_SIGNAL and status is None:
                     near = "the time limit"
                     run_note += "; the run was still going after %.0f s: at the time limit it was in %s" % (
@@ -3690,6 +3903,17 @@ def main():
                 run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
             else:
                 run_note += "; the run ended with exit %s (run.log)" % status
+            if trace is not None:
+                frows, fother = traced_files(trace, proot)
+                with open(out / "files.tsv", "w") as fo:
+                    fo.write("drive\tpath in the drive's folder\topens\tfailed opens\topens for writing\t"
+                             "first failure\tbytes now\tkind\n")
+                    for r in frows:
+                        fo.write("\t".join(str(x) for x in r) + "\n")
+                fsum = files_summary(frows)
+                run_note += "; files the run opened (files.tsv): %s%s" % (
+                    fsum or "none in a console drive", "; %d other host paths" % fother if fother else "")
+                run_lines.append(("files", "", fsum, "files.tsv", ""))
             drives = drive_summary(proot)
             if drives:
                 run_note += "; the drives after the run (%s): %s" % (proot_show, drives)

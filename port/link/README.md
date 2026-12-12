@@ -27,6 +27,19 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py --tag one --files src/actors.cpp         # a few files while working
     python3 port/link/link_test.py                                # link.py's own test (also --compiler gcc, --target linux)
 
+With the game's own files (the user's copy of the disc's maps folder, read
+only, never part of this repository):
+
+    HALO2_PORT_DRIVE_D=/path/to/copy python3 port/link.py --compiler clang --run 60 \
+        --trace-files --stack-words 512 --port-root /scratch/root
+
+`d:` is then the user's folder, and the game's other drives go to the
+scratch root (`--port-root`): the start-up copies its fonts to `z:` and makes
+its cache partitions and saved-game buffers on `z:` and `n:` (about 1.5 GB
+nominal, sparse); delete the root's `z` and `n` folders after the run.
+`files.tsv` says which files the run opened on each drive, and none for
+writing on `d:`.
+
 The compile command is the probe's (`port/probe.py`'s `command()`, with its
 defaults: gnu++11, the fastcall default and the whole game's build,
 `GAME_BUILD=1`, for clang), with `-c -o` in place of `-fsyntax-only`. Options: `--tag` (output folder under `build/port/`),
@@ -42,9 +55,11 @@ files), `--flag` (to measure a proposed flag, C++ files only), `--compare
 TAG`, `--no-keep-inline`, `--online-native` (port/online's native families
 too; the same as `--define PORT_ONLINE_NATIVE`), `--run [SECONDS]`,
 `--run-through`, `--fake-objects`, `--port-root DIR` (below),
-`--no-global-stand-ins`, `--no-rename` (to measure what the renamed link
-fixes), `--no-host-link`, `--no-types`, `--reuse`. Without port/probe.py it
-uses a copy of the probe's GCC command.
+`--trace-files` (the run under strace: every file it opens, by drive,
+`files.tsv`), `--stack-words N` (how many stack words a fault report lists,
+default 64), `--no-global-stand-ins`, `--no-rename` (to measure what the
+renamed link fixes), `--no-host-link`, `--no-types`, `--reuse`. Without
+port/probe.py it uses a copy of the probe's GCC command.
 
 What it writes under `build/port/<tag>/`:
 
@@ -68,7 +83,8 @@ What it writes under `build/port/<tag>/`:
 | `globals.tsv`, `globals/` | the missing globals: each one's size, how it was sized (and in which file, when the first file that uses it leaves its type incomplete), and the declaration a game file using it sees; the units that measured them |
 | `fake-objects.tsv` | with `--fake-objects`: the creating calls and where their pointer-to-pointer arguments are |
 | `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter) |
-| `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access; at the time limit, every thread, what it waited in and the image's code on its stack), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
+| `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
+| `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
@@ -121,6 +137,20 @@ device's vertical blank); on this host's C library it changes nothing.
 `port/link/start.cpp` is the port's `main`. The host's start-up code runs
 the game's static constructors and then `main`, which calls the game's own
 start, `function_12190` (the console build's main), and returns 0.
+
+**The end of a run.** The console never runs the game's exit-time
+destructors (its game ends by rebooting), but the host's C library runs
+every exit-time function when the process exits: on the port's dashboard
+launch, which ends the program, and on a return from `main`. The game's
+static objects register their destructors while the static constructors
+run, before `main` (29 in 22 files on main, the network observer among
+them, whose destructor faulted after a system link join). So `main` first
+registers an exit-time function of its own that ends the process at once
+with the exit status. Exit-time functions run in the reverse order of their
+registration, so the port's own ones, registered later (the sound device's
+output, the push buffer recorder), still run first, and the game's
+destructors never run. `link_test.py`'s exit check shows both, with a plain
+`main` as the control.
 
 `--run` links a third image, `image-run.elf`: the host link plus
 `stand-ins.s`, generated assembly with one stand-in for each missing
@@ -178,7 +208,23 @@ game found none of its own files, which the port does not supply (below).
   image leaves some at address 0 (how many). Before round 300 such a fault
   was put down to a missing global left at 0 even in an image that left
   none there (lane B's voice fault on main, a read through a null effects
-  record whose global the link defines).
+  record whose global the link defines). A fault with no address is named
+  from the faulting instruction, read from the image: a general protection
+  fault (trap 13) at an SSE instruction that needs its memory operand
+  16-byte aligned (the console build aligns a type or global this build
+  does not), and an invalid instruction (trap 6) at `ud2`, the compiler's
+  trap for code it treats as unreachable (a switch's `__assume(0)` default
+  reached with a value outside its cases). Before round 301 both read as
+  "address 0x0 (a null pointer)". `--stack-words` widens the window: the
+  data run's callers sit past 64 words, under functions with large frames
+  (a 512-word window can end a report early on a thread whose stack ends
+  sooner).
+- With `--trace-files` the run goes under strace (when it is installed),
+  which records each file the run opens by name, with its flags and result,
+  and nothing a file holds. `files.tsv` lists the ones in a console drive's
+  folder, by drive, in the order the run first opened them, and run.txt
+  sums them up (files, folders listed, not found, opened for writing). The
+  time limit's snapshot and signal go to the image, strace's child.
 - At the time limit, just before its signal, link.py reads every thread of
   the run from `/proc` (the run is its child, so no debugger is needed):
   what each was waiting in (a futex, a sleep, a poll) and the image's code
@@ -208,46 +254,106 @@ register and on the stack), the global stand-ins and their sizes, a write
 0x14 bytes past a null pointer in the image whose globals all have stand-ins
 (named a write past a null pointer, no missing global), two
 classes' member functions of one name defined in two objects (the renamed
-link), the time-limit report, and the thread snapshot of a run waiting in a
-system call at the time limit (the main thread waiting, `main` on its stack). It builds at -O0: with optimisation the
+link), the time-limit report, the thread snapshot of a run waiting in a
+system call at the time limit (the main thread waiting, `main` on its
+stack), the two faults with no address (`ud2`, and an aligned SSE store 4
+bytes past a 16-byte boundary), the file trace (a small host program's opens
+on `d:` and `z:` in a scratch root, with any `HALO2_PORT_DRIVE_*` of the
+caller's cleared, so the test never reads the user's data and passes with
+none present), and the end of a run (`start.cpp`). It builds at -O0: with optimisation the
 compiler may defer a caller's argument pops, so the stack check would not
 show a stand-in's mistake. `--no-rename` shows the names check failing.
 
 ### Where the run stops (the port's compiler)
 
-On main as of round 300 (every port lane's layer merged: lane 12's compiler
-layer, lane 4's runtime and headless graphics device, lane B's sound device
-and library calls, lane 14's port/online), and in a fix root: main's tree
-with a scratch copy of `src/` in which the two files the port's compiler
-rejects get a one-line change each (measurement only; the game source is
-never changed):
+On main as of round 301 every port lane's layer is merged, and the two game
+files the port's compiler used to reject are answered in the game source
+(one compares its file pointer as an unsigned number, the other hides its
+three late inline redeclarations from clang), so every game file compiles, the
+image lacks no name and no run needs a stand-in or a scratch copy of the
+source:
 
 | Build | Missing functions the run goes through | Where it ends |
 | --- | --- | --- |
-| main, `--run` | 0 | `looping_sound_controllers_initialize` (not compiled), called from `function_1253d0` (the sound start-up); the whole graphics start-up has run on the device |
-| main, `--run-through --fake-objects` | 1 (0 platform) | a read through a null pointer in `voice_xhv_get_runtime_parameters` (`src/network_voice.cpp`), from `voice_xhv_create`, `voice_xhv_reset_port_modes` and `function_53310`: the stand-in for the looping-sound initializer returns false, so the sound driver never starts and the voice code reads its null effects record (the link defines that global; no missing global is at address 0) |
-| main, the same with `--no-game-build` | 1 (0 platform) | a read through a null pointer in `function_1a6ea0` (`src/unknown_1a58b0.cpp`): the AI start-up reads a behaviour handler's children, which `g_47e548` has only under `#if GAME_BUILD` (`src/actor_behavior.cpp`) |
-| fix root, `--run` and `--run-through --fake-objects` | 0: the host link leaves no name undefined | still going at the time limit, in the frame loop (below) |
-| fix root, `--online-native` | 0 | the same |
+| main, `--run`, no game data | 0: the host link leaves no name undefined | still going at the time limit, in the frame loop (below) |
+| main, `--run-through --fake-objects` | 0 | the same |
+| main, the game's data on `d:` | 0 | 0.1 s: the compiler's trap for unreachable code in `function_35790`, the loading text's vertex format (below, 1) |
+| a scratch fix root, the data on `d:` | 0 | 2.3 s, in the Havok start of the session's first map (below, 2 to 4) |
 
-**Past the sound start-up (the fix root).** With every name defined, the
-sound start-up runs on lane B's device (one device reference, its effects
-image loaded, buffers and streams made) and the game reaches its frame loop.
-Read from the run's memory (scratch, round 300), lane 4's device presents
-60 frames a second (3,601 in 60 s; round 299's preview, before the device
-paced its frames, made about 70,000 a second), each cleared and none with
-anything drawn, and the sound device's mixer frame stays where the start-up
-left it (19): nothing pumps the mixer after the start-up. At the time limit
-the main thread waits in the device's paced swap, called from the game's
+**Without the game's data.** The sound start-up runs on lane B's device
+and the game reaches its frame loop: lane 4's device presents 60 frames a
+second, each cleared and none with anything drawn. At the time limit the
+main thread waits in the device's paced swap, called from the game's
 present (`function_13f10`), from `function_223240`, one loop pass
 (`function_12b450`), `function_137c20`, the main loop (`function_12b690`)
-and the game's main (`function_12190`); the async worker waits for a job,
-the device's vertical blank thread sleeps and the gamepad search polls. The
-run's `d:` drive is empty, and the game asks again and again for its main
-menu, shared and single-player shared maps and its font table
-(`d:\maps\...`). The port does not ship the game's files; to go further a
-run needs them on its `d:` drive (`HALO2_PORT_DRIVE_D`, a folder holding the
-user's own copy of the disc's files).
+and the game's main (`function_12190`).
+
+**With the game's data (round 301).** The user's copy of the disc's maps
+folder on `d:` (`HALO2_PORT_DRIVE_D`, read only; nothing of it is in this
+repository). In its first 0.05 s the run reads the font table and its eight
+fonts whole (3.4 MB) and copies the fonts to `z:`; it looks for the movie
+folder, which the copy does not have, and starts the loading screen. Each
+stop below has its owner; the later ones were measured in a scratch fix root
+(main's tree with a scratch copy of the files named, measurement only; the
+game source is never changed):
+
+1. **0.1 s, the loading text's vertex format** (owner: the game source).
+   `function_1cc60` selects the immediate descriptor of `g_4670ec[0]`,
+   whose descriptor field is NONE, so the inline selector reads row -1 of
+   the 63-by-21 descriptor table `g_43f408`, the 21 bytes before it. At
+   retail's addresses those are the last 17 bytes of the program table
+   before it (`g_43f2b0`, 0x154 bytes at 0x43f2b0) and 4 bytes no global in
+   our source covers (0x43f404). The port's compiler places the table right
+   after the program table, so the row starts 4 bytes earlier and its first
+   element's format is outside `function_35790`'s cases, whose `__assume(0)`
+   default clang compiles to a trap. With retail's distance (both tables
+   8-byte aligned in the fix root) the row's third element still names a
+   format `function_35850` has no case for (the same trap): so `g_4670ec`'s
+   descriptor field, whose starting value the whole-game comparison counts
+   as unverified (the global points into an unnamed table), is the first
+   thing to check against retail. The fix root reads the row as an empty
+   descriptor (a terminator row before the table).
+2. **2.3 s, an 8,000-byte fill through a null pointer** (owner: the game
+   source). The run reads the main menu map whole (229 reads, 59.7 MB, from
+   0.23 s to 2.23 s) while the loading screen is presented at 60 frames a
+   second, and starts the session for the main menu. The Havok row of the
+   game's subsystem table fills `g_51e9cc` (`function_1c2670`), which
+   nothing in our source assigns: `game_state_initialize_1edbc0`
+   (`src/unknown_1edbc0.cpp`) allocates the 8,000-byte block into a
+   file-static `g_1edbc0_data` instead. One object under two names, as in
+   the "shared objects" item of docs/RECOMPILING.md. The fix root keeps the
+   block in `g_51e9cc`.
+3. **2.3 s, a general protection fault** (owner: the game source, an
+   alignment declaration). The keyframe rotation decoder's inline assembly
+   (`animation_codec_byte_keyframe_rotation_sample`,
+   `src/animation_keyframe_decoders.cpp`) stores with an aligned SSE move
+   into the orientations storage `g_orientations_storage` (retail 0x4dc2f0,
+   16-byte aligned there), which the port's image places 8 bytes past a
+   16-byte boundary: the type asks for no alignment. The fix root gives it
+   16.
+4. **2.3 s, a read 0xc bytes past a null pointer in `function_1c4590`**
+   (owner: the game source, the Havok memory's life cycle). The map's
+   Havok start (`function_1c2690`) rebuilds Havok's two pools in their block
+   (`function_146a20`, an unmatched draft) and then restarts Havok's
+   services (`function_2d8780`), which releases the previous error handler.
+   Its memory in the rebuilt pool already holds a newer 0x14-byte object, so
+   the handler's list pointer reads 0x10014 (that object's size and
+   reference count), an address in no pool, and the release goes to the
+   overflow pool's getter (`function_146e30`), which makes the pool and
+   prints Havok's statistics through the physics world, not made yet. The
+   draft `function_146a20` is the first place to compare with retail.
+
+Graphics: from the first frames the loading screen is drawn with
+immediate-mode primitives through lane 4's device (100 primitives and 400
+vertices in the first 0.1 s, 2,856 primitives by 2.2 s; no vertex-buffer
+draw call yet), 60 frames presented a second. Sound: the mixer frame stays
+at its start-up value through every run: the game's sound update, which
+calls the sound device's work call, is not reached before these stops, so
+there is no first sound pump yet. The network page heap: the network
+configuration's initializer writes its two sizes (1 MB and 64 KB), and the
+network stage start takes 1 MB and places the heap at 0x82638000, inside
+the console's physical range the runtime reserves; no global is missing,
+so no stand-in is involved.
 
 In every report a caller's or a stack entry's offset is the call
 instruction's last byte (the return address minus one), so it names the
@@ -332,28 +438,35 @@ an inline one's complete-object name as an alias it drops when nothing in
 the file uses it. The port's compiler (one name per constructor) does not
 meet this.
 
-## Current numbers (2026-12-12, 1,824 game files)
+## Current numbers (2026-12-12, 1,825 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
-device and library calls, lane 14's networking, online and voice). The fix
-root is main's tree with the two files below changed in a scratch copy.
+device and library calls, lane 14's networking, online and voice), and
+every game file compiles with the port's compiler. The two files round 300
+found the port's compiler rejecting are answered on main: the looping-sound
+unit hides from clang the three `inline` redeclarations that follow its
+helpers' definitions (the matching build still sees them), and the file
+writer tests its file pointer as an unsigned number instead of ordering a
+pointer against 0. No fix root is needed for a run without
+data.
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) | 1,822 | 152 | 17 | 0 | 0 | 0 | 0 | 129 | 6 | 0; 1 | stops at `looping_sound_controllers_initialize` (not compiled) |
-| the same with `--no-game-build` | 1,822 | 155 | 17 | 0 | 3 | 0 | 0 | 129 | 6 | 0; 1 | (see the run table) |
-| fix root, clang msvc-elf | 1,824 | 135 | 0 | 0 | 0 | 0 | 0 | 129 | 6 | 0; 1 | the frame loop |
-| fix root, `--online-native` | 1,824 | 151 | 0 | 0 | 0 | 0 | 0 | 145 | 6 | 0; 1 | the frame loop |
-| main, clang linux | 1,818 | 427 | 45 | 23 | 3 | 0 | 211 | 138 | 7 | 3; 1 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) | 337 | 432 | 247 | 4 | 0 | 2 | 48 | 122 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang msvc-elf (the port's compiler) | 1,825 | 137 | 0 | 0 | 0 | 0 | 0 | 131 | 6 | 0; 1 | the frame loop |
+| the same with `--no-game-build` | 1,825 | 140 | 0 | 0 | 3 | 0 | 0 | 131 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
+| the same with `--online-native` | 1,825 | 153 | 0 | 0 | 0 | 0 | 0 | 147 | 6 | 0; 1 | the frame loop |
+| main, clang linux | 1,821 | 412 | 28 | 23 | 3 | 0 | 211 | 140 | 7 | 3; 1 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) | 338 | 436 | 249 | 4 | 0 | 2 | 48 | 124 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
 failures in any row), every image links (the port's compiler: a 9.1 MB run
 image), and in every run the host link agrees with the groups. The port's
-own code defines 418 names main's msvc-elf objects need. In the fix root the
-host link leaves no name undefined: the 135 are the host's C and C++ library
-names and the compiler's helpers, which the host's libraries supply.
+own code defines 418 names main's msvc-elf objects need. With the port's
+compiler the host link leaves no name undefined: the 137 are the host's C
+and C++ library names and the compiler's helpers, which the host's
+libraries supply. Two of the runtime names are new this round: the start-up
+ends the run itself (see "The end of a run").
 
 In the Linux-named links (clang linux, GCC) every platform name, and the
 library functions grouped "other signature", are names the port's own code
@@ -362,25 +475,18 @@ already defines, under the Microsoft name the port's compiler gives them
 links would need the runtimes built with the game's own conventions and
 names for a Linux target, not new platform code.
 
-**The two files that do not compile with the port's compiler** hold all 17
-of its missing game names, among them `looping_sound_controllers_initialize`,
-which the sound start-up needs (the run table):
-
-| File | First error | What it needs |
-| --- | --- | --- |
-| `unknown_12a1b0.cpp:2473` (16 names) | an `inline` declaration after the function's definition (three such lines, 2473 to 2475) | a game-source question |
-| `unknown_2d7aa0.cpp:27` (1 name) | a `FILE *` compared with 0 by `>` (again at line 59) | a game-source question (port/README.md) |
-
 ## The platform layer's work
 
 No platform name is missing from the port compiler's link: lane 4's
 runtime and graphics device, lane B's sound device and library calls and
 lane 14's port/online define every one the game's objects call (the
 generated `platform-todo.tsv` is empty for it). What the platform layer
-still has to do is behaviour, not names: drawing (the graphics device
-clears and presents but draws nothing yet), sound output past the start-up
-(the mixer is not pumped in the frame loop), and whatever the game's own
-files reach once a run has them.
+still has to do is behaviour, not names: drawing (the graphics device takes
+the loading screen's immediate-mode primitives and presents 60 frames a
+second, but draws nothing to a screen yet), and sound past the start-up (no
+run reaches the game's sound update yet). With the game's own data the
+runs stop on game-source questions first (above), not on the platform
+layer.
 
 ## Declaration questions for the game source
 
@@ -395,7 +501,7 @@ symbol for each:
   `src/unknown_0de080.cpp:45`) and `point2f *` (`src/vehicles.cpp:519`,
   declared in six more files): two definitions.
 - `g_485ac0`: `word` (`src/unknown_0167a0.cpp:310`, declared at
-  `src/unknown_01cf50.cpp:1961`) and `short` (`src/unknown_12b070.cpp:143`,
+  `src/unknown_01cf50.cpp:1891`) and `short` (`src/unknown_12b070.cpp:143`,
   declared in three more files): two definitions.
 - `object_get(long)`: inline, returning `s_object *` (`src/unknown_29f5b0.cpp:83`)
   and `s_slot_object_view *` (`include/slot_handler.h:466`, 73 objects).
@@ -405,6 +511,25 @@ symbol for each:
 
 The last two bodies agree today, so a Linux link that keeps one copy
 works.
+
+The data run (round 301) adds questions of layout, which matter to the
+port's compiler too, since its image does not place globals at retail's
+addresses (each measured in a scratch fix root, above):
+
+- The immediate descriptor of `g_4670ec[0]` (`src/unknown_01cf50.cpp`) is
+  NONE, so the loading text reads row -1 of `g_43f408`: its starting value
+  against retail, and how retail's row -1 (the tail of `g_43f2b0` and the
+  4 bytes at 0x43f404) decodes.
+- `g_51e9cc` (`src/unknown_1c2670.cpp`, read in five more files) and the
+  file-static `g_1edbc0_data` (`src/unknown_1edbc0.cpp`): one 8,000-byte
+  block under two names; only the second is ever assigned.
+- `g_orientations_storage` (`include/orientations_storage.h`, retail
+  0x4dc2f0): 16-byte aligned in retail and stored to with aligned SSE moves;
+  the type asks for no alignment.
+- The Havok pools' life cycle at a map's start (`function_146a20`, an
+  unmatched draft in `src/unknown_146a20.cpp`, then `function_2d8780` in
+  `src/unknown_2d8780.cpp`): the previous error handler is released from a
+  pool that was rebuilt under it.
 
 ## Toolchain notes
 
@@ -443,13 +568,11 @@ works.
 
 In order of what each brings in (the port's compiler):
 
-1. Answers to the two files above: with them (measured on a scratch copy)
-   the image lacks nothing and the run reaches the frame loop.
-2. The game's own files on the run's `d:` drive: without its maps and font
-   table the frame loop presents empty frames and asks for them again.
-3. The network page heap's sizes: the game reads its two sizes from
-   globals our source keeps apart from the network configuration buffer
-   the game's initializer writes, so they read as zero and the reservation
-   overlaps a live pool (lane B, round 626); the answer is in the game
-   source, which waits on the maintainer.
-4. The declaration questions (needed by any Linux-named link).
+1. The layout questions the data run found (above), in the order the run
+   meets them: each one, answered in the game source, takes the run with
+   the game's own data further. In the fix root, with the first three
+   measured, the run loads the main menu map whole and stops in the Havok
+   start of the session at 2.3 s.
+2. After them, the first sound pump (the game's sound update) and the main
+   menu's frames, which lane 4's and lane B's devices then draw and play.
+3. The declaration questions (needed by any Linux-named link).
