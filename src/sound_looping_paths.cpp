@@ -1758,6 +1758,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // it, `!(0.0001f > fabs(0.0f - range))`, 302 (same code); the target's gain in a two-use local for the start and the
 // gain approach 535 (3305 B); the target's step in a two-use local for both approaches 513 (3302 B). Still BLOCKED-BY
 // 0x12aff0 and 0x188f90. Body unchanged.
+// M3 lane 6 r314 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6). Reading: inside the target loop this build keeps 0x100 in EBX for the inlined
+// start's bit-8 set (a word OR from the register) where retail keeps NONE in EBX for the whole loop and sets the bit
+// with a byte OR, as both builds do at the detail start. Forms: the fade scan's gain approach written out in retail's
+// sum order (`sound->gain = sound->gain + PIN_126660(...)`) 305; the target loop's gain approach written out the same
+// way 455; the existing list declared and cleared ahead of the used words 302; the used bit set ahead of
+// `index = candidate` 302; both iterators' index set ahead of their pool 302. Still BLOCKED-BY 0x12aff0 and 0x188f90.
+// Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

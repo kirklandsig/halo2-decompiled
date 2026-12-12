@@ -2920,6 +2920,15 @@ static __forceinline long player_round_ticks(real value)
 // 658 (same code); the seat index read ahead of the parent 658 (same code). On the kept form: the actions or buttons
 // reference dropped 649 (same code); the seat index first 649 (same code); the victim read inside the progress test
 // 663 (2744 B); the first-activity cap as one `if` with the comparison 653 (2736 B).
+// M3 lane 6 r314 (H2M_FAST with 0x14e970, 0x151940, 0x14d3a0, 0x151b80, 0x151aa0, 0xccd20 and 0xcbd50, all MATCH each
+// run; control 649 at 2740 B). Kept: the progress test written as one condition (`!function_0c7070(...) || !(1.0f >
+// function_10f690(...))`) in place of the `ready` flag set inside it, 649 (same count). Lead: the weapon helper through
+// the existing 0xcbd50 with the slot read from its own unit lookup (retail's reload at each weapon read) 676 at 2719 B:
+// 0xccd20 then stays a call as in retail (retail's 33 calls and callee set), register- and offset-masked aligned rows
+// 581 against the control's 568; on it the activity flags joined with `|` 742 (2699 B), the candidate formed at each
+// call 681 (2721 B), the lunge count as a conditional 681 (2721 B). So this build's expansion of 0xccd20 follows from
+// the file-local weapon helper (with the real getter expanded at the nine reads it stays a call); left with it are the
+// stack byte flags and the 0x74 frame (21 bytes short).
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
@@ -2982,12 +2991,7 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
             function_e68c0(0x16, unit_index);
         if (actions & 6)
         {
-            bool ready = true;
-            if (function_0c7070(unit_index))
-            {
-                if (1.0f > function_10f690(unit_index, NULL)) ready = false;
-            }
-            if (ready)
+            if (!function_0c7070(unit_index) || !(1.0f > function_10f690(unit_index, NULL)))
             {
                 bool accepted = true;
                 if (g_4e6948->mode == 4) function_a9390(unit_index);
