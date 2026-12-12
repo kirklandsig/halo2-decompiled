@@ -2507,6 +2507,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // the low-normal arm's basis copy declared after its cross and normalisation 236 (3068 B); the history offset computed
 // ahead of the maximum 52 (same code); the speed bands read through a `real const *` to the settings' band block
 // 390 (3040 B). Body unchanged.
+// M3 lane 11 r237 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH each
+// run; control 198 at 3047 B, aligned 153). The flag locals typed `byte` in place of bool: damping 592 (3025 B), direct
+// 597 (3023 B, first +0x6), gravity 592 (3025 B), flying taking the bit helper's byte result 198 (same code), all four
+// 196 (3050 B, aligned 192; two points, not kept). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
