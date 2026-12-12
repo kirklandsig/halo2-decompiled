@@ -4494,6 +4494,13 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // with `inverse` declared ahead of the copy 1052 (same code); with the scaling through vector3f_scale 1052 (same
 // code); the aggregate copy as a separate assignment after the declarations 1000 (same code); the velocity
 // declared after the planar locals 1000 (same code). Frame still 0x78. Body unchanged.
+// M3 lane 13 r227 (reduced-image screen with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH each run;
+// control 1000 at 4698 B). Retail's slow-bit scaling already agrees here (one shared multiply after the two constant
+// loads); the difference at that site is still retail's call to 0xa75d0 and its expanded 0x142640. The working
+// velocity copied member by member with the slopes squared in place 1048 (4666 B); the slow flags read once into a
+// `word` local 1071 (4698 B), that with the member copy 1057 (4682 B); both slow bits tested together (`& 0x30`) with
+// the factor chosen by `& 0x20` 1082, that with the member copy 1070 (4682 B); the 0xa75d0 argument named in a local
+// first 1071. None lower. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -8421,6 +8428,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // ahead of the other matrices or after them 1020 each (same code: the name does not move it); with `boosting` typed
 // bool 1096 (5062 B, frame 0xfc); that with pitch read through `vehicle->forward` and `speed` declared after the
 // velocity rows 978 (5062 B, frame 0xfc). Body unchanged.
+// M3 lane 13 r226 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8). Retail reloads the vehicle index from its argument slot at every call
+// after 0xf44a0 and keeps the scaled offset in EDI (spilled, reloaded twice); ours keeps the index in EDI to 0xf4250.
+// Forms: the boost as one conditional initialiser 948 (same code); the tick count's increment ahead of the 0xf44a0
+// call 969; the dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948 (same code); the target rows as `speed * forward->i`
+// 948 (same code); the forward pointer declared at the top beside the vehicle 1157. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

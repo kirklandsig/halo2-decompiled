@@ -691,6 +691,11 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // at the movement block's site only 1507 (7120 B: the added inline instance turns the weave rotation's operands); the
 // sector index named ahead of the weave's trace 1510; the blocked test negated with the arms swapped 1509 (same code).
 // Body unchanged.
+// M3 lane 13 r226 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Forms: the input copied member by member with the k zero 1681 (7116 B); the zero-length
+// fallback copied from the local facing copy 1592 (7120 B); the last-entry test as `index + 1 == count` 1510; the entry
+// pointer declared ahead of the last flag 1510; the once-only request's unit read from the named unit index 1602.
+// Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

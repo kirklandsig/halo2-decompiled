@@ -6787,6 +6787,11 @@ struct s_damage_object_creation
 // `first_node = i; break;` 248 (776 B: that search makes the detached mask a register candidate with a positive cost,
 // 12 against -2 on 29 at identical per-reference costs, so it takes ESI and the frame drops to 0x13dc);
 // `detached_nodes |= 1 << i` first in the detach block 34. Body unchanged.
+// M3 lane 13 r226 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On
+// main: the section tests as `((word)mask >> i) & 1` 184 (first +0x44); the search test as `!((detached_nodes >> i)
+// & 1)` 169 (793 B); `if (section_mask_a != 0)` 167 (same code); the piece guard written `0 < detached_nodes` 217
+// (811 B, first +0xb: the operand order alone turns the entry block); the section loop's test as `section_count > i`
+// 167 (same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
