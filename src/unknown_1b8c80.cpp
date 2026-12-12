@@ -3277,7 +3277,7 @@ void __stdcall function_1bb570(long vehicle_index, long actor_index)
                     s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[object_get(*(long *)((byte *)unit + 0x14))->tag_index & 0xffff].bytes;
                     if (!TEST_FIELD_BIT(definition->seats[unit->unknown1fc].flags.bit11))
                     {
-                        function_e68c0(0x1d, actor->unknown018);
+                        function_e68c0(actor->unknown018, 0x1d);
                         goto done;
                     }
                 }
@@ -3306,7 +3306,7 @@ void __stdcall function_1bb570(long vehicle_index, long actor_index)
                         {
                             s_actor_view *other = actor_get(*(long *)(unit + 0x12c));
                             if (function_1df560(other->unknown024, actor->unknown024))
-                                function_e68c0(0x1d, iterator.unit_index);
+                                function_e68c0(iterator.unit_index, 0x1d);
                             else if (other->unknown030 != actor->unknown030)
                                 function_1e3400(*(long *)(unit + 0x12c), (word)actor->unknown030);
                         }

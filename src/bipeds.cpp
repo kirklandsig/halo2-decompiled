@@ -738,7 +738,7 @@ long function_baf40(long object_index);
 void __stdcall function_e3380(long arg_159e6d);
 void function_e3700(long arg_159e6d);
 long function_1469f0(real seconds);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 bool __stdcall function_e2d80(long arg_159e6d);
 bool __stdcall function_e01d0(long arg_159e6d, long *names);
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output);
@@ -819,7 +819,7 @@ bool __stdcall function_dd360(long arg_159e6d)
 					}
 					if (vehicle->unknown34b > delay)
 					{
-						function_e68c0(0x1e, arg_159e6d);
+						function_e68c0(arg_159e6d, 0x1e);
 					}
 				}
 				changed = true;

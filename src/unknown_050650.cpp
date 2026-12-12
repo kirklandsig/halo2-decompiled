@@ -2909,7 +2909,7 @@ void function_298370(long actor_index)
 			if (allow_turn)
 			{
 				if (!function_110ab0(actor->unit_index))
-					function_e68c0(0x27, actor->unit_index);
+					function_e68c0(actor->unit_index, 0x27);
 			}
 			else
 				valid = false;
