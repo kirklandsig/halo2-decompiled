@@ -2795,6 +2795,14 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // from the input or xyz/zyx scalars 696/728/729, with a counted loop and separate bias 748/682/682.
 // Adding the earlier lookup, point angles, cross3f, activity and ID forms 739/635 for direct/xyz.
 // NOT kept: combined changes, 0xd0 frame for 0xd4 at 635 and four play calls for five. Control 677.
+// Control 677, 0xd4 frame. At +0x24 EDI still precedes xorps. graph_tag_get alone or with the
+// shared unit tag 677, with the shared tag first and graph_tag_get or state->graph_get 646
+// (NOT kept: order). At +0x4c the unit offset still shares ESP+0x1c because 0xcd660 stays a call.
+// Strict signed centre interval on overlay offset 690, counted 742, separate bias too 745.
+// On angles only 713, all centred tests 721, all with counted loop and separate bias 713.
+// Projection on the opening / counted loop with separate bias, accumulating by column in
+// scalars 719 / 715, from a copied input 740 / 712, walking an axis table
+// with the original products 750 / 772 or dot3f 749 / 772. Still four channel_play calls for five.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
