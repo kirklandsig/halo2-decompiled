@@ -3210,6 +3210,19 @@ real function_30bf0(vector3f *vector);
 // colour pointers throughout 235/307, final pins from vector3f_scale results 405/405, both
 // 230/302. The first and last pairs lose 0x3db00 and 0x3dfe0. NOT kept: order and one-caller helper.
 // At 51 the axis products, first primary scale and two compares across colours still differ.
+// AC694: On the opposing record with an early square and split factor, a shared RGB macro
+// with lighting_pin / pinned_real products gave 42/207 for direct fields and 46/206 through
+// one pointer, raising 0xd37f0 to 505. A common scalar range for the limited and final colours
+// gave 46, axis local 54, named sine and cosine 26, both 47. One destination for the copy
+// and turn 134, with axis or trig locals 131/131, function_x84d9e8 on the record 81.
+// On 26, directional gains together or at use 33/33, direct 228, vector pointers 47,
+// separate attenuation and response 34, blend complement 41, pinned_real products 38,
+// paired or all scales in one operation 44/41. Including the blend with the turn, square
+// alone / named complement 27/40, from the floors 63/40, products 74/49, limits 80/55.
+// Blend pointers for primary 285/86, secondary 307/303, both 309/306. On 40, direct scales
+// 52, separate response 48. The 40 gets all dot and cross operands, the first primary scale
+// and both compares across colours. Blend red and the projection sums still differ. The 26
+// first differs at +0x3f8 on the last cross term. NOT kept: one-caller helper and order.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
