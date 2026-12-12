@@ -537,7 +537,7 @@ struct s_ai_rider_actor
 };
 
 long function_baf80(long object_index);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 /* when the player's unit rides a biped or vehicle, sends request 0x1e to
    each rider whose actor's value at +0x3e differs */
@@ -561,7 +561,7 @@ void function_1c7e70(long player_index, short value)
 
 				if (actor_index != NONE && ((s_ai_rider_actor *)actor_get(actor_index))->unknown03e != value)
 				{
-					function_e68c0(0x1e, iterator.child_index);
+					function_e68c0(iterator.child_index, 0x1e);
 				}
 			}
 		}

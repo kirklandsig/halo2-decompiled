@@ -1,0 +1,583 @@
+/* port/graphics/graphics.h: what the headless graphics device's own files
+   share (host code only, never included by a game file): the export macro
+   that gives each call the game's symbol and calling convention, the
+   device object the game reaches through D3D__pDevice, the video memory
+   window, the resource bookkeeping and the state the calls keep.
+
+   The device includes the platform layer's graphics headers, so every call
+   it defines is checked against the declaration the game is compiled with
+   (PORT_GFX_EXPORT declares port_<name> with the type of the header's
+   <name>). The few calls the game declares itself (the D3D scope in
+   unknown_015d00.cpp and unknown_020560.cpp, the palette header call in
+   unknown_0158f0.cpp) are declared below as the game writes them. */
+#ifndef PORT_GRAPHICS_H
+#define PORT_GRAPHICS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system_types.h"
+#include "graphics_device.h"
+
+/* PORT_GFX_EXPORT(Name, "_Name@N"): the game's objects (Microsoft ABI)
+   call a standard-call C function by its Microsoft name; the host's
+   linker sees that spelling as an ordinary symbol, so the device's
+   function takes it as its assembler name */
+#define PORT_GFX_EXPORT(name, symbol) __typeof__(name) port_##name __asm__(symbol)
+
+/* ---- calls the game declares itself ---- */
+
+/* namespace D3D (unknown_015d00.cpp, unknown_0158f0.cpp,
+   unknown_020560.cpp, unknown_01cf50.cpp, unknown_023540.cpp): C++
+   names, so each is defined under its Microsoft name directly */
+DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
+	__asm__("?MakeRequestedSpace@D3D@@YGPCKKK@Z");
+DWORD __stdcall port_SetFence(DWORD flags) __asm__("?SetFence@D3D@@YGKK@Z");
+void __thiscall port_LazySetStateVB(void *device, DWORD value) __asm__("?LazySetStateVB@CDevice@D3D@@QAEXK@Z");
+void __stdcall port_BlockOnResource(struct D3DResource *resource)
+	__asm__("?BlockOnResource@D3D@@YGXPAUD3DResource@@@Z");
+void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
+	BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
+	__asm__("?FindSurfaceWithinTexture@PixelJar@D3D@@YGXPAUD3DPixelContainer@@KIPAPAEPAK222@Z");
+/* the push segment size the game reads (static member of D3D::CDevice) */
+extern DWORD port_push_segment_size __asm__("?m_PushSegmentSize@CDevice@D3D@@2KA");
+
+/* unknown_0158f0.cpp: extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT) */
+void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
+	__asm__("_XGSetPaletteHeader@12");
+
+/* ---- the device object ---- */
+
+/* the words of the device the game reads and writes itself:
+   +0 the push pointer and +4 the push limit (function_1ef70,
+   function_1ed70, function_015d00: a write of n words needs push + n + 1 <
+   limit + 0x80 words, so 0x200 bytes past the limit must be writable),
+   +8 the state flags (function_1ef70 clears 0x1800 and asks for a fence
+   when 0x1000 was set), and the depth clip planes at +0x1c10 and +0x1c14
+   with their flag word at +0x1c18 (function_13450's inline form) */
+#define PORT_DEVICE_SIZE 0x2000
+#define PORT_DEVICE_CLIP_NEAR 0x1c10
+#define PORT_DEVICE_CLIP_FAR 0x1c14
+#define PORT_DEVICE_CLIP_FLAGS 0x1c18
+#define PORT_PUSH_SLACK_WORDS 0x80
+
+struct port_device_words
+{
+	DWORD *push;
+	DWORD *push_limit;
+	DWORD flags;
+};
+
+/* ---- video memory: the console's physical memory as the game sees it ---- */
+
+/* The game keeps a resource's data word as a physical address and reads it
+   at data | 0x80000000 (function_439d0, function_015cd0's palette),
+   or write-combined at | 0xf0000000 (function_13f10's and
+   function_13d80's read-backs), and stores its own data as address & 0xfffffff
+   (texture_cache_bitmap_build_texture). Its own physical memory runs from 0x61000 to
+   0x3145000 (function_12b400, kept by port/runtime); the device takes
+   what lies above it, up to the console's 64 MB, for the resources it
+   creates: 0x3145000 to 0x4000000, mapped at 0x83145000 and again at
+   0xf3145000 (one memory, two views). */
+#define PORT_VIDEO_PHYSICAL_START 0x3145000u
+#define PORT_VIDEO_PHYSICAL_END 0x4000000u
+#define PORT_VIDEO_CACHED 0x80000000u
+#define PORT_VIDEO_WRITE_COMBINED 0xf0000000u
+
+/* a block of video memory, at its cached view; NULL when the window is
+   full or could not be mapped */
+void *port_video_alloc(size_t size, size_t alignment);
+void port_video_free(void *block);
+/* the physical address the game keeps for a pointer into either view (the
+   pointer itself when it is in neither) */
+DWORD port_video_physical(void const *pointer);
+/* the cached view of a physical address */
+void *port_video_pointer(DWORD physical);
+/* whether a range of physical addresses lies inside the device's window */
+int port_video_contains(DWORD physical, size_t bytes);
+/* bytes of the window in use and free (for the tests) */
+void port_video_usage(size_t *used, size_t *free_bytes);
+/* whether the write-combined view could be mapped */
+int port_video_has_write_combined_view(void);
+
+/* ---- resources ---- */
+
+/* the common word: a reference count in the low 16 bits, the type in bits
+   16-18 (function_13d80 masks 0x70000: 3 a palette, 4 a texture, 5 a
+   surface; the game's own headers write 0x30001, 0x40001 and 0x50001),
+   and bit 24 for a resource the device created (the game's inlined
+   creation writes 0x1040001, function_0158f0) */
+#define PORT_COMMON_REFCOUNT_MASK 0xffffu
+#define PORT_COMMON_TYPE_PALETTE 0x30000u
+#define PORT_COMMON_TYPE_TEXTURE 0x40000u
+#define PORT_COMMON_TYPE_SURFACE 0x50000u
+#define PORT_COMMON_TYPE_MASK 0x70000u
+#define PORT_COMMON_CREATED 0x1000000u
+
+/* the format word (the game's own texture headers,
+   texture_cache_bitmap_build_texture and function_12d6d0): bit 2 a cube map, bits 4-7 the dimensions (2 or 3),
+   bits 8-15 the format, bits 16-19 the levels, bits 20-31 the log2
+   width, height and depth; a linear (unswizzled) one is (format << 8) |
+   0x10029 with its size word holding the width - 1 (bits 0-11), the
+   height - 1 (12-23) and the pitch / 64 - 1 (24-31) */
+#define PORT_FORMAT_CUBEMAP 0x4u
+#define PORT_FORMAT_BASE 0x9u
+
+/* what a format code holds, from the game's own tables */
+int port_format_bits(DWORD format);         /* bits per pixel */
+int port_format_compressed(DWORD format);   /* 4x4 blocks */
+int port_format_linear(DWORD format);       /* unswizzled (function_1d4b0's list) */
+DWORD port_format_linear_of(DWORD format);  /* the linear twin of a swizzled format, or itself */
+
+/* a level of a pixel container as the device lays it out */
+struct port_level
+{
+	DWORD width, height, depth;
+	DWORD pitch;      /* bytes from one row (of blocks, compressed) to the next */
+	DWORD slice;      /* bytes of one depth slice */
+	DWORD offset;     /* from the container's data */
+	DWORD size;       /* bytes of the level */
+};
+
+/* the level's place and size; 0 when the header does not describe it */
+int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out);
+/* the bytes of a whole container, every face and level */
+DWORD port_container_bytes(struct D3DPixelContainer const *container);
+/* the size word of a linear container */
+DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch);
+
+/* a header the device made (its bookkeeping sits after the header, which
+   the game sees); NULL for a header the game made itself */
+struct port_resource
+{
+	union
+	{
+		struct D3DResource resource;
+		struct D3DPixelContainer container;
+		struct D3DSurface surface;
+	} header;
+	unsigned magic;
+	void *memory;                   /* the video memory it owns, or NULL */
+	struct D3DPixelContainer *parent; /* a level's surface: the texture it holds a reference on */
+	struct port_resource *next;
+};
+struct port_resource *port_resource_lookup(void const *header);
+/* a header and its video memory; the common word gets the type, the
+   created bit and one reference */
+struct port_resource *port_resource_new(DWORD type, size_t bytes);
+/* frees a header the device made */
+void port_resource_free(struct port_resource *resource);
+
+/* ---- the device's state (one device, as on the console) ---- */
+
+/* PORT_RENDER_STATE_COUNT and PORT_TEXTURE_STAGES: graphics_push.h */
+#define PORT_VERTEX_CONSTANTS 192    /* addresses -96 to 95 (function_12d50 writes at -96) */
+#define PORT_VERTEX_REGISTERS 16
+
+struct port_graphics_state
+{
+	/* the device object, the game's view of it first */
+	unsigned char *device;
+	int exists;
+	/* the push buffer */
+	DWORD push_buffer_size;    /* Direct3D_SetPushBufferSize's first argument */
+	DWORD *push_start;         /* the buffer the device writes into */
+	DWORD push_words;          /* its length in words (slack included) */
+	unsigned long push_wraps;
+	DWORD fence;
+	/* the frame buffers */
+	D3DPRESENT_PARAMETERS parameters;
+	struct port_resource *back_buffer;
+	struct port_resource *front_buffer;
+	struct port_resource *depth_buffer;
+	struct D3DSurface *render_target;
+	struct D3DSurface *depth_target;
+	D3DVIEWPORT8 viewport;
+	D3DGAMMARAMP gamma;
+	DWORD flicker_filter;
+	BOOL soft_display_filter;
+	float back_buffer_scale[2];
+	/* presentation */
+	unsigned long swaps;
+	unsigned long persist_requests;
+	/* states */
+	DWORD shader_constant_mode;
+	DWORD pixel_shader;
+	D3DPIXELSHADERDEF pixel_shader_program;
+	int has_pixel_shader_program;
+	/* the final combiner's two constants: the program's
+	   (PSFinalCombinerConstant0 and 1), or the render states
+	   D3DRS_PSFINALCOMBINERCONSTANT0 and 1 when set after it (function_18ee0) */
+	DWORD final_constants[2];
+	float vertex_constants[PORT_VERTEX_CONSTANTS][4];
+	DWORD const *vertex_program;
+	DWORD vertex_program_address;
+	void *vertex_attributes;
+	DWORD *stipple;
+	DWORD scissor_count;
+	BOOL scissor_exclusive;
+	struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
+	struct D3DPalette *palettes[PORT_TEXTURE_STAGES];
+	struct D3DResource *indices;
+	UINT index_base;
+	/* the vertex streams D3DDevice_SetVertexShaderInputDirect last gave:
+	   per stream the buffer word, the stride and the offset (function_1c620
+	   keeps them in that order, 12 bytes a stream, in s_shader_cache) */
+	DWORD streams[16][3];
+	UINT stream_count;
+	/* immediate drawing */
+	int in_begin;
+	D3DPRIMITIVETYPE primitive;
+	float vertex_registers[PORT_VERTEX_REGISTERS][4];
+	unsigned long vertices;
+	unsigned long primitives_begun;
+	unsigned long draws;
+	unsigned long clears;
+	unsigned long callbacks;
+};
+
+extern struct port_graphics_state port_graphics;
+
+/* the device's words as the game sees them */
+static inline struct port_device_words *port_device_words(void)
+{
+	return (struct port_device_words *)port_graphics.device;
+}
+
+/* the push buffer (push.c): a pointer with room for that many words, which
+   the game fills and hands back through the device's push pointer */
+DWORD *port_push_reserve(DWORD words);
+/* the push buffer at the size the game asked for (or the default) */
+int port_push_create(void);
+void port_push_destroy(void);
+
+/* the push words the game wrote itself (graphics_draw.c): those written
+   since the device last read them, up to the push pointer, are run (the
+   device's calls do this first whenever they get control); after a space
+   request or a new buffer the reading goes on from the pointer. The
+   attribute table the game passes with its vertex program (function_1c330's)
+   lays out the inline vertex array. */
+void port_push_run(void);
+void port_push_resync(void);
+void port_inline_attributes(void const *table);
+/* push words read, and those passed over (methods not run) */
+void port_push_counts(unsigned long *read, unsigned long *passed);
+/* the draws from vertex streams: drawn, vertices read, and those not
+   drawn (no table, a buffer word the device cannot read, an attribute
+   type it does not know) */
+void port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
+
+/* the push recorder (record.c): with HALO2_PORT_PUSH_RECORD naming a
+   file, every space request goes through it, so each block of words the
+   game writes is read and counted under the game function that asked */
+#define PORT_RECORD_HEADROOM_WORDS 0x80
+void port_record_open(void);
+int port_record_active(void);
+void port_record_start(void);
+DWORD *port_record_reserve(void *writer, DWORD words);
+void port_record_frame(void);
+void port_record_close(void);
+
+/* the vertical blank (device.c) */
+void port_vblank_start(void);
+void port_vblank_stop(void);
+
+/* ---- the vertex stage (graphics_program.c) ---- */
+
+/* a vertex as the vertex program leaves it: its position output (x and y
+   in the window, z in 24-bit depth steps, w), its two colour outputs
+   (each part kept within 0 to 1) and its four texture coordinate outputs */
+struct port_vertex_out
+{
+	float x, y, z, w;
+	float color[4];
+	float specular[4];
+	float texture[4][4];
+};
+/* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
+   program memory at that address and is the one selected */
+void port_program_load(DWORD const *program, DWORD address);
+/* D3DDevice_SelectVertexShaderDirect's address */
+void port_program_select(DWORD address);
+/* whether a program is loaded where the selected one starts */
+int port_program_ready(void);
+/* vertices run, and operations the stage did not know */
+void port_program_counts(unsigned long *runs, unsigned long *faults);
+/* one vertex through the selected program, the vertex registers as its
+   inputs; 1 when it ran */
+int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out);
+
+/* ---- triangles (graphics_raster.c) ---- */
+
+struct port_target;
+
+/* a triangle in the window: its corners' places and colours, and what the
+   pixel stage reads at them (the second colour, the texture coordinates) */
+struct port_triangle
+{
+	float x[3], y[3];
+	float z[3], w[3];            /* the position output's z and w (the depth test) */
+	float color[3][4];
+	float specular[3][4];
+	float texture[3][4][4];
+};
+/* the triangles of a primitive's vertices (a list, a strip, a fan, a list
+   of quads; the other kinds make none), at most room of them */
+unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
+	struct port_triangle *out, unsigned room);
+/* the software rasteriser: the triangles into the target's memory, within
+   the rectangle x0, y0 to x1, y1 (not included), the colour word's bytes
+   that mask covers alone; the pixels written. With a pixel stage (not
+   NULL) each pixel goes through it: textures, the pixel program, the
+   alpha test and the blend (graphics_pixel.c). */
+struct port_pixel_state;
+unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
+/* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
+   those whose corners turn anticlockwise on the screen, 0x900 those that
+   turn clockwise), packed to the front; how many are left */
+unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
+/* the triangles cut at the near plane (w at least near): those wholly
+   before it dropped, those across it cut into one or two, into out (room
+   for twice count); how many are left */
+unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
+
+/* ---- the pixel stage (graphics_pixel.c) ---- */
+
+/* a stage's texture as the pixel stage reads it: level 0 */
+struct port_sampler
+{
+	int on;
+	int kind;                    /* how a texel is read (graphics_pixel.c) */
+	BYTE const *bits;            /* level 0, at the cached view */
+	DWORD format, width, height, pitch, bytes;
+	int linear;                  /* coordinates in texels (else in fractions of the size) */
+	int swizzled;                /* texels in function_358d0's order */
+	DWORD address_u, address_v;  /* D3DTSS_ADDRESSU and V */
+	DWORD mag_filter, min_filter;
+	DWORD border;                /* D3DTSS_BORDERCOLOR */
+	DWORD const *palette;        /* the stage's palette, for the palette format */
+};
+
+/* what a draw's pixels go through, taken from the device's state when the
+   draw starts */
+struct port_pixel_state
+{
+	int on;                      /* any of the below */
+	int program;                 /* a pixel program is set */
+	D3DPIXELSHADERDEF definition;
+	DWORD final_constants[2];
+	DWORD texture_modes[PORT_TEXTURE_STAGES];
+	struct port_sampler samplers[PORT_TEXTURE_STAGES];
+	int magnified[PORT_TEXTURE_STAGES];
+	int blend;
+	DWORD source_factor, destination_factor, operation, blend_color;
+	int alpha_test;
+	DWORD alpha_function, alpha_reference;
+	/* the depth test: 0 off, 1 the window z, 2 w (D3DRS_ZENABLE), its
+	   compare function and write, the depth target's words and the depth
+	   clip planes (w within them is kept, in the game's 24-bit units) */
+	int depth;
+	DWORD depth_function;
+	int writes_depth;
+	BYTE *depth_bits;
+	DWORD depth_physical, depth_pitch, depth_width, depth_height;
+	float depth_near, depth_far;
+};
+
+/* the state of a draw; 1 when its pixels need the pixel stage */
+int port_pixel_begin(struct port_pixel_state *state);
+/* a triangle's texture coordinate change across one pixel (x, then y):
+   chooses the magnifying or the minifying filter per stage */
+void port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
+/* a pixel's colour (red, green, blue, alpha) from its colours and texture
+   coordinates: the textures and the pixel program */
+int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
+	float const texture[4][4], float out[4]);
+/* the alpha test (0: the pixel is not written) and the blend with the
+   target's word, into color */
+int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
+/* the depth test of a pixel at a depth (24 bits) against the depth
+   target's word there: 1 when it passes */
+int port_pixel_depth_passes(struct port_pixel_state const *state, DWORD depth, DWORD word);
+
+struct port_pixel_counts
+{
+	unsigned long shaded;               /* pixels through a pixel program */
+	unsigned long blended;              /* pixels blended */
+	unsigned long alpha_tested_out;     /* pixels the alpha test kept out */
+	unsigned long culled;               /* triangles the cull mode dropped */
+	unsigned long formats_unknown;      /* draws with a texture of a format the stage does not read */
+	unsigned long textures_unknown;     /* draws with a cube or volume texture */
+	unsigned long texture_modes_unknown;/* draws with a stage in a texture mode the stage does not run */
+	unsigned long software_for_backend; /* draws the drawing backend handed to this path */
+	unsigned long depth_tested_out;     /* pixels the depth test kept out */
+	unsigned long depth_clipped;        /* pixels outside the depth clip planes */
+	unsigned long near_cut;             /* triangles the near plane cut (the depth test on w) */
+	unsigned long stencil_unrun;        /* draws with the stencil test on (not run yet) */
+};
+extern struct port_pixel_counts port_pixel_counts;
+/* a triangle's corner to the fixed-point step both rasterisers work in:
+   1/256 of a pixel, the pixel's centre at the whole step (the window's
+   coordinate less a half, to the nearest step) */
+#define PORT_RASTER_STEP 256
+/* a colour part exactly half-way between two bytes goes to the lower:
+   each part less 1/1024 of a byte's step (1 / (255 * 1024)) before it is
+   rounded, in the software rasteriser and in the drawing backend's
+   fragment shader alike, so the two agree where their single-precision
+   weighing lands either side of the half (the bits: the same float) */
+#define PORT_RASTER_NUDGE (1.0f / (255.0f * 1024.0f))
+#define PORT_RASTER_NUDGE_BITS 0x36808081u
+
+/* ---- colour targets and the frame (graphics_target.c) ---- */
+
+/* a target the device can work on: a linear surface of 32-bit pixels in
+   the device's video memory: a colour target (the back buffer and the
+   game's views of it, function_14600) or the depth and stencil buffer
+   (format 0x2a: a 24-bit depth above an 8-bit stencil in each word) */
+struct port_target
+{
+	DWORD physical;    /* the data word: where its pixels are */
+	BYTE *bits;        /* the cached view of them */
+	DWORD width, height;
+	DWORD pitch;       /* bytes from one row to the next */
+	DWORD format;      /* the device format */
+	int depth;         /* 1 for the depth and stencil buffer */
+};
+
+/* the depth and stencil format the device works on: 0x2a, the one
+   function_12490 asks for and function_128c0 asks for unless g_485ac8 is
+   set (then 0x2b, the floating-point depth, which the device counts only) */
+#define PORT_DEPTH_FORMAT 0x2a
+/* a depth word: the depth in the top 24 bits, the stencil in the low 8 */
+#define PORT_DEPTH_MAX 0xffffffu
+#define PORT_DEPTH_WORD(depth, stencil) (((DWORD)(depth) << 8) | ((DWORD)(stencil) & 0xffu))
+/* the 24-bit depth of a clear's depth value (0 to 1, the nearest step) */
+DWORD port_depth_of(float z);
+
+/* the target a surface header describes; 0 when the device cannot work on
+   it (another format, or memory that is not the device's) */
+int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out);
+/* the same for the depth and stencil buffer (format 0x2a) */
+int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out);
+/* the triangles of an immediate primitive (D3DDevice_End), into the
+   render target within the viewport: in memory, or by the drawing backend
+   on its image */
+void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count);
+/* D3DDevice_Clear on the render target and the depth target, within the
+   viewport: the colour part (flags 0xf0, or some of its bits), the depth
+   (flag 1) and the stencil (flag 2) */
+void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);
+/* the game is about to read or write a resource's memory itself (a lock,
+   the pixel finder) */
+void port_target_memory_access(struct D3DPixelContainer const *container);
+/* a frame ends (D3DDevice_Swap): the back buffer is the frame */
+void port_target_present(void);
+/* the device's frame buffers go or change (release, reset, creation), or
+   one block of video memory goes */
+void port_target_forget_all(void);
+void port_target_forget(void const *memory);
+
+/* what the target layer has done so far */
+struct port_target_counts
+{
+	unsigned long software_clears;   /* done in the device's memory */
+	unsigned long backend_clears;    /* done by the drawing backend on its image */
+	unsigned long uncleared;         /* a target the device cannot work on, or no colour asked */
+	unsigned long uploads;           /* memory to the backend's image */
+	unsigned long downloads;         /* the backend's image to memory */
+	unsigned long frames_written;    /* frame files */
+	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
+	unsigned long frames_different;  /* and how many of them differed (more than below) */
+	unsigned long frames_near;       /* how many differed by one step in a byte alone, in few pixels (blended
+	                                    colours weighed either side of a rounding point) */
+	/* the depth and stencil buffer */
+	unsigned long depth_software_clears;   /* done in the device's memory */
+	unsigned long depth_backend_clears;    /* done by the drawing backend on its image */
+	unsigned long depth_uncleared;         /* no depth target, or one the device cannot work on */
+	unsigned long depth_checked;           /* the check: depth images compared with the memory */
+	unsigned long depth_different;         /* and how many of them differed */
+	/* drawing */
+	unsigned long software_draws;          /* primitives drawn in the device's memory */
+	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
+	unsigned long undrawn;                 /* no program, no target the device works on, or a kind not drawn */
+	unsigned long triangles;               /* triangles drawn (either way) */
+	unsigned long pixels;                  /* pixels the software rasteriser wrote */
+};
+extern struct port_target_counts port_target_counts;
+
+/* host calls for the tests and for a run's notes (plain C calls):
+   "headless", or "vulkan: " and the host device's name */
+char const *port_backend_name(void);
+/* the back buffer's pixels as the backend holds them (the drawing
+   backend's image when it is on, the device's memory when not), rows of
+   width * 4 bytes with no padding; the bytes written, 0 when there is no
+   back buffer or the room is too small */
+unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room);
+/* the eight counts above, in their order */
+void port_backend_counts(unsigned long counts[8]);
+/* the depth and stencil buffer's words as the backend holds them (the
+   drawing backend's image when it has one, the device's memory when not),
+   width words a row; the bytes written, 0 when there is no depth buffer
+   the device works on or the room is too small */
+unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room);
+/* the five depth counts above, in their order */
+void port_backend_depth_counts(unsigned long counts[5]);
+/* the drawing counts above, in their order, then the vertex stage's runs
+   and faults, the frames near, the push words read and passed over */
+void port_backend_draw_counts(unsigned long counts[10]);
+
+/* ---- the drawing backend (graphics_vulkan.c): off unless
+   HALO2_PORT_GRAPHICS is "vulkan" and the host has a Vulkan device ---- */
+
+/* whether the backend is on (the first call tries to start it) */
+int port_vulkan_on(void);
+/* whether the backend is on with the check (HALO2_PORT_GRAPHICS_CHECK):
+   the headless device's memory is kept alongside the backend's image, and
+   every presented frame's image is compared with it */
+int port_vulkan_checking(void);
+/* draws triangles on the target's image, within the rectangle, the
+   colour word's bytes that mask covers alone; the results as
+   port_vulkan_clear's */
+int port_vulkan_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask);
+/* the host device's name once the backend is on */
+char const *port_vulkan_device_name(void);
+/* clears a rectangle of the target's image to a colour (every channel);
+   1 when the backend did it, 2 when it did and the caller is to do the
+   same clear in the memory too (the check), 0 when it is off or failed */
+int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color);
+/* clears a rectangle of the depth and stencil image: aspects 1 the depth,
+   2 the stencil (the other is kept), to the parts of a depth word; the
+   results as port_vulkan_clear's */
+int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height,
+	DWORD aspects, DWORD word);
+/* whether the backend keeps the depth buffer as a floating-point depth
+   (the host device has no 24-bit one), for the notes */
+char const *port_vulkan_depth_format_name(void);
+/* the game (or the device's own software path) is about to read or write
+   the memory at this physical address: when an image covers it and holds
+   newer pixels they are copied to the memory first, and the memory counts
+   as newer from here on (with the check the memory is never behind, and
+   what the game writes is found by comparing) */
+void port_vulkan_memory_access(DWORD physical);
+/* brings the target's image up to date with the memory when the memory is
+   newer and waits for the host device; 1 when there is an image. With the
+   check, the image is then compared with the memory, byte for byte. */
+int port_vulkan_settle(struct port_target const *target);
+/* brings the target's image up to date with the memory (what the game or
+   the software path wrote there since) and waits for the host device, as
+   port_vulkan_settle but without the check's comparison; 1 when there is
+   an image */
+int port_vulkan_sync(struct port_target const *target);
+/* the image's pixels as the backend holds them (width * 4 bytes a row);
+   0 when there is no image */
+int port_vulkan_read(struct port_target const *target, unsigned char *pixels);
+/* drops the image over this physical address, or every image */
+void port_vulkan_forget(DWORD physical);
+void port_vulkan_forget_all(void);
+
+/* a log line on the host's standard error, at most once per message */
+void port_graphics_note(char const *message);
+
+#endif

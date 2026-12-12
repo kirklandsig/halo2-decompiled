@@ -19,7 +19,12 @@ struct s_bink_sound_track
 	byte unknown08[0x18];
 };
 
-s_bink_sound_track g_4e9300[8];
+/* retail keeps no array of its own here: the callback reads track * 0x20 + 0x4e9304 (verified at 0x156b4a), inside
+   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_4e92e8, src/unknown_156b60.cpp, whose count 0x156b60 bounds
+   at 64), so the tracks are those entries seen from their +0x18 */
+struct s_render_entry_156b60;
+extern s_render_entry_156b60 g_4e92e8[64];
+#define g_4e9300 ((s_bink_sound_track *)((byte *)g_4e92e8 + 0x18))
 
 // @retail 0x1564e0
 long bink_playback_ticks_remaining(void)

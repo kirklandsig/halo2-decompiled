@@ -3,6 +3,9 @@
    0x45a490, screen 0x1e); its mode says what it signs them in for */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <string.h>
 #include "screen_widgets.h"
 #include "unknown_234c64.h"
@@ -370,7 +373,9 @@ bool function_19a76d(short index);
 void __stdcall function_238f3f(long controller_index, void *message, unsigned __int64 value);
 c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_253185(s_screen_parameters *parameters);
+#if !GAME_BUILD
 extern bool g_54e7cc;
+#endif
 
 /* A goes on to what the screen signs the users in for; B leaves, or signs
    the user out */

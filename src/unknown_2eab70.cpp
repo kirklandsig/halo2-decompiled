@@ -1,4 +1,4 @@
-// @flags /Od /Ob1 /GL- /GX
+// @flags /Od /Ob1 /GL- /GX /GF
 // Havok (third-party physics library): the unoptimised build (inline
 // functions expanded, nothing else optimised) of two queries of one shape
 // against a shape holding a tree of parts. The first is the same query as
@@ -13,6 +13,9 @@
 #include "pair_agents_2eab70.h"
 #include "timer_mark_2ebc80.h"
 #include "side_bounds_2e9140.h"
+// the game's linked-node getter, whose bytes are those of the tree shape's
+// container getter (src/unknown_183c60.cpp)
+#include "query_node.h"
 
 typedef unsigned char byte;
 
@@ -22,15 +25,6 @@ struct s_flag_byte
 	byte value;
 	bool is_set() const;
 	s_flag_byte *set(byte new_value);
-};
-
-// the game's linked-node getter, whose bytes are those of the tree shape's
-// container getter (src/unknown_183c60.cpp)
-struct s_node
-{
-	byte unknown00[0xc];
-	s_node *next;
-	s_node *function_965e0() const;
 };
 
 // the game's flag copy, whose bytes are those of the collector's stop flag

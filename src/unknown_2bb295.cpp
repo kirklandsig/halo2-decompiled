@@ -1,4 +1,7 @@
 #include <string.h>
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "screen_widgets.h"
@@ -62,8 +65,10 @@ struct s_variant_definition_view
 	long bitmap_tag_index;
 };
 
+#if !GAME_BUILD
 extern bool g_54d5a0;
 extern bool g_54e7cc;
+#endif
 
 /* "squad setting list" (vtable 0x45c5f8) */
 class c_squad_setting_list : public c_class_1474e8

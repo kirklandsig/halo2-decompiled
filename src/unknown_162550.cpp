@@ -32,7 +32,11 @@ color3f *g_46871c = (color3f *)&g_440a10.red;
 color3f *g_468724 = (color3f *)&g_440a30.red;
 color3f *g_46872c = (color3f *)&g_440a50.red;
 
-bool g_476fcc;
+/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+   include/network_voice.h) */
+class c_voice_xhv;
+extern c_voice_xhv g_476fc8;
+#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 extern long g_4ba04c;
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */

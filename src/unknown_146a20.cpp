@@ -54,7 +54,11 @@ long g_47988c;
 long g_479890;
 c_havok_abstract_allocator *g_479894;
 c_havok_abstract_allocator *g_479898;
-long g_4798b4 = 1;
+/* the reference count of the game's Havok allocator g_4798b0 (src/unknown_1470f0.cpp): its field at +4, after its
+   table pointer (verified at 0x4798b0: 0x45378c, then 1), which 0x146a20 increments at 0x146a97 */
+class c_game_havok_memory;
+extern c_game_havok_memory g_4798b0;
+#define g_4798b4 (*(long *)((byte *)&g_4798b0 + 4))
 bool g_47f05a;
 bool g_47f05b;
 
@@ -796,6 +800,50 @@ bool g_47f05b;
 // storage subclass 35 (140 B); pool placed via `(byte *)g_479894 + sizeof` 44 (131 B); reference renaming `g_479894`
 // on the storage subclass 28 (139 B, not kept: shorter than retail, global-renaming reference, and `0x453760` still
 // dropped). The abstract vtable store `0x453760` drops in all 13 trials. Body unchanged at 34.
+// M3 lane 15 r212 (H2M_FAST with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x1470f0, 0x147110 and 0x22c0a0, MATCH each
+// run, 0x146e30 120; control 34 at 141/146 B, aligned 5; header and body restored). Shared header, the abstract
+// constructor's loop body: the NONE word as `-(long)(i == 3)` 34; as `i != 3 ? 0 : NONE` 34; a zero store followed by
+// `if (i == 3)` storing NONE over it 34; the loop through a `long *` local naming the words 34 (same code each, the
+// 0x453760 store still dropped, siblings unchanged). Body: the buffer and pool addresses through a C++ style pointer cast 34
+// (same code). Body unchanged.
+// M3 lane 8 r300 (fast with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x1470f0, 0x147110 and 0x22c0a0, MATCH unless given,
+// 0x146e30 120; control 34; header and body restored each time). Body: `block` typed as the abstract allocator 34; the
+// placement through an explicit `::operator new(sizeof, block)` call expression 34 (same code each). Shared header: the
+// fixed base's three stores through a named pointer to itself 34 (same code); the abstract constructor's three zeros as
+// one chained assignment with NONE stored after 32 (0x146b80 6 and 0x22c3e0 6, both lost; 0x146e30 123); NONE stored
+// first, then the three zeros in a loop 31 (0x146b80 4, lost; 0x146e30 124). The 0x453760 store drops in each. Body
+// unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x22c3e0,
+// 0x22c0a0, 0x1470f0 and 0x147110, MATCH each run, 0x146e30 120; control 34). The construction through file-local
+// creators (one taking the block and returning the fixed allocator, one taking the address and returning the pool) with
+// the pool's offset from a function returning 0x15040, g_479888 read at each call, `static inline` 36 (146 B: retail's
+// arm reload and join lea, the 1 as immediates), `static __forceinline` 36 (same code); with a `block` local, the fixed
+// creator typed to the fixed allocator 34; without the size function 34; untyped with the size function 34 (same code
+// as main each). The 0x453760 store drops in all five. Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0x146b80 and 0x22c3e0, MATCH each run; control 34). New: the storage as a first base
+// ahead of the fixed allocator (multiple inheritance; the allocator stays at offset 0 and the bytes land at +0x30), its
+// constructor passing that member and its size, placed through g_479888 35 (140 B), through `block` with an empty
+// constructor on the storage base 35; a 16-byte-aligned derived storage type with static create and size members and
+// a pool creator 35 (140 B). Re-measured lane 11 r228's creators: place-only creator with the size function 36 (146 B),
+// with a `block` local 34, the pool creator alone 34. The 0x453760 store drops in all six. Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x146b80 and 0x22c3e0, and for header forms also 0x146ac0, 0x146bf0, 0x1470f0,
+// 0x147110 and 0x22c0a0, MATCH each run, 0x146e30 120 unless given; control 34; header and body restored each time).
+// Shared header: the fixed base's count cleared ahead of its buffer and size 32 (141 B, 0x146e30 121; a statement
+// order, not kept); the refcount header with an empty non-virtual destructor 34; the abstract loop's NONE test as
+// `i >= 3` 34; the abstract loop as `for (long i = -1; ++i < 4;)` 34 (same code each). Body: the two publications in
+// one comma expression 34 (same code). The 0x453760 store drops in all five. Body unchanged.
+// AC678. The fixed base taking an end address and subtracting the stored start, subtracting
+// the incoming start, or taking an already aligned end gives 36 each, 38 with embedded storage.
+// End and length or a dword count give 34 each, 35 embedded. The count loses 0x146b80 (24).
+// Publishing from the buffer owner's constructor, as a base or a member, gives 34 with a
+// block guard and 35 testing placement failure. The 35s recover the arm reload and LEA.
+// The abstract table write at +0x29 is still missing in every form.
+// With storage in the fixed object, the arm reload and LEA agree but the abstract table store still drops.
+// A typed saved page assigned as a unit / value-initialized / set with function_2d6fc0 / range first 61/46/72/33,
+// losing 0x146b80 and 0x22c3e0. Assigning the buffer and length together to a second base 16 (141 B, the
+// sentinel moves earlier and 0x15000 uses ESI), memcpy 16 (0x146b80 loses), including the count 41/41.
+// An incoming pair assigned / copy-constructed / masked after copying / read memberwise 42/42/54/42.
+// NOT kept: one-use aggregate and layout. The size load only aligns the later stores.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -987,6 +1035,9 @@ void function_146de0(void)
 	}
 }
 
+// score 120 (was 143): BLOCKED-BY 0x12c600: retail inlines the texture cache update (0x12c600)
+// at this one call site only (its other 13 callers call it), ours calls it; the padding is consumed
+// only when the allocation succeeds and the handle is published inside the retry loop.
 // MiniMax B (11-06) round 3: no new form, no lower score (120); the padding as the round-up of
 // the block (the block plus 0xf masked with 0xfffffff0, minus the block) measured as a long
 // adjustment inside the loop scores 143 and the same padding computed after the loop scores 149
@@ -1004,15 +1055,12 @@ void function_146de0(void)
 // our size spill and counter registers; the padding after the retry loop, which the earlier
 // round measured at 151, stays worse.
 // MiniMax b (11-04): no new form, no lower score; retail inlines the texture cache update (0x12c600) at this call site only, so the body stays 22 bytes short and keeps our size spill and counter registers.
-// score 120 (was 120): the function still misses retail's inline of the texture cache
+// Earlier (120, was 120): the function still misses retail's inline of the texture cache
 // update (0x12c600) at this one call site and stays 22 bytes short; unchanged this
 // round
-// score 120 (was 143): the function still misses retail's inline of the texture
+// Earlier (120, was 143): the function still misses retail's inline of the texture
 // cache update (0x12c600) at this one call site, so it stays 22 bytes short;
 // this round's trials in this file found no lower form of it
-// score 120 (was 143): BLOCKED-BY 0x12c600: retail inlines the texture cache update (0x12c600)
-// at this one call site only (its other 13 callers call it), ours calls it; the padding is consumed
-// only when the allocation succeeds and the handle is published inside the retry loop.
 // Lane 10 r15: `inline` on 0x12c600 inlines it at every caller (all 14 worse, matched 0x8c790,
 // 0x1241b0, 0x194260 lost; reverted). Retail computes the padding after the loop:
 // `long padding = (((dword)block + 0xf) & ~0xf) - (dword)block;` then `c_havok_fixed_memory(block,
@@ -1056,6 +1104,37 @@ void function_146de0(void)
 // (0x147110-0x147320, all MATCH) in the check, align ratio 0.945 (this body 0.769): left are the inlined update
 // (0x146e9c-0x146ed9) and `push 1` (0x146f9a) placed earlier; a local for the placement result 168. Not kept: 147 >
 // 120. The update's body written into function_80e14 (header restored) 202, as the 207 above.
+// M3 lane 11 r224 (fast with 0x12c600, 0x146de0 and the update's eleven matched callers; control 120). Diagnostic
+// (reverted): `/Ob1` dropped from the update's own file 246 (510 B) and every caller loses its match (each 55 B long):
+// without the flag the link expands the update at every site, not at this doubly nested loop only, so the one-site
+// expansion is a threshold calibration; with the post-loop padding as well 202 (486 B). Forms: the post-loop padding
+// re-measured 147 (356 B), as `(0x10 - (block & 0xf)) & 0xf` 148 (355 B), with the block as `void *` 147 (same code).
+// Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0x12c600, 0x146de0 and the six allocator methods, all MATCH; control 120 at 389 B).
+// Retail's expansion keeps the update's four callees as calls; ours, given an inlinable update, expands them as well:
+// `inline` on 0x12c600 (diagnostic) 246 (510 B), with the post-loop padding 202 (486 B), that plus a depth limit of two
+// around this function (diagnostic) 202 (no effect). Forms: the post-loop padding re-measured 147 (356 B); the in-loop
+// adjustment kept unconsumed and subtracted at the constructor argument, short 132 (385 B), long 134 (376 B); an early
+// `return g_4798a0;` when it is set 120 (same code). Body unchanged.
+// M3 lane 5 r317 (H2M_FAST; control 120 at 389 B). Diagnostic (restored): the update's body moved into its four
+// callees' file (no /Ob1): fast and the plain full-image check agree, 246 (510 B), the update expanded at all 14
+// sites (each caller +55 B) and its own copy still calls its callees, so the full image's inline limit does not
+// separate the sites either. Forms: the padding after the loop through a named aligned pointer 145 (358 B); the
+// success arm ending the loop with `break` and the halving at the loop end 120 (same code); the retry as a `for`
+// loop from 0x800000 down with the in-loop adjustment and `break` 120 (same code), with the padding after it 145
+// (358 B); the result read into a named local at the one exit 120 (same code). Body unchanged.
+// AC678. The update stays out of line with its force-inline declaration before the retry
+// header (120, post-loop rounding 147). Original end minus aligned start after the loop,
+// per attempt and on success gives 145/160/143, trimming only on a remainder 136/136/133,
+// advancing by the short adjustment 124/127/115. The 115 puts size in EBP but keeps the
+// block in EBX. NOT kept: only five better and 384/411 B. Halving 16-byte units with
+// a final byte adjustment or the interval length gives 162/159.
+// F556. Retry by size exponent 149, failed-attempt shift 149 or whole MiB with a final half 150
+// (frame 0x18). Exponent with short offset 139. Exit on the published handle with short offset
+// 136, convert it after retry and use the scratch buffer alignment test 147. Divide bytes by two
+// with final rounding 140 (size EBP and block EDI, extra sign correction). Round past the preceding
+// byte after the loop or on success 146/137. Count complete groups plus the tail from the block or
+// handle 150/150, deduct only the missing bytes of a partial tail 145. The update remains a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "input_record.h"
 #include "engine_peer.h"
 #include "unknown_157450.h"
 #include "game_engine_events.h"

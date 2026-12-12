@@ -120,8 +120,12 @@ INLINE_THRESHOLD = 81
 # entries of the cycles it reaches, so that calling it first does not move theirs.
 #   0xdbc80: the cycle around 0xd6800 (130 functions); with 0xb8540 decompiled the file order enters it at 0xb8540
 #     (ai.cpp), and 0x1ed340 or 0xe18d0, custom in retail, becomes the target of the closing call.
-#   0xbab40, 0xcbf60, 0x20d0c0, 0x25d020: the entries the file order already gives the cycles 0xdbc80 reaches.
-ENTRY_FIRST = [0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
+#   0xbab40, 0xcbf60: the entries the file order already gives the cycles 0xdbc80 reaches.
+#   0x1fbac0: the cycle 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 -> 0x25b620 -> 0x1fb7e0. Entered at 0x1fb7e0,
+#     0x1fb7e0 takes /Gr's default convention where retail's is custom, and its callers follow. With 0x1fbac0 live, the
+#     cycles around 0x20d0c0 and 0x25d020 join this one (about 33 functions), so their own entries below are passed over;
+#     they stay listed for the trees where those cycles are separate.
+ENTRY_FIRST = [0x1fbac0, 0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
 BALLAST_FUNCTIONS = 9000  # comfortably past the size where inlining changed
 TOOL_TIMEOUT = max(1, int(os.environ.get('HALO2_TOOL_TIMEOUT') or 600))
 # ^ seconds one cl/link/lib run may take before it is killed and retried once;
@@ -503,6 +507,16 @@ def tool_arg(arg):
     return arg
 
 
+def sdk_tool_command(tool, args, xdk):
+    """Builds the command and environment for a tool in the Xbox SDK."""
+    include, lib = (tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
+    env = dict(os.environ, INCLUDE=include, LIB=lib)
+    command = [os.path.join(xdk, 'bin', 'vc71', tool), '/nologo', *(tool_arg(a) for a in args)]
+    if sys.platform == 'darwin':
+        command.insert(0, 'wine')
+    return command, env
+
+
 def _run_tool_once(command, cwd, env):
     """Runs command in its own process group, so a timeout can kill the whole
     tree. The SDK's tools are launched through a wrapper that execs Wine, and
@@ -527,9 +541,7 @@ def run_tool(tool, args, cwd, xdk):
     """Runs one of the SDK's tools and returns what it printed. A tool that
     produces nothing for TOOL_TIMEOUT seconds is killed and tried once more:
     Wine sometimes wedges cl.exe or link.exe at 0% CPU."""
-    include, lib = (tool_arg(os.path.join(xdk, d)) for d in ('include', 'lib'))
-    env = dict(os.environ, INCLUDE=include, LIB=lib)
-    command = [os.path.join(xdk, 'bin', 'vc71', tool), '/nologo', *(tool_arg(a) for a in args)]
+    command, env = sdk_tool_command(tool, args, xdk)
     for attempt in (1, 2):
         try:
             returncode, stdout, stderr = _run_tool_once(command, cwd, env)

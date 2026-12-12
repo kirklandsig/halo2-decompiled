@@ -4,7 +4,7 @@
 #include <math.h>
 #include "sphere_set_shape.h"
 
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4];
 
 // three-term dot product of two vectors
 inline float dot3_2fc670(__m128 const &a, __m128 const &b)
@@ -86,7 +86,7 @@ answer_2fc670 spheres_2fc670::function_2fc670(segment_2fc670 const *segment, hit
 			hit->fraction = fraction;
 			found = true;
 			__m128 const scale = _mm_set_ps1(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, scale), start), _mm_mul_ps(scale, end));
+			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, scale), start), _mm_mul_ps(scale, end));
 			hit->normal = point;
 			__m128 const inverse_radius = _mm_set_ss(1.0f / spheres[i].radius);
 			hit->part = i;

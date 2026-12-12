@@ -6,7 +6,7 @@
 #include "lane_b_flip_collectors.h"
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 struct description_2eda30;
 

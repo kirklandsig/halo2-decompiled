@@ -7,7 +7,7 @@
 #include "timer_mark_2ebc80.h"
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 struct c_query_transform
 {

@@ -6,7 +6,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* the planes of the icosahedron's twenty faces */
-plane3f const g_475340[20] =
+plane3f g_475340[20] =
 {
 	{ 0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
 	{ -0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
@@ -32,7 +32,7 @@ plane3f const g_475340[20] =
 
 /* the faces that can be nearest a direction in each octant (bit 0: x not
    positive, bit 1: y, bit 2: z) */
-long const g_475a70[8][4] =
+long g_475a70[8][4] =
 {
 	{ 0, 2, 3, 16 },
 	{ 1, 2, 4, 18 },

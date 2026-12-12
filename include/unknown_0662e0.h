@@ -9,6 +9,14 @@
 // fills it in; it can be replaced by a .dat configuration file (the wide string in
 // src/unknown_0662e0.cpp), downloaded from Xbox Live title storage through the online file g_477058. The field names give their offsets.
 
+struct s_connection_config
+{
+	long retry_interval;
+	long retry_count;
+	long connect_timeout;
+	long establish_timeout;
+};
+
 struct s_network_configuration_levels
 {
 	long base;
@@ -336,10 +344,17 @@ struct s_network_configuration
 	long value1688;
 	long value168c;
 	long value1690;
-	long value1694;
-	long value1698;
-	long value169c;
-	long value16a0;
+	union
+	{
+		struct
+		{
+			long value1694;
+			long value1698;
+			long value169c;
+			long value16a0;
+		};
+		s_connection_config connection;
+	};
 	long value16a4;
 	long value16a8;
 	long value16ac;
@@ -423,7 +438,8 @@ struct s_online_file
 	long unknown2c;
 };
 
-extern s_network_configuration g_network_configuration;
+extern s_network_configuration g_4ce040;
+#define g_network_configuration g_4ce040
 extern s_online_file g_477058;
 
 /* The event senders read the timeout at +4 in each 0x14-byte entry. */

@@ -12,6 +12,17 @@
 #include "slot_handler.h"
 #include <stddef.h>
 
+/* five handlers of g_46eeb8 (slot_handler.h), stored at retail's addresses: the descriptive names are aliases */
+#define g_actor_behavior_command_script_handler g_47e170
+#define g_actor_behavior_wait_handler g_47ebf8
+#define g_actor_behavior_15_handler g_47efa8
+#define g_actor_behavior_default_handler g_47d930
+#define g_actor_behavior_6c_handler g_47eba8
+
+/* the child tables the default and wait handlers point at, also at retail's addresses */
+#define g_actor_behavior_default_children g_46f350
+#define g_actor_behavior_wait_children g_46fba8
+
 /* behavior type 4: the actor runs its command script (s_actor_view's
    command_script_index) */
 struct s_command_script_behavior_state

@@ -164,9 +164,9 @@ typedef char assert_sweep_cell_count[(offsetof(class_2e1090, cells_used) == offs
 
 // the quantizing constants: the corner words' ceiling and floor, and the
 // bias that puts a value's integer part in its float's low bits
-static __declspec(align(16)) const float g_4125c0[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
-static __declspec(align(16)) const float g_4125d0[4] = {65532.0f, 65532.0f, 65532.0f, 65532.0f};
-static __declspec(align(16)) const float g_4125e0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+extern __declspec(align(16)) const float g_4125c0[4];
+extern __declspec(align(16)) const float g_4125d0[4];
+extern __declspec(align(16)) const float g_4125e0[4];
 
 inline void toggle_bit_2e1090(long *bits, long id)
 {

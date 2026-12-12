@@ -8,7 +8,7 @@
 #include "pair_agents_2eab70.h"
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4];
 
 struct c_query_transform
 {
