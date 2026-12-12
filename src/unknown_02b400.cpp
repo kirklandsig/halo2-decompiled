@@ -1728,6 +1728,13 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // the loop 854/887, inverse transform 822/948, all velocity loops 823/887. The gather with
 // spawn, clamp or transform keeps EBX and the 0x38390 call but is 142 bytes short and raises
 // 0x36b50 to 249. Acceleration loops restore the extra stack argument and expand the call.
+// M3 lane 5 r321 (fast screen with 0x38390, 0x391f0, 0x27aa0 and 0x22bbca MATCH, 0x36b50 242 each run; control 822).
+// Retail's 0x38390 has this function as its only caller and still calls it. Forms: the scan under `if (!inside &&
+// volume_count > 0)` (implied by the scan's own count) 879 (3499 B, frame 0xd4; 0x38390 still expands, unlike the
+// nearby-count guard above); the exclusion distance computed ahead of one `if (exclusion > 0.0f && ...) inside = true;
+// else` with the scan as a `for` that sets the flag and breaks 840 (3491 B); the spawn arm's lifetime and size draws
+// through random_real_range_28580 847 (3491 B); `inside` initialised from the whole exclusion test 822; the scan
+// index declared at the top of the particle loop 822. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
