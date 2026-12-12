@@ -1836,6 +1836,28 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // code); the fallback switch with case 1 written ahead of case 0 188 (same code). Allocator ranking on the control:
 // unscaled 29 takes EBX in the entry block, priority 26 takes EBX again later, the early-range result 8 gets EBP.
 // Body unchanged.
+// M3 lane 3 r380 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16). Forms: the shared texture in a named local tested by
+// the wait arm and copied to the result at the end of the `!unscaled` block 177 (648 B, first +0x97: the bitmap in EBP
+// and the result in ESI as retail); copied right after the call 188 (same code as main); the wait arm's test as
+// `result != NULL && (flags & 0x80) == 0` 188 (same code); the shared-texture getter (0x12c960, still MATCH) setting its
+// result ahead of the build call 213 (661 B), with the named local copied at the end 128 (650 B, first +0xcd; retail's
+// inlined getter sets its result before the build call's test, so that order has retail evidence), with it copied
+// right after the call 213; on the 128 form the priority chain as `long priority = 2; if (!restricted) { ... }` 221
+// (645 B), as one chain ending `else if (flags & 16) priority = 1; else priority = 2;` 124 (648 B; the last arm turns
+// branchless), as a nested conditional expression 124 (same code). Not kept: the copy's place is picked by score
+// (retail copies before the throttle test's branch, ours at the join), so the 124 form is match-only (kept as a
+// patch). A forced-ranking search on it (12 single decisions): none below 124; six register pairs differ (the
+// priority in ECX, retail's zero register in EBX after the load call, the loop's pointer and pool global). Body
+// unchanged.
+// M3 lane 8 r309 (H2M_FAST with 0x12c960, 0x12c990 and 0x12c820, all MATCH each run; control 188 at 651/658 B). On
+// lane 3 r380's 124 lead (rebuilt 124, first +0xcd; left: retail copies the shared texture into the result inside
+// the throttle test's block, computes the priority in ECX with `mov ecx, 2` ahead of the restricted test and tests
+// the flags in BL; ours copies at the join, uses EDX and CL and makes the last arm branchless): `long priority = 2;`
+// with the chain's restricted arm repeating it and no final else 210 (651 B, first +0x16); the same with an empty
+// restricted arm 221 (645 B); `short priority` 136 (648 B). The lead without its getter change (main's getter, the
+// shared local copied at the end, the flat chain) 164 (648 B, first +0x97). On main: the chain ending
+// `else if (flags & 16) priority = 1; else priority = 2;` 214 (653 B). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

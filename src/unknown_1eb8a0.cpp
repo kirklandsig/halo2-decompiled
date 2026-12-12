@@ -4,6 +4,7 @@
 #include "kill_volumes.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "vector2f_normalize.h"
 #include <math.h>
 #include <string.h>
 
@@ -1249,6 +1250,11 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // together scored 689. Qualifying the speed measurement by time and state scored 670, resolving acceleration
 // with admission 684, and measuring only in the positive-speed phase 681. Using remaining clearance scored
 // 662 at 2872 bytes. All eight still load the supplied direction into EBX at entry.
+// At activation / refresh / both, staging the difference before in-state normalization 702/693/730,
+// resolving the fallback in the working vector 683/686/755, storing directly on success or failure
+// 715/695/785. Carrying the heading through the angle limit from refresh / activation 693/787,
+// storing it in the two angle branches 735/807. At 755/785/787/807 the sample takes EBX with
+// the zero-tick cmove. The direction displaces the clock from EDI. The frame stays 0x24.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2017,13 +2023,23 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
-// score 110 (was 313), 2140/2140 B, full check 0 LOST (0x1c5210 and 0x1ed340 MATCH): 0x1c5210 matrix copy via
+// score 83 (was 110): planar_scale in place on the two-point delta keeps XMM0 live through the
+// acceleration choice and zero in XMM4. Plain 2140/2140 B, frame 0xd8. Left at +0x58 is the change
+// byte after both pointer saves, then the first velocity store, the support component in EAX for EDX,
+// the sample copy and probe registers, planar store order and closing add operands.
+// AC r677 (fast on 110): change flag at entry alone or with both vectors 107, NOT kept: order.
+// Typed input 118, output directly or with a vector pointer 337/110, both records 345/400.
+// Axis subtraction 108, all three adjustments in loops 112. vector3f_assign, adding vector3f_scale
+// and using helpers throughout all give 110. Separate planar output 401, initialized from delta 397.
+// On 83 the named owner lookups, typed support and constraint records, Havok surface components,
+// chained support getter and separate support handle all give the same 83.
+// At 110, 2140/2140 B, full check 0 LOST (0x1c5210 and 0x1ed340 MATCH): 0x1c5210 matrix copy via
 // component_matrix_frame/havok_from_vector3d stops LTCG hoisting 1.0f/matrix stores out of the probe loop; dropped
 // component_index/component_data locals; vector3d_from_points3d; real a/b in planar slowdown; direct input target
 // reads and plain x/y scaling (delta.i *= scale gave 327; scalar x/y gives 110 without a 1-caller vector2f_scale); length_sq3f(output + 0xc); MAX(g_47f05c, ...) in probe; current before field_13
 // store; bool valid contact scan loop with per-iteration contact pointer. Remaining 83 diffs are register/schedule
 // ties (entry spills, disabled velocity.i store order, moving-object/field_50/probe regs, target add, closing adds).
-// score 313 (was 323): the rotated planar target feeds the two-point difference. Its components reach
+// Earlier 313 (was 323): the rotated planar target feeds the two-point difference. Its components reach
 // the magnitude in XMM0 and XMM1 as in retail. At +0x58 the change byte still clears after the two
 // pointer spills. The frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
 // 566), and the rigid-body indices come through the existing inline getter at both sites, which retail expands there
@@ -2214,13 +2230,12 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   vector2f delta;
   vector2d_from_points2d((point2f const *)(input + 0x124), &desired, (point2f *)&delta);
   real length = magnitude2d(&delta);
-  real x = delta.i;
-  real y = delta.j;
   real acceleration = (input[0x14] & 4) ? *(real *)(input + 0x148) : *(real *)(input + 0x144);
   real maximum = g_510c54->rate * acceleration;
-  if (length > maximum) { real scale = maximum / length; x = scale * delta.i; y = scale * delta.j; }
-  velocity->i += x;
-  *(real *)(output + 0x10) += y;
+  if (length > maximum)
+   planar_scale(&delta, maximum / length, &delta);
+  velocity->i += delta.i;
+  *(real *)(output + 0x10) += delta.j;
  }
  if (!(input[0x14] & 2) && !(2.25f > length_sq3f((vector3f const *)(output + 0xc))))
  {

@@ -185,6 +185,12 @@ void port_video_free(void *block)
 	pthread_mutex_unlock(&port_video_lock);
 }
 
+int port_video_contains(DWORD physical, size_t bytes)
+{
+	return port_video_cached && physical >= PORT_VIDEO_PHYSICAL_START && physical < PORT_VIDEO_PHYSICAL_END &&
+		bytes <= PORT_VIDEO_PHYSICAL_END - physical;
+}
+
 void port_video_usage(size_t *used, size_t *free_bytes)
 {
 	size_t total = 0;
@@ -425,6 +431,14 @@ void port_resource_free(struct port_resource *resource)
 			break;
 		}
 	pthread_mutex_unlock(&port_resource_lock);
+	/* the device reads the render target's header at the next clear: a
+	   surface that goes while it is the target is the target no longer */
+	if ((void *)port_graphics.render_target == (void *)resource)
+		port_graphics.render_target = NULL;
+	if ((void *)port_graphics.depth_target == (void *)resource)
+		port_graphics.depth_target = NULL;
+	/* an image the drawing backend keeps over this memory goes with it */
+	port_target_forget(resource->memory);
 	port_video_free(resource->memory);
 	resource->magic = 0;
 	free(resource);

@@ -2182,6 +2182,20 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // fraction pick as `<= 0` first copy, `< 1` interpolate, else second copy 419 (2102 B); scan 2's dot test as `0.0f >=
 // dot` 418 (same code); both scans' distance tests written best-first 418 (same code); the first-sample pointer formed
 // ahead of the second, its ternary as `opposite == NONE ? NULL : ...`, 440 (2088 B). Body unchanged.
+// M3 lane 3 r380 (fast screens with 0x22750, 0x22c30, 0x24550 and 0x23690, all MATCH each run; control 418 at
+// 2094 B). Reading: after scan 2 most rows differ only by the frame (0x1c against 0x2c shifts every argument and
+// home offset), so the tail copies and the blend are retail's instructions. Forms: the sample list local formed ahead
+// of scan 1 and read by it 623 (2071 B; 0x23690 220); the first sample formed right after the sample list with the
+// delta taken from it 439 (2088 B); a point3f pointer to the scan-2 sample's position for the offset and the distance
+// 593 (2076 B); the offset declared at the top of scan 2's loop body 418 (same code); the closest distance declared
+// ahead of the nearest index 416 (2094 B, a score-picked order under the bar); the opposite distance declared ahead
+// of the opposite index 419. Body unchanged.
+// M3 lane 8 r309 (fast screens with 0x22750, 0x22c30, 0x24550 and 0x23690, all MATCH each run; control 418 at
+// 2094/2122 B). On the tail after scan 2 (retail threads `opposite == NONE` to the first sample's copy and tests the
+// second sample on the add's flags): the first sample formed first, then the second preset NULL and set with the
+// fraction under one `if (opposite != NONE)` 444 (2086 B); the fraction as a conditional on the second sample 418
+// (same code); the fraction set in an if/else 418 (same code); the test written `second != NULL` 418 (same code);
+// the second sample as `samples + opposite` 418 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
