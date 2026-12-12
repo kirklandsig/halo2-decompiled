@@ -419,9 +419,16 @@ Roughly in order of how much of the game each item brings into the image:
    maintainer to decide. For the other 20 (487 references) the references
    disagree, which means the object's layout differs from retail's: that is
    layout work like item 3.
-7. **Reporting in the tools.** `tools/game_build.py` reports compile failures
-   and unresolved symbols. The reachability and starting-value numbers on this
-   page are measured by machine 3 for now and will move into the tool.
+7. **Game-build measurements.** Add `--data` to `python tools/game_build.py --stubs`
+   to write every named global to `build/game/data.tsv` after linking. The summary
+   counts each retail address once and gives both globals and bytes for `same`,
+   `differs`, `zero` (only retail has nonzero bytes) and `pointer unverified`
+   (the other bytes agree, but a pointer lacks a known retail address). Map
+   extents and known retail starts bound the comparison, with narrower bounds
+   for scalars. Pointer totals show right, wrong and unverified targets and the
+   globals holding wrong pointers. Named targets match by object and offset.
+   The `by content` subtotal checks unplaced targets against the full string
+   or each linked virtual-table slot. Reachability is still measured separately.
 
 Library code is not on this list: the 17 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
