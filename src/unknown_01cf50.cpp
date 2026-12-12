@@ -8169,44 +8169,22 @@ bool __stdcall function_52020(void *destination, long unknown, void const *sourc
 
 dword __cdecl function_131fc0(real alpha);
 
-// score 792 (was 805; full build; aligned rows 552 -> 438 in the reduced image): the stage states go through
-// sampler_state_write (each call keeps its own dirty-mask update, as retail), the blend alpha byte through
-// function_131fc0, the descriptor through select_immediate_descriptor, the program through function_15180,
-// and the second switch's case 0 as an if/else with a store in each arm. Left: retail inlines
-// D3DDevice_SetRenderState_ZEnable at the top and function_15180 at the end and calls 0x222d0 for three
-// blend states (inline decisions), keeps 0 in edi across the function and passes 0x1c710 its argument on the stack.
-// Current build 670 at 3352 B with the 0xbc frame, depth enable expanded and the state pointer pushed.
-// The Y reciprocal precedes the X translation store. NOT kept: order, one reciprocal per row 416. Five-row
-// initializer 670, repeated reciprocal expressions 416 (same instructions as the order change). Slot 14
-// through function_1cbe0 twice 670, first only 683. NOT kept: extra calls, function_1cc30 twice 628,
-// after function_1cbe0 664. RGB loop with assignment or memcpy, rgb members, enabled block, while or for
-// over the stages, alpha kill via sampler_state_write 670. NOT kept: the alpha loop alone or with RGB
-// 659 loses the matching alpha stores, a pack loop 630 loses three call sites. The device method 699,
-// the direct program call 670. NOT kept: per-row reciprocals, separate final zeros, dimension locals,
-// RGB loop, first slot helper and device method 570, zero then in EBX. Two blend calls still expand.
-// From the row reciprocals: separate trailing zeros 414, function_14390 563 (loses two callers),
-// both dimension loads before the stores 412, first slot via function_1cbe0 394, conditional
-// low byte 398, paired RGB then alpha in both switches 355. Alpha kill before the clear and count
-// before stage 5 still 355, then the device program method 384. Boolean and coordinate pair loops
-// 707 and 705, both 856, RGB loop 573, weight loop 466, scale loop 542 or 580, both 597, zero
-// loops 655, paired flag branches 589. Short dimensions 517, direct fields 380, typed slot 404.
-// Helpers for the uploads 384, stages 382, sampler writes 364, record or blend 355, bitmap program
-// 566. Grouping the six opening states instead leaves exactly three calls to function_0222d0 (8).
-// Alpha first in case 5 gives 6, direct dimensions 2, both loads reversed 5, separate pairs 4,
-// texture and dimensions before the stores 3. Saving only height ahead of the width store gives
-// 2 address differences. Write alpha output 0 before RGB instead of chaining them to fix both.
-// NOT kept: exact 3316 bytes, loses 0x24cf66 and 0xc2d00 (2 each). Held as a patch.
-// @retail 0x52040
-void __stdcall function_52040(void const *request, void const *vertices)
+PRIVATE __forceinline void quad_states_52040()
 {
-    byte const *source = (byte const *)request;
-    if (g_485602 != 0) return;
     function_0222d0(D3DRS_CULLMODE, 0);
     function_0222d0(D3DRS_COLORWRITEENABLE, 0x10101);
     function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
     function_0222d0(D3DRS_ZENABLE, 0);
     function_0222d0(D3DRS_ZBIAS, 0);
+}
+
+// @retail 0x52040
+void __stdcall function_52040(void const *request, void const *vertices)
+{
+    byte const *source = (byte const *)request;
+    if (g_485602 != 0) return;
+    quad_states_52040();
     function_142f0(*(short const *)(source + 0x94));
     {
     short width = (short)(g_48564e - g_48564a);
@@ -8214,13 +8192,14 @@ void __stdcall function_52040(void const *request, void const *vertices)
     real *offset = *(real **)(source + 4);
     real x = offset ? offset[0] * 2.0f / width : 0.0f;
     real y = offset ? offset[1] * -2.0f / height : 0.0f;
-    real inverse_x = 1.0f / width, inverse_y = 1.0f / height;
+    real inverse_x = 1.0f / width;
     real transform[20];
     transform[0] = inverse_x * 2.0f;
     transform[1] = 0.0f;
     transform[2] = 0.0f;
     transform[3] = x - (inverse_x + 1.0f);
     transform[4] = 0.0f;
+    real inverse_y = 1.0f / height;
     transform[5] = inverse_y * -2.0f;
     transform[6] = 0.0f;
     transform[7] = inverse_y + y + 1.0f;
@@ -8268,7 +8247,8 @@ void __stdcall function_52040(void const *request, void const *vertices)
     constants[19] = *(real const *)(source + 0x34);
     constants[20] = *(real const *)(source + 0x38);
     constants[21] = *(real const *)(source + 0x3c);
-    constants[22] = constants[23] = 0.0f;
+    constants[22] = 0.0f;
+    constants[23] = 0.0f;
     D3DDevice_SetVertexShaderConstant(81, transform, 5);
     D3DDevice_SetVertexShaderConstant(86, constants, 6);
     }
@@ -8278,8 +8258,9 @@ void __stdcall function_52040(void const *request, void const *vertices)
         byte *bitmap = *(byte **)(source + 0xc + stage * 4);
         if (!bitmap) break;
         g_51f3c8[1][stage] = function_12310((s_bitmap_view *)bitmap, 0.0f);
+        int texture_height = *(short *)(bitmap + 6);
         g_485af4[stage] = *(short *)(bitmap + 4);
-        g_485b04[stage] = *(short *)(bitmap + 6);
+        g_485b04[stage] = texture_height;
         sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
@@ -8292,8 +8273,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
         ++stage;
     } while (stage < 3);
-    function_1c590((s_shader_cache *)g_51f0f0,
-        *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
+    function_1cbe0(0, 0, 14);
     // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
     select_immediate_descriptor(36);
     function_1c710(g_51f0f0);
@@ -8305,8 +8285,8 @@ void __stdcall function_52040(void const *request, void const *vertices)
         function_0222d0(D3DRS_DESTBLEND, 0x302);
         function_0222d0(D3DRS_BLENDCOLOR, *(dword const *)(record + 0x14));
         function_0222d0(D3DRS_BLENDOP, 0x8006);
-        memset(&g_484f68, 0, sizeof(g_484f68));
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 4);
+        memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSTextureModes = 1;
         g_484f68.PSCombinerCount = 0x11104;
         g_484f68.PSConstant0[0] = *(dword const *)record;
@@ -8315,7 +8295,8 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | function_131fc0(1.0f / denominator);
         g_484f68.PSAlphaInputs[0] = 0x12081208;
         g_484f68.PSRGBInputs[0] = 0x1120e820;
-        g_484f68.PSAlphaOutputs[0] = g_484f68.PSRGBOutputs[0] = 0x20c00;
+        g_484f68.PSAlphaOutputs[0] = 0x20c00;
+        g_484f68.PSRGBOutputs[0] = 0x20c00;
         g_484f68.PSConstant0[1] = *(dword const *)record;
         g_484f68.PSConstant1[1] = *(dword const *)(record + 4);
         g_484f68.PSAlphaInputs[1] = 0x6c200000;
@@ -8326,7 +8307,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSConstant1[2] = *(dword const *)(record + 0xc);
         g_484f68.PSAlphaInputs[2] = 0x0820b220;
         g_484f68.PSAlphaOutputs[2] = 0xc00;
-        g_484f68.PSRGBInputs[2] = 0x0c201c02 | (record[0x10] ? 0xe0 : 0);
+        g_484f68.PSRGBInputs[2] = 0x0c201c00 | (record[0x10] ? 0xe2 : 2);
         g_484f68.PSRGBOutputs[2] = 0xc00;
         g_484f68.PSConstant0[3] = *(dword const *)(record + 8);
         g_484f68.PSConstant1[3] = *(dword const *)(record + 0x14);
@@ -8377,39 +8358,39 @@ void __stdcall function_52040(void const *request, void const *vertices)
             {
             case 0:
                 g_484f68.PSRGBInputs[2] = 0xc200920;
-                g_484f68.PSAlphaInputs[2] = 0x1c201920;
                 g_484f68.PSRGBOutputs[2] = 0xc00;
+                g_484f68.PSAlphaInputs[2] = 0x1c201920;
                 g_484f68.PSAlphaOutputs[2] = 0xc00;
                 break;
             case 1:
                 g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSRGBOutputs[2] = 0xc0;
+                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSAlphaOutputs[2] = 0xc0;
                 break;
             case 2:
                 g_484f68.PSRGBInputs[2] = 0xc20e920;
-                g_484f68.PSAlphaInputs[2] = 0x1c20f920;
                 g_484f68.PSRGBOutputs[2] = 0xc00;
+                g_484f68.PSAlphaInputs[2] = 0x1c20f920;
                 g_484f68.PSAlphaOutputs[2] = 0xc00;
                 break;
             case 3:
                 g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSRGBOutputs[2] = 0x100c0;
+                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSAlphaOutputs[2] = 0x100c0;
                 break;
             case 4:
                 g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSRGBOutputs[2] = 0x20c0;
+                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSAlphaOutputs[2] = 0xc0;
                 break;
             case 5:
-                g_484f68.PSRGBInputs[2] = 0x1920b820;
                 g_484f68.PSAlphaInputs[2] = 0x820a920;
-                g_484f68.PSRGBOutputs[2] = 0xc00;
                 g_484f68.PSAlphaOutputs[2] = 0xc00;
+                g_484f68.PSRGBInputs[2] = 0x1920b820;
+                g_484f68.PSRGBOutputs[2] = 0xc00;
                 g_484f68.PSAlphaInputs[3] = 0x1c1c0c0c;
                 g_484f68.PSAlphaOutputs[3] = 0x24c00;
                 g_484f68.PSRGBInputs[3] = 0x0;
@@ -8418,11 +8399,11 @@ void __stdcall function_52040(void const *request, void const *vertices)
                 g_484f68.PSAlphaOutputs[4] = 0x4d00;
                 g_484f68.PSRGBInputs[4] = 0x0;
                 g_484f68.PSRGBOutputs[4] = 0x0;
+                count = 5;
                 g_484f68.PSAlphaInputs[5] = 0x0;
                 g_484f68.PSAlphaOutputs[5] = 0xc00;
                 g_484f68.PSRGBInputs[5] = 0x1ca01da0;
                 g_484f68.PSRGBOutputs[5] = 0xc00;
-                count = 5;
                 break;
             }
             ++count;
@@ -8436,32 +8417,32 @@ void __stdcall function_52040(void const *request, void const *vertices)
                     g_484f68.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
                 else
                     g_484f68.PSRGBInputs[count] = 0x0c200a20;
-                g_484f68.PSAlphaInputs[count] = 0x1c201a20;
                 g_484f68.PSRGBOutputs[count] = 0xc00;
+                g_484f68.PSAlphaInputs[count] = 0x1c201a20;
                 g_484f68.PSAlphaOutputs[count] = 0xc00;
                 break;
             case 1:
                 g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSRGBOutputs[count] = 0xc0;
+                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSAlphaOutputs[count] = 0xc0;
                 break;
             case 2:
                 g_484f68.PSRGBInputs[count] = 0xc20ea20;
-                g_484f68.PSAlphaInputs[count] = 0x1c20fa20;
                 g_484f68.PSRGBOutputs[count] = 0xc00;
+                g_484f68.PSAlphaInputs[count] = 0x1c20fa20;
                 g_484f68.PSAlphaOutputs[count] = 0xc00;
                 break;
             case 3:
                 g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSRGBOutputs[count] = 0x100c0;
+                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSAlphaOutputs[count] = 0x100c0;
                 break;
             case 4:
                 g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSRGBOutputs[count] = 0x20c0;
+                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSAlphaOutputs[count] = 0xc0;
                 break;
             }
@@ -8471,7 +8452,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSFinalCombinerInputsABCD = 0xc;
         g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
     }
-    function_15180(&g_484f68);
+    D3DDevice::SetPixelShaderProgram(&g_484f68);
     function_0222d0(D3DRS_CULLMODE, 0x901);
     function_1c590((s_shader_cache *)g_51f0f0,
         *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
