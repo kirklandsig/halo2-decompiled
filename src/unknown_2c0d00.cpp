@@ -1781,6 +1781,11 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // per-object initialisers ahead of the object fetch 718 (same code), with the store lead 549; the unit's location
 // copied through a named object pointer 718 (same code), with the store lead 544 (same code); the loop's object
 // fetched through the header getter (`object_header_get(index)->object`) 718 (same code). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x2c0d00 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a). Re-measured:
+// the no-actor `else straight = true;` lead 544; with `bool enabled = true;` declared with the per-object defaults 377
+// (main alone 717; both match-only). Forms on main: `aligned` assigned before `straight` 722; the sphere loop's three
+// flag skips as one `||` test 768 (3722 B); the moving test as one `&&` chain 863 (3713 B); the two height skips as
+// one `||` test 718 (same code); the vehicle-actor test on the actor pointer instead of its index 751. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
