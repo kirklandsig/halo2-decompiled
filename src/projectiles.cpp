@@ -3190,6 +3190,17 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the child read through a `vector3f const *` local 2; that with the add written per row, x and y child first and z
 // centre first 2 (same ranks); the centre through a `vector3f *` local 2; the reference form with the scale through
 // vector3f_scale 2, with the centre assigned the origin through the reference 2. Body unchanged.
+// F539: current body 4 at 2190 B. At +0x1f5 x and y still load the child first. Separate sum and centre
+// put the scaled output at ESP+0x30 instead of +0x1c. Point sum then vector3f_scale with sum / child first
+// 12/10, vector sum child first 10. Output through real_point3d_set with vector sum child first or point
+// sum in either order 12 each. Point offset then scale / setter 10/12. Separate coordinate stores with
+// point sum child first or vector sum first 12 each.
+// Convert the child point to a vector with vector3f_assign or aggregate initialization, then add centre
+// first with member scale, add offset first with vector3f_scale, or use point_offset_along_vector and
+// vector3f_scale. All six give 2 at 2190 B, x and y right but z loads the centre first at +0x219.
+// NOT kept: two-point gain.
+// Whole child vector via memcpy / value then add 440/440, value then point offset 440, add into the child
+// and commit the point 442. All four emit the extra copy and reach 2220 B.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
