@@ -15,12 +15,17 @@
      sequence and range) and memcpy (overlapping blocks copied as memmove
      does), ELF host only; and fopen (the console's drive paths, through the
      platform layer's mapping when it is linked), every host.
+   - qsort, under the name port_qsort, every host: one stable sort, so that
+     elements that compare equal come out in the same order on every host
+     and with every C library version.
    - What clang's code for the msvc targets calls by itself: _chkstk (the
      stack probe of a frame over 4 KB), _alldiv, _aulldiv, _allrem and
      _aullrem (64-bit division and remainder), ELF host only; _purecall (a
      call through a pure virtual function's slot) and the C++ allocation
-     functions under Microsoft's names, every host. port/probe.py --objects
-     lists them.
+     functions under Microsoft's names, every host. operator delete knows
+     the blocks operator new handed out and refuses any other address (an
+     object in one of the game's pools) with a message. port/probe.py
+     --objects lists them.
 
    It is host code: compile it for the host's own 32-bit ABI (clang
    --target=i686-linux-gnu, or gcc -m32 for a GCC build, which leaves out
@@ -37,9 +42,10 @@
    new throws on failure, so a Windows build that must behave as the
    console does needs this file's _vsnprintf, _vsnwprintf and allocation
    functions, linked as objects ahead of the C library (port/README.md,
-   "Linking"). On Windows this file calls only plain C library functions
-   (no header's form of stderr, no thread-local storage), so any C
-   library's headers for 32-bit x86 compile it the same. */
+   "Linking"), and its fopen and qsort as on every host. On Windows this
+   file calls only plain C library functions (no header's form of stderr,
+   no thread-local storage), so any C library's headers for 32-bit x86
+   compile it the same. */
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -343,6 +349,113 @@ FILE *port_fopen(const char *name, const char *mode)
 		name = host_path;
 	}
 	return fopen(name, mode);
+}
+
+/* ------------------------------------------------------------------------
+   qsort, on every host (port_crt.h gives the game's qsort this name
+   everywhere). The C standard leaves the order of elements that compare
+   equal to the library, and the libraries differ: this host's keeps their
+   first order, a Windows C library that was tried does not, and either
+   may change with a library version (port/README.md, "The sort"). Several
+   of the game's sorts have equal elements and show their order to the
+   player (a team's players in the lobby lists, the HUD's messages), so the
+   port sorts with one algorithm on every host. It is a stable sort:
+   elements that compare equal keep the order they had in the array. The
+   original console's order for equal elements is not reproduced: its
+   library's sort is not read (libraries are replaced, never decompiled).
+
+   The algorithm is a merge sort. Runs of up to PORT_SORT_RUN elements are
+   sorted by insertion; two sorted halves are merged by copying the left
+   half aside and taking the left element at each step unless the compare
+   function says the right one comes first (a result above 0). The compare
+   function is always called with the element that was earlier in the
+   array first. So a compare function that never returns 0 decides the
+   order of equal elements itself, the same way on every host: one that
+   answers -1 for them keeps their order, one that answers 1 reverses it.
+
+   A compare function that is not a consistent order (the HUD messages'
+   and the screens' are not) cannot make the sort lose or repeat an
+   element or write outside the array: each step either swaps two
+   neighbours or copies each element of the two halves once, and every
+   loop is bounded by the element counts, never by the compare function's
+   answers. A host's library need not promise that.
+
+   The merge needs room for half the array: on the stack when that is at
+   most PORT_SORT_STACK bytes (the lobby's and the HUD's few elements
+   always are; the size keeps this function's frame under a page, so it
+   needs no stack probe), from malloc above that (the network priority
+   list, up to 2,000 entries), and when malloc fails the insertion sort
+   does the whole array, which needs no room and is stable too. The room
+   is aligned to 16 bytes, so an element is aligned there as it is in the
+   array. */
+
+#define PORT_SORT_RUN 8
+#define PORT_SORT_STACK 2048
+
+typedef int (*port_compare)(const void *, const void *);
+
+static void port_sort_swap(char *a, char *b, size_t size)
+{
+	while (size--) {
+		char t = *a;
+		*a++ = *b;
+		*b++ = t;
+	}
+}
+
+/* insertion sort by swapping neighbours that are out of order */
+static void port_sort_insertion(char *base, size_t count, size_t size, port_compare compare)
+{
+	size_t i, j;
+	for (i = 1; i < count; i++)
+		for (j = i; j > 0 && compare(base + (j - 1) * size, base + j * size) > 0; j--)
+			port_sort_swap(base + (j - 1) * size, base + j * size, size);
+}
+
+/* merge sort; room holds count / 2 elements */
+static void port_sort_merge(char *base, size_t count, size_t size, port_compare compare,
+                            char *room)
+{
+	size_t half, left, right, out;
+	if (count <= PORT_SORT_RUN) {
+		port_sort_insertion(base, count, size, compare);
+		return;
+	}
+	half = count / 2;
+	port_sort_merge(base, half, size, compare, room);
+	port_sort_merge(base + half * size, count - half, size, compare, room);
+	memcpy(room, base, half * size);
+	left = 0;
+	right = half;
+	/* out is left + (right - half): below right while the left half lasts,
+	   so an element of the right half never lands on one not yet taken */
+	for (out = 0; left < half && right < count; out++) {
+		if (compare(room + left * size, base + right * size) > 0)
+			memcpy(base + out * size, base + right++ * size, size);
+		else
+			memcpy(base + out * size, room + left++ * size, size);
+	}
+	/* the rest of the left half; the rest of the right half is in place */
+	memcpy(base + out * size, room + left * size, (half - left) * size);
+}
+
+void port_qsort(void *base, size_t count, size_t size, port_compare compare)
+{
+	char stack_room[PORT_SORT_STACK] __attribute__((aligned(16)));
+	char *room = stack_room;
+	char *block = NULL;
+	if (count < 2 || !size)
+		return;
+	if (count > PORT_SORT_RUN && (count / 2) * size > sizeof(stack_room)) {
+		block = (char *)malloc((count / 2) * size + 16);
+		if (!block) {
+			port_sort_insertion((char *)base, count, size, compare);
+			return;
+		}
+		room = (char *)(((size_t)block + 15) & ~(size_t)15);
+	}
+	port_sort_merge((char *)base, count, size, compare, room);
+	free(block);
 }
 
 /* ------------------------------------------------------------------------
@@ -1148,29 +1261,33 @@ unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long divi
 }
 #endif
 
-/* _purecall: a pure virtual function's slot; reaching it is a bug in the
-   program, so it stops there. The message goes to the standard error
-   stream: through the host's stderr on an ELF host, and on Windows
-   through the C library's _write to handle 2, which needs no header's
-   form of stderr (msvcrt.dll and ucrtbase.dll spell it differently). */
-#if defined(__ELF__)
-int _purecall(void)
-{
-	fputs("pure virtual function called\n", stderr);
-	abort();
-	return 0;
-}
-#else
+/* A stop: the message goes to the standard error stream and the program
+   ends there (abort). Through the host's stderr on an ELF host, and on
+   Windows through the C library's _write to handle 2, which needs no
+   header's form of stderr (msvcrt.dll and ucrtbase.dll spell it
+   differently). */
+#if !defined(__ELF__)
 int _write(int handle, const void *data, unsigned int count);
+#endif
 
+static void port_stop(const char *message)
+{
+#if defined(__ELF__)
+	fputs(message, stderr);
+	fflush(stderr);
+#else
+	_write(2, message, (unsigned int)strlen(message));
+#endif
+	abort();
+}
+
+/* _purecall: a pure virtual function's slot; reaching it is a bug in the
+   program, so it stops there. */
 int _purecall(void)
 {
-	static const char message[] = "pure virtual function called\n";
-	_write(2, message, sizeof(message) - 1);
-	abort();
+	port_stop("pure virtual function called\n");
 	return 0;
 }
-#endif
 
 /* The C++ allocation functions under the names the msvc targets give them:
    operator new and operator delete, and their array forms. As on the
@@ -1178,31 +1295,213 @@ int _purecall(void)
    with clang's -fcheck-new, so a new-expression tests for it before it
    constructs, as the console's code does). A GCC or Itanium-ABI build gets
    these from the host's C++ library under its own names; GCC's assembler
-   cannot take these names, so only clang builds them. */
+   cannot take these names, so only clang builds them.
+
+   The blocks come from the C library's malloc, and each one operator new
+   hands out is noted in a table until operator delete takes it back, so
+   operator delete can tell a block of its own from any other address. The
+   game keeps most of its objects in pools of its own, and an object in a
+   pool has to be released to its pool. When such an object's deleting
+   destructor reaches operator delete instead (a class in the game's
+   source that lacks the release its retail class has), the C library's
+   free would take an address inside a pool for a heap block: it may stop
+   with a message of its own, or damage the heap and let the program fail
+   much later. So operator delete refuses any address operator new did not
+   return (a block released twice is one too, the second time): it says
+   which address, and where the call came from, and stops the program at
+   the cause. The address of the call is the return address
+   in the game's code, which port/link.py's map names.
+
+   The table is an open-addressing hash table of the blocks' addresses
+   (linear probing; an entry is removed by moving the later entries of its
+   run back, so no slot is left marked), at most half full. A spin lock
+   guards it: the game allocates from several threads, and each use is a
+   few instructions. The blocks themselves are malloc's own, at malloc's
+   addresses, so the game's sizes and alignments are what they were. A
+   block the table cannot note (no memory for a larger table) is not
+   handed out: operator new returns null. */
 #if defined(__clang__)
 void *port_operator_new(size_t size) __asm__("??2@YAPAXI@Z");
 void *port_operator_new_array(size_t size) __asm__("??_U@YAPAXI@Z");
 void port_operator_delete(void *block) __asm__("??3@YAXPAX@Z");
 void port_operator_delete_array(void *block) __asm__("??_V@YAXPAX@Z");
 
+#define PORT_HEAP_FIRST_BITS 10 /* the table's first size: 1,024 slots */
+
+static void **port_heap_table;         /* 1 << port_heap_bits slots; 0 is an empty one */
+static unsigned int port_heap_bits;    /* 0 before the first block */
+static size_t port_heap_blocks;        /* the blocks noted */
+static volatile int port_heap_lock;
+
+static void port_heap_enter(void)
+{
+	while (__sync_lock_test_and_set(&port_heap_lock, 1))
+		while (port_heap_lock)
+			__asm__ __volatile__("pause");
+}
+
+static void port_heap_leave(void)
+{
+	__sync_lock_release(&port_heap_lock);
+}
+
+/* a block's first slot: the top bits of its address times a large odd
+   number (blocks are 8 or 16 bytes apart at least) */
+static size_t port_heap_home(const void *block, unsigned int bits)
+{
+	return (size_t)(((unsigned int)(size_t)block >> 3) * 2654435761u) >> (32 - bits);
+}
+
+static void port_heap_put(void **table, unsigned int bits, void *block)
+{
+	size_t mask = ((size_t)1 << bits) - 1;
+	size_t i = port_heap_home(block, bits);
+	while (table[i] && table[i] != block)
+		i = (i + 1) & mask;
+	table[i] = block;
+}
+
+/* notes a block; 0 when the table cannot grow (the lock is held) */
+static int port_heap_note(void *block)
+{
+	if (!port_heap_bits || (port_heap_blocks + 1) * 2 > ((size_t)1 << port_heap_bits)) {
+		unsigned int bits = port_heap_bits ? port_heap_bits + 1 : PORT_HEAP_FIRST_BITS;
+		void **table = bits < 32 ? (void **)calloc((size_t)1 << bits, sizeof(void *)) : NULL;
+		size_t i;
+		if (!table)
+			return 0;
+		for (i = 0; port_heap_bits && i < ((size_t)1 << port_heap_bits); i++)
+			if (port_heap_table[i])
+				port_heap_put(table, bits, port_heap_table[i]);
+		free(port_heap_table);
+		port_heap_table = table;
+		port_heap_bits = bits;
+	}
+	port_heap_put(port_heap_table, port_heap_bits, block);
+	port_heap_blocks++;
+	return 1;
+}
+
+/* the slot that holds a block, or -1 (the lock is held) */
+static long port_heap_find(const void *block)
+{
+	size_t mask, i;
+	if (!port_heap_bits || !block)
+		return -1;
+	mask = ((size_t)1 << port_heap_bits) - 1;
+	for (i = port_heap_home(block, port_heap_bits); port_heap_table[i]; i = (i + 1) & mask)
+		if (port_heap_table[i] == block)
+			return (long)i;
+	return -1;
+}
+
+/* takes a block out; 0 when it was not noted (the lock is held) */
+static int port_heap_forget(const void *block)
+{
+	size_t mask = ((size_t)1 << port_heap_bits) - 1;
+	long found = port_heap_find(block);
+	size_t i, j;
+	if (found < 0)
+		return 0;
+	/* move back each later entry of the run that may sit at the freed slot:
+	   one whose own first slot is not after the freed slot on the way to
+	   where it is now */
+	i = j = (size_t)found;
+	for (;;) {
+		size_t home;
+		j = (j + 1) & mask;
+		if (!port_heap_table[j])
+			break;
+		home = port_heap_home(port_heap_table[j], port_heap_bits);
+		if (i <= j ? (i < home && home <= j) : (i < home || home <= j))
+			continue;
+		port_heap_table[i] = port_heap_table[j];
+		i = j;
+	}
+	port_heap_table[i] = NULL;
+	port_heap_blocks--;
+	return 1;
+}
+
+/* 1 when operator new handed this address out and operator delete has not
+   taken it back. Not a game name: for the runtime's own test, and for port
+   code that wants to ask before it releases something. */
+int port_operator_new_owns(const void *block)
+{
+	int owns;
+	port_heap_enter();
+	owns = port_heap_find(block) >= 0;
+	port_heap_leave();
+	return owns;
+}
+
+static void *port_heap_allocate(size_t size)
+{
+	void *block = malloc(size ? size : 1);
+	if (block) {
+		int noted;
+		port_heap_enter();
+		noted = port_heap_note(block);
+		port_heap_leave();
+		if (!noted) {
+			free(block);
+			block = NULL;
+		}
+	}
+	return block;
+}
+
+/* eight hex digits */
+static char *port_stop_hex(char *p, unsigned long value)
+{
+	int shift;
+	for (shift = 28; shift >= 0; shift -= 4)
+		*p++ = "0123456789ABCDEF"[(value >> shift) & 15];
+	return p;
+}
+
+static void port_heap_release(void *block, const char *name, void *caller)
+{
+	int noted;
+	if (!block)
+		return;
+	port_heap_enter();
+	noted = port_heap_forget(block);
+	port_heap_leave();
+	if (!noted) {
+		char message[256];
+		char *p = message;
+		strcpy(p, "port runtime: ");
+		strcat(p, name);
+		strcat(p, " of 0x");
+		p = port_stop_hex(p + strlen(p), (unsigned long)(size_t)block);
+		strcpy(p, ", called from 0x");
+		p = port_stop_hex(p + strlen(p), (unsigned long)(size_t)caller);
+		strcpy(p, ": operator new did not return this address, or it was released "
+		          "before (an object in a pool must be released to its pool). "
+		          "Stopping.\n");
+		port_stop(message);
+	}
+	free(block);
+}
+
 void *port_operator_new(size_t size)
 {
-	return malloc(size ? size : 1);
+	return port_heap_allocate(size);
 }
 
 void *port_operator_new_array(size_t size)
 {
-	return malloc(size ? size : 1);
+	return port_heap_allocate(size);
 }
 
 void port_operator_delete(void *block)
 {
-	free(block);
+	port_heap_release(block, "operator delete", __builtin_return_address(0));
 }
 
 void port_operator_delete_array(void *block)
 {
-	free(block);
+	port_heap_release(block, "operator delete[]", __builtin_return_address(0));
 }
 #endif
-

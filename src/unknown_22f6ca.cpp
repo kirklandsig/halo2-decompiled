@@ -776,6 +776,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // loop's flag test alone written `animating != false` 23 (the 23s the same code). Re-measured: the model definition
 // local 23; the text test nested 23; a screen copy declared in the model body for the call and the read 23. Body
 // unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). Ranking: the
+// model loop's screen piece ranks 4 in the first pass (+10 over three referencing blocks, -6 over three it lives
+// through) and is left uncoloured, so the loop pushes through a copy of ESI. The flag typed `byte` 23; the text
+// definition named in the text loop for its call 23; the text loop, the model loop and the block-18 inner loop each
+// written as a `while` with the step at the end 23 (all the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

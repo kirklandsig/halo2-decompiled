@@ -193,6 +193,16 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // returns but the move loop survives on append). Moving from the old count 204, field stores 210,
 // postincrement 204, shift before increment 218, only the gap insertion in the helper 124 or 125.
 // NOT kept: one-caller helper and length. The scan and append still need the same result slot.
+// Separate table byte count or last occupied end 125. Availability query 147 (edi for the size
+// but frame 0x10), indexed slots 146, whole records or memcpy 143. Both sites calling 0x22c330
+// 213 at 355 B. Table extent plus independent field lookups 118 at 424 B with either empty case.
+// NOT kept: one-caller helper and gain under 8. A separate final entry 133, shared 148, publishing
+// before the store 133, after with a boundary query 128. A local capacity flag 132, with the
+// append pointer committed before the store 135. This gets the immediate spill at +0x10 and
+// matches through +0x44 but adds setl and test. Comparing the named boundary without the flag
+// 136 by assignment or subtraction, refreshing it 118, named request end 137, early
+// rejection 151, separate tail 139, publishing last 130. Naming the allocation
+// before the slot index 133, direct comparison 122, renaming the index alone 133.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {

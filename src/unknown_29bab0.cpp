@@ -1552,6 +1552,15 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // and stepwise dot 694. The two point helpers restore +0x80 and both SSE subtractions but give 3523 B.
 // One perpendicular and two stepwise side tests 702. Projection or agreement after the radius comparison
 // 605/545, with per-side Y 712/706, radius comparison alone there 690. Left at +0x100, position at +0x8c.
+// M3 lane 15 r222 (fast screens with 0x29b990, 0x1f38c0, 0x110ab0 and 0x29b2e0, MATCH each run; control 456 at
+// 3504/3499 B, +0x100; the held 139 form rebuilt on today's body gives 139 at 3499 B). On the 139 form the opening
+// normalize's squares sort by operand rank: k (0x147e0) and j (0x147c0) are field symbols made at their first read
+// inside the inlined helper, i is the copy's own symbol (0x14540), so k, j, i; retail's i, k, j needs i ranked above
+// k above j. Forms: the late 3-D snapshot replaced by the planar snapshot taken at the same point (one 12-byte home
+// fewer) 752 (3443 B, first +0x4e), on the 139 form 662 (3457 B); the forward-axis pointer local dropped (the field
+// read through the actor at each use) 471; the side distance read from the definition at each use (no local_23) 726
+// (3480 B, first +0x2); the side flip as `local_21 = local_22 == (... > 0.0f);` 661; the frame-velocity add through
+// vector3f_add(&local_6, &local_7, &local_6) 662 (3499 B, first +0x60). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

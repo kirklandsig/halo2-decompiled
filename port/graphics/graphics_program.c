@@ -259,12 +259,17 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 		if (scalar_op == 0)
 			memset(scalar, 0, sizeof(scalar));
 		/* the results: the vector one to its temporary, the scalar one to
-		   its own (temporary 1 when the vector one takes a temporary), one
-		   of them to an output or a constant */
+		   its own, or to temporary 1 whenever the instruction has a vector
+		   operation too, even one that writes only an output: the game's
+		   own programs read it there (the window transform at the end of
+		   the title scene's programs pairs the reciprocal of w with a
+		   multiply into a texture output, and its last instruction reads
+		   the reciprocal from temporary 1's w); one of them to an output
+		   or a constant */
 		if (vector_op && vector_op != 13 && vector_mask)
 			port_write(temporaries[result_temporary], vector, vector_mask);
 		if (scalar_op && scalar_mask)
-			port_write(temporaries[vector_op && vector_mask ? 1 : result_temporary], scalar, scalar_mask);
+			port_write(temporaries[vector_op ? 1 : result_temporary], scalar, scalar_mask);
 		if (output_mask && (output_from_scalar ? scalar_op != 0 : vector_op != 0))
 		{
 			float const *value = output_from_scalar ? scalar : vector;
@@ -288,6 +293,9 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	for (i = 0; i < 4; i++)
 		out->color[i] = outputs[3][i] < 0.0f ? 0.0f : outputs[3][i] > 1.0f ? 1.0f : outputs[3][i];
 	for (i = 0; i < 4; i++)
-		out->texture[i] = outputs[9][i];
+		out->specular[i] = outputs[4][i] < 0.0f ? 0.0f : outputs[4][i] > 1.0f ? 1.0f : outputs[4][i];
+	/* the texture coordinates: outputs 9 to 12 for stages 0 to 3 */
+	for (i = 0; i < 16; i++)
+		out->texture[i / 4][i % 4] = outputs[9 + i / 4][i % 4];
 	return 1;
 }
