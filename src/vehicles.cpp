@@ -3912,6 +3912,16 @@ real g_47ff30 = 2.5f;
 // 672 (same code; the callers keep their match); the facing pointer declared after the 0xba1d0 call 711; the bank sine
 // taken ahead of the cosine 673; the current transform's up copied ahead of its forward 673; the desired up stored
 // ahead of the desired left's cross product 672. Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x2056e0, 0x2053c0, 0xef4f0 and 0xba1d0, all MATCH each run; control
+// 672 at 3244 B, frame 0x100, 767 instructions against retail's 756, aligned 483). Forms: the state's +0x6c factor
+// written second in the three force products (`(turn - left_speed) * state->unknown6c * left_mass *
+// acceleration_scale`) 672 (same code: the emitted product order does not follow the written one); the up vector's
+// first two components as `0.0f - facing->k * facing->i` 709 (3220 B, frame 0x104: 756 instructions as retail's
+// count, but the negations become SSE subtractions where retail and main negate on the x87 stack, so main's `-(...)`
+// is the right form); that with the products' operands swapped 709 (same code); the three masses computed forward,
+// left, up 672 (same code but one stack offset); that with the state factor second 672; all three together 709.
+// Retail's rows here keep the interleaved clamp-times-reciprocal fractions and one mass load for the three products,
+// as the earlier rounds read. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
