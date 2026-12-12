@@ -458,6 +458,10 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // objects). Main's body on either model 76 (same code). So retail's code wants the enable byte and the counters in
 // one object and the device array's object starting within 0xa3 bytes of 0x511034; no single layout found gives
 // both. Body unchanged.
+// Selecting the player slot or row before the old maximum 108/121, acquiring them together
+// with the maximum 117/125, separate read and write checks 108. Applying the same selection to
+// the team 111/118/120/122/111. Choosing the writable slot or row after the increment 105/100.
+// Independent checks still keep the enable byte in DL across the increment.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {

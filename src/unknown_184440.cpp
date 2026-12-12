@@ -1034,6 +1034,15 @@ __forceinline bool function_184448(long arg_0)
 // negation 989 (4607 B; a one-use call result, match-only: lead), also with the bounds at the loop top 989; the axis
 // pair typed long 1037 (4643 B); the foot point through the existing point_offset_along_vector 1034 (4647 B), with the
 // distance helper 1034, both in one call 1028. Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH unless noted; control
+// 1014 at 4623 B; aligned 699, register-and-slot-masked 274). Re-measured on the 0x48e70 `inline` state: the two edge
+// planes as plane3f locals (normal copied, d from 0x184441, the projection loop subtracting d) 1000 (4619 B, frame
+// 0x11dc, aligned 719, masked 262: further from retail's frame, a type picked by score, lead only), with the sample loop
+// reading the planes' normals too 1001; the projection loop's counter typed long 987 (4607 B, aligned 696, masked 276:
+// no retail evidence for that counter's width, lead only); the vertex count typed long (retail keeps it as a dword at
+// +0xb8 and steps it with `inc esi`) 1086 (4674 B), with the long loop counter 1027 (4642 B), both lose 0x9cca0 and
+// 0x184060 (15 each); the sample point written as one sum per row 1024 (4531 B); the projection dots through 0x184441
+// 1014 (4629 B). Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

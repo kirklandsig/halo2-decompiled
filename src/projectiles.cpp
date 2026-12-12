@@ -1469,6 +1469,13 @@ extern vector3f *g_4687ac;
 // the first query 185 (749 B); the ignored object index read once into a named local for the three queries 183 (736 B,
 // aligned 101); that with the radius field in the test and a local after the normalise 195 (729 B, aligned 95). Still
 // BLOCKED-BY 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 982; control 163 at 757 B).
+// Retail's end point never reaches memory (its vector is formed in registers straight after it), where ours stores
+// it. Forms: `inline` on 0x16a040's definition with its noinline declaration kept and the three queries as calls
+// 328 (611 B, still called; 0xcf040, 0x1c8df0, 0x24da18 and 0x24e59f MATCH); the ignore-object argument through the
+// typed field 163 (same code); the radius local as `real const` 163 (same code); the up pointer declared at
+// function scope ahead of the first query 176 (763 B). Re-measured: the `__forceinline` redeclaration 328, the
+// opposite pair after the first side query 220. Still BLOCKED-BY 0x16a040. Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2690,6 +2697,13 @@ real game_time_get_seconds(void);
 // taken ahead of the sine 331 (1463 B; a statement order, under the bar); the wander's pitch cosine leading the yaw
 // terms in the first two components 332 (1463 B); the wander's second clock (salt times 7) computed ahead of the
 // first 330 (1463 B; a statement order, under the bar). Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with 0xf8eb0 982 and 0xf86f0 MATCH; control 332 at 1463 B, +0x4). The target direction
+// through function_30bf0 464 (1363 B: called, not expanded); the drift axis through the header normalize3d 369
+// (1452 B); the target velocity through it 386 (1435 B). Round 277's lead (the salt as the wander arm's first
+// statement, the output written in each arm) re-measured 331 (+0x51, retail's convention, 0xf8eb0 1025): what differs
+// first is retail loading the direction's j and k into XMM2/XMM1 at their x87 stores (its zero in XMM4) and ours
+// spilling the lead factor where retail reads the definition again; on it, the lead factor read from the definition
+// at both uses 375 (1478 B, the convention lost again at +0x2, 0xf8eb0 1019). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3190,6 +3204,17 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the child read through a `vector3f const *` local 2; that with the add written per row, x and y child first and z
 // centre first 2 (same ranks); the centre through a `vector3f *` local 2; the reference form with the scale through
 // vector3f_scale 2, with the centre assigned the origin through the reference 2. Body unchanged.
+// F539: current body 4 at 2190 B. At +0x1f5 x and y still load the child first. Separate sum and centre
+// put the scaled output at ESP+0x30 instead of +0x1c. Point sum then vector3f_scale with sum / child first
+// 12/10, vector sum child first 10. Output through real_point3d_set with vector sum child first or point
+// sum in either order 12 each. Point offset then scale / setter 10/12. Separate coordinate stores with
+// point sum child first or vector sum first 12 each.
+// Convert the child point to a vector with vector3f_assign or aggregate initialization, then add centre
+// first with member scale, add offset first with vector3f_scale, or use point_offset_along_vector and
+// vector3f_scale. All six give 2 at 2190 B, x and y right but z loads the centre first at +0x219.
+// NOT kept: two-point gain.
+// Whole child vector via memcpy / value then add 440/440, value then point offset 440, add into the child
+// and commit the point 442. All four emit the extra copy and reach 2220 B.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -4306,6 +4331,13 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // function_259d0 1168; the sound request filled in 0x1895f0's own store order 1168; the vitality arm's flag test as
 // `!(object[0x10a] & 4)` 1174 (4792 B); the drift test through the flags bitfield 1168; the impact cosine through the
 // header dot3f 1185 (4828 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with 0xfaa30, 0xfd7d0, 0xf8200 MATCH and 0xf8eb0 982; control 1168 at 4796 B). Ours keeps
+// the normaliser's magnitude in a slot of its own (+0x1c) besides the speed (+0x10), where retail's one slot takes
+// both (a single-return normaliser), and folds the vitality arm's flag byte test where retail shifts. Forms: the
+// game mode read at both range tests (no local) 1173 (4792 B); the damage definition index declared right after the
+// definition lookup 1183 (4828 B); the sound loop reading the array element at both uses 1168 (same code); the effect
+// loop through a named element local 1168 (same code); the last settle test through the earlier `settled` flag 1181
+// (4784 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

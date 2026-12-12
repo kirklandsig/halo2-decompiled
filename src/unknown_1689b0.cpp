@@ -2983,6 +2983,21 @@ real magnitude3d(vector3f const *v);
 // (ours EBX; the coordinate load takes EBP because EBX carries a 2600 neighbour score) gives 97; the rest is the vertex
 // loop's XMM colours. Not kept (declaration and statement orders, a sum's operand order, a hand-written middle and a
 // one-caller normalize copy, all match-only); held as a patch. Body unchanged.
+// M3 lane 1 r238 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Lane 16 r263's 117 lead rebuilt 117 (2875 B). Allocator reading on it: the vertex cursor is coloured in a second
+// pass after the reconstruction candidates, with EBX and EBP both free and unscored, so it takes EBX by register
+// order; retail's EBX goes to the coordinate copy (a scratch temporary coloured later). Forms on main: `edge_sum`
+// declared ahead of `face_sum` 343 (same code); the middle through the existing vector3f_add of negative and positive
+// and then vector3f_scale by 0.5 464 (2872 B); the two sums set by one chained copy (`edge_sum = face_sum = *g`) 612
+// (2909 B), the other way round 606 (2909 B); `nearest_squared_local` declared ahead of the sums 343 (same code). Body
+// unchanged.
+// M3 lane 5 r320 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B, aligned 147, masked 75; lane 16 r263's held 117 lead rebuilt 117 at 2875 B, aligned 93, masked 28, all left in
+// the vertex loop's cross and dot registers). On main: both averages through vector3f_scale by `1.0f / count` 611
+// (2909 B); the radius square named before the prism loop and read by the radius test 663 (2938 B, first +0x1); the
+// negative ray as the positive ray scaled in place by -1 603 (2905 B). On the 117 lead: the averages through
+// vector3f_scale 580 (2876 B); the radius square named before the loop 625 (2909 B); the negative ray scaled in place
+// 573 (2884 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

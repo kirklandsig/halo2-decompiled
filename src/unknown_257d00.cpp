@@ -3617,6 +3617,31 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // through the existing turn-facing pointer 607 (same code), with case 4's facing read from the state at each use 623
 // (2384 B), with the pointer formed ahead of the 2-D copy and used for both 607, with the state view declared first
 // 607. Body unchanged.
+// M3 lane 1 r238 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Readings: retail's jump table sends case 13 to the default's block (the shared
+// `mov eax, 1` exit), so retail has no separate `return 1` there (ours is `mov ax, 1`); retail's case 7/8 flag is
+// `cmp; jne; mov al, [actor + 0x264]; jmp; mov al, 1` (the bool member taken as it is, not normalized as `||` does);
+// retail lays the post-switch flag test (`mov al, [esp + 0x3c]; test al, al`) and the `mov eax, 1` exit right after
+// case 7/8's tail, where ours has them after case 20, and case 20's last arm jumps into that test with the flag in AL
+// and no store. Forms: the flag as `a != b ? true : member` 477 (2404 B); case 13 as `break` 471 (2400 B), as
+// `{ local_30 = 1; goto local_31; }` 471 (2400 B), dropped from the switch 471 (2400 B); `? true :` with case 13 as
+// `break` 469 (2396 B), with the goto form 469 (2396 B); the flag as an if/else 469 (2396 B; the same code);
+// `a == b ? member : true` (retail's case 7/8 rows exactly) with case 13 as `break` 473 (2400 B), dropped 473; on that,
+// case 7/8 falling into case 0 473, the post-switch if/else arms swapped 621 (2364 B); case 0 written after case 20
+// 432 (2404 B: the flag test and exit then sit after case 7/8 as retail; left are case 2's turn facing copy, case 4's
+// facing copy and the tail's scratch rotation), case 7/8 and case 0 both after case 20 485 (2420 B). On the 432 form:
+// case 2's turn facing as an aggregate copy 620 (2404 B, first +0x9), case 4 through dot3f on the state's facing 612
+// (2396 B, +0x9), both 601 (2376 B, +0x9; the allocator then ranks the datum 227 EBP, the state 192 EBX and the
+// actor 169 EDI, where retail has the actor in EBX and the state in EDI). Lead only (a case moved by score, a
+// ternary's arms by score): the 432 form. Body unchanged.
+// M3 lane 3 r380 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Allocator ledger: on main the actor ranks 184 (EBX) over the state's split piece
+// 91 (EDI); with case 2's turn facing as retail's aggregate copy the state stays one web, 178 (EBX), over the actor 167
+// (EDI), with the state's weight in the request cases' blocks (four blocks of 32 to 80) and the actor's in the entry
+// and tail blocks (96 and 60): retail needs the actor at least 12 above. Forms: the aggregate copy 607 (2400 B, +0x9);
+// that with case 1's target address taken from the cast state view instead of the argument 607 (same code); the
+// argument form alone 399 (same code); case 7/8 ending on `if (!(flags & 4)) break;` and falling into case 0's test
+// 399 (same code: the build already merges the two tests), with the aggregate copy 607. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

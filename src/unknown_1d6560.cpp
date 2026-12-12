@@ -1366,6 +1366,18 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // (same code); the body array as the first local 94 [2]; the header array ahead of the rigid body 88 [0]. The o,h,r,a,t
 // order with case 0 through the object getter 25 [13]; one type read from the component, header array and rigid body
 // locals only 95 [13] (unused initialised locals 0 to 8 at the top, diagnostic: 95 [13] each). Body unchanged.
+// M3 lane 5 r319 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). Case 7's flag read through the owner again (`owner->model->rigid_bodies[index]`) while
+// case 1 keeps the rigid-body local: on the one-read byte type from the component's index (no object-index local, case
+// 0 through havok_object_get) 132 (220 B) [213]; that with a long type 135 (216 B) [213]; case 1 so instead of case 7
+// 132 (220 B) [213]; on round 60's 24 form (re-measured 28 [0] with case 0 through the header array) 95 [9]; that form
+// with no rigid-body local and both flag cases through the owner 97 (260 B) [122]. Body unchanged.
+// M3 lane 3 r380 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). Forms on the current body: the case-1 and case-7 flag tests as conditional
+// expressions 98 (272 B) [0]; the case-1 test alone so 97 [0]; the case-7 test alone so 96 [0] (same code); case 11 as
+// one nested conditional 96 [0] (same code); the main switch's cases in value order (0, 1, 11) 104 [0]; the object
+// index held as an unsigned 16-bit local and the type reads indexed by it without the mask 100 (260 B) [208]. Body
+// unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

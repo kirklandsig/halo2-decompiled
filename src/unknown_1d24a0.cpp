@@ -1276,6 +1276,15 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // across the loop), the node table pointer 649 (4275 B), both 647 (4272 B); the entry and limit rows formed by pointer
 // addition instead of `&a[i]` 626 (same code); the node's limit index read into a short local in place of the node
 // pointer 626 (same code). Body unchanged.
+// M3 lane 16 r264 (H2M_FAST with 0xbadc0, 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550
+// MATCH each run; control 626 at 4250/4259 B, register-masked aligned 70, exact aligned 139). The entry test as
+// `fabsf(arg_1)` (one inline overload level fewer than the float `fabs`) 624: all five step products (`arg_1 *`
+// the two rates, the tick read times the rate, and the two later products) take retail's operand order (masked 60,
+// exact 129), but -2 alone is under the keep bar. `fabs((double)arg_1)` 640; `abs(arg_1)` 626 (same code as the
+// float `fabs`). `fabsf` with the bit-1 flag declared ahead of the bit-2 flag (retail's home order) 610 (masked 54,
+// exact 118; declaration order is match-only); that with the type byte through a `long` local 615 (the shift count
+// is still loaded as `mov cl`, retail `movzx ecx`). Left: the bit-25/26 flag stores and the component re-read
+// (rows 153-175), the type byte load, then product and divide register orders from row 438. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

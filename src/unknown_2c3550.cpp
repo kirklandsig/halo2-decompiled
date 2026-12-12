@@ -1488,6 +1488,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // location 693; the trace record and the segment delta declared at function scope 625; `count - 1` named once ahead
 // of the step loop for both last-step tests 646; the count copied to a local for the loop bound and both tests 625;
 // the step loop as a `while` with the increment at its end 625. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r235 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625 at 2986 B).
+// Forms: the step counter declared at function scope 625 (the same code); the blocking test with the ignored group
+// first 686; the type test named once for its three uses 735 (2993 B, first +0x1); the retry loop's flag update as one
+// ternary store 710; the obstacle and search pointers left uninitialised and defaulted in an else arm of the cache
+// test 806 (3025 B). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

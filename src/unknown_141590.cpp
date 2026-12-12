@@ -318,7 +318,7 @@ void function_1421b0(
 	out->position = *position;
 }
 
-real g_45dbdc = 0.0001f;
+static real const g_45dbdc = 0.0001f;
 extern const real g_45dbc0 = 1.f;
 __declspec(align(16)) static const unsigned long g_453750[4] = {0x80000000, 0, 0, 0x80000000};
 

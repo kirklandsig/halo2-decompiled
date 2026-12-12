@@ -4,7 +4,7 @@
 // what they find is seen from the original side.
 #include "lane_b_multisphere_agents.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // @retail 0x2e8880
 void __cdecl function_2e8880(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector)

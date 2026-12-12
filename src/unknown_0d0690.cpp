@@ -2407,6 +2407,27 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // through normalize3d 439, through dot3f 486 (memory-operand squares). On main's body: direction0 through
 // normalize3d 524, length_sq3f 517, dot3f 521; the normal through normalize3d 528, with direction0 through
 // length_sq3f 523. Lead (match-only, statement orders): the 301 form, held as a patch. Body unchanged.
+// M3 lane 2 r223 (fast screens with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH unless noted; control 501 at 2189 B). On r221's
+// 301 form (re-measured 301 at 2193 B): the blend's products spelled lightmap times base 336; direction2 through
+// vector3f_negate_ab from direction1 584 (0x3db00 8, 0x3dfe0 14, 0xd4080 484); the length taken from the normal's copy
+// 560; the lightmap pin read through a const reference in the blend 275; direction0's normalize through the existing
+// normalize3d 249 at retail's 2189 B (direction0's x87 length and its i, j, k scale are then retail's). On that 249
+// form: the first luminance pinned in place (`luminance = lighting_pin(luminance, 0.0f, 1.0f);`, retail stores it
+// and overwrites it on the clamped paths) 227; retail's tail order (both scale factors, both colour scalings, the
+// attenuation named ahead of the second luminance) 169; both 147; with one `limited` colour for the primary pin and the
+// lightmap pin 138 (2189 B). On 138: the base pin first 449; the blend lightmap-first 383; the base colour declared at
+// the block top 138 (same code); the shared colour taking the base pin instead 158; no attenuation local 204 (2202 B;
+// the normal copy's stores and dot become retail's, the tail does not). A 32-form grid over these five choices has 138
+// as its best. Left on 138: the scan's mask test operands, the normal copy's store and dot order (a rank phase that
+// follows the float-local count), which of the two pinned colours keeps its green and blue in memory (ours the base,
+// retail the lightmap), the inlined rotation's dot order and the first product of each tail colour scale. Lead
+// (statement orders, match-only): the 138 form, held as a patch. Body unchanged.
+// M3 lane 5 r320 (fast screens with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, aligned
+// 305). On main: the first luminance pinned in place and then passed 525 (2192 B, first +0x19); one `limited` colour
+// for the primary pin and the lightmap pin (no `primary`) 525 (2193 B); both 501 (2189 B, other code: aligned 301);
+// the scan's test written mask first 501 (same code: the operands follow rank, not spelling). Lane 2 r223's held 138
+// form rebuilt 138 (aligned 93, 48 hunks of colouring and schedule left); with the mask-first scan test 138 (same code).
+// Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3150,6 +3171,11 @@ real function_30bf0(vector3f *vector);
 // normal's copy declared ahead of the mobile flag 469 (r211's score with it ahead of the length); the limited colour
 // brace-initialised from three pins of the base colour 424 (1848 B, the code of r248's direct base-field pins);
 // colour2's floors written `x < 0.0f ? 0.0f : x` 215 (same code). Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted,
+// 0xd37f0 501; control 215). Forms: the mobile test as `type == 2 || type == 1 || type == 0` 216 (first +0x16);
+// colour1's copy after the direction1 negate 239; colour0's copy beside colour1's 450 (0x3db00 12, 0x3dfe0 24); the
+// angle written into both trig calls with no `angle` local 209 (a two-use value written at each use, under the bar);
+// the `value1c` store at the top of the fallback block 371. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
