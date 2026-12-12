@@ -7,7 +7,7 @@
 #include <string.h>
 
 // @retail 0xe68c0
-bool function_e68c0(long type, long unit_index)
+bool function_e68c0(long unit_index, long type)
 {
 	s_unit_request request;
 

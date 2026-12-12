@@ -738,7 +738,7 @@ long function_baf40(long object_index);
 void __stdcall function_e3380(long arg_159e6d);
 void function_e3700(long arg_159e6d);
 long function_1469f0(real seconds);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 bool __stdcall function_e2d80(long arg_159e6d);
 bool __stdcall function_e01d0(long arg_159e6d, long *names);
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output);
@@ -819,7 +819,7 @@ bool __stdcall function_dd360(long arg_159e6d)
 					}
 					if (vehicle->unknown34b > delay)
 					{
-						function_e68c0(0x1e, arg_159e6d);
+						function_e68c0(arg_159e6d, 0x1e);
 					}
 				}
 				changed = true;
@@ -3646,6 +3646,17 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // if/else 49 (245 B, +0x38); the bound test nested inside the sign test with a NONE start 94 (262 B); the same NONE
 // start with no else arm on the reference form 94 (262 B); the reference written as a cast in the compare 52 (249 B).
 // Body unchanged.
+// M3 lane 11 r235 (H2M_FAST with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH each run; control 63;
+// lane 4 r290's lead rebuilt at 2, 245 B, +0x66). On the lead: the long made from the char in a sign test of its own
+// ahead of the full test (no reference) 52 (249 B: the extension follows the `jl`, but the size is loaded first into a
+// borrowed EBP); the test negated with the arms swapped 2 (same code); the bound compare made as a value inside the
+// sign test (`valid` false at the start, `valid = wide < size;` under `index >= 0` with the long declared there, then
+// the select on `valid`) 51 (250 B: the head is retail's, `jl` and then `movsx edx, al; cmp edx, [ecx + 0x74]` with
+// the size folded, but `setl dl; test dl, dl; je` stands where retail branches with `jge`); the whole test as a bool
+// initialiser 2 (same code); the rigid body as a short 47 (the NONE test threaded in 16 bits). Reading: a compare made
+// as a value folds the size after the `jl`, where a branch compare on an extension made in its own block loads the
+// size first; a spelling that keeps the value compare's code and branches on it directly is the open piece. Body
+// unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5811,6 +5822,23 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // first +0x47); the half-turn key tests as a switch on the +0x7c key 414; the clamp's up reset written between the
 // turned j and k stores 408 (the clamp's stores then follow retail's order, masked 109; a statement-order tie, not
 // kept). Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e). Retail builds the stationary limit default-first (0.99 loaded ahead of the flag branch,
+// the sum only on the threshold path), ours as a diamond; its cosine sits in XMM0 there, ours in XMM1. Forms:
+// `left = sine > 0.0f;` written at the end of each facing arm 603 (2717 B); the stationary threshold named ahead of
+// the limit 532 (2725 B); the first wall block's side rows spelled in retail's load order (goal first in four
+// products) 408 (same code: the spelling does not move the loads); the pitch j row written `axis.j * sine + cosine *
+// heading->j` 408 (same code; only that row loads in the other order); re-measured, the pitch rows on the field with no
+// heading pointer 458 (2733 B); the stationary limit written inside its test (no limit local) 438 (2721 B). Body
+// unchanged.
+// M3 lane 15 r221 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e, register- and offset-masked aligned rows 175 of 650). Forms: the walking block's test
+// written `if (changed && biped->physics_mode != 6)` on the false-then-set flag 573 (retail's 2712 B, masked 146: the
+// entry's tests thread as before, the byte homes stay exchanged); `special` typed bool from its comparison 600 (2719
+// B); both 598 (2704 B, masked 139); the `changed` test with the node count as `(long)(size / 0x20u) > 0` in place 591
+// (2693 B); the `changed` test with the flight arm's rate written in the call 581 (2698 B). The node count through
+// `sizeof` of the quaternion-transform record does not compile here (the type is incomplete in this file). Body
+// unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8567,6 +8595,10 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 414 at 2195 B (aligned 121, masked 56: left are the stack-byte `still` head, the b75a0 arm's block order, the
 // 0x1427f0 result copy, the crouch-toggle arms, the two separate high-flag ORs and the early path's own epilogue at the
 // end). On main the s_biped_flags_10a_view test alone 577 (2259 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0xe0dc0, 0x1c4a80, 0x1e67a0, 0x1427f0 and 0x1cd8a0 MATCH, 0xe0c70 63; control 474). Forms,
+// each the same code as main (474): the early exit's +0x10a bit 2 through the file's field_bit_test; the animation-flags
+// bit 2 through field_bit_test; `still` declared at its query after the flag clear; the idle tick test as
+// `idle * rate < 0.1f`; the idle test with the `unknown34a == 1` term first. Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

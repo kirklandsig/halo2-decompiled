@@ -144,8 +144,8 @@ void __stdcall function_1bfc30(long actor_index, s_slot *slot)
 			long second = NONE;
 
 			function_10f630(actor->unknown018, &first, &second);
-			if (second != 0x50000c3 && !function_e68c0(0x1d, actor->unknown018))
-				function_e68c0(0x1e, actor->unknown018);
+			if (second != 0x50000c3 && !function_e68c0(actor->unknown018, 0x1d))
+				function_e68c0(actor->unknown018, 0x1e);
 		}
 	}
 }
@@ -322,7 +322,7 @@ bool __stdcall function_1bff80(long arg_0, s_slot *arg_1)
                     return local_5;
                 if (!local_1->requested)
                 {
-                    function_e68c0(0x1f, local_2);
+                    function_e68c0(local_2, 0x1f);
                     local_1->requested = true;
                     return local_5;
                 }

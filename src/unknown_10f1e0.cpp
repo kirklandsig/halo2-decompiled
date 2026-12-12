@@ -2771,6 +2771,23 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // lead); the scratch channel declared ahead of the unit 686, with the definition first 684; the definition between
 // the state and the graph 650, between the graph and the control 677 (same code); the definition first with the
 // render model ahead of the control 646 (the lead's code). Body unchanged; BLOCKED-BY 0xcd660.
+// M3 lane 16 r264 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, register-masked aligned 143). Forms: `fabsf` in the overlay play test, in the centered-angles
+// test, and in the second aiming block's relative test 677 each (same code: the float `fabs` overload adds no rank
+// here). Re-measured r262's lead (definition looked up right after the unit) 646, masked 123; on it the overlay ratio
+// as the product then `ratio += 0.5f` 625 at retail's 3403 B (both parts match-only; what is left: the overlay
+// loop's channel_play expansion, the default angles copied through integer registers in retail, the projection input
+// through a stack copy, and the tail's 0xcd660 call); with the default angles copied as one aggregate as well 672
+// (3357 B). Body unchanged; BLOCKED-BY 0xcd660 and the overlay loop's inline decision.
+// M3 lane 13 r228 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Forms: the first activity cleared by an `if`
+// after the 0x111590 call (in place of the `&=` step) 669 at 3403 B, NOT kept: the aligned rows rise to 268/188/92, so
+// the gain is only the length; the definition's two flag tests through TEST_FIELD_BIT 677 (same code); the seat-scaled
+// channel's scale chosen by a conditional into one sample call 796. The overlay ratio: this build factors every
+// one-expression spelling to `(x + 1) * 0.5` where retail multiplies by 0.5 and adds 0.5 from one register:
+// `x / 2.0f + 0.5f`, `0.5f + x * 0.5f`, `0.5f * x + 0.5f` and `(x + 1.0f) / 2.0f` 677 each (same code); only the
+// product then `ratio += 0.5f` (two statements) gives retail's rows, 656 at 3403 B (aligned 261/181/87), a split
+// expression, match-only lead. Body unchanged; BLOCKED-BY 0xcd660 (contributor) and the overlay loop's inline decision.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3855,6 +3872,16 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // (2568 B); the 0xe5840 argument's two tests in the other order 614 (2579 B); the transform and point locals declared
 // ahead of the bit count 557; the point declared ahead of the transform 557 (same code each). Still BLOCKED-BY 0xe6a20.
 // Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, 203 rows differing when
+// aligned). Diagnostics with 0xe6a20's two flag parameters as `word` (retail pushes both channel words whole with
+// `movzx` and tests bit 0 in the callee; 0xe6a20 still matches with them; contributor code, put back at once) and
+// the three calls passing the words: alone 644 (2540 B, aligned 195); with the decision as a cleared flag set by
+// `if (local_6 || !local_28)` and local_28 computed first, as retail orders it, 662 (2571 B, frame 0x80, aligned
+// 167: local_4 then takes ESI for the whole body); with local_28 after local_29 617 (2541 B, frame 0x80, aligned
+// 108); that with the `active_flags` locals as `word` 617, and with the channel's two event words as `word` in the
+// header as well 617 (same code). Left on the 617 form: ours widens each word at its load (`xor; mov cx`) where
+// retail tests the 16-bit word and widens it at the push, the channel test's place, the clear test's `sete`, NONE
+// in ESI for the resource-request tests, the bit owner's `lea`, the tail's channel pointers. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

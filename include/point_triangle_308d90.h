@@ -16,4 +16,12 @@ struct closest_308d90
 // a status for which part of the triangle is closest
 int __cdecl function_308d90(__m128 const *point, __m128 const *corners, float const *terms, closest_308d90 *out);
 
+struct s_triangle_corner_tables
+{
+	signed char choices[8];
+	signed char indices[10];
+};
+
+extern const s_triangle_corner_tables g_triangle_corner_tables;
+
 #endif

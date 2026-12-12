@@ -1682,6 +1682,23 @@ void swarm_leader_detach(long actor_index);
 // for its test and lookup 59; the walked prop index named per iteration 59 (all the same code); the closing release
 // reading the cached actor in place of a fresh lookup 276 (984 B); the memory entry's record index named for its two
 // stores 108 (958 B). Body unchanged (59).
+// M3 lane 6 r314 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B). Reading of the slot loop's head
+// (instruction order before and after scheduling): ours generates the address `lea` first and the type load reads
+// through it, so the offset in EDX dies at the `lea`, the handler takes EDX, and the handler load can then not move
+// above the `lea` (it overwrites the register the `lea` reads); retail's handler reuses ECX, which leaves the `lea` free
+// to fall after the test. On the 4 form: the stop pointer declared ahead of the loop 4; the handler as a const
+// pointer local with its stop tested and called 297 (996 B); the slot index declared ahead of the loop 4; the slot
+// pointer named first and the type read through it (0x1a80e0's spelling) 297 (996 B); the call written twice, the
+// slot in one arm and NULL in the other, 282 (964 B). A forced-ranking search over the head's scheduling decisions
+// ended on a link hang. Body unchanged (59).
+// M3 lane 2 r225 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH each run; control 59).
+// Reading: the counted-bit byte is stored into the dead actor-index home; the counts block is a separate routine
+// taking (actor index, value) that retail expands here. The listed 4 form rebuilt: 4 at 980 B (match-only forms, only the slot
+// loop's `lea` left). Ranking searches on it over the slot loop's 12 scheduling decisions and 12 register picks found
+// nothing below 4 (the `lea` order is a register dependency, not a priority). On the 4 form: the increment as
+// `slot_index++` 4; the loop written with the sibling functions' names 4; the slot loop as a `while` with the
+// increment at the end 4; `if (stop != NULL)` 4 (all four the same code). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
