@@ -937,6 +937,22 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // On 138, rotate_vector_170d70 144, acceptance via dot3f or state passed to the axis step 138 each.
 // Fallback with its own side or in place 138 each, first projection in place 146, separate scopes 138,
 // shared length test with common or separate sides 138 each.
+// AC695, 232 at 1234/1229 B. With function_x84d9e8, rotate_vector_146320 or
+// rotate_vector_170d70, copy the normal inside the axis decision 138/138/144.
+// Return acceptance from the full turn 151 each, update the normal in place
+// 152/152/154, select into an output 231 each or by value 281 each.
+// On the separate axis decision with shape_dot and function_x84d9e8, reuse the
+// axis for both sides 144, share the acceptance cross with both sides 144.
+// Direct state reads with the axis reused 153 or in-place projections 243.
+// Both output stores with the forward fallbacks 233, return forward by value
+// from the two old directions 145 or from the state 138.
+// Use the turn direction for forward too 189, also share the axis for sides 240.
+// Normalize axis and forward in the same direction variable 175. Use the acceptance
+// direction for forward 144, also share the axis 227. Return the double cross by
+// value 203, normalize a copy in the output 209 or with side in the caller 195.
+// At 138 the first changed product still takes XMM4 at 0x1f16c9 instead of XMM7.
+// Each second cross stores i early and the fallback loads old up before multiplying.
+// NOT kept: one-caller helpers and 12 extra bytes.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)

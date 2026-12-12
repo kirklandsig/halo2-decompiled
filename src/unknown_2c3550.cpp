@@ -1500,6 +1500,26 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // failure. Shared final-input test for the failure scan and completion 748, completion applied at each use
 // 790, at search and trace 781, final record address 763. At 769 with two breaks, count leaves BP and the
 // result reaches +0x13 but state is in EBX. The 709 gets state in EDX but count takes BX.
+// AC695: At +0xa, count takes BP before the actor tests. Retail takes state in EDX and
+// first reads count into AX at 0x2c4350. With actor_get, return the three settings bits
+// and base 760, include the slot 659 or update flags in place 625. Nested actor cases
+// and early returns into declared flags 627/801, direct initialization 627/801, all cases
+// into an output 625. With slot_type_enabled inside the settings calculation or update
+// 659/625 (inlined), all actor cases into an output or early returns 787/766 (called).
+// point2f_set for both lists, the added obstacle or all three 693/625/625. With
+// real_point3d_set on list inputs, both lists or all three 693/625. Also both node
+// outputs 625.
+// Also vector3d_from_points3d 625. One transform per item, on obstacle, on centre
+// or returning centre 625/722/806 with explicit stores or both setters.
+// Distinct retry point and node via step index 727, preceding input 728 or optional
+// record 731. Each gets start into ESI and clears the lists with EDI. Carry the start
+// node into the next step 721, with separate retries via the preceding input 728
+// (result at +0x13, frame grows to 0x1f8c). Carry the point pointer 743/732.
+// Carry both 666/707 (both frames 0x1f8c, both at 2986 bytes). At 666 the result
+// and radius have their retail homes, but count stays in BP.
+// Separate retry node alone via step index or preceding input 719/720. Separate
+// retry point alone 683/684. All four keep start in ECX. Only separating both gets
+// ESI with the EDI clears here. No gain, settings and transform helpers not kept.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
