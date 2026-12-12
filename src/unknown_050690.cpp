@@ -326,6 +326,14 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // (same code); the point block under `if (count > 1)` in place of the continue 649 (same code). Retail expands the
 // packer only here, four loops deep, and calls it at top level in 0x224550 and 0x19ca0. Body unchanged; still
 // BLOCKED-BY 0x131e50.
+// M3 lane 6 r314 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, MATCH each run; control 649 at
+// 3565/3578 B). Retail's frame is this one plus the packer's 24 bytes of locals, so the stack offsets follow from the
+// packer alone. Diagnostics, restored at once: both noinline declarations of the packer dropped 560 (3694 B; 0x19ca0 625
+// and 0x224550 598); only the packer's own file's declaration dropped, the same (so the attribute follows the
+// declaration each calling file sees); an inline depth of 1 around this function 649 (the same code: 0x131bb0 is still
+// expanded inside the expanded 0x13be80). Forms: the colour local declared at function scope 649 (same code); the
+// packed colour stored after the width and amount 702 (3536 B, 0x131bb0 still expanded). Still BLOCKED-BY 0x131e50
+// and the 0x131bb0 expansion. Body unchanged.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

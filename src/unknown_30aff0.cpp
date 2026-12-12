@@ -5,9 +5,8 @@
 #include "placed_shape_312800.h"
 
 // every bit but the sign bit, in four lanes
-__declspec(align(16)) static const unsigned long absolute_mask_455940[4] = {
-	0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff
-};
+extern __declspec(align(16)) const unsigned long g_455940[4];
+#define absolute_mask_455940 g_455940
 
 // whether the first three terms of two vectors are the same within a
 // tolerance

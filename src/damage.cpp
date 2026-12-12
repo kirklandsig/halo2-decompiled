@@ -3235,6 +3235,16 @@ struct s_unit_event
 // local) 459; the marker flag passed as the call's expression 420; the drop and 0x20000 blocks' shifted type in a
 // `long type_bit` local 420; the barrel values as `~(flags >> n) & 1` 420; the vehicle block through a datum pointer
 // local for its type and object 420 (the four 420s the same code). Body unchanged.
+// M3 lane 3 r379 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420). Reading: the region index / permutation pointer swap is colouring order. The pointer (66) colours
+// ahead of the index (58), takes EBP (EBX scores 1600 for it) and leaves EBX to the index; with the index first (the
+// pointer at 58 or the index at 66 is enough, equal priority goes to the index) the index would take EBP and the
+// pointer EBX, as retail, and the seat scan's index would get EBP after it. Forms: the controller read twice through a
+// player pointer, as 0xce520 writes it: retail's controller block row for row (`add eax, esi; mov ax, [eax + 0x28]` in
+// its registers) but 1872 B and 450, since ours runs 5-9 bytes short through the marker and flag blocks and 3 long at
+// the end, which the folded controller hid; that through the existing event_player_get and its local_index 450 (same
+// code); the controller local through event_player_get 420 (the body's code); the region state update indexed through
+// region_reference 420 (same code), and that with the player pointer 450. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6777,6 +6787,11 @@ struct s_damage_object_creation
 // `first_node = i; break;` 248 (776 B: that search makes the detached mask a register candidate with a positive cost,
 // 12 against -2 on 29 at identical per-reference costs, so it takes ESI and the frame drops to 0x13dc);
 // `detached_nodes |= 1 << i` first in the detach block 34. Body unchanged.
+// M3 lane 13 r226 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On
+// main: the section tests as `((word)mask >> i) & 1` 184 (first +0x44); the search test as `!((detached_nodes >> i)
+// & 1)` 169 (793 B); `if (section_mask_a != 0)` 167 (same code); the piece guard written `0 < detached_nodes` 217
+// (811 B, first +0xb: the operand order alone turns the entry block); the section loop's test as `section_count > i`
+// 167 (same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

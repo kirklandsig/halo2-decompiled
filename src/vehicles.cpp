@@ -3896,6 +3896,16 @@ real g_47ff30 = 2.5f;
 // torque scaled through vector3f_scale by the mass local 672; the turn-rate boost as `maximum_turn_rate *= g_47ff30`
 // 672 (all four the same code); the transform's left crossed from its own up and forward copies 722 (3274 B). Body
 // unchanged.
+// M3 lane 3 r379: the force products multiply the state's +0x6c field first where retail multiplies it last, and
+// the maximum speed product starts from boost where retail loads the field first; both follow the load level of an
+// offset read. One more expression node ahead of the maximum speed (a parenthesis around the boost product) gives
+// retail's order in both places and in the three friction products: 716 (3228 B). That with the reciprocal declared
+// after the first clamp 709 (3226 B); with both and the end scaling as two vector3f_scale calls on the mass field 682
+// (frame 0xfc, first difference +0x66, 3227 B). The extra node just ahead of the first force instead (a parenthesis
+// in the left force, or around the last left-speed term, same code) 721 (3223 B; forces in retail order, maximum speed
+// not). Left: the state pointer outranks the vehicle index by one point (29 against 28), so it takes EDX and the 0x22c
+// pointer EBX where retail has them the other way round; 1.0 sits in XMM6 against retail's XMM7, and retail reloads
+// each clamp's field in the last arm where ours copies it.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4484,6 +4494,13 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // with `inverse` declared ahead of the copy 1052 (same code); with the scaling through vector3f_scale 1052 (same
 // code); the aggregate copy as a separate assignment after the declarations 1000 (same code); the velocity
 // declared after the planar locals 1000 (same code). Frame still 0x78. Body unchanged.
+// M3 lane 13 r227 (reduced-image screen with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH each run;
+// control 1000 at 4698 B). Retail's slow-bit scaling already agrees here (one shared multiply after the two constant
+// loads); the difference at that site is still retail's call to 0xa75d0 and its expanded 0x142640. The working
+// velocity copied member by member with the slopes squared in place 1048 (4666 B); the slow flags read once into a
+// `word` local 1071 (4698 B), that with the member copy 1057 (4682 B); both slow bits tested together (`& 0x30`) with
+// the factor chosen by `& 0x20` 1082, that with the member copy 1070 (4682 B); the 0xa75d0 argument named in a local
+// first 1071. None lower. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5672,6 +5689,14 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // 797/806 B, +0x99). Forms: the up pointer declared ahead of the projection 118; the fraction as a const local 118; the
 // flipping copy as memcpy of the facing 118; the flag's test written `0.0f < fraction` 118 (all four the same code); no
 // up pointer, the facing's up field at each use 133 (+0x49). Body unchanged.
+// M3 lane 3 r379 (H2M_FAST with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH each run; control 118, 797 B). The default
+// arm's forward row i emits `sine * up.i` first where retail emits the cosine term first: the sum's two products sort
+// by rank, and the up.i load sits at level 6 against forward.i's level 1. Forms: a parenthesis around row k's sine
+// product 119 (796 B; row i unchanged, the setter evaluates row i first); a parenthesis around row i's cosine product
+// 148 (787 B; the cosine term then comes first); a parenthesis around the sine call ahead of the setter 119 (796 B, row
+// i unchanged); the sine renamed to sort ahead of the cosine 118 (same code: the trig homes do not follow the names);
+// the projection's dot named ahead of the scale 118 (same code; the i term still loads forward.i first). Body
+// unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8403,6 +8428,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // ahead of the other matrices or after them 1020 each (same code: the name does not move it); with `boosting` typed
 // bool 1096 (5062 B, frame 0xfc); that with pitch read through `vehicle->forward` and `speed` declared after the
 // velocity rows 978 (5062 B, frame 0xfc). Body unchanged.
+// M3 lane 13 r226 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8). Retail reloads the vehicle index from its argument slot at every call
+// after 0xf44a0 and keeps the scaled offset in EDI (spilled, reloaded twice); ours keeps the index in EDI to 0xf4250.
+// Forms: the boost as one conditional initialiser 948 (same code); the tick count's increment ahead of the 0xf44a0
+// call 969; the dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948 (same code); the target rows as `speed * forward->i`
+// 948 (same code); the forward pointer declared at the top beside the vehicle 1157. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
