@@ -339,7 +339,7 @@ void function_1e4570(long actor_index, const s_actor_options *options)
  function_1e32e0(*index_reference, first);
  if (*((bool *)actor + 0x224) && actor->unknown26c != NONE &&
   actor->unknown018 != NONE && *(long *)((byte *)actor + 0x858) == NONE)
-  function_e68c0(0x1d, actor->unknown018);
+  function_e68c0(actor->unknown018, 0x1d);
  if (*(long *)((byte *)actor + 0x3f4) != NONE)
   function_26def0(*index_reference, NONE);
 }
