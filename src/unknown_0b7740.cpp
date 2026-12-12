@@ -1843,7 +1843,7 @@ void __stdcall function_bd090(long object_index)
 #endif
 
 
-s_orientations_storage g_orientations_storage;
+__declspec(align(16)) s_orientations_storage g_orientations_storage;
 
 s_matrices_storage g_matrices_storage;
 
