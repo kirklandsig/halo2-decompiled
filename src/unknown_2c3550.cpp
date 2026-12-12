@@ -1493,6 +1493,13 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // first 686; the type test named once for its three uses 735 (2993 B, first +0x1); the retry loop's flag update as one
 // ternary store 710; the obstacle and search pointers left uninitialised and defaulted in an else arm of the cache
 // test 806 (3025 B). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 F545 (fast, 625 at 2986 B including 9 pad bytes). Still +0xa, state in EDI and count in BP.
+// Use the stopped step to decide completion after the loop, capacity in the bound / at the loop head.
+// Result and break 759/769, direct failure 769/709, searches writing the result 782/780, separate truncated
+// return 680/707. Keep the full-output return and decide chain truncation at exit 710/734 with break/direct
+// failure. Shared final-input test for the failure scan and completion 748, completion applied at each use
+// 790, at search and trace 781, final record address 763. At 769 with two breaks, count leaves BP and the
+// result reaches +0x13 but state is in EBX. The 709 gets state in EDX but count takes BX.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

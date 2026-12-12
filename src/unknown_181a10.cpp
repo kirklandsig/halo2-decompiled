@@ -1709,6 +1709,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // hit with float moves into separate homes (origin x in its own 12-byte home, y and z in scalar cells, the same
 // first-member-only home as 0x22cf0's offset), ours copies both aggregates with dword moves; the plane rows' schedule
 // and the publication copy follow from that. Body unchanged.
+// M3 lane 8 r309 (fast screens with 0x1829b0, 0x1821d0 and 0x182800, all MATCH each run; control 238 at 1247/1243 B):
+// the root guard as `!(root->type == 1 && root->entity)` 238 (same code; the type compare still folds); the material
+// output declared at the top of the kind-24 arm 238 (same code); the hit copy declared ahead of the origin copy 237
+// (a declaration order, under the bar); the two entity indices declared ahead of the valid flag 238 (same code); the
+// friction and restitution outputs declared in the other order 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

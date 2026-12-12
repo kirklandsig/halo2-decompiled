@@ -13,12 +13,17 @@ call, and links it with port/link.py's generated stand-ins three times:
   stop     the first call stops the run with port/link.py's exit status and
            names the function and its caller
   fault    a read of a global nothing defines faults; the stand-ins'
-           handler reports the signal and the address 0
+           handler reports the signal, the address 0 and the processor's
+           error code, which port/link.py's fault_note reads as a read
+           (and, with the globals left at 0, names them)
   globals  the same read with port/link.py's zero-filled stand-ins for the
            missing globals, sized from their declarations (a plain one by
            sizeof, an array declared without a bound by its element, one
            whose type the first file leaves incomplete in the next file
-           that uses it): the read gives zero and the run ends normally
+           that uses it): the read gives zero and the run ends normally;
+           then a write 0x14 bytes past a pointer the program holds as zero
+           faults, and fault_note names it a write past a null pointer, not
+           a missing global (none is left at 0 in that image)
   objects  in the run that goes through, the creating calls (an argument
            declared as a pointer to a pointer, on the stack or in a
            register) hand back fresh zero-filled blocks (--fake-objects)
@@ -30,7 +35,22 @@ call, and links it with port/link.py's generated stand-ins three times:
            every call);
            port/link.py links renamed copies of the objects
   time     a run still going at the time limit is stopped by a signal the
-           stand-ins' handler reports, with where the run was
+           stand-ins' handler reports, with where the run was; and a run
+           waiting in a system call at the time limit: port/link.py's
+           snapshot of its threads shows the main thread waiting, with the
+           caller (main) on its stack
+  traps    a fault with no address, named from the faulting instruction:
+           the compiler's trap for unreachable code (ud2, an invalid
+           instruction) and an aligned SSE store to an address that is not
+           16-byte aligned (a general protection fault)
+  files    port/link.py's file trace (--trace-files): a traced run's opens
+           of files in its drive folders, by drive, with failed opens and
+           opens for writing (skipped without strace)
+  exit     port/link/start.cpp's end of a run: the game's main exits with a
+           status after registering an exit-time function; the status
+           stays, that function runs, and a static object's destructor
+           (which the console never runs) does not; with a plain main it
+           does (the control)
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -86,6 +106,8 @@ long port_test_left::same() { return 2; }      /* the other in SECOND_SOURCE */
 
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 static volatile long port_test_spin_count;
+static long *volatile port_test_null;      /* a pointer the program holds as zero */
+static char port_test_bytes[64] __attribute__((aligned(16)));
 
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
 
@@ -97,6 +119,22 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 	if (fault == 2)
 		for (;;)
 			port_test_spin_count++;     /* still going at the time limit */
+	if (fault == 4)
+		for (;;)
+			__asm__ __volatile__("int $0x80" : : "a"(29));   /* waits in a system call (pause) */
+	if (fault == 3)
+	{
+		port_test_null[5] = 7;          /* a write 0x14 bytes past a null pointer */
+		return 0;
+	}
+	if (fault == 5)
+		__asm__ __volatile__("ud2");    /* the compiler's trap for unreachable code */
+	if (fault == 6)
+	{
+		/* an aligned SSE store 4 bytes past a 16-byte boundary */
+		__asm__ __volatile__("xorps %%xmm0, %%xmm0\n\tmovaps %%xmm0, (%0)" : : "r"(port_test_bytes + 4) : "memory");
+		return 0;
+	}
 	if (fault)
 		return (int)(port_test_global + port_test_array[5]);
 	PORT_TEST_SP(before); port_test_c(1); PORT_TEST_SP(after); bad |= (before != after) << 0;
@@ -127,12 +165,15 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 
 extern "C" int __cdecl port_test_main(int argc, char **argv)
 {
-	(void)argv;
 	port_test_left left;
 	port_test_right right;
 	if (left.same() != 2 || right.same() != 3)
 		return PORT_TEST_SAME_STATUS;    /* the two functions became one */
-	int bad = port_test_calls(argc > 2 ? 2 : argc > 1);
+	if (argc > 1 && argv[1][0] == 'u')
+		return port_test_calls(5);      /* "unreachable" */
+	if (argc > 1 && argv[1][0] == 'a')
+		return port_test_calls(6);      /* "aligned" */
+	int bad = port_test_calls(argc > 4 ? 4 : argc > 3 ? 3 : argc > 2 ? 2 : argc > 1);
 	if (argc > 1)
 		return 0;
 	for (int i = 0; i < 16; i++)
@@ -165,6 +206,79 @@ extern port_test_shape port_test_shaped;
 long port_test_shape_word() { return port_test_shaped.words[4]; }
 """
 
+# the end of a run: the game's main (the name port/link/start.cpp calls)
+# registers an exit-time function, as the port's sound device does, and
+# exits with a status; a static object's destructor is registered by the
+# static constructors before main. With port/link/start.cpp the status
+# stays, the later function runs and the destructor does not (the console
+# never runs it); with a plain main (the control) the destructor runs.
+EXIT_SOURCE = r"""
+// generated by port/link/link_test.py
+extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+extern "C" void __cdecl exit(int status);
+struct port_test_static
+{
+	port_test_static() {}
+	~port_test_static() { write(2, "port test: destructor ran\n", 26); }
+};
+port_test_static port_test_object;
+static void __cdecl port_test_later(void)
+{
+	write(2, "port test: later ran\n", 21);
+}
+void function_12190()
+{
+	atexit(port_test_later);
+	exit(PORT_TEST_EXIT_STATUS);
+}
+"""
+EXIT_PLAIN_MAIN = r"""
+// generated by port/link/link_test.py: a main without port/link/start.cpp's end
+void function_12190();
+extern "C" int __cdecl port_test_plain_main(int argc, char **argv) __asm__("main");
+extern "C" int __cdecl port_test_plain_main(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	function_12190();
+	return 0;
+}
+"""
+EXIT_STATUS = 7
+
+# the file trace (port/link.py --trace-files): a host program that opens
+# files by host path, as the port's runtime does: a file on d: twice, a
+# file that is not there, and a file it writes on z:
+FILES_SOURCE = r"""
+/* generated by port/link/link_test.py */
+#include <fcntl.h>
+#include <unistd.h>
+int main(int argc, char **argv)
+{
+	int fd;
+	if (argc < 4)
+		return 2;
+	fd = open(argv[1], O_RDONLY);
+	if (fd >= 0)
+		close(fd);
+	fd = open(argv[1], O_RDONLY);
+	if (fd >= 0)
+		close(fd);
+	fd = open(argv[2], O_RDONLY);
+	if (fd >= 0)
+		close(fd);
+	fd = open(argv[3], O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	if (fd >= 0)
+	{
+		if (write(fd, "x", 1) != 1)
+			return 3;
+		close(fd);
+	}
+	return 0;
+}
+"""
+
 CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_std",
               "port_test_cpp_fast", "port_test_cpp_float", "member", "std_member", "fast_member",
               "port_test_wide", "port_test_small", "port_test_make", "port_test_cpp_make",
@@ -182,6 +296,110 @@ def load_link():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def check_exit(link, compile_cmd, out, drv, rename):
+    """The end of a run: the game's main exits with EXIT_STATUS after
+    registering an exit-time function; linked with port/link/start.cpp the
+    status stays, that function runs and the static object's destructor
+    does not; linked with a plain main the destructor runs (the control).
+    The number of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    cmd = list(compile_cmd) + ["-DPORT_TEST_EXIT_STATUS=%d" % EXIT_STATUS]
+    (out / "exit-game.cpp").write_text(EXIT_SOURCE)
+    (out / "exit-plain-main.cpp").write_text(EXIT_PLAIN_MAIN)
+    sources = (("game", out / "exit-game.cpp"), ("plain", out / "exit-plain-main.cpp"),
+               ("start", ROOT / "port" / "link" / "start.cpp"))
+    objs = {}
+    for key, src in sources:
+        obj = out / ("exit-%s.o" % key)
+        q = link.run(cmd + ["-c", "-o", rel(obj), rel(src)])
+        if q.returncode != 0:
+            print("FAIL exit: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
+            return 1
+        objs[key] = obj
+    got = {}
+    for mode, parts in (("start", ("start", "game")), ("plain", ("plain", "game"))):
+        objects = [objs[p] for p in parts]
+        if rename:
+            keys = [rel(o) for o in objects]
+            tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+            names, _ = link.link_name_map(tables)
+            if names:
+                objects, _ = link.rename_objects(objects, keys, tables, names, out / ("exit-objects-" + mode), 1)
+        image = out / ("exit-%s.elf" % mode)
+        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects])
+        if q.returncode != 0 or not image.exists():
+            print("FAIL exit: the %s link failed: %s" % (mode, q.stderr[-500:]))
+            return 1
+        r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        err = r.stderr.decode("latin-1")
+        got[mode] = (r.returncode, "later ran" in err, "destructor ran" in err)
+    if got["plain"][2] is not True:
+        print("FAIL exit: the control (a plain main) ran no static destructor %s, so the check shows nothing" % (
+            got["plain"],))
+        return 1
+    if got["start"] != (EXIT_STATUS, True, False):
+        print("FAIL exit: with port/link/start.cpp: exit %s, the later exit-time function %s, the static "
+              "destructor %s (expected exit %d, ran, did not run)" % (
+                  got["start"][0], "ran" if got["start"][1] else "did not run",
+                  "ran" if got["start"][2] else "did not run", EXIT_STATUS))
+        return 1
+    print("ok   exit: with port/link/start.cpp the run ends with exit %d, the exit-time function registered "
+          "after main started runs and the static object's destructor does not (a plain main runs it)" % EXIT_STATUS)
+    return 0
+
+
+def check_files(link, out, cc):
+    """port/link.py's file trace: a traced run of FILES_SOURCE in a fresh
+    drive root lists, by drive, the file on d: (two opens), the missing one
+    (a failed open) and the one written on z:. Skipped without strace. The
+    number of failures (0 or 1)."""
+    if not (link.find_tool("strace") or link.shutil.which("strace")):
+        print("skip files: strace is not installed")
+        return 0
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    src = out / "files.c"
+    src.write_text(FILES_SOURCE)
+    image = out / "files.elf"
+    q = link.run(cc + ["-o", rel(image), rel(src)])
+    if q.returncode != 0:
+        print("FAIL files: the test program does not build: %s" % q.stderr[-500:])
+        return 1
+    root = out / "files-root"
+    if root.exists():
+        link.shutil.rmtree(root)
+    (root / "d" / "maps").mkdir(parents=True)
+    (root / "z").mkdir()
+    (root / "d" / "maps" / "test.map").write_bytes(bytes(100))
+    # the run's drives are the test's own, whatever the caller's environment names
+    saved = dict((k, v) for k, v in os.environ.items() if k.startswith("HALO2_PORT_DRIVE_"))
+    for k in saved:
+        del os.environ[k]
+        link.ENV.pop(k, None)
+    try:
+        trace = out / "files-trace.txt"
+        if trace.exists():
+            trace.unlink()
+        status, outs, err = link.run_image(image, out, 20, [str(root / "d" / "maps" / "test.map"),
+                                                             str(root / "d" / "maps" / "missing.map"),
+                                                             str(root / "z" / "out.bin")],
+                                           env={"HALO2_PORT_ROOT": str(root)}, trace=trace)
+        rows, other = link.traced_files(trace, root)
+    finally:
+        os.environ.update(saved)
+        link.ENV.update(saved)
+    want = [("d", "maps/test.map", 2, 0, 0, "", 100, "file"), ("d", "maps/missing.map", 1, 1, 0, "ENOENT", -1,
+                                                                    "missing"),
+            ("z", "out.bin", 1, 0, 1, "", 1, "file")]
+    if status != 0 or rows != want:
+        print("FAIL files: exit %s, traced %s, expected %s" % (status, rows, want))
+        return 1
+    print("ok   files: the traced run's opens by drive: %s (%d other host paths)" % (
+        link.files_summary(rows), other))
+    return 0
 
 
 def main():
@@ -400,14 +618,42 @@ def main():
 
         # fault: a missing global is at address 0
         status, err = run(image, "fault")
-        f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})", err)
+        f = link.FAULT_RE.search(err)
         if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or int(f.group(3), 16) >= 0x1000:
             print("FAIL fault: exit %s, standard error %r" % (status, err[:300]))
             failures += 1
         else:
             syms = [(a, unlink.get(n, n)) for a, n in link.text_symbols(image)]
             name, off = link.symbol_at(syms, int(f.group(2), 16))
-            print("ok   fault: signal 11 in %s+0x%x, address 0x%s" % (name, off, f.group(3)))
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, len(data))
+            if link.fault_access(sig, ferr, ftrap) != "read" or "missing global" not in note:
+                print("FAIL fault: error 0x%s, trap 0x%s read as %r" % (f.group(4), f.group(5), note))
+                failures += 1
+            else:
+                print("ok   fault: signal 11 in %s+0x%x: %s" % (name, off, note))
+
+        # traps without an address: the compiler's unreachable trap and an
+        # aligned SSE store to an address that is not aligned, named from
+        # the faulting instruction
+        for mode, sig_want, trap_want, op_want, words in (
+                ("unreachable", 4, link.INVALID_OPCODE_TRAP, "ud2", "unreachable"),
+                ("aligned", 11, link.PROTECTION_TRAP, "movaps", "16-byte aligned")):
+            status, err = run(image, mode)
+            f = link.FAULT_RE.search(err)
+            if status != link.STOP_EXIT or not f:
+                print("FAIL %s: exit %s, standard error %r" % (mode, status, err[:300]))
+                failures += 1
+                continue
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            insn = link.instruction_at(image, ip)
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, 0, insn)
+            if sig != sig_want or ftrap != trap_want or not insn or insn.split()[0] != op_want or \
+                    words not in note:
+                print("FAIL %s: signal %d, trap %s, instruction %r read as %r" % (mode, sig, ftrap, insn, note))
+                failures += 1
+            else:
+                print("ok   %s: signal %d, trap %d at `%s`: %s" % (mode, sig, ftrap, insn, note[:90]))
 
     # globals: with their stand-ins the same read gives zero
     image, why = build("globals")
@@ -424,6 +670,21 @@ def main():
             failures += 1
         else:
             print("ok   globals: the reads give zero with %s" % ", ".join("%d bytes" % b for n, b in gl))
+        # null: no missing global is at 0 here, so a low address is a null pointer's
+        status, err = run(image, "fault", "null", "write")
+        f = link.FAULT_RE.search(err)
+        if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or int(f.group(3), 16) != 0x14:
+            print("FAIL null: exit %s, standard error %r" % (status, err[:300]))
+            failures += 1
+        else:
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, 0)
+            if link.fault_access(sig, ferr, ftrap) != "write" or "past a null pointer" not in note or \
+                    "no missing global" not in note:
+                print("FAIL null: error 0x%s, trap 0x%s read as %r" % (f.group(4), f.group(5), note))
+                failures += 1
+            else:
+                print("ok   null: %s" % note)
 
     # time: a run still going at the time limit reports where it was
     image, why = build("stop")
@@ -438,6 +699,29 @@ def main():
             failures += 1
         else:
             print("ok   time: at the time limit the run was in %s" % name)
+        snaps = []
+        status, outs, err = link.run_image(image, out, 2, ["fault", "wait", "in", "a", "call"], threads=snaps)
+        main_t = [t for t in snaps if t[1]]
+        found = []
+        if main_t and main_t[0][5]:
+            data = main_t[0][5]
+            for i in range(0, len(data) - 3, 4):
+                a = int.from_bytes(data[i:i + 4], "little")
+                n, off = link.symbol_at(syms, a - 1)
+                if n and off < 0x10000 and any(lo < a <= hi for lo, hi in link.exec_ranges(image)):
+                    found.append(link.demangle_all([n]).get(n, n))
+        if status is not None or not main_t or main_t[0][2] != 29 or "main" not in found:
+            print("FAIL threads: exit %s, main thread %s, code on its stack %s" % (
+                status, main_t[0][:5] if main_t else None, found[:6]))
+            failures += 1
+        else:
+            print("ok   threads: at the time limit the main thread was %s, with %s on its stack (%d threads)" % (
+                link.WAIT_WORDS.get(main_t[0][2]), ", ".join(found[:3]), len(snaps)))
+
+    # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
+    failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
+    # files: the file trace of a run (--trace-files)
+    failures += check_files(link, out, asm)
     print("%d failures" % failures)
     return 1 if failures else 0
 

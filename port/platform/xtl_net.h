@@ -118,7 +118,7 @@ int __stdcall closesocket(long s);
    are taken (UDP, the voice-and-data kind as UDP, TCP), the four options
    it reads or writes as one number at SOL_SOCKET, FIONBIO, flags of 0
    and shutdown's 2; SO_LINGER (never used) and option 0x4001 (no host
-   counterpart; function_b51b0 ignores the result) fail.
+   equivalent; function_b51b0 ignores the result) fail.
    Every datagram natively carries the port's own header (the sender's
    console address and, to a peer, the key; port/online/online_host.h),
    and the port's datagram ports are the game's plus a base (by default
@@ -126,7 +126,13 @@ int __stdcall closesocket(long s);
    unprivileged ones): a datagram without the header is dropped, a
    sender's port is given less its base, and a peer's secure address
    (see XNetXnAddrToInAddr below) is sent to at the peer's host address.
-   Streams carry no header and take ports as they are. */
+   A datagram to 255.255.255.255 (the system link query, function_b2ea0
+   0xb2ea0, and a host's answer, function_093fa0 0x93fa0, both on port
+   1001 from a socket with SO_BROADCAST set) goes to the host's broadcast
+   address for its network, once for the port's own base and once for
+   each other base the settings list (port/online/README.md), and
+   succeeds when one is sent. Streams carry no header and take ports as
+   they are. */
 long __stdcall socket(int family, int type, int protocol);
 int __stdcall bind(long s, const struct sockaddr *address, int length);
 int __stdcall connect(long s, const struct sockaddr *address, int length);

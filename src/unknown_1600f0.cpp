@@ -2500,6 +2500,21 @@ PRIVATE inline long score_string_list_1608e0()
 // fades as above); the else arm storing the alternate flag first 686; the title fade's fraction computed ahead of the
 // clamp 686 (same code: the conversion still lands after the clamp); an unread converted total ahead of the clamp
 // (diagnostic) 686 (same code). Body unchanged.
+// The viewer still takes EDI and the coordinate pair is forwarded. game_engine_get_statborg 754,
+// game_engine_team_is_active 770, both 816 (extra calls). Capture the title from the cursor and advance
+// from the snapshot, cursor or title bottom 686/686/675. Copy the other way and use the bottom 706.
+// Clock exception explicit 679, disabled case first 682, initially enabled 723. With four divisions,
+// independent widths and scoped colors the same copies give 705/705/702/703. From snapshot or bottom
+// with the original height 662/664, screen extents together 698/643. Title first with the clock
+// exception or disabled case 703/703. NOT kept: order, shorter length or whole-point copy, no transfer to +0x18.
+// M3 lane 6 r316 (fast with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0, 0x19e1c0
+// and 0x232d77; all MATCH but 0x1603f0, 253 as in the control). The held 41 form re-measured 41 (2879 B, first +0x9e).
+// A forced-ranking search over single scratch-register choices on it (30 of 341) gave at best 36 (the score label's
+// inlined string-table pointer moved off EAX), no match. Forms on the 41 form: the score label's lookup through the
+// file's existing string-list inline 41 (same code); 0x15eaf0 with an early `return false` 668 (0x15eaf0 itself then
+// no longer matches, 41/39 B); 0x15eaf0 with both tests in one `&&` 661 (2859 B; 0x15eaf0 43/39 B); the title fade's
+// divisor converted from the display's two counts 313 (first +0x94), and on the else-arm form 686 -> 343 (first +0x20:
+// the panel then takes EDI and the height EBP). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

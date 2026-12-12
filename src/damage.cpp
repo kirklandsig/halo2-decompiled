@@ -3253,6 +3253,13 @@ struct s_unit_event
 // pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
 // its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
 // ahead of the mode test, 451 (first difference +0x4). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
+// each run; control 420 at 1868 B, +0xc, 187 rows unaligned by difflib, 32 with registers masked). Forms: the
+// damage-source block's tests with the NONE test first 358 (1868 B), but retail reads the mode first and the aligned
+// count rises to 196 (masked 35), so the drop is positional only: not kept; the seat-eject bool as a `0x80000` mask
+// test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
+// update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
+// block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4582,6 +4589,14 @@ enum
 // A forced-ranking search placing the count in EDI on the 293 form gives 287 (the first index still decrements in
 // place). Left on 293: the definition load in ECX (retail loads EAX, then `lea ecx, [eax + 0x10]`), the 0x15cd90
 // block's colours, the node-field store order, the kill block's object register and the pop order. Body unchanged.
+// M3 lane 5 r321 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B).
+// Allocator reading: the kill block's object (two references, B82) takes ESI over EBX on register order because the
+// loop's info piece from B78 to the end ranks -46 (four references over 37 blocks) and is coloured last; retail keeps
+// info in ESI there, so its info range must end earlier (the reported block's accumulator-field read, above). The
+// head's count takes ESI because ESI and EDI both score 0 for it. Forms: the first info lookup and the child flags
+// ahead of the parent walk 451 (1889 B); the walk's parent read through a named object pointer 309 (same code); the
+// walk index declared at function scope ahead of the walk test 318; the attacker's player index named for the event
+// test and call 312; the report declared at function scope 309 (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6819,6 +6834,13 @@ struct s_damage_object_creation
 // own `node` variable that stores the index and breaks, with `first_node` starting at NONE, 248 (776 B, frame 0x13dc);
 // the same reusing `i` with `first_node` declared after `creation` 248; `forward` copied ahead of `up` 34, with the own
 // `node` while loop as well 34. On main: the own-variable for/break search 223 (793 B). Body unchanged.
+// M3 lane 3 r381 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B; the 29 lead
+// rebuilt at 29, 808 B). On the 29 form without the first-mask local: the first section test as `(dword)(word)` of
+// the parameter inside the loop 170 (792 B), both section tests so 170 (the load is hoisted, but main's registers
+// return); the for/break search with `first_node` declared beside the detached mask and set to NONE ahead of the loop
+// 248 (776 B, frame 0x13dc). On 29: the piece's complement named once (`~` of the 0xdb810 result) for the mask update
+// and the creation's node mask 29 (same code; on main 167, same code); the search's test as `!((detached_nodes >> i) &
+// 1)` 113 (808 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
