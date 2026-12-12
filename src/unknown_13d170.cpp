@@ -1795,6 +1795,15 @@ struct s_physical_block_iterator
 // the 35 form: the walk's block index declared after `oldest` 41 (first +0x81); `result` declared after the limit
 // index 179 (first +0x38); `previous` declared first 336 (+0x6f); `have_best` ahead of `best` 37 (+0xcc); `result`
 // declared inside the size test, NONE returned after it 397 (1230 B). Body unchanged.
+// M3 lane 5 r321 (fast screen with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). Lane 8
+// r301's held 35 lead rebuilt from its code (the size-to-pages helper, the case-0 age test helper, the best age as
+// `MAX(x, 0)`, the two-stage insertion, the ring step inline, `tail = head = 0`) 35 (+0x338). Allocator on it: the
+// insertion result ranks 72 (+82 over B72..B81, -10) and avoids EDI, which carries 600 from the function-wide page
+// count piece (EDI its last free register); the walk's block index ranks 20 (+108, -88 over 15 blocks). Forms on the
+// lead: the delete scan's end (`best.offset + pages`) named ahead of the scan 384 (1219 B, first +0x11); the closing
+// limit update as `if (limit > pages) limit = pages;` 344 (first +0x2f). On main: `long tail; long head; tail = head =
+// 0;` ahead of the offset 203 (1214 B, first +0xcc); case 0 as `if (...) better = true;` 201 (same code); the best
+// age as `MAX(x, 0)` re-measured 209 (1228 B). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

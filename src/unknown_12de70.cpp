@@ -1148,6 +1148,12 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // allocation, page pool, allocator or page shift scored 41/41/35/50/27/46. Taking that physical input
 // before the test and adding the group on success scored 48/44/38/42/30/34. The allocation gives the
 // terminal ECX load but swaps EDI and EBP. The link test still uses ESI directly.
+// M3 lane 11 r236 (reduced-image screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the
+// task count named in a `long` and stored from it 27 (same code); the tail's test, pointer and flag clear through one
+// block local, the index clear reading the field, 53; the arm's release base from the guard's physical-block local in
+// place of a fresh lookup 87 (the pool data is no longer re-read); the loop's and the arm's tests written `!= false` 27;
+// the object time read once for the time fix's compare and store 27 (both the same code). Body unchanged; still
+// BLOCKED-BY 0x223e00 (the arm's second use of the block).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

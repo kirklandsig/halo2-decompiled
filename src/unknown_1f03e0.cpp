@@ -2500,6 +2500,13 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // history maximum through shape_dot 505, with the input length through shape_dot as well 497. The input length through
 // shape_dot alone re-measured 190 in the fast and the plain check (lane GA r27's form; not kept for its reason: it sums
 // (j2 + k2) + i2 where retail sums (i2 + j2) + k2). Body unchanged.
+// M3 lane 3 r381 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH each
+// run; control 198 at 3047 B). Lane 13 r174's held lead re-applied 67, with lane 3 r329's three steps 52 (3048 B; the
+// direct arm's speed must be named just ahead of its planar scale: named at the arm's top 541). On 52: the first arm's
+// speed named after its cross 55 (3048 B); the general input length through the existing magnitude3d 402 (3050 B);
+// the low-normal arm's basis copy declared after its cross and normalisation 236 (3068 B); the history offset computed
+// ahead of the maximum 52 (same code); the speed bands read through a `real const *` to the settings' band block
+// 390 (3040 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

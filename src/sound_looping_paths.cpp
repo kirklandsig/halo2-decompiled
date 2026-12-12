@@ -1778,6 +1778,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // non-const (diagnostic) 639; the pin's floor bound to a const reference first 615 (a steering local); the gain
 // helper in 0x2197f0's one-else shape 674. On the earlier floor form the kept constant store costs 302 -> 517 (the
 // reloads are then retail's, but the constant is hoisted into EBP): drop it with that patch.
+// At +0x259 unity takes XMM6 for XMM5. The read-only floor still has five reads for fourteen and its bits take EBP.
+// Shared unity 825. Decibel comparisons in the pin 653, on the raw log 582 (frame 0x4e4), with typed results 745,
+// also in the pin 784. Silence as the initial log bound 707, clipping in the result 644, one final pin 839,
+// loop_path_pin or PIN_126660 on the typed log 606/654. Scalar gain and log pins separately or together 639.
+// On this floor the datum walks and paired word_flags_set bit 9 each or together give 639. The separate pin
+// result restores the immediate store at 581, with both walks and flags 610. Direct selection 769, early returns
+// 727. NOT kept: result local, type, combined changes or larger frame.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
