@@ -2696,6 +2696,12 @@ void function_27dd10(void)
 // scaling as `g_504430.vector.k *= root_z_offset` 2 (the four the same code); the group end as `__min(arg_5 + 8, arg_7)`
 // 53 (0x281b60 53, 0x285750 53, 0x288570 9, 0x289580 9, 0x28aaa0 9). Re-measured: the saved fraction `const` 2,
 // orientation_scale_blend's fraction by value 2 (0x288570 120). Body unchanged.
+// F539: count still reloads ahead of the rotation flags at +0x277. In function_288572, here / 0x281b60,
+// restore all three frame values after decode 348/380, only the fraction 135/125, only the indices 403/373,
+// indices after decode and fraction after interpolation 374/380. After interpolation restore only the
+// fraction 81/83 or only the indices 84/378. Exchange both indices before the fraction 2/2, fraction first
+// 12/12, stage both alternate indices or all three alternate values before the saves 2/2 each.
+// All regressions also cost 0x285750 and 0x288570. The 2s leave all matched users intact.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3387,6 +3393,12 @@ void function_2818e0(void)
 // `g_504430.scale * arg_2->scale` 2; the translation rows source first 2 (both the same code); the translation through
 // the existing vector3f_assign 121 (1660 B); through a named `vector3f const *offset = &g_504430.vector` 2 (0x289580 78);
 // the rows k, j, i 170 (1674 B). Body unchanged.
+// F539: +0x269 count still ahead of rotation flags. In function_288573 with a copy of the decoded offset,
+// vector3f_add in place 191, both vectors copied then local / direct output 489/463, vector3f_add_scaled 191.
+// With that offset, point_offset_along_vector into the transform / a position copy / separate result 191/489/450.
+// Reuse offset for the sum 441. Apply the point / scaled vector forms to weighted translation too 191/191.
+// Construct the offset with vector3f_assign before in-place add / scaled add / point offset 106/106/106,
+// as sum output 405. The copies cost 0x285750, the component inputs cost 0x289580. All give 2 at 0x27dff0.
 // @retail 0x281b60
 void function_281b60(void)
 {
