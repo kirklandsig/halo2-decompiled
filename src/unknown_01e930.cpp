@@ -1007,6 +1007,17 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // two returns 274 (same code); with the size and the movie flags tested on `flags & 0x100` directly (no `large`): the
 // started-true body 280 (1106 B), the direct body 274 at retail's 1098 B. Lead: the started-true predicate (match-only),
 // whose stored true ahead of the call is retail's. Body unchanged.
+// F543 (fast 274). One boolean for both loading calls, function_80e14, single movie open. Pairs below
+// are the original sound and texture tests / a single direct_sound read and a positive texture tail.
+// With the second loading result negated, local size 304/307, dword mask 300/309, stored size and
+// direct mask tests 307/305. Initialize skip from bit 0x200 and clear it on loading 245/238, 280/287,
+// 281/302 respectively. Start skip true in the unmasked branch 261/286, 269/286, 278/279. On 238 the
+// 1098 B include six trailing int3 bytes, frame 0x3c. On 279 the frame is 0x40 and the skip branch
+// matches, but the two entry zeros are missing and ESI holds the mask. NOT kept: test-set flag.
+// With the bit-first skip decision and the original retry, shared loading boolean or direct queries
+// 275/277, with function_80e13 286/288. Short-circuit skip or true before the second query with that
+// reader 286/260 (260 grows to 1114 B). Direct queries or short-circuit skip with function_80e14 245/280.
+// The 245s also have four int3 bytes after the return. Body restored.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

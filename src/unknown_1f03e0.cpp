@@ -911,6 +911,32 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // acceptance dot through dot3f 233; the state dot through dot3f 242 (1245 B, aligned 177); the outputs stored up first
 // 232 (1240 B, aligned 218); `limited` copied from the state's field 233; no old-forward pointer 233; the acceptance
 // cross into its own `side` vector 233; no settings local 233 (the 233s the lead's code). Body unchanged.
+// F543 (fast 232, 1234/1229 B). With function_x84d9e8 and direct trig / original rotation, in-place
+// forward projections through cross3f_staged 233, normalizing the last cross in one operation 233/232,
+// also the axis 237/232, both in place 233/233, also the staged axis 237/233, both crosses plus normalizing
+// in one operation 233/232 or in place 233/233. The shared rotation puts sine and cosine at +0xc and +0x38
+// and recovers the forward loads, but leaves up in XMM4,7,6 instead of XMM5,6,7 and grows to 1240 B.
+// All three rows through vector3f_assign 231 (1235 B). With vector3f_scale and vector3f_add_scaled,
+// subtract by setter / index from the projection 373/304, from the cosine-scaled vector 366/265,
+// with two scales and vector3f_add 399/276. Scaling the cross before the setter 252, with projection
+// sum 381, scaling all three and subtracting in a loop 276.
+// Setting the axial and cosine sum, then subtracting by setter, scaled cross or index 238 each (1233 B),
+// with negative sine through vector3f_add_scaled 297. Staged cross with one or both setters 231/238.
+// Return the turn decision from the axis calculation 235, with function_x84d9e8 144 (1241 B). The turn
+// matches there but the state dot adds k and i first and the fallback still loads old up in registers.
+// NOT kept: one-caller helper and rounding, held as a patch. Rotation and acceptance in one operation
+// returning success or updating up 281/278, with the separate axis decision 232/232.
+// On 144, state decision by shape_dot 138 or dot3f 147, early return on a usable axis 144 or with
+// shape_dot 138. On 138 up takes XMM5-7. One acceptance product at 0x1f16c9 and the two projections
+// still differ. NOT kept: one-caller helper and 12 extra bytes, held as a patch. On 144 direct up,
+// both fields or direct forward 232/243/144, in-place projections 152, normalizing second cross 144
+// or staged 152, joint projection 151 or staged 151.
+// On 138, cross3f_staged, function_1f087b or cross3f for each second cross, all four forward crosses,
+// acceptance or all five 138 each. Both projections in place 146. With shape_dot and function_x84d9e8
+// in the caller, rotate initially true, set from normalization or from the state dot 241 each.
+// On 138, rotate_vector_170d70 144, acceptance via dot3f or state passed to the axis step 138 each.
+// Fallback with its own side or in place 138 each, first projection in place 146, separate scopes 138,
+// shared length test with common or separate sides 138 each.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)

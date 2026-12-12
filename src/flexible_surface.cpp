@@ -1473,6 +1473,14 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // direction, copied back after it, 172 (901 B); that with the time product first 179 (901 B); that with the axis at
 // function scope 172 (901 B); the time product first with the turn's sine and cosine through sinf/cosf 148 (884 B).
 // Body unchanged.
+// M3 lane 15 r221 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B). Frame reading: retail's fifth 4-byte cell comes from a second spilled cross term inside the turn,
+// live with the sine's cell, so the sine keeps +0x14 alone and the fraction's integer, that spill and the tail's three
+// stored wave terms share +0x18; ours spills one cross term and shares the sine's cell with the integer and the wave
+// terms. Forms: the turn's sine and cosine named ahead of the axis draw 162 (863 B, frame 0x18); named after the draw
+// 162 (same code); the angle as `oscillation * oscillation * fraction * 0.15f` 114 (same code); as `fraction *
+// (oscillation * oscillation) * 0.15f` 189 (886 B); as `fraction * 0.15f * oscillation * oscillation` 114 (same
+// code). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
