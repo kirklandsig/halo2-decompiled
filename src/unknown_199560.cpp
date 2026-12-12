@@ -98,6 +98,12 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // consume capacity alone or with the cursor 51/51, separate payload bounds 51, memcpy the header
 // with fixed/advanced destination 51/51, chain the pool flags 51. Conditional pool allocation
 // alone or with separate payload bounds 78/78 (389 bytes, EBP and ESI saved before the guard).
+// F555: the extra byte across the capacity branch still comes from the eight stack arguments.
+// A checked length word and trailing payload 51, also with the buffer limit 51, two byte bounds
+// alone 137. A separate in-out count published after adjustment 37 (NOT kept: 410 bytes, one
+// release instead of two), before the status test 85, selecting the final length 133. Allocate
+// into the callback slot and save the release address 142, release through the slot 78, carry
+// status across release 140.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {
