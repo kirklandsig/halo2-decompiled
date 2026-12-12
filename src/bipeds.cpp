@@ -5811,6 +5811,15 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // first +0x47); the half-turn key tests as a switch on the +0x7c key 414; the clamp's up reset written between the
 // turned j and k stores 408 (the clamp's stores then follow retail's order, masked 109; a statement-order tie, not
 // kept). Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e). Retail builds the stationary limit default-first (0.99 loaded ahead of the flag branch,
+// the sum only on the threshold path), ours as a diamond; its cosine sits in XMM0 there, ours in XMM1. Forms:
+// `left = sine > 0.0f;` written at the end of each facing arm 603 (2717 B); the stationary threshold named ahead of
+// the limit 532 (2725 B); the first wall block's side rows spelled in retail's load order (goal first in four
+// products) 408 (same code: the spelling does not move the loads); the pitch j row written `axis.j * sine + cosine *
+// heading->j` 408 (same code; only that row loads in the other order); re-measured, the pitch rows on the field with no
+// heading pointer 458 (2733 B); the stationary limit written inside its test (no limit local) 438 (2721 B). Body
+// unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
