@@ -2526,6 +2526,14 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // with `||` into one `result = false` 867 (2792 B); the group's total count stepped ahead of the rated test 855 (same
 // code); `available` declared at the excess block 813 (2840 B) but 0x73530 8 (the session arrives in another register;
 // a declaration moved later, match-only). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 5 r320 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH each run;
+// control 855 at 2796/2828 B, +0x2). In retail every matched caller of 0x192e60 but 0x6fa60 calls it out of line, as
+// our link does; only this function's top site is expanded by ours. Forms: the variant index as a conditional
+// expression on the session's live state 854 (2796 B); as 0x73530 writes it (NONE, then the field under the state
+// test) 855 (same code); each of those with the player loop through the existing 0x63220 987 / 986 (2636 B: 0x63220
+// stays a call); the capacity test through a file-local inline of 0x193300's switch 855 (same code: it is not
+// expanded either), with the 0x63220 loop 986. Still BLOCKED on the link's inline choice for the top 0x192e60. Body
+// unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
