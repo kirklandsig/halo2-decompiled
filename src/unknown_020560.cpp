@@ -2196,6 +2196,26 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // fraction under one `if (opposite != NONE)` 444 (2086 B); the fraction as a conditional on the second sample 418
 // (same code); the fraction set in an if/else 418 (same code); the test written `second != NULL` 418 (same code);
 // the second sample as `samples + opposite` 418 (same code). Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x22750, 0x22c30, 0x24550, 0x23690 and 0x146020, all MATCH each run;
+// control 418 at 2094/2122 B, frame 0x1c). Retail's 0x2c frame holds the opposite index, the nearest index's home,
+// the pass counter, the count, the sample list, a 12-byte offset whose first member is stored each pass and never
+// read, and a 12-byte delta; its scan-2 dot is (offset.k * delta.k + offset.j * delta.j) + delta.i * offset.i and
+// its distance (k * k + j * j) + i * i from the offset's registers, where this body sums (k * k + i * i) + j * j
+// through the distance helper. Forms: scan 2 reading `source->entries[i]` for the offset and the distance 549
+// (2122 B, frame 0x20: two walking pointers and the pass counter in memory as retail, the nearest index in memory
+// too); that with the distance as the offset's squared length 628 (2057 B); the squared length alone 646 (2039 B).
+// A file-local difference helper returning its output pointer and nested in the dot call, a two-level forwarding
+// helper, and named pointers to the offset and delta each build the same code as the direct forms in every
+// combination tried (418/549/628/646). The offset written through the array member of the vector
+// (`offset.n[0] = position->x - samples[i].position.x;` and so on) 433 at 2122 B, frame 0x28: it gives the offset
+// retail's 12-byte home and the first-member store ahead of each pass's test, the only form here that does, but
+// keeps one scan pointer, the dot delta-first and the helper's sum order. On that form: the dot's arguments
+// swapped 433 (same code); the offset declared ahead of the nearest index 433 (same code); the stores in j, k, i
+// order 435; the distance as the squared length or written out through the array member 649 (2039 B); the dot
+// written out through the array members too 649; with `source->entries[i]` and the distance helper 859 (2366 B);
+// with `source->entries[i]` and the squared length 572 (2109 B); the delta through the array member as well 418
+// (main's code). Aligned instruction distance: main 205, the entries form 190, the array-member form 235, so the
+// larger home does not bring the instructions nearer. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
