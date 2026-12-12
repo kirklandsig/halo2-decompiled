@@ -502,7 +502,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00045560,872,game,speed,a16 pad ebp,,,000458d0 000b8c00 00142700 00142a60 002ddbd0 00320560,src/unknown_044720.cpp,matched
 000458d0,417,game,speed,a16 pad,,,,src/unknown_03f2b0.cpp,matched
 00045a80,595,game,speed,a16 pad,,,,src/unknown_03f2b0.cpp,matched
-00045ce0,997,game,speed,a16 pad,,,0001d6b0 0001e280 00184000,src/unknown_01cf50.cpp,todo
+00045ce0,997,game,speed,a16 pad,,,0001d6b0 0001e280 00184000,src/unknown_01cf50.cpp,matched
 000460d0,229,game,speed,a16 pad,,,,src/unknown_03f2b0.cpp,matched
 000461c0,88,game,speed,a16 pad,,,,src/unknown_02b400.cpp,matched
 00046220,6,game,speed,a16 pad,,,,src/unknown_03f2b0.cpp,matched
