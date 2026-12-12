@@ -1,7 +1,8 @@
 /* port: the host side of the system link test (system_link_test.cpp): a
    pause, a steady clock, whole-file writes and reads, which the two
    copies of the game use to hand each other the host's session summary
-   and to say they are done, and an end without exit-time destructors. Host code, built for the host's own 32-bit ABI
+   and to say they are done, an end without exit-time destructors, and a
+   fault report (the game test's: where a copy stops). Host code, built for the host's own 32-bit ABI
    with the online folder's RUNTIME_CC (build_test.py); every function is a
    plain C call with the cdecl convention written out, since the test is
    built as a game file is, with the fastcall default.
@@ -13,6 +14,8 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
+#include <ucontext.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -98,6 +101,68 @@ void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	fflush(NULL);
 	_exit(status);
+}
+
+/* a fault report for the tests (the game test's stops): the signal, the
+   registers, and every word on the stack, up to its top, that is an
+   address in the program's code, each on a line of its own, then an end
+   with status 99. It replaces the handler the run image installs at
+   start-up, which shows only the first words of the stack. */
+extern char __executable_start[], etext[];
+
+static char fault_stack[65536];
+static unsigned long stack_ceiling;
+
+static void fault_report(int signal_number, siginfo_t *info, void *context)
+{
+	ucontext_t *state = (ucontext_t *)context;
+	greg_t *r = state->uc_mcontext.gregs;
+	unsigned int *word = (unsigned int *)r[REG_ESP];
+	unsigned int low = (unsigned int)__executable_start, high = (unsigned int)etext;
+	int i;
+	fprintf(stderr, "fault: signal %d at 0x%08x, address %p\n", signal_number, (unsigned int)r[REG_EIP],
+		info->si_addr);
+	fprintf(stderr, "fault: eax %08x ebx %08x ecx %08x edx %08x esi %08x edi %08x ebp %08x esp %08x\n",
+		(unsigned int)r[REG_EAX], (unsigned int)r[REG_EBX], (unsigned int)r[REG_ECX],
+		(unsigned int)r[REG_EDX], (unsigned int)r[REG_ESI], (unsigned int)r[REG_EDI],
+		(unsigned int)r[REG_EBP], (unsigned int)r[REG_ESP]);
+	for (i = 0; i < 65536 && (unsigned long)&word[i] + 4 <= stack_ceiling; i++)
+	{
+		if (word[i] >= low && word[i] < high)
+			fprintf(stderr, "fault: stack +0x%05x 0x%08x\n", i * 4, word[i]);
+	}
+	fflush(NULL);
+	_exit(99);
+}
+
+void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
+{
+	stack_t alternate;
+	struct sigaction action;
+	char line[512];
+	unsigned long here = (unsigned long)&alternate, start, end;
+	/* the end of the calling thread's stack (the main thread's), from the
+	   process's own map */
+	FILE *maps = fopen("/proc/self/maps", "r");
+	stack_ceiling = here;
+	if (maps)
+	{
+		while (fgets(line, sizeof(line), maps))
+			if (sscanf(line, "%lx-%lx", &start, &end) == 2 && here >= start && here < end)
+				stack_ceiling = end;
+		fclose(maps);
+	}
+	alternate.ss_sp = fault_stack;
+	alternate.ss_size = sizeof(fault_stack);
+	alternate.ss_flags = 0;
+	sigaltstack(&alternate, NULL);
+	memset(&action, 0, sizeof(action));
+	action.sa_sigaction = fault_report;
+	action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+	sigaction(SIGILL, &action, NULL);
+	sigaction(SIGSEGV, &action, NULL);
+	sigaction(SIGFPE, &action, NULL);
+	sigaction(SIGBUS, &action, NULL);
 }
 
 #else
