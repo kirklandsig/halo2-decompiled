@@ -886,6 +886,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // main: the controller index read from the request at each use 23 (99 B); the old setting compared in place (no local)
 // 4; the changed flag dropped, the notify call under the direct compare 28 (88 B); the controller fetched ahead of the
 // setting 15; the controller index read ahead of the kind 5; the compare written old setting first 5. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing
+// read: the kind local `short const` 4; the selector as `if (kind != 1) setting = 1; else if (available) ... else
+// setting = 1;` 4; the selector's kind parameter a `short const &` 4; the availability helper single-exit through a
+// bool local 4; the controller held as a reference from the lookup 4 (the 4s the same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
