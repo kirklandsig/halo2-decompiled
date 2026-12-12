@@ -11,6 +11,10 @@
 #include <string.h>
 #include <stddef.h>
 
+/* Playback states indexed by the effect mode and the looping sound repeat state. */
+extern long const g_44a200[] = { 0, 1, 2 };
+extern long const g_44a20c[] = { 0, 1, 2, 2 };
+
 /* the permutations a sound effect plays (0x2c..0x34 of a sound class or
    platform playback) */
 struct s_sound_effect_definition
@@ -930,9 +934,6 @@ typedef char check_effect_request_gain_offset[offsetof(s_sound_play_state, gain)
 extern void *g_51ebdc;
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration);
-
-PRIVATE long const g_44a200[] = { 0, 1, 2 };
-PRIVATE long const g_44a20c[] = { 0, 1, 2, 2 };
 
 // The looping sound's repeat state and alternate flag, captured together before the entry loop.
 struct s_effect_loop_snapshot
