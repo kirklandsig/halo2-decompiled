@@ -86,6 +86,100 @@ def free_base(taken):
     sys.exit("no free port base found")
 
 
+def build_program(tag, jobs, reuse, source, work, step):
+    """Steps 1 to 3 for a test of the whole game (also online_service_test.py's):
+    link.py's build of TAG (unless reuse finds its run image), the test source
+    (a file of this folder) compiled and renamed as link.py's objects are,
+    system_link_test_host.c built as host code, and link.py's run-image link
+    with the test in place of the start-up. work is made afresh. Returns the
+    program's path, or None after printing why."""
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    out = os.path.join(ROOT, "build", "port", tag)
+    base = os.path.splitext(source)[0]
+
+    # 1. the whole game, with the native networking
+    image = os.path.join(out, "image-run.elf")
+    if not (reuse and os.path.exists(image)):
+        p = step("port/link.py --online-native", [sys.executable, "port/link.py", "--tag", tag,
+                                                  "--compiler", "clang", "--online-native",
+                                                  "--jobs", jobs])
+        if p.returncode or not os.path.exists(image):
+            print(p.stdout[-3000:] + p.stderr[-3000:])
+            return None
+    if os.path.exists(work):
+        shutil.rmtree(work)
+    os.makedirs(work)
+
+    # 2. the test, compiled as link.py compiled online_native.cpp
+    with open(os.path.join(out, COMMAND_LOG)) as f:
+        words = f.readline().split()
+    if "-c" not in words or NATIVE_FLAG not in words:
+        print("link.py's log %s does not hold a native compile command" % COMMAND_LOG)
+        return None
+    # without -w, so the test's own warnings show
+    compile_cmd = [w for w in words[:words.index("-c")] if w != "-w"]
+    test_obj = os.path.join(work, base + ".o")
+    own_file = os.path.relpath(os.path.join(HERE, source), ROOT)
+    p = step("compile " + source, compile_cmd + ["-Wall", "-Wextra", "-c", "-o", test_obj, own_file])
+    # the game's headers warn (build.log); the test's own lines must not
+    own = [l for l in p.stderr.splitlines() if l.startswith(own_file + ":")]
+    if p.returncode or own:
+        print("\n".join(own) if own else p.stderr[-4000:])
+        return None
+    # link.py replaced '@' in every name by one character no name uses: the
+    # same one here (read from one of its rename maps)
+    maps = sorted(n for n in os.listdir(os.path.join(out, "link-objects")) if n.endswith(".map"))
+    with open(os.path.join(out, "link-objects", maps[0])) as f:
+        old, new = f.readline().split()
+    char = new[old.index("@")]
+    nm = subprocess.run(["nm", test_obj], capture_output=True, text=True, env=env).stdout
+    names = sorted(set(l.split()[-1] for l in nm.splitlines() if "@" in l))
+    rename = os.path.join(work, base + ".map")
+    with open(rename, "w") as f:
+        f.write("".join("%s %s\n" % (n, n.replace("@", char)) for n in names))
+    renamed = os.path.join(work, base + ".renamed.o")
+    if step("rename (%d names)" % len(names),
+            ["objcopy", "--redefine-syms=" + rename, test_obj, renamed]).returncode:
+        return None
+    build_test = load("online_build_test", os.path.join(HERE, "build_test.py"))
+    host_obj = os.path.join(work, "system_link_test_host.o")
+    p = step("compile system_link_test_host.c (host)",
+             build_test.RUNTIME_CC + [NATIVE_FLAG, "-c", os.path.join(HERE, "system_link_test_host.c"),
+                                      "-o", host_obj])
+    if p.returncode or p.stderr.strip():
+        print(p.stderr[-4000:])
+        return None
+
+    # 3. link.py's run-image command, with the test in place of the start-up
+    with open(os.path.join(out, "run-link.log")) as f:
+        f.readline()
+        words = f.readline().split()
+    rsp_word = next((w for w in words if w.startswith("@")), None)
+    if "-o" not in words or rsp_word is None:
+        print("run-link.log does not hold the run image's link command")
+        return None
+    with open(os.path.join(ROOT, rsp_word[1:])) as f:
+        objects = [l for l in f.read().split("\n") if l.strip()]
+    kept = [o for o in objects if START_OBJECT not in os.path.basename(o)]
+    if len(kept) != len(objects) - 1:
+        print("the start-up object is not once in %s" % rsp_word[1:])
+        return None
+    rsp = os.path.join(work, "objects.rsp")
+    with open(rsp, "w") as f:
+        f.write("\n".join(kept) + "\n")
+    exe = os.path.join(work, base)
+    i = words.index("-o")
+    link_cmd = words[:i] + ["-o", exe, renamed, host_obj] + \
+        [("@" + rsp) if w == rsp_word else w for w in words[i + 2:]]
+    p = step("link " + base, link_cmd)
+    missing = sorted(set(l.split("undefined reference to ")[1].strip("`'")
+                         for l in p.stderr.splitlines() if "undefined reference to " in l))
+    if p.returncode or not os.path.exists(exe) or missing:
+        print("missing names: %s" % ", ".join(missing[:20]) if missing else p.stderr[-3000:])
+        return None
+    return exe
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", default="online-system-link",
@@ -115,86 +209,8 @@ def main():
         print("system link test: %s" % ("pass" if status == 0 else "FAIL"))
         return status
 
-    # 1. the whole game, with the native networking
-    image = os.path.join(out, "image-run.elf")
-    if not (args.reuse and os.path.exists(image)):
-        p = step("port/link.py --online-native", [sys.executable, "port/link.py", "--tag", args.tag,
-                                                  "--compiler", "clang", "--online-native",
-                                                  "--jobs", args.jobs])
-        if p.returncode or not os.path.exists(image):
-            print(p.stdout[-3000:] + p.stderr[-3000:])
-            return finish(1)
-    if os.path.exists(work):
-        shutil.rmtree(work)
-    os.makedirs(work)
-
-    # 2. the test, compiled as link.py compiled online_native.cpp
-    with open(os.path.join(out, COMMAND_LOG)) as f:
-        words = f.readline().split()
-    if "-c" not in words or NATIVE_FLAG not in words:
-        print("link.py's log %s does not hold a native compile command" % COMMAND_LOG)
-        return finish(1)
-    # without -w, so the test's own warnings show
-    compile_cmd = [w for w in words[:words.index("-c")] if w != "-w"]
-    test_obj = os.path.join(work, "system_link_test.o")
-    p = step("compile system_link_test.cpp",
-             compile_cmd + ["-Wall", "-Wextra", "-c", "-o", test_obj,
-                            os.path.relpath(os.path.join(HERE, "system_link_test.cpp"), ROOT)])
-    # the game's headers warn (build.log); the test's own lines must not
-    own = [l for l in p.stderr.splitlines() if l.startswith("port/online/system_link_test.cpp:")]
-    if p.returncode or own:
-        print("\n".join(own) if own else p.stderr[-4000:])
-        return finish(1)
-    # link.py replaced '@' in every name by one character no name uses: the
-    # same one here (read from one of its rename maps)
-    maps = sorted(n for n in os.listdir(os.path.join(out, "link-objects")) if n.endswith(".map"))
-    with open(os.path.join(out, "link-objects", maps[0])) as f:
-        old, new = f.readline().split()
-    char = new[old.index("@")]
-    nm = subprocess.run(["nm", test_obj], capture_output=True, text=True, env=env).stdout
-    names = sorted(set(l.split()[-1] for l in nm.splitlines() if "@" in l))
-    rename = os.path.join(work, "system_link_test.map")
-    with open(rename, "w") as f:
-        f.write("".join("%s %s\n" % (n, n.replace("@", char)) for n in names))
-    renamed = os.path.join(work, "system_link_test.renamed.o")
-    if step("rename (%d names)" % len(names),
-            ["objcopy", "--redefine-syms=" + rename, test_obj, renamed]).returncode:
-        return finish(1)
-    build_test = load("online_build_test", os.path.join(HERE, "build_test.py"))
-    host_obj = os.path.join(work, "system_link_test_host.o")
-    p = step("compile system_link_test_host.c (host)",
-             build_test.RUNTIME_CC + [NATIVE_FLAG, "-c", os.path.join(HERE, "system_link_test_host.c"),
-                                      "-o", host_obj])
-    if p.returncode or p.stderr.strip():
-        print(p.stderr[-4000:])
-        return finish(1)
-
-    # 3. link.py's run-image command, with the test in place of the start-up
-    with open(os.path.join(out, "run-link.log")) as f:
-        f.readline()
-        words = f.readline().split()
-    rsp_word = next((w for w in words if w.startswith("@")), None)
-    if "-o" not in words or rsp_word is None:
-        print("run-link.log does not hold the run image's link command")
-        return finish(1)
-    with open(os.path.join(ROOT, rsp_word[1:])) as f:
-        objects = [l for l in f.read().split("\n") if l.strip()]
-    kept = [o for o in objects if START_OBJECT not in os.path.basename(o)]
-    if len(kept) != len(objects) - 1:
-        print("the start-up object is not once in %s" % rsp_word[1:])
-        return finish(1)
-    rsp = os.path.join(work, "objects.rsp")
-    with open(rsp, "w") as f:
-        f.write("\n".join(kept) + "\n")
-    exe = os.path.join(work, "system_link_test")
-    i = words.index("-o")
-    link_cmd = words[:i] + ["-o", exe, renamed, host_obj] + \
-        [("@" + rsp) if w == rsp_word else w for w in words[i + 2:]]
-    p = step("link system_link_test", link_cmd)
-    missing = sorted(set(l.split("undefined reference to ")[1].strip("`'")
-                         for l in p.stderr.splitlines() if "undefined reference to " in l))
-    if p.returncode or not os.path.exists(exe) or missing:
-        print("missing names: %s" % ", ".join(missing[:20]) if missing else p.stderr[-3000:])
+    exe = build_program(args.tag, args.jobs, args.reuse, "system_link_test.cpp", work, step)
+    if exe is None:
         return finish(1)
 
     # 4. three copies on the loopback network

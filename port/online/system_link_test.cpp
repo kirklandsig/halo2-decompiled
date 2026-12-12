@@ -48,20 +48,15 @@
    the joining state's update 0x6fd10, the session join function_59e50
    0x59e50, the observer's channel and its link connection, the host's
    acceptance). A join needs what discovery does not, and the port build
-   lacks four of those pieces; join mode stands in for each, says so, and
+   lacks three of those pieces; join mode stands in for each, says so, and
    each stand-in goes when its cause is fixed (the round's report names
-   them):
+   them; a fourth, for five globals retail keeps inside the network
+   configuration g_4ce040, went when the game source made them the
+   configuration's fields):
    - the network's memory stage: function_81780 0x81780, the first entry
      of the stage table g_453c00 (function_18ef00 0x18ef00 runs the table
      when a map's stage changes), with stage 1: the link connections and
      their streams and the network heap;
-   - five globals that retail keeps inside the network configuration
-     g_4ce040 (0x1730 bytes): g_4cef30 (+0xef0), g_4cf6d4 (+0x1694, the
-     connection timeouts), g_4cf760 and g_4cf764 (+0x1720, +0x1724, the
-     network heap sizes) and g_4cf76c (+0x172c). The port's objects define
-     them as globals of their own, left 0, so a connection times out at
-     once and the heap is empty; they get network_configuration_set_defaults'
-     values before the stage runs;
    - network_stream_allocate 0x82150 stores retail's address of the message
      types (0x528588, g_528000 + 0x588) in each stream it hands out; every
      frame such a stream gets the port's (g_528000.collection);
@@ -132,11 +127,6 @@ void function_199c47(long index);
 void __stdcall function_81780(long stage);
 extern c_class_93590 *g_510560;
 extern bool g_4d8ba0;
-extern s_connection_config g_4cf6d4;
-extern long g_4cef30;
-extern long g_4cf760;
-extern long g_4cf764;
-extern long g_4cf76c;
 
 extern "C" {
 void __attribute__((cdecl)) port_link_test_sleep(int milliseconds);
@@ -202,32 +192,6 @@ static void path(char *out, const char *directory, const char *name)
 
 static bool join_mode;
 
-/* where retail keeps the five globals: network_configuration_set_defaults'
-   fields (src/unknown_0662e0.cpp) at their offsets in g_4ce040 */
-typedef char configuration_ef0[(offsetof(s_network_configuration, entries_d20) +
-	23 * sizeof(s_network_configuration_entry_d20) + offsetof(s_network_configuration_entry_d20, value4)) == 0xef0 ? 1 : -1];
-typedef char configuration_1694[offsetof(s_network_configuration, value1694) == 0x1694 &&
-	offsetof(s_network_configuration, value16a0) == 0x16a0 ? 1 : -1];
-typedef char configuration_1720[offsetof(s_network_configuration, value1720) == 0x1720 &&
-	offsetof(s_network_configuration, value172c) == 0x172c ? 1 : -1];
-typedef char connection_config_size[sizeof(s_connection_config) == 0x10 ? 1 : -1];
-
-static void stand_in_configuration(void)
-{
-	const s_network_configuration *configuration = &g_network_configuration;
-	g_4cef30 = configuration->entries_d20[23].value4;
-	g_4cf6d4.retry_interval = configuration->value1694;
-	g_4cf6d4.retry_count = configuration->value1698;
-	g_4cf6d4.connect_timeout = configuration->value169c;
-	g_4cf6d4.establish_timeout = configuration->value16a0;
-	g_4cf760 = configuration->value1720;
-	g_4cf764 = configuration->value1724;
-	g_4cf76c = configuration->value172c;
-	printf("%sjoin stand-in: the configuration's values for g_4cef30 %ld, g_4cf6d4 %ld %ld %ld %ld, "
-		"g_4cf760 %ld, g_4cf764 %ld, g_4cf76c %ld\n", who, g_4cef30, g_4cf6d4.retry_interval,
-		g_4cf6d4.retry_count, g_4cf6d4.connect_timeout, g_4cf6d4.establish_timeout, g_4cf760, g_4cf764, g_4cf76c);
-}
-
 /* a connection client's eight slots, each doing nothing; the fourth
    (reserve_bits) is the first link_connection_send_packet 0x88980 calls */
 struct s_bitstream;
@@ -278,7 +242,6 @@ static void start_up(void)
 	check(g_4d8ba0 && g_510560 != NULL, "the network's start-up (function_8d9f0 0x8d9f0) completes, with its link");
 	if (join_mode)
 	{
-		stand_in_configuration();
 		stand_in_memory_stage();
 		check(g_4d87d0 == 15 && g_4d87f8 != NULL,
 			"the memory stage (function_81780 0x81780, stage 1) makes 15 link connections and the network heap");
