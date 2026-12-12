@@ -159,6 +159,13 @@ void __stdcall function_1c710(void *state);
 // positions. NOT kept: one-caller helper. Horizontal edge routine 297 forced, 695 ordinary, local/static short-pair
 // tables 280/284. Shared sampler setup 297 forced, 368 ordinary, 430 forced with the blend helper. Forced setup
 // through the shader 297/430, shader alone 297/297, selecting the bounds by corner 297/173 (original states / blend helper).
+// From pixel edges, a corner routine using integer or real scaling, screen scaling or edge
+// tests 297 with __forceinline, integer scaling 684 without it. With the state and blend setters, whole
+// pixels 233 and screen scaling 173. NOT kept: one-caller helper, three pairs and only three
+// positions expand. Unit rectangle or four local pairs 188, no limits 297, also 297 with
+// state and blend setters, 218 with member texture calls (four pairs, three positions).
+// Static pairs with the member calls of 0x254490 and the original position argument 188,
+// without limits 297, the state setter also 188/297, state and blend setters 188/218.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -7570,7 +7577,8 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_47ea0(short stage, byte flags);
 
-// score 317 (was 325): The first loop normalizes the direction through the shared
+// score 317 (was 325): the first loop normalizes the direction through the shared
+// The first loop normalizes the direction through the shared
 // normalize_inline instead of the hand-expanded length and scale (retail's 1592 B). Still differs: the length sum
 // keeps the last component in st(0) where retail reloads it; loop 2's base and the perspective test, below.
 // MiniMax I (11-15): no new form, no lower score (325): the length written with the three squared components in
@@ -7610,6 +7618,31 @@ void function_47ea0(short stage, byte flags);
 // (ret 0x1c), so every stack offset differs; retail also calls 0x14560 with the stage in
 // ecx, and holds 1.0f in the vertex-shader constants at indices 0, 5, 8, 13, 16, 21, 24
 // and 29 where ours holds it at 0, 5, 10, 15, 16, 21, 26 and 31.
+// normalize3d 317, perspective ternary 328 (stack byte), explicit true and false branches
+// 299 (test al and setne dl in the right place, but 1603 bytes). NOT kept: flag, length.
+// Decrement count 323, input segment or midpoint or both named 317, index the second
+// endpoint from one 352 (also raises 0x4f010 to 260).
+// point_offset_along_vector 317, in place 315 (base +0x10 but adds the stack copy).
+// Local camera direction and basis_dot_xzy 328, with point offset 326. Also a local eye
+// and vector3d_from_points3d 401/397. Depth accumulated i, k, j 319, products named 317.
+// Both bounds before clipping 317, a radius local after the copy 318, also 318 for both
+// bounds from that local, bounds before copying 314. PIN on expressions 330 (base +0x10,
+// stores delayed), on named bounds 317, clamp_callback 333/317. One indexed point 319.
+// One radius with PIN or clamp_callback 332. Accumulated depth with PIN 331, sharing the
+// radius 332, also 332 with the last term separate. Perspective branches and one radius
+// with PIN 196 (1592 bytes), with accumulated depth 204. NOT kept: flag, combined changes.
+// Projection enabled on one branch 323, function_30bf0 404, separate displacement
+// and direction 361. Inline rotation from a displacement 359 or endpoints 319.
+// A position pointer with direct correction or point_offset_along_vector 317. Height
+// reused at both draws 323, basis_dot_xzy on a direction initialized by component 317,
+// i and k as a subtotal 317, radius between the displacement and the dot 315.
+// Alone / with the perspective branches and shared PIN radius: displacement first
+// 317/196, accumulated 319/204, subtotal then final term 317/195. basis_dot_xzy with
+// vector3f_assign 317/201, negative shift at the point offset 317/196. Use the first size
+// unless the second wins, with the same PIN bounds 329, also with the branches 227
+// (+0x10 base and 1592 bytes). NOT kept: flag, combined changes. The 195 is held as a patch.
+// real_point3d_set alone or with vector3f_assign, explicit ratio and depth change with
+// or without point_offset_along_vector 317. vector3f_assign with accumulation and PIN 332.
 // At 1592 bytes, +0x7f is a branch displacement. The missing in-loop test and SETNE, the retained
 // direction.k at 0x4f8e0 and the +0xc draw base still account for the first shifts. function_30bf0 404,
 // normalize3d 317, point pair 317, decrement count before/after the loop 323/317. Inline direction, projected
@@ -8976,6 +9009,13 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // declared earlier, typing the lock result after the test, int indices, separate column and row
 // offsets, and a typed row in the inner loop all leave 2. Pixel, row and fill helpers also 2.
 // Shift or double X, add the buffer last or index the byte column by pitch times Y 2.
+// From the 2-difference form, either or both indices before the lock, a shared stride or a
+// fill-only stride 2. Inclusive last column 295, last row 108, step y at the multiply 287,
+// index from the first column of the buffer 331. Both passes with typed columns 2, row
+// subscripts 304, row starts 310. Both coordinates at the copy store 336, copy cursor 341,
+// entry pointer across clipping and copy 294. A span helper with a byte displacement, pitch
+// product or clip pointer 2, typed row 310, column cursor 309, first column and width 35,
+// first pixel and count 293. NOT kept: one-caller helpers and combined changes.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
