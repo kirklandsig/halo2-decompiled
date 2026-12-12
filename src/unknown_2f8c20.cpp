@@ -11,7 +11,7 @@
 
 void __cdecl function_2fe830(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4];
 
 // three axes and a position (0x2da4d0)
 struct c_query_transform
@@ -157,7 +157,7 @@ void __cdecl function_2f8c20(void const *a_, void const *b_, void const *input, 
 		{
 			float const fraction = output.fraction;
 			__m128 const along = _mm_set_ps1(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, along), input_ray.from), _mm_mul_ps(along, input_ray.to));
+			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, along), input_ray.from), _mm_mul_ps(along, input_ray.to));
 			hit.point = b->placement->transform.apply(point);
 			hit.point.m128_f32[3] = (fraction - 1.0f) * ray->from.m128_f32[3];
 			hit.normal = b->placement->transform.rotate(output.normal);

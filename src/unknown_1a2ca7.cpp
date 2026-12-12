@@ -1306,7 +1306,7 @@ void online_team_member_get_details(long task_index, XUID const *arg_9da427, XON
 
 /* the seconds between refreshes of the team members list (0x4cf76c, lane D's
    region; not decompiled yet) */
-long g_4cf76c;
+#define g_4cf76c (g_network_configuration.value172c)
 
 /* refills the team members list from the team members task (and the senders
    of the user's messages), or starts the task again */

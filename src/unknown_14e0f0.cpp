@@ -6,7 +6,7 @@
 struct s_object;
 s_object *function_badc0(long object_index, dword type_mask);
 long function_baf80(long object_index);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 bool function_f12e0(long unit_index);
 bool __stdcall function_14e200(long player_index, long target_index, point3f const *position, bool detach);
 bool function_11c5b0(long object_index, long trigger_volume_index);
@@ -20,7 +20,7 @@ bool function_14e970(long player_index, long target_index, point3f const *positi
 	if (unit)
 	{
 		if (*(long *)((byte *)unit + 0x14) != NONE)
-			function_e68c0(0x1e, unit_index);
+			function_e68c0(unit_index, 0x1e);
 		point3f adjusted;
 		real offset = 0.03280000016093254f;
 		adjusted.x = offset * g_4687b0->i + position->x;
@@ -51,7 +51,7 @@ void __stdcall function_14e0f0(long player_index, long target_index, point3f con
 					moved = function_14e200(player_index, NONE, alternate, true);
 			if (moved)
 				return;
-			function_e68c0(0x1e, *(long *)(player + 0x2c));
+			function_e68c0(*(long *)(player + 0x2c), 0x1e);
 		}
 		if (*(long *)(unit + 0x14) == NONE)
 		{

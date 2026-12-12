@@ -361,7 +361,7 @@ bool function_a9440(long unit_index, long player_index);
 void function_a7bc0(long unit_index);
 bool function_a9500(long unit_index, long index);
 bool function_101640(long weapon_index);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 struct s_effect_owner;
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
@@ -1532,7 +1532,7 @@ void __stdcall function_d1540(long unit_index)
 
 		if (!function_101640(weapon_index) || !function_101640(other_weapon_index))
 		{
-			function_e68c0(0x13, unit_index);
+			function_e68c0(unit_index, 0x13);
 		}
 	}
 }
@@ -2565,7 +2565,7 @@ void function_d0c10(long unit_index)
 				if (!unit_action_active(unit_index, 0x1d) && !unit_action_active(unit_index, 0x1e) &&
 					!unit_action_active(unit_index, 0x20))
 				{
-					function_e68c0(0x1e, unit_index);
+					function_e68c0(unit_index, 0x1e);
 				}
 			}
 		}
@@ -3413,11 +3413,11 @@ void __stdcall function_c9d00(long unit_index, long weapon_index, long type)
 		{
 			return;
 		}
-		function_e68c0(action, unit_index);
+		function_e68c0(unit_index, action);
 		s_unit *unit = UNIT_GET(unit_index);
 		if (unit->unknown24c != NONE)
 		{
-			function_e68c0(action, unit->unknown24c);
+			function_e68c0(unit->unknown24c, action);
 		}
 	}
 }
@@ -4427,7 +4427,7 @@ void function_cc590(long unit_index)
 	}
 	if (unit->parent_seat_index != NONE)
 	{
-		function_e68c0(0x1e, unit_index);
+		function_e68c0(unit_index, 0x1e);
 		return;
 	}
 	point3f parent_center;
@@ -4566,7 +4566,7 @@ bool function_c5eb0(long unit_index)
 			unit->parent_seat_index != NONE)
 		{
 			bit_vector_set(&unit->flags_134, 26, false);
-			function_e68c0(0x1e, unit_index);
+			function_e68c0(unit_index, 0x1e);
 		}
 		for (long i = 0; i < *(long *)(definition + 0x1b8); i++)
 		{
@@ -7094,7 +7094,7 @@ bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode)
 
 				if (!function_cd7b0(unit_index, second_index, hands) || !hands[1] || !function_cd4e0(unit_index, 1, true))
 				{
-					function_e68c0(0x13, unit_index);
+					function_e68c0(unit_index, 0x13);
 				}
 			}
 			if (mode == 4)
@@ -7114,7 +7114,7 @@ bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode)
 				}
 				else
 				{
-					ready = function_e68c0(9, unit_index);
+					ready = function_e68c0(unit_index, 9);
 				}
 			}
 		}
@@ -7182,12 +7182,12 @@ bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode)
 	case 3:
 	case 4:
 		unit->unknown216 = slot_index;
-		function_e68c0(8, unit_index);
+		function_e68c0(unit_index, 8);
 		break;
 	case 5:
 	case 6:
 		unit->unknown217 = slot_index;
-		function_e68c0(0x12, unit_index);
+		function_e68c0(unit_index, 0x12);
 		break;
 	case 7:
 		s_unit_request request;
@@ -8165,6 +8165,13 @@ public:
 // held magazine count read in the loop condition with no count local 488 (-7, under the bar); `second_hand_only`
 // through TEST_FIELD_BIT 495 (same code); the dual pair cleared as `dual[0] = dual[1] = false;` 545 (1831 B); the
 // first and third together 501. Body unchanged; 0x106030's file was another lane's this round.
+// M3 lane 15 r220 (H2M_FAST with 0xcd6a0, 0x106030, 0x1008f0, 0x100b40, 0xcbd50, 0x1509e0, 0x101d20 and 0x1060a0, all
+// MATCH each run; control 495; 0x106030's file was another lane's this round, so the argument-only local lead was not
+// rebuilt). Register assignment on main: from +0x1a8 on retail's EAX/ECX are ours ECX/EAX, the first pass's `empty`
+// and `loaded` sit in DL/BL in retail and BL/a frame byte here. Forms: the first pass's test negated with its arms
+// swapped (`loaded` first) 495 (same code); `total` declared just ahead of the slot loop 529; `first_slot` declared
+// there 493; the slot cursor declared after `magazine_count` 514 (1799 B); `empty` and `loaded` in one declaration
+// 495. Body unchanged; still BLOCKED-BY 0x106030 and the symbol count.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8643,8 +8650,8 @@ bool __stdcall function_c58f0(long unit_index)
 		{
 			if (--unit->unknown1f5 == 0)
 			{
-				function_e68c0(0x13, unit_index);
-				function_e68c0(9, unit_index);
+				function_e68c0(unit_index, 0x13);
+				function_e68c0(unit_index, 9);
 			}
 			changed = true;
 		}
@@ -8681,8 +8688,8 @@ bool __stdcall function_c58f0(long unit_index)
 	{
 		if (*((byte *)unit + 0x19) & 8)
 		{
-			function_e68c0(0x13, unit_index);
-			function_e68c0(9, unit_index);
+			function_e68c0(unit_index, 0x13);
+			function_e68c0(unit_index, 9);
 		}
 		else
 		{
@@ -8699,19 +8706,19 @@ bool __stdcall function_c58f0(long unit_index)
 				{
 					if (hand == 0)
 					{
-						function_e68c0(8, unit_index);
+						function_e68c0(unit_index, 8);
 					}
 					else if (hand == 1)
 					{
-						function_e68c0(0x12, unit_index);
+						function_e68c0(unit_index, 0x12);
 					}
 				}
 			}
 		}
 		if (unit->unknown148 & 0x10000000)
 		{
-			function_e68c0(0, unit_index);
-			function_e68c0(0xa, unit_index);
+			function_e68c0(unit_index, 0);
+			function_e68c0(unit_index, 0xa);
 		}
 		if (unit->next_grenade_index != unit->current_grenade_index && !function_110ab0(unit_index))
 		{
@@ -9946,6 +9953,16 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // value, direction) 50 (+0x2fb). Statement orders and a parameter order picked by score: leads only. The definition
 // pointer to const 62 (same code); the final 0xcaa60 test reading the report's hard bit again 89 (1598 B). Body
 // unchanged.
+// M3 lane 15 r220 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH each run; control 62). In
+// the register assignment on main, from the 0xc98a0 call setup (+0x2e1) on, retail's ECX/EDX are ours EDX/ECX; with 0xc98a0
+// as (unit_index, type, value, direction) (56, re-measured) the swap starts only at the shake test (+0x487), so the
+// shake block alone sets the tail's rotation. Forms: `__assume(range > 0.0f)` at the top of the in-range block (a
+// stripped-check form) 66; the fields read at each use with that assume 383 (1614 B); the stun add
+// spelled `report->scale * rate` 62 (same code: retail multiplies the test's rate load by the scale, ours the scale
+// load by the rate); on the 0xc98a0 order with the damage type word read once at the top for its three uses, the shake
+// fields at each use and the assume 368 (1602 B, frame 0xbc: the definition is uncoloured but the test's range load is
+// still reused after the branch, the assume separates nothing); the computation there in a one-caller inline helper
+// taking the definition 377 (1598 B, the parameter is propagated). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11054,6 +11071,15 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // position as one chained assignment 131; the ray declared with the weapon block's locals 149; the ray and the
 // collision record both declared there 522 (2235 B). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body
 // unchanged.
+// M3 lane 15 r220 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
+// control 127; a reduced image of this function alone leaves two callees out and builds 2213 B, 526, so screen it with
+// the peers). Forms: one pointer to the weapon's +0x1b0 block read for the seat byte (+0x4c), the two half angles and
+// the reach, so the pointer is first used ahead of the 0x11d000 call, 123 (the j and k rows' third products become
+// retail's as in lane 7 r270's lead; the i row's stays reach first, so the forward temporary's rank is not set by that
+// pointer's first use); the four melee entries read through it too 123; with the damage direction assigned ahead of the
+// origin and position copies 119; with `normal` declared after the NONE locals as well 119; with a forward pointer for
+// the 0x11d000 call and the cross product as well 115; the block pointer and the forward pointer alone 119 (the second
+// name's symbol-count effect, not kept). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

@@ -2702,6 +2702,13 @@ void function_27dd10(void)
 // fraction 81/83 or only the indices 84/378. Exchange both indices before the fraction 2/2, fraction first
 // 12/12, stage both alternate indices or all three alternate values before the saves 2/2 each.
 // All regressions also cost 0x285750 and 0x288570. The 2s leave all matched users intact.
+// M3 lane 8 r307 (reduced-image screen with 0x281b60 and the five matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0 and 0x2898b0, all MATCH unless noted; control 2 / 2). Scores here / 0x281b60: quaternion_blend's parameters
+// as (source, destination, fraction), definition and all three calls, 2 / 2; as (destination, fraction, source) 2 / 2;
+// orientation_vector_blend's parameters as (source, destination, fraction), definition and both calls, 2 / 2;
+// function_288573's method-1 arms with the vector arm tested first 2 / 2 (the four the same code everywhere);
+// orientation_scale_blend's destination scale read once into a `real const` 42 (1729 B) / 2 (0x288570 120). Body
+// unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3399,6 +3406,13 @@ void function_2818e0(void)
 // Reuse offset for the sum 441. Apply the point / scaled vector forms to weighted translation too 191/191.
 // Construct the offset with vector3f_assign before in-place add / scaled add / point offset 106/106/106,
 // as sum output 405. The copies cost 0x285750, the component inputs cost 0x289580. All give 2 at 0x27dff0.
+// M3 lane 8 r307 (reduced-image screen with 0x27dff0 and the five matched walk users, all MATCH unless noted; control
+// 2 / 2; the five method-1 forms listed above 0x27dff0 this round, 2 each here). Scores here / 0x27dff0:
+// quaternion_multiply's parameters as (b, a, result), definition and all six calls, 2 / 2 (0x288570 217, 0x289580 2,
+// 0x2898b0 4); as (a, result, b) 2 / 2 (0x288570, 0x289580, 0x2898b0 and 0x28aaa0 2 each); function_288573's method-2
+// arms with the vector arm tested first 2 / 2; the method-2 arm tested ahead of method 1 2 / 2; the method-2
+// translation rows through a `vector3f &` bound to the destination's vector 2 / 2 (the last three the same code
+// everywhere). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

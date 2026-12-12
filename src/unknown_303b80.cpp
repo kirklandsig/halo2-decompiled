@@ -4,9 +4,10 @@
 // side's triangle is kept alone; otherwise the closest pair of edges is
 // found and each triangle loses the corner off its closest edge.
 #include <xmmintrin.h>
+#include "point_triangle_308d90.h"
 
 // the corner before each corner of a triangle, then the one after (from +2)
-static const signed char g_4136b0[5] = {2, 0, 1, 2, 0};
+#define g_4136b0 (g_triangle_corner_tables.indices)
 
 // the closest point on the first segment, the offset from the closest point
 // on the second, and the square of that offset's length (0x308590)

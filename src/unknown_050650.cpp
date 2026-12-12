@@ -2211,6 +2211,11 @@ struct s_actor_looking_structure_view
 // candidate pointer from the trace / facing copy 55/57, early axis with wrapped / direct traces 139/138,
 // post-rotation pointer and direct traces 55. All three products named with wrapped / direct traces 141/143,
 // i-k subtotal then j with direct traces 20, also naming the axis before the angle 137.
+// M3 lane 8 r307 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH unless noted; control
+// 4). In the shared rotation helper of 0x146320's file: its dot written j, k, i 4 (same code); its cross terms declared
+// j, k, i 4 (same code); declared i, k, j 20 (first +0x17b; 0x296e60 32, 0x146320 18); the three cross terms ahead of
+// the versine and projection 162 (934 B; 0x296e60 288, 0x146320 72). Here: the trig through sinf and cosf 139 (927 B).
+// Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2909,7 +2914,7 @@ void function_298370(long actor_index)
 			if (allow_turn)
 			{
 				if (!function_110ab0(actor->unit_index))
-					function_e68c0(0x27, actor->unit_index);
+					function_e68c0(actor->unit_index, 0x27);
 			}
 			else
 				valid = false;

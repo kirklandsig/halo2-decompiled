@@ -738,7 +738,7 @@ long function_baf40(long object_index);
 void __stdcall function_e3380(long arg_159e6d);
 void function_e3700(long arg_159e6d);
 long function_1469f0(real seconds);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 bool __stdcall function_e2d80(long arg_159e6d);
 bool __stdcall function_e01d0(long arg_159e6d, long *names);
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output);
@@ -819,7 +819,7 @@ bool __stdcall function_dd360(long arg_159e6d)
 					}
 					if (vehicle->unknown34b > delay)
 					{
-						function_e68c0(0x1e, arg_159e6d);
+						function_e68c0(arg_159e6d, 0x1e);
 					}
 				}
 				changed = true;
@@ -5811,6 +5811,15 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // first +0x47); the half-turn key tests as a switch on the +0x7c key 414; the clamp's up reset written between the
 // turned j and k stores 408 (the clamp's stores then follow retail's order, masked 109; a statement-order tie, not
 // kept). Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, +0x4e). Retail builds the stationary limit default-first (0.99 loaded ahead of the flag branch,
+// the sum only on the threshold path), ours as a diamond; its cosine sits in XMM0 there, ours in XMM1. Forms:
+// `left = sine > 0.0f;` written at the end of each facing arm 603 (2717 B); the stationary threshold named ahead of
+// the limit 532 (2725 B); the first wall block's side rows spelled in retail's load order (goal first in four
+// products) 408 (same code: the spelling does not move the loads); the pitch j row written `axis.j * sine + cosine *
+// heading->j` 408 (same code; only that row loads in the other order); re-measured, the pitch rows on the field with no
+// heading pointer 458 (2733 B); the stationary limit written inside its test (no limit local) 438 (2721 B). Body
+// unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8567,6 +8576,10 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 414 at 2195 B (aligned 121, masked 56: left are the stack-byte `still` head, the b75a0 arm's block order, the
 // 0x1427f0 result copy, the crouch-toggle arms, the two separate high-flag ORs and the early path's own epilogue at the
 // end). On main the s_biped_flags_10a_view test alone 577 (2259 B). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0xe0dc0, 0x1c4a80, 0x1e67a0, 0x1427f0 and 0x1cd8a0 MATCH, 0xe0c70 63; control 474). Forms,
+// each the same code as main (474): the early exit's +0x10a bit 2 through the file's field_bit_test; the animation-flags
+// bit 2 through field_bit_test; `still` declared at its query after the flag clear; the idle tick test as
+// `idle * rate < 0.1f`; the idle test with the `unknown34a == 1` term first. Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

@@ -759,6 +759,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // 202/208. Selecting the parent/record by the returned child to guard completion scored
 // 72/78 and 175/193. The conditional parent after success adds neg/sbb and a mask.
 // The record across both factories also takes 0x22f6ca to 7 and 0x230427 to 3.
+// M3 lane 13 r227 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf/0x22fa30/0x22fa7d, all MATCH each run; control
+// 23 at 416 B). Every loop's element address through one file-local inline element routine (elements, index), with
+// the element held in a local inside 127 (410 B), returning the address directly 127 (410 B: both lose the hidden
+// element offsets the five loops step); the block-18 inner counter declared at the top beside `i` 23 (same code); a
+// redundant `if (0 < pane->text_count)` around the text loop 26 (417 B); that guard together with the listed one
+// around the model loop 71 (420 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

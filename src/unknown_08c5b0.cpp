@@ -872,6 +872,16 @@ static inline long bungienet_user_voice_setting(short kind)
 // inactive completion mapped to missing 40/40, active request pointer 39/44. Reading the
 // controller on each path with the commit test 32/34, with the saved flags 36/39.
 // The inactive result gives ECX and AX but tests AX twice before loading the controller.
+// M3 lane 13 r227 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator reading on
+// main: the tie stamps run against statement order inside a block (entry block: the request's parameter load 8, the
+// kind's copy 6, the index 5; the controller block likewise, controller 22 over `changed` 21) and rise from block to
+// block, so in the entry block the request's load always outstamps any kind definition there: retail's pair needs the
+// kind strictly above the request (a kind definition or reference outside the entry block, or one more entry
+// reference), never a tie. Forms, all with the existing read: the selection as one ternary in the handler, `kind == 1
+// && available ? payload : 1`, 11; the kind local typed `long` from the existing read, narrowed at the call, 4 (same
+// code); the kind test and both availability tests in one file-local inline returning the bool, the handler choosing
+// with a ternary, 11; `setting = 1` seeded with the availability tested in place under `if (kind == 1)` 15; a second
+// `if (kind != 1) setting = 1;` after the selector (diagnostic, a repeated test) 31 (109 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
