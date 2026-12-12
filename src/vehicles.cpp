@@ -8458,6 +8458,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // of the tail, so the tail rows stop lining up); that with the reversal loop as lane GC r2's rolled do-while 1035 (5094
 // B) [972, 412]; the do-while alone 1045 (5077 B) [919, 412]. Lead, not kept: a new one-caller helper, match-only. Body
 // unchanged.
+// M3 lane 5 r321 (fast screen with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each
+// run; control 948 at 5094 B, frame 0xf8). Forms: the reverse arm's limit read once into a named local for its three
+// uses 1075 (5077 B); the forward arm's test as `0.001f > (real)fabs(maximum_speed)` 1092; the horizontal speed summed
+// j first 948 (same code); the turn-rate limit declared just ahead of the rate 1035; the j row of the mass-scaled
+// acceleration as `mass_scale * acceleration.j` like the other two rows 948 (same code). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

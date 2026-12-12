@@ -4582,6 +4582,14 @@ enum
 // A forced-ranking search placing the count in EDI on the 293 form gives 287 (the first index still decrements in
 // place). Left on 293: the definition load in ECX (retail loads EAX, then `lea ecx, [eax + 0x10]`), the 0x15cd90
 // block's colours, the node-field store order, the kill block's object register and the pop order. Body unchanged.
+// M3 lane 5 r321 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B).
+// Allocator reading: the kill block's object (two references, B82) takes ESI over EBX on register order because the
+// loop's info piece from B78 to the end ranks -46 (four references over 37 blocks) and is coloured last; retail keeps
+// info in ESI there, so its info range must end earlier (the reported block's accumulator-field read, above). The
+// head's count takes ESI because ESI and EDI both score 0 for it. Forms: the first info lookup and the child flags
+// ahead of the parent walk 451 (1889 B); the walk's parent read through a named object pointer 309 (same code); the
+// walk index declared at function scope ahead of the walk test 318; the attacker's player index named for the event
+// test and call 312; the report declared at function scope 309 (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
