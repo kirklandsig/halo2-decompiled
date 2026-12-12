@@ -13,6 +13,9 @@ unresolved symbols allowed, and write under build/port/<tag>/:
   undefined.tsv                 every symbol the image still lacks, the
                                 objects that reference it, and its group
   duplicates.tsv                every symbol two or more objects define
+                                (strongly, or weak data of two sizes, or
+                                weak data a strong definition of another
+                                size overrides), and what the image kept
   type-clashes.tsv              globals whose objects disagree on the type:
                                 one symbol on Linux, two in the console
                                 build, whose names carry the type. With gcc
@@ -122,7 +125,11 @@ function; the run stops at the first function the image still lacks (or,
 with --run-through, goes through each one whose argument bytes its name
 gives), or at a fault, and run.txt says which and where. A missing global
 reads as zero (--no-global-stand-ins leaves it at address 0, where its
-first use faults). The run's console drives are a fresh run/root/ under
+first use faults). A fault at a low address is named from the processor's
+error code: a read, a write, or a call through a null pointer (plus the
+field's offset), and a missing global only when some are left at 0. At the
+time limit run.txt lists every thread: what it was waiting in and the
+image's code on its stack, read from /proc before the signal. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
 run.txt ends with what the run left in each drive.
@@ -139,6 +146,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -1578,18 +1586,65 @@ def outer_bound_free(t):
 # The run image (image-run.elf) is the host link with one more object,
 # generated here (stand-ins.s): a stand-in for every function the image
 # still lacks, which prints the name, its group and the caller's address on
-# standard error and ends the process, and a handler for the faults a
-# missing global causes (it is at address 0), which prints the faulting
-# instruction's address and the address it touched. Both talk to the host
+# standard error and ends the process, and a handler for faults (a null
+# pointer, or a missing global left at address 0), which prints the
+# faulting instruction's address, the address it touched and the
+# processor's error code and trap number (fault_note reads them). Both talk to the host
 # kernel directly (Linux i386 system calls 4: output to a file descriptor,
 # 174: a signal's action, 252: end the process), so the stand-ins name no
 # library function and work before the C library is ready. The handler is
 # installed by the object's own entry in the start-up's constructor list,
 # which comes first in the link.
 STOP_EXIT = 99
-STACK_WORDS = 24                   # the interrupted stack's words a fault report lists
+STACK_WORDS = 64                   # the interrupted stack's words a fault report lists
 FAULT_SIGNALS = (11, 7, 4, 8)      # segmentation, bus error, illegal instruction, arithmetic
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
+PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
+LOW_ADDRESSES = 0x10000            # never mapped on the host: an address below is a null pointer's
+FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})"
+                      r"(?:, error 0x([0-9a-f]{8}), trap 0x([0-9a-f]{8}))?")
+
+
+def fault_access(sig, err, trap):
+    """The access a fault report's error code gives: 'read', 'write',
+    'call' (an instruction fetch: a jump or call to the address), or None
+    when the report does not say (another signal, or no page fault). A page
+    fault's error code: bit 1 a write, bit 4 an instruction fetch."""
+    if sig not in (7, 11) or err is None or trap != PAGE_FAULT_TRAP:
+        return None
+    if err & 0x10:
+        return "call"
+    return "write" if err & 0x2 else "read"
+
+
+def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0):
+    """How the run's report names the address a fault touched. An address
+    in the host's lowest 64 KB, which is never mapped, is a null pointer
+    (plus the offset of the field read) unless a missing global is left
+    at 0: at_zero is how many are (none when every missing global has a
+    stand-in, the default), so the note names missing globals only when
+    there are some at 0. The error code says whether it was a read, a
+    write, or a call or jump to the address."""
+    access = fault_access(sig, err, trap)
+    if addr >= LOW_ADDRESSES:
+        return "%s address 0x%x" % ({"read": "a read of", "write": "a write to",
+                                     "call": "a call or jump to"}.get(access, ""), addr) \
+            if access else "address 0x%x" % addr
+    if access == "call":
+        what = "a call or jump to address 0x%x (a null function pointer%s)" % (
+            addr, "" if ip == addr else ", or a table slot read as zero")
+    elif access:
+        what = "a %s at address 0x%x (%s)" % (
+            access, addr, "through a null pointer" if addr == 0 else
+            "0x%x bytes past a null pointer: a field of a null object" % addr)
+    else:
+        what = "address 0x%x (a null pointer%s)" % (addr, "" if addr == 0 else " plus 0x%x" % addr)
+    if at_zero:
+        what += "; or a missing global: %d %s at address 0 (globals.tsv)" % (
+            at_zero, "is" if at_zero == 1 else "are")
+    else:
+        what += "; no missing global is at address 0 in this image"
+    return what
 
 STANDINS_HEAD = r"""# generated by port/link.py: stand-ins for the functions the image lacks
 	.text
@@ -1672,6 +1727,17 @@ port_link_fault_report:
 	movl	12(%eax), %eax
 	movl	$port_link_sig_addr + 7, %edi
 	call	port_link_hex8
+# the processor's error code and trap number from the interrupted context
+# (for a page fault, trap 14: whether the access was a read, a write or an
+# instruction fetch)
+	movl	12(%esp), %eax
+	movl	72(%eax), %eax
+	movl	$port_link_sig_err + 7, %edi
+	call	port_link_hex8
+	movl	12(%esp), %eax
+	movl	68(%eax), %eax
+	movl	$port_link_sig_trap + 7, %edi
+	call	port_link_hex8
 	movl	$4, %eax
 	movl	$2, %ebx
 	movl	$port_link_sig, %ecx
@@ -1724,6 +1790,10 @@ port_link_sig_n:
 port_link_sig_ip:
 	.ascii	"00000000, address 0x"
 port_link_sig_addr:
+	.ascii	"00000000, error 0x"
+port_link_sig_err:
+	.ascii	"00000000, trap 0x"
+port_link_sig_trap:
 	.ascii	"00000000\n"
 port_link_sig_end:
 port_link_word:
@@ -1742,12 +1812,74 @@ INSTALL_ONE = """	movl	$174, %eax
 """
 
 
-def run_image(image, cwd, seconds, extra=(), env=None):
+# At the time limit, before its signal, the run's threads are read from
+# /proc (the run is this process's child, so no debugger is needed): what
+# each one waits in and its stack, of which this much from the stack
+# pointer up, a page at a time (a thread waiting for the next frame has the
+# host library's frames and the device's above the game's, deeper than the
+# handler's STACK_WORDS reach).
+THREAD_STACK_BYTES = 16384
+SNAPSHOT_TRIES = 25
+# the host's 32-bit system call numbers a waiting thread is in, in words
+WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping", 407: "sleeping",
+              162: "sleeping", 168: "polling", 414: "polling", 309: "polling", 142: "waiting on files",
+              308: "waiting on files", 413: "waiting on files", 3: "reading", 4: "writing",
+              7: "waiting for a child", 114: "waiting for a child", 256: "waiting on events",
+              29: "paused"}
+
+
+def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
+    """Each thread of a running child process: [(thread id, is the main
+    thread, system call number or None when it was running, stack pointer,
+    instruction pointer, the stack's bytes from the stack pointer up)],
+    from /proc/<pid>/task/<tid>/syscall and /proc/<pid>/mem. A thread that
+    was running gives no registers ([] when /proc cannot be read)."""
+    snaps = []
+    try:
+        tids = sorted((int(t) for t in os.listdir("/proc/%d/task" % pid)))
+    except (OSError, ValueError):
+        return snaps
+    try:
+        mem = open("/proc/%d/mem" % pid, "rb")
+    except OSError:
+        mem = None
+    for tid in tids:
+        try:
+            sc = open("/proc/%d/task/%d/syscall" % (pid, tid)).read().split()
+        except OSError:
+            continue
+        if len(sc) < 3 or sc[0] == "running":
+            snaps.append((tid, tid == pid, None, None, None, b""))
+            continue
+        try:
+            nr, sp, pc = int(sc[0]), int(sc[-2], 16), int(sc[-1], 16)
+        except ValueError:
+            continue
+        data, a = b"", sp
+        while mem is not None and len(data) < nbytes:
+            n = min(0x1000 - (a & 0xfff), nbytes - len(data))
+            try:
+                mem.seek(a)
+                chunk = mem.read(n)
+            except (OSError, ValueError, OverflowError):
+                break
+            if not chunk:
+                break
+            data += chunk
+            a += len(chunk)
+        snaps.append((tid, tid == pid, nr, sp, pc, data))
+    if mem is not None:
+        mem.close()
+    return snaps
+
+
+def run_image(image, cwd, seconds, extra=(), env=None, threads=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
     was, and its stack), and it is killed if it is still going 10 s later.
-    env: variables added to the run's environment."""
+    env: variables added to the run's environment. threads: a list that
+    gets thread_snapshot's rows, read at the time limit before the signal."""
     try:
         proc = subprocess.Popen([str(image)] + list(extra), cwd=str(cwd), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
@@ -1759,6 +1891,17 @@ def run_image(image, cwd, seconds, extra=(), env=None):
         outs, errs = proc.communicate(timeout=seconds)
     except subprocess.TimeoutExpired:
         timed_out = True
+        if threads is not None:
+            # a thread that is running gives no registers: a main thread
+            # caught between two waits is read again, up to SNAPSHOT_TRIES
+            # times 20 ms apart, so a paced loop shows where it waits
+            snap = []
+            for _ in range(SNAPSHOT_TRIES):
+                snap = thread_snapshot(proc.pid)
+                if not any(t[1] and t[2] is None for t in snap):
+                    break
+                time.sleep(0.02)
+            threads.extend(snap)
         proc.send_signal(TIME_SIGNAL)
         try:
             outs, errs = proc.communicate(timeout=10)
@@ -2929,17 +3072,21 @@ def main():
         # link takes copies of the objects whose names have '@' replaced by
         # a character no name uses (rename_objects; link-objects/), and
         # every name read back from the link is turned back.
+        # A Linux-named link renames too when the port's own code names a
+        # Microsoft name (port/library's page allocator refers to the
+        # Microsoft-named operator delete, which only clang's build of
+        # port/compat defines): ld.lld stops at an unresolved name with '@'.
         if ms_names:
             linker = shutil.which("ld.bfd") or (shutil.which("ld") if not os.path.realpath(
                 shutil.which("ld") or "").endswith("lld") else None)
-            link_names, unlink = link_name_map(tables) if not args.no_rename else ({}, {})
-            if link_names:
-                link_objects, rename_note = rename_objects(
-                    objects + port_objects, [r["object"] for r in built + port_built], tables,
-                    link_names, out / "link-objects", args.jobs)
-                say("link names: %s" % rename_note)
         else:
             linker = shutil.which("ld.lld") or shutil.which("ld")
+        link_names, unlink = link_name_map(tables) if not args.no_rename else ({}, {})
+        if link_names:
+            link_objects, rename_note = rename_objects(
+                objects + port_objects, [r["object"] for r in built + port_built], tables,
+                link_names, out / "link-objects", args.jobs)
+            say("link names: %s" % rename_note)
         # every object goes to the linkers as an object, the port's runtimes
         # too, never as an archive: GNU ld takes an archive member only for a
         # name still undefined when it reaches the archive, and never for a
@@ -3027,12 +3174,16 @@ def main():
                     weak_refs.add(name)
     undefined = sorted(n for n in refs if n not in defined_in)
     image_defs = set()
+    image_sizes = {}    # name -> its size in the image (where nm gives one)
     if image.exists():
-        p = run(["nm", "--defined-only", os.path.relpath(image, ROOT)])
+        p = run(["nm", "-S", "--defined-only", os.path.relpath(image, ROOT)])
         for line in p.stdout.splitlines():
             parts = line.split()
             if len(parts) >= 3:
-                image_defs.add(unlink.get(parts[2], parts[2]))
+                name = unlink.get(parts[-1], parts[-1])
+                image_defs.add(name)
+                if len(parts) == 4:
+                    image_sizes[name] = int(parts[1], 16)
         # what the linker itself defines: names in the image that no object
         # defines, not even as a file's own (local) name
         for syms in tables.values():
@@ -3201,11 +3352,33 @@ def main():
         m = re.search(r"\b__(cdecl|stdcall|fastcall|thiscall)\b", demangled)
         return "__" + m.group(1) if m else ""
 
+    # A Linux-named link (GCC, clang's linux target) names a platform call
+    # plainly, while the port's runtimes are written for the port's compiler
+    # and define it under its Microsoft name (_Name@N, @Name@N, ?Name@...):
+    # such a name is written, only not under the name this link asks for.
+    ms_defined = collections.defaultdict(list)    # identifier -> Microsoft names the port defines
+    if not ms_names:
+        for obj in port_objs:
+            for name, t, size in tables.get(obj, ()):
+                if t in UNDEF_TYPES:
+                    continue
+                m = re.match(r"^[_@]?([A-Za-z_]\w*)@\d+$", name) or re.match(r"^\?([A-Za-z_]\w*)@", name)
+                if m and name not in ms_defined[m.group(1)]:
+                    ms_defined[m.group(1)].append(name)
+
+    def port_ms_name(r):
+        if ms_names:
+            return ""
+        ident = name_parts(r[1], r[2])[1]
+        return ", ".join(sorted(ms_defined.get(ident, ()))[:3])
+    plat_ms = sum(1 for r in plat if port_ms_name(r))
+
     with open(out / "platform-todo.tsv", "w") as f:
-        f.write("rank\tname\tobjects\tconvention\tmangled\twhere\tfirst objects\n")
+        f.write("rank\tname\tobjects\tconvention\tmangled\twhere\tfirst objects\t"
+                "the port defines it as (a Microsoft name this link does not match)\n")
         for i, r in enumerate(plat, 1):
-            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\n" % (i, r[1], r[3], convention(r[2], r[1]), r[2], r[5],
-                                                   ", ".join(r[4].split(", ")[:4])))
+            f.write("%d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n" % (i, r[1], r[3], convention(r[2], r[1]), r[2], r[5],
+                                                       ", ".join(r[4].split(", ")[:4]), port_ms_name(r)))
 
     # the platform work list by the header that declares each name (the
     # platform lanes' files), with the objects that reference any of them
@@ -3249,10 +3422,13 @@ def main():
                 f.write("\t".join(r) + "\n")
 
     # the run image: the host link with a stand-in for every function it
-    # still lacks (stand-ins.s); missing globals stay at address 0, where
-    # the first use faults and the stand-ins' handler reports it
+    # still lacks (stand-ins.s) and every missing global it can size
+    # (zero-filled); a global left at address 0 (a virtual table, or all of
+    # them with --no-global-stand-ins) faults at its first use, and the
+    # stand-ins' handler reports it
     run_note = ""
     run_lines = []
+    left = set()        # the names the run image leaves at address 0
     if host_missing is not None:
         grouped = dict((r[2], r[0]) for r in rows)
         decided = {}
@@ -3413,7 +3589,9 @@ def main():
             proot = Path(args.port_root).resolve() if args.port_root else rdir / "root"
             proot.mkdir(parents=True, exist_ok=True)
             t_run = time.time()
-            status, outs, errs = run_image(rimage, rdir, args.run, env={"HALO2_PORT_ROOT": str(proot)})
+            snaps = []
+            status, outs, errs = run_image(rimage, rdir, args.run, env={"HALO2_PORT_ROOT": str(proot)},
+                                           threads=snaps)
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             (out / "run.log").write_text("%s (in %s, drives in %s), %.1f s, exit %s\n# standard output\n%s\n"
                                          "# standard error\n%s" % (
@@ -3437,7 +3615,7 @@ def main():
 
             calls = list(re.finditer(r"port link: missing ([\w-]+): (.*) \[(.*)\]\n(?:port link: called "
                                      r"from 0x([0-9a-f]{8}))?", errs))
-            f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})", errs)
+            f = FAULT_RE.search(errs)
             for c in calls:
                 run_lines.append(("missing", c.group(1), c.group(2), c.group(3),
                                   where(int(c.group(4), 16) - 1) if c.group(4) else ""))
@@ -3460,17 +3638,38 @@ def main():
                     "the first missing function", m.group(2), m.group(1), ", called from " +
                     where(int(m.group(4), 16) - 1) if m.group(4) else "")
             elif f:
-                sig, ip, addr = (int(x, 16) for x in f.groups())
-                near = "address 0x%x" % addr
-                if addr < 0x10000:
-                    near += " (a null pointer, or a missing global left at 0)" if gstand else \
-                        " (a missing global: they are at 0)"
+                sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+                # a low address: a null pointer, or (only when some are left
+                # at 0) a missing global; the error code says read or write
+                near = fault_note(sig, ip, addr, ferr, ftrap, len(left))
                 if sig == TIME_SIGNAL and status is None:
                     near = "the time limit"
                     run_note += "; the run was still going after %.0f s: at the time limit it was in %s" % (
                         args.run, where(ip))
+                    # each thread as /proc showed it just before the signal:
+                    # what it waited in, and the image's code on its stack
+                    ranges_t = exec_ranges(rimage)
+                    for tid, is_main, nr, sp, pc, data in snaps:
+                        tframes = []
+                        for i in range(0, len(data) - 3, 4):
+                            a = struct.unpack_from("<I", data, i)[0]
+                            name, off = symbol_at(syms, a - 1)
+                            if any(lo < a <= hi for lo, hi in ranges_t) and name is not None and \
+                                    off < 0x100000 and not name.startswith("port_link_"):
+                                w = where(a - 1)
+                                if not tframes or tframes[-1] != w:
+                                    tframes.append(w)
+                        doing = "running" if nr is None else WAIT_WORDS.get(nr, "in system call %d" % nr)
+                        run_lines.append(("thread", "%d%s" % (tid, " (main)" if is_main else ""), doing,
+                                          " <- ".join(tframes[:24]), ""))
+                        if is_main:
+                            run_note += "; the main thread was %s%s" % (
+                                doing, ", with the image's code on its stack (innermost first, some "
+                                "stale): %s" % " <- ".join(tframes[:8]) if tframes else "")
+                    if snaps:
+                        run_note += "; %d threads (run.txt)" % len(snaps)
                 else:
-                    run_note += "; the run stopped at signal %d in %s, touching %s" % (sig, where(ip), near)
+                    run_note += "; the run stopped at signal %d in %s: %s" % (sig, where(ip), near)
                 run_lines.append(("signal", str(sig), where(ip), near, ""))
                 # the code addresses among the stack's top words: return
                 # addresses of the calls that led there (and stale ones)
@@ -3668,14 +3867,34 @@ def main():
             sizes = set(s for _, s in ds)
             if len(sizes) > 1 and not dem.get(name, name).endswith(")"):
                 dups.append((name, "weak data, sizes differ", ds, False))
+    # weak data a strong definition of another size overrides: the linkers
+    # keep the strong one wherever it comes in the link (port/library's
+    # network page allocator table, 14 slots, over the one-slot table the
+    # game's own file emits as weak); the last column says what the image
+    # kept, so a link that took the weak one would show
+    for name, ds in weak.items():
+        if name in strong and len(strong[name]) == 1 and not dem.get(name, name).endswith(")"):
+            ssize = strong[name][0][1]
+            if any(s != ssize for _, s in ds):
+                dups.append((name, "weak data a strong definition overrides", strong[name] + ds, False))
     dups.sort(key=lambda d: (d[1] != "strong", -len(d[2]), dem.get(d[0], d[0])))
+
+    def image_keeps(name, kind, ds):
+        if name not in image_sizes:
+            return ""
+        size = image_sizes[name]
+        if kind.startswith("weak data a strong"):
+            sobj = strong[name][0][0]
+            return "%d bytes: %s" % (size, "the strong definition (%s)" % obj_src.get(sobj, sobj)
+                                     if size == strong[name][0][1] else "NOT the strong definition")
+        return "%d bytes" % size
     with open(out / "duplicates.tsv", "w") as f:
-        f.write("symbol\tmangled\tkind\tdefinitions\tsizes agree\tsizes\tdefined at\n")
+        f.write("symbol\tmangled\tkind\tdefinitions\tsizes agree\tsizes\tdefined at\timage keeps\n")
         for name, kind, ds, agree in dups:
-            f.write("%s\t%s\t%s\t%d\t%s\t%s\t%s\n" % (
+            f.write("%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n" % (
                 dem.get(name, name), name, kind, len(ds), "yes" if agree else "no",
                 ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
-                "; ".join(sorted(set(def_sites(name, o) for o, _ in ds)))))
+                "; ".join(sorted(set(def_sites(name, o) for o, _ in ds))), image_keeps(name, kind, ds)))
 
     # comparison with an earlier run
     compare_lines = []
@@ -3756,9 +3975,14 @@ def main():
                                        if port_only[g] else ""))
     nstrong = sum(1 for d in dups if d[1] == "strong")
     if elf_objects:
+        over = [d for d in dups if d[1].startswith("weak data a strong")]
         lines.append("duplicate definitions: %d strong (%d with sizes that differ), %d weak data with sizes "
-                     "that differ" % (nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
-                                      sum(1 for d in dups if d[1] != "strong")))
+                     "that differ, %d weak data a strong definition of another size overrides%s" % (
+                         nstrong, sum(1 for d in dups if d[1] == "strong" and not d[3]),
+                         sum(1 for d in dups if d[1] == "weak data, sizes differ"), len(over),
+                         " (the image keeps the strong one: %d of %d; duplicates.tsv)" % (
+                             sum(1 for d in over if image_sizes.get(d[0]) == strong[d[0]][0][1]), len(over))
+                         if over else ""))
     else:
         lines.append("duplicate definitions: not checked (objects are not ELF; nm does not mark their "
                      "COMDAT sections); runtime groups need the host's object format too")
@@ -3767,8 +3991,10 @@ def main():
                                             collections.Counter(c[1] for c in clashes).items()) or "none"))
     lines.append("type check from the source text (every file, unverified): %d globals declared "
                  "with two or more types (type-clashes-text.tsv)" % len(tclash))
-    lines.append("platform names to implement: %d (platform-todo.tsv; by declaring header: "
-                 "platform-by-header.tsv)" % len(plat))
+    lines.append("platform names to implement: %d%s (platform-todo.tsv; by declaring header: "
+                 "platform-by-header.tsv)" % (len(plat), "; %d of them the port's own code defines under "
+                                              "a Microsoft name only, which this Linux-named link does not "
+                                              "match" % plat_ms if plat_ms else ""))
     lines.append("platform names in the probe failures' logs: %d (probe-platform-names.tsv; "
                  "every error up to the error limit)" % len(blocked))
     lines.extend(compare_lines[:1 + len(GROUPS)])

@@ -13,12 +13,17 @@ call, and links it with port/link.py's generated stand-ins three times:
   stop     the first call stops the run with port/link.py's exit status and
            names the function and its caller
   fault    a read of a global nothing defines faults; the stand-ins'
-           handler reports the signal and the address 0
+           handler reports the signal, the address 0 and the processor's
+           error code, which port/link.py's fault_note reads as a read
+           (and, with the globals left at 0, names them)
   globals  the same read with port/link.py's zero-filled stand-ins for the
            missing globals, sized from their declarations (a plain one by
            sizeof, an array declared without a bound by its element, one
            whose type the first file leaves incomplete in the next file
-           that uses it): the read gives zero and the run ends normally
+           that uses it): the read gives zero and the run ends normally;
+           then a write 0x14 bytes past a pointer the program holds as zero
+           faults, and fault_note names it a write past a null pointer, not
+           a missing global (none is left at 0 in that image)
   objects  in the run that goes through, the creating calls (an argument
            declared as a pointer to a pointer, on the stack or in a
            register) hand back fresh zero-filled blocks (--fake-objects)
@@ -30,7 +35,10 @@ call, and links it with port/link.py's generated stand-ins three times:
            every call);
            port/link.py links renamed copies of the objects
   time     a run still going at the time limit is stopped by a signal the
-           stand-ins' handler reports, with where the run was
+           stand-ins' handler reports, with where the run was; and a run
+           waiting in a system call at the time limit: port/link.py's
+           snapshot of its threads shows the main thread waiting, with the
+           caller (main) on its stack
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -86,6 +94,7 @@ long port_test_left::same() { return 2; }      /* the other in SECOND_SOURCE */
 
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 static volatile long port_test_spin_count;
+static long *volatile port_test_null;      /* a pointer the program holds as zero */
 
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
 
@@ -97,6 +106,14 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 	if (fault == 2)
 		for (;;)
 			port_test_spin_count++;     /* still going at the time limit */
+	if (fault == 4)
+		for (;;)
+			__asm__ __volatile__("int $0x80" : : "a"(29));   /* waits in a system call (pause) */
+	if (fault == 3)
+	{
+		port_test_null[5] = 7;          /* a write 0x14 bytes past a null pointer */
+		return 0;
+	}
 	if (fault)
 		return (int)(port_test_global + port_test_array[5]);
 	PORT_TEST_SP(before); port_test_c(1); PORT_TEST_SP(after); bad |= (before != after) << 0;
@@ -132,7 +149,7 @@ extern "C" int __cdecl port_test_main(int argc, char **argv)
 	port_test_right right;
 	if (left.same() != 2 || right.same() != 3)
 		return PORT_TEST_SAME_STATUS;    /* the two functions became one */
-	int bad = port_test_calls(argc > 2 ? 2 : argc > 1);
+	int bad = port_test_calls(argc > 4 ? 4 : argc > 3 ? 3 : argc > 2 ? 2 : argc > 1);
 	if (argc > 1)
 		return 0;
 	for (int i = 0; i < 16; i++)
@@ -400,14 +417,20 @@ def main():
 
         # fault: a missing global is at address 0
         status, err = run(image, "fault")
-        f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})", err)
+        f = link.FAULT_RE.search(err)
         if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or int(f.group(3), 16) >= 0x1000:
             print("FAIL fault: exit %s, standard error %r" % (status, err[:300]))
             failures += 1
         else:
             syms = [(a, unlink.get(n, n)) for a, n in link.text_symbols(image)]
             name, off = link.symbol_at(syms, int(f.group(2), 16))
-            print("ok   fault: signal 11 in %s+0x%x, address 0x%s" % (name, off, f.group(3)))
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, len(data))
+            if link.fault_access(sig, ferr, ftrap) != "read" or "missing global" not in note:
+                print("FAIL fault: error 0x%s, trap 0x%s read as %r" % (f.group(4), f.group(5), note))
+                failures += 1
+            else:
+                print("ok   fault: signal 11 in %s+0x%x: %s" % (name, off, note))
 
     # globals: with their stand-ins the same read gives zero
     image, why = build("globals")
@@ -424,6 +447,21 @@ def main():
             failures += 1
         else:
             print("ok   globals: the reads give zero with %s" % ", ".join("%d bytes" % b for n, b in gl))
+        # null: no missing global is at 0 here, so a low address is a null pointer's
+        status, err = run(image, "fault", "null", "write")
+        f = link.FAULT_RE.search(err)
+        if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or int(f.group(3), 16) != 0x14:
+            print("FAIL null: exit %s, standard error %r" % (status, err[:300]))
+            failures += 1
+        else:
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, 0)
+            if link.fault_access(sig, ferr, ftrap) != "write" or "past a null pointer" not in note or \
+                    "no missing global" not in note:
+                print("FAIL null: error 0x%s, trap 0x%s read as %r" % (f.group(4), f.group(5), note))
+                failures += 1
+            else:
+                print("ok   null: %s" % note)
 
     # time: a run still going at the time limit reports where it was
     image, why = build("stop")
@@ -438,6 +476,24 @@ def main():
             failures += 1
         else:
             print("ok   time: at the time limit the run was in %s" % name)
+        snaps = []
+        status, outs, err = link.run_image(image, out, 2, ["fault", "wait", "in", "a", "call"], threads=snaps)
+        main_t = [t for t in snaps if t[1]]
+        found = []
+        if main_t and main_t[0][5]:
+            data = main_t[0][5]
+            for i in range(0, len(data) - 3, 4):
+                a = int.from_bytes(data[i:i + 4], "little")
+                n, off = link.symbol_at(syms, a - 1)
+                if n and off < 0x10000 and any(lo < a <= hi for lo, hi in link.exec_ranges(image)):
+                    found.append(link.demangle_all([n]).get(n, n))
+        if status is not None or not main_t or main_t[0][2] != 29 or "main" not in found:
+            print("FAIL threads: exit %s, main thread %s, code on its stack %s" % (
+                status, main_t[0][:5] if main_t else None, found[:6]))
+            failures += 1
+        else:
+            print("ok   threads: at the time limit the main thread was %s, with %s on its stack (%d threads)" % (
+                link.WAIT_WORDS.get(main_t[0][2]), ", ".join(found[:3]), len(snaps)))
     print("%d failures" % failures)
     return 1 if failures else 0
 

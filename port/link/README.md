@@ -52,11 +52,11 @@ What it writes under `build/port/<tag>/`:
 | --- | --- |
 | `obj/` | one object and one log per file; `obj/port/` the port's own code |
 | `keep/`, `keep.tsv` | the generated units that keep inline-only functions, and which function each kept, in which form (below) |
-| `link-objects/` | Microsoft-named links: the objects as linked, their names' `@` replaced (below) |
+| `link-objects/` | the objects as linked whose names carry `@`, with it replaced (below): every object in a Microsoft-named link, the port's own objects that name a Microsoft name in a Linux-named one |
 | `undefined.tsv` | every name the image lacks: symbol, objects that reference it, group, where it is or is not defined |
-| `platform-todo.tsv` | the platform names ranked by how many objects reference them, with the calling convention the game calls each with |
+| `platform-todo.tsv` | the platform names ranked by how many objects reference them, with the calling convention the game calls each with, and (in a Linux-named link) the Microsoft name under which the port's own code already defines each |
 | `platform-by-header.tsv` | the same names by the port header that declares them |
-| `duplicates.tsv` | names two or more objects define, with sizes and definition sites |
+| `duplicates.tsv` | names two or more objects define (strongly; weak data of two sizes; weak data a strong definition of another size overrides), with sizes, definition sites and the size the image kept |
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
@@ -68,7 +68,7 @@ What it writes under `build/port/<tag>/`:
 | `globals.tsv`, `globals/` | the missing globals: each one's size, how it was sized (and in which file, when the first file that uses it leaves its type incomplete), and the declaration a game file using it sees; the units that measured them |
 | `fake-objects.tsv` | with `--fake-objects`: the creating calls and where their pointer-to-pointer arguments are |
 | `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter) |
-| `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (and the code addresses on its stack), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
+| `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access; at the time limit, every thread, what it waited in and the image's code on its stack), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
@@ -87,14 +87,22 @@ or compiler-helper must be resolved by it and every other name must not;
 
 The port's own code joins every link: every `*.c` and `*.cpp` file of
 every folder of `port/` (the compiler layer, the platform layer, the
-runtimes and devices, `port/runtime` and `port/graphics` today,
-`port/online` and `port/link`), so a new folder joins without a change to
-link.py. Tests are left out: `*_test.*` and their helpers `*_test_*.*`
+runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
+`port/library` today, `port/online` and `port/link`), so a new folder
+joins without a change to link.py (lane B's sound device and library
+calls joined this way when they reached main: 42 port files in all).
+Tests are left out: `*_test.*` and their helpers `*_test_*.*`
 (port/online's `online_native_test_host.c`). C files are built for the
 host's ABI with the compiler and flags their folder names (a `RUNTIME_CC`
-list in one of the folder's Python files, as port/runtime, port/graphics
-and port/online have), or else clang (GCC with `--compiler gcc`) and the
-runtime's flags; C++ files as a game file is. `--define` reaches both;
+list in one of the folder's Python files, the command the folder's own
+`test.py` builds its code with, as port/runtime, port/graphics,
+port/sound, port/library and port/online have), with its warnings left
+out, or else clang (GCC with `--compiler gcc`) and the runtime's flags;
+C++ files as a game file is. port/sound's command names a generated
+include folder (`build/port/sound/include`) that holds a C view of the
+sound header only while that header needs one; it does not exist since
+the header compiles as C, and a stale one left by an older run of the
+sound test would be read first. `--define` reaches both;
 `--online-native` adds port/online's `PORT_ONLINE_NATIVE` to that folder's
 files, as its README says, so its native families replace their offline
 answers (round 298's link.py gave `--define` to the C++ files only, and
@@ -160,12 +168,29 @@ game found none of its own files, which the port does not supply (below).
   Virtual tables and type information are left at 0 (a zeroed table would
   only move the fault). `--no-global-stand-ins` leaves every global at 0.
 - A fault handler, installed before the static constructors run, reports
-  the signal, the faulting function, the address it touched and the code
-  addresses among the stack's top 24 words (the calls that led there, and
-  some stale ones), and exits with 99. At the time limit the run gets
-  SIGTERM, which the handler reports the same way (passed on to the main
-  thread when another thread catches it), so `run.txt` says where a run
-  that does not end was.
+  the signal, the faulting function, the address it touched, the
+  processor's error code and trap number, and the code addresses among the
+  stack's top 64 words (the calls that led there, and some stale ones), and
+  exits with 99. An address in the lowest 64 KB, which the host never
+  maps, is named from the error code: a read, a write, or a call or jump
+  through a null pointer, with the offset past it (the field a null
+  object's read or write reaches), and a missing global only when the run
+  image leaves some at address 0 (how many). Before round 300 such a fault
+  was put down to a missing global left at 0 even in an image that left
+  none there (lane B's voice fault on main, a read through a null effects
+  record whose global the link defines).
+- At the time limit, just before its signal, link.py reads every thread of
+  the run from `/proc` (the run is its child, so no debugger is needed):
+  what each was waiting in (a futex, a sleep, a poll) and the image's code
+  on its stack, 16 KB from the stack pointer up (innermost first; some
+  entries are stale). A thread that is running at that moment gives no
+  registers, so a main thread caught between two waits is read again, up to
+  25 times 20 ms apart. `run.txt` lists them, and the summary names the main
+  thread's. Then the run gets SIGTERM, which the handler reports as it does
+  a fault (passed on to the main thread when another thread catches it). A
+  thread waiting in the host's C library has the library's and the device's
+  frames above the game's, deeper than the handler's 64 words, so the
+  snapshot is what says where a paced frame loop was.
 
 When the compiler keeps Microsoft's conventions (clang reads the keywords;
 lane 12's GCC layer maps them to GCC's attributes), a Linux name, which
@@ -176,42 +201,58 @@ does).
 
 `link_test.py` builds small objects with Microsoft-named calls of each
 convention, links them with link.py's stand-ins and checks: the stop, the
-fault report, the run-through (each call reported once, in order, with the
+fault report (a read at address 0, named a missing global when the globals
+are left there), the run-through (each call reported once, in order, with the
 stack pointer unchanged across the calls), the stand-in objects (in a
-register and on the stack), the global stand-ins and their sizes, two
+register and on the stack), the global stand-ins and their sizes, a write
+0x14 bytes past a null pointer in the image whose globals all have stand-ins
+(named a write past a null pointer, no missing global), two
 classes' member functions of one name defined in two objects (the renamed
-link), and the time-limit report. It builds at -O0: with optimisation the
+link), the time-limit report, and the thread snapshot of a run waiting in a
+system call at the time limit (the main thread waiting, `main` on its stack). It builds at -O0: with optimisation the
 compiler may defer a caller's argument pops, so the stack check would not
 show a stand-in's mistake. `--no-rename` shows the names check failing.
 
 ### Where the run stops (the port's compiler)
 
-On main (the layers as merged: lane 12 at 74639df52, lane 4 at 8292a5ea3,
-lane 14 at cb24a7e5e), and in a preview that adds lane 4's headless
-graphics device (port/graphics, lane 4's f78e0912a) and lane 14's newer
-port/online (7e6ba5c8b), read-only over main's game source:
+On main as of round 300 (every port lane's layer merged: lane 12's compiler
+layer, lane 4's runtime and headless graphics device, lane B's sound device
+and library calls, lane 14's port/online), and in a fix root: main's tree
+with a scratch copy of `src/` in which the two files the port's compiler
+rejects get a one-line change each (measurement only; the game source is
+never changed):
 
 | Build | Missing functions the run goes through | Where it ends |
 | --- | --- | --- |
-| main, `--run` | 0 | the graphics device's creation (`function_12490`, `src/unknown_01cf50.cpp`) |
-| main, `--run-through --fake-objects` | 11 (9 platform) | a null pointer in `voice_xhv_get_runtime_parameters` (`src/network_voice.cpp:127`): the sound effects are not set up, because `looping_sound_controllers_initialize` (in `src/unknown_12a1b0.cpp`, which does not compile) has a stand-in that returns false, so `function_1253d0` never starts the sound driver |
-| main, the same with `--no-game-build` | 9 (8 platform) | a null pointer in `function_1a6ea0` (`src/unknown_1a58b0.cpp:325`): the AI start-up reads a behaviour handler's children, which `g_47e548` has only under `#if GAME_BUILD` (`src/actor_behavior.cpp:179`) |
-| preview, `--run` | 0 | `looping_sound_controllers_initialize` (not compiled): the whole graphics start-up runs on the device, and the first missing function is no longer a platform call |
-| preview, `--run-through --fake-objects` | 4 (2 platform) | the same voice fault as on main |
-| preview, and the two files that do not compile changed in a scratch copy | 33 (32 platform: 28 sound calls, the video library's memory hooks, two library functions, a library class's constructor; and the page allocator, which has no source) | still going at the time limit, in the frame loop (below) |
+| main, `--run` | 0 | `looping_sound_controllers_initialize` (not compiled), called from `function_1253d0` (the sound start-up); the whole graphics start-up has run on the device |
+| main, `--run-through --fake-objects` | 1 (0 platform) | a read through a null pointer in `voice_xhv_get_runtime_parameters` (`src/network_voice.cpp`), from `voice_xhv_create`, `voice_xhv_reset_port_modes` and `function_53310`: the stand-in for the looping-sound initializer returns false, so the sound driver never starts and the voice code reads its null effects record (the link defines that global; no missing global is at address 0) |
+| main, the same with `--no-game-build` | 1 (0 platform) | a read through a null pointer in `function_1a6ea0` (`src/unknown_1a58b0.cpp`): the AI start-up reads a behaviour handler's children, which `g_47e548` has only under `#if GAME_BUILD` (`src/actor_behavior.cpp`) |
+| fix root, `--run` and `--run-through --fake-objects` | 0: the host link leaves no name undefined | still going at the time limit, in the frame loop (below) |
+| fix root, `--online-native` | 0 | the same |
 
-**The frame loop on the headless device.** In the last row the game runs
-its frame loop: in 60 s it presents about 4.2 million frames, each cleared
-and none with anything drawn (about 70,000 a second: it does not wait for
-the vertical blank in this state). It is looking for its own files and
-finds none: the run's `d:` drive is empty, and the game asks again and
-again for its main menu, shared and single-player shared maps and its font
-table (`d:\maps\...`). Stopped at the limit it was in the map name and
-image code (`src/unknown_213760.cpp`, `src/unknown_213d20.cpp`) or in the
-texture cache's call to the platform runtime's memory protection
-(`function_12d520`). The port does not ship the game's files; to go further
-a run needs them on its `d:` drive (`HALO2_PORT_DRIVE_D`, a folder holding
-the user's own copy of the disc's files), and then the sound device.
+**Past the sound start-up (the fix root).** With every name defined, the
+sound start-up runs on lane B's device (one device reference, its effects
+image loaded, buffers and streams made) and the game reaches its frame loop.
+Read from the run's memory (scratch, round 300), lane 4's device presents
+60 frames a second (3,601 in 60 s; round 299's preview, before the device
+paced its frames, made about 70,000 a second), each cleared and none with
+anything drawn, and the sound device's mixer frame stays where the start-up
+left it (19): nothing pumps the mixer after the start-up. At the time limit
+the main thread waits in the device's paced swap, called from the game's
+present (`function_13f10`), from `function_223240`, one loop pass
+(`function_12b450`), `function_137c20`, the main loop (`function_12b690`)
+and the game's main (`function_12190`); the async worker waits for a job,
+the device's vertical blank thread sleeps and the gamepad search polls. The
+run's `d:` drive is empty, and the game asks again and again for its main
+menu, shared and single-player shared maps and its font table
+(`d:\maps\...`). The port does not ship the game's files; to go further a
+run needs them on its `d:` drive (`HALO2_PORT_DRIVE_D`, a folder holding the
+user's own copy of the disc's files).
+
+In every report a caller's or a stack entry's offset is the call
+instruction's last byte (the return address minus one), so it names the
+call, not the instruction after it (`function_1253d0+0x1ef` returns to
+`+0x1f0`).
 
 Before the renamed link (`--no-rename`) the run went to the wrong function
 after the second missing call: the game's graphics device release went to
@@ -233,6 +274,36 @@ Microsoft-named image from copies of the objects (`link-objects/`, made with
 name uses (`~` today), puts the same names in its stand-ins, and turns
 every name it reads back from the link back into the real one. The game's
 objects and every list keep the real names.
+
+A Linux-named link (GCC, clang's linux target) renames the same way when
+any object names a Microsoft name. The port's runtimes are written for the
+port's compiler, so they define and call Microsoft names, which in a
+Linux-named link only the port's own objects carry (238 in 23 objects with
+GCC). Since lane B's library joined the link its page allocator calls the
+Microsoft-named `operator delete`, which only clang's build of port/compat
+defines; with GCC nothing defines it, and ld.lld stopped at that one name:
+round 300's Start GCC link failed (0 bytes), and the linker's own offset
+table name it would have defined fell into the platform group (the host
+check disagreed). Renamed, the link succeeds and the name is listed as
+missing like any other.
+
+### Weak and strong definitions of one name
+
+The game's network page allocator writes its derived class's table pointer
+after the library constructor returns, and the game's own file
+(`src/unknown_081780.cpp`) emits that table as a weak one-slot table, while
+the other files call slots up to 13. port/library defines the same table
+strongly, with the slots the game uses (56 bytes). The linkers keep a strong
+definition over weak ones wherever each comes in the link, so the image
+holds the library's table; `duplicates.tsv` lists every such pair (weak
+data a strong definition of another size overrides) with the size the
+image kept, so a link that took the weak one would show. One such pair in
+the port's link (that table, 4 and 56 bytes, the image keeps 56), and one
+more in clang's linux link: the class `c_2def90` is defined in six places
+(five files and a header) with four different base lists, and under the host's layout the file that defines its
+first virtual function out of line (`src/unknown_2e8240.cpp`) emits its
+table strongly (36 bytes) over another file's weak one (16 bytes); the
+port's compiler emits it only where the console build does.
 
 ## Inline-only functions
 
@@ -261,32 +332,35 @@ an inline one's complete-object name as an alias it drops when nothing in
 the file uses it. The port's compiler (one name per constructor) does not
 meet this.
 
-## Current numbers (2026-12-11, 1,824 game files)
+## Current numbers (2026-12-12, 1,824 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
-lane 4's system services, sound and graphics headers and runtime, lane
-14's networking, online and voice headers and port/online). The "preview"
-rows add lane 4's headless graphics device and lane 14's newer port/online
-from their branches, read-only.
+lane 4's system services, graphics device and runtime, lane B's sound
+device and library calls, lane 14's networking, online and voice). The fix
+root is main's tree with the two files below changed in a scratch copy.
 
-| Tree, compiler | Objects | Undefined | not compiled | not emitted | no source | platform | runtime | helper | Duplicates | The run (`--run`) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) | 1,822 | 307 | 17 | 0 | 2 | 162 | 120 | 6 | 0 | stops at the graphics device's creation |
-| the same with `--no-game-build` | 1,822 | 310 | 17 | 3 | 2 | 162 | 120 | 6 | 0 | (see the run table) |
-| main, clang linux | 1,818 | 423 | 45 | 3 | 2 | 238 | 129 | 6 | 3 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) | 337 | 413 | 247 | 0 | 3 | 50 | 105 | 8 | 0 | stops at `function_12190` (not compiled) |
-| preview, clang msvc-elf | 1,822 | 222 | 17 | 0 | 2 | 71 | 126 | 6 | 0 | stops at `looping_sound_controllers_initialize` (not compiled) |
-| the same with `--online-native` | 1,822 | 238 | 17 | 0 | 2 | 71 | 142 | 6 | 0 | |
-| preview, the two files changed in a scratch copy | 1,824 | 205 | 0 | 0 | 2 | 71 | 126 | 6 | 0 | (see the run table) |
-| preview, clang linux | 1,818 | 424 | 45 | 3 | 2 | 227 | 135 | 6 | 3 | stops at an inline constructor |
-| preview, GCC | 337 | 419 | 247 | 0 | 3 | 50 | 111 | 8 | 0 | stops at `function_12190` (not compiled) |
+| Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler) | 1,822 | 152 | 17 | 0 | 0 | 0 | 0 | 129 | 6 | 0; 1 | stops at `looping_sound_controllers_initialize` (not compiled) |
+| the same with `--no-game-build` | 1,822 | 155 | 17 | 0 | 3 | 0 | 0 | 129 | 6 | 0; 1 | (see the run table) |
+| fix root, clang msvc-elf | 1,824 | 135 | 0 | 0 | 0 | 0 | 0 | 129 | 6 | 0; 1 | the frame loop |
+| fix root, `--online-native` | 1,824 | 151 | 0 | 0 | 0 | 0 | 0 | 145 | 6 | 0; 1 | the frame loop |
+| main, clang linux | 1,818 | 427 | 45 | 23 | 3 | 0 | 211 | 138 | 7 | 3; 1 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) | 337 | 432 | 247 | 4 | 0 | 2 | 48 | 122 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
-failures in any row), every run links (the port's compiler: a 9.0 MB run
+failures in any row), every image links (the port's compiler: a 9.1 MB run
 image), and in every run the host link agrees with the groups. The port's
-own code defines 254 names main's msvc-elf objects need (lane 14's
-port/online 148, lane 4's runtime and lane 12's C runtime the rest), and
-345 in the preview, where lane 4's graphics device adds 91.
+own code defines 418 names main's msvc-elf objects need. In the fix root the
+host link leaves no name undefined: the 135 are the host's C and C++ library
+names and the compiler's helpers, which the host's libraries supply.
+
+In the Linux-named links (clang linux, GCC) every platform name, and the
+library functions grouped "other signature", are names the port's own code
+already defines, under the Microsoft name the port's compiler gives them
+(`_Name@N`, `@Name@N`, `?Name@...`); `platform-todo.tsv` says which. Those
+links would need the runtimes built with the game's own conventions and
+names for a Linux target, not new platform code.
 
 **The two files that do not compile with the port's compiler** hold all 17
 of its missing game names, among them `looping_sound_controllers_initialize`,
@@ -294,30 +368,19 @@ which the sound start-up needs (the run table):
 
 | File | First error | What it needs |
 | --- | --- | --- |
-| `unknown_12a1b0.cpp:2466` (16 names) | an `inline` declaration after the function's definition (three such lines, 2466 to 2468) | a game-source question |
+| `unknown_12a1b0.cpp:2473` (16 names) | an `inline` declaration after the function's definition (three such lines, 2473 to 2475) | a game-source question |
 | `unknown_2d7aa0.cpp:27` (1 name) | a `FILE *` compared with 0 by `>` (again at line 59) | a game-source question (port/README.md) |
 
 ## The platform layer's work
 
-No name the system-service, networking, online or voice headers declare is
-missing from the port compiler's link any more: lane 4's runtime and lane
-14's port/online define every one the game's objects call. With lane 4's
-graphics device (the preview) no graphics name is missing either. The
-names left are ranked by how many objects reference each in the generated
-`platform-todo.tsv`; the run's `run-order.tsv` gives the order in which the
-start-up reaches them. By header (`platform-by-header.tsv`):
-
-| Header | Names on main | Objects | Names in the preview | Objects |
-| --- | --- | --- | --- | --- |
-| graphics_device.h | 48 | 41 | 0 | 0 |
-| graphics_push.h | 17 | 8 | 0 | 0 |
-| graphics_setup.h | 15 | 1 | 0 | 0 |
-| sound_device.h | 55 | 8 | 55 | 8 |
-| no port header: library functions the game declares itself (config/functions.csv) | 14 | 6 | 14 | 6 |
-| no port header: other names the game declares itself, or none does | 13 | 7 | 2 | 2 |
-
-The two left in the last row in the preview are the video library's memory
-hooks and one sound library counter the game declares itself.
+No platform name is missing from the port compiler's link: lane 4's
+runtime and graphics device, lane B's sound device and library calls and
+lane 14's port/online define every one the game's objects call (the
+generated `platform-todo.tsv` is empty for it). What the platform layer
+still has to do is behaviour, not names: drawing (the graphics device
+clears and presents but draws nothing yet), sound output past the start-up
+(the mixer is not pumped in the frame loop), and whatever the game's own
+files reach once a run has them.
 
 ## Declaration questions for the game source
 
@@ -378,17 +441,15 @@ works.
 
 ## What the link needs next
 
-In order of what each brings in (the port's compiler, the lanes' layers):
+In order of what each brings in (the port's compiler):
 
 1. Answers to the two files above: with them (measured on a scratch copy)
-   the sound start-up runs, and with lane 4's graphics device the run
-   reaches the frame loop after 33 missing functions.
+   the image lacks nothing and the run reaches the frame loop.
 2. The game's own files on the run's `d:` drive: without its maps and font
    table the frame loop presents empty frames and asks for them again.
-3. The sound device in `run-order.tsv`'s order (creating it, its caps and
-   listener, the effects image, streams, buffers and their settings), then
-   the video library's memory hooks, the two library functions the
-   decompression code calls, and a library class's constructor.
-4. Lane 4's graphics device merged (it takes the platform names from 162
-   to 71).
-5. The declaration questions (needed by any Linux-named link).
+3. The network page heap's sizes: the game reads its two sizes from
+   globals our source keeps apart from the network configuration buffer
+   the game's initializer writes, so they read as zero and the reservation
+   overlaps a live pool (lane B, round 626); the answer is in the game
+   source, which waits on the maintainer.
+4. The declaration questions (needed by any Linux-named link).
