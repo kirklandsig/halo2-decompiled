@@ -2422,6 +2422,17 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // follows the float-local count), which of the two pinned colours keeps its green and blue in memory (ours the base,
 // retail the lightmap), the inlined rotation's dot order and the first product of each tail colour scale. Lead
 // (statement orders, match-only): the 138 form, held as a patch. Body unchanged.
+// M3 lane 5 r320 (fast screens with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, aligned
+// 305). On main: the first luminance pinned in place and then passed 525 (2192 B, first +0x19); one `limited` colour
+// for the primary pin and the lightmap pin (no `primary`) 525 (2193 B); both 501 (2189 B, other code: aligned 301);
+// the scan's test written mask first 501 (same code: the operands follow rank, not spelling). Lane 2 r223's held 138
+// form rebuilt 138 (aligned 93, 48 hunks of colouring and schedule left); with the mask-first scan test 138 (same code).
+// Body unchanged.
+// Consuming i++ at the entry lookup 554, next++ 566, a shared flags read 506/545, same four scores
+// skipping failed rows. On this body / the earlier 138 order, shifting the flags 516/554, combining
+// the shifted and default bits 468/502, naming the masked type bits 501/380, comparing the whole
+// one-bit mask 546/561, a shifted bool 517/559. NOT kept: the 468 frame shrinks to 0x24 and the
+// body grows to 2203 B. The 380 needs statement order and still tests EBX before EAX.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3170,6 +3181,15 @@ real function_30bf0(vector3f *vector);
 // colour1's copy after the direction1 negate 239; colour0's copy beside colour1's 450 (0x3db00 12, 0x3dfe0 24); the
 // angle written into both trig calls with no `angle` local 209 (a two-use value written at each use, under the bar);
 // the `value1c` store at the top of the fallback block 371. Body unchanged.
+// F543 (fast 215). Early square, test-set mobile flag, factor split across luminance, scale0 and the
+// shared length delta, with lighting_pin_color retained for all three final pins. Scores in pairs for
+// pinned_real / lighting_pin on the doubled products. Separate colour pointers at each use or grouped
+// 172/42 each, all three pins in a record operation 164/52, three colour inputs 173/51, bounds inside
+// each pin 173/51, both bounds passed to the record operation 160/50. On 42 the clear matches, but the
+// jump at +0x140 spans two extra bytes. The first two dot products trade places, j and k still multiply
+// on the wrong side and two comparisons lag the previous store. NOT kept: order and test-set flag.
+// On the original body, interpolating brightness in place or subtracting the lower endpoint in place
+// 208/208 at 1870 B including one int3 (under the bar). Attenuating the response or the running brightness 223/223 at 1871 B.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
