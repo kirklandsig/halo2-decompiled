@@ -754,6 +754,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // control 23 at 416 B), aimed at the symbol order the helpers' definitions set: the model helper 0x22fa5b defined
 // below this function (its prototype left in its place) 23; the text helper 0x22f9bf so 23; both 23; the bitmap
 // helper 0x22fa30 so 23; 0x22fa7d so 23 (all five the same code). Body unchanged.
+// Selecting an animation source per creation in the model loop vs both text and model loops,
+// the optional parent/record after success scored 32/57 and 38/69, across the factory 196/209 and
+// 202/208. Selecting the parent/record by the returned child to guard completion scored
+// 72/78 and 175/193. The conditional parent after success adds neg/sbb and a mask.
+// The record across both factories also takes 0x22f6ca to 7 and 0x230427 to 3.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

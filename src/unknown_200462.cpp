@@ -825,6 +825,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // copy XMM4, but the whole height chain is scheduled after the product, the 0.5 moves to XMM7 and the running x to XMM4);
 // the `value20` product stored and then doubled in place (`value20 *= 2.0f;`) 14, on the 12 form 12; written
 // `2.0f * (delay * rate)` 14 (the three the same code as their base). Body unchanged.
+// With a named first sprite in the draw pass, doubling integral/real ticks before
+// applying the rate 22/15, adding two periods in a local/inline 58/58. Across the colour call,
+// combined ticks 97, real ticks 86, seconds 84, full interval 88. Taking ticks/seconds with the
+// pulse 101/152, seconds before the pulse 151, ticks and both periods with the pulse 166.
+// The pointer fixes the copy. Real ticks move the multiply before the clock load but still swap XMM3/XMM4.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
