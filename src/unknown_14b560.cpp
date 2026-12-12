@@ -2936,6 +2936,17 @@ static __forceinline long player_round_ticks(real value)
 // assigned 0x101340's result under `weapon != NONE` 680 (2715 B), and with `moving` also started false and set by its
 // three-test `if` 773 (2663 B); that weapon flag form alone on main's body 649 (same code); a block-scoped player
 // record pointer at each of the four 0x10 flag sets 656 (2727 B). Body unchanged.
+// M3 F545 (fast, control 649 at 2740 B including 3 pad bytes). Left at +2, frame 0x6c for 0x74.
+// Two unit_weapon_view_get reads with unit_weapon_in_slot as in 0x152660, or slot via object_get_unchecked,
+// 660 each. Primary via unit_get_current_weapon 648 (2747 B, one point). Existing hand helper passing its
+// unit or a fresh one to unit_weapon_in_slot 662/660. Typed slot pair test 649, with the two reads 660.
+// Named slots to 0xcbd50 directly or through player_current_weapon 676 each (2719 B, 33 calls but still
+// 0xb8540 in the expanded 0xccd20). Movement refined after magnitude or first two tests, or exhaustive after
+// magnitude 649 each. Angle window first 657. Start false and assign the window or last bound 686 each
+// (0x74, idle bytes reversed). Request mode through dispatch 652. On the 660 pair, both early idle flags
+// 663, TEST_FLAG activity bits 759, both 692, then separate action guards and direct candidates 670, then
+// split button tests and victim under progress 566. NOT kept: 648 gains one. The 566 needs order and conditional flags and is
+// 19 B long at 2759 B (0x74 frame, +0x5a, flags address in place of the record add). Held as a patch.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

@@ -1546,6 +1546,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // planar axis copy as `{ local_4->i, local_4->j }` 496 (3515 B, masked 70); the position declared ahead of the three
 // opening copies 456 (same code: the 12-byte homes ignore declaration order); the input's length `real const` 456
 // (same code). Body unchanged.
+// M3 F545 (fast, control 456 at 3504 B). Independent differences for radius and projection with
+// vector2d_from_points2d twice 659, aggregate then helper 659, helper then components 658, stepwise radius
+// dot then late helper 659 (all 3499 B). With per-side Y and shared X add, 635/635/670/512, one difference
+// and stepwise dot 694. The two point helpers restore +0x80 and both SSE subtractions but give 3523 B.
+// One perpendicular and two stepwise side tests 702. Projection or agreement after the radius comparison
+// 605/545, with per-side Y 712/706, radius comparison alone there 690. Left at +0x100, position at +0x8c.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
