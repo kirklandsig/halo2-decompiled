@@ -5720,6 +5720,15 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // sine and cosine taken in the call's arguments 422 (1055 B); taken into the arm's locals first 412 (1050 B, first
 // +0x108); the turn's cross through cross3f 224 (893 B); case 1 jumping to case 2's call 214 (885 B); the angle a
 // `real` 420 (1057 B). The two expansions no longer merge into one tail. Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH each run; control 118, aligned 114). Retail
+// returns the flag with `mov al, dl` and 0xf4800 stores `al` straight to its flag byte. The return type `unsigned char`
+// gives that return with the rest of the code unchanged, 130 (791 B, aligned 112; the caller rises to 1120 through its
+// bool conversion), with the caller's flag local `unsigned char` as well 130 (caller 948): a lead, the positional count
+// rises only because the body gets 6 bytes shorter. On it: lane 4 r311's per-case roll form with the scale and
+// add_scaled rotation 136 (783 B, aligned 40), with the rotation in rows 141 (777 B); the rotation and left cross in
+// every arm 567 (scale form, 1113 B) and 572 (rows, 1112 B; the arms do not merge and the entry convention moves); the
+// up row i written in each arm with rows j and k shared 125 (796 B, lane 3's form re-measured), with the byte return
+// 137 (790 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8473,6 +8482,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // uses 1075 (5077 B); the forward arm's test as `0.001f > (real)fabs(maximum_speed)` 1092; the horizontal speed summed
 // j first 948 (same code); the turn-rate limit declared just ahead of the rate 1035; the j row of the mass-scaled
 // acceleration as `mass_scale * acceleration.j` like the other two rows 948 (same code). Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each run; control
+// 948 at 5094 B, frame 0xf8, aligned 1024). Retail holds the index in ESI only up to the 0xf44a0 call; the flip-due test
+// and the flip start ahead of it, each a file-local inline helper taking the index (its own parameter copy): both 948
+// (aligned 1020, index still EDI, frame 0xf8), both `__forceinline` 948, the flip start alone 948, the test alone 948.
+// Lane 13 r215's 0xd8 form (bool boosting, the first product into the flip matrix, the speed product after the
+// velocity correction) re-measured 977 (5062 B, frame 0xd8), with both helpers 977. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
