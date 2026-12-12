@@ -896,6 +896,17 @@ struct s_flagged_keys
 // a redundant `if (0 < count)` guard around the refill loop 139 (393 B, first +0x0: the globals pointer takes EBX for
 // the whole first loop and the pool moves to ESI, the bound still hoisted into EDI); the search result named and
 // tested through a `long const &` 139 (the same code); both the key reference and the guard 139. Body unchanged.
+// M3 lane 2 r226 (reduced-image screens with 0x19c6d0, 0x19c190, 0x19c7c0, 0x19c9a0 and 0x19c120, all MATCH each run;
+// control 65 at 400/393 B, +0x91, aligned 14). Forms: the flagged sort through a file-local four-argument sort
+// function that owns the sorter object 65; that function used by 0x19c6d0 as well 65; the sort, release and refill
+// as one helper taking the keys, the count, the pool and a flag that picks qsort or that sort function, used by
+// both 65 (all three the same code, 0x19c6d0 MATCH); the last two with the entry key read into a local in the
+// flagged arm (diagnostic) 51 each (first difference +0x11d, aligned 5: only the walk's bound is left). Reading from
+// retail's other walks that re-read the bound: 0x6b800 and 0x123680 hold seven values across the scan (every
+// register in use), 0x12c530 would need a register the function does not save, but 0x12d0a0 and this walk both
+// leave a saved register unused across the scan (EBP there, EDI here) and still compare from memory at the guard
+// and load again ahead of the latch's increment; the walks that keep the bound in a register (0x6b4a0, 0x123970)
+// load it at the same guard. Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

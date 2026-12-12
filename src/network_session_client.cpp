@@ -1582,6 +1582,19 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // pair typed pointer-to-const 46; the 0x49c8 limit read into a local at the player call 46 (callers 69/94 each); each
 // stored pointer as its own ternary on the flag 156 (499 B; callers match). Allocator view: the pair adds 10 to the
 // session's priority (95 against the player index's 86, 85/86 on main), so the session still takes ESI. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH on main;
+// control 22; rebuilt: the NULL-preset pair on the plain `for` copy with the reference-bound mask 36, callers 69/94;
+// with `stored_machines + 1` 4, callers MATCH). Ledger on the 36 form: the session 97 (160 over 14 blocks, less 63)
+// against the player index 90 (98, less 8). Forms: on the 36 form the tail's live and 0x5dd0 tests through a
+// file-local inline returning the value or NONE 36; the two buffers zero-initialised in place of the memsets 36
+// (same code); the `+ 1` pair with the `for` copy alone 95 (477 B: the mask read folds; callers MATCH); with the
+// reference-bound mask on main's do/while copy 49; alone on main's body 49 (callers 69/94 in those two). Body unchanged.
+// AC690: +0x31 still branches before the second address. The 36-byte member address as a machine
+// or six bytes, into the setter buffer or the 0x6c options layout, 22 each. Indexed options copy
+// 100, taking the roster with memcpy at each player test 8 (EBX, 483 B, copy loop matches).
+// Stored pointer pair 108/36 (session in ESI). On 36, also copying the variant index 41, member count,
+// publication byte or live limit 36 each. Copying the controller after the roster test 39/11 or the
+// count and address records together 36/8 with pair/direct tests. NOT kept: one-use roster copy.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

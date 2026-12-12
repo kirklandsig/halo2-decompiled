@@ -159,6 +159,53 @@ void __stdcall function_1c710(void *state);
 // positions. NOT kept: one-caller helper. Horizontal edge routine 297 forced, 695 ordinary, local/static short-pair
 // tables 280/284. Shared sampler setup 297 forced, 368 ordinary, 430 forced with the blend helper. Forced setup
 // through the shader 297/430, shader alone 297/297, selecting the bounds by corner 297/173 (original states / blend helper).
+// At 188 the second pair still expands and 1 goes into EDI at +0x335. Without the pragma pairs,
+// starting the fan at the first corner with computed positions or selected bounds 229/229,
+// with the state and blend helpers 227/178. End at the last corner 297/297 or 298/173.
+// Starting at the first corner leaves Begin out of line. At 173 only the last pair and
+// last position stay out of line, where retail calls the last three pairs and no positions.
+// Start and finish in the corner routine 229/229 or 227/178. UV from pixel midpoint or
+// normalization 297/297 or 173/198. Named corners with span or bounds 297/297 or 298/173.
+// Map UV separately, ordinary inline 119 with either setup (1414 B plus padding, four calls
+// to the mapping routine), forced 297/178. Map positions separately 297/188 or 297/222 forced.
+// Vertex record built from UV or position 297/297, with state helpers 300/173. Interleaved
+// table with a submission member 300 static or 190 local (frames 0x8c/0xbc, loop retained).
+// Open on the top row and close on the bottom, using span or bounds 297/297, with state
+// helpers 187/213. Screen pixels before bias, UV by division, far edge or midpoint 297 each,
+// with state helpers 233 each. Separate mapping 147/297/297.
+// Separate mapping with state helpers 189/201/201. Unbiased real positions scaled by
+// inverse extent 297/276, separate mapping 136/168.
+// Four pairs of vector4f shader constants 297/297, loop for the three unit mappings 326/244,
+// clear and set diagonals 377/381, first mapping initialized with remaining diagonals in a
+// loop 314/314. NOT kept: one-caller helpers, different calls and frame changes.
+// From pixel edges, a corner routine using integer or real scaling, screen scaling or edge
+// tests 297 with __forceinline, integer scaling 684 without it. With the state and blend setters, whole
+// pixels 233 and screen scaling 173. NOT kept: one-caller helper, three pairs and only three
+// positions expand. Unit rectangle or four local pairs 188, no limits 297, also 297 with
+// state and blend setters, 218 with member texture calls (four pairs, three positions).
+// Static pairs with the member calls of 0x254490 and the original position argument 188,
+// without limits 297, the state setter also 188/297, state and blend setters 188/218.
+// F551 (fast): origin then three corners by UV, screen or static pairs 225/249/160, also with
+// the state and blend setters. Perimeter routine from UV or screen 297/297, with those setters
+// 287/218. With the setters and both, texture, position or neither member call, subtracting the
+// screen offset before scaling to UV 127/127/198/198, conditional extents 178/178/178/173,
+// signed pixel inputs 193/212/212 with both or either member. The 127 expands three pairs and
+// two positions. Returning a screen point from the texture write for all or the last three
+// 551/496, with the setters 436/433. Separate texture mapping 297/297 or 198/204 with the setters.
+// NOT kept: one-caller helper. Retail expands one pair and all four positions.
+// Advancing UV or screen coordinates 188, with the state and blend setters 199/251.
+// Opposing edge loops 119 at 1422 bytes but only two pairs and two positions expand.
+// Mapping the last three UVs from pixels 89 or screen points 100 expands one pair and
+// four positions but calls the mapper three times. All four from pixels 156, forced 297.
+// Direct texture calls with a separate position calculation from UVs, pixels, a point
+// table or edge selection 246/233/295/173 with the setters and member positions.
+// NOT kept: one-caller helper. The 173 still expands three pairs and three positions.
+// Both attributes from pixel edges, normalized edges or biased screen bounds
+// 188. With state and blend setters and texture members 246/251/199, two
+// calls to the member instead of the SDK setter. Mapping each perimeter axis
+// before submission 297, with the setters 297 or 281 (first difference
+// +0x446, four pairs still expand). Short axis mapping and member calls
+// 297/218. NOT kept: one-caller helper. No form calls the SDK setter three times.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -448,6 +495,22 @@ const long g_43e8e8[4] = { 32, 64, 128, 256 };
 // before locking 73 at 178 bytes, keeping the count pointer through allocation or lock 77/77.
 // NOT kept: testing the palette 59 saves EBP at entry and tests the pointer where retail tests BL.
 // Choosing colors by the palette 74, carrying the successful palette to the output 72 at 178 bytes.
+// C lock with output argument 77. Success after optional fill 75, assigned in both arms 89,
+// preserving the allocation byte only on the no-copy path 92. Common publication via one exit
+// 77, conditional NULL output 89, separate allocated and published objects 72 (150 bytes).
+// Inline size, fill or guarded copy 77 each. Count passed into the fill 73 at 178 bytes, but
+// read before the lock. NOT kept: one-caller helpers and order.
+// Publishing the palette on success and NULL on failure 71 at 162 bytes. The allocator
+// still needs ESI for the output. NOT kept: six points and a different failure path.
+// Selecting a nonzero entry or byte count for locking 113/99, by success alone
+// 113, by colors after or before creation 73/81. Choosing the copy index after
+// or before creation 93/111. Snapshot for the lock pair or through publication
+// 77/77, returning palette presence 103, keeping failure 91. Available bytes
+// or entries from the destination 89/107. A conditional lock and separate
+// unlock by request, source, status or active palette 93/93/95/96. All four
+// lose 0x12560. The request form delays the EDI save but pops 12 bytes.
+// Letting the allocator clear the slot 76, returning palette presence then 108.
+// NOT kept: early count read at 73, output still in ESI and index in EDI.
 // @retail 0x1d3f0
 bool function_1d3f0(long index, void const *colors, D3DPalette **out)
 {
@@ -4238,140 +4301,137 @@ void function_12fa0(bool scaled, byte const *camera, real const *projection, lon
 real *table_entry_data(long handle);
 long function_184000(long index, long bit);
 
-// MiniMax D (11-05): the permuter run on this function ended with a candidate that only swaps two
-// argument lists and adds a volatile qualifier, so it is not keepable; no new form, no lower score.
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax E (11-06): the bias term is now tested as a byte and masked again for the value, and the
-// transform lookup writes the three floats separately in each of its two paths, as retail does. With
-// the volatile `out` read also dropped this is 301, but the caller 0x44ac0 then loses its match
-// (0 -> 58), so the read stays.
-// b6T walk (11-06, against retail 0x45ce0-0x460c2, fast build, base r727 845b9213e): every block was compared
-// with retail and the logic agrees: field offsets, conditions, callees and arguments (1e280 gets the part and
-// the plane flag, 184000 the instance and bit), the three float stores of each transform path and the
-// bias term. No behaviour difference was found. Spelling changes that moved the score (fast build):
-// the instance test as TEST_FIELD_BIT((unknown00 >> 12) & 1), as retail's shr 0xc / test dl,1 (303 -> 299);
-// the definition read straight from each of the three paths instead of through a section local, retail
-// 0x45d49 and 0x45d7a (299 -> 275); the body inside `if (definition)` with one `return false` after it, so the
-// null path joins the common tail as at 0x45d82 -> 0x45f0f (275 -> 271); 0x1e280's third parameter as `short`
-// (271 -> 239): retail loads the caller's `part` slot as a whole dword (0x45d88, again at 0x45e2e) and pushes it
-// unextended at 0x45f24 for both calls, where a `long` parameter needs a movsx, and 0x1e280 only uses the low
-// word (0x1e291-0x1e29d); 0x1e280 still matches and has no other caller.
-// MiniMax C (11-17): score 239 (was 239): no lower score; our definition pointer is still allocated in eax where
-// retail uses ecx, so al is live at the null test and retail's `xor al, al` there and its dead `mov cl, 1` /
-// `mov byte [esp+0xf], cl` are missing, which shifts every later instruction; retail also keeps the visibility
-// byte raw in cl where we store a setne result, and keeps the tag record in edx across the table_entry_data call
-// where we keep it in ebx and compute the section after the call. Tried: bool and raw-call forms of
-// function_184000 (316), the visibility byte assigned in both branches (241), the early-return null path (275),
-// the call before the section load (239) and five spellings of the definition load (239).
-// score 255 (was 303): our body is 15 bytes shorter than retail's (982 against 997); retail keeps `visible` in
-// cl and the stack slot (0x45da9, 0x45e32-0x45e36) where we store a setne result, returns cl for a failed
-// visibility test (0x460be) where we return a constant, and keeps the tag record in edx across the
-// table_entry_data call (0x45e7d) where we use ebx. Tried: `bool function_184000` (no setne) 277,
-// `byte visible` 315, `bool result = false` with one `return result` 313 (these three at 271), the commuted material sum,
-// every order of the four terms of the plane sum (all the same score), dropping the volatile `out` read 323
-// (callers 0x44ac0 and 0x44c90 lose their match: 0 -> 58 and 53).
-// MiniMax R (11-17): no new form, no lower score (239): the entry's address is an add of the link-time address where retail has a lea of the array's address, and no spelling of the index reaches it.
+#include "matrix_transform.h"
+#include "unknown_044e90.h"
+
+struct s_45ce0_lookup
+{
+    byte *definition;
+    byte *section;
+};
+
+struct s_45ce0_instance
+{
+    transform4x3f transform;
+    short definition_index;
+    byte unknown36[6];
+    point3f center;
+    byte unknown48[0x10];
+};
+
+struct s_45ce0_result
+{
+    long material;
+    point3f position;
+    real radius;
+    byte active;
+    byte unknown15[3];
+    plane3f plane;
+    real priority;
+};
+
+typedef char assert_45ce0_instance_size[(sizeof(s_45ce0_instance) == 0x58) ? 1 : -1];
+typedef char assert_45ce0_result_size[(sizeof(s_45ce0_result) == 0x2c) ? 1 : -1];
+
+// Fill the material, position and optional plane of a visible part.
+// The output pointer arrives in EAX. All four callers pass a local context.
 // @retail 0x45ce0
 bool function_45ce0(short index, byte *out, short part, short transform_index)
 {
     out = *(byte *volatile *)&out;
+    s_45ce0_result *context = (s_45ce0_result *)out;
     s_44940_entry *entry = &g_4ba138[index];
-    byte *definition;
-    if (entry->tag != NONE)
-    {
-        byte *tag = g_4e3b44[entry->tag & 0xffff].bytes;
-        byte *section = *(byte **)(tag + 0x28) + ((entry->flags >> 9) & 0x1ff) * 0x5c;
-        definition = *(byte **)(section + 0x34);
-    }
-    else
-    {
-        byte *structure = (byte *)g_4e0348;
-        if (!TEST_FIELD_BIT((entry->unknown00 >> 12) & 1))
-            definition = *(byte **)(*(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
-        else
-        {
-            byte *instance = *(byte **)(structure + 0x144) + ((entry->flags >> 18) & 0x7ff) * 0x58;
-            definition = *(byte **)(*(byte **)(structure + 0x13c) + *(short *)(instance + 0x34) * 0xc8 + 0x50);
-        }
-    }
+    byte *definition = visible_entry_geometry(index);
+    bool visible = false;
     if (definition)
     {
         byte *record = *(byte **)(definition + 4) + part * 0x48;
-        *(real *)(out + 0x10) = 0.0f;
-        *(real *)(out + 0x28) = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
+        visible = true;
+        context->radius = 0.0f;
+        context->priority = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
         byte *material;
-        bool visible = true;
         if (entry->tag != NONE)
             material = *(byte **)(g_4e3b44[entry->tag & 0xffff].bytes + 0x64) + *(short *)(record + 4) * 32;
         else
         {
             material = *(byte **)((byte *)g_4e0348 + 0xa8) + *(short *)(record + 4) * 32;
             long instance = (entry->flags >> 18) & 0x7ff;
-            if (instance == 0x7ff) instance = NONE;
+            long selected_instance = instance == 0x7ff ? NONE : instance;
             long bit = material[0x1c] == 0xff ? NONE : material[0x1c];
-            visible = (byte)function_184000(instance, bit) != 0;
+            // The test returns 0 or 1 in EAX. Only AL passes into the visibility result.
+            union { long value; bool enabled; } test;
+            test.value = function_184000(selected_instance, bit);
+            visible = test.enabled;
         }
-        *(long *)out = *(long *)(material + 0xc);
-        out[0x14] = false;
-        if (!visible) return visible;
-        if (entry->tag != NONE)
+        context->material = *(long *)(material + 0xc);
+        context->active = false;
+        if (visible)
         {
-            long section_index = (entry->flags >> 9) & 0x1ff;
-            if (section_index == 0xff) return false;
-            byte *tag = g_4e3b44[entry->tag & 0xffff].bytes;
-            byte *section = *(byte **)(tag + 0x28) + section_index * 0x5c;
-            byte *transforms = (byte *)table_entry_data(entry->unknown08);
-            short selected = *(short *)(section + 0x2c);
-            if (selected != NONE)
+            if (entry->tag != NONE)
             {
-                byte *transform;
-                if (tag[4] & 4)
+                long section_index = (entry->flags >> 9) & 0x1ff;
+                if (section_index != 0xff)
                 {
-                    selected = ((short *)(transforms + 4))[transform_index * 2];
-                    transform = transforms + 0x44 + selected * 0x30;
+                    s_45ce0_lookup model;
+                    model.definition = g_4e3b44[entry->tag & 0xffff].bytes;
+                    model.section = *(byte **)(model.definition + 0x28) + section_index * 0x5c;
+                    byte *transforms = (byte *)table_entry_data(entry->unknown08);
+                    short selected = *(short *)(model.section + 0x2c);
+                    if (selected != NONE)
+                    {
+                        byte *transform;
+                        if (model.definition[4] & 4)
+                        {
+                            selected = ((short *)(transforms + 4))[transform_index * 2];
+                            transform = transforms + 0x44 + selected * 0x30;
+                        }
+                        else transform = transforms + 0x44 + selected * 0x30;
+                        context->position.x = *(real *)(transform + 0xc);
+                        context->position.y = *(real *)(transform + 0x1c);
+                        context->position.z = *(real *)(transform + 0x2c);
+                    }
+                    else
+                    {
+                        context->position.x = *(real *)(transforms + 0x50);
+                        context->position.y = *(real *)(transforms + 0x60);
+                        context->position.z = *(real *)(transforms + 0x70);
+                    }
+                    if (entry->unknown10[11] & 15)
+                        context->radius = ((entry->unknown10[11] & 15) - 5) * 0.001f;
                 }
-                else transform = transforms + 0x44 + selected * 0x30;
-                *(real *)(out + 4) = *(real *)(transform + 0xc);
-                *(real *)(out + 8) = *(real *)(transform + 0x1c);
-                *(real *)(out + 0xc) = *(real *)(transform + 0x2c);
+                else visible = false;
+            }
+            else if (entry->unknown00 & 0x1000)
+            {
+                s_45ce0_instance const *instance = *(s_45ce0_instance const **)((byte *)g_4e0348 + 0x144)
+                    + ((entry->flags >> 18) & 0x7ff);
+                void *plane = function_1e280(instance->definition_index, true, part);
+                context->active = plane != NULL;
+                if (context->active) context->plane = *(plane3f const *)plane;
+                context->position = instance->center;
+                if (context->active)
+                {
+                    // The rotation reads all three components before writing the normal in place.
+                    plane3f *output_plane = &context->plane;
+                    plane3f const *input_plane = &context->plane;
+                    matrix_transform_vector(&instance->transform, &input_plane->n, &output_plane->n);
+                    real distance = input_plane->d * instance->transform.scale;
+                    distance += instance->transform.position.z * output_plane->k;
+                    distance += instance->transform.position.y * output_plane->j;
+                    distance += instance->transform.position.x * output_plane->i;
+                    output_plane->d = distance;
+                }
             }
             else
             {
-                *(real *)(out + 4) = *(real *)(transforms + 0x50);
-                *(real *)(out + 8) = *(real *)(transforms + 0x60);
-                *(real *)(out + 0xc) = *(real *)(transforms + 0x70);
-            }
-            if (entry->unknown10[11] & 15)
-                *(real *)(out + 0x10) = ((entry->unknown10[11] & 15) - 5) * 0.001f;
-        }
-        else if (entry->unknown00 & 0x1000)
-        {
-            byte *instance = *(byte **)((byte *)g_4e0348 + 0x144) + ((entry->flags >> 18) & 0x7ff) * 0x58;
-            void *plane = function_1e280(*(short *)(instance + 0x34), true, part);
-            out[0x14] = plane != NULL;
-            if (plane) memcpy(out + 0x18, plane, 16);
-            *(point3f *)(out + 4) = *(point3f *)(instance + 0x3c);
-            if (out[0x14])
-            {
-                real x = *(real *)(out + 0x18), y = *(real *)(out + 0x1c), z = *(real *)(out + 0x20);
-                *(real *)(out + 0x18) = *(real *)(instance + 0x1c) * z + *(real *)(instance + 0x10) * y + *(real *)(instance + 4) * x;
-                *(real *)(out + 0x1c) = *(real *)(instance + 0x20) * z + *(real *)(instance + 0x14) * y + *(real *)(instance + 8) * x;
-                *(real *)(out + 0x20) = *(real *)(instance + 0x24) * z + *(real *)(instance + 0x18) * y + *(real *)(instance + 0xc) * x;
-                *(real *)(out + 0x24) = *(real *)(out + 0x24) * *(real *)instance +
-                    *(real *)(instance + 0x30) * *(real *)(out + 0x20) + *(real *)(instance + 0x2c) * *(real *)(out + 0x1c) +
-                    *(real *)(instance + 0x28) * *(real *)(out + 0x18);
+                void *plane = function_1e280((short)((entry->flags >> 9) & 0x1ff), false, part);
+                context->active = plane != NULL;
+                if (context->active) context->plane = *(plane3f const *)plane;
+                context->position = *(point3f *)(record + 0x10);
             }
         }
-        else
-        {
-            void *plane = function_1e280((short)((entry->flags >> 9) & 0x1ff), false, part);
-            out[0x14] = plane != NULL;
-            if (plane) memcpy(out + 0x18, plane, 16);
-            *(point3f *)(out + 4) = *(point3f *)(record + 0x10);
-        }
-        return visible;
     }
-    return false;
+    return visible;
 }
 
 
@@ -4687,11 +4747,11 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 228 (was 244): with the two late flag outputs as plain if/else-if chains the mode parameter is copied into
-// ebp in the prologue and the flag scratch sits in esi, as in retail; the first difference is now at +0x135 (ours
-// 1356 B, retail 1392 B), where retail writes the format as a switch with separate case 0 and default copies; after
-// that retail dispatches the mode with a compare chain (ours a jump table), calls six of its eighteen state setters
-// out of line and expands the program setter in each of the five mode arms.
+// score 207 (was 228): the single program bind uses function_1ccf0. The 0x30 frame and 1392 bytes agree,
+// but at +0x135 format still has one test where retail checks zero then one. Mode uses a jump table
+// instead of a compare chain. The late flag output chains keep mode in EBP and flag scratch in ESI.
+// Retail leaves six state calls out of line and expands five program binds into one common tail.
+// Here all the state setters expand, and the compiler gives each program call its own return.
 // M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
 // through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
 // calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
@@ -4778,6 +4838,52 @@ void function_48010(real const *color);
 // bind per mode arm 208/244 via C or 258/309 via the member. NOT kept: repeated bind, five exits at 208 instead
 // of retail's one. Forced inline format, nonzero blend, depth and cull, or setup through flush 258/226/288/288.
 // NOT kept: one-caller helpers. The 226 is also only two points better.
+// Slot choice in the bind 259, through function_1cc30 274, shared slot table 262. Shared texture test
+// 247, groups by texture count 236, common alpha output 240. Single member bind 228, function_15180 or
+// function_1ccf0 207 in preview. All states through function_0222d0 with the latter 223, equality chain
+// 226 or active first 204. NOT kept: order. Both rows of function_142f0 for disable and alpha blend
+// 374 or active first 294, common disable 370, row index 402. Common states with destination selected
+// by mode 315, signed ranges active or zero first 262/276.
+// Device members for the vertex attribute, identity upload or all setup 207 each. All cached state
+// calls with those members 223, mode comparisons zero first 226 or active first 204. NOT kept: order.
+// Common member program on those three 250/258/244, just one device update instead of five.
+// Comparisons with the current setters 211, cached mode states only 209 or 228 with comparisons,
+// cached head only 207/211. All cached with comparisons and two texture stores 226, single stores
+// for each flag output 277 or 308 via the device. The latter two lose the mode in EBP at +0xa.
+// With the single bind, function_1cbe0 for both formats 268, cached states 250, comparisons
+// zero first 255 or last 242, identity first 241. Typed slots and identity first 229,
+// with cached comparisons 251/236. One alpha write 218, shared texture choice 277,
+// selecting from PSTextureModes 269, with cached comparisons 243/221, 253/239, 241/232.
+// Shared disable, alpha test and clear 235/231. Inline nonzero program, blend selection
+// or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
+// and order. At 204 four state calls remain out of line and all five returns remain.
+// Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
+// Nonzero first / zero first with cached states and comparisons, tag and descriptor chosen
+// together 287/293, slot pointer and descriptor 273/286, format pairs 267/271 (frame 0x40).
+// Three identity rows 204/226, zero matrix with diagonal set 271/291. At submission, select
+// the count as in 0x52d40 292/308, final RGB 281/311, both 320/334. One return, but the
+// device update stays in function_1ccf0.
+// Final combiner words together on nonzero paths 211/300, with count 302/318. Count at
+// the single device call 259/274, one device load where retail has five.
+// Alpha blend pair tested first 212/235, additive states before alpha blend 214/233.
+// Shared blend enable 276/284, separate destinations with shared operation 277/310.
+// Common alpha and final RGB choice for one combiner 247/271, texture field as selector
+// 232/241. Still one format test at +0x135. NOT kept: order, 204 with five returns.
+// At +0x135, map formats outside the range or outside the named pair to zero before the
+// typed slots 234/246 each (nonzero/zero first). Both reload format in ECX. Using it as
+// descriptor offset 318/331 each, RET 4. Program pointer from clear through function_1ccf0
+// 218/232, device member or C call 239/232 each. One second alpha output on the pointer
+// path 225/239 or 249/239 via member. Choose count before texture modes and dispatch on it,
+// local or field 244/260 each, member 266/283 each. One device update in the latter two
+// where retail has five, still four or five state calls. NOT kept: order and field locals.
+// With the single bind, function_1cbe0 for both formats 268, cached states 250, comparisons
+// zero first 255 or last 242, identity first 241. Typed slots and identity first 229,
+// with cached comparisons 251/236. One alpha write 218, shared texture choice 277,
+// selecting from PSTextureModes 269, with cached comparisons 243/221, 253/239, 241/232.
+// Shared disable, alpha test and clear 235/231. Inline nonzero program, blend selection
+// or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
+// and order. At 204 four state calls remain out of line and all five returns remain.
+// Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -4915,7 +5021,7 @@ void function_47930(word flags, long format, long mode)
             }
         }
     }
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    function_1ccf0(&g_484f68);
 }
 
 byte g_46713c = true;
@@ -5595,6 +5701,48 @@ struct s_filter_coordinates
 // table indexed by the active weights 659 (2652 bytes). A direct pass-range test 664. One eligibility predicate
 // 656. Storing each active or skipped filter result directly 656 (2652 bytes). Viewport spans at the rectangle
 // snapshot 668. Both retail-length forms retain the 0x9c frame and the entry MOVSS in place of the dword copy.
+// At +4 MOVSS remains, the 0x9c frame exceeds retail by four bytes and both primitive calls expand.
+// Member API throughout, Begin, End, both or just the vertex writes 656 each. texture_surface_dimensions
+// inside the loop 656, separate widths and heights directly 678 or via the helper 664. s_tag_array on
+// the passes, coordinates, filters or all 656. s_tag_reference for the material 694 (0x98 frame).
+// Point copy for unscaled vertices 703, two source rows by index 685 (0x98 frame), strip base 662, PIN on
+// pass or dropping unused parameter address expressions 656. Initialize dimensions to zero before the loop
+// 610. NOT kept: order, retail clears each missing pair on its own branch. Restore loop on 1,25,25,27 782.
+// Typed pass, filter or both 656. Separate guard exits, viewport guard, range pointers or table blocks 656.
+// Inline attributes, vertex or strip 656. Clamp and convert width before starting height 641. NOT kept: order.
+// With both dimension declarations first, direct conversions 651, both products before clamping 654,
+// explicit minimum branches 656. Named source area 656, inclusive side bound 656, inline pass lookup
+// 656, signed divisor 687, mode field at each use 669 (0x98 frame). Area ratio 656, both reduced dimensions before
+// truncation 656, shared factor 652 (NOT kept: four points), inline dimension 651,
+// inline area correction 644 (NOT kept: one-caller helper).
+// At 656 the +4 weight copy still uses MOVSS. Saving mode and flags / reading both at
+// each use, s_lookup_16610 for both definitions 667/638 (0xb4 frame at 638). Through
+// s_lookup_4b2d0 to stage 15, 680/664 with the separate group address add, 679/693
+// reading material at each use. Typed pass and filter with both reloads 639, including
+// their owner 639 or 686 with material reread, through the stage lookup 664/693.
+// Save target 1 separately 737/771, target 27 separately 688/638 (0x98 frame and 2652
+// bytes), both apart from the middle pair 664/717. Begin and End still both expand.
+// Axis loop with saved words / both reloads / reloads and indexed source dimensions,
+// minimum 727/678/701, area reduction 711/671/679, both 712/681/702. The second
+// multiply still leaves the scale on the stack. NOT kept: grouping and field lifetimes.
+// F551 (fast): input as color4f or s_filter_vector 656, color copy 730. Invalid surface
+// first 656, SIZE pairs directly or via texture_surface_dimensions 656, empty pair 756.
+// Filter bits at each use 657, skipped filters with shared or separate store 659/670.
+// Choose outputs only for active filters 655, also reload the bits 605 (2652 bytes but
+// retail chooses outputs first). Separate selectors 639, default pair 657. With direct
+// flags, reload material 685, mode 639 (retail 0x98 frame and 2652 bytes), both 686.
+// Lower row driving both scanlines 687, typed 687, zero-based sides 656. Next-row limit
+// 682 with or without upper index. Upper vertex plus side stride 601, column pointer
+// or flat index 656. Both loops still count down and End expands. NOT kept: field pointer,
+// order and combined changes. The mode and flags form is held as a patch.
+// On the original and that 0x98 form, vector2d_from_points2d for relative attributes
+// 661/638, position 690/678, both 690/678, also the viewport span 654/661.
+// SIZE input 691, output 656, conversions at use 647 (extra FLD and FSTP remain).
+// On the 0x98 form both sizes 659, upper vertex 648.
+// Select a full, half or quarter SIZE before one target call 727, direct flags and mode
+// 710, also relative attributes through vector2d_from_points2d 682. Signed divides,
+// no target jump table.
+// Positive pass and setup guards, separately or nested, 656. Entry still uses MOVSS.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -5844,7 +5992,8 @@ dword g_4b8430;
 // after the second grow call (retail loads [esp+0xd8] into xmm2 and then [esp+0x54] into xmm3, ours the other
 // way round); the row 12 products in named locals (11), the up component in a local (238) and the permuter
 // (19 tries, 250 s) do not move it.
-// score 127 (was 127): main's body. On the reference form (the model entry's address bound to a const
+// score 127 (was 127): the Fast constant upload restores the earlier reload order. The model
+// lookup still folds LEA and the load at +0xc2. On the reference form (the model entry's address bound to a const
 // reference, the index < 0 test ahead of the geometry load: 2 in the plain check, kept only on a match) the
 // only difference left is two independent float reloads after the second SetVertexData4f grow call (retail
 // loads [esp+0xd8] into xmm2 and then [esp+0x54] into xmm3, ours the other way round).
@@ -5976,6 +6125,85 @@ dword g_4b8430;
 // both 15, also with vector3f_assign 15, cross3f_staged 9, separate or paired axis loops 302/280, a row submission
 // loop 766, shared phase code 318, typed mesh 9. Forced inline basis, packed arm, axes, scaled rows or whole vertex
 // 368/368/368/9/9. NOT kept: reference binding, one-caller helpers.
+// At 137 the model index still uses one fused load. Split bounds and a signed 24-byte placement, with
+// s_tag_array blocks, a typed size interval, shared clamp or subscript returning an element reference 132.
+// NOT kept: five points. Block template, forced or plain, or subscript returning a value 499. Tag argument
+// by value 499, element reference 132. function_1cda0 511, transform with scale 320.
+// On the earlier reference diagnostic the four basis reload groups still differ. Typed placement, vertex,
+// packed position, s_stream_description, size bounds, size expanded in place, scalar clamp or inline stipple 9.
+// Named interval 11, packed selectors alone or with position 452, transform scale 216, pre-scaled axes
+// in place or separate 532/330. NOT kept: reference binding and one-caller helpers.
+// The one-vector Fast upload at 0x4e3f9 gives 127 alone from 137, 125 with the signed index test
+// split off or also with s_tag_reference. The ordinary upload and packed draw handle give 132.
+// On the entry-reference diagnostic the Fast upload gives 2 at +0x736. After the second buffer
+// grow the +0x54 reload into XMM3 still precedes +0xd8 into XMM2. Component stores or packed
+// handle 2 with Fast, 9 without. Distance class local 445. Member upload 2/9, member stipple or
+// indexed draw 2. Copies from output buffers 151, decode into up 340. Accumulate per component 2,
+// vector3f_assign on cosine or sine terms 333/326, vector3f_scale 333/326, vector3f_add_scaled 333.
+// Inline submission per axis 549, with assigned or gathered vector 530, early translation 552.
+// Assign scaled rows just before output 111, transposed matrix 127. NOT kept: reference binding,
+// split index check, one-caller helpers.
+// With the reference and Fast call, function_1c8a0 with word locals or direct arguments 59/59.
+// Entry pointer local bound by reference or both pointers as at function_4ebd0 2, block first 25.
+// Word draw range 2, scope by count or valid geometry 2/2. NOT kept: reference binding and order.
+// A byte-stride block reader for the model, three setup blocks or all seven 125 each. Tag memcpy 508,
+// block cursor 125. With the split sign test, s_lookup_4b2d0 for entry and definition gives 2 without
+// a pointer reference, adding placement 441. A typed entry and definition pair assigned, initialized
+// together or constructed also gives 2. Only the +0xd8 and +0x54 reloads after 0x4e988 are reversed.
+// On the typed pair, perpendicular result into cross3f 172, PIN in place or at call 256/2, scale in
+// place or vector4f constant 2/2, sine, cosine or both terms named 22/2/22. Up first, up then left or
+// all three products named in argument order 2 each. Row vectors 77, reused 208. Inline scalar rows
+// 424, scaled in place 2. Fade pair copied or applied by member 431/431.
+// Phase index in the trig arm 19, double angle 18, direction first 294. Separate blend weights 2,
+// accumulated size 6, inline interpolation 2, separate lit color 439. Scoped angle 18, inline trig
+// 34, double in both arms 14, one shared angle 364, phase and angle 18, named phase product 15,
+// general upload with double angle 17. The double changes all four reload groups.
+// Alternate arm alone, phase or real angle 2 each, double angle or product 5/6, inline angle 2,
+// double phase 7. NOT kept: grouped lookup, order and one-caller helpers.
+// With the typed model lookup the +0xd8 load still follows +0x54 at +0x736. Six scalar rotation
+// results or shared projection 2 each, vector results 355, copied axes 369, paired components,
+// paired accumulators or inline pair 170 each, rotated in place 308, six scalar inputs 22.
+// Size code as dword, real or double 2/9/13, normalized in place 9, double fraction 366.
+// Shared angle, normalization or interval in real 2 each, double 18/20/18. Single-precision
+// absolute value 2, stipple difference or magnitude in double 9/3, in real 2 each. Fade fields
+// initialized or assigned 49 each. Upload from components, index, pair or four fields 68/455/12/2.
+// Double stipple difference with fabsf or real error 5/2, double magnitude rounded to real 5.
+// Weighted endpoints as double or real 7/7, inputs as double or real 4/2, double blend, inverse
+// weight or accumulator 4/320/8. NOT kept: grouped lookup, order and one-caller helpers.
+// The typed lookup still reloads +0x54 before +0xd8 at +0x736. sinf and cosf with separate
+// or shared input 8/12, double results 8 or with double angle 16, selector or span as real 5/5.
+// Divide angle, size or both by 15 or normalize before applying the angle range 2 each.
+// C API on unscaled attributes or matrix rows 407/549, direction with final or raw alpha
+// 173/50, color4f light 225. Inline direction, light or both 2 each. Cell origin initialized,
+// copied, vector3d_from_points3d, three scalars, vector3f_assign or indexed 2/481/94/35/2/568.
+// Separate fade distance or staged fade 2 each. NOT kept: grouped lookup and one-caller helpers.
+// At 127 the model address still folds into the load. With the typed lookup and split bounds,
+// the mesh through settings, draws and stream or the complete placement and page chain give 2.
+// The second grow still restores forward.j before the scaled up.i at +0x736. Separate axis
+// destinations, up only, rotation writes, read-only columns or matrix output in one or both
+// paths 2 each. Paired plane vectors or lighting outputs 105/117. Sine and cosine together
+// in a point, assigned or initialized 182/182, cosine first 197, with a double angle 187.
+// Common real angle with sin and cos 6, cosine first 22, real span and angle 8, unit turn 5.
+// Double distance, offset or fade product 346/110/107, narrowing after rotation 285, double
+// coefficients 432. Double stipple subtraction 13, double clamp endpoints or result 342/291,
+// size weight narrowed after normalization 5. NOT kept: grouped lookup, order and precision.
+// AC690: +0xc2 still folds the entry load. On the typed pair and split bounds, owner records,
+// material and pass or streamed vertices each 2 (after 0x4e988 still +0x54 before +0xd8).
+// Separate explicit or common orientation 429/445, direct translation 210. Modulate color in
+// place 4, scalar channels 442, point_offset_along_vector 2. In both rotation paths a real
+// angle 6, phase, span or unit turn 5 each. Angle from those intermediates 10/8/8, narrowing
+// the angle or span 7/7, named phase and span 9. First two decoder copies, normal or all three
+// via memcpy 2 each, via component setters 107/281/333. Translation memcpy or projection inputs
+// 2 each, copied fade fields 427, size bounds by value 376 or fetched before lighting 418.
+// scale_vector_by_double for cosine, sine or both projections 257/377/341, columns or rows
+// 463/359. Double row products 661, size narrowed after rotation 272, through row products
+// 613, through axis scale 670.
+// Double trig results through rotation 446. Scaling the basis in place for each row, all axes,
+// up only or both plane vectors 225/153/226.
+// Using the normalized result as pointer or copy 324/339, from a separate axis 452, or feeding
+// the decoder result to the plane operations and normalizer 294.
+// Perpendicular result through all uses 321, both returned pointers 421, perpendicular by value
+// 342, translating in the decoder buffer 318. NOT kept: grouped lookup, order and precision.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6003,7 +6231,7 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
         real local_0 = *(real *)(definition + 8);
         real local_1 = *(real *)(definition + 0xc);
         real constants[4] = {g_52598c[handle >> 30], g_525998[handle >> 30], 0.0f, 1.0f};
-        D3DDevice_SetVertexShaderConstant(-43, constants, 1);
+        D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
         point3f center;
         center.x = node->center.x - 4.0f;
         center.y = node->center.y - 4.0f;
@@ -6626,6 +6854,64 @@ extern dword g_4e6494;
 // record fields 19 (frame 0xd4), with local definition or header 75. Original section layout 3/3, word-indexed passes
 // with plain locals 126/126. Forced inline pass lookup returning tag from table or record from entry, with the lookup
 // 214/3 or plain locals 175/126. NOT kept: one-caller helpers.
+// At 129 the section index still takes the extra EAX to EBX move. With the earlier lookup and strip order,
+// two nested s_tag_array blocks, tag reference, typed part, typed geometry or both 3, record in call 48.
+// Two blocks without lookup 126, both dereferences in the call 126, tag there too 160. Shader and pass in
+// one lookup with independent index 126, record or block in call 166, pointer pair as one expression 165.
+// Program block by reference 126, indexed 62, typed program field 48. Entry by reference 3 or 48 at call.
+// Inline setup from entry or tag data 3/62, last read at call 48/126. Word first and count 67/107, separate
+// index buffer 3. Tag instance, positive support branch, positive section counts, failed setup continue or
+// typed stage table 3 each, final read at call 48 each. NOT kept: grouped lookup, order, one-caller helpers.
+// At 129, function_1c8a0 with the grouped program lookup 72, with nested or direct inputs 108/112.
+// At 108 the three loads agree but the draw stays out of line. Separate part list 3 or 48 with the
+// final read in the call. References to the outer array, address field or first header 3 each, final
+// read in the call 48/48/126. Program pointer slot or tag by reference 101/100. s_lookup_4b2d0 for
+// stage and range 177 with program locals, 140 with both lookups, 178 with last read in the call.
+// Geometry shared from header or record to draw 3, from setup 48. The header still takes EAX at +0x266.
+// Group only the pass or the program 126. Pointer references for pass, program, both or entry
+// 126/140/140/144. NOT kept: lookup grouping, reference binding and order.
+// Member transform, indexed draw, states or all three 3 each. Member path with record in the call
+// 48 or plain pass locals 126. General transform upload 215 or 213 with record in call.
+// Geometry grouped with the section, part or both 31/36/39, final record at setup 70/75/77.
+// Selection shared by counts and setup 190/192. Pass-local header and geometry, with or without
+// the part, 62 or 126 at setup. Include the pass definition 3 or 48 at setup. Strip count and
+// indices assigned together, aggregate-initialized or first index named 126 each with plain
+// pointers, 3 each with early record, 48 each at setup.
+// Nine-bit first and seven-bit count on the pass or both ranges, or pass index before the
+// support test, 3 each or 48 at setup. Plain pointers and original strip order 129 for either
+// range form. At 3 the header still takes EAX at +0x266. NOT kept: grouping and order.
+// At 129 the section still goes through EAX. With the earlier pass lookup and strip count first,
+// snapshots of the outer, inner or both arrays 112/111/123, record at setup 150/111/123 (frame 0xb4).
+// Typed chain through the final tag reference 126/126, in a lookup 3/48. For record early / at setup,
+// residency as a bool 183/183, assigned on both branches 34/45, returned by an inline helper or read
+// through either array descriptor 3/48 each. Pass tag with or without the slot, table or instance
+// array in the lookup 37/39 each. Instance pointer with or without tag 90/90 (extra address add).
+// Selection shared with flags from support, header or setup 190, from support with late record 192.
+// Keep it with the lookup alone, geometry or part 190/192 each. Empty bounds first and flags
+// before the address 11/56, default bounds with one upload 91/131.
+// Both arguments from the bounds count 96/136, assigned on both branches 20/65. At 3 the header
+// still takes EAX at +0x266. NOT kept: grouped lookup, order and one-caller helper.
+// At 129, with the program resolved early / at setup, section index reread or held as a byte
+// 204/204 each, material index reread, initial tag retained or stage reread 3/48 each, kind
+// reread 114/154. Whole lookup initialized 3/48, inner pair 62. Both descriptors or first
+// elements by index 3/48, embedded descriptor alone 62/126, address of program list 102/101.
+// Early / plain pointers / at setup, base and offset across the flush 89/170/128, word count
+// 67/152/107, offset first or paired index and count 3/126/48 each.
+// Material and index together with plain/grouped pass 136/13, material and shader 116/64.
+// With plain pass, material plus kind 136, shader and definition 174, shader and kind 117.
+// Addressing the tag reference 156/111 or its index with plain pass 76 gets the three loads
+// right with plain pass but changes the material base to a displaced LEA.
+// Typed material array indexed at each use 199, element reference or pointer 126/126, shader
+// reference or tag index bound at the element 156/76, typed owner with initial tag 126.
+// The best 3 still loads the header into EAX at +0x266. NOT kept: grouping and order.
+// At 129 the section still moves through EAX at +0x62. With the strip count first, the full
+// context, typed mesh and material, or typed pass and header chain each give 3/48/126 for
+// early program, program at setup or separate pointers. Per-material lookup 3/48. At 3,
+// +0x266 still takes the header in EAX and reloads geometry after the program.
+// Material with tables or range 131/131, tables with range 132, all three 137, with pass
+// lookup 16/16/14/24. Material prefix 126 or 3. Shader reference address in the lookup,
+// with the pass pair or separate 100/139/159, value 199/199/197, index address 99/138/159.
+// Array element reference with the pair or separate 62/126. NOT kept: grouped lookup and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -6774,108 +7060,7 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
-// score 134 before this change (my stand-in image: 21 -> 11, aligned rows 30 -> 11): the two override bounds are the
-// real fields at 0x190 and 0x194 of s_timed_effect_globals, tested and read from the record (no local copy); that gives
-// retail's registers for the far bound (xmm1 copied to xmm0 at 0x12b51), so in my stand-in image everything up to the
-// gamma ramp upload matches. Earlier (134, was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
-// values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
-// body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
-// after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
-// Left: the stand-in gamma ramp upload.
-// MiniMax I (11-16): no new form, no lower score (153): the timestamp is still copied as a double here, where retail copies one dword into a four-byte global (the shared global is declared as a double in a header this lane may not edit), and the gamma ramp's bytes still go through the device's ramp call where retail uploads them inline against the device's own ramp buffers.
-// MiniMax S (11-15): no new form, no lower score (153); the gamma ramp's 255.0 multiplier is a float in retail's data, and writing 255.0f gives our fmul retail's dword operand width, but the score stays 153, so the body stands.
-// MiniMax H (11-13): no new form, no lower score (153).
-// MiniMax A (11-12): no new form, no lower score (153); retail's copy of the frame header is six contiguous dword stores into the globals at 0x485898-0x4858ac while ours moves the double through the x87 stack and the other fields one at a time, so our body is eleven bytes shorter than retail's 758.
-// MiniMax C (11-11): no new form, no lower score (153); retail copies the frame timestamp into the global as two dwords and uploads the gamma ramp inline against the device's own ramp buffers, while the shared global is a double in include/timed_effect.h and this build goes through x87 and calls D3DDevice_SetGammaRamp.
-// MiniMax D (11-10): no new form, no lower score (153); the timestamp's two halves cannot be written to the
-// shared global from this file, since the global is declared as a double in a header this lane may not edit and
-// a cast of its own address is not allowed.
-// MiniMax S (11-09): no new form, no lower score (153): retail copies the timestamp into the global
-// as two dwords and ours goes through x87 because the global is a double in include/timed_effect.h,
-// and retail uploads the gamma ramp into the device's own ramp buffers where ours calls
-// D3DDevice_SetGammaRamp; copying the timestamp dword-wise through a byte copy scores 173.
-// MiniMax D (11-09): no new form, no lower score (153); the timestamp still reaches the global through
-// x87 here and through two dword stores in retail, because the shared global is a double in a header this
-// lane may not edit, and the gamma ramp still goes out through D3DDevice_SetGammaRamp instead of retail's
-// inline upload into the device's own ramp buffers.
-// MiniMax G (11-12): no new form, no lower score (153); the two blockers are unchanged and both live
-// outside this lane's files: the frame time global is declared double in include/timed_effect.h, so
-// retail's dword-wise copy of the timestamp cannot be written here, and retail uploads the gamma ramp
-// inline against the device's own ramp buffers where ours calls D3DDevice_SetGammaRamp.
-// MiniMax A (11-06, run 52): no new form, no lower score (153) - retail copies the timestamp into the
-// global as two dwords and uploads the gamma ramp into the device's own ramp buffer; three separate
-// channel stores in retail's red/green/blue order (and 255.0f) score the same 153, not kept, and a
-// depth test as < 2 scores 176.
 
-// MiniMax D (11-05): no new form, no lower score - retail copies the timestamp into the global as two dwords, ours goes through x87 because the global is a double in include/timed_effect.h, and retail uploads the gamma ramp into the device's own ramp buffer where ours calls D3DDevice_SetGammaRamp.
-// MiniMax C (11-06): no new form, no lower score - retail still copies the timestamp into the global as
-// two dwords (ours goes through x87, because the shared global is a double in include/timed_effect.h,
-// which this lane may not edit) and still uploads the gamma ramp inline against the device's own ramp
-// buffers instead of calling D3DDevice_SetGammaRamp.
-// MiniMax H (11-04): no new form, no lower score; the frame time copied through one union, through a
-// union of two halves or through a local read gives 158, 159 and 153, and retail writes that time
-// into the global as two dwords, which the double the global has in include/timed_effect.h cannot
-// express, while retail uploads the gamma ramp inline against the device's own ramp buffers.
-// MiniMax E (11-10): no new form, no lower score (153).
-// MiniMax E (11-11): no new form, no lower score (153); retail copies the 24-byte frame header into the contiguous
-// globals 0x485898-0x4858ac in one block, ours copies it field by field and moves the double through the x87
-// stack, because g_4858a0 is declared double in include/timed_effect.h.
-// MiniMax A (11-14): no new form, no lower score (153): retail copies the frame timestamp into the global as two
-// dwords and uploads the gamma ramp inline against the device's own ramp buffers, while this build moves the
-// double through the x87 stack (the global is a double in a header this lane may not edit) and calls
-// D3DDevice_SetGammaRamp.
-// MiniMax D (11-14): no new form, no lower score (153): the frame header is still copied field by field and the
-// timestamp still moves through the x87 stack where retail copies the two halves as dwords (the shared global is a
-// double in a header this lane may not edit), and the gamma ramp still goes out through D3DDevice_SetGammaRamp
-// where retail uploads it into the device's own ramp buffers.
-// MiniMax R (11-15): no new form, no lower score (153): the frame timestamp still goes through x87 into the shared double global where retail copies its two halves as dwords, and the gamma ramp still goes out through D3DDevice_SetGammaRamp.
-// score 152 (was 153, was 202 before the conditional defaults; the b8C paragraph below supersedes the reading here):
-// retail keeps the current depth bound when it is not zero and stores the
-// default only when it is (the comparison is against the bound loaded before the stores), so the
-// two default stores are now conditional on the bound being zero; the unconditional stores were a
-// behaviour difference as well as 49 differing instructions. Still differs: the timestamp copy
-// (retail moves the two halves of the double as dwords, ours goes through x87 - the shared global
-// is declared as a double in a header, so a dword-wise copy cannot be written), and the gamma
-// ramp, which retail uploads inline against the device's own ramp buffers instead of calling
-// D3DDevice_SetGammaRamp.
-// Tried (MiniMax C run): the defaults stored only when the current depth is not zero, then
-// the override carried in two locals and the pair stored again at the end: 182 against 202,
-// but the first stores are always overwritten (a no-op form), so not kept without a match.
-// The locals alone score 218 (fast). Retail does compare the current depth with zero here.
-// MiniMax E (11-09): no new form, no lower score (153); retail divides 1.0f by the gamma's high word once and
-// multiplies that inverse into the low and the high word (and by 16777215.0f), while our build divides the
-// 16777215.0f constant by the high word and multiplies that into the two words, so the two bounds come out of
-// a different association.
-// MiniMax B (11-11): no new form, no lower score (153); retail copies the frame timestamp as one dword into a
-// four-byte global at 0x4858a0 and keeps five more dword globals after it, while the shared global here is a double
-// declared in include/timed_effect.h and defined in src/unknown_01fbb0.cpp, so the copy goes through x87 and the
-// second field cannot be reached.
-// MiniMax R (11-16): no new form, no lower score (153): the timestamp is copied as a double here, where retail copies
-// one dword into a four-byte global, and the ramp's bytes still go through the device's ramp call.
-// MiniMax I (11-14): no new form, no lower score (153); the timestamp copy would need a dword-wise
-// write into the global that include/timed_effect.h declares as a double, and the gamma ramp still
-// goes through D3DDevice_SetGammaRamp where retail uploads it inline against the device's ramp buffers.
-// MiniMax S (11-16): no new form, no lower score (153): the timestamp copy still goes through the x87 path
-// where retail moves the two halves as dwords, and the gamma ramp still goes through the device's ramp call
-// where retail uploads it inline.
-// b8C (11-17) walk against retail, fast build on r836: 153 -> 152 (no full build). Behaviour fix: retail resets both
-// depth bounds on every call. It loads the defaults straight from 0x467014/0x467018 (0x12b00, 0x12b12), stores them
-// only when the bound is zero (0x12b0a, 0x12b23) and then stores the final value unconditionally: xmm0 holds the
-// default, or the effect's override (+0x190, +0x194) when that is > 0 (0x12b49 for the low bound, 0x12b66 for the
-// high one, one `if (g_5093e0)` each, at 0x12b33 and 0x12b47). Ours kept a non-zero bound from the last call. Now two
-// locals are stored after their own override test. The first conditional stores are overwritten later in retail's
-// behaviour too, but they are in its bytes (without them 218), so they stay. The defaults are read as floats
-// (`*(real const *)&g_467014`, the form unknown_02c560.cpp already uses; the union copy scored 182 against 175).
-// Gamma ramp channels are stored red, green, blue (0x12c8f, 0x12c93, 0x12c9a); the chained assignment stored blue
-// first. No score change from that. Float tree of the bounds already matches: (1.0/hi*lo)*16777215 and the same for hi.
-// Callers 0x2c8a0 MATCH and 0x2ca00 (3) unchanged. Still differs: the inline SetGammaRamp (retail's lib:
-// 0x12cae-0x12d08), plus ours hoists the constant 1 into ebx.
-// The frame block: retail copies the 0x18 bytes at 0x485898..0x4858b0 in one piece, six dword moves that include both
-// halves of the time (0x12a50-0x12ab4). The five globals there are now one s_frame_parameters_12a50 g_frame_parameters
-// (declared in include/timed_effect.h, where the old names are #defines for its members), and the body is one struct
-// assignment. The dated notes above that describe a field-by-field copy and the time going through x87 into a
-// separate double global are about the code before this change.
-// score 251 (was 260): the frame block is one struct global copied by one assignment (see the note above).
 // @retail 0x12a50
 void function_12a50(s_frame_parameters_12a50 const *parameters)
 {
@@ -6920,7 +7105,7 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
             ramp.green[i] = value;
             ramp.blue[i] = value;
         }
-        D3DDevice_SetGammaRamp(0, &ramp);
+        D3DDevice_SetGammaRamp(D3DSGR_IMMEDIATE, &ramp);
         g_47fd10 = gamma;
     }
     g_485a45 = false;
@@ -6933,7 +7118,12 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 real function_30bf0(vector3f *vector);
 void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
-// score 552 (was 576): one note (the MiniMax lines here were stacked above the earlier header line, Round 1 below).
+// score 243 (was 552): 2507 bytes, frame 0x44. First difference +0x5b, XMM1 for the facing product where
+// retail uses XMM0. The clamp stores strength early, the projection copies its scale twice, and the pass loop
+// folds the multipliers and carries the next float instead of converting i each pass and counting down in memory.
+// The projection extent reuses the direction slot. The first draw edge at 0x4700a goes to ESP+0x2c,
+// copied to ESP+0x1c for clipping. After two pushes 0x471e6 draws from +0x34 and 0x47517 passes
+// +0x24 to the filter. The pass loop at 0x477af uses the original edges again.
 // MiniMax R (11-17): no new form, no lower score (576): retail's four screen bounds still come off the x87 stack through a temporary each and overlap the direction at +0x14, our body is still shorter than retail's 2507, and the second group of ten stage states and the three render-state calls stay inlined here where retail calls them.
 // MiniMax E (11-17): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18 against retail's frame+0x14), the dot product's three products are still summed in the other order, and retail's four bound temporaries, copied into the slots that overlap the dead direction, are still missing; the four bounds computed on the x87 stack through double (558) only steers the code and is not kept.
 // MiniMax G (11-13): no new form, no lower score (576): the diff re-read this round shows retail summing the dot product's products in a rotated order and giving the two constants after the normalize call the other registers, with the call's result slot four bytes higher here than in retail, so the body stands.
@@ -7096,6 +7286,59 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // code). Strength clamp as a nested ternary, if/else ternary, `> 1` tested first, two plain ifs: 552, 552, 553, 552.
 // Declaring bounds, screen or projected first, or bounds after screen: 552 each. Dot product with direction first in
 // each product, or terms in i, j, k or k, j, i order: identical listing, 552.
+// The draw and filter arrays with memcpy 284 (frame 0x48), also with the draw array named bounds. Independent
+// screen and extent outputs with that copy 243. Using the copy for all draws 284. A local box copied as a box
+// or to an array 284 either way. Packing the four limits individually in either order or at each edge 549.
+// A returned box from the rounded center or screen pair 284, two-component center 280, rounding inside 645
+// or 284 forced. Copying a returned box again 539. Independent extent with the returned box 261, plus a short
+// or long pass counter and fraction 263/306. NOT kept: one-caller helpers.
+// On the initial body, PIN on a named or direct intensity, clamp_callback, three-way assignment and upper
+// default 568. Dot accumulated, planar term or partial sum 553, scalar or vector products 552, forward set by
+// components with basis_dot_xzy 549. Projected point setter or inline projection 552.
+// On the two arrays before the separate extent, bounded pass loop 274, named fraction 265 (short 286),
+// fraction in the do-while 295, strength PIN 563. With the extent, PIN 559, separate dot terms 241.
+// NOT kept: order, two points. Short pass counter and fraction 245 (countdown at ESP+0x20), with PIN 544,
+// plus separate facing terms 542, basis_dot_xzy 542 or dot3f 543. On the 542 form, real_point3d_set 542,
+// in-place point_offset_along_vector 566, direction scaled in place or separate displacement 561,
+// vector3f_scale 561, separate origin 566, each component translated after scaling 542, displacement then
+// translation 561, named coordinates 542, origin first 542, early radius 542, inline facing and projection
+// 560, inline scale and projection 542. NOT kept: counter width.
+// Normalized components shared across the clamp or projection in an axis loop 243. Normalized vector
+// copy 582, distance before strength 527 (first +0x73 but division too early), origin plus offsets 586.
+// On the short pass and PIN form, distance before clamp 550, early depth read 571, scaled components
+// in place or point initializer 542, projection through direction 544. Quotient in the coordinates or
+// depth divided in place 542. Facing and projection loops 570, product loop 543, horizontal and vertical
+// terms or basis_dot_xzy with forward first 542. Intensity in steps or axis loop starting from direction
+// or scale 542. Both scale copies remain where retail multiplies XMM3, XMM4 and XMM2 in place.
+// Pass the real_point3d_set result to function_48b00 243. vector3f_add_scaled separate or in place
+// 561/561, separate final opacity product with either clamp 246. With PIN and the short passes,
+// separate fade or point setter at call 542, vector3f_add_scaled 566 both ways. The vector forms
+// defer the stores, but load the origin early. Returning a point by value 580, also writing strength
+// 572, with PIN, named terms or basis_dot_xzy 572 each. Point offset and projection together 542.
+// NOT kept: one-caller helpers. Facing from the projected point 243 or 542 with PIN, paired vector and
+// point setters 561, reversed coordinates, scoped products or side term accumulated separately 542.
+// Even with the countdown at ESP+0x20 the two MOVAPS copies shift the code up to the loop padding.
+// Component multiply assignments in either direction or with all inputs first 243/544
+// (current clamp / PIN and short passes), product vector with K and I subtotal 243/543
+// (DIVSS now in XMM1). Mutable forward 584/582, working direction 563/589. Projection
+// by value 585 (0x40 frame and reloads), by pointer 544, distance inside or outside.
+// With strength output 607/588 (both cost 0x2df00), return strength and output facing
+// 587/562, return distance and output strength 589/544. NOT kept: one-caller helpers.
+// PIN after projection 465 or 552 with intensity first. Clamp between scaling and
+// translation 548, with intensity first 569. vector3f_scale in place or separate 548,
+// both phases before PIN 548 with or without vector3f_scale.
+// PIN on successful projection 584 (0x2df00 loses its match).
+// With the product vector, PIN and fractional passes, J after the subtotal
+// 548, aggregate or vector3f_assign 543. Component-initialized view axis
+// with dot3f 543, basis_dot_xzy 542 or subtotals 546/545. Successful projection
+// as the outer branch, nested visibility or scoped query 543. Quotient before
+// PIN 549 or before intensity 463, in-range branch first after the lower
+// limit 245, zero default 466. Three live scalar coordinates scaled before
+// translating as at 0x205be0 543, also with a setter or point initializer.
+// Using the projected point for the products and scale 560. Origin by
+// components for point_offset_along_vector before the products 543, over
+// PIN 569 in place or separate, after the quotient 564. Both MOVAPS remain.
+// NOT kept: copies, order and counter width.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -7115,8 +7358,8 @@ void function_46ea0(long tag, point3f const *position)
     projected.x = direction.i * scale + g_485618.position.x;
     projected.y = direction.j * scale + g_485618.position.y;
     projected.z = direction.k * scale + g_485618.position.z;
-    real screen[4];
-    if (!function_48b00(&projected, *(real *)(definition + 0x10), screen, &direction.i)) return;
+    real screen[4], extent[2];
+    if (!function_48b00(&projected, *(real *)(definition + 0x10), screen, extent)) return;
     screen[0] = (real)floor(screen[0] + 0.5f);
     real center_y = (real)floor(screen[1] + 0.5f);
     real bounds[4];
@@ -7124,8 +7367,10 @@ void function_46ea0(long tag, point3f const *position)
     bounds[2] = center_y - 32.0f;
     bounds[1] = screen[0] + 32.0f;
     bounds[3] = center_y + 32.0f;
-    if (!((real)(short)g_48564e > bounds[0] && (real)(short)g_48564c > bounds[2] &&
-        bounds[1] > (real)(short)g_48564a && bounds[3] > (real)(short)g_485648)) return;
+    real filter_bounds[4];
+    memcpy(filter_bounds, bounds, sizeof(filter_bounds));
+    if (!((real)(short)g_48564e > filter_bounds[0] && (real)(short)g_48564c > filter_bounds[2] &&
+        filter_bounds[1] > (real)(short)g_48564a && filter_bounds[3] > (real)(short)g_485648)) return;
     function_1cc30(10);
     function_1c710(g_51f0f0);
     function_0222d0(D3DRS_CULLMODE, 0x901);
@@ -7187,8 +7432,8 @@ void function_46ea0(long tag, point3f const *position)
     D3DDevice_SetVertexData2s(3, 0, 1);
     D3DDevice_SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
     D3DDevice::End();
-    function_46230(16, bounds);
-    function_46230(17, bounds);
+    function_46230(16, filter_bounds);
+    function_46230(17, filter_bounds);
     short filtered = function_467c0(16, 17, 4);
     function_14bc0((short)g_4858b8, 0, true);
     function_1cc30(10);
@@ -7455,7 +7700,7 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_47ea0(short stage, byte flags);
 
-// score 317 (was 325; my stand-in image, BO): the first loop normalizes the direction through the shared
+// score 317 (was 325): the first loop normalizes the direction through the shared
 // normalize_inline instead of the hand-expanded length and scale (retail's 1592 B). Still differs: the length sum
 // keeps the last component in st(0) where retail reloads it; loop 2's base and the perspective test, below.
 // MiniMax I (11-15): no new form, no lower score (325): the length written with the three squared components in
@@ -7465,7 +7710,7 @@ void function_47ea0(short stage, byte flags);
 //   What still differs: retail reloads the three direction floats for the length (i, k, j order) where this build
 //   keeps the last store in st(0); loop 2's base is points + 0x10 against points + 0xc here; retail tests the
 //   perspective per iteration where this build loads it as a bool.
-// score 325 (was 383; 1582 bytes, retail 1592). Round 2 of #1066 found this form; it was held while it cost then-matched
+// Earlier 325 (was 383; 1582 bytes, retail 1592). Round 2 of #1066 found this form; it was held while it cost then-matched
 // 0x41640 (unknown_0350e0.cpp), which matched only through whole-image layout and was given up in r695. Walked against retail:
 // control flow, both clamps, the 0x3a5c0/0x484b0/0x480a0 arguments and the constants
 // (0.0001f at 0x45dbdc, 1.0f at 0x45dbc0) agree; no behaviour bug. Found: 0x30830 is called with
@@ -7486,15 +7731,113 @@ void function_47ea0(short stage, byte flags);
 // stack byte), `long bitmap` (no change), all six orders of the length sum (the compiler
 // canonicalises them: 327/329), `source` local instead of assigning points (tag in ecx but 356),
 // vector3d_from_points3d for loop 2's delta (330).
-// MiniMax D (11-01): score 385 (was 406): the points are read through a local, so the parameter
+// MiniMax D (11-01): 385 (was 406): the points are read through a local, so the parameter
 // stays on the stack and all nine arguments travel there (ret 0x24); retail takes the tag in ecx
 // with the other eight on the stack (ret 0x20), which our call to 0x14560 still cannot match.
 // The vertex-shader constants now hold 1.0f at retail's indices 0, 5, 8, 13, 16, 21, 24 and 29.
-// score 406 (was 406): retail takes the tag in ecx and the eight arguments on the stack
+// Earlier 406 (was 406): retail takes the tag in ecx and the eight arguments on the stack
 // (ret 0x20), ours takes the points in ecx and the tag in edx with seven stack arguments
 // (ret 0x1c), so every stack offset differs; retail also calls 0x14560 with the stage in
 // ecx, and holds 1.0f in the vertex-shader constants at indices 0, 5, 8, 13, 16, 21, 24
 // and 29 where ours holds it at 0, 5, 10, 15, 16, 21, 26 and 31.
+// normalize3d 317, perspective ternary 328 (stack byte), explicit true and false branches
+// 299 (test al and setne dl in the right place, but 1603 bytes). NOT kept: flag, length.
+// Decrement count 323, input segment or midpoint or both named 317, index the second
+// endpoint from one 352 (also raises 0x4f010 to 260).
+// point_offset_along_vector 317, in place 315 (base +0x10 but adds the stack copy).
+// Local camera direction and basis_dot_xzy 328, with point offset 326. Also a local eye
+// and vector3d_from_points3d 401/397. Depth accumulated i, k, j 319, products named 317.
+// Both bounds before clipping 317, a radius local after the copy 318, also 318 for both
+// bounds from that local, bounds before copying 314. PIN on expressions 330 (base +0x10,
+// stores delayed), on named bounds 317, clamp_callback 333/317. One indexed point 319.
+// One radius with PIN or clamp_callback 332. Accumulated depth with PIN 331, sharing the
+// radius 332, also 332 with the last term separate. Perspective branches and one radius
+// with PIN 196 (1592 bytes), with accumulated depth 204. NOT kept: flag, combined changes.
+// Projection enabled on one branch 323, function_30bf0 404, separate displacement
+// and direction 361. Inline rotation from a displacement 359 or endpoints 319.
+// A position pointer with direct correction or point_offset_along_vector 317. Height
+// reused at both draws 323, basis_dot_xzy on a direction initialized by component 317,
+// i and k as a subtotal 317, radius between the displacement and the dot 315.
+// Alone / with the perspective branches and shared PIN radius: displacement first
+// 317/196, accumulated 319/204, subtotal then final term 317/195. basis_dot_xzy with
+// vector3f_assign 317/201, negative shift at the point offset 317/196. Use the first size
+// unless the second wins, with the same PIN bounds 329, also with the branches 227
+// (+0x10 base and 1592 bytes). NOT kept: flag, combined changes. The 195 is held as a patch.
+// real_point3d_set alone or with vector3f_assign, explicit ratio and depth change with
+// or without point_offset_along_vector 317. vector3f_assign with accumulation and PIN 332.
+// At 1592 bytes, +0x7f is a branch displacement. The missing in-loop test and SETNE, the retained
+// direction.k at 0x4f8e0 and the +0xc draw base still account for the first shifts. function_30bf0 404,
+// normalize3d 317, point pair 317, decrement count before/after the loop 323/317. Inline direction, projected
+// angle, both, whole segment 317/317/319/317. Explicit conversion with normalize_inline 328 (SETNE still
+// hoisted). point_offset_along_vector 317, forward copy for basis_dot_xzy 328, vector3f_assign 317.
+// PIN on the two depth expressions 330 (+0x10 base and both final draws align, 1575 bytes), clamp_callback 333,
+// real_bounds 338, both endpoints before clamps or before PIN 317. Height at each draw 323, indexed point
+// 319, s_shader_slot 317. Row pairs in a loop 514, sparse diagonal 568, copy first pair 502. Radius at interval
+// 318, inline depth query with explicit clamps 318, PIN on expressions 332 or locals 318. Forward set
+// by components for basis_dot_xzy 317, inline depth projection 316, one rotation loop for segments and
+// fixed angles 342, with explicit perspective comparison 344 (SETNE DL in loop). NOT kept: one-caller
+// helper for depth 316, only one point lower.
+// On the 195 form, return the displacement or normalized vector by value 360/319,
+// reuse one displacement across loops 319, copy both endpoints or first or last
+// 383/356/325. Inline screen projection 202, with midpoint 194 (moves the cursor step).
+// Screen in rotation output 313, store one rotation pair 317. Width via both branches
+// 195, first dimension named 237 (+0x10 base but JA instead of JBE/JMP), both named
+// 278. Pair with fallback or direct width 231/243, inline width by test or expression
+// 202, returned pair 358. NOT kept: one-caller helpers.
+// I and K subtotal, in-loop perspective branches and PIN directly on both height
+// expressions 177 at 1592 bytes. Both draws align at +0x10, but the second clamp reads
+// the height again. Named interval 295. One condition, either early continue, separate
+// equality test or query failure 177. Size factor after correction 275, all products
+// then translation 281, scale and shift in stages with point_offset_along_vector 186.
+// vector3f_scale in place or separate 281. NOT kept: flag and combined changes. The
+// 177 is held as a patch. The last segment component still stays in st(0) at 0x4f8e0.
+// On the 177 form, the height address throughout the loop or at both draws
+// with a single radius gives 182 at 1592 bytes. The loop base is +0x10, XMM1
+// spans both clamps and both width branches align. Direct bounds through that
+// pointer 177 (two reads). With one radius, height-first test 195, fallback
+// first 247, width from height 232, span pointer 202, height value 281.
+// On 182, position after clamps 186, position as input 249, also as origin 288.
+// Shift or coordinate order, point_offset_along_vector or real_point3d_set 182,
+// shift before ratio 280. Separate products 182, interleaved 193, horizontal
+// first 188. Camera copies with basis_dot_xzy or vector3d_from_points3d 337/332
+// lose 0x4f010. NOT kept: flag, field pointer and combined changes.
+// Direction or screen outside the loop 182, next endpoint as base 189, also
+// for the midpoint 356. normalize3d 182, rotation defaults before projection 347.
+// The 182 with one height pointer is held as a patch. K still stays in st(0).
+// On the single-radius form, scaled_difference3f with normalize_inline 340,
+// with normalize3d 335. Endpoint setters for start, end or both 313/310/172
+// (both use SSE for the differences). vector3f_assign before normalization
+// 275, after 285. The latter gets FSTP at 0x4f8e0 and FLD at 0x4f8ec, then
+// uses a second slot and branches around the scale. Whole vector copy after
+// 319, aggregate 206. K before I with one or two radius loads 182/177,
+// accumulated 182, named terms 192, K scaled in place 190, one sum 184.
+// Axis loops for delta, correction or both 309/314/320, in place 278/308,
+// copied position 287, products 187 or with differences 288. The 309 and
+// 288 cost 0x4f010. Moving the projection target or shortening the scope
+// of the normalized input 285. NOT kept: order, flag and combined changes.
+// Transfer after dot and scale 283, const projection 212, component
+// initialization before normalization 295, block copies after/before
+// 319/360. Rotation by value or pointer 318, by components 299 (K pops
+// and reloads, but separate output after the length test), with a setter
+// 261 or internal normalization 380. Scalar view differences across the
+// query 182, I K J 188, direct radius bounds 177 (two loads), corrected
+// point setter, leading axes or separate scales 182. Incremental depth
+// 186, horizontal pair 249, aggregate 182. Swapping depth and offset
+// names, splitting the declaration, K first or naming the axes 182
+// (depth still at ESP+0x40), one expression 184. NOT kept: one-caller
+// helpers and order.
+// Checked source and shader slots and draw point 317, on the one-radius
+// form 182. Endpoint values in a length helper with normalize_inline or
+// normalize3d 382/383, saved across midpoint 380 (all cost 0x4f010).
+// Carry position or record to the next segment 416/338. Eye setter with
+// vector3d_from_points3d 244, both camera setters and basis_dot_xzy 287
+// either way round, on the original loops 318. Transfer before or after
+// the depth query or between projection and correction vectors 182 each.
+// Both setters with subtotal 280, forward setter alone with basis_dot_xzy
+// or subtotal 197/189. Basis first 285, camera scope or nested eye setter
+// 287, both aggregates 280. The latter restores the correction at 0x4fb7d
+// but the clamps use XMM6/XMM7 for XMM3/XMM5. K still stays in st(0).
+// NOT kept: flag, field pointer, one-caller helper and combined changes.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -7639,83 +7982,6 @@ void function_1cf80();
 
 PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 
-// score 409 (was 529): one note (the MiniMax lines here were stacked above the earlier header line, b4A's walk below).
-// MiniMax I (11-15): no new form, no lower score (529): a second pair of inline-depth pragmas around the two
-//   ZWRITEENABLE/ZFUNC calls would need a new pragma line, which is not allowed, and it moves the stage loop out of
-//   line as well (653). What still differs: retail calls 0x222d0 out of line for ZWRITEENABLE and ZFUNC
-//   (0x380b7, 0x380c6) where this build expands it; retail re-reads input+0x98/0x9c/0xa0 at each use in the clamps
-//   (0x37cf9..0x37d67); depth, z and w sit in different slots (retail z 0x10, depth 0x14, w 0x18).
-// MiniMax H (11-14): 519 (was 529), NOT kept (the coordinator line below) - the existing inline_depth pair now starts at function_1cf80 instead of
-// at D3DDevice_Begin, so retail's out-of-line call to 0x1cbe0 (0x3816f) stays a call instead of being expanded
-// by the `inline` on its definition; the body is now retail's 2344 bytes and 0x1cbe0, 0x34a90 and 0x34d90 still
-// match. No new pragma line was added, the pair already in this file was moved. Still differs: retail calls
-// 0x222d0 out of line for ZWRITEENABLE/ZFUNC (0x380b7, 0x380c6) where ours expands it (a pair around those two
-// calls would need a second pragma and moves the stage loop out of line as well, 653); retail re-reads
-// input+0x98/0x9c/0xa0 at each use in the clamps; depth/z/w sit in different slots (retail z 0x10, depth 0x14, w 0x18).
-// Earlier 529 (was 624), walked statement by statement against retail (b4A, 11-06). Behaviour/precision: no
-// field, offset, condition direction, callee, argument or constant differs. Differences fixed: the stage-1..3
-// loop stored ADDRESSV twice (retail 0x3810d stores ADDRESSU, ADDRESSV, then the filters, ten dirty-flag
-// updates; ADDRESSW is not stored); the colour block zero-filled all 0x34 bytes (rep stos) where retail stores
-// the thirteen fields one by one (0x37c79..0x37d8d, padding left alone: bytes 1-3, unread by 0x3a5c0 mode 3, so `= {0}` is not wanted); the two span-to-float conversions
-// were before 0x16b10, retail converts after it (0x37e91, 0x37eb6) and keeps the spans as ints in the meantime;
-// extents are read at each use (retail reloads them, 0x37aae/0x37ab7) so the frame is retail's 0x120.
-// Stage states go through sampler_state_write (retail keeps one dirty-flag update per state).
-// Still differs: retail calls 0x222d0 out of line for ZWRITEENABLE/ZFUNC (0x380b7, 0x380c6), ours inlines
-// them (a pragma pair around the two calls: 516); retail calls 0x1cbe0 at 0x3816f, ours inlines it because
-// its definition above is `inline` (without that keyword: 519, 2344 bytes as retail); retail re-reads
-// input+0x98/0x9c/0xa0 at each use in the clamps (0x37cf9..0x37d67) where clamp_callback reads once (the
-// same clamps as written ternaries: 584); depth/z/w sit in different slots (retail z 0x10, depth 0x14, w 0x18).
-// The one inline_depth pair around Begin..End replaces the volatile 0x3fb280 pointer and the four pairs
-// around SetVertexData4f (that form scores 710 on this body); with no pair at all 1400.
-// NOT kept (coordinator screen, MiniMax H 11-15): a new #pragma (reverted): `#pragma inline_depth(0)`; the body is main's again.
-// M3 lane 16 r214 (fast; control 529; body unchanged). Retail reads input+0x98/0x9c/0xa0 again at each step of
-// their clamps; this file's PIN macro on those three gives retail's exact clamp blocks but 584 (2394 B, the body is
-// then longer than retail's because 0x222d0 and 0x1cbe0 are still expanded); PIN on all six configuration clamps 584
-// (2394 B). On the PIN body: the depth-test value as an if/else into a local 584 (same code: the last two 0x222d0
-// sites are still expanded); a test of g_4670bc ahead of the tail from the depth-write state call to 0x1cbe0
-// (diagnostic, the test is not folded) 604 (2407 B, still expanded). The two per-stage tables through typed
-// pointers (offsets[stage].x, strengths[stage]) 544 (2317 B: no stepped pointers at all, where retail steps
-// input+0x48 in memory and view+0x120 in EBX; ours has them the other way).
-// M3 lane 13 r186 (fast; control 529). Kept: the ten hand-written shadow-store-and-state pairs as calls to
-// function_0222d0 (its body), after which the link calls it at the depth-write and depth-function sites as retail
-// does (0x380b7, 0x380c6), 516 (2333 B); the per-stage input value named for both products, so its stepped pointer is
-// created first and the view pointer takes EBX as in retail (the allocator ranks the two pointers 85 each and the
-// later-created one wins), 417; the z and w clamps as `z = value; if (z < 0) z = 0; else if (z > max) z = max;`
-// (retail stores the value and then overwrites it, 0x37e07..0x37e45, unlike the colour clamps), 409. BLOCKED-BY
-// 0x1cbe0: the `inline` on its definition expands the call retail makes at 0x3816f; without the keyword (a diagnostic:
-// 0x26880, 0x34a90 and 0x34d90 lose their match) z is re-read at each vertex, z/depth/w take retail's slots, and the
-// lead forms below leave 56 aligned differences (the extents block's float registers and the stage loop's single
-// read). Tried: PIN on the three input clamps 550 on the 516 body and 536 on the 417 body (retail's exact clamp
-// blocks; the rest one stage-loop read out of step); the input factor spelled first in both products 516 (same code);
-// the per-stage value as a const reference 550 and as a pointer local 516 (both fold back and the view pointer loses
-// EBX); z renamed to sort first 409 (names do not set these slots); width and height not named, the spans converted
-// at each use 384 (match-only: the spans and the x/y corner values then take retail's slots); left, top, right and
-// bottom named instead 604 (2245 B); the second stage loop bounded `stage <= 3` (retail's jle) 409; the first
-// configuration byte stored after the colour products 409.
-// M3 lane 7 r262 (h2m fast with 0x1cbe0/0x34a90/0x34d90/0x26880/0x142f0, all MATCH; control 409 at 2346 B). Our link
-// still expands 0x1cbe0 (the slot read inline, then one call) where retail calls it. Forms: the four blend states as the
-// existing blend-mode setter 0x142f0 with mode 7 (its table row is one, 0x303, 0x8006; the same stores and calls) 424
-// (2353 B: the link then also expands the depth-write state, so one blend-mode expansion spends less of the caller's
-// inline allowance than four state-setter sites); the stage-0 states through function_0224f0 491 (2320 B); the stage
-// loop's states through it 404 (2327 B: its ten dirty-flag updates merge into one, retail keeps ten); both 510 (2301 B);
-// the reset pair as the existing 0x1bbd0 call 545 (2306 B: the link calls it out of line, retail has the pair inline),
-// with the blend-mode setter as well 450 (2322 B); the clamp helper as plain `inline` 409 (same code); the depth
-// query's failure as an early `return true;` 506 (2344 B, aligned rows 277 -> 285, 0x1cbe0 still expanded).
-// M3 lane 1 r202 (fast; control 409, aligned 173). Readings on the 0x1cbe0 blocker (diagnostics, restored): its site
-// here expands at any written nesting (inside a real test, or after a two-way split ahead of it, the expansion
-// threshold stays the same); seven more state-setter sites ahead of it stay calls (the allowance is spent) while it
-// still expands; 0x1cbe0 moved without `inline` into an /O2 file 409 with the same code (still expanded; it and
-// 0x26880, 0x34a90, 0x34d90, 0x3bf20 and 0x391f0 still match), with a test around the call 533, with the inline-depth
-// pair removed as well 1766 (3352 B, every vertex call expanded where retail calls them all). Forms: the input
-// strengths through a `real const *` table read at each use 522 (2330 B; the view row stepped in EBX and both reads
-// from memory as retail, but no stepped input pointer); the view row through a `point2f const *` element pointer used
-// twice 409 (same code), with the strength read at each use 514; the colour products passed straight to the clamps
-// 463; the colour clamps through PIN 409 (same code).
-// A stage loop for all corner coordinates gives 641, grouped signs 618, a point carried
-// around the four corners 759, and paired horizontal and vertical edges 534. Indexed and
-// pointer vertex submission both give 863, with one call site for the four-float vertex
-// where retail has four. A nested texture-attribute loop gives 856. Paired screen edges
-// give 579, both sets of edges 535, and keeping z and w in each vertex gives 503.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
@@ -7726,52 +7992,42 @@ bool __stdcall function_37a60(void *context)
     real const *extents = (real const *)(view + 0x134);
     struct s_filter_vertex { real x, y; byte unknown08[0x10]; point2f coordinates[3]; };
     s_filter_vertex vertices[4];
+    point2f const corners[4] =
     {
-        vertices[0].coordinates[0].x = extents[0] * -1.0f;
-        vertices[0].coordinates[0].y = extents[0] * -1.0f;
-        vertices[1].coordinates[0].x = extents[0];
-        vertices[1].coordinates[0].y = extents[0] * -1.0f;
-        vertices[2].coordinates[0].x = extents[0] * -1.0f;
-        vertices[2].coordinates[0].y = extents[0];
-        vertices[3].coordinates[0].x = extents[0];
-        vertices[3].coordinates[0].y = extents[0];
+        {-1.0f, -1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}
+    };
+    long i = 0;
+    while (i < 3)
+    {
+        vertices[0].coordinates[i].x = extents[i] * corners[0].x;
+        vertices[0].coordinates[i].y = extents[i] * corners[0].y;
+        vertices[1].coordinates[i].x = extents[i] * corners[1].x;
+        vertices[1].coordinates[i].y = extents[i] * corners[1].y;
+        vertices[2].coordinates[i].x = extents[i] * corners[2].x;
+        vertices[2].coordinates[i].y = extents[i] * corners[2].y;
+        vertices[3].coordinates[i].x = extents[i] * corners[3].x;
+        vertices[3].coordinates[i].y = extents[i] * corners[3].y;
+        ++i;
     }
+    long layer = 0;
+    real const *strength = (real const *)(input + 0x48);
+    while (layer < 3)
     {
-        vertices[0].coordinates[1].x = extents[1] * -1.0f;
-        vertices[0].coordinates[1].y = extents[1] * -1.0f;
-        vertices[1].coordinates[1].x = extents[1];
-        vertices[1].coordinates[1].y = extents[1] * -1.0f;
-        vertices[2].coordinates[1].x = extents[1] * -1.0f;
-        vertices[2].coordinates[1].y = extents[1];
-        vertices[3].coordinates[1].x = extents[1];
-        vertices[3].coordinates[1].y = extents[1];
-    }
-    {
-        vertices[0].coordinates[2].x = extents[2] * -1.0f;
-        vertices[0].coordinates[2].y = extents[2] * -1.0f;
-        vertices[1].coordinates[2].x = extents[2];
-        vertices[1].coordinates[2].y = extents[2] * -1.0f;
-        vertices[2].coordinates[2].x = extents[2] * -1.0f;
-        vertices[2].coordinates[2].y = extents[2];
-        vertices[3].coordinates[2].x = extents[2];
-        vertices[3].coordinates[2].y = extents[2];
-    }
-    for (long stage = 0; stage < 3; ++stage)
-    {
+        byte const *row = view + layer * 8;
         real constants[4];
-        real strength = *(real *)(input + 0x48 + stage * 4);
-        constants[0] = *(real *)(view + 0x11c + stage * 8) * strength;
-        constants[1] = *(real *)(view + 0x120 + stage * 8) * strength;
+        constants[0] = *(real const *)(row + 0x11c) * *strength;
+        constants[1] = *(real const *)(row + 0x120) * *strength;
         constants[2] = 0.0f;
         constants[3] = 0.0f;
-        D3DDevice_SetVertexShaderConstantFast(-75 + stage, constants, 1);
+        D3DDevice_SetVertexShaderConstantFast(-75 + layer++, constants, 1);
+        ++strength;
     }
     byte configuration[0x34];
-    configuration[0] = true;
     real gain = *(real *)(view + 0x14c) * *(real *)(view + 0x148);
     real red = *(real *)(view + 0xec) * gain;
     real green = *(real *)(view + 0xf0) * gain;
     real blue = *(real *)(view + 0xf4) * gain;
+    configuration[0] = true;
     *(real *)(configuration + 4) = 0.0f;
     *(real *)(configuration + 8) = clamp_callback(red, 0.0f, 1.0f);
     *(real *)(configuration + 0xc) = 0.0f;
@@ -7781,9 +8037,9 @@ bool __stdcall function_37a60(void *context)
     *(real *)(configuration + 0x1c) = 0.0f;
     *(real *)(configuration + 0x20) = clamp_callback(blue, 0.0f, 1.0f);
     *(real *)(configuration + 0x24) = 0.0f;
-    *(real *)(configuration + 0x28) = clamp_callback(*(real *)(input + 0x98), 0.0f, 1.0f);
-    *(real *)(configuration + 0x2c) = clamp_callback(*(real *)(input + 0x9c), 0.0f, 1.0f);
-    *(real *)(configuration + 0x30) = clamp_callback(*(real *)(input + 0xa0), 0.0f, 1.0f);
+    *(real *)(configuration + 0x28) = PIN(*(real *)(input + 0x98), 0.0f, 1.0f);
+    *(real *)(configuration + 0x2c) = PIN(*(real *)(input + 0x9c), 0.0f, 1.0f);
+    *(real *)(configuration + 0x30) = PIN(*(real *)(input + 0xa0), 0.0f, 1.0f);
     real depth;
     if (function_3a5c0(configuration, *(real *)(input + 0x80), *(real *)(input + 0x84), 3,
         false, false, true, true, &depth))
@@ -7799,12 +8055,10 @@ bool __stdcall function_37a60(void *context)
         real y = (real)(short)g_485648;
         g_4670bc = true;
         function_16b10((s_render_reset_state *)g_485b48);
-        real width = (real)view_span_x;
-        real height = (real)view_span_y;
         vertices[0].x = x - 0.5f; vertices[0].y = y - 0.5f;
-        vertices[1].x = width + x - 0.5f; vertices[1].y = y - 0.5f;
-        vertices[2].x = x - 0.5f; vertices[2].y = height + y - 0.5f;
-        vertices[3].x = width + x - 0.5f; vertices[3].y = height + y - 0.5f;
+        vertices[1].x = (real)view_span_x + x - 0.5f; vertices[1].y = y - 0.5f;
+        vertices[2].x = x - 0.5f; vertices[2].y = (real)view_span_y + y - 0.5f;
+        vertices[3].x = (real)view_span_x + x - 0.5f; vertices[3].y = (real)view_span_y + y - 0.5f;
         function_14bc0((short)g_4858b8, 0, true);
         function_14f60(0, 3);
         sampler_state_write(0, D3DTSS_ADDRESSU, 3);
@@ -7833,7 +8087,8 @@ bool __stdcall function_37a60(void *context)
         function_0222d0(D3DRS_ZWRITEENABLE, 0);
         function_0222d0(D3DRS_ZFUNC, 0x203);
         function_0222d0(D3DRS_ZBIAS, 0);
-        for (long stage = 1; stage < 4; ++stage)
+        long stage = 1;
+        while (stage <= 3)
         {
             function_143c0(*(long *)(input + 4 + (stage - 1) * 8), 0, (short)stage, 0.0f);
             sampler_state_write(stage, D3DTSS_ADDRESSU, 1);
@@ -7841,11 +8096,12 @@ bool __stdcall function_37a60(void *context)
             sampler_state_write(stage, D3DTSS_MAGFILTER, 2);
             sampler_state_write(stage, D3DTSS_MINFILTER, 2);
             sampler_state_write(stage, D3DTSS_MIPFILTER, 2);
-            sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
             sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
             sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
+            sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
             sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
             sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+            ++stage;
         }
         function_1cf80();
         function_1cbe0(0, 0, 0x15);
@@ -7995,154 +8251,6 @@ PRIVATE __forceinline real callback_curve(byte const *curve, real time, real ran
     return value;
 }
 
-// score 253 (was 299; my stand-in image, aligned rows 82 -> 51): the group counter now steps on every group, as retail's
-// does (0x4f795..0x4f79c); the old body stepped it only for a group with points, so a group without points looped forever.
-// The points are written as points[i] (the one-use out_point pointer is gone), which gives retail's point iterator
-// (points[i].field_c in edi). Left: the group counter is sixteen bits wide (movzx) where retail keeps a 32-bit one, the
-// count test is cmp/jl against retail's test/jle, and the loop's zero lives in ebp.
-// MiniMax E (11-15): no new form, no lower score (299): the group index is still sign-extended where retail moves the dword, and the group's counter and the facing float still sit in different homes.
-// MiniMax H (11-13): no new form, no lower score (299): the count's early test is retail's mov eax, [edi + 8]; test
-// eax, eax; jle where ours compares the memory with 1 (cmp dword ptr [edi + 8], 1; jl); spelling the test as
-// *(long *)(definition + 8) <= 0 lines the instruction stream up with retail's from the start and so shows the real
-// difference, 310 instructions, but it scores 313, and with it the group index's sign extension (movzx esi, ax against
-// retail's mov esi, eax) and the index slot at [esp + 0x3c] against retail's [esp + 0x54]; counting the group after
-// the test, as retail does at 0x4f7a5, measures 300.
-// MiniMax G (11-13): no new form, no lower score (299): the thirty-two bit group index forms measure 506 to 507 again (a for loop over the counter 506, the counter as an int 507, the index widened by a cast 506), so the group index is still sign-extended where retail moves the thirty-two bit value, and the body stands.
-// MiniMax S (11-11): no new form, no lower score (299): the group index is still sign-extended (movsx esi, ax)
-// where retail moves the thirty-two bit index, the index slot still sits at [esp+0x3c] against retail's [esp+0x58],
-// an extra mov edi, edi still stands in the loop head and the body is still three bytes longer than retail's; the
-// thirty-two bit index forms score 507 to 514 and the permuter ran to the outer time limit and was stopped with no
-// result, so the body stands.
-// MiniMax D (11-10): NOT kept: 298, one below S's 299 already in main (under the 8-point bar): a for loop over
-// an unsigned short counter; the group counter is 16 bits wide and the early exit compares the
-// group count with one; the loop keeps a single counter and recomputes the stride with imul, the frame is
-// 0x1894 as in retail's and the function is 2000 bytes as in retail's. What still differs: retail's early exit
-// loads the count and tests it while this build compares the count in memory with one, so this build's exit is
-// one instruction shorter; retail's loop bottom compares a 32-bit counter where this build widens the 16-bit
-// one, and that counter wraps for counts above 65535 where retail's does not.
-// score 310 (was 310): this round: no new form and no lower score; the loop still strength-reduces
-// group * 0x98 into a second counter at [esp+0x40], so the frame is 0x1898 against retail's 0x1894 and
-// the zero for both counters lives in EBP where retail keeps a single counter and an imul.
-// MiniMax S (11-09): the group loop is a while loop over a 16-bit index with the step at the end of the body,
-// which drops the strength-reduced second counter and the zero register: the frame is 0x1894 as in retail, the
-// count test is a test/jle and the loop head carries the imul of the 0x98 stride.
-// MiniMax E (11-10): no new form, no lower score (299); the sign-extended group index and the index slot's
-// place in the frame are what the loop's induction variable fixes.
-// MiniMax H (11-12): no new form, no lower score (299): the group index is still sign-extended where retail moves the 32-bit index, the index slot still sits at another offset in the frame, and this build still strength-reduces the group stride into a second counter, which makes the frame 0x1898 against retail's 0x1894.
-// MiniMax B (11-13): no new form, no lower score (299): the group index is still sixteen bits wide where retail
-// moves the 32-bit index, the while-loop form keeps retail's 0x1894 frame, and retail's stride is still an imul of
-// the 0x98 against this build's strength reduction into a second counter.
-// MiniMax H (11-14): no new form, no lower score (299): retail's entry loads the count into a register and tests
-// it, this build compares the count in memory with one, the group index is still sixteen bits wide where retail
-// moves the thirty-two bit index, and the index slot sits at [esp+0x3c] against retail's [esp+0x58]; the
-// thirty-two bit counter reads 514 and the "<= 0" count test reads 313.
-// MiniMax C (11-14): no new form, no lower score (299): retail's entry guard loads the group count into a
-// register and tests it (mov eax,[edi+8]; test eax,eax; jle) where this build compares the count in memory
-// with one; the group index is still sign-extended where retail moves the thirty-two bit index, and the index
-// slot sits at [esp+0x3c] against retail's [esp+0x58]; the "<= 0" count test reads 313 and the thirty-two bit
-// counter reads 514.
-// MiniMax R (11-15): no new form, no lower score (299): re-measured in the reduced image with 0x46ea0 and
-// 0x1f5c0 as controls; the group index is still sign-extended where retail moves the 32-bit index, the index
-// slot still sits at [esp+0x3c] against retail's [esp+0x58], and the body is still three bytes longer than
-// retail's, so the body stands.
-// MiniMax C (11-16): score 299 (was 299): no new form, no lower score; retail's entry loads the group count
-// into a register and tests it where this build compares the count in memory with one, the group index is
-// still widened from sixteen bits (movzx esi, ax) where retail moves the thirty-two bit index, and the
-// index slot sits at [esp+0x3c] against retail's [esp+0x58]; a thirty-two bit counter strength-reduces the
-// 0x98 stride into a second counter (506) and the for-loop form keeps the counter in a slot (300).
-// MiniMax C (11-17): no new form, no lower score (299, was 299): our group index is still sign-extended (movsx esi, ax) where retail moves the 32-bit index, the index slot still sits at [esp+0x3c] against retail's [esp+0x58], an extra mov edi, edi still stands in the loop head, and the body is still 3 bytes longer than retail's.
-// score 299 (was 310): fast score; our group index is sign-extended (movsx esi, ax) where retail moves the
-// 32-bit index, the index slot sits at [esp+0x3c] against retail's [esp+0x58], an extra mov edi, edi stands in
-// the loop head, and the body is 3 bytes longer than retail's.
-// MiniMax D (11-10): NOT kept: 298, one below S's 299 already in main (under the 8-point bar): a for loop over
-// an unsigned short counter; the group counter is 16 bits wide and the early exit compares the
-// group count with one; the loop keeps a single counter and recomputes the stride with imul, the frame is
-// 0x1894 as in retail's and the function is 2000 bytes as in retail's. What still differs: retail's early exit
-// loads the count and tests it while this build compares the count in memory with one, so this build's exit is
-// one instruction shorter; retail's loop bottom compares a 32-bit counter where this build widens the 16-bit
-// one, and that counter wraps for counts above 65535 where retail's does not.
-// MiniMax D (11-09): no new form, no lower score (310); the group stride is still strength-reduced into a
-// second counter kept in a stack slot, while retail recomputes the product with imul and keeps one counter,
-// and retail saves the frame pointer around the loop where this build saves it in the prologue, so the
-// frame is 0x1898 against retail's 0x1894 and every local above the counter sits four bytes higher.
-// MiniMax D (11-08): no new form, no lower score (310, measured on the full image); our loop still strength-reduces
-// group * 0x98 into a second counter at [esp+0x40], so the frame is 0x1898 against retail's 0x1894 and the zero for
-// both counters lives in EBP; a short group removes the slot and keeps the imul but scores 390 here.
-// MiniMax B (11-07): no new form, no lower score (310); the group stride is still strength-reduced into a second
-// counter at [esp+0x40], so the frame is 0x1898 against retail's 0x1894, the zero for the counters lives in EBP
-// and every local above that slot sits 4 bytes higher; writing the two count tests as equality tests (retail
-// compares with `test`, so a negative count behaves as retail's) leaves the code unchanged.
-// MiniMax C (11-07): round 53: no new form, no lower score; the permuter never left its baseline build.
-// fast score 310 (was 308), statement-by-statement walk against retail (f1D, 11-05): every field, offset,
-// condition direction, callee, argument, constant and loop/branch shape agrees with retail; the one
-// behaviour difference found is the order of the x87 sum for the facing cosine. Retail adds
-// k, then j, then i (0x4f179..0x4f1af: fld [esp+0x7c]; fmul [ebx+0x1c]; fld [esp+0x78]; fmul [ebx+0x18];
-// faddp; fld [esp+0x74]; fmul [ebx+0x14]; faddp; fabs). The old single (double) expression compiled to
-// k, i, j whatever the order of its terms or the parentheses (all 6 orders and the a+(b+c) forms); the
-// three-statement accumulation below emits retail's instruction sequence exactly (the (double) casts are
-// not needed for the x87 form: no store between the products). This costs 2 fast-score points
-// because the surrounding scheduling shifts (movaps now before the first faddp, retail has it before).
-// MiniMax D (11-01/11-05): two integer comparisons against zero written against one gave 309, not kept (gain under 8).
-// What still differs: ours strength-reduces group * 0x98 into a second counter ([esp+0x40]),
-// retail keeps a single counter and an imul at 0x4f165, so our frame is 0x1898 against retail's 0x1894,
-// every local above that slot sits 4 bytes higher, and the zero for both counters lives in ebp
-// (retail: xor eax,eax, push ebp only around the loop at 0x4f15e). Tried, no change (308): dword group,
-// do/while with and without the count guard (675/330), group = group + 1, continue form, a
-// __forceinline element helper, a typed 0x98-byte struct pointer or array index, (group << 3) * 19,
-// entry += group * 0x98, a use of group after the loop; a `short group` removes the second counter
-// (frame 0x1894, imul kept, 2000 bytes, 421 with the old facing) but adds a movsx retail lacks; a cached
-// group count local gives 417 but retail reloads it. Positions written as `positions = NULL; if
-// (cond) positions = ...` is closer to retail (one jmp and one mov fewer) but scores 513 here because of
-// the shifted slots. Also unaddressed: the point iterator tracks points[i].field_c (retail [edi-0xc], ours [edi-0x10]).
-// The call to 0x4f7e0 matches retail's register setup (tag in ecx, eight stack words).
-// Permuter, 30 minutes (11-06, on the source before the facing-sum change): 291 only with call arguments swapped (pow's
-// two, function_13bb90's last two, function_4ff50's last two), which changes behaviour. Not kept.
-// MiniMax G (11-11): no new form, no lower score: the early exit as `<= 0` 313 (2003 bytes) - the load and the
-// test now match retail's, but the group index is still sixteen bits wide (movzx esi, ax against retail's
-// mov esi, eax), so everything after the loop head stays out of step; a thirty-two bit group index 514 (2011
-// bytes) and with the index copied into a named local 507 - the index is then strength-reduced into a second
-// counter at [esp+0x40] instead of retail's imul; a thirty-two bit index with the step at the end of the
-// body 513 (2000 bytes) - the loop's zero register moves to ebp and the frame pointer is pushed in the
-// prologue. The body was restored.
-// MiniMax R (11-11): no new form kept this round, no lower score (299): the +8 field test written as <= 0 gives retail's load, test and jle, but the one-byte shift it makes downstream raises the score to 313, so the original test stays.
-// MiniMax A (11-12): no new form, no lower score (299); the count test written as `<= 0` gives retail's load, test
-// and jle instead of a compare against 1, but the length that changes makes the rest of the body pair against the
-// wrong instruction and the score rises to 313, so the original stands.
-// MiniMax B (11-14): no new form, no lower score (299): retail increments the group counter on the path that skips
-// the entry body, and this build increments it only inside the body, so moving the increment out (the for-loop form)
-// gives 298 with retail's exact 2000-byte size and 0x1894 frame, but the counter still lives in a stack slot and the
-// zero register is EBP where retail has EAX, so the body stays one instruction out of step; a thirty-two bit counter
-// puts it in EAX but the compiler strength-reduces the 0x98 stride into a second counter (506, 507, 508). The body
-// stands.
-// MiniMax B (11-14, third pass): no new form, no lower score (299): retail's entry holds four instructions - the
-// load of the count, the test, the store of the definition pointer and the branch - where the compare against 1
-// gives three, and the checker pairs the two sides by instruction, so the pair after the entry no longer lines up;
-// the count test written as `<= 0` gives retail's four, and then the body agrees with retail instruction for
-// instruction from the entry to the group loop head, where retail moves its thirty-two bit group counter into esi
-// and this build widens its sixteen bit one with movzx. The increment of the group counter stands where this build
-// has it, inside the body, while retail counts every group: retail's increment is in the block that the skipped
-// groups also reach (0x4f7a2), and this build's counter would stand still on a group with no points. Moving the
-// increment out gives retail's exact 2000-byte length and 300, and with it the count test has to be `<= 0` as well,
-// which then puts the zero register in ebp (452) where retail has eax (313). A thirty-two bit group counter gives
-// retail's imul of the 0x98 stride its own counter at [esp+0x40] and a frame of 0x1898 (514).
-// MiniMax B (11-14, second pass): no new form, no lower score (299): the count test written as `<= 0` does give
-// retail's own load, test and jle, so the block matches instruction for instruction from `mov ecx, [g_4e3b44]` to the
-// branch, but the three bytes it takes off the entry make the rest of the body pair against the wrong instruction and
-// the score rises to 313, so the compare against 1 stays; a named count local makes no difference (313). What still
-// differs: retail's group counter is a thirty-two bit value in EAX, compared against the count in EAX, while this build
-// keeps the counter sixteen bits wide in a stack slot and widens it with movzx before the imul of the 0x98 stride;
-// retail keeps that counter at [esp+0x54] and the facing float at [esp+0x50] under its `push ebp` around the loop,
-// where this build keeps the counter at [esp+0x3c] and the facing at [esp+0x4c] without the push; and retail pads the
-// loop head with `push ebp; nop` where this build pads it with `push ebp; mov edi, edi`.
-// MiniMax D (11-15): no new form, no lower score (299): retail's first test jumps to a block placed after the function's end where ours jumps inside it, so the two streams are laid out differently from the entry.
-// MiniMax D (11-16): no new form, no lower score (299): the first test read as `<= 0` matches retail's `mov eax, [edi + 8]; test eax, eax; jle` byte for byte but scores 313 (the group's home and the fade's slots then sit four bytes off), and a 32-bit group counter costs four more frame bytes (514).
-// MiniMax S (11-16): no new form, no lower score (299): the group index is still widened from sixteen bits
-// where retail moves the thirty-two bit value, the group's home still sits at [esp+0x3c] against retail's
-// [esp+0x54], and retail's first test jumps to a block placed after the function's end.
-// MiniMax R (11-17): no new form, no lower score (299): the count test written as `<= 0` does give retail's own load, test
-// and jle, but the three bytes it takes off the entry pair the rest of the body against the wrong instruction (313), and a
-// thirty-two bit group counter grows the frame again (514); the group's home still sits at [esp+0x3c] against retail's
-// [esp+0x54] and the counter is still widened with movzx where retail moves the thirty-two bit value.
 // @retail 0x4f010
 void __stdcall function_4f010(void *payload)
 {
@@ -8150,7 +8258,8 @@ void __stdcall function_4f010(void *payload)
     s_42850_payload *state = (s_42850_payload *)payload;
     if (state->b == NONE) return;
     byte *definition = g_4e3b44[state->b & 0xffff].bytes;
-    if (*(long *)(definition + 8) < 1) return;
+    s_tag_array const *groups = (s_tag_array const *)(definition + 8);
+    if (groups->count <= 0) return;
     real fade = 1.0f;
     vector3f direction;
     direction.i = g_4b9da0.x - state->position.x;
@@ -8168,36 +8277,42 @@ void __stdcall function_4f010(void *payload)
     g_46713c = true;
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
-    for (word group = 0; group < *(long *)(definition + 8); ++group)
+    for (long group = 0; group < groups->count; ++group)
     {
-        byte *entry = *(byte **)(definition + 0xc) + group * 0x98;
+        byte *entry = (byte *)groups->address + group * 0x98;
         if (*(long *)(entry + 0xc) > 0)
         {
             bool filtered = (bool)((*(dword *)entry >> 3) & 1);
-            // retail sums k, j, i in that order (0x4f179-0x4f1af); one expression compiles as k, i, j
-            real facing = direction.k * state->first.k;
-            facing += direction.j * state->first.j;
-            facing += direction.i * state->first.i;
-            facing = fabsf(facing);
+            real facing = fabsf(dot3f(&direction, &state->first));
             real angle = clamp_callback(1.0f - facing, 0.0f, 1.0f);
             real time = 1.0f - function_13b390(entry + 0x30, angle, 0.0f);
             long count = *(long *)(entry + 0xc);
-            real step = 1.0f / (real)(count - 1);
             real strength = 0.0f, horizontal = 1.0f, vertical = 0.0f;
             real output[2] = {1.0f, 1.0f};
-            real start = 1.0f, multiplier = 1.0f, inverse = 1.0f, offset = 0.0f;
             byte *positions = NULL;
-            if (*(long *)(entry + 0x60) == count) positions = *(byte **)(entry + 0x64);
+            real step = 1.0f / (real)(count - 1);
+            real multiplier = 1.0f, start = 1.0f, inverse = 1.0f, offset = 0.0f;
+            s_tag_array const *samples = (s_tag_array const *)(entry + 0x60);
+            if (samples->count == count) positions = (byte *)samples->address;
             if (*(dword *)(entry + 0x5c) & 1)
             {
                 real first = function_13bb90((s_tag_data *)(entry + 0x18), 0.0f, time);
                 real second = function_13bb90((s_tag_data *)(entry + 0x18), 1.0f, time);
                 if (second > first)
                 {
-                    if (!(first > second * (1.0f / 256.0f))) first = second * (1.0f / 256.0f);
+                    real minimum = second * (1.0f / 256.0f);
+                    first = first > minimum ? first : minimum;
                 }
-                else if (!(second > first * (1.0f / 256.0f))) second = first * (1.0f / 256.0f);
-                if (!(fabs(first) < 0.0001f)) multiplier = (real)pow((double)second / first, (double)step);
+                else
+                {
+                    real minimum = first * (1.0f / 256.0f);
+                    second = second > minimum ? second : minimum;
+                }
+                if (!(fabs(first) < 0.0001f))
+                {
+                    real ratio = second / first;
+                    multiplier = (real)pow(ratio, step);
+                }
                 start = first;
                 if (!(fabs(first - second) < 0.0001f)) inverse = 1.0f / (second - first);
                 offset = 0.0f - first * inverse;
@@ -8232,9 +8347,7 @@ void __stdcall function_4f010(void *payload)
                 colour.blue = clamp_callback(blue, 0.0f, 1.0f);
                 colour.alpha = clamp_callback(opacity * fade, 0.0f, 1.0f);
                 point3f point;
-                point.x = state->first.i * length + state->position.x;
-                point.y = state->first.j * length + state->position.y;
-                point.z = state->first.k * length + state->position.z;
+                point_offset_along_vector(&state->position, &state->first, length, &point);
                 points[i].field_0 = point;
                 points[i].field_c = width * output[0];
                 points[i].field_10 = width * output[1];
@@ -8256,23 +8369,22 @@ bool __stdcall function_52020(void *destination, long unknown, void const *sourc
 
 dword __cdecl function_131fc0(real alpha);
 
-// score 792 (was 805; full build; aligned rows 552 -> 438 in the reduced image): the stage states go through
-// sampler_state_write (each call keeps its own dirty-mask update, as retail), the blend alpha byte through
-// function_131fc0, the descriptor through select_immediate_descriptor, the program through function_15180,
-// and the second switch's case 0 as an if/else with a store in each arm. Left: retail inlines
-// D3DDevice_SetRenderState_ZEnable at the top and function_15180 at the end and calls 0x222d0 for three
-// blend states (inline decisions), keeps 0 in edi across the function and passes 0x1c710 its argument on the stack.
-// @retail 0x52040
-void __stdcall function_52040(void const *request, void const *vertices)
+PRIVATE __forceinline void quad_states_52040()
 {
-    byte const *source = (byte const *)request;
-    if (g_485602 != 0) return;
     function_0222d0(D3DRS_CULLMODE, 0);
     function_0222d0(D3DRS_COLORWRITEENABLE, 0x10101);
     function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
     function_0222d0(D3DRS_ZENABLE, 0);
     function_0222d0(D3DRS_ZBIAS, 0);
+}
+
+// @retail 0x52040
+void __stdcall function_52040(void const *request, void const *vertices)
+{
+    byte const *source = (byte const *)request;
+    if (g_485602 != 0) return;
+    quad_states_52040();
     function_142f0(*(short const *)(source + 0x94));
     {
     short width = (short)(g_48564e - g_48564a);
@@ -8280,13 +8392,14 @@ void __stdcall function_52040(void const *request, void const *vertices)
     real *offset = *(real **)(source + 4);
     real x = offset ? offset[0] * 2.0f / width : 0.0f;
     real y = offset ? offset[1] * -2.0f / height : 0.0f;
-    real inverse_x = 1.0f / width, inverse_y = 1.0f / height;
+    real inverse_x = 1.0f / width;
     real transform[20];
     transform[0] = inverse_x * 2.0f;
     transform[1] = 0.0f;
     transform[2] = 0.0f;
     transform[3] = x - (inverse_x + 1.0f);
     transform[4] = 0.0f;
+    real inverse_y = 1.0f / height;
     transform[5] = inverse_y * -2.0f;
     transform[6] = 0.0f;
     transform[7] = inverse_y + y + 1.0f;
@@ -8334,7 +8447,8 @@ void __stdcall function_52040(void const *request, void const *vertices)
     constants[19] = *(real const *)(source + 0x34);
     constants[20] = *(real const *)(source + 0x38);
     constants[21] = *(real const *)(source + 0x3c);
-    constants[22] = constants[23] = 0.0f;
+    constants[22] = 0.0f;
+    constants[23] = 0.0f;
     D3DDevice_SetVertexShaderConstant(81, transform, 5);
     D3DDevice_SetVertexShaderConstant(86, constants, 6);
     }
@@ -8344,8 +8458,9 @@ void __stdcall function_52040(void const *request, void const *vertices)
         byte *bitmap = *(byte **)(source + 0xc + stage * 4);
         if (!bitmap) break;
         g_51f3c8[1][stage] = function_12310((s_bitmap_view *)bitmap, 0.0f);
+        int texture_height = *(short *)(bitmap + 6);
         g_485af4[stage] = *(short *)(bitmap + 4);
-        g_485b04[stage] = *(short *)(bitmap + 6);
+        g_485b04[stage] = texture_height;
         sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
         sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
@@ -8358,8 +8473,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
         ++stage;
     } while (stage < 3);
-    function_1c590((s_shader_cache *)g_51f0f0,
-        *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
+    function_1cbe0(0, 0, 14);
     // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
     select_immediate_descriptor(36);
     function_1c710(g_51f0f0);
@@ -8371,8 +8485,8 @@ void __stdcall function_52040(void const *request, void const *vertices)
         function_0222d0(D3DRS_DESTBLEND, 0x302);
         function_0222d0(D3DRS_BLENDCOLOR, *(dword const *)(record + 0x14));
         function_0222d0(D3DRS_BLENDOP, 0x8006);
-        memset(&g_484f68, 0, sizeof(g_484f68));
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 4);
+        memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSTextureModes = 1;
         g_484f68.PSCombinerCount = 0x11104;
         g_484f68.PSConstant0[0] = *(dword const *)record;
@@ -8381,7 +8495,8 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | function_131fc0(1.0f / denominator);
         g_484f68.PSAlphaInputs[0] = 0x12081208;
         g_484f68.PSRGBInputs[0] = 0x1120e820;
-        g_484f68.PSAlphaOutputs[0] = g_484f68.PSRGBOutputs[0] = 0x20c00;
+        g_484f68.PSAlphaOutputs[0] = 0x20c00;
+        g_484f68.PSRGBOutputs[0] = 0x20c00;
         g_484f68.PSConstant0[1] = *(dword const *)record;
         g_484f68.PSConstant1[1] = *(dword const *)(record + 4);
         g_484f68.PSAlphaInputs[1] = 0x6c200000;
@@ -8392,7 +8507,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSConstant1[2] = *(dword const *)(record + 0xc);
         g_484f68.PSAlphaInputs[2] = 0x0820b220;
         g_484f68.PSAlphaOutputs[2] = 0xc00;
-        g_484f68.PSRGBInputs[2] = 0x0c201c02 | (record[0x10] ? 0xe0 : 0);
+        g_484f68.PSRGBInputs[2] = 0x0c201c00 | (record[0x10] ? 0xe2 : 2);
         g_484f68.PSRGBOutputs[2] = 0xc00;
         g_484f68.PSConstant0[3] = *(dword const *)(record + 8);
         g_484f68.PSConstant1[3] = *(dword const *)(record + 0x14);
@@ -8443,39 +8558,39 @@ void __stdcall function_52040(void const *request, void const *vertices)
             {
             case 0:
                 g_484f68.PSRGBInputs[2] = 0xc200920;
-                g_484f68.PSAlphaInputs[2] = 0x1c201920;
                 g_484f68.PSRGBOutputs[2] = 0xc00;
+                g_484f68.PSAlphaInputs[2] = 0x1c201920;
                 g_484f68.PSAlphaOutputs[2] = 0xc00;
                 break;
             case 1:
                 g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSRGBOutputs[2] = 0xc0;
+                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSAlphaOutputs[2] = 0xc0;
                 break;
             case 2:
                 g_484f68.PSRGBInputs[2] = 0xc20e920;
-                g_484f68.PSAlphaInputs[2] = 0x1c20f920;
                 g_484f68.PSRGBOutputs[2] = 0xc00;
+                g_484f68.PSAlphaInputs[2] = 0x1c20f920;
                 g_484f68.PSAlphaOutputs[2] = 0xc00;
                 break;
             case 3:
                 g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSRGBOutputs[2] = 0x100c0;
+                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSAlphaOutputs[2] = 0x100c0;
                 break;
             case 4:
                 g_484f68.PSRGBInputs[2] = 0xc090000;
-                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSRGBOutputs[2] = 0x20c0;
+                g_484f68.PSAlphaInputs[2] = 0x1c190000;
                 g_484f68.PSAlphaOutputs[2] = 0xc0;
                 break;
             case 5:
-                g_484f68.PSRGBInputs[2] = 0x1920b820;
                 g_484f68.PSAlphaInputs[2] = 0x820a920;
-                g_484f68.PSRGBOutputs[2] = 0xc00;
                 g_484f68.PSAlphaOutputs[2] = 0xc00;
+                g_484f68.PSRGBInputs[2] = 0x1920b820;
+                g_484f68.PSRGBOutputs[2] = 0xc00;
                 g_484f68.PSAlphaInputs[3] = 0x1c1c0c0c;
                 g_484f68.PSAlphaOutputs[3] = 0x24c00;
                 g_484f68.PSRGBInputs[3] = 0x0;
@@ -8484,11 +8599,11 @@ void __stdcall function_52040(void const *request, void const *vertices)
                 g_484f68.PSAlphaOutputs[4] = 0x4d00;
                 g_484f68.PSRGBInputs[4] = 0x0;
                 g_484f68.PSRGBOutputs[4] = 0x0;
+                count = 5;
                 g_484f68.PSAlphaInputs[5] = 0x0;
                 g_484f68.PSAlphaOutputs[5] = 0xc00;
                 g_484f68.PSRGBInputs[5] = 0x1ca01da0;
                 g_484f68.PSRGBOutputs[5] = 0xc00;
-                count = 5;
                 break;
             }
             ++count;
@@ -8502,32 +8617,32 @@ void __stdcall function_52040(void const *request, void const *vertices)
                     g_484f68.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
                 else
                     g_484f68.PSRGBInputs[count] = 0x0c200a20;
-                g_484f68.PSAlphaInputs[count] = 0x1c201a20;
                 g_484f68.PSRGBOutputs[count] = 0xc00;
+                g_484f68.PSAlphaInputs[count] = 0x1c201a20;
                 g_484f68.PSAlphaOutputs[count] = 0xc00;
                 break;
             case 1:
                 g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSRGBOutputs[count] = 0xc0;
+                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSAlphaOutputs[count] = 0xc0;
                 break;
             case 2:
                 g_484f68.PSRGBInputs[count] = 0xc20ea20;
-                g_484f68.PSAlphaInputs[count] = 0x1c20fa20;
                 g_484f68.PSRGBOutputs[count] = 0xc00;
+                g_484f68.PSAlphaInputs[count] = 0x1c20fa20;
                 g_484f68.PSAlphaOutputs[count] = 0xc00;
                 break;
             case 3:
                 g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSRGBOutputs[count] = 0x100c0;
+                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSAlphaOutputs[count] = 0x100c0;
                 break;
             case 4:
                 g_484f68.PSRGBInputs[count] = 0xc0a0000;
-                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSRGBOutputs[count] = 0x20c0;
+                g_484f68.PSAlphaInputs[count] = 0x1c1a0000;
                 g_484f68.PSAlphaOutputs[count] = 0xc0;
                 break;
             }
@@ -8537,7 +8652,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSFinalCombinerInputsABCD = 0xc;
         g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
     }
-    function_15180(&g_484f68);
+    D3DDevice::SetPixelShaderProgram(&g_484f68);
     function_0222d0(D3DRS_CULLMODE, 0x901);
     function_1c590((s_shader_cache *)g_51f0f0,
         *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
@@ -8870,62 +8985,20 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
     }
     g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
 }
+// score 328 (was 342): 1108/1133 bytes. Probe 0x201c for 0x2020, pixels at +0x2c for +0x30.
+// The index/sentinel use ESI/EBX for EBX/EBP and the pool EDI for EAX. Only the third removal
+// remains a call. The clipped fill still writes its rows in a different order.
+// MiniMax I (11-11): the scaled character offset used for the pointer and the later slot store added
+// the dword home (1092 -> 1108 bytes). Plain header 365. Rechecks found the two word slots missing
+// and the parameter and pool registers unchanged. Retail stores the flag at +0xf before pushing EDI,
+// then accesses it at +0x13. The probe labels __chkstk and __alloca_probe denote the same helper.
 // Lead (my stand-in image, not kept: match-only until the function matches): with glyph_remove_first_1f5c0
 // __forceinline (retail expands all three removal sites; the third was a call) and the glyph header not volatile,
 // 0x1f5c0 scores 270 (was 328; aligned rows 235 -> 117) at retail's 1133 bytes: with no call before the pixel copy
 // the font pool stays in eax as retail's does. Either change alone is worse (the plain header alone 365 in a full build,
 // the inline alone 348 in a reduced build). Left after both: the parameter in ebp with the -1 sentinel in edi (retail ebx/ebp), the clipped fill's
 // first x kept as a dword spill where retail stores a word at [esp+0x1e], and setne for the wait argument.
-// MiniMax E (11-17): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020, the stack parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, the font pool still rides in edi where retail loads it into eax before its first test, and the three removal sites are still called out of line where retail inlines them.
-// MiniMax G (11-13): no new form, no lower score (328): the diff re-read this round puts the first difference at the prologue's register plan - retail loads the pool into EAX before the pushes and holds the parameter in EBX with the -1 sentinel in EBP, ours in ESI and EBX - and none of the forms tried here moves it, so the body stands.
-// MiniMax I (11-11): score 328 (was 342): a named local for the scaled character offset, used by both the character pointer and the later slot store, adds the dword home retail has; our body is 25 bytes shorter than retail's 1133 and the frame is still 0x201c against retail's 0x2020, and a plain (non-volatile) header local gives 365 and is worse.
-// MiniMax I (11-11): no new form, no lower score (342): the body is 41 bytes shorter than retail's 1133 and the first difference is at +0x1; retail reads the stack parameter into ebx with the -1 sentinel in ebp, ours uses esi and ebx, and retail's text buffer keeps two word counters that are missing here.
-
-// MiniMax E (11-15): no new form, no lower score (328): our body is still shorter than retail's, the frame is still 0x201c against retail's 0x2020, and retail's two word counters are still missing here.
-// MiniMax H (11-13): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020, retail
-// reads the stack parameter into ebx with the -1 sentinel in ebp where ours uses esi and ebx, and retail loads the
-// font pool before its first test into eax where ours keeps it in edi; dropping the volatile on the glyph header, which
-// lets the build keep the pointer in a register, measures 365.
-// MiniMax B (11-11): no new form, no lower score (342); our body is still 41 bytes shorter than retail's 1133,
-// retail keeps the stack parameter in ebx with the -1 sentinel in ebp where ours uses esi and ebx, and retail
-// inlines the third removal site where ours calls the helper out of line.
-// MiniMax E (11-11, run 80): no new form, no lower score (342): our body is still 41 bytes shorter than retail's 1133,
-// retail still reads the stack parameter into EBX with the -1 sentinel in EBP where ours uses ESI and EBX, and retail
-// still loads the font pool before its first test and keeps it in eax where ours loads it later; the header lookup
-// needs the font character type in a header, outside this file.
-// MiniMax E (11-10, run 73): no new form, no lower score (342); retail loads the font pool before its first test and keeps it in eax, keeps the character index in EBX with the -1 sentinel in EBP, and probes the stack with the __chkstk label where our probe is the same helper's __alloca_probe label; our body is 41 bytes shorter than retail's 1133.
-// MiniMax D (11-11): no new form, no lower score (342): the body is still 41 bytes shorter than retail's 1133, and retail still reads the stack parameter into EBX with the -1 sentinel in EBP where ours uses ESI and EBX.
-// MiniMax G (11-11): no new form, no lower score (342): retail loads g_54d574 before its first test and keeps it in eax, spills ebx and ebp across the call, stores the first fill x as a word at [esp+0x1e] and inlines the third removal site where ours calls the helper out of line; our body is 41 bytes shorter than retail's 1133.
-// MiniMax S (11-10): no new form, no lower score (342): retail loads the font pool before its first test and keeps it in eax, keeps the character index in EBX with the -1 sentinel in EBP, and probes the stack with the __chkstk label where our probe is the same helper's __alloca_probe label; our body is 41 bytes shorter than retail's 1133.
-// MiniMax D (11-10): no new form, no lower score (342): retail keeps the stack parameter in EBX with the -1 sentinel in EBP where ours uses ESI and EBX, so the two homes still differ.
 // MiniMax A (11-04): the character pointer computed before the empty-slot test 374 (worse), reverted; no lower score.
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax B (11-13): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020 and the
-// 41 missing bytes stand; retail reads the stack parameter into ebx with the -1 sentinel in ebp where ours uses esi
-// and ebx, and loads the font pool before its first test.
-// MiniMax I (11-14): no new form, no lower score (328): retail's frame is 0x2020 against our 0x201c and retail's two small locals sit four bytes higher than ours (the header at frame+0x1c and the scaled character offset at frame+0x18, against ours at frame+0x18 and frame+0x14), so retail's frame carries four bytes of extra word-sized locals that this body does not declare; the parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp.
-// MiniMax C (11-14): no new form, no lower score (328): our body is 25 bytes shorter than retail's 1133
-// (1108 against 1133) and the frame is still 0x201c against retail's 0x2020; retail's two word-sized locals
-// sit four bytes higher than ours (the header at frame+0x1c and the scaled character offset at frame+0x18,
-// against ours at frame+0x18 and frame+0x14), the parameter still arrives in esi where retail keeps it in
-// ebx with the -1 sentinel in ebp, and retail inlines the three removal sites where this build calls the
-// helper out of line.
-// MiniMax R (11-15): no new form, no lower score (328): re-measured in the reduced image with 0x46ea0 and
-// 0x4f010 as controls; the body is still shorter than retail's, the frame is still 0x201c against retail's
-// 0x2020, the parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, and
-// the three removal sites are still called out of line where retail inlines them, so the body stands.
-// score 328 (was 342): our body is 41 bytes shorter than retail's (1092 against 1133); the
-// MiniMax B (11-12): no new form, no lower score (328): retail loads the font pool before its first test and keeps
-// it in eax, reads the stack parameter into ebx with the -1 sentinel in ebp, keeps the header at [esp+0x10] and the
-// scaled character offset at [esp+0x14], has a second flag byte at [esp+0xf] it never reads, inlines the three
-// removal sites where ours calls the helper out of line, and puts the pixel buffer at [esp+0x30] (frame 0x2020
-// against our 0x201c); earlier rounds' forced-inline helper and plain header local scored worse in the full build.
-// MiniMax C (11-16): score 328 (was 328): no new form, no lower score; the body is still 41 bytes shorter
-// than retail's (1092 against 1133), the frame is still 0x201c against retail's 0x2020, the parameter still
-// arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, and the three removal sites are
-// still called out of line where retail inlines them.
-// score 328 (was 342): our body is 41 bytes shorter than retail's (1092 against 1133); the
-// clipped fill still writes the rows in another order than retail's.
 // Round 2 of #1066: a forced-inline removal helper (all three sites expanded, retail's 1133 bytes), the volatile
 // header as a plain local, one read of the pool and guarded do-while loops gave 279 on the fast image but 342 in the full
 // build, so none of it is kept.
@@ -8934,7 +9007,7 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // +0x1c, the three removal sites, the 0x1ff ring, the clipped fill, the row copy, the prediction inline, the tail).
 // The header lookup is the body of font_cache_character_get_header (unknown_1406b0.cpp, static inline over
 // s_font_character): retail's null header is dereferenced when the state is not 4, as ours is. Using the helper needs
-// its type moved to a header, outside this edit. Retail keeps the pointer stack-homed, stored at 0x1f613 and reloaded from [esp+0x14] at
+// its type moved to a header, outside this edit. Retail keeps the pointer stack-homed, stored at 0x1f61c and reloaded from [esp+0x14] at
 // every use (0x1f797, 0x1f8bb, 0x1f8d2, 0x1f946, 0x1f98a, 0x1f9a0, 0x1f9fe); a plain local gives 379. Fast-check, nothing changed: 342. Tried and dropped: __forceinline removal
 // helper 348 (1172 bytes); `pool = g_54d574` local 342; the wait argument as `removed` or `(long)removed` 341;
 // `long wait = 0; if (removed) wait = 1;` 321 (retail has that xor/test/je/mov shape, but it is a value set before
@@ -8942,12 +9015,75 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // retail dec's in 32 bits and cmov's in 16, ours still dec's in 16). Differences left are all register choice:
 // retail loads g_54d574 before the first test and keeps it in eax, spills ebx/ebp across the call, stores the first
 // fill x as a word at [esp+0x1e], and inlines the third removal site where ours calls the helper out of line.
-// MiniMax A (11-12): no new form, no lower score (328): retail reads the stack parameter into ebx with the -1 sentinel in
-// ebp where ours uses esi and ebx, its text buffer keeps two word counters that are missing here, and our body is 25 bytes
-// shorter than retail's 1133 with the frame at 0x201c against retail's 0x2020.
-// MiniMax D (11-15): no new form, no lower score (328): the stack size is 0x201c against retail's 0x2020, the unit table pointer rides in edi where retail keeps it in eax, and the body is 25 bytes shorter than retail's.
-// MiniMax D (11-16): no new form, no lower score (328).
-// MiniMax R (11-17): no new form, no lower score (328): the stack allocation is 0x201c against retail's 0x2020 (four bytes of locals missing) and the unit table pointer rides in edi where retail keeps it in eax.
+// For loops on either or both removal scans, breaks at retained rows, one row for both bounds or a
+// positive placement test 328. Both scans in either form, the row local or positive test with plain header 365.
+// The 0x1f070 clip ternaries 328, four signed edge tests 338, short_rectangle2d alone 327 (gain 1).
+// NOT kept: combined changes. __forceinline on the removals, plain header and conditional wait 289. With
+// short_rectangle2d 290 (retail's 0x2020 frame and first x at +0x1e), also a short next slot 290.
+// Header before offset and chained resets 288. Reset x before advancing y, dimensions first in the
+// overlap and far edges 20 at 1133 bytes. A named row start for both ends 19, bitmap limits directly in
+// the upper clamps 2. Only 0x1f910 and 0x1f913 differ: retail adds twice the first x to the buffer then
+// the row offset, ours to the row offset then the buffer. Held as a patch. A 75-try permuter run
+// reached 2, including with both upper sums written at use. Row pointer 281, byte counter 285,
+// column relative to the left edge 35.
+// From the 2-difference patch: first-pixel cursor 331, column cursor 309 (the desired column
+// sum goes to EAX then a second LEA), width countdown 293, relative subscript 304, pointer end 335.
+// Relative rows 133, both axes relative 308, column base before rows 313, first row offset 308.
+// Short row alone 328, short column alone 332. Running byte offset 283 with indexed words, typed
+// columns, byte subscripts or a pretested row walk, counting down rows 11. Stepping a row pointer
+// 24 hoists the buffer load. Promoting both X bounds before the rows 310, inside 2.
+// NOT kept: order and combined changes. Either while loop, shared counters, pitch or destination
+// declared earlier, typing the lock result after the test, int indices, separate column and row
+// offsets, and a typed row in the inner loop all leave 2. Pixel, row and fill helpers also 2.
+// Shift or double X, add the buffer last or index the byte column by pitch times Y 2.
+// From the 2-difference form, either or both indices before the lock, a shared stride or a
+// fill-only stride 2. Inclusive last column 295, last row 108, step y at the multiply 287,
+// index from the first column of the buffer 331. Both passes with typed columns 2, row
+// subscripts 304, row starts 310. Both coordinates at the copy store 336, copy cursor 341,
+// entry pointer across clipping and copy 294. A span helper with a byte displacement, pitch
+// product or clip pointer 2, typed row 310, column cursor 309, first column and width 35,
+// first pixel and count 293. NOT kept: one-caller helpers and combined changes.
+// From the same patch, a fixed first column with absolute X 334, row-local width 308,
+// pointer end at the top of each column 300, first pixel with indexed width 293,
+// promoted row limits with a relative column 282. A running column byte offset 2,
+// full displacement 331, column pointer 309. Scoped lock, untyped buffer, shared or
+// unsigned row offsets, byte columns in both passes 2. Advancing the copy base 328.
+// Named bitmap dimensions or promoted origin 2, bitmap through prediction 86, slot
+// value copy 313. Cursor initialized from X 309, from the row plus X 97 (address
+// before the test), fixed column base 332, opposite count 309. NOT kept: combined changes.
+// Signed column distance from the lock 322, from the clip origin 314, full width
+// with left added at the store 315, byte distance 353. Distance along the row in
+// words or bytes 172/313, first column plus distance 314, column then pitch 2.
+// D3DLOCKED_RECT with byte offsets, typed columns or row subscripts 26 (0x2024
+// frame and the same two address differences). NOT kept: combined changes.
+// From 2, top row plus relative pitch 304, split vertical offsets 165/308, test
+// distance to bottom 19, advance clip.top 328. Moving word or byte origin with
+// fixed left column 2, moving row 302, pitch offset cursor 2, reverse count 4.
+// Signed guard and unsigned span from first column 93 (sum in EAX, extra JE),
+// from first pixel 94. Guard then end by equality 2, with relative column 308
+// or relative row subscript 97. Left edge inside the store with word or byte
+// distance 2. NOT kept: combined changes. Still adds the buffer last at 0x1f913.
+// A signed distance test on X 315, with a cursor 337, typed row 312. Span
+// countdown from a fixed column 308, relative index plus left in the test
+// 334/357. Word lock at entry, on success or after clipping, pitched rows or
+// moving origin 2. Signed span then index to equality 45 (lock first, two LEAs,
+// width hoisted), last index 121, end pointer 312. Compare edges first then
+// index words or bytes to equality 93 (extra JE), absolute subscript 317.
+// Pitched index or signed count-up 94, advancing address 162. NOT kept: combined
+// changes and order. At 2, ECX is still added last instead of being the LEA base.
+// With both signed extents before the rows as at 0x13d80, relative indices
+// 328, absolute X 310, absolute Y 329, both signed distance tests 336,
+// typed row 307. Top plus relative Y in the test 130, both axes 313.
+// Advancing Y in the pitch product with a word lock 287, also advancing
+// X or the origin at the store 287, with a column cursor 332 or signed
+// span 290. Postincrement in the row test 304, both tests 334. NOT kept:
+// combined changes. The matched copy at 0x13d80 also adds the buffer last.
+// On the 2 form, checked glyph cells and bitmap fields with a byte offset
+// 2, a pool index 340 or one cell pointer 324. Typed 256-word scanlines
+// with columns first, rows first or a byte subscript 2. Consume clip.left
+// or both near edges 333/326, bottom or promoted bottom 303/283. Shared
+// point lookup with a point cursor, per pixel or per row 299/290/321.
+// NOT kept: combined changes. The row displacement still enters the LEA first.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

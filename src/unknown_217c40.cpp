@@ -590,6 +590,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // the controller block's top and assigned in place 25 (both the same code). As before, any form
 // with two uses of the offset leaves only the two hoisted constant loads. Body unchanged; still BLOCKED-BY the link
 // order of the two hoisted constants.
+// M3 lane 8 r310 (reduced-image screen with 0x12b450/0x12b690/0x218510, all MATCH each run; control 25): quadrants as
+// `(x < 0.0f) | ((y < 0.0f) << 1)` 348 (2016 B); the two angle locals renamed for the move and look sticks 25; every
+// first/second local renamed the same way 25 (the homes do not follow names); the offsets written `-(centre - angle)`
+// 340 (2020 B); `fabs((double)offset)` 25 (the 25s the same code). Body unchanged; still BLOCKED-BY the link order of
+// the two hoisted constants.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

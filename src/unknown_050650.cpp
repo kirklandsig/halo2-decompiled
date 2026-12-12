@@ -2223,6 +2223,11 @@ struct s_actor_looking_structure_view
 // up-axis pointer local between the fraction and the angle 50 (924 B), at the loop body's top 39, after the direction
 // copy 172 (911 B), after the angle 39; the 127 form with the fraction after the angle 127 (same code), and with the
 // up-axis pointer local between the angle and the fraction 50. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run unless noted;
+// control 4). In the shared rotation helper: cross i's second product spelled `axis->j * v->k` 4; that with cross k's
+// first product spelled `axis->j * v->i` 4; the dot spelled axis-first in each product 4 (the three 4s the same code:
+// the operand sort ignores spelling here); the cross terms through the existing cross3f into a local vector 73
+// (0x146320 75, 0x296e60 120); the versine unnamed, `(1.f - cosine) * dot`, 4 (0x146320 6 at 547 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
