@@ -882,6 +882,10 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // else arm 590 (2663 B); the definition's type read once into a named short for the 0x17cfa0 argument and the luminance
 // test 643 (2696 B); the count sum declared just ahead of the count loop 625; the vertex index declared in its for 142.
 // Body unchanged.
+// M3 lane 2 r224 (reduced-image screen with 0x180b60 and 0x17cfa0, MATCH each run; control 91, aligned 61, 24 of them the four
+// expanded transforms' x-row product sides). Forms: the vertex loop index `long` 578 (2697 B); the strip loop index `long`
+// 409 (2692 B); the strip length `long` 333; the four transforms through a plain four-step loop 284 (2663 B); the third
+// random draw moved into the first unseeded block with the other two 558 (2695 B). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
