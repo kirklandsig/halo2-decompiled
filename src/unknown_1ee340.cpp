@@ -9,7 +9,7 @@
 #include <new>
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
-#include "shape_2de750.h"
+#include "child_shape_2dbfc0.h"
 #include "tag_shape_tree.h"
 #include "physics_part_tables.h"
 
@@ -78,7 +78,7 @@ struct s_ray_test_hit
 	s_ray_test_hit(bool hit) { value = hit; }
 };
 
-struct c_vertex_shape : radius_shape_2de750
+struct c_vertex_shape : radius_base_2dbfc0
 {
 	long surface_index;
 	long vertex_count;
@@ -92,12 +92,23 @@ struct c_vertex_shape : radius_shape_2de750
 
 	__m128 *vertices() { return (__m128 *)this->vertices_raw; }
 
+	static void operator delete(void *block)
+	{
+		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+	}
+
+	virtual void *v3();
+	virtual long shape_kind() const { return 0x18; }
+	virtual void get_bounds(const void *matrix, real expansion, void *output);
+	virtual float reach(__m128 const *direction) const;
+	virtual s_ray_test_hit ray_test(const s_shape_ray *ray, s_shape_ray_result *result);
+	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
+	virtual void slot_10();
+	virtual void slot_11() { c_vertex_shape::slot_10(); }
 	virtual void get_supporting_vertex(const __m128 *direction, __m128 *out);
 	virtual void gather_vertices(const word *indices, long count, __m128 *out);
 	virtual void get_first_vertex(__m128 *out);
-	virtual void v3();
-	virtual void get_bounds(const void *matrix, real expansion, void *output);
-	virtual s_ray_test_hit ray_test(const s_shape_ray *ray, s_shape_ray_result *result);
+	virtual long slot_15() const { return -1; }
 };
 
 /* one of the shape's vertices as the physics library's four-real vector: its components are read and
@@ -138,7 +149,7 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
    the base's argument is read through the global's address. */
 // @retail 0x1edd00
 c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, long index,
-	long user_data, const transform4x3f *matrix) : radius_shape_2de750(*(real const *)&g_47f068)
+	long user_data, const transform4x3f *matrix) : radius_base_2dbfc0(*(real const *)&g_47f068)
 {
 	vertex_count = 0;
 	kind = type;
@@ -567,7 +578,7 @@ void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output
 }
 
 // @retail 0x1edf40
-void c_vertex_shape::v3()
+void c_vertex_shape::slot_10()
 {
 	__asm int 3
 	__assume(0);
@@ -1177,4 +1188,28 @@ answer_2de9e0 c_part_b::cast_ray(ray_2de9e0 const *ray, hit_2de9e0 *hit) const
 void c_part_b::collect_hit(ray_2de9e0 const *ray, description_2deb20 const *body, void *collector) const
 {
 	((c_child_transform const *)this)->function_2deb20(ray, body, collector);
+}
+
+struct object_4802a8;
+struct class_2df1c0
+{
+	object_4802a8 *function_2df1c0();
+};
+
+typedef char assert_surface_shape_radius[(offsetof(c_vertex_shape, radius) == 0xc) ? 1 : -1];
+typedef char assert_surface_shape_vertices[(offsetof(c_vertex_shape, vertices_raw) == 0x20) ? 1 : -1];
+
+void *c_vertex_shape::v3()
+{
+	return ((class_2df1c0 *)this)->function_2df1c0();
+}
+
+float c_vertex_shape::reach(__m128 const *direction) const
+{
+	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
+}
+
+void c_vertex_shape::collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+{
+	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }
