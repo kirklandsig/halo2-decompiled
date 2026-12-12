@@ -1266,6 +1266,14 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // Scaling both axes under one test scored 1056, an indexed in-place transform 869, and a shared scale loop 1045.
 // Carrying the winning signed coordinates out of the scan scored 955 with either direct or cached candidate reads.
 // Retail reloads both table entries with the winning index after the scan.
+// The entry chooses between two vector addresses. One destination before the common rotation cuts 0x90 to 0x84,
+// still above 0x60. Product first with a copy or vector3f_assign on identity 840/1037, rotating in place 875/986,
+// identity first 850/1042 or in place 864/991. With the setter on identity and direct placement 1066/1014.
+// Setting before the scale in a local or the output 1077/991, from placement 1069/983, with vector3f_add 1069/1002.
+// On the direct placement with a local, set both axes in place together or one at a time 1069/1070, with the
+// setter only on identity 1066/1072. Reusing one axis input with a local or output 1070/987, identity setter 1057/960 (0x68).
+// On 960, assign the direction before scaling 991, set or copy on identity 1008/960, scale directly from
+// the direction 960, use the matrix through preparation 987 (0x64). NOT kept: combined changes and a shorter body.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
