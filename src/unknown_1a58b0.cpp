@@ -2072,13 +2072,6 @@ struct s_186ab2
 	real field_20;
 };
 
-struct s_223241
-{
-	byte field_0[0x358];
-};
-
-extern s_223241 g_4e9c8c[4];
-
 struct s_1a4900
 {
 	byte field_0[0x13c];
@@ -2124,7 +2117,7 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 			point3f const *local_4 = NULL;
 
 			if (arg_0 != NONE && g_4686c4 != NONE)
-				local_4 = (point3f const *)&g_4e9c8c[arg_0];
+				local_4 = &g_4e9bd4[arg_0].state.position;
 
 			long local_5 = function_baf40(local_2);
 			long local_21 = NONE;
