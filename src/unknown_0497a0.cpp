@@ -1200,6 +1200,72 @@
 // of line / 647 forced (2661 B, frame 0x60 as retail, first difference at +0x6, but the wave values are still
 // evaluated at their adds). An inline's return is no boundary for this build: its result test is folded or threaded
 // before the values are placed, so the split lead's two visible tests remain the only form with retail's cells.
+// M3 lane 7 r289 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54; body unchanged). Question: on the split lead (frame 0x60 as retail, v3 and v4 in
+// each other's homes) does the declaration order of v3 and v4 put them back? Split lead re-measured 476 (2630 B); with
+// v4 declared ahead of v3 492 (2630 B: the two copies trade places, v4 stays at +0x58 and v3 at +0x64, so the homes
+// follow the reference counts, not the declarations); the split lead with the four mixed-wave factors in a
+// four-element array 476 (2625 B, aligned 549), with v4 declared first 492 (aligned 556); the split lead with the
+// first cross through cross3f_staged and v4 declared first 492 (2630 B). Left on the 2625 B form: the -1.0 constant
+// in XMM4 and the reciprocal in XMM3 at the entry (retail XMM1 and XMM5), which rotates every product register of
+// the special arm, v2.j multiplied from memory twice where retail loads it into the freed XMM5, and the v3/v4 homes.
+// M3 lane 14 r215 (fast screen with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54, 593 rows apart by a line alignment): v3 chosen by an if / else if / else
+// statement 718 (2680 B); the two shape pointers as two ternaries on the shape type 710 (2657 B); the four vectors
+// chosen in one if/else on special 759 (2706 B); the mode stored ahead of the six pins in the first arm only 521
+// (2622 B, but 624 rows apart: retail stores the mode after the pins, so this is a register coincidence, not kept);
+// in all three arms 577. Body unchanged.
+// M3 lane 7 r291 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH each run; control 536 at
+// 2622 B, frame 0x54). Reading: retail forms the first cross in k, j, i order with the operand order of
+// cross3f_staged(&v4, &v2, ...) and keeps one product of each row (v4.i * v2.j, v4.k * v2.i, v4.j * v2.k) in a cell
+// that the second cross reuses (w = row - product). Forms: the two scaled adds in the other order 652 (2594 B); the
+// same with the first cross through cross3f_staged 652; the cross's add placed between s0 and the v4 add 652; the
+// perspective arm's half inverse named ahead of its two crosses 626 (2640 B); the second cross formed ahead of the
+// first 685 (2596 B). Body unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B, frame 0x54). Forms: the special test with the flags on the left of each mask 536 (same code); the
+// perspective arm's half inverse named ahead of the two reciprocals 542 (2630 B); the second reciprocal named ahead of
+// the first 537 (2625 B); the first row of the perspective product as `(r.i * sx + v2.i) * k`, as its other rows, 536
+// (same code); the perspective arm's two crosses in the other order 641 (2602 B). Body unchanged.
+// M3 lane 1 r231 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720, 0x43740 and 0x4a1e0): retail computes the plain
+// wave value first, rounds it into its own cell and scales it in SSE; ours sinks it to its scaled add. Forms: the wave
+// inputs read from the position copy `v1` (the camera point on that path) in place of the camera global 621 (2646 B,
+// frame 0x58; the plain wave is then computed first and stored to +0x1c as retail, -1.0 rides in XMM1 as retail and
+// both values are scaled in SSE, the cost being stack reads where retail reads the global; a lead only); the position
+// picked by a pointer (`origin = special ? &camera point : &source point`, `v1 = *origin`) with the wave inputs read
+// through it 679 (2622 B); only the plain wave from `v1` 629 (2654 B); `inv` with no initialiser, set to -1.0 in an
+// else arm of case 1, 692 (2636 B); the 621 form with the mixed wave and its add in their own block 621 (same code).
+// Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54). Forms: the two wave values computed ahead of the first cross in the one special
+// block 654 (2590 B); the special code split in two `if (special)` blocks with only the wave values in the first (the
+// cross, both adds and the second cross in the second) 630 (2622 B). On lane 14 r149's split lead (re-measured 476 at
+// 2630 B; match-only, its second test repeats the first): the wave values ahead of the first cross in its first block
+// 496 (2631 B); the second block written as `if (!special) w = ...; else { adds, second cross }` with the first block
+// keeping no else 476 (same code: the input copy's else arm stays laid out after the mode switch, retail has it right
+// after the special code); the first block as `if (!special) w = ...; else { cross, waves }` 646 (2664 B). Body
+// unchanged.
+// M3 lane 6 r311 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH; control 536 at 2622 B,
+// frame 0x54). Retail keeps -1.0 in XMM1 from the entry and the reciprocal in XMM5 through both arms; ours loads 1.0
+// into XMM3 at the type-0 arm and keeps the reciprocal in XMM1. Forms: v4 declared ahead of v3 554 (2622 B); the
+// special flag computed ahead of the shape pointers 701 (2643 B); the two zero stores of f2c/f3c written once after
+// both arms under `if (source->type != 1)` 709 (2674 B); the second switch with `case 1` written ahead of `default`
+// 536 (same code); the shape test written `type_low != 0` first 540 (2622 B). Body unchanged.
+// M3 lane 11 r230 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536
+// at 2622 B, frame 0x54). Forms: `inv` declared after the special flag 664 (2624 B); the first switch as an if / else
+// on the mode 574; `w` initialised from the source vector at its declaration with no else arm 678; `w` declared first
+// 536 (same code); both maxima nested left first (`MAX(MAX(ca, cb), cc)`) 599. Body unchanged.
+// M3 lane 3 r377 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B, frame 0x54). Retail evaluates the plain wave on the x87 stack while it forms the first cross (k, j, i, one
+// product of each row kept for the second cross) and stores it before the mixed wave; ours starts with the mixed wave.
+// Forms: the plain wave's phase named as a double ahead of its sine 577 (2627 B); the first cross through
+// cross3f_staged 536 (same code); the mixed wave computed ahead of the first cross 654 (2590 B); the plain wave ahead
+// of the first cross with the cross through cross3f_staged 536 (same code); the plain wave scaled by 0.025 where it is
+// computed (its add taking it directly) 642 (2604 B). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536
+// at 2622 B, frame 0x54): both side reciprocals as `-(1.0f / f)` 681 (2692 B); the colour test as `2.0f < m` 536; the
+// special flag with `!= 0` on each bit test 536; the saved-row copies through `vector4f const *` casts 536 (same code
+// each); case 1's up pointer declared inside its `source->type != 1` block 678 (2638 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

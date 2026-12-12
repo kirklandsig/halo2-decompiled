@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 #include "cluster_mask_storage.h"
+#include "render_state_cache.h"
 #include "material_records_storage.h"
 #include "target_cache_storage.h"
 #include "shader_storage.h"
@@ -1722,6 +1723,17 @@ struct s_133f70;
 // or 382 with the returned flag. Three geometry sources or separate fill/shade bits give 286/323,
 // 392 with the staged flag and three sources, 399 with the inclusive bound and fill/shade bits.
 // None recovers the EAX distance load before the force push.
+// AC676: selecting the view in the cached arm restores its lea, still ECX for distance. Candidate
+// inside/outside or clearing the invalid view 83/378/83. Nullable typed pool record for level, cache
+// and stamp 345, selecting the level array 343, guarding the batch 353, direct object column 344,
+// long previous 343. With the view selected, conditional/guarded batch 331/341. Testing only the
+// index for each member 74 (both adds folded), with the object snapshot at the refresh 321.
+// AC693: query and view admission returning either count or level, with or without header setup,
+// 74 each (366 with a nullable view tested before its index). Checked pool output for both members,
+// also for the stamp, or with a single return 319/319/354. Checking by object 317 restores the third
+// lookup in ESI. Selecting the active view with the stamp or object form 307/305. On 305, separate
+// refresh argument 310, staged reuse 311, Boolean flag store 305, latter two with refresh 316/310.
+// The split record adds agree but the previous byte still loads into AL before the slot stores.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)
@@ -1860,7 +1872,9 @@ void __stdcall function_43a40(long mode);
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
+#if !GAME_BUILD
 extern dword g_4b8340;
+#endif
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
 // @retail 0x2c370

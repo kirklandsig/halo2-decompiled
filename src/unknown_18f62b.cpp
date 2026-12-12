@@ -1,5 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -16,7 +19,9 @@ struct s_controller_event
 s_controller_event g_551aa0[4];
 bool g_551ae4;
 extern bool g_551ae0[4];
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 struct s_slot_update_view
 {

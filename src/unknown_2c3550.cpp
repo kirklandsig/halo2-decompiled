@@ -1452,6 +1452,54 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // at end 702 (2986 B); retry bit-3 via `TEST_FIELD_BIT` 713 (2986 B); single `*(short *)type` store via `hit_type`
 // 715 (2945 B); `memcpy` for copy-out and pass-through 736 (3011 B, `al=280, mk=161`); `while` copy-out with local
 // output count 797 (3029 B, `al=295, mk=163`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane 1 r228 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986/2986 B,
+// +0xa, aligned 247 with stack offsets masked, 141 with registers masked as well). Body unchanged. Forms: `flags` as a
+// byte 758 (2961 B); as a word 625 (same code); `last` as `final_complete && step == count - 1` 743 (frame 0x1f84,
+// first difference +0x1); the radius test as `radius < state->source.radius` 625 (same code); the cache test as
+// `cache[0x147b0] == 0` 625 (same code). Reading of the loop's pre-header: retail reads the count into AX there, keeps
+// `count - 1` in a stack home and zeroes a dword beside it from ECX; ours compares the count held in BP from entry
+// against a zero in DX and stores first_output's zero from EDX at the same point. Still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00.
+// M3 lane 5 r311 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625, aligned 393,
+// register-masked 178). Entry forms: `final_complete` read first, ahead of the pathfinding pointer, 625 (first
+// difference +0xb, masked 177); the cache test as two nested ifs 625 (same code); the flags built with `|= 2`, `|= 4`,
+// `|= 8` in place of `= 3`, `= 7`, `= 15` 625 (same code); both transformed points as brace initialisers 625 (same
+// code); `long frame` for the output index 716. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 8 r300 (fast with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986/2986 B). Read
+// of the exits on this body: ours folds the out-count exit to a literal 1 and stores then reloads the byte on the
+// failure exit; retail reloads the byte at the out-count exit and returns a literal zero on failure. Forms: the result
+// as a one-element bool array 625 (promoted like the plain bool), that with `return false;` on failure 750 (2970 B, as
+// the plain `return false;`); the out-count test as `*out_count > 3` 625; `step++` 625; both last-step tests as
+// `step + 1 == count` 688. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r228 (H2M_FAST with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625, aligned 393, masked
+// 193). Entry forms: the pathfinding pointer read after the radius clamp 626; the radius as one ternary initialiser 773
+// (2961 B); maximum_height declared ahead of flags 625 (same code); the cache read and reset ahead of the object-index
+// clear 624 (a statement order, under the bar); the flag clear ahead of the cache lines 626. Body unchanged; still
+// BLOCKED-BY 0x2c0d60 (its file is on this round's avoid list) and 0x2c0d00.
+// M3 lane 1 r235 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625 at 2986 B).
+// Forms: the settings mask read from the state at each test (no local) 625; the flags typed short 625 (the same code
+// each); the global bit test written `((g_557c40[0] >> 9) & 1) != 0` 635; the slot-table compare written global first
+// 626; the start pair's arms swapped with `step == 0` 627. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r233 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625 at 2986 B).
+// Reading of the step block: ours holds a zero in ESI from the cache test through the list clears and reuses it as
+// the first transform loop's index, so the cache and actor tests compare against it; retail tests both with `test`,
+// keeps the start pointer in ESI across the normalize call and the 0x2104b0 call, and makes its zero in EDI only after
+// that call, for the clears. Forms: the segment trace through a file-local inline forwarder that supplies the NULL
+// location 693; the trace record and the segment delta declared at function scope 625; `count - 1` named once ahead
+// of the step loop for both last-step tests 646; the count copied to a local for the loop bound and both tests 625;
+// the step loop as a `while` with the increment at its end 625. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r235 (H2M_FAST with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 625 at 2986 B).
+// Forms: the step counter declared at function scope 625 (the same code); the blocking test with the ignored group
+// first 686; the type test named once for its three uses 735 (2993 B, first +0x1); the retry loop's flag update as one
+// ternary store 710; the obstacle and search pointers left uninitialised and defaulted in an else arm of the cache
+// test 806 (3025 B). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 F545 (fast, 625 at 2986 B including 9 pad bytes). Still +0xa, state in EDI and count in BP.
+// Use the stopped step to decide completion after the loop, capacity in the bound / at the loop head.
+// Result and break 759/769, direct failure 769/709, searches writing the result 782/780, separate truncated
+// return 680/707. Keep the full-output return and decide chain truncation at exit 710/734 with break/direct
+// failure. Shared final-input test for the failure scan and completion 748, completion applied at each use
+// 790, at search and trace 781, final record address 763. At 769 with two breaks, count leaves BP and the
+// result reaches +0x13 but state is in EBX. The 709 gets state in EDX but count takes BX.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

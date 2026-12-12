@@ -1,0 +1,10 @@
+/* port/compat/algorithm: one game file (team_balancing.cpp) includes the C++
+   library's <algorithm> but uses nothing from it (its std::fill and std::max
+   appear only in comments), so the port gives it an empty header rather than
+   the host's C++ library, whose declarations would take the game's default
+   calling convention. */
+
+#ifndef PORT_ALGORITHM
+#define PORT_ALGORITHM
+
+#endif /* PORT_ALGORITHM */

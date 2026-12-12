@@ -1,0 +1,407 @@
+/* port/runtime/clock_threads.c: the tick count, the performance counter,
+   debug output, and threads, mutexes, semaphores and waits, on the host's
+   clock and POSIX threads.
+
+   What the callers rely on:
+   - GetTickCount: milliseconds that only move forward and wrap at 32 bits;
+     the game keeps differences (main_menu_music.cpp, online_session_search.cpp)
+     and next-due times (animation_cache.cpp, unicode_strings.cpp), and seeds
+     random numbers with it (transport_random.cpp).
+   - QueryPerformanceCounter and QueryPerformanceFrequency (declared by the
+     game in unknown_2da0d0.cpp): function_2da0f0 measures the time stamp
+     counter's rate as clock ticks per counter tick times the frequency, so
+     only the counter's rate has to be right.
+   - async.cpp: one worker thread (CreateThread with a 0x4000-byte stack,
+     priority 1), two mutexes taken and released around list changes, and a
+     semaphore counting queued tasks (at most 150), all waited on with
+     INFINITE; no result of these calls is read.
+   - SwitchToThread and Sleep(0) (dialog_callbacks.cpp) give up the processor
+     while the game polls for a task to finish.
+   - GetCurrentThreadId: unknown_2157e0.cpp and unknown_217370.cpp compare
+     it with a thread recorded earlier. */
+
+#define _GNU_SOURCE
+#include <errno.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "runtime.h"
+
+/* ---- the clock ---- */
+
+static uint64_t port_monotonic_ns(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
+}
+
+static uint64_t port_tick_base;
+static pthread_once_t port_tick_once = PTHREAD_ONCE_INIT;
+
+static void port_tick_start(void)
+{
+	port_tick_base = port_monotonic_ns();
+}
+
+/* milliseconds since the runtime first read the clock (the port's choice:
+   a console counts from its start, so the count wraps only after 49.7 days
+   of running, as there) */
+PORT_EXPORT(GetTickCount, "_GetTickCount@0");
+DWORD WINAPI port_GetTickCount(void)
+{
+	pthread_once(&port_tick_once, port_tick_start);
+	return (DWORD)((port_monotonic_ns() - port_tick_base) / 1000000u);
+}
+
+/* the counter: the host's monotonic clock in nanoseconds (the port's
+   choice of rate, given by the frequency) */
+#define PORT_COUNTER_FREQUENCY 1000000000LL
+
+int __stdcall port_QueryPerformanceCounter(long long *count) __asm__("_QueryPerformanceCounter@4");
+int __stdcall port_QueryPerformanceCounter(long long *count)
+{
+	*count = (long long)port_monotonic_ns();
+	return TRUE;
+}
+
+int __stdcall port_QueryPerformanceFrequency(long long *frequency) __asm__("_QueryPerformanceFrequency@4");
+int __stdcall port_QueryPerformanceFrequency(long long *frequency)
+{
+	*frequency = PORT_COUNTER_FREQUENCY;
+	return TRUE;
+}
+
+/* debug output (debug_writer_2d7c00.cpp passes whole lines): the host's
+   standard error (the port's choice) */
+void __stdcall port_OutputDebugStringA(char const *text) __asm__("_OutputDebugStringA@4");
+void __stdcall port_OutputDebugStringA(char const *text)
+{
+	if (text)
+	{
+		fputs(text, stderr);
+		fflush(stderr);
+	}
+}
+
+/* ---- giving up the processor ---- */
+
+PORT_EXPORT(SwitchToThread, "_SwitchToThread@0");
+void WINAPI port_SwitchToThread(void)
+{
+	sched_yield();
+}
+
+PORT_EXPORT(Sleep, "_Sleep@4");
+void WINAPI port_Sleep(DWORD milliseconds)
+{
+	struct timespec wait;
+	if (milliseconds == 0)
+	{
+		sched_yield();
+		return;
+	}
+	wait.tv_sec = milliseconds / 1000;
+	wait.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
+	while (nanosleep(&wait, &wait) != 0 && errno == EINTR)
+		;
+}
+
+/* the host's thread id: unique among running threads and never 0 */
+PORT_EXPORT(GetCurrentThreadId, "_GetCurrentThreadId@0");
+DWORD WINAPI port_GetCurrentThreadId(void)
+{
+	return (DWORD)syscall(SYS_gettid);
+}
+
+/* ---- waiting with a timeout ---- */
+
+/* the deadline for a wait of that many milliseconds */
+static void port_deadline(struct timespec *deadline, DWORD milliseconds)
+{
+	clock_gettime(CLOCK_REALTIME, deadline);
+	deadline->tv_sec += milliseconds / 1000;
+	deadline->tv_nsec += (long)(milliseconds % 1000) * 1000000L;
+	if (deadline->tv_nsec >= 1000000000L)
+	{
+		deadline->tv_sec++;
+		deadline->tv_nsec -= 1000000000L;
+	}
+}
+
+/* ---- threads ---- */
+
+struct port_thread
+{
+	pthread_t thread;
+	port_thread_routine routine;
+	void *parameter;
+	pthread_mutex_t lock;
+	pthread_cond_t finished_changed;
+	int finished;
+	DWORD exit_code;
+	int priority;
+	int references; /* the handle and the running thread */
+};
+
+static void port_thread_release(struct port_thread *thread)
+{
+	if (__atomic_sub_fetch(&thread->references, 1, __ATOMIC_ACQ_REL) == 0)
+	{
+		pthread_mutex_destroy(&thread->lock);
+		pthread_cond_destroy(&thread->finished_changed);
+		free(thread);
+	}
+}
+
+static void *port_thread_start(void *argument)
+{
+	struct port_thread *thread = (struct port_thread *)argument;
+	DWORD exit_code = thread->routine(thread->parameter);
+	pthread_mutex_lock(&thread->lock);
+	thread->exit_code = exit_code;
+	thread->finished = 1;
+	pthread_cond_broadcast(&thread->finished_changed);
+	pthread_mutex_unlock(&thread->lock);
+	port_thread_release(thread);
+	return NULL;
+}
+
+static void port_thread_close(void *object)
+{
+	port_thread_release((struct port_thread *)object);
+}
+
+/* the smallest stack the port gives a thread: the game asks for 0x4000
+   bytes (async.cpp), sized for the console's library; the host's calls
+   behind the runtime need more (the port's choice) */
+#define PORT_THREAD_MINIMUM_STACK (1024 * 1024)
+
+PORT_EXPORT(CreateThread, "_CreateThread@24");
+HANDLE WINAPI port_CreateThread(void *security, DWORD stack_size, port_thread_routine routine,
+	void *parameter, DWORD flags, DWORD *thread_id)
+{
+	pthread_attr_t attributes;
+	HANDLE handle;
+	struct port_thread *thread = (struct port_thread *)calloc(1, sizeof(*thread));
+	(void)security;
+	(void)flags; /* the game passes 0: the thread starts at once */
+	if (!thread)
+	{
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
+		return NULL;
+	}
+	thread->routine = routine;
+	thread->parameter = parameter;
+	thread->references = 2;
+	pthread_mutex_init(&thread->lock, NULL);
+	pthread_cond_init(&thread->finished_changed, NULL);
+	handle = port_handle_new(PORT_HANDLE_THREAD, thread, port_thread_close);
+	if (!handle)
+	{
+		free(thread);
+		return NULL;
+	}
+	pthread_attr_init(&attributes);
+	pthread_attr_setstacksize(&attributes, stack_size > PORT_THREAD_MINIMUM_STACK ? stack_size : PORT_THREAD_MINIMUM_STACK);
+	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+	if (pthread_create(&thread->thread, &attributes, port_thread_start, thread) != 0)
+	{
+		pthread_attr_destroy(&attributes);
+		thread->references = 1;
+		port_handle_close(handle);
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
+		return NULL;
+	}
+	pthread_attr_destroy(&attributes);
+	if (thread_id)
+		*thread_id = 0; /* the game passes NULL; the id is known only inside the thread */
+	return handle;
+}
+
+/* the priority is kept but changes nothing on the host: an unprivileged
+   process cannot raise a thread over the others (the port's choice) */
+PORT_EXPORT(SetThreadPriority, "_SetThreadPriority@8");
+void WINAPI port_SetThreadPriority(HANDLE handle, int priority)
+{
+	struct port_thread *thread = (struct port_thread *)port_handle_object(handle, PORT_HANDLE_THREAD);
+	if (thread)
+		thread->priority = priority;
+}
+
+/* ---- mutexes ---- */
+
+/* a mutex its owner may take again (each take needs a release) */
+static void port_mutex_close(void *object)
+{
+	pthread_mutex_destroy((pthread_mutex_t *)object);
+	free(object);
+}
+
+PORT_EXPORT(CreateMutexA, "_CreateMutexA@12");
+HANDLE WINAPI port_CreateMutexA(void *security, BOOL initial_owner, const char *name)
+{
+	pthread_mutexattr_t attributes;
+	HANDLE handle;
+	pthread_mutex_t *mutex = (pthread_mutex_t *)malloc(sizeof(*mutex));
+	(void)security;
+	(void)name; /* the game passes NULL: no named mutexes */
+	if (!mutex)
+	{
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
+		return NULL;
+	}
+	pthread_mutexattr_init(&attributes);
+	pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE);
+	pthread_mutex_init(mutex, &attributes);
+	pthread_mutexattr_destroy(&attributes);
+	handle = port_handle_new(PORT_HANDLE_MUTEX, mutex, port_mutex_close);
+	if (!handle)
+	{
+		port_mutex_close(mutex);
+		return NULL;
+	}
+	if (initial_owner)
+		pthread_mutex_lock(mutex);
+	return handle;
+}
+
+PORT_EXPORT(ReleaseMutex, "_ReleaseMutex@4");
+void WINAPI port_ReleaseMutex(HANDLE handle)
+{
+	pthread_mutex_t *mutex = (pthread_mutex_t *)port_handle_object(handle, PORT_HANDLE_MUTEX);
+	if (mutex)
+		pthread_mutex_unlock(mutex);
+}
+
+/* ---- semaphores ---- */
+
+struct port_semaphore
+{
+	pthread_mutex_t lock;
+	pthread_cond_t count_changed;
+	LONG count;
+	LONG maximum;
+};
+
+static void port_semaphore_close(void *object)
+{
+	struct port_semaphore *semaphore = (struct port_semaphore *)object;
+	pthread_mutex_destroy(&semaphore->lock);
+	pthread_cond_destroy(&semaphore->count_changed);
+	free(semaphore);
+}
+
+PORT_EXPORT(CreateSemaphoreA, "_CreateSemaphoreA@16");
+HANDLE WINAPI port_CreateSemaphoreA(void *security, LONG initial_count, LONG maximum_count, const char *name)
+{
+	HANDLE handle;
+	struct port_semaphore *semaphore;
+	(void)security;
+	(void)name;
+	if (maximum_count <= 0 || initial_count < 0 || initial_count > maximum_count)
+	{
+		port_set_error(PORT_ERROR_INVALID_PARAMETER);
+		return NULL;
+	}
+	semaphore = (struct port_semaphore *)calloc(1, sizeof(*semaphore));
+	if (!semaphore)
+	{
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
+		return NULL;
+	}
+	pthread_mutex_init(&semaphore->lock, NULL);
+	pthread_cond_init(&semaphore->count_changed, NULL);
+	semaphore->count = initial_count;
+	semaphore->maximum = maximum_count;
+	handle = port_handle_new(PORT_HANDLE_SEMAPHORE, semaphore, port_semaphore_close);
+	if (!handle)
+		port_semaphore_close(semaphore);
+	return handle;
+}
+
+/* adds to the count; a release past the maximum changes nothing (the
+   game's count never exceeds its 150 tasks) */
+PORT_EXPORT(ReleaseSemaphore, "_ReleaseSemaphore@12");
+void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previous_count)
+{
+	struct port_semaphore *semaphore = (struct port_semaphore *)port_handle_object(handle, PORT_HANDLE_SEMAPHORE);
+	if (!semaphore)
+		return;
+	pthread_mutex_lock(&semaphore->lock);
+	if (previous_count)
+		*previous_count = semaphore->count;
+	if (release_count <= 0 || release_count > semaphore->maximum - semaphore->count)
+	{
+		port_set_error(release_count <= 0 ? PORT_ERROR_INVALID_PARAMETER : PORT_ERROR_TOO_MANY_POSTS);
+	}
+	else
+	{
+		semaphore->count += release_count;
+		pthread_cond_broadcast(&semaphore->count_changed);
+	}
+	pthread_mutex_unlock(&semaphore->lock);
+}
+
+/* ---- waits ---- */
+
+/* waits for a mutex (taking it), a semaphore (taking one count) or a
+   thread (until it ends); the game always passes INFINITE and reads no
+   result, but a finite wait gives up at its deadline */
+PORT_EXPORT(WaitForSingleObject, "_WaitForSingleObject@8");
+void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
+{
+	struct timespec deadline;
+	enum port_handle_kind kind;
+	void *object = port_handle_lookup(handle, &kind);
+	if (milliseconds != INFINITE)
+		port_deadline(&deadline, milliseconds);
+	if (kind == PORT_HANDLE_MUTEX)
+	{
+		pthread_mutex_t *mutex = (pthread_mutex_t *)object;
+		if (milliseconds == INFINITE)
+			pthread_mutex_lock(mutex);
+		else
+			pthread_mutex_timedlock(mutex, &deadline);
+	}
+	else if (kind == PORT_HANDLE_SEMAPHORE)
+	{
+		struct port_semaphore *semaphore = (struct port_semaphore *)object;
+		int status = 0;
+		pthread_mutex_lock(&semaphore->lock);
+		while (semaphore->count == 0 && status == 0)
+		{
+			if (milliseconds == INFINITE)
+				pthread_cond_wait(&semaphore->count_changed, &semaphore->lock);
+			else
+				status = pthread_cond_timedwait(&semaphore->count_changed, &semaphore->lock, &deadline);
+		}
+		if (semaphore->count > 0)
+			semaphore->count--;
+		pthread_mutex_unlock(&semaphore->lock);
+	}
+	else if (kind == PORT_HANDLE_THREAD)
+	{
+		struct port_thread *thread = (struct port_thread *)object;
+		int status = 0;
+		pthread_mutex_lock(&thread->lock);
+		while (!thread->finished && status == 0)
+		{
+			if (milliseconds == INFINITE)
+				pthread_cond_wait(&thread->finished_changed, &thread->lock);
+			else
+				status = pthread_cond_timedwait(&thread->finished_changed, &thread->lock, &deadline);
+		}
+		pthread_mutex_unlock(&thread->lock);
+	}
+	else
+	{
+		port_set_error(PORT_ERROR_INVALID_HANDLE);
+	}
+}

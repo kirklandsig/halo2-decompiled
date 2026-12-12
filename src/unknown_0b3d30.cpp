@@ -86,7 +86,8 @@ long function_b45f0(long task_index, dword *total_size, dword *received_size)
 
 
 extern bool g_50944e;
-wchar_t const *g_4672dc = L"test";
+extern wchar_t const g_4530c4[] = L"test";
+wchar_t const *g_4672dc = g_4530c4;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
 /* builds the server path of a file: the facility from the kind, then the title prefix, and the
@@ -171,7 +172,8 @@ struct s_http_connection_ab
 s_http_connection_ab g_546a8c;
 
 word g_546a80;
-char const *g_4672d8 = "/upload_server/stats.ashx";
+extern char const g_453094[] = "/upload_server/stats.ashx";
+char const *g_4672d8 = g_453094;
 bool online_result_get_address(long index, IN_ADDR *address);
 
 // @retail 0xb40b0

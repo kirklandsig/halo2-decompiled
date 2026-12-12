@@ -13,7 +13,6 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster, point3f con
 	real range, long *indices, long *gains, long *portals, long *clusters, long *count);
 real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point);
 #include "unknown_21e230.h"
-extern s_decibels const g_44a0b4;
 extern real g_4670fc;
 extern long g_509420;
 struct s_unknown_13bf00;
@@ -200,7 +199,7 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// score 302 (was 324): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
+// score 639 (was 302): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
 // retail; inside byte now at +0x1f, spill/decibel homes at +0x10/+0x14/+0x18, pool in EDI, 0xfdff in EBP,
 // targets.elements in EBP, g_4e0348 in EBX, both loop_path_start sites single-pointer. Remaining: fraction in XMM2
 // (retail XMM0), portal load ahead of je, used/existing.count tail-merge, 0x100 hoisted into EBX from inlined 0x188f90
@@ -1701,6 +1700,110 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // and adds the pinned delta to it, ours adds the home into the pinned delta) and the fade scan's first approach
 // (retail adds the gain into the pinned delta and copies it back, ours adds in place); the first of those sums is one
 // row short, so every row after it reads as different (321 positional for 31 real rows). Still BLOCKED-BY 0x12aff0.
+// M3 lane GC r56 (24 untried compiled fast trials across 3 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 (plus 0x1269f0, 0x126660 and 0x21b0e0 for approach_126660) MATCH unless noted; control 302
+// at 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68). 302 -> 292 (-10; full check confirmed 292, 12632 matched, 0
+// lost, 0x41640 and 0x1c4590 MATCH, 3327/3327 B, +0x2a6, fr=0x4e0, al=60, mk=35): both pool scans through the existing
+// data_datum_iterator_next_inlined with the one iterator reused, count-first existing append, word_flags_set bit 9 in
+// the target loop, memset(used, 0, sizeof(used)), loop_path_decibels in the portal file's result-local shape, and
+// s_decibels(0xc2800000ul) at new-target init (matches NONE in EBX, bit_vector_set RMW, and immediate 0xc2800000 store
+// without touching shared headers). Other untried trials: on HEAD 302, separate pre-pin t + sq 738 (+0x27), scoped
+// if-pin t + sq 305, choice->portal subtracted inside ternary 371, portal local with blend * (...) or portal + (...) or
+// 0.0f - range tie 302, count-first existing append on data_iterator_next_inlined 509 (+ bit 9 512), literal -64.0f in
+// loop_path_decibels 581 (+ 0xc2800000ul init 586); on the reused-iterator form, memset alone 297 (al=67, mk=38; +
+// result-local shape alone 297; + scan-1 word_flags_set bit 9 300; + existing.count before memset 374), both bit-9
+// word_flags_set + result-local shape without memset 302. Shared approach_126660 (restored): *value = *value +
+// PIN_126660(...) and reversed + tie 302 on HEAD (297 on memset form, all 3 other callers MATCH); clamped local ties
+// 302 on HEAD (414 on memset) and breaks 0x126660 (80) and 0x21b0e0 (455); if/else if pin 405 (528 on memset) and
+// breaks 0x1269f0 (61), 0x126660 (114) and 0x21b0e0 (8); direct PIN_126660 at all 4 sites on memset form 801. Still
+// BLOCKED-BY 0x12aff0 and 0x188f90.
+// HELD by machine 3: the 292 form above depends on three match-only forms (the split count-first append,
+// memset in place of the zero initializer, and the result local in loop_path_decibels). The real forms alone (both
+// scans through the existing data_datum_iterator_next_inlined, word_flags_set bit 9, and the immediate 0xc2800000
+// store retail makes at new-target init) score 520 on a fast check, so the body stays at 302.
+// M3 lane 8 r298 (reduced-image screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH
+// each run; control 302 at 3327/3327 B, +0x2a6, al=103). Aimed at the approach sums retail keeps as value + pinned
+// delta where ours adds the home into the pinned delta. Forms: the target's linear decibels named ahead of the
+// approach (`real goal = loop_path_linear(target->decibels);`) 302; the decibel change named ahead of the approach 302;
+// the fade scan's gain read ahead of its step 385 (al=223); the fade approach through a one-use pointer to sound->gain
+// 302; the fade change (0.0f - sound->gain) named ahead of the approach 302. All 302 forms give the control's code.
+// Body unchanged.
+// M3 lane 7 r292 (fast screens; control 302 at 3327/3327 B; 78 rows differ once aligned with stack offsets masked,
+// 45 with registers masked too): the existing element read at each use with no candidate local 469; the first scan
+// clearing bit 9 through word_flags_set 305; the existing append as a store then a separate count increment 302 (same
+// code); the target's tag named once for the search and the start 515 (3307 B). Reading of the target loop: the
+// second inlined start (outside the loop) sets bit 8 with retail's `or byte [ecx + 5], 1`; only inside the loop does
+// this build hoist 0x100 into EBX and set it with a word OR, and the NONE stores of that expansion then take a local
+// ESI, where retail hoists NONE into EBX for the whole loop. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each
+// run; control 302 at 3327/3327 B, +0x2a6). Aimed at the target loop's tail, where retail loads the audible flag ahead
+// of the bit-9 store and the listener and cluster ahead of the gain approach: the choice loop's target append as
+// `&targets.elements[targets.count++]` 626 (first +0x27); the listener and cluster stores between the bit-7 and bit-4
+// sets 302; the source store ahead of the gain approach 503; the audible test named once ahead of the bit-9 set 302;
+// in the fade scan, the gain approach ahead of the decibel approach 389. Body unchanged.
+// M3 lane 6 r312 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6, aligned 103). Aimed at the fade scan's gain approach, where retail loads the
+// gain, adds the pinned delta to it and stores it back while ours adds the gain into the delta: the gain copied into a
+// local for the approach and stored back 296 (first difference +0x259, aligned 127: the load is hoisted ahead of the
+// pin instead, a steering local, not kept); the approach's change as `-sound->gain` 302 and the decibel change as
+// `-gain` 302 (same code each, re-measured on this body); in the target loop the listener and cluster stores ahead of
+// the bit-9 set 312; re-measured on this body: the flag test as `!(sound->flags & 0x200)` 525 (3312 B) and the gain
+// read ahead of its step 385. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged.
+// M3 lane 15 r218 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6, aligned 103). Both starts through the existing 0x18a5a0 (`function_18a5a0(tag,
+// NONE, gain)`, the body loop_path_start copies) 705 (3149 B: it stays a call, as its other callers have it, where
+// retail expands it here); the fade scan's done flag set through `sound` instead of the pool lookup 555 (3290 B: retail
+// looks the datum up again there, as main's body does); the blend's degenerate-range test spelled as 0x12aff0 spells
+// it, `!(0.0001f > fabs(0.0f - range))`, 302 (same code); the target's gain in a two-use local for the start and the
+// gain approach 535 (3305 B); the target's step in a two-use local for both approaches 513 (3302 B). Still BLOCKED-BY
+// 0x12aff0 and 0x188f90. Body unchanged.
+// M3 lane 6 r314 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6). Reading: inside the target loop this build keeps 0x100 in EBX for the inlined
+// start's bit-8 set (a word OR from the register) where retail keeps NONE in EBX for the whole loop and sets the bit
+// with a byte OR, as both builds do at the detail start. Forms: the fade scan's gain approach written out in retail's
+// sum order (`sound->gain = sound->gain + PIN_126660(...)`) 305; the target loop's gain approach written out the same
+// way 455; the existing list declared and cleared ahead of the used words 302; the used bit set ahead of
+// `index = candidate` 302; both iterators' index set ahead of their pool 302. Still BLOCKED-BY 0x12aff0 and 0x188f90.
+// Body unchanged.
+// M3 lane 13 r228 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x14b240 and 0x2197b0, all MATCH
+// each run; control 650 at 3247 B, frame 0x4e4, +0x2). Cause of the rise from 302: the -64 dB floor became a plain
+// record defined outside whole-program optimization, and this build now treats it as unchanging: it loads the floor
+// into one XMM register once and keeps it (5 loads, one register more), where retail reloads it into XMM4 after each
+// store through the pool (14 loads). The floor's earlier form (the decibel type with its constructor, defined with
+// the 0x2197f0 functions) gives that reloading again: 302 at 3327 B with 0x2197b0 still MATCH (held as a patch; it
+// undoes the read-only placement, the maintainer's call). Kept: the new target's initial level stored as the -64
+// bit constant, as the pin above does and as retail stores it (`mov dword [...], 0xc2800000`, no floor load), 650 ->
+// 639 (3218 B, frame 0x4e0, first +0x259). Forms: the four floor reads in the two decibel helpers as the -64.0f
+// literal (0x18d730's spelling) 639 (same code: the literal is held as well); the record and its declaration
+// non-const (diagnostic) 639; the pin's floor bound to a const reference first 615 (a steering local); the gain
+// helper in 0x2197f0's one-else shape 674. On the earlier floor form the kept constant store costs 302 -> 517 (the
+// reloads are then retail's, but the constant is hoisted into EBP): drop it with that patch.
+// At +0x259 unity takes XMM6 for XMM5. The read-only floor still has five reads for fourteen and its bits take EBP.
+// Shared unity 825. Decibel comparisons in the pin 653, on the raw log 582 (frame 0x4e4), with typed results 745,
+// also in the pin 784. Silence as the initial log bound 707, clipping in the result 644, one final pin 839,
+// loop_path_pin or PIN_126660 on the typed log 606/654. Scalar gain and log pins separately or together 639.
+// On this floor the datum walks and paired word_flags_set bit 9 each or together give 639. The separate pin
+// result restores the immediate store at 581, with both walks and flags 610. Direct selection 769, early returns
+// 727. NOT kept: result local, type, combined changes or larger frame.
+// M3 lane 13 r229 (H2M_FAST with 0x18bb80, 0x2195f0, 0x2197b0, 0x2197f0 and 0x219650, all MATCH each run; control
+// 639). Cause: with the floor still in read-only data, this build reloads it after each store through the pool, as
+// retail does, once its address is taken anywhere in the program. The floor bound to a const reference in both
+// decibel helpers 521 (3304 B, +0x2a6, frame 0x4e0, the -64 bits again hoisted into EBP), in the clamp helper only 517,
+// in the log helper only 521; each with the new target's level stored from the floor 361/360/361 (3327 B, first +0x2,
+// frame 0x4e4: the stored level passes through a stack temporary where retail stores the immediate). The reference
+// only in 0x2197b0 (still MATCH) gives 517 and 360 the same way. With that address taken, the level stored as
+// `-64.0f` 595, as `s_decibels(-64.0f)` 592, into its value as `-64.0f` 541, as the floor's value 508. The references
+// are steering locals (match-only), so none is kept; still needed: a natural form that takes the floor's address,
+// plus a constant store that is not hoisted. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 639 at 3218/3327 B, +0x259). Reading: all 34 of retail's references to the floor's word are memory operands
+// (14 in this body), none an immediate address, and the word sits in read-only data like the 1.0f this body loads
+// for unity, so whatever took the floor's address in retail was inlined away. At +0x259 this build holds the floor
+// in XMM5 from the fraction loop on, and unity moves from retail's XMM5 to XMM6 and the fraction from XMM0 to XMM2.
+// Forms: the log helper's gain clamp through the file's loop_path_pin 639 (same code); the decibel pin as one
+// conditional expression 769 (3391 B, first +0x2); the inside gain as one conditional return 790; the decibel pin
+// taking its level by const reference with a return per arm 728 (3247 B, first +0x2e); the linear helper without its
+// pinned local 639 (same code). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -1866,7 +1969,7 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 		if (index == NONE)
 		{
 			index = loop_path_start(g_4ed28c, target->tag, target->gain);
-			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = g_44a0b4;
+			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = s_decibels(0xc2800000ul);
 		}
 		if (index != NONE)
 		{

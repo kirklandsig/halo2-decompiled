@@ -1,0 +1,98 @@
+/* port/graphics/test.h: what the headless graphics device's test programs
+   share. The tests are compiled the way the game's objects are (Microsoft
+   ABI, the platform layer's <xtl.h>), so every call goes through the
+   game's own declaration and symbol. Each check prints one line,
+   "PASS <call> <what>" or "FAIL <call> <what>", which
+   port/graphics/test.py counts per call. */
+#ifndef PORT_GRAPHICS_TEST_H
+#define PORT_GRAPHICS_TEST_H
+
+#include <xtl.h>
+
+extern "C" int __cdecl printf(const char *format, ...);
+extern "C" int __cdecl usleep(unsigned int microseconds);
+
+static int test_failures;
+
+#define TEST_CHECK(call, what, condition) \
+	do { \
+		if (condition) \
+			printf("PASS %s %s\n", call, what); \
+		else \
+		{ \
+			printf("FAIL %s %s (line %d)\n", call, what, __LINE__); \
+			test_failures++; \
+		} \
+	} while (0)
+
+/* writes a pattern over a block and reads it back (memory the game will
+   write must be real) */
+static inline bool test_writable(void *block, unsigned long size, unsigned char seed)
+{
+	unsigned char *bytes = (unsigned char *)block;
+	unsigned long i;
+	if (!block)
+		return false;
+	for (i = 0; i < size; i++)
+		bytes[i] = (unsigned char)(seed + i * 7);
+	for (i = 0; i < size; i++)
+		if (bytes[i] != (unsigned char)(seed + i * 7))
+			return false;
+	return true;
+}
+
+/* the namespace the game declares itself (unknown_015d00.cpp,
+   unknown_020560.cpp, unknown_01cf50.cpp, unknown_023540.cpp) */
+namespace D3D
+{
+	struct CDevice
+	{
+		void LazySetStateVB(DWORD value);
+		static DWORD m_PushSegmentSize;
+	};
+
+	DWORD WINAPI SetFence(DWORD flags);
+	DWORD volatile *WINAPI MakeRequestedSpace(DWORD fallback_size, DWORD requested_size);
+	void __stdcall BlockOnResource(D3DResource *resource);
+	namespace PixelJar
+	{
+		void __stdcall FindSurfaceWithinTexture(D3DPixelContainer *container, D3DCUBEMAP_FACES face, unsigned int level,
+			BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice);
+	}
+}
+
+/* unknown_0158f0.cpp */
+extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
+
+/* the device's video memory in use (a host C call of the device's own) */
+extern "C" void __cdecl port_video_usage(unsigned int *used, unsigned int *free_bytes);
+extern "C" int __cdecl port_video_has_write_combined_view(void);
+/* a block of the device's video memory at its cached view, and the
+   physical address the game keeps for it (graphics.h) */
+extern "C" void *__cdecl port_video_alloc(unsigned int size, unsigned int alignment);
+extern "C" unsigned long __cdecl port_video_physical(void const *pointer);
+/* the draws from vertex streams: drawn, vertices read, not drawn */
+extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
+
+/* the frame's pixels (host C calls of the device's own, graphics.h):
+   "headless" or "vulkan: <host device>"; the back buffer's pixels as the
+   backend holds them (width * 4 bytes a row), returning the bytes written;
+   and the target layer's eight counts (clears in memory, clears by the
+   drawing backend, clears not drawn, copies to its image, copies back,
+   frame files written, frames checked against the memory, frames that
+   differed); the depth and stencil buffer's words as the backend holds
+   them (width words a row) and its five counts (clears in memory, by the
+   backend, not done, depth buffers checked against the memory, and
+   different); and the draws' seven counts (primitives drawn in memory,
+   by the backend, not drawn, triangles, pixels drawn in memory, vertices
+   through the vertex stage, program operations it did not know, frames
+   the check found one step apart in a few blended pixels, push words read
+   and passed over) */
+extern "C" char const *__cdecl port_backend_name(void);
+extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
+extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
+extern "C" unsigned int __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned int room);
+extern "C" void __cdecl port_backend_depth_counts(unsigned long counts[5]);
+extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
+
+#endif

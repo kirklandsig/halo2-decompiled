@@ -5,6 +5,7 @@
 #define UNKNOWN_0820F0_H
 
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "unknown_07aec0.h"
 #include "unknown_08b110.h"
 
@@ -90,14 +91,6 @@ struct s_connection_callback
 	s_connection_handler handlers[4];
 	bool active;
 	bool include_all_clients;  /* every client takes part in packets, not only the packet clients */
-};
-
-struct s_connection_config
-{
-	long retry_interval;
-	long retry_count;
-	long connect_timeout;
-	long establish_timeout;
 };
 
 struct s_connection_counter

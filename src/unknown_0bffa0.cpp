@@ -379,11 +379,11 @@ long function_c38e0(short name_index)
 }
 
 
-static real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
-static real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
-static real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+extern real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
+extern real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
+extern real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 static __forceinline real light_distance_fade_ab(s_light_ab *light, long index, real range, real const *table)
 {
@@ -1609,6 +1609,48 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // block of their own 290 (same code), with the normalize inside that block 290 (same code); the direction table and
 // its negate in a block of their own 310; both blocks 310. The up axis copied from the direction table and negated in
 // place 626 (2840 B, retail's length). Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290,
+// aligned 273): the cone corners written all x then all y 290 (aligned 271); the count's kind test inverted (`!= 0 ? 1
+// : 6`) 290 (same code); the cone centre projected ahead of the flag and plane stores 609 (2784 B); the cone depth
+// stored last in its arm 600 (2777 B); the cone point count stored ahead of the corners 290 (aligned 275). Body
+// unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290,
+// aligned 273 / masked 122), the left normalize through a one-caller helper: the length sum and the scale both on
+// the n[] subscripts 290; the sum on the subscripts with the header's scale 290; the subscripts in the scale only
+// 290; the sum on the subscripts as i, k, j 290 (the same code each: a subscript numbers like its member); the
+// small-length test as `m >= 0.0001f || m <= -0.0001f` 571 (2801 B). Body unchanged.
+// M3 lane 4 r326 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290,
+// aligned 273, masked 122). The cone arm's plane offset stored first and the plane flag tested on the stored copy 562
+// (2815 B); the 0.5 folded into the scale (`1.0f / offset * 0.5f`, extents `width * scale`) 564 (2794 B); the bounds
+// declared bare and assigned from the global 290 (same code); the left row stored ahead of the forward row 300; the
+// tail flags stored after the 0x141590 call 290 (aligned 277). Body unchanged.
+// M3 lane 2 r220 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// Read from retail: the cone arm's plane point computes j and k first and i last, the i product with the scale ahead of
+// forward.i (a rank effect of the direction pointer's symbol). Forms: the sphere arm's matrix scale stored ahead of its
+// position 306; the four sphere projections as a plain counted loop over the face's corners 528 (2810 B); the cone
+// arm's matrix scale stored first 328; the cone half extents as `0.5f * (extent * scale)` 600 (2777 B); the cone arm's
+// position copied ahead of the up negate 405 (2843 B). Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// Retail's cone arm writes through `entries` and stores it into the entry pointer's home (0xc2633), so the arm's
+// `entry = entries;` is retail's. Forms: the left normalize through the existing 0x30bf0 701 (2730 B; it stays a call);
+// the face table `long const` 290, the direction table `vector3f const` 290, the vertex table's negatives written
+// `0.0f - radius` 290 (same code each); the up negate written out per member (diagnostic) 602 (2780 B). Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B, aligned 199, register-masked 87). Forms: the cone plane point written per member in retail's y, z, x order
+// with the x product scale first 476 (2817 B); one forward pointer for the cone arm's up negate, plane point and plane
+// normal 572 (2804 B); the loop test written `*count > i` 290; the cone half extents with the scale written first
+// (`scale * width * 0.5f`) 290; the vertex table `vector3f const` 290 (same code each). Body unchanged.
+// The vertex stores agree now. The entry address still comes after the bounds stores, left.i stays
+// in XMM5 for normalization and the row products differ. The rotation member for construction,
+// projection or both 290 each, pointers to it 584/472/581. Separate sphere or cone rotations 665/655,
+// both 637 with either row view. Perspective via either planar_scale on the first two components
+// or in place 315, independent numerator pair and depth 533, pair after the three rows 483.
+// The length sum reaches i,k,j but the first cross still loads up.j separately and holds left.i.
+// In the sphere block, magnitude3d or basis_dot_xzy with vector3f_scale 541/522. Complete the
+// two perpendicular axes together with normalize3d or those lengths 484/523/517 (523 at 2840 B,
+// first +0x7b). Build all three axes or the full transform out of line 989/1007 each, expanded
+// 582/399/571 and 522/584/605. With magnitude3d, scale_particle_vector_2b in the sphere block
+// or the two-axis operation 543/474.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

@@ -1,0 +1,58 @@
+/* port/runtime/test.h: what the runtime's test programs share. The tests
+   are compiled the way the game's objects are (Microsoft ABI, the platform
+   layer's <xtl.h>), so every call goes through the game's own declaration
+   and symbol. Each check prints one line, "PASS <call> <what>" or
+   "FAIL <call> <what>", which port/runtime/test.py counts per call. */
+#ifndef PORT_RUNTIME_TEST_H
+#define PORT_RUNTIME_TEST_H
+
+#include <xtl.h>
+
+extern "C" int __cdecl printf(const char *format, ...);
+
+static int test_failures;
+
+#define TEST_CHECK(call, what, condition) \
+	do { \
+		if (condition) \
+			printf("PASS %s %s\n", call, what); \
+		else \
+		{ \
+			printf("FAIL %s %s (line %d)\n", call, what, __LINE__); \
+			test_failures++; \
+		} \
+	} while (0)
+
+/* small string helpers, so a test needs no C library header */
+static inline unsigned long test_length(const char *text)
+{
+	unsigned long length = 0;
+	while (text[length])
+		length++;
+	return length;
+}
+
+static inline bool test_same(const char *a, const char *b)
+{
+	while (*a && *a == *b)
+	{
+		a++;
+		b++;
+	}
+	return *a == *b;
+}
+
+static inline void test_fill(void *destination, int value, unsigned long size)
+{
+	unsigned char *bytes = (unsigned char *)destination;
+	while (size--)
+		*bytes++ = (unsigned char)value;
+}
+
+static inline void test_copy(char *destination, const char *source)
+{
+	while ((*destination++ = *source++) != 0)
+		;
+}
+
+#endif

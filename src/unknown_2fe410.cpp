@@ -4,7 +4,7 @@
 // of tags, and all eight corners (w holding the radius).
 #include "box_shape.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // the eight corners' signs, by tag (bit 0 x, bit 1 y, bit 2 z), w zero
 static __declspec(align(16)) const float g_413460[8][4] = {

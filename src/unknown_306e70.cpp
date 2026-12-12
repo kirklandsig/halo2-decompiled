@@ -4,7 +4,9 @@
 // face along a reference direction, and taken into the other box's frame.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long sign_mask_306e70[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+/* the sign mask retail keeps once at 0x4124a0 (defined in src/unknown_308830.cpp) */
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+#define sign_mask_306e70 g_4124a0
 
 struct edge_pair_306e70
 {

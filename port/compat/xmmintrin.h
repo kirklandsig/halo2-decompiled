@@ -1,0 +1,108 @@
+/* port/compat/xmmintrin.h: the SSE vector type and the SSE intrinsics the
+   game uses, for GCC and clang. It stands in front of the compiler's own
+   xmmintrin.h (port/compat is earlier on the include path) because the game
+   reads a vector's elements through a member, v.m128_f32[i], which the
+   compilers' own vector type does not have. It declares only the names the
+   game uses: the type, its m128_f32 member, 32 intrinsics, two prefetch hints
+   and the 4x4 transpose. */
+
+#ifndef PORT_XMMINTRIN_H
+#define PORT_XMMINTRIN_H
+
+/* The compilers' own 16-byte vectors of four floats and four ints, which the
+   intrinsics below compute on. */
+typedef float port_v4sf __attribute__((vector_size(16)));
+typedef int port_v4si __attribute__((vector_size(16)));
+
+/* The vector type: 16 bytes, 16-byte aligned, its four floats readable and
+   writable as m128_f32[0..3]. The float array comes first, so a brace list
+   of four floats sets the four elements. */
+union __attribute__((aligned(16))) __m128
+{
+	float m128_f32[4];
+	port_v4sf v;
+};
+typedef union __m128 __m128;
+
+/* Wrap and unwrap the compiler's vector. port_v takes an __m128 by value, so
+   a game type that converts to __m128 (an operator __m128) is accepted
+   wherever an __m128 is, as it is by Microsoft's intrinsics. */
+static inline __m128 port_m128(port_v4sf v) { __m128 r; r.v = v; return r; }
+static inline port_v4sf port_v(__m128 a) { return a.v; }
+static inline port_v4si port_vi(__m128 a) { return (port_v4si)a.v; }
+static inline __m128 port_m128i(port_v4si v) { return port_m128((port_v4sf)v); }
+
+/* Four-wide arithmetic. */
+static inline __m128 _mm_add_ps(__m128 a, __m128 b) { return port_m128(a.v + b.v); }
+static inline __m128 _mm_sub_ps(__m128 a, __m128 b) { return port_m128(a.v - b.v); }
+static inline __m128 _mm_mul_ps(__m128 a, __m128 b) { return port_m128(a.v * b.v); }
+static inline __m128 _mm_min_ps(__m128 a, __m128 b) { return port_m128(__builtin_ia32_minps(a.v, b.v)); }
+static inline __m128 _mm_max_ps(__m128 a, __m128 b) { return port_m128(__builtin_ia32_maxps(a.v, b.v)); }
+
+/* Arithmetic on element 0; elements 1 to 3 come from the first operand. */
+static inline __m128 _mm_add_ss(__m128 a, __m128 b) { a.m128_f32[0] += b.m128_f32[0]; return a; }
+static inline __m128 _mm_sub_ss(__m128 a, __m128 b) { a.m128_f32[0] -= b.m128_f32[0]; return a; }
+static inline __m128 _mm_mul_ss(__m128 a, __m128 b) { a.m128_f32[0] *= b.m128_f32[0]; return a; }
+static inline __m128 _mm_div_ss(__m128 a, __m128 b) { a.m128_f32[0] /= b.m128_f32[0]; return a; }
+static inline __m128 _mm_sqrt_ss(__m128 a) { return port_m128(__builtin_ia32_sqrtss(a.v)); }
+/* the hardware's approximate reciprocal square root, as the game's code
+   expects (not an exact 1 / sqrt) */
+static inline __m128 _mm_rsqrt_ss(__m128 a) { return port_m128(__builtin_ia32_rsqrtss(a.v)); }
+
+/* Comparisons: all ones in an element where the comparison holds. */
+static inline __m128 _mm_cmplt_ps(__m128 a, __m128 b) { return port_m128(__builtin_ia32_cmpltps(a.v, b.v)); }
+static inline __m128 _mm_cmple_ps(__m128 a, __m128 b) { return port_m128(__builtin_ia32_cmpleps(a.v, b.v)); }
+static inline __m128 _mm_cmpgt_ps(__m128 a, __m128 b) { return port_m128(__builtin_ia32_cmpltps(b.v, a.v)); }
+/* the sign bits of the four elements, element 0 in bit 0 */
+static inline int _mm_movemask_ps(__m128 a) { return __builtin_ia32_movmskps(a.v); }
+
+/* Bitwise operations on the elements' bits. */
+static inline __m128 _mm_and_ps(__m128 a, __m128 b) { return port_m128i(port_vi(a) & port_vi(b)); }
+static inline __m128 _mm_or_ps(__m128 a, __m128 b) { return port_m128i(port_vi(a) | port_vi(b)); }
+static inline __m128 _mm_xor_ps(__m128 a, __m128 b) { return port_m128i(port_vi(a) ^ port_vi(b)); }
+static inline __m128 _mm_andnot_ps(__m128 a, __m128 b) { return port_m128i(~port_vi(a) & port_vi(b)); }
+
+/* Element shuffle: result elements 0 and 1 from a, 2 and 3 from b, each
+   picked by two bits of the constant i. A macro, because the instruction
+   needs i as a constant. */
+#define _mm_shuffle_ps(a, b, i) port_m128(__builtin_ia32_shufps(port_v(a), port_v(b), (i)))
+
+/* Setting elements. _mm_set_ps lists them from element 3 down to 0. */
+static inline __m128 _mm_setzero_ps(void) { __m128 r = {{0.0f, 0.0f, 0.0f, 0.0f}}; return r; }
+static inline __m128 _mm_set_ss(float x) { __m128 r = {{x, 0.0f, 0.0f, 0.0f}}; return r; }
+static inline __m128 _mm_set1_ps(float x) { __m128 r = {{x, x, x, x}}; return r; }
+static inline __m128 _mm_set_ps1(float x) { return _mm_set1_ps(x); }
+static inline __m128 _mm_set_ps(float e3, float e2, float e1, float e0) { __m128 r = {{e0, e1, e2, e3}}; return r; }
+
+/* Loads and stores. _mm_load_ps and _mm_store_ps need 16-byte aligned
+   addresses, as the instructions do. */
+static inline __m128 _mm_load_ps(float const *p) { return port_m128(*(port_v4sf const *)p); }
+static inline __m128 _mm_load1_ps(float const *p) { return _mm_set1_ps(*p); }
+static inline void _mm_store_ps(float *p, __m128 a) { *(port_v4sf *)p = a.v; }
+static inline void _mm_store_ss(float *p, __m128 a) { *p = a.m128_f32[0]; }
+
+/* Prefetch into every cache level (T0) or without polluting the caches
+   (NTA). The values are what the compilers' __builtin_prefetch takes as its
+   locality: 3 for prefetcht0, 0 for prefetchnta. */
+#define _MM_HINT_T0 3
+#define _MM_HINT_NTA 0
+#define _mm_prefetch(p, h) __builtin_prefetch((p), 0, (h))
+
+/* The SSE control and status register (rounding, exception masks). clang
+   with -fms-extensions already knows these two as built-in functions. */
+#if !defined(__clang__)
+static inline unsigned int _mm_getcsr(void) { return __builtin_ia32_stmxcsr(); }
+static inline void _mm_setcsr(unsigned int x) { __builtin_ia32_ldmxcsr(x); }
+#endif
+
+/* Transpose the 4x4 matrix held in four vectors, in place. */
+#define _MM_TRANSPOSE4_PS(r0, r1, r2, r3) do { \
+	__m128 port_t[4] = {(r0), (r1), (r2), (r3)}; \
+	for (int port_i = 0; port_i < 4; port_i++) { \
+		(r0).m128_f32[port_i] = port_t[port_i].m128_f32[0]; \
+		(r1).m128_f32[port_i] = port_t[port_i].m128_f32[1]; \
+		(r2).m128_f32[port_i] = port_t[port_i].m128_f32[2]; \
+		(r3).m128_f32[port_i] = port_t[port_i].m128_f32[3]; \
+	} } while (0)
+
+#endif /* PORT_XMMINTRIN_H */

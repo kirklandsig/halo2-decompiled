@@ -8,9 +8,8 @@
 #include "unknown_1cec30.h"
 
 // every bit but the sign bit, in four lanes
-__declspec(align(16)) static const unsigned long absolute_mask_455940[4] = {
-	0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff
-};
+extern __declspec(align(16)) const unsigned long g_455940[4];
+#define absolute_mask_455940 g_455940
 
 // @retail 0x312590
 class_30b3a0::class_30b3a0(description_312430 const *description)

@@ -4,7 +4,7 @@
 #include "lane_b_multisphere_agents.h"
 #include <stddef.h>
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 struct s_2ebc50_entry;
 class class_2ebc50

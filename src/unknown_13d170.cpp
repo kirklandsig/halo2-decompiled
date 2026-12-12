@@ -1687,6 +1687,130 @@ struct s_physical_block_iterator
 // stays `result=EBX` (`56` plain `for` / `58` `do-while`), `next_block` local ties `37`, `offset` before `previous` `50`,
 // `if (busy_proc && ...)` `374`, `if (busy_proc) busy = ...` `379` (`1182 B`), and dropping `continue` `369` (`1180 B`).
 // Body unchanged at 201.
+// M3 lane 16 r253 (fast screen with 0x13d320 and the six file peers, all MATCH; control 201; body unchanged). The held
+// 31 lead rebuilt on this file (31 at 1213 B, first +0x1ef, aligned 25): left are the loop-top reload order and the
+// insertion tail, where retail compares the allocation result with an immediate -1 and only then sets up NONE in
+// EBX (result reloaded into EDI), and ours sets NONE up in EDI ahead of that compare (result in EBX). On the lead:
+// the new entry's NONE predecessor stored once ahead of the first-block test 59 (aligned 39), the same with the
+// first block written through the record array at its use 59; only the latter 71 (1217 B); the limit clamp's
+// tests swapped 370 (1235 B); the result's NONE initialiser moved to the admission test 172 (first +0x38). Body
+// unchanged.
+// M3 lane 6 r306 (H2M_FAST with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc, aligned 73/87). Forms: the best candidate copied field by field 355
+// (1213 B, first +0x1: the entry and frame move); the default arm's two time differences as `dword` locals with both
+// clamps written at the products 373 (+0x11), the same with the cases ordered default, 1, 0 373; both ages clamped as
+// `MAX(x, 0)`, cases ordered default, 1, 0 and the copy field by field 359 (1217 B); the copy read through the ring
+// index (`candidates[i]`) 201 (same code). Body unchanged.
+// M3 lane 7 r291 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc). Retail clamps both ages (two `cmp 0, x; sbb; and` masks), so the second
+// MAX is `MAX(x, 0)` there. Forms: the cases ordered default, 1, 0 (or 1, default, 0) 204; both ages as `MAX(x, 0)` in
+// main's case order 209 (1228 B); that with the cases ordered default, 1, 0 (or 1, default, 0) 194 (1229 B: the default
+// arm is then retail's instruction for instruction; left are cases 1 and 0 laid out after the loop, where retail
+// lays them out in line ahead of the join, the loop-top reload order and the deletion walk's and insertion tail's
+// register pairs; a case order chosen by score, under the keep bar, not kept); on that form case 0 through a `__forceinline`
+// bool helper 194 (same code), case 0 as a ternary on the time compare 244 (1193 B); with main's case order case 0 as
+// `if (...) better = true;` 209, as `better = false; if (...) better = true;` 209. Body unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201). Lane 7 r291's 194 form (cases default, 1, 0, both ages `MAX(x, 0)`) re-measured 194 (1229 B).
+// The policy result copied into a separate take flag after the switch's join (`take = better;` inside `if (have_best)`,
+// then `if (take)`) 201 (same code: the copy is propagated and case 0 is still threaded); on the 194 form 194 (same
+// code); with the cases ordered default, 1, 0 and main's clamps 204; with both ages `MAX(x, 0)` in main's case order
+// 209. On the 194 form: case 0 as the negated test (`!(newer || same time && not fewer pages)`) 194 (same code); case 0
+// as an if / else on whether the times differ 244 (1193 B). Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x13d320 and 0x13d830, both MATCH each run; control 201 at 1214/1213 B, +0x1cc). The
+// 37 form rebuilt 37 at 1213 B (+0xcc). On it, `long tail; long head; tail = head = 0;` in place of the three
+// initialised declarations 35 (first difference +0x338): the loop-top reloads and the zero stores take retail's
+// head-first order, and what is left is the deletion walk's bit/maximum pair and the insertion tail's result/NONE
+// pair. A forced compile of that form with the outer walk's block index ranked above the insertion result (73
+// against 72) is a byte match, so the lead is one ranking away (the index ranks 20: +108 referenced, -88 over the
+// candidate push, the empty-segment arm and the busy test). Held as a patch; declaration order only, not kept.
+// Other forms on the 37 form: `head = tail = 0` with `head` declared first 41 (+0x7c), with `tail` declared first 41;
+// `long tail = head;` 37, the same right after `head` 37; `tail` declared without an initialiser and zeroed after
+// `offset` 37; `tail` declared ahead of `head` 39 (+0x7c), ahead of `oldest` 352 (1228 B), between `oldest` and
+// `have_best` 233; `head` moved after `offset` 54 (+0x11), after `tail` 54; `head` and `offset` both after `tail` 54;
+// `offset` after `tail` 37. On the 35 form: the block address through a record-array local 35 (same code);
+// `previous = current;` ahead of the busy call, the call then taking `previous`, 67 (+0x154); the busy flag set
+// under `if (busy_proc)` 378 (1184 B); the empty-segment arm as the else of `current != NONE` 378. Body unchanged.
+// M3 lane 2 r217 (H2M_FAST with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc). The 37 form rebuilt 37 (1213 B, +0xcc: a file-local inline for the
+// page count with its own local name, the cases ordered default, 1, 0 with both ages `MAX(x, 0)` and case 0 through
+// a block-scoped flag copied to the result, the ring step written at the prefetch and in the `for` header, and the
+// insertion in two stages with the second stage and the successor read through the record array of the physical
+// object); lane 8 r301's 35 form rebuilt 35 (+0x338: `long tail; long head; tail = head = 0;` ahead of `long offset
+// = 0;`). Traced on the 35 form: its 31 differing lines are two exchanged pairs (the scan's maximum and bit, the
+// insertion result and NONE) and both come from one penalty. When the scan's maximum (rank 20) and the insertion
+// result (rank 72: +82 over the eight insertion blocks, -10) are coloured, EDI carries a penalty of 600 = 100 x the
+// cost of the page count's function-wide piece (cost 6 in that pass, rank -211, EDI its last free register), so both
+// take EBX. One pass later the same piece is recounted at cost -2 and no longer penalises anything. The piece's
+// costed references in that pass: three in the entry block (copy, shift in and out), the increment, the limit
+// test, the walk's sum at loop depth 1, the new entry's store and the two clamp references. The walk index's piece
+// that would take EDI first ranks 20 (+108, -88 over 15 unreferenced blocks: the candidate push, the empty arm, the
+// segment stores and the expiry tests), 53 short of the result. Forms on the 37 form: the first stage's successor
+// and after block read through the `blocks` local as well 66 (1213 B); `tail = head = 0;` after `offset`'s
+// initialiser with `head`, `offset`, `tail` declared in that order 52 (first +0x11), with `tail`, `head`, `offset`
+// 52, with `offset`, `tail`, `head` 52; the chained zero after all the block's declarations 353. Body unchanged.
+// M3 lane AO r14 (fast with the seven file peers, all MATCH each run; control 201). Retail's policy dispatch has no
+// range test for the third policy, so the default arm was written as an explicit `case 2:` with `default: __assume(0);`
+// 201 (same code); that with the second age clamped `MAX(x, 0)` as well 209 (1228 B); `case 2:` with no default 207
+// (1217 B); the `case 2` form with `better` uninitialised 201 (same code), with the dual clamp 209; case 0 as an
+// if / else-if / else chain 201 (same code), with `better` uninitialised 201; `better` initialised true and the take
+// test `if (better)` 201 (same code). Cases 0 and 1 stay past the loop in every form. Body unchanged.
+// M3 lane 8 r303 (fast with 0x13d320 and 0x13d830, both MATCH each run; control 201). All forms on the held 35 lead
+// (a size-to-pages helper, a `__forceinline` age test for case 0, `MAX(x, 0)` for the best age, the two-stage
+// insertion, the ring step written inline), which rebuilt at 35 (1213 B, first +0x338). Its two swaps are the deletion
+// walk's high-water value with the bit and the insertion result with NONE (ours EBX/EDI, retail EDI/EBX): the result
+// ranks 72 and avoids EDI because the function-wide pages piece (cost 6, uncoloured) leaves EDI as its last free
+// register. A forced-ranking search matches the whole function when the outer walk's block index ranks above the
+// result in that pass (20 -> 137); at 35 it gives 31. Forms: the clamp through a `limit` local 35 (same code); the
+// pages helper's local renamed 35; `long pages;` then the call 35; the walk index declared first 40 (first +0x87),
+// after `head` 40; `previous` ahead of it 185; pages computed inline 95; the result declared first 395. Ablations: case
+// 0 back to the plain expression 227 (1242 B), the best age as `MAX(0, x)` 219 (1196 B), the ring step through a
+// `next` local 39. Body unchanged (the lead's helpers are match-only).
+// M3 lane 11 r230 (fast screens with 0x13d320 and 0x13d830, both MATCH each run; control 201). Forms: the best copy
+// written in both arms of the have-best test (`if (!have_best)` copy, else the switch and `if (better)` copy) 224
+// (1216 B, first +0x4e); case 0 with the candidate's time in a named local used twice 201 (same code); case 0 written
+// best first (`best.time > candidate->time || ...`) 201 (same code); lane 7 r291's 194 form rebuilt 194 (1229 B), on
+// it the case 0 time local 194 and an explicit `case 2:` label on the age arm 194 (same code each). Body unchanged.
+// M3 lane 3 r377 (fast screen with 0x13d320 and 0x13d830, both MATCH each run; control 201). Lane 8 r301's 35 lead
+// rebuilt 35 (+0x338); the allocator log still has the insertion result at 72 against the outer walk's block index at
+// 20. Forms on the lead: the limit update tested `type == limit_index` first 370 (1235 B, first +0x6b); the expiry
+// test as a plain `if` after the busy store (no `else`) 35 (same code); the new entry's offset, pages and time stored
+// between the two link stages 89 (1227 B); the limit update nested under `if (result == NONE)` 35 (same code); the
+// oldest time stored ahead of the oldest index 37 (+0x18c). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x13d320 and 0x13d830, both MATCH each run; control 201 at 1214/1213 B, +0x1cc).
+// Forms on main's body: the insertion as retail's reloads show it (the NONE predecessor stored in each head arm after
+// the first block's address is formed, the successor read through the record array, the predecessor formed again
+// after its if / else) 212 (1227 B: the insertion's shape is retail's, the result and NONE still EBX/EDI); the segment
+// pages and time declared once at the search scope 201 (same code); case 0 as `better = time < best.time;` then `if
+// (times equal) better = pages < best.pages;` 235 (1178 B); the policy result typed `byte` 201 (same code); the found
+// arm's offset summed `block->offset + block->pages` 201 (same code). Body unchanged.
+// M3 lane 6 r315 (fast with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, first +0x1cc,
+// aligned 118, masked 86). The held 35 form rebuilt (its code without its note rewrite) 35 (first +0x338, aligned 29,
+// masked 9). Colouring on it: the insertion result (72, the tail's eight references) picks EBX because EDI scores 600
+// there, the cost of an uncoloured neighbour whose last free register is EDI (the pieces showing that score run from
+// the size at entry to the limit clamp, the page count's span, as an earlier round read it); the walk's index (20: +108
+// referenced, -88 over the candidate push, the empty-segment arm and the busy test) is coloured long after, so the
+// ranking that matched needs +53 on the index, out of reach of a spelling. Ours also compares the allocation's result
+// against the NONE register where retail uses an immediate, so retail's NONE piece starts after that test. Forms on
+// the 35 form: the walk's block index declared after `oldest` 41 (first +0x81); `result` declared after the limit
+// index 179 (first +0x38); `previous` declared first 336 (+0x6f); `have_best` ahead of `best` 37 (+0xcc); `result`
+// declared inside the size test, NONE returned after it 397 (1230 B). Body unchanged.
+// M3 lane 5 r321 (fast screen with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). Lane 8
+// r301's held 35 lead rebuilt from its code (the size-to-pages helper, the case-0 age test helper, the best age as
+// `MAX(x, 0)`, the two-stage insertion, the ring step inline, `tail = head = 0`) 35 (+0x338). Allocator on it: the
+// insertion result ranks 72 (+82 over B72..B81, -10) and avoids EDI, which carries 600 from the function-wide page
+// count piece (EDI its last free register); the walk's block index ranks 20 (+108, -88 over 15 blocks). Forms on the
+// lead: the delete scan's end (`best.offset + pages`) named ahead of the scan 384 (1219 B, first +0x11); the closing
+// limit update as `if (limit > pages) limit = pages;` 344 (first +0x2f). On main: `long tail; long head; tail = head =
+// 0;` ahead of the offset 203 (1214 B, first +0xcc); case 0 as `if (...) better = true;` 201 (same code); the best
+// age as `MAX(x, 0)` re-measured 209 (1228 B). Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). The held 35
+// lead rebuilt (lane 5's code patch plus the size-to-pages helper by hand) 35 (+0x338, aligned 29); the allocator gives
+// the insertion result (priority 72) EBX because EDI scores 600 there, as listed. Forms on the lead: `oldest_time`
+// initialised to zero 364 (1228 B, first +0x6f); the busy test as `busy_proc != NULL &&` 35 (same code); `current`
+// declared bare and assigned just ahead of the walk 185 (first +0x1d); the busy and oldest tests reading the block's
+// time through the segment time just set from it 301 (1196 B); the oldest test with the time comparison first 39
+// (first +0x17e). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

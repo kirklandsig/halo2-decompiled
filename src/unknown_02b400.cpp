@@ -11,6 +11,7 @@
 #include <math.h>
 #include "globals.h"
 #include "vector_products.h"
+#include "matrix_transform.h"
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
@@ -234,8 +235,13 @@ void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_sc
 
 #define k_real_epsilon 0.0001f
 
+/* rounds a real up to a long, from its bits. `inline`: retail's callers get no register summary for this
+   function. 0x48ee0 reads the clamped size back from its stack home after the first call (`movss xmm0, [esp + 0xc]`
+   at 0x490f5) and takes the aspect from memory at both, and 0x184440 reloads its inverse spacing and both clamp
+   constants after each call (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers
+   across the calls. With it 0x48ee0 matches byte for byte. */
 // @retail 0x48e70
-long function_48e70(real value)
+inline long function_48e70(real value)
 {
 	long bits = *(long *)&value;
 	long exponent = (bits >> 23) & 255;
@@ -443,73 +449,14 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
-// score 122 (was 206; my stand-in image): right through the existing cross3f of the forward and up vectors and backward
-// through vector3f_negate_ab (the hand-written copies removed). Earlier: score 206 (was 221): the cutting plane's distance is now accumulated on the member in three statements (221 -> 206
-// in the plain check). Held lead (layout flipper): right through the existing cross3f_staged of the forward and up
-// vectors and backward through the existing vector3f_negate_ab of the forward vector (this body writes both out)
-// 137, with the accumulation 122, at 1278 B in the plain check, but the full check then loses the matched 0x1c4590
-// (0 -> 5) and 0x24cf66 (0 -> 2), so main's hand-written right and backward stay. Still differs from +0x11 (the right
-// vector's three components take xmm0..xmm2 in another order; the helper form fixes that and leaves +0x28a: the bounds
-// copy and the half sizes interleave in another order, the near-plane block's registers, retail keeping the plane's
-// i, j, k, d in xmm2, xmm3, xmm0, xmm1, and the scaling's shared factor). Tried (M3 lane 15 r158, plain check; the
-// reduced image builds this body differently; a forced-ranking search over 40 single decisions on the helper form,
-// with its callees kept, finds nothing below 122), each on the helper form: the half sizes computed before the bounds
-// copy 123, 107 with the next two (lead, not kept: a statement order); the fabs sum written i then j 136, 121 with the
-// accumulation (gain under the bar); the plane rotation through the existing matrix_transform_vector with its header
-// included earlier 147 (first +0x30: the earlier include flips the second cross product's operand order); the bounds
-// typed as the existing box2f and copied by aggregate assignment 122 (same code); the flip through
-// vector3f_negate_ab on the plane's normal 124; the near-plane branch storing d first 122; the scaling written
-// `reciprocal * plane.i * scale` 122 and as `*=` 122.
-// Earlier 221 in a full build with stand-in SDK headers (was 256): up is the shared cross3f of right and the forward
-// vector (retail loads each field and multiplies by a register), and the half sizes multiply size by scale.
-// Roasted-Codes (draft #1563, released 2026-11-27; body left as above, 221 at 1278 of 1278 bytes): the half sizes
-// computed before the bounds copy, the fabs sum written i then j and plane.d accumulated on the member in three
-// statements 191 at 1278 B (first difference +17; whole-image checks lose no matched function). Adding the existing
-// cross3f_staged for right and vector3f_negate_ab for backward on that base 107 at 1278 B (first difference +738), but
-// that combination loses the matched 0x1c4590 (0 -> 5) and 0x24cf66 (0 -> 2) on two of three bases, so it is not a
-// stable base. A fixed two-component plane-scaling loop (reduced image) 102 at 1279 B, 105 on the member-accumulator
-// base: it puts i before j and worsens the prefix and output stores, where retail wants j first with the reciprocal
-// as the destination. A whole-image permuter run from the 191 form (141 tries) found nothing lower.
-// M3 lane 5 r259 (H2M_FAST; plain where noted): right through the existing cross3f of the forward and up vectors and
-// backward through the externally linked vector3f_negate of src/unknown_0b7740.cpp 122 at +0x28a in the plain check,
-// 0x1c4590 and 0x24cf66 still matched; through the header's vector3f_negate_ab instead the same 122, but the plain check
-// then loses 0x1c4590 (0 -> 5) and 0x24cf66 (0 -> 2) (a new header-helper instance in this file). Held under the layout
-// flipper rule (which of the two helpers is called would be chosen by the flippers), so main's hand-written right and
-// backward stay. On the 122 form the allocator ranks right.i, j and k equal (164) and colours them in creation order;
-// retail's colours need right.i coloured last, which cross3f gives. It still differs from +0x28a: the bounds copy and
-// the half sizes interleave in another order, the near-plane block's colours and its sum's operand order (retail keeps
-// plane.d as the destination), and the scaling block. Also tried: right through cross3f alone 216 (colours retail's,
-// three products load the other operand first), with the `f` pointer as cross3f's first operand 204, `f` for both
-// crosses 288 (1258 B), named `forward` for both 288; with 1-7 unused initialised locals (diagnostic) 202, 198, 194, 194,
-// 194, 196, 198; that with 1-3 redundant parentheses on backward's first negation 194 each; the vector3f_negate_ab form
-// with 1-7 unused locals (diagnostic) 122, 122, 124, 126, 146, 140, 126. On the 122 form: the near-plane else arm's
-// zeroes as two statements 126, chained j first 126; plane.d's last two products written plane first 122 (same code);
-// the cutting plane read k, j, i 128; the fabs sum written i then j 121.
-// M3 lane 6 r258 (fast screen with the callees 0x2fb70 and 0x141590 listed, which reproduces the plain 206; 0x1c4590 and
-// 0x24cf66 still MATCH): right through the existing cross3f with the `f` pointer as its first operand 204 (re-measure),
-// through cross3f_staged the same way 204, through cross3f of the view's forward and up 216 (right's colours become
-// retail's; the j and k products then load up first where retail loads forward); `f` used for every forward read
-// (both crosses and backward) 288 (1258 B); backward as a copy of the forward vector negated in place 340 on the
-// cross3f form, 349 on this body (1305-1308 B, the copy goes through memory). Body unchanged.
-// M3 lane 3 r326 (h2m fast with 0x2fb70 and 0x141590; control 206). The held helper form re-measured 122 (aligned 93,
-// first +0x28a; the reduced image needs a function of 0xb7740's file listed, or the negate stays a call: 315). Forms
-// on this body: the scaling's shared factor named once 206 (same code); the scaling written `scale * reciprocal *
-// plane.i` 206 (same code); the near-plane else arm storing d first 206 (same code); the cutting plane's fields read
-// at each use with no i/j/k locals 244; the far distance read after the reciprocal 206 (same code).
-// M3 lane 6 r263 (h2m fast with 0x2fb70 and 0x141590; control 206). Allocator reading: right.i, j and k rank equal (164)
-// and colour by creation stamp (i 75, j 68, k 62: the first statement is stamped last), so i takes XMM0; retail needs
-// j, k, then i (XMM0, XMM1, XMM2). Forms: the `f` pointer for every forward read of right 206 (same code); an up
-// pointer for right's up reads 208, with the `f` pointer for every forward read 208; right's rows written j, k, i 206
-// (the schedule follows the statement order, so the rows move with the colours); the forward read directly in every
-// row (no pointer) 208.
-// M3 lane 6 r275 (h2m fast with 0x2fb70, 0x141590 and 0x3f660; control 206). A forced-ranking search names the lever:
-// right's i, j and k rank equal (164: 154 from the entry block and 10 from the scaling block) and colour by creation
-// order; one point less for right.i alone (164 -> 163) gives retail's colours (j XMM0, k XMM1, i XMM2) and 182 with the
-// first difference at +0x11e, so the target is a form that drops right.i's weight below j's and k's (one reference
-// fewer, or one block where it is live but not read) without moving the rows' statement order. Forms, none of which
-// moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
-// (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
-// length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
+PRIVATE inline void rotate_projection_plane(transform4x3f const *matrix, plane3f const *source, plane3f *result)
+{
+    real distance = source->d;
+    vector3f *normal = &result->n;
+    matrix_transform_vector(matrix, &source->n, normal);
+    result->d = distance * matrix->scale + dot3f(normal, (vector3f const *)&matrix->position);
+}
+
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -528,38 +475,28 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
     projection->camera.up = backward;
     projection->camera.position = view->position;
     projection->camera.scale = 1.0f;
-    transform4x3f *inverse = &projection->inverse;
-    function_141590(&projection->camera, inverse);
-    memcpy(projection->bounds, &scalars.left, 16);
+    function_141590(&projection->camera, &projection->inverse);
     projection->half_width = scalars.width * scalars.scale_x * 0.5f;
     projection->half_height = scalars.height * scalars.scale_y * 0.5f;
+    memcpy(projection->bounds, &scalars.left, sizeof(projection->bounds));
     plane3f plane;
     if (view->near_distance == 0.0f)
     {
-        plane3f const *cutting_plane = (plane3f const *)view->unknown48;
-        real i = cutting_plane->i;
-        real j = cutting_plane->j;
-        real k = cutting_plane->k;
-        plane.i = inverse->up.i * k + inverse->left.i * j + inverse->forward.i * i;
-        plane.j = inverse->up.j * k + inverse->left.j * j + inverse->forward.j * i;
-        plane.k = inverse->up.k * k + inverse->left.k * j + inverse->forward.k * i;
-        plane.d = cutting_plane->d * inverse->scale + inverse->position.z * plane.k;
-        plane.d += inverse->position.y * plane.j;
-        plane.d += inverse->position.x * plane.i;
+        rotate_projection_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
     }
     else
     {
-        plane.i = plane.j = 0.0f;
+        plane.i = 0.0f;
+        plane.j = 0.0f;
         plane.k = 1.0f;
         plane.d = 0.0f - view->near_distance;
     }
+    real near_value = 0.0f - plane.d / plane.k;
     real far_distance = view->far_distance;
-    real reciprocal = 1.0f / plane.k;
-    real near_value = 0.0f - reciprocal * plane.d;
     real scale = (real)(far_distance / ((far_distance - near_value) *
-        (fabs(reciprocal * plane.j) + fabs(reciprocal * plane.i) + 1.0f)));
-    plane.i = reciprocal * scale * plane.i;
-    plane.j = reciprocal * scale * plane.j;
+        (fabs(plane.i / plane.k) + fabs(plane.j / plane.k) + 1.0f)));
+    plane.i = scale * plane.i / plane.k;
+    plane.j = scale * plane.j / plane.k;
     plane.k = scale;
     plane.d = 0.0f - scale * near_value;
     if (plane.d > 0.0f && view->near_distance == 0.0f)
@@ -571,11 +508,11 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
     }
     memset(projection->matrix, 0, 64);
     projection->matrix[0] = scalars.scale_x;
+    projection->matrix[2] = 0.0f - plane.i;
     projection->matrix[5] = scalars.scale_y;
+    projection->matrix[6] = 0.0f - plane.j;
     projection->matrix[8] = 0.0f - scalars.offset_x;
     projection->matrix[9] = 0.0f - scalars.offset_y;
-    projection->matrix[2] = 0.0f - plane.i;
-    projection->matrix[6] = 0.0f - plane.j;
     projection->matrix[10] = 0.0f - plane.k;
     projection->matrix[11] = -1.0f;
     projection->matrix[14] = plane.d;
@@ -801,7 +738,6 @@ struct s_27aa0_record
     real coordinates[8];
 };
 #include "filter_kernel_storage.h"
-#include "matrix_transform.h"
 s_filter_kernel_storage g_filter_kernel_storage;
 byte g_55e6c4;
 
@@ -1563,6 +1499,85 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (`c=3, ret 4, fr=0xd0`) `reciprocal_normalize.h` + `scale_particle_vector_2b` (both arms or asymmetric) 814 (`3423 B,
 // mk=152`, + `function_259d0` 815), `vector3f *` pointer alias around mid-arm lifetime store 830 (`3407 B`, still
 // hoists store and tail-merges `vx`/`vz`). Body unchanged at 822.
+// M3 lane 12 r247 (reduced-image screens with 0x38390 MATCH; control 822 at 3483/3483 B, +0x17; body unchanged):
+// the state parameter as `void *` with a `byte *` local cast from it, as the matched draw function 0x391f0 takes it,
+// 822 (same code); the parameters as (remaining, state, definition), the order retail's caller setup implies (EBX
+// set before XMM0), with the declaration and the one call changed together, 822 (same code), as (definition, state,
+// remaining) 821; the exclusion hit and the search loop as one if/else (`exclusion > 0 && within` sets the flag, the
+// search in the else arm, the three deltas computed ahead) 822 (same code); the maximum speed read ahead of the
+// magnitude 822 (same code); the search as `for (k = 0; !inside && k < nearby_count; ++k) inside = 0x38390(...)`
+// 844 (3470 B). Retail's call to 0x38390 passes the point in ESI and the volume in ECX; its vertex stays in ESI for
+// that call. All five keep 0x38390 expanded and the state on the stack.
+// M3 lane 16 r255 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B; still
+// expands 0x38390, the inliner calibration the notes above record): the admission count declared at the top beside
+// the volume count 848 (+0x9); the nearby-volume array declared at the top 822; the nearby append as a store and a
+// separate increment 822; the player count clamped by two ifs 822 (the three 822s the same code); the exclusion radius
+// read from the state at each use with no local 849 (3499 B). Body unchanged.
+// M3 lane 12 r249 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B): the
+// player count as a `long` local 817 (not kept: under the bar, and retail keeps it a short, `cmp ax, 1` and `movsx ecx,
+// ax` ahead of the divide); the gather's volume centre through a named point pointer 821; the exclusion deltas from a
+// named vertex position pointer 822; the three jitter draws in their own named locals 822; the alpha test as
+// `distance < 0.04f` 822 (the last three the same code). The 0x38390 call still expands in every form. Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x38390, 0x391f0 and 0x2fd90; control 822 at 3483 B; 0x38390 still
+// expanded in every form). Retail's only calls here are 0x12de70, the float-to-integer helper and 0x38390, and its
+// jitter draws keep the doubling as `fadd st0, st0` on float constants. Forms: the velocity clamp's scale as one
+// product (`particle_inverse_sqrt(magnitude) * maximum`) 822; `active` declared at the top beside the nearby count 848;
+// the lifetime scaling as `vx *= inverse` (three) 822; the gather reading each volume through a named element pointer
+// used four times 821; the drift read from the definition at each of its three draws 832. Body unchanged.
+// M3 lane 8 r303 (reduced-image screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483 B, +0x17; 0x38390 still expanded in every form, the inliner calibration recorded above). Forms: the partition
+// start as `count * g_485600` 822 (same code); `inside` declared at the top of the live arm 822 (same code); the
+// particle pointer formed ahead of the vertex pointer 827; the age test as `!(particle->age < 0.0f)` 827; the tick
+// delta read into its local ahead of the age test (inside the loop) 846 (3499 B, +0x2). Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// 0x38390 still expanded in every form). Forms: the culling radius from the extent copy's three fields 821 (3468 B);
+// the gather's deltas from the camera copy 838; the exclusion deltas from the camera copy 823; the fade's ratio in a
+// local 822; the clamp test with the small-magnitude compare first 822. Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH, 0x36b50 242, each run; control 822
+// at 3483 B). Retail calls 0x38390 (184 B) and still measures 3483 B, so its other code is about 160 B longer than
+// ours. Forms: the extent read through a const pointer to the state's fields 868 (3469 B); each jitter row's draw
+// named as a real offset ahead of the add, all three rows, 820 (-2); the culling radius's inner maximum named 871
+// (3467 B); the exclusion distance named ahead of its compare 822 (same code); the spawn positions from the camera
+// global with no camera copy 877 (3457 B). Body unchanged.
+// M3 lane 16 r264 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// aligned 741): the three jitter rows through a file-local helper taking the drift and the three fields' addresses
+// (z, x, y) 826 (aligned 739); through a value helper called once per field 858 (3499 B); the exclusion hit and the
+// scan as one if/else (deltas computed ahead, the scan a for loop that sets the flag and breaks on a hit) 840 (3491
+// B); that with the three-address helper 835 (3483 B); the nearby count declared beside the array, after the radius,
+// 855. The 0x38390 call expands in every form (`ret 8`, the state on the stack). Body unchanged.
+// Compare each axis loop on the original and on a while loop collecting volumes, a for loop
+// breaking at the first hit, two speed-limit reads, zero-based partition and float draws.
+// Initial velocity 822/956, speed clamp 822/956,
+// scale acceleration 823/885, add to velocity 854/887, both 823/887, reciprocal inside
+// the loop 854/887, inverse transform 822/948, all velocity loops 823/887. The gather with
+// spawn, clamp or transform keeps EBX and the 0x38390 call but is 142 bytes short and raises
+// 0x36b50 to 249. Acceleration loops restore the extra stack argument and expand the call.
+// M3 lane 5 r321 (fast screen with 0x38390, 0x391f0, 0x27aa0 and 0x22bbca MATCH, 0x36b50 242 each run; control 822).
+// Retail's 0x38390 has this function as its only caller and still calls it. Forms: the scan under `if (!inside &&
+// volume_count > 0)` (implied by the scan's own count) 879 (3499 B, frame 0xd4; 0x38390 still expands, unlike the
+// nearby-count guard above); the exclusion distance computed ahead of one `if (exclusion > 0.0f && ...) inside = true;
+// else` with the scan as a `for` that sets the flag and breaks 840 (3491 B); the spawn arm's lifetime and size draws
+// through random_real_range_28580 847 (3491 B); `inside` initialised from the whole exclusion test 822; the scan
+// index declared at the top of the particle loop 822. Body unchanged.
+// M3 lane 3 r382 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B).
+// Retail's draws run on float constants: the jitter is loaded on the x87 stack ahead of the draw, the fraction is
+// multiplied by the float 1/65535 and doubled by `fadd st0, st0` (no fold), and the new lifetime is `r * 0.7f + 0.1f`
+// with 0.7f exact. The file's random_real_range_28580 (its result named inside) keeps the doubling unfolded. Forms: the
+// three jitter draws through random_real_range_28580(-1, 1) 824 (row arithmetic retail's, jitter loaded late); as
+// `random_real_28580() * 2.0f - 1.0f` 822 (still folded); the jitter read into `varied` first, then `+=` the draw 856
+// (3499 B, rows exact); a three-call inline taking the jitter by value 856 (same code); that with every other draw
+// through the two float helpers 892 (3535 B); the same with the jitter rows of the first form 887 (3519 B). On the
+// `while` gather (0x38390 a call): alone 986 (3316 B, `ret 8`); with every draw through the float helpers 926 (3354 B,
+// `ret 8`); + the nearby scan as for/break + the speed limit read from the state at each use 941 (3357 B, state in
+// EBX, `ret 4`, frame 0xd0; without the float draws 975); + the players clamp as a `long divisor` 924; + the particle
+// loop `for (j = start; j < start + count; ++j)` 874 (3389 B); + a two-arm lifetime (`inverse` in each arm, the new
+// life through random_real_range_28580(0.1f, 0.8f), divided, then stored) 865 (3405 B); with `random_real_28580() *
+// 0.7f + 0.1f` 871 (0.7 folded into the 1/65535); the new life stored ahead of the divide 861 (3405 B); stored to the
+// particle and divided from it 861; + the alpha as `distance / (0.2f * 0.2f) * fade * 256.0f` 861 (still folded); as a
+// named `alpha` 846 (3421 B); as a named ratio (`ratio * fade * 256.0f`, retail's fld/fmul order) 846; + the alpha arm
+// first under `if (!wrapped)` 846 (arms swapped: match-only). Left on that form: the gather's two cursors and its
+// `test ebp, ebp; jle`, the lifetime arms' duplicated `vx * inverse` / `vz * inverse`, the extent copy's cell order.
+// Held as a patch. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

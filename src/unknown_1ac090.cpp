@@ -115,7 +115,7 @@ static inline real random_range(real lower, real upper)
 	return lower + (upper - lower) * random;
 }
 
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 void function_26def0(long actor_index, long owner_index = NONE);
 bool function_1f86f0(long index);
 short __stdcall function_1ac100(long actor_index, s_slot *slot, s_slot *next);
@@ -201,7 +201,7 @@ short __stdcall function_1ac100(long actor_index, s_slot *slot, s_slot *next)
 		local_1(g_510c54->field_2_3 * 0.5f, &state->unknown22);
 		if (actor->prop_index != NONE)
 			function_265bb0(actor_index);
-		if (function_e68c0(0x24, actor->unknown018))
+		if (function_e68c0(actor->unknown018, 0x24))
 		{
 			g_46eeb8[0x2c]->unknown8 = g_46f348;
 			*next = *slot;
@@ -215,7 +215,7 @@ short __stdcall function_1ac100(long actor_index, s_slot *slot, s_slot *next)
 		result = 0x2b;
 	else if (state->ticks == 0)
 	{
-		function_e68c0(0x27, unit_index);
+		function_e68c0(unit_index, 0x27);
 		g_46eeb8[0x2b]->unknown8 = g_46f348;
 		result = g_46fbe4;
 	}
@@ -250,7 +250,7 @@ bool __stdcall function_1ac300(long actor_index, s_slot *slot)
 
 	switch (UNIT_MODE(actor->unknown018))
 	{
-	case 6: result = function_e68c0(0x25, unit_index); break;
+	case 6: result = function_e68c0(unit_index, 0x25); break;
 	case 7: result = true; break;
 	}
 	return result;
@@ -551,7 +551,7 @@ void __stdcall function_1ad400(long actor_index, s_slot *slot)
 	if (!state->unknown39)
 	{
 		if (mode == 6 || mode == 7)
-			function_e68c0(0x27, unit_index);
+			function_e68c0(unit_index, 0x27);
 		if (!ACTOR_VIEW_3C(actor)->unknown03c && ACTOR_VIEW_3C(actor)->unknown3f4 != NONE)
 			function_26def0(actor_index);
 	}
@@ -1050,7 +1050,7 @@ bool __stdcall function_1acb50(long arg_0, s_slot *arg_1)
 	if (local_4 != 7)
 	{
 		if (local_4 == 6)
-			function_e68c0(0x27, local_3);
+			function_e68c0(local_3, 0x27);
 		if (!REFERENCE_EQUAL(local_0->unknown418, g_470fa0))
 			function_262800(arg_0, local_0->unknown418, false);
 	}
@@ -1130,7 +1130,7 @@ bool __stdcall function_1acda0(long arg_0, s_slot *arg_1)
                     function_1fb7e0(0x8a, arg_0, NULL, local_3->object_index, NONE);
                 if (!local_1->unknown3b)
                 {
-                    function_e68c0(0, local_0->unknown018);
+                    function_e68c0(local_0->unknown018, 0);
                     local_1->unknown3b = true;
                 }
                 local_1->unknown10 = true;

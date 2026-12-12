@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "shader_storage.h"
+#include "render_state_cache.h"
 #include "view_context_storage.h"
 #include "unknown_11c920.h"
 #include "globals.h"
@@ -18,8 +19,10 @@ void __stdcall function_1c710(void *arg_0);
 void function_15180(D3DPIXELSHADERDEF const *arg_0);
 extern long g_4858b8;
 extern D3DPIXELSHADERDEF g_484f68;
+#if !GAME_BUILD
 extern dword g_4b8448, g_4b8308, g_4b82e8, g_4b82f4, g_4b82f8;
 extern dword g_4b8324, g_4b82ec, g_4b82e0, g_4b8450;
+#endif
 byte g_51ec9a;
 #include "texture_stage_storage.h"
 #include "texture_stage_dimensions.h"

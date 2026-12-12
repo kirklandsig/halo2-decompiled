@@ -9,9 +9,6 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
-#if GAME_BUILD
-#include "game_results_object.h"
-#endif
 
 s_counter_bits g_46ddc0[86] =
 {
@@ -102,11 +99,6 @@ s_counter_bits g_46ddc0[86] =
 	{ "unused7", 0, 0, 1023, 10 },
 	{ "unused8", 0, 0, 1023, 10 }
 };
-#if GAME_BUILD
-s_input_address (&g_51e8d4)[16] = g_game_results.addresses;
-#else
-s_input_address g_51e8d4[16];
-#endif
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -918,15 +910,6 @@ void function_199310(byte *results)
 	}
 }
 
-#if GAME_BUILD
-extern byte &g_510cb2;
-extern long &g_510de0;
-extern long &g_510de4;
-#else
-byte g_510cb2;
-long g_510de0;
-long g_510de4;
-#endif
 #include "online_round_state.h"
 
 long __stdcall function_73b10(long a, long b);
@@ -935,13 +918,6 @@ void __stdcall function_b3e90(byte *results);
 void function_232d77(void);
 
 #include "unknown_157450.h"
-
-/* the results' flag: the game has teams (0x510ddb, inside the results at 0x510cb0) */
-#if GAME_BUILD
-extern byte &g_510ddb;
-#else
-byte g_510ddb;
-#endif
 
 struct s_score_display;
 void function_23f3e0(s_score_display *display, long mode, bool fallback);
@@ -1758,6 +1734,29 @@ static inline long team_score_195ed0(long team)
 // all inline helper calls in Loops 2 & 4 together all tie `240` (`1269 B, 8/7 calls, bp=0`); Loop 1 & Loop 2 `<= 15`
 // `242` (`1269 B, 8/7 calls, bp=0`), confirming none of these non-`while` Loop 1/2/4 rewrites shifts Loop 3's LTCG
 // inline weight. Body unchanged at 100.
+// M3 lane 16 r253 (fast checks; control 100 at 1211/1210 B): the whole results block modelled as one object for
+// the check build (every piece name from 0x510cb0 to the address entries a field of one 0xdcd8-byte object, no
+// piece left as its own global; a diagnostic model, not kept). Over the 225 functions of the block's seven user
+// files: this function 76 with its body unchanged, and two matched functions move: 0x196470 158 (751/776 B) and
+// 0x1994a0 1 (its loop-end pointer past the address entries is unverified while the object is not named for
+// 0x510cb0). With lane 4 r302's forms on top this function reaches 1 (1210 B, the same end-pointer field only), so
+// the model plus those forms is the match the held one-object leads describe. The blocker is 0x196470: in its
+// device loop the record-index NONE test becomes a pointer compare against the record base less one record
+// (inside the object), where retail and main keep a separate offset counter for it; reaching its records
+// through input_device(index) instead of the first record's pointer keeps 158. The block with the device records
+// left as their own global keeps 0x196470 matched but puts this function at 315 (1197 B), 316 with lane 4's
+// forms: the teams flag is then read ahead of the record stores again. So the two functions want conflicting
+// models (this one the records and the flag in one object, 0x196470 the records' base within one record of
+// their own start); one of them still has another source form for its record access. Body unchanged.
+// M3 lane 6 r306 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH unless noted; control 100 at 1211/1210 B, aligned 45). LEAD, HELD as a patch: the whole results block as one
+// object of the game build's results-block type (the check build's piece names defined as that object's bytes at
+// their offsets, one 0xdcd8-byte definition, nothing else changed) gives 76 with the body unchanged and matches
+// 0x1994a0 (the byte-array model of r253 left its end pointer at 1); with lane 4 r302's forms on top this function
+// MATCHES (0x1994a0 MATCH), and the only loss in the image is 0x196470 (158, its NONE test folded into a pointer
+// compare, see its note); with 0x196470's second player loop as a plain `for` 666. Diagnostics: the teams flag's
+// address taken by a data initializer 100 (same code: the flag load still rises above the copy, so it is not escape
+// but the separate symbols); the flag declared volatile 732 (789 B: the player loop stops unrolling). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
@@ -2026,11 +2025,7 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
-#if GAME_BUILD
-extern s_196d20_sample (&g_515c34)[1000];
-#else
-extern s_196d20_sample g_515c34[];
-#endif
+#define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
 
 static inline s_record_player *record_player_try_get(long index)
 {
@@ -2385,8 +2380,8 @@ s_surface_description *function_192e60(long index);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
 // Retail 0x195a40, for the game build only (not matched): it clears and fills
-// the game results object, which only the game build has as one object
-// (include/game_results_object.h); &g_510cb0 is its base there.
+// the game results object (include/game_results_object.h, one object in both
+// builds); &g_510cb0 is its base.
 void function_195a40(void)
 {
     byte *results = (byte *)&g_510cb0;

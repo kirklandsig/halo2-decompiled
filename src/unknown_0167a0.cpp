@@ -803,7 +803,33 @@ void __stdcall function_17960(byte *state, word const *range)
     }
 }
 
-const dword g_467068[8] = { 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000,
+struct s_texture_stage_parameter
+{
+    word state;
+    byte index;
+    byte value_type;
+};
+
+s_texture_stage_parameter g_467020[7] = {
+    { 75, 0, 0 }, { 75, 1, 0 }, { 61, 2, 2 }, { 77, 3, 1 },
+    { 78, 4, 1 }, { 157, 5, 1 }, { 138, 6, 0 }
+};
+
+s_texture_stage_parameter g_46703c[11] = {
+    { 6, 0, 1 },
+    { 30, 1, 0 },
+    { 29, 2, 0 },
+    { 29, 3, 0 },
+    { 22, 4, 1 },
+    { 23, 5, 1 },
+    { 25, 6, 1 },
+    { 24, 7, 1 },
+    { 26, 8, 1 },
+    { 27, 9, 1 },
+    { 0, 0, 0 }
+};
+
+dword g_467068[8] = { 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000,
     0x00ffffff, 0x00ff0000, 0x0000ff00, 0x000000ff };
 
 /* the shader's output remapping, a packed range of its remapping table */
@@ -1050,25 +1076,6 @@ bool function_1b2c0(byte const *state, real *out, long index, long component, lo
 }
 
 #include <xtl.h>
-struct s_texture_stage_parameter
-{
-    word state;
-    byte index;
-    byte value_type;
-};
-const s_texture_stage_parameter g_46703c[11] = {
-    { 6, 0, 1 },
-    { 30, 1, 0 },
-    { 29, 2, 0 },
-    { 29, 3, 0 },
-    { 22, 4, 1 },
-    { 23, 5, 1 },
-    { 25, 6, 1 },
-    { 24, 7, 1 },
-    { 26, 8, 1 },
-    { 27, 9, 1 },
-    { 0, 0, 0 }
-};
 dword __cdecl pack_color3f(color3f const *color);
 
 PRIVATE __forceinline long rounded_shader_integer(real value)
@@ -1092,10 +1099,6 @@ PRIVATE __forceinline long packed_shader_alpha(real value)
     return result;
 }
 
-const s_texture_stage_parameter g_467020[7] = {
-    { 75, 0, 0 }, { 75, 1, 0 }, { 61, 2, 2 }, { 77, 3, 1 },
-    { 78, 4, 1 }, { 157, 5, 1 }, { 138, 6, 0 }
-};
 
 // @retail 0x1a170
 void __stdcall function_1a170(byte *state, s_packed_shader_range const *range)
@@ -1534,7 +1537,15 @@ void function_19ca0(byte *state, word const *range)
             dword mask = g_467068[component];
             function_1b2c0(state, values, entry[3], entry[2] & 7, 0, (entry[2] >> 3) & 7);
             if (*(word const *)entry & 0x800)
-                for (long j = 0; j < 4; ++j) values[j] = (values[j] + 1.0f) * 0.5f;
+            {
+                // a while loop: with a for loop here 0x131e50 below expands, where retail calls it
+                long j = 0;
+                while (j < 4)
+                {
+                    values[j] = (values[j] + 1.0f) * 0.5f;
+                    ++j;
+                }
+            }
             values[0] = values[0] < 0.0f ? 0.0f : values[0] > 1.0f ? 1.0f : values[0];
             values[1] = values[1] < 0.0f ? 0.0f : values[1] > 1.0f ? 1.0f : values[1];
             values[2] = values[2] < 0.0f ? 0.0f : values[2] > 1.0f ? 1.0f : values[2];
@@ -1563,7 +1574,15 @@ void function_19ca0(byte *state, word const *range)
             dword mask = g_467068[component];
             function_1b2c0(state, values, entry[3], entry[2] & 7, 0, (entry[2] >> 3) & 7);
             if (*(word const *)entry & 0x800)
-                for (long j = 0; j < 4; ++j) values[j] = (values[j] + 1.0f) * 0.5f;
+            {
+                // a while loop: with a for loop here 0x131e50 below expands, where retail calls it
+                long j = 0;
+                while (j < 4)
+                {
+                    values[j] = (values[j] + 1.0f) * 0.5f;
+                    ++j;
+                }
+            }
             values[0] = values[0] < 0.0f ? 0.0f : values[0] > 1.0f ? 1.0f : values[0];
             values[1] = values[1] < 0.0f ? 0.0f : values[1] > 1.0f ? 1.0f : values[1];
             values[2] = values[2] < 0.0f ? 0.0f : values[2] > 1.0f ? 1.0f : values[2];

@@ -54,14 +54,6 @@ void c_shape_owner::v2(char const *name)
 	((c_a *)this)->c_a::v2(name);
 }
 
-void c_shape_owner::get_bounds(transform_2df220 const &transform, float tolerance, bounds_2df220 &bounds) const
-{
-	// The tree queries the child at 0xc. Its separate held reference is at 0x14.
-	shape_2df220 const *child;
-	memcpy(&child, field_8 + 4, sizeof(child));
-	child->slot_6(transform, tolerance, bounds);
-}
-
 float c_shape_owner::reach(__m128 const &direction) const
 {
 	return ((shape_2df220 const *)this)->function_2df220(direction);

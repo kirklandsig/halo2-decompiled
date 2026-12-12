@@ -80,17 +80,20 @@ script_value __stdcall function_20a110(script_value v)
 	return v;
 }
 
-// Slots of the type cast table g_4f5770 (hs_evaluation.cpp); they start at
-// zero, as in retail, and function_20a1a0 (unknown_20a130.cpp) stores these
-// casts into them at run time.
+// Slots of the type cast table g_4f5770 (hs_evaluation.cpp), wanted type * 62 + returned type; they start at
+// zero, as in retail, and function_20a1a0 (unknown_20a130.cpp) stores these casts into them at run time
+// (verified at 0x20a1b7..0x20a252: its stores go to 0x4f5c60, 0x4f5c64, ... inside the table at 0x4f5770). The
+// names are the table's own slots, not storage of their own.
 typedef script_value (__stdcall *script_cast_proc)(script_value);
-script_cast_proc g_4f5c60;
-script_cast_proc g_4f5c64;
-script_cast_proc g_4f5c6c;
-script_cast_proc g_4f5d5c;
-script_cast_proc g_4f5d60;
-script_cast_proc g_4f5df0;
-script_cast_proc g_4f5e50;
-script_cast_proc g_4f5e58;
-script_cast_proc g_4f5f48;
-script_cast_proc g_4f5f4c;
+typedef long (__stdcall *t_runtime_cast)(long);
+extern t_runtime_cast g_4f5770[0x3e * 0x3e];
+#define g_4f5c60 (*(script_cast_proc *)&g_4f5770[5 * 62 + 6])
+#define g_4f5c64 (*(script_cast_proc *)&g_4f5770[5 * 62 + 7])
+#define g_4f5c6c (*(script_cast_proc *)&g_4f5770[5 * 62 + 9])
+#define g_4f5d5c (*(script_cast_proc *)&g_4f5770[6 * 62 + 7])
+#define g_4f5d60 (*(script_cast_proc *)&g_4f5770[6 * 62 + 8])
+#define g_4f5df0 (*(script_cast_proc *)&g_4f5770[6 * 62 + 44])
+#define g_4f5e50 (*(script_cast_proc *)&g_4f5770[7 * 62 + 6])
+#define g_4f5e58 (*(script_cast_proc *)&g_4f5770[7 * 62 + 8])
+#define g_4f5f48 (*(script_cast_proc *)&g_4f5770[8 * 62 + 6])
+#define g_4f5f4c (*(script_cast_proc *)&g_4f5770[8 * 62 + 7])

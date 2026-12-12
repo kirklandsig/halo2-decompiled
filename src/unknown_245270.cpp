@@ -1570,6 +1570,53 @@ void function_245400(s_source_245400 const *source, long index,
 // mk=45`), + `fwd` pointer 129 (`783 B`), `cross3f+dot3f` 131 (`783 B`), `n0`/`n1` vector pointers 206 (`fr=0x24`),
 // `ak`+`bi`+`bj` 215 and `ak`+`bk`+`bi` 224 (5-vs-4 ref counts break `0x245aa0` 3). Still BLOCKED-BY 0x142640 (`/Ob1`)
 // and cross/row operand-rank ties. Body unchanged at 163.
+// M3 lane 8 r299 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, all MATCH each run; control 163,
+// aligned 200). Forms: the two side flags declared inside the plane test 222 (794 B); the point through the existing
+// out-of-line point transform (0x142570) 393 (599 B, stays a call); the facing compares written constant first 163
+// (same code); the material table read ahead of the surface 165; the material compare's sides swapped 163 (same code).
+// Still BLOCKED-BY 0x142640 (its file's /Ob1). Body unchanged.
+// M3 lane 7 r293 (H2M_FAST with 0x245aa0, 0x245400 and 0x244de0, MATCH each run; control 163). On lane 15 r210's lead
+// (held as a patch; re-applied, 38 at 791 B, aligned 19, register-masked 14): the dot written k, j, i or i, j, k by
+// hand and each cross row's product operands swapped, 38 each (the same code); the edge through the existing
+// vector3d_from_points3d 178 (795 B); the first plane's k named ahead of both cross rows (retail's one load) 162 (788
+// B), with the two plane pointers declared second-first 158, with the named k as the i row's first operand 162 and the
+// pointers swapped 158. Only the shared first-plane load moves anything. Body unchanged; still BLOCKED-BY 0x142640 (its
+// file's /Ob1).
+// M3 lane 13 r223 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, MATCH unless said; control
+// 163 at 783/783 B). Reading of retail's listing: `lea edx, [ecx + edx*8]` at the top forms the second material
+// element's address and never reads through it, so the source held both elements as pointers; both codes are widened
+// into dword homes and each side bit is `shr 15; and 1` on a reload. Forms: element pointers with the codes read at
+// each use, the plane decode ahead of the edge, the vector and the point through the existing 0x142640 and 0x142570
+// and the result pointers picked in an if/else 541 (438 B, both stay calls; 0x245aa0 3); element pointers, codes read
+// through them at each use, named masked indices, sides as `((dword)code >> 15) & 1` and the edge formed after the
+// plane decode 136 (787 B, +0x35, frame 0x2c: retail's first 20 instructions and every row to `pop ebp; je` but XMM
+// numbers), the same with main's statement order (the edge ahead of the plane decode) 190 (783 B), so the 136 is a
+// statement-order form and stays a lead; the 136 form with the facing value from a file-local inline taking both
+// normals and the edge 159, with that helper's dot written i, j, k 159 (same code); the 136 form with the vector part
+// through a file-local copy of 0x142640's body 170 (791 B), with the result pointers picked in an if/else 170 (same
+// code). Body unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1 keeps it a call here).
+// M3 lane 11 r233 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850, MATCH unless said; control 163
+// at 783/783 B, aligned 48). Forms: the plane test as a compare of the two plane pointers 224 (766 B, 0x245aa0 108);
+// the transformed point declared at function scope 163; the cross result declared beside the edge 163 (the same code
+// each); the first material's index read after the second material's code 165; the cross taking both normals
+// straight from the plane table (no plane pointer locals) 207 (0x245aa0 43). Body unchanged; still BLOCKED-BY
+// 0x142640 (its file's /Ob1).
+// M3 lane 11 r235 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850, 0x142640, 0x16c2f0, 0x109a00 and
+// 0x2105b0, all MATCH each run; control 163; lane 3 r364's 55 lead, 0x142640 moved unchanged into its own /O2 file, held
+// as a patch, rebuilt 55 at 787 B, first +0x35). Diagnostic on that lead: 0 to 7 unused initialised locals ahead of the
+// plane pointers by 0 to 3 extra parenthesis pairs on the first cross product: the locals change nothing, the pairs cycle
+// 55 / 117 / 138 / 55 (789 B), so no phase cell beats the lead. Forms on the lead: the second plane pointer declared first
+// 57; the three cross rows as named scalars (i, j, k) summed k, j, i 55 (same code: only a vector cross local moves the
+// edge's registers); the sides as `code < 0` 169 (767 B); each cross product written second-plane first 55 (same code);
+// the edge vector formed ahead of the plane table pointer 200 (first +0x2). Retail loads the first plane's k once and
+// reuses it for the i and j rows (`movaps`), every other product loads the second plane's component first. Body
+// unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1).
+// AC678. Project the cross in each side test. For the disjunction, conditional and two
+// rejection tests respectively, the original loads give 238/234/229. Decode before the
+// edge with the second record pointer or both pointers 164/206/246 each, early edge
+// 210/208/248, saved short codes decoded first 232/212/250. The 164s get the 0x2c frame
+// and the entry to +0x35 but reuse k from the other normal.
+// cross3f_staged ties all three tests with the original loads and both record forms.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

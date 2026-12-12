@@ -4,6 +4,9 @@
    input they generate (lane H) */
 
 #include "unknown_120d80.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "unknown_11c920.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -745,7 +748,9 @@ long function_190565(void)
 	return best;
 }
 
+#if !GAME_BUILD
 bool g_54d5a0;
+#endif
 
 bool function_8d7c0(void);
 c_class_1473c9 *window_manager_open_channel_3_screen(word user_flags, long load);

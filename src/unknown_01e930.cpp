@@ -7,6 +7,9 @@ registers: the allocations come from a permanent block of physical memory
 and are tracked in g_4e9148. */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "globals.h"
 #include "unknown_01e930.h"
 #include "unknown_03d380.h"
@@ -27,7 +30,9 @@ long g_510c64;
 /* the available physical memory, in kilobytes */
 long g_47ff80 = NONE;
 dword g_51ebec;
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 extern byte g_4e6388;
 
 void __stdcall function_18f1c0(long a);
@@ -947,6 +952,95 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `1046 B, fr 0x34`), whereas a 4-byte `dword` at `+0x18` assigned from a cast of `time_stamp_counter_read()` is DSE'd
 // (353 at `1032 B`). Remaining: `/arch:SSE`, non-volatile 4-byte origin of the two entry `status+0x18` stores, and
 // `0xa` in `ebp` at `fr 0x40`.
+// M3 lane 13 r217 (fast screen with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; in place;
+// control 274 at 1101 B): the movie's size read through the global at each use with no pointer local 274; the texture
+// size and data outputs declared at the top 274; both 274; the large flag as a const local 274 (all the same code);
+// the texture outputs zero-initialised where they are declared 282 (1109 B). Body unchanged.
+// M3 lane 16 r255 (fast screen with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; in place;
+// control 274 at 1101 B, aligned 137): the menu flag as one conditional expression on the 0x200 bit 274; the early exit
+// as a nested test (the call's result first, then the 0x100 bit) 274; the large flag declared and set at the top,
+// ahead of the memory-status update 291 (aligned 179); the size typed `dword` 274 (aligned 138); the timeout's clock
+// reading named before the subtraction 274 (the 274s the same code but the `dword` size). Body unchanged.
+// M3 lane 6 r308 (fast screens with this file's other functions and 0x12bf90, all matched ones MATCH each run; control
+// 274 at 1101 B). In place: the retry loop through the existing function_80e14 with the size local, plus the sound
+// object read once into a local for its test and call, 314 (1071 B); the same with the size read back from the global
+// 315 (1070 B). In a file of its own with /arch:SSE (the allowed move), on M3 lane 1 r99's 150 lead (re-measured 150 at
+// 1098 B, frame 0x44): both counter reads through the existing function_80e13 296 (1085 B) with retail's 0x40 frame,
+// retail's start code (`[esp+0x20]`/`[esp+0x24]` zeroed, rdtsc, high half to `[esp+0x24]`, low half to EDI) and retail's
+// memory-status clear except its two extra EBX stores to status+0x18 (the top `start = 0` is then removed); that with
+// the elapsed clock also zeroed at the top 296 (same code, removed as well); the texture outputs declared after the
+// movie checks on the 150 lead 150 (same code). Left on the 1085 B form: the two entry stores (8 B), the loop pad
+// `lea ecx, [ecx]` (3 B) and 2 more bytes. Body unchanged.
+// M3 lane 6 r309 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; this file's other
+// matched functions MATCH each run). Reading: retail passes the texture-size output at the name parameter's own stack
+// slot (the parameter is dead by then), and so does the 1085 B form with both counter reads through function_80e13
+// (frame 0x40); the 150 lead's extra frame dword is the start time's own home, kept by its zero at the top. On the 150
+// lead: the elapsed time also zeroed at the top 150 (same code); the start read straight from the raw counter reader
+// 257 (1085 B, frame 0x40: the top zero's two stores then stay at the start's home, where retail has two stores to the
+// status record's 0x18 dword); both reads from the raw reader 297 (1054 B, frame 0x38); the start declared at its read
+// with no top zero 302 (1085 B). On the function_80e13 form: both texture outputs zero-initialised where they are
+// declared 145 (1098 B, frame 0x48: their two zero stores stay at the entry, at their own homes); only the size output
+// so 287 (1098 B, frame 0x44); only the data output so 287. LEAD: the 145 form (move kept only on a match). Body unchanged.
+// M3 lane AO r16 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run;
+// control 274 at 1101 B). Only the texture data output zero-initialised at the top 281 (frame 0x40 as retail; its zero
+// store lands at retail's frame+8 home of that output, where retail has the mask); both outputs so 290 (1103 B);
+// `unknown03` as one conditional expression 274 (same code); the data output zeroed at the top with the block's
+// NULL moved after the start time 279 (1101 B, frame 0x40, `push ebx` at retail's place and the block's `xor esi, esi`
+// after rdtsc as retail; lead for the SSE file, order only); that with both selections on `flags & 0x100` 289 (1098 B);
+// with the skippable flag set false by the call's test 298 (1117 B); with `dword large` 294 (1106 B); both 295 (1122 B).
+// Reading: retail's two entry EBX stores at status+0x18 are not the data output (its zero goes to frame+8). Body unchanged.
+// M3 lane 3 r376 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x1564e0, 0x156b30 and 0x156960,
+// all MATCH each run; in place control 274 at 1101 B). In a file of its own with /arch:SSE (the allowed move, screened
+// only), starting from main's body: the retry loop through the existing function_80e14 reading the stored size back,
+// the size as `(flags & 0x100) ? 0x1400000 : 0x400000` and the movie flags as the same test, 295 (1078 B, frame 0x3c);
+// the block declared at that call with no NULL at the top 295 (same code); one `loading` result for both 0x2148b0 calls
+// with the skip flag started true and cleared by the second call (match-only) 280 at retail's 1098 B and 0x40 frame
+// (the memory-status clear then sits at retail's slots, without retail's two EBX stores to status+0x18, and the
+// 0x100 mask is held in ESI where retail spills it and keeps the size in EBP); on that, the movie opened by one call per
+// arm of the mask test 284 (1087 B), with the sound object read once into a local as well 304 (1077 B). Retail's two
+// entry stores write a dword nothing else in its frame uses (status+0x18; the surround bins end at status+0x0c), so
+// they read as a dead variable's zero stores kept by the inline asm that follows. Body unchanged.
+// M3 lane 2 r223 (fast screens with this file's other functions and 0x12bf90, all matched ones MATCH each run; control
+// 274 at 1101 B). Both not-loading tests through one new file-local inline predicate (two callers): its body as a
+// result started true and cleared when the loading query answers 252 (1106 B; a flag set by a test, so match-only: the
+// direct body `return !function_2148b0(0);` is 274, the same code as main); the predicate returning false or true from
+// two returns 274 (same code); with the size and the movie flags tested on `flags & 0x100` directly (no `large`): the
+// started-true body 280 (1106 B), the direct body 274 at retail's 1098 B. Lead: the started-true predicate (match-only),
+// whose stored true ahead of the call is retail's. Body unchanged.
+// F543 (fast 274). One boolean for both loading calls, function_80e14, single movie open. Pairs below
+// are the original sound and texture tests / a single direct_sound read and a positive texture tail.
+// With the second loading result negated, local size 304/307, dword mask 300/309, stored size and
+// direct mask tests 307/305. Initialize skip from bit 0x200 and clear it on loading 245/238, 280/287,
+// 281/302 respectively. Start skip true in the unmasked branch 261/286, 269/286, 278/279. On 238 the
+// 1098 B include six trailing int3 bytes, frame 0x3c. On 279 the frame is 0x40 and the skip branch
+// matches, but the two entry zeros are missing and ESI holds the mask. NOT kept: test-set flag.
+// With the bit-first skip decision and the original retry, shared loading boolean or direct queries
+// 275/277, with function_80e13 286/288. Short-circuit skip or true before the second query with that
+// reader 286/260 (260 grows to 1114 B). Direct queries or short-circuit skip with function_80e14 245/280.
+// The 245s also have four int3 bytes after the return. Body restored.
+// M3 lane 3 r381 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x1564e0, 0x156b30 and 0x156960,
+// all MATCH each run; in place control 274 at 1101 B). In the existing /arch:SSE file (the allowed move, screened only),
+// on lane 3 r376's 280 form (function_80e14, one `loading` result, the skip flag started true): the texture data output
+// zero-initialised at the top and set to NULL again 282 (1098 B, frame 0x44: the second store is merged away); a dead
+// `__int64 start = 0;` at the top 280 (same code); both outputs zero-initialised at the top with the size zeroed again
+// 265 (1098 B, frame 0x48: two `ebx` stores at the entry as retail, but to the outputs' own homes, and merged to one
+// each); the size's second zero after the memory-status update 270 (1098 B); the status record as `= {0}` with no memset
+// 291 (1082 B). Retail's two entry `ebx` stores go to one dword (status+0x18) and survive, so they are not two plain
+// stores to one local, which merge here. Body unchanged.
+// M3 lane 6 r316 (in a file of its own with /arch:SSE, screened only; the file's other 14 matched functions MATCH each
+// run). M3 lane 1 r99's 150 lead re-measured 150 (frame 0x44 against 0x40). On it: the counter reader's zero not
+// volatile 297 (1054 B, frame 0x38: its zero stores vanish and the top `start = 0` is packed into the status record at
+// +8/+0xc); that with both texture outputs zero-initialised 295 (1065 B); the outputs zero-initialised alone 288 (1101
+// B); the outputs zeroed with no top start zero 278 (1074 B); the top start zero declared after the outputs 150 (same
+// code); `start = 0` placed after the memory-status update 155. Reading: retail's two entry `ebx` stores fit the top
+// `start = 0`'s two dead halves, both packed into status+0x18 ahead of the status clear, and retail's live high half
+// of start shares the reader's high zero cell; the lead stores both halves after the clear in two cells of their own
+// and keeps start's high half apart, which is the 4 bytes. In place unchanged at 274; body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0x155e50/0x1565e0/0x1566c0/0x156620/0x1568d0, all MATCH each run; control
+// 274): the elapsed test as `(real)timing_ticks_to_seconds(elapsed) < 0.1f` 274 (same code); the direct-sound pointer
+// read once into a local for its two uses 279 (1098 B, retail's size); both 279; the large flag and size declared at
+// the top 288 (1100 B); the attempt counter declared at the top 287 (1101 B). In place unchanged at 274; body
+// unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

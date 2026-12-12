@@ -1486,6 +1486,117 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // HELD by machine 3: the 1266 bundle depends on two match-only forms (the three field_82 ternaries placed after
 // use_planar_velocity in place of the if/else, and the kinetic sqrt moved ahead of the normal copy); with both put
 // back as on HEAD it scores 1512 (6098 B), so the bundle stays a held patch until it reaches a byte match.
+// M3 lane 13 r217 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). The frame layout puts the whole 0x40-byte frame excess on the magnitude helper's five 12-byte input
+// copies: each instance gets its own slot (they interfere as inlined locals), 60 bytes that retail does not have, while
+// retail's x87 reads each vector from its own home. Forms of that helper: the three components read into scalar
+// locals 1596 (5996 B); the input bound by const reference 1647 (5996 B); the copy declared const 1291 (same code); the
+// vector taken by value at the four call sites 1291 (same code); the sum held in a double before the root 1361 (6249 B).
+// Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291 at
+// 6238 B). The normalizer computing its length straight from its vector (the three magnitude-only sites keep the
+// snapshot copy) 1449 (6150 B); the magnitude helper's copy inside a nested block 1291 (same code); its root through
+// sqrtf 1386 (6265 B); the normalizer as a single-exit result on this body (the scaling inside the inverted test) 1386
+// (6265 B); the final loop's steering dot through dot3f with the contact's direction first 1289 (6238 B, under the
+// bar). Body unchanged.
+// M3 lane 2 r215 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291 at
+// 6238 B, fast check 1291). Instruction-kind counts against retail: ours has one x87 negation more and retail nine more
+// SSE load/multiply pairs. That is the kinetic arm: retail takes the coefficient's root first, stores it, normalizes the
+// direction copy keeping the three scaled components in registers, forms the scale in SSE as zero minus the product and
+// writes the friction vector straight from registers; ours takes the root after the normalizer, so the product stays on
+// the x87 stack and the normalized copy is stored and read back (the early-root form above, held as match-only).
+// Two isolated operand-order rows remain in the first loop's two closing adds (retail adds destination + source at the
+// first add's j and source + destination at the second add's k; ours the reverse at both). New this round, redundant
+// paren pairs as an operand-order phase: one, two and three pairs around the first loop's steering product 1337, 1341,
+// 1365 (6249 B); one, two and three pairs around the contact loop's damping product 1327, 1356, 1386 (6265 B). The
+// phase does move the products, but the unshifted one is the best of each four. Body unchanged.
+// M3 lane 12 r250 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). Forms of the magnitude helper: its copy declared bare and assigned 1291 (same code); the copy filled
+// member by member 1596 (5996 B: the copy is then dropped and the squares go to SSE, the direct read's code); the
+// copy's length through dot3f 1328 (6238 B); the float sum named ahead of the root 1327 (6238 B); the copy made from a
+// `vector3f const &` bound to the argument 1386 (6265 B). Only the whole-aggregate copy keeps retail's x87 squares
+// (`fld m32; fmul m32` read twice), but each inlined copy keeps its own home. Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). The wheel's +0x88 factor in a two-use named local declared at its first use 1375, at the wheel loop's
+// top 1365 (retail loads it in the steering clamp's first block and keeps it in a register for both products); the
+// contact definition's bit 1 read at each of its two uses (no local_41) 1368 (6249 B); the steering update's test
+// reusing the dot it has just summed (`local_77 > 0.0f`) 1283 (6249 B; not retail: retail sums that dot a second
+// time, k and j first, right ahead of the compare, so the gain is positional); the excess slip computed after the
+// impact direction's normalize 1320 (6249 B); the query row pointer formed after the 0x207ab0 call 1299. Retail's
+// last magnitude squares the scaled vector in x87 from its own frame cells, each component loaded twice. Body
+// unchanged.
+// M3 lane 5 r315 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run;
+// control 1291 at 6238 B, masked aligned 877). Frame ledger: every 12-byte aggregate here interferes with every other
+// (even ones in disjoint blocks), so each of the magnitude helper's five inlined input copies keeps its own 12-byte cell:
+// 60 of the 64 frame bytes over retail. With the helper reading its argument directly (1596, 5996 B) the normaliser's
+// site already squares from the vector's own cells as retail (`fld m32; fmul m32` at retail's offsets). On that read:
+// the kinetic arm's root taken ahead of the direction copy 1554 (6040 B, masked 777; x87 counts then equal retail's
+// but for the last root); its four factors reordered 1554 / 1596 (same code); the scale as `0.0f - product` 1547
+// (6040 B, masked 801); the last block's root as a float sum of the scaled vector's squares (no double casts, i, k, j)
+// with the early root 1520 (6056 B, masked 752: every x87 count now equals retail's), with the zero-minus scale 1506
+// (6040 B, masked 766), without the early root 1588; that float root alone on this body 1327 (6238 B, masked 889); the
+// kinetic factor order alone 1291 (same code). Still short by the contact pass's three per-pass multiplies, retail's
+// second exit and the contact loop's block order. Body unchanged.
+// M3 lane AO r16 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). The magnitude helper squaring in double straight from its argument 1556 (6044 B: each component is then
+// loaded once and squared on the x87 stack, where retail multiplies by the memory operand again); the same double
+// squares on the copy 1341 (6238 B); the scale helper written as three statements 1441 (6201 B); the last loop's member
+// count read through the member-list pointer 1311 (6218 B); the last block's magnitude through the magnitude helper
+// 1370 (6281 B); the list-full test without the unsigned cast 1291 (same code); the steering dot through dot3f
+// (contact first) 1289 (under the bar); the first loop's yaw product as `0.0f - product` 1365 (6249 B). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B, frame 0x5cc against retail's 0x58c). Forms: the magnitude helper's input copy declared const 1291
+// (same code); the definition and owner-record pointers defined in the other order 1291 (same code); the ray record
+// declared once ahead of the first loop 1386 (6265 B); the normaliser's velocity copy declared bare and then assigned
+// 1291 (same code); the linear and angular velocity outputs declared separately, angular first, 1291 (same code).
+// Body unchanged.
+// M3 lane 11 r232 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B). With the magnitude helper reading its argument directly (re-measured 1596, 5996 B) the first
+// normalise squares local_56 from retail's own cells (+0x80, +0x7c, +0x78), so retail's helper takes no copy; among the
+// bytes then missing are two aggregate copies retail makes at the second projection (field_4c into +0x84 and the
+// contact normal into +0xd0, the projection reading that normal copy) and the final search loop, which retail lays out
+// after the tail. Forms: the helper's input bound by const reference with the squares in double 1548 (6044 B); the
+// magnitude-only sites reading directly while the normaliser keeps its copy 1472 (6108 B); the direct helper with the
+// second projection's dot taken from local_58 1599 (5996 B); local_99 initialised by an aggregate select of local_58
+// or local_60 1346 (6265 B), with the direct helper 1584 (6012 B). Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control 1291
+// at 6238 B, frame 0x5cc, register-masked aligned 877). Retail's second projection copies the contact normal into a
+// frame cell (+0xd0) beside the field_4c copy (+0x84) and subtracts from the copy's cells. Forms: a named copy of the
+// normal used for the three subtractions 1512 (6335 B, masked 905); the copy taken ahead of the dot and used by it as
+// well 1510 (6335 B, masked 882); the normaliser squaring its argument directly while the magnitude-only sites keep
+// the copy 1449 (6150 B, frame 0x5b4, masked 819); that with the named normal copy 1331 (6223 B, frame 0x5c4, masked
+// 884); the magnitude helper's squares summed i, j, k 1292 (masked 872). Body unchanged.
+// M3 lane 5 r319 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B, frame 0x5cc, aligned 1313, register-masked 877). A compile-only frame listing shows the magnitude
+// helper's input copy homed once per expanded site (five 12-byte cells), about retail's missing 0x40. Forms: the
+// object pointer defined ahead of the definition pointer 1291 (same code); the two velocity outputs declared ahead of
+// the component 1291 (same code); the component fetched after the velocity call 1362; the magnitude helper reading
+// its argument through a `vector3f const &` (no copy) 1647 (5996 B, frame 0x590, masked 821); that with the
+// conditional-copy normalise through normalize_inline 1586 (6012 B, frame 0x590, masked 794); that with the first
+// projection's normalise through normalize_inline 1647 (5996 B). Body unchanged.
+// M3 lane 15 r221 (reduced-image screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B, aligned 1313). Reading on the listed no-copy form (1647, 5996 B): its first normaliser is retail's
+// (the three differences stored to their homes, x87 squares from them); the 242 bytes it lacks are not at the
+// magnitude sites: retail has three `imul` contact indexings, more `[reg + N]` contact reads where ours steps a
+// pointer at `[reg - N]`, and one more `movaps`/`mov` copy per block. Forms: the magnitude helper reading through a
+// `vector3f const &` with the normaliser making its own copy for it 1547 (6092 B); the no-copy form with the squares
+// summed i, j, k 1647 (same code); the copy written member by member as an initialiser list 1596 (5996 B, the copy
+// folds); the squares summed into a named `real` ahead of the root with the copy kept 1327 (6238 B, aligned 1303),
+// without the copy 1647 (5996 B). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B). Diagnostic (not kept): 64 or 250 extra live `long` locals read ahead of the first loop leave the
+// contact loop strength-reduced (one `imul` against retail's three), so no limit on tracked locals explains retail's
+// memory-held counter. Forms: the query result row read as `local_36[local_38]` at each use (no row pointer) 1344;
+// the contact's sliding-mode bit read at each use (no bool) 1379 (6268 B); the contact normal read through the
+// contact at each use (no normal pointer) 1383; the duplicate scan with a `found` flag set at the match (match-only:
+// a flag set inside a test) 1289, which gives retail's scan shape (the hit jumps straight past the append); the
+// append test as `local_75 == local_33` 1354. Body unchanged.
+// M3 lane 5 r322 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B, frame 0x5cc). Forms: the planar-velocity magnitude taken from `&local_58` itself in its arm 1327; the
+// velocity pointer chosen inside one `if (use_planar_velocity)` that also takes the magnitude 1357 (6249 B); the
+// tangent's dot written normal first 1291 (same code); the second projection's dot taken ahead of the `local_58` copy
+// 1392 (6239 B); the first projection's dot read from the contact field ahead of the `local_56` copy 1339 (6265 B).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

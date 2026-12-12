@@ -613,6 +613,120 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // depends on match-only forms (block-first, `play`+`valid`, `moved` outside switch); next lead: put the real typed jump
 // struct on `s_actor_view` and resolve the facing switch bounds check / `0x1b0` frame gap without `__assume(0)`. Body
 // unchanged at 1509.
+// M3 lane 7 r290 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132/7132 B, +0x2, frame 0x1ac): `*reached = distance < radius` 1509, the jump helper's four values stored ahead of
+// its two flags 1509, and the facing test's dot product in natural operand order 1509 (all three the same code); the
+// closing jump flag stored right after the first copied value 1509 (the flag store follows the source; retail's
+// loads-ahead copy is still missing); the movement block's test through `actor` in place of a second lookup 1624
+// (7092 B). Body unchanged.
+// M3 lane 14 r216 (fast screen with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). The weapon placement buffer as 0xc4 bytes (the other callers' spelling) 1509 (same code); the
+// pending animation's facing dot through dot3f 1596 (7116 B); the turning dot through dot3f 1596 (7116 B); the weave's
+// sine and cosine through sinf/cosf 1596 (7116 B; the three are one phase: any added inline instance gives this code);
+// the weave's two element fields named where the test reads them and reused for the angle and period 1566 (7144 B,
+// first +0x13). Body unchanged.
+// M3 lane 3 r373 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, aligned 838, masked 369). The frame packer puts the weave's cosine in the angle's cell at the
+// bottom of the frame (it is stored after the angle's last read) where retail gives it a cell of its own. Forms: the
+// sine and cosine named in call order 1509; the turned copy declared just before the rotation 1509; the tick count
+// held as a short 1509; the cosine named and computed ahead of the sine 1503 (frame still 0x1ac; an evaluation order
+// picked by score, under the bar); the double-cast pair re-measured 1503; the weave turning the direction in place with
+// a saved copy restored when the trace is blocked, alone 1580 (7148 B: retail's 0x1b0 frame, aligned 771). Body
+// unchanged.
+// M3 lane AO r13 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Retail reads the axis (0x5d6) ahead of the override (0x454) after the 0x1e4a50 call and forms
+// the actor pointer with `lea` after reading the block index. Forms: the override declared ahead of the axis 1507
+// (declaration order, gain 2: NOT kept); throttle copied ahead of facing 1600 (7120 B); the block lookup after the axis
+// and override reads 1510; the radius initialised to 0.2 ahead of the block test 1636; threshold declared ahead of scale
+// 1510; the zero-length fallback copying `facing` 1592 (7120 B); the path entry declared ahead of `last` 1510; the input
+// copied by components 1681 (7116 B). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590, 0x26d100 and 0x1f50e0, MATCH each
+// run; control 1509 at 7132 B, aligned 838, register-masked 626). Reading: the move veto's unit test is the matched
+// 0x1f50e0 expanded in place. Written `else if (function_1f50e0(actor_index))` that block is retail's row for row
+// (`mov eax, [table + 0x44]; add eax, [saved offset]; mov eax, [eax + 0x18]; cmp eax, -1; je; push eax; call 0x110ab0`)
+// and the late 0x1f50e0 call stays a call as in retail, but alone it scores 1595 (7116 B, aligned 911): the weave
+// rotation's operand order, the closing tick compare (the stored tick moves to ESI and the actor index is loaded ahead
+// of the pushes) and the jump record's zero fill (the 0x466 read is hoisted above it) all move, and main has retail's
+// rows in the last two. So retail holds the expanded test and main's tail at once; what else in its source keeps the
+// tail is open. On the 0x1f50e0 call, none kept: normalize3d 1582 (7112 B, aligned 824; the head then matches up to
+// the action read but for the x87 load order); rotate_vector_170d70 for the weave 1509 (7132 B, aligned 885: a
+// positional tie, the rotation's rows are further off); both 1582; `(double)` on the weave's sin and cos 1591; the
+// pending animation's facing dot through dot3f 1519 (7120 B, aligned 888); the last point's target through
+// vector3f_add 1591 (7120 B); the action read through a state pointer at each of the six tests (no `action` local)
+// 1523 (7116 B); the last request as one call with `? 0x28 : 0x27` 1509 (7132 B, aligned 889: the rotation is main's
+// again, the tick compare and zero fill are not); the casts with vector3f_add 1587. With the state pointer: the casts
+// 1517, dot3f 1520, vector3f_add 1559 (7132 B), the one-call request 1520, the casts with vector3f_add 1555 (7132 B),
+// vector3f_add with the one-call request 1524. With normalize3d: the casts, dot3f, vector3f_add, the one-call request
+// or the casts with vector3f_add 1582 each (7112 B); vector3f_add with the one-call request 1506 (7116 B, aligned 831).
+// With the state pointer and normalize3d: 1510 (7112 B, aligned 840), the casts 1510, dot3f 1557, the one-call request
+// 1557, vector3f_add 1499 (7116 B, aligned 825, masked 633 against 626; NOT kept: 16 B off retail's length, the
+// masked count rises and no part gains alone), the same with the casts 1499, with the one-call request 1510, with
+// dot3f 1510, with both 1553 (7120 B). The state pointer, normalize3d and vector3f_add without the 0x1f50e0 call 1505
+// (7116 B, aligned 866). Body unchanged.
+// M3 lane 3 r375 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, first +0x2). Retail's override switch has no bounds check, and cases 1 to 3 jump into case 0's store tail
+// (k loaded there, then the three stores). Forms with every case storing k and an `__assume(0)` default: case 0 as
+// `facing = v;` 1698 (7028 B: no bounds check, but case 0 copies through integer registers and cases 2 and 3 jump into
+// case 1's tail, which holds i in XMM1 and j in XMM0 where retail's holds i in XMM0); the same switching on `axis`
+// 1699 (7028 B); the default ahead of case 0 1707 (7012 B); case 0 last 1708 (7012 B); case 0 as `facing = v;`
+// without the default 1701 (7024 B, the bounds check back). Body unchanged.
+// M3 lane 13 r222 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, aligned 837). Frame gap read off the packing order and a row-by-row offset map: retail loads
+// the weave's cosine once (a store and one load, kept in XMM5), so it packs among the two-reference values after the
+// 0x4b8430 out value it then shares a cell with, and the sine, which overlaps the angle, opens a new cell that the
+// round-trip flag and the 0x55bfd0 out value join; ours reloads the cosine (three references), packs it earlier and
+// puts it in the angle's cell at the frame's bottom, one cell short. Retail also sums the rotation's dot (i + k) + j.
+// Forms: rotate_vector_170d70 for the weave 1596 (7116 B, a new inline instance); K dead locals ahead of `turned`
+// (diagnostic) 1510 for K = 1, 1591-1592 at 7120 B for K = 2..7, frame 0x1ac every K, K = 5 giving retail's dot
+// order but still reloading the cosine; `direction` and the blocked test's record declared at the block's top 1509
+// (same code); `angle` declared ahead of `turned` 1509; `angle` and `ticks` ahead of `turned` 1509; sine and cosine
+// declared at the block's top and set just before the call 1509 (aligned 834). Body unchanged.
+// M3 lane 11 r232 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). At both path-trace calls retail reads the actor's sector index (+0x28c) into EDI ahead of the
+// 0x1fa7f0 call and passes it from there; ours reads it into EAX after that call. With EDI taken, retail's blocked
+// arm stores an immediate zero and stays in line; ours stores DI and is merged with the outer arm's zero store, so the
+// blocked test jumps where retail's falls through. Our build moves the read past the getter whatever the source does
+// (it knows the getter writes nothing), so that difference does not come from this body's spelling. Forms: the weave's
+// trace through the header's node-index-first overload 1509 (same code); that overload at both sites 1507 (7120 B),
+// at the movement block's site only 1507 (7120 B: the added inline instance turns the weave rotation's operands); the
+// sector index named ahead of the weave's trace 1510; the blocked test negated with the arms swapped 1509 (same code).
+// Body unchanged.
+// M3 lane 13 r226 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Forms: the input copied member by member with the k zero 1681 (7116 B); the zero-length
+// fallback copied from the local facing copy 1592 (7120 B); the last-entry test as `index + 1 == count` 1510; the entry
+// pointer declared ahead of the last flag 1510; the once-only request's unit read from the named unit index 1602.
+// Body unchanged.
+// M3 lane 6 r315 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, brackets = [aligned, registers and slots masked], control [837, 373]). Why the cosine is
+// reloaded: retail multiplies the j and k rows as cosine times the component (a copy of the cosine for j, the cosine
+// itself for k, with k's component read from memory there), and only the i row as component times cosine. That puts
+// two more references on the cosine and two fewer on k's component, so retail colours the cosine whole (XMM5) and
+// splits k's component, where ours computes all three rows into the components, colours the three components first
+// and splits the cosine. Read off the compiler's operand sort, our leaves order i, k, j above the cosine (sine and
+// cosine are the helper's first-numbered values, the three component loads its last), with the axis loads of j and i
+// below the components and k's above them; retail's rows need i above the axis loads and the cosine, and j and k below
+// both, which no shift of the whole numbering gives since ours numbers i after j and k. Forms, each through a
+// file-local copy of the shared turn (the plain copy is the same code): k read through the pointer at every use 1596
+// (7116 B) [861, 366], the dot then summing (k + j) + i; only the k row reading it 1509 (same code); a late copy of
+// the cosine for the j and k rows 1592 (7120 B) [833, 377], still component-first (the copy is propagated); the cross
+// terms ahead of the projection 1592 (7120 B) [845, 366]; i and j named as well 1814 (6904 B) [806, 408]. Body
+// unchanged.
+// M3 lane 6 r316 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100; control 1509). Forms: the
+// override axis read ahead of the actor's own axis 1507 (order only); the element angle held as a `double` 1615 (7156
+// B, frame 0x1b8); sine and cosine named as `double` locals ahead of the turn call 1598 (frame 0x1b8); the throttle
+// local renamed 1509, the movement block pointer renamed 1509 (same code each: names do not move these homes).
+// Reading: retail's stack total (0x1e0: the frame with its pushes and return address) is a multiple of 8, ours (0x1dc)
+// is not, and retail gives sine and cosine their own cells at 0x8c/0x90; a double here pads the frame but takes those
+// cells. Body unchanged.
+// M3 lane 5 r322 (fast screens; control 1509 at 7132 B, frame 0x1ac). Reading: retail's whole stack use (0x1e0 with
+// its pushes, return address and 28 argument bytes) is a multiple of 8 but its only caller's is not, so the missing 4
+// bytes are no alignment need passed up from a callee; they are the weave cosine's own cell. Grid of the weave's trig
+// spellings: `(real)sin((double)angle)` and `(real)cos((double)angle)` 1503 (the arguments evaluate right to left, so
+// the cosine is computed first, as the listed cosine-first form; frame still 0x1ac); double sine with `cosf` 1575;
+// double sine with the float overload of cos 1592 (7116 B); `sinf` with the double cosine 1579; `sinf`/`cosf` 1596
+// (7116 B); `sinf` with the float overload of cos 1591 (7120 B); the float overload of sin with the double cosine 1596
+// (7116 B); the float overload of sin with `cosf` 1591 (7120 B); sine and cosine named as reals from the double forms,
+// sine first, 1509; named as `double` locals converted at the call 1598. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -665,7 +779,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		long unit_index = actor->unknown018;
 		if (function_e70b0(unit_index).value == 0)
 		{
-			if (function_e68c0(0x33, unit_index))
+			if (function_e68c0(unit_index, 0x33))
 				function_114b60(NONE, 0x10, actor->unknown018, 0xd, NULL);
 			actor->unknown226 = true;
 		}
@@ -680,15 +794,15 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 
 		if (action == 6 || action == 7)
 		{
-			function_e68c0(0x27, unit_index);
+			function_e68c0(unit_index, 0x27);
 		}
 		else if ((actor->unknown4ac == 6 || actor->unknown4ac == 5 || actor->unknown4ac == 3) &&
 			!actor->unknown229 && (block->flags & 0x20))
 		{
 			if (action == 5)
-				function_e68c0(0x28, unit_index);
+				function_e68c0(unit_index, 0x28);
 			else if (!actor->unknown264)
-				function_e68c0(0x2c, unit_index);
+				function_e68c0(unit_index, 0x2c);
 			actor->unknown5d0 = false;
 		}
 		else if (entry->type == 2)
@@ -733,7 +847,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 				}
 				else
 				{
-					function_e68c0(0x27, unit_index);
+					function_e68c0(unit_index, 0x27);
 				}
 			}
 			actor->unknown5d0 = false;
@@ -742,9 +856,9 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		{
 			byte const *other = (byte const *)function_1e4990(actor->unknown054);
 			if ((block->flags & 0x20) || (other && (*other & 2)))
-				function_e68c0(0x28, unit_index);
+				function_e68c0(unit_index, 0x28);
 			else
-				function_e68c0(0x27, unit_index);
+				function_e68c0(unit_index, 0x27);
 		}
 	}
 

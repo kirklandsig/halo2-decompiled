@@ -1471,6 +1471,100 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // planar_scale 717, local_14 3-field init 666 (3499 B), early mode-2 i/j alone 674 (al 94, mk 46), dropping local_28
 // alone 467 (3504 B, mk 62), + early field_50 + tail dot3f 655 (3499 B). Diag repro of GC r9 offset arms with explicit
 // same != 0 scores 502 (3508 B, pos +0x8c). Body unchanged at 456.
+// M3 lane 7 r290 (fast with the same twelve companions, the eleven matched peers MATCH and 0x2922b0 219 each run;
+// control 456 at 3504/3499 B, +0x100). Which variables own the shared 12-byte home: the second zero vector copied from
+// the first (`local_7 = local_6`) 456; the tail copy's planar part read member by member (`{ local_25.i, local_25.j }`,
+// so the copy is no longer address-taken) 728 (3476 B, +0x4e: the copy leaves memory and the frame moves), with the
+// zero copy too 728; 0x1f9760's two outputs declared at function scope 456; the target point typed point3f 456.
+// Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219, 0x1eb8a0 567 each run;
+// control 456 at 3504/3499 B, +0x100, aligned exact/offset-masked/register-masked 150/123/33). With registers and
+// offsets masked only six places differ: the side point (retail's y in each arm, x after the join, target point and
+// position homes swapped), the flip's second `setne`, the turn weight (retail squares the half radius in place before
+// the dot), the field_50 load, the mode-2 arm's zero register and the field_68 block's product sides. Forms on 456:
+// the signed radius as `local_23` negated by `if (!local_22)` 649 (3502 B, 165/136/49), the same with `0.0f -` 649;
+// the perpendicular as `-local_17.j` 456 (same code); the mode-2 arm's k as one conditional expression 456 (same
+// code); the 0x654 arm's turn test as `dot >= 0.99` 682 (3506 B). Body unchanged.
+// M3 lane 3 r373 (fast; control 456 at 3504/3499 B, +0x100, aligned 200, masked 60). The frame-velocity cross product
+// multiplies the forward vector's k by the up vector's j where retail has them the other way round (three of its six
+// products); reading: the forward vector's members are older symbols here (the pointer local is read for the copies at
+// the top). Forms: the cross product's forward argument written as the actor offset instead of the pointer local 469;
+// that also in the first velocity dot 662 (3499 B, first +0x60, frame homes move); 1, 2 and 3 unused initialised longs
+// at the top (diagnostic, an earlier scan) 662, 662, 662. Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219 each run; control 456 at
+// 3504/3499 B, +0x100, aligned 200, masked 60). Retail's flip ends `test cl, cl; jne; test al, al; sete al; test al,
+// al; setne al`. Forms: the flip as `local_21 = local_21 == false;` 456 and as `local_21 ? false : true` 456; the
+// position point named `position` 456, the target `target` 456, both 456 (all five the same code: the names do not
+// move the position's or the target's home, which stay at +0x8c and below as before). Body unchanged.
+// M3 lane 1 r232 (fast screens; control 456 at 3504/3499 B, +0x100): in the turn weight retail multiplies the squared
+// half radius by 0.5 ahead of the dot test and forms ((1 - dot) * 0.5) * that * 4.0, where ours applies the inner 0.5
+// after the (1 - dot) * 0.5 * weight product. Forms: the matched sibling 0x29ab90's `local_26 *= 0.5f;` with `local_24
+// = local_24 * local_26 * 4.0f;` 461 (3507 B); that with the dot computed after the weight 461 (register-masked rows 33
+// -> 27: the block is then retail's apart from the zero and the dot partial trading XMM2 and XMM4); the product as
+// `local_24 * (local_26 * 0.5f) * 4.0f` 461; `(1.0f - local_27) * 0.5f * (local_26 * 0.5f)` then `*= 4.0f` 460 (3507
+// B); the dot-after form with the dot's operands swapped 461 (same code); that form with 0x29ab90's conditional clamp
+// into a new local 661 (3499 B, first +0x60), and with its floor-then-if maximum through a new local 661 (3499 B, first
+// +0x60). Body unchanged.
+// M3 lane 16 r258 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run; control 456 at 3504/3499 B,
+// +0x100). Forms: the length local `real const` 456 (same code); the flip as `local_21 ^= !local_22;` 657 (3500 B) and
+// as `if (!local_22) local_21 ^= true;` 657 (3501 B); the copy of the input into local_5 made right after the 0x26c180
+// call 527; the listed closing `dot3f(&local_7, &local_9)` re-measured 456 (same code). Body unchanged.
+// M3 lane 5 r318 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH, 0x2922b0 219 each run; control 456 at
+// 3504/3499 B, +0x100). The held repeated-offset-arms form (157, match-only) rebuilt on today's body gives 157 at 3499 B.
+// On it: the 0x654 arm's turn test with the planar heading first in both products (`local_17.i * local_15.i +
+// local_17.j * local_15.j < 0.99`, retail's x87 loads) 141; that plus the turn weight's floor as `dot > 0.0f ? dot :
+// 0.0f` (retail's `comiss dot, zero; ja`) 139; the floor as `if (!(local_27 > 0.0f)) local_27 = 0.0f;` 160; the 139
+// form with the up-axis pointer local restored 157; with cross3f_staged 410 (3518 B, +0x60). Today's body with only the
+// heading-first turn test 459 (3507 B). Operand ranks on the 141 form: the normalized input's members rank i 0x14540,
+// j 0x147c0, k 0x147e0, the second zero vector's i/j/k 0x14400/0x14440/0x14480; ours squares k, j, i and the closing
+// dot loads the input first in all three products. Retail's i, k, j squares and zero-vector-first closing dot need the
+// input's i above its k above its j and all three below the zero vector's; moving the input's declaration to the top
+// leaves every rank unchanged. Body unchanged.
+// M3 lane 1 r234 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219 each run; control 456 at
+// 3504/3499 B, +0x100). Retail's frame-velocity cross product loads the up axis first in five of its six products
+// (ours in four, at other places), and its closing dot loads the zero-vector copy first. Forms: the normalized input
+// declared ahead of the opening copies and assigned where it is 456 (same code); the up-axis pointer formed at the top
+// after the definition lookup 470 (the cross product's products then load the forward axis first in five of six: the
+// operand order follows where the up-axis fields first appear, not the spelling); the three frame-velocity dots
+// written velocity first k, j, i through a velocity pointer, as matched 0x29ab90 writes its dot, 641 (3500 B); the
+// velocity named once and passed to the three dot3f calls 487 (3503 B); the three steering differences as one vector
+// initialiser 696 (3499 B, first +0x60); re-measured: the frame velocity scaled in place through vector3f_scale 460.
+// Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run unless said; control 456 at
+// 3504/3499 B; the held 139 form rebuilt on today's body gives 139 at 3499 B). Frame reading: the 12-byte homes are
+// placed by reference density; the position has 7 references and the home shared by the 0x1f9760 output, the target
+// and the late copy 8, so the position lands above that home (retail below it). Forms on the 139 form: the side point
+// computed whole in each arm (`pos + perp * s` into point2f members) 765 (3538 B: the position then has 9 references
+// and lands below as retail, but the point goes to memory and the 8-byte difference joins a 4-byte home); the side
+// point as two scalars, x then y in each arm, 732 (3515 B), y then x 732 (same code); those scalars with the
+// difference as two named scalars dx/dy (no 8-byte local) 706 (3515 B, frame agrees, the differences in x87); the
+// signed root's first product `sqrt(...) * sign` named as a `double` 195 (3499 B: the sign then multiplies first as
+// retail, but the double aligns the frame, EBX is pushed at entry and 0x1f38c0 drops to 13; diagnostic). Body unchanged.
+// M3 lane 15 r221 (fast screens with 0x29b990, 0x1f38c0, 0x110ab0 and 0x29b2e0, MATCH each run; control 456 at
+// 3504/3499 B, +0x100; register- and offset-masked aligned rows 60 of 844). Forms: the target point's sum written
+// (input, position) 456 (same code); the planar input copy as `{ arg_2->i, arg_2->j }` 503 (3512 B, masked 88); the
+// planar axis copy as `{ local_4->i, local_4->j }` 496 (3515 B, masked 70); the position declared ahead of the three
+// opening copies 456 (same code: the 12-byte homes ignore declaration order); the input's length `real const` 456
+// (same code). Body unchanged.
+// M3 F545 (fast, control 456 at 3504 B). Independent differences for radius and projection with
+// vector2d_from_points2d twice 659, aggregate then helper 659, helper then components 658, stepwise radius
+// dot then late helper 659 (all 3499 B). With per-side Y and shared X add, 635/635/670/512, one difference
+// and stepwise dot 694. The two point helpers restore +0x80 and both SSE subtractions but give 3523 B.
+// One perpendicular and two stepwise side tests 702. Projection or agreement after the radius comparison
+// 605/545, with per-side Y 712/706, radius comparison alone there 690. Left at +0x100, position at +0x8c.
+// M3 lane 15 r222 (fast screens with 0x29b990, 0x1f38c0, 0x110ab0 and 0x29b2e0, MATCH each run; control 456 at
+// 3504/3499 B, +0x100; the held 139 form rebuilt on today's body gives 139 at 3499 B). On the 139 form the opening
+// normalize's squares sort by operand rank: k (0x147e0) and j (0x147c0) are field symbols made at their first read
+// inside the inlined helper, i is the copy's own symbol (0x14540), so k, j, i; retail's i, k, j needs i ranked above
+// k above j. Forms: the late 3-D snapshot replaced by the planar snapshot taken at the same point (one 12-byte home
+// fewer) 752 (3443 B, first +0x4e), on the 139 form 662 (3457 B); the forward-axis pointer local dropped (the field
+// read through the actor at each use) 471; the side distance read from the definition at each use (no local_23) 726
+// (3480 B, first +0x2); the side flip as `local_21 = local_22 == (... > 0.0f);` 661; the frame-velocity add through
+// vector3f_add(&local_6, &local_7, &local_6) 662 (3499 B, first +0x60). Body unchanged.
+// M3 lane 5 r322 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run; control 456 at 3504/3499 B,
+// +0x100). Forms on the input copy that feeds the opening normalize: copied member by member i, j, k 765 (3487 B, first
+// +0x60); i, k, j 765 (same code); j, i, k 770 (3482 B); the planar part as a vector2f copy and then k 764 (3488 B);
+// re-measured, through normalize_inline 762 (3503 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
