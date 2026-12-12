@@ -1041,6 +1041,15 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // read once into a local for its two uses 279 (1098 B, retail's size); both 279; the large flag and size declared at
 // the top 288 (1100 B); the attempt counter declared at the top 287 (1101 B). In place unchanged at 274; body
 // unchanged.
+// M3 lane 15 r223 (reduced-image screen with 0x155e50/0x1565e0/0x1566c0/0x156620/0x1568d0, all MATCH each run). Lane
+// GA's own-file /arch:SSE lead rebuilt (`function_80e14` retry, one `bool loading` for both queries with the skippable
+// flag, the size and the movie open on `flags & 0x100`, the sound device pointer read once, the surround bins and
+// volumes stored interleaved, the last texture test positive with the shared failure exit last): 294 at 1087 B,
+// aligned 18 of 291 (the two entry zero stores to the status record's +0x18 and the early `xor ebx, ebx`, the loop
+// pad, `mov edx, 3` for the copy flags and 10 held in EBP). On it: an unused `__int64 start = 0;` at the top 294
+// (same code: dropped whole); the retry written out with `start` zeroed at the top and assigned from the reader
+// 315 (1064 B: no entry stores either); the texture format as a named `short` for its three uses 294 (same code);
+// the texture outputs declared at the function's top 294 (same code). In place unchanged at 274; body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

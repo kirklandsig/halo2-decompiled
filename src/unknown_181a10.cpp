@@ -1733,6 +1733,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // member by member from the transform 308 (1245 B); one entity local for the root guard (`type == 1 ? entity :
 // NULL`, tested) reused by the else arm's lookup 238 (same code); the plane declared inside each decode arm 238
 // (same code); the next node's shape in a named local inside an `if (first->next)` block 307 (1245 B). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x182020 and 0x182b90, all MATCH each run; control 238 at
+// 1247/1243 B, frame 0x40). Retail's copy run after the key clamp loads the origin z, y, x and the hit y, x, z with
+// float moves; the hit lands in one 12-byte home at +0x2c, the distance at +0x28, the origin's x at +0x38 and its y and
+// z in the cells the node pointers used. Forms: the origin `point3f const` 238; declared, then assigned 238; the
+// origin and the hit in one declaration 238; the hit `point3f const` 238 (all the same code); the distance computed
+// ahead of both copies 305 (1245 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
