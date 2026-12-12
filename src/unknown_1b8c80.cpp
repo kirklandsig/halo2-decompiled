@@ -3128,6 +3128,14 @@ void function_1f86a0(long actor_index);
 // About 25 forms leave it at 2 or worse (the store through the selection view 141), and every spelling that adds one
 // cursor step there also moves the waiting arm (19 to 33). The form moves a store, so it is kept only inside a byte
 // match. Body unchanged.
+// M3 F545 (fast, control 3 at 861 B). Left at +0x1cb and +0x1d6, EDX for EAX copying the default
+// object, then the failure jump at +0x345. On the release-result form (2), a typed slot payload with creation
+// byte and separate final short 2. Seat pointer across updates and dispatch from the selection 7, from the
+// slot 188, object pointer from admission through dispatch 2, flags pointer after joint lookup 122, seat and
+// object pointers together 7. Flags read or updated between target read and copy 141/140. Flags captured after
+// the copy and updated at the near radius, built bit by bit, or read between radii 2 each. One target index
+// for both transfers 2, through validation 130 (EAX copy but DX seat and CL flags), through the range call 60,
+// selecting the source by address 191. NOT kept: order, only one point.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
