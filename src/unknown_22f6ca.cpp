@@ -765,6 +765,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // element offsets the five loops step); the block-18 inner counter declared at the top beside `i` 23 (same code); a
 // redundant `if (0 < pane->text_count)` around the text loop 26 (417 B); that guard together with the listed one
 // around the model loop 71 (420 B). Body unchanged.
+// M3 lane 15 r221 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf/0x22fa30/0x22fa7d, all MATCH each run; control
+// 23 at 416 B). Element pointers stepped in the `for` beside the counter: the text loop's alone 44 (416 B: the element
+// is then loaded ahead of the guard and kept in the offset's frame cell); the text and model loops' 52 (411 B); the
+// bitmap loop's 148 (421 B, first +0x9); the bitmap and text loops' 139 (423 B). `long i = 0;` above the pane lookup
+// with the pane test as an early return 25 (the listed counter-above-the-lookup code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
