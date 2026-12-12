@@ -1589,6 +1589,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // file-local inline returning the value or NONE 36; the two buffers zero-initialised in place of the memsets 36
 // (same code); the `+ 1` pair with the `for` copy alone 95 (477 B: the mask read folds; callers MATCH); with the
 // reference-bound mask on main's do/while copy 49; alone on main's body 49 (callers 69/94 in those two). Body unchanged.
+// AC690: +0x31 still branches before the second address. The 36-byte member address as a machine
+// or six bytes, into the setter buffer or the 0x6c options layout, 22 each. Indexed options copy
+// 100, taking the roster with memcpy at each player test 8 (EBX, 483 B, copy loop matches).
+// Stored pointer pair 108/36 (session in ESI). On 36, also copying the variant index 41, member count,
+// publication byte or live limit 36 each. Copying the controller after the roster test 39/11 or the
+// count and address records together 36/8 with pair/direct tests. NOT kept: one-use roster copy.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
