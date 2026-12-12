@@ -863,6 +863,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // body: the reference to the source in the audible arm 77 (same code); the first sound's NULL initialiser ahead of the
 // first scan 77 (same code). 0x11bed0 stays expanded in all five. Body unchanged; still BLOCKED-BY 0x11bed0's inline
 // decision.
+// M3 lane 16 r264 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0, 0x219cc0,
+// 0x21cf80 and 0x11be90, all MATCH each run; control 77 at 217 B; round 88's datum walk re-measured 148 at 271 B).
+// Forms: the sound pointer added ahead of the audible test 77 (same code: the loop's own test folds it); the location
+// filled through a block-local copy stored back after the call, as matched 0x125920 spells its site, 96 (234 B); on
+// round 88's walk, the sound pointer ahead of the audible test 161 (281 B: the test is emitted), the local copy 170
+// (287 B), and `index != NONE` after the audible test 161 (281 B, emitted). 0x11bed0 stays expanded in all five.
+// Body unchanged; still BLOCKED-BY 0x11bed0's inline decision (calibration).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -2469,10 +2476,14 @@ __declspec(noinline) void __stdcall function_127320(long datum, long count);
 void function_128500(long sound_index, s_looping_voice_counts *counts);
 short function_128a60(long sound_index, short count, short const *voice_indices);
 
-/* retail expands the permutation getter in function_21c190 and calls it elsewhere */
+/* retail expands the permutation getter in function_21c190 and calls it elsewhere; these inline
+   redeclarations give the compiler that freedom. clang rejects an inline declaration after a
+   non-inline definition, so the port build leaves them out. */
+#ifndef __clang__
 inline dword looping_sound_get_permutations(s_looping_playback_definition *playback, s_type_5ef569 *sound, looping_sound_definition *definition, long track_index, short arg_58ecd0, bool clear);
 inline void looping_sound_set_permutations(s_type_5ef569 *sound, looping_sound_definition *definition, s_looping_playback_definition *playback, long track_index, short arg_58ecd0, dword permutations, short permutation);
 inline long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long arg_58ecd0);
+#endif
 
 // MiniMax C (11-10): no new form, no lower score (35); a permuter run over the body (35 tries) stayed at 35, `int previous` for retail's movsx measures 101 (618 bytes) and the set path's store written through a pointer local 35 (0x21cbe0 still matched); all restored.
 // score 35 (was 35): the get path is retail's since 0x21cb90's shared-state test is two bit tests; left:
@@ -4229,6 +4240,22 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // keeps its own store, no merged store and reload), `alternate` inside the definition guard 654 (2488 B, aligned rows
 // 697 of 767), that with the short-counted gain clear and the creation arm's `if (index == NONE) result = false;`
 // (r104's lead) 585 (2500 B, aligned 700). Body unchanged.
+// M3 lane 13 r226 (reduced-image screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run;
+// control 495 at 2504/2518 B). Forms: the last two flag bits passed as `(flags & 2) != 0` and `(flags & 4) != 0` 495;
+// the gain total declared ahead of the scale 496; both gain loops as `for` loops over the one index 495; the resume
+// test nested (`if (flags & 0x10) { if (state == 0) ... }`) 495; the shared-source test with `!= 0` on the
+// definition bit 495 (each the same code). Body unchanged.
+// M3 lane 6 r315 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, MATCH each run; control 495 at 2504/2518 B, brackets = [aligned, registers and slots
+// masked], control [269, 127]). The track definition walked as a pointer from the block's first element (stepped in the
+// loop's increment) gives retail's register roles for the whole loop: the track takes EBP, the definition stays in its
+// stack home and is reloaded into EDX, and the first alternate test becomes retail's `mov eax, [edx + 0x44]; or esi, -1;
+// cmp eax, esi`: 639 (2535 B) [206, 108]. Retail forms the element from the index in each pass (`imul edx, edx, 0x58`),
+// so the walk is a lead, not retail's form: what it changes is the 160 points the loop-top block gives the definition
+// when its address is formed in place (definition 120 against the track's 100 on main). On the walk: `alternate` inside
+// the definition guard 567 (2519 B, first +0x1c) [194, 95]; `(bool)` on the two post-walk alternate compares 593 (2527 B)
+// [196, 98]; both 580 (2511 B) [184, 85]. Other forms: the element as `definition->tracks + i` 495 (same code); the
+// transition test through 0x21a050 re-measured 666 (2484 B, called, as listed). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

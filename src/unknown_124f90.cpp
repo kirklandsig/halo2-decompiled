@@ -4376,6 +4376,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // object index as `long const` 336 (same code); the lerp's result point declared with the vectors at the block top 336
 // (same code). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
 // 0x1427f0.
+// M3 lane 1 r239 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run; control 336 at 2297/2290 B, +0x12). A
+// forced-ranking search over twelve single decisions found nothing under 335 (2079 left untried), so no one ranking is
+// the cause. Forms: the active flag set at the top of the in-use arm 467 (2313 B, first +0x7); the rotation quaternion
+// declared with the output vectors at the in-use block top 336 (same code); the parent and object index tests written
+// constant first 336 (same code); the tail record declared ahead of the environment array 336 (same code); the listener
+// array read into a local before the loop 485 (2329 B). Re-measured lead: the tail record filled forward, up,
+// position, velocity (retail's store order) 327, a statement order, not kept. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

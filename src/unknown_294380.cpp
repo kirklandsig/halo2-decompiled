@@ -637,6 +637,27 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 408 (3716 B, the second site's previous dot still loads first); that with the strength by pointer 412; a sum and
 // reset helper after the plain add, alias dropped 348; the add-and-reset helper with the sum after it 397 (3709 B);
 // the add alone through a forwarding helper 212 (same code). Body unchanged.
+// M3 lane 1 r238 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B). Forms on main: the walk's alignment weight written `local_27 * field_40` 212 (same code);
+// the walk's neighbour assigned straight from the iterator's step as the slot-object view (no second pointer local)
+// 408 at retail's 3716 B (the walk's i term still loads the forward first; the second reset site then loads its
+// previous i and the clamp block below it moves one row); the `3 - total` value written into the centre strength
+// with no local 408 (3716 B); both 410 (3716 B); the walk's range test with the zero test first 216 (3717 B). Body
+// unchanged.
+// F543 (fast 212). With the two zero vectors ahead of the nearest distance, the speed copy first in the
+// request, vector3f_add for the sum and the reciprocal in the scale, both contributions returning the total
+// 461, by pointer 385, through vector3f_add_scaled 385, weight by pointer 461. Test and add the positive
+// path weight together 386, also with vector3f_add_scaled or both inputs by pointer. Whole path operation
+// 509, returning the total 639, leaving the reset to the caller 65. A path query that adds positive weights
+// and returns success, with the caller accumulating the returned strength and resetting the two directions,
+// gives 5 at 3716 B. Only the reloads after the walk (k,j,i against i,k,j) and after function_b75a0
+// (avoidance i before steering k) differ. NOT kept: one-caller helper and order, held as a patch.
+// On 5, height by index 65, initial vector setter 520, aggregate 67, speed setter 511, weight initialized
+// by the caller 5. Returned steering pointer 65, with direct centre weight or one neighbour view 511.
+// Avoidance via vector3f_add_scaled 387, wander sum reversed 5, request or wander via vector3f_assign 523/466.
+// A single initial weight with aggregate or setter 214/565, scale before sums or after zero stores 11/11.
+// Return the saved positive test or assign in both arms 388/388, negative guard or vector3f_add_scaled
+// inside the successful query 5/5, add outside the query 385.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

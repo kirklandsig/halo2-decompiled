@@ -569,6 +569,11 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 // `player` still through the getter 2 (same code); 0x24ce9d defined ahead of 0x24cedf (retail's address order) 2
 // (same code); every definition of this file in retail's address order, with prototypes for the three callees then
 // defined after their callers, 2 (same code, the 21 others still MATCH). No form of this body is a lead.
+// M3 lane 2 r223 (plain checks on the whole image, control 2; 0x24ce9d and 0x24cedf MATCH each time): the status
+// block reading the message block's `player` with no second lookup 537 (1861 B); `count` as `split_screen ? 3 : 4` 477
+// (1886 B); the height as the text height clamped at zero (`if (height < 0) height = 0;`) 450 (1887 B); the text height
+// added to `top` inside the message block with no `height` local 485 (1883 B); `player` looked up ahead of the split-screen
+// test 508 (1895 B). No lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {

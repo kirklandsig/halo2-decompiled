@@ -13,7 +13,6 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster, point3f con
 	real range, long *indices, long *gains, long *portals, long *clusters, long *count);
 real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point);
 #include "unknown_21e230.h"
-extern s_decibels const g_44a0b4;
 extern real g_4670fc;
 extern long g_509420;
 struct s_unknown_13bf00;
@@ -200,7 +199,7 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// score 302 (was 324): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
+// score 639 (was 302): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
 // retail; inside byte now at +0x1f, spill/decibel homes at +0x10/+0x14/+0x18, pool in EDI, 0xfdff in EBP,
 // targets.elements in EBP, g_4e0348 in EBX, both loop_path_start sites single-pointer. Remaining: fraction in XMM2
 // (retail XMM0), portal load ahead of je, used/existing.count tail-merge, 0x100 hoisted into EBX from inlined 0x188f90
@@ -1758,6 +1757,27 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // it, `!(0.0001f > fabs(0.0f - range))`, 302 (same code); the target's gain in a two-use local for the start and the
 // gain approach 535 (3305 B); the target's step in a two-use local for both approaches 513 (3302 B). Still BLOCKED-BY
 // 0x12aff0 and 0x188f90. Body unchanged.
+// M3 lane 6 r314 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6). Reading: inside the target loop this build keeps 0x100 in EBX for the inlined
+// start's bit-8 set (a word OR from the register) where retail keeps NONE in EBX for the whole loop and sets the bit
+// with a byte OR, as both builds do at the detail start. Forms: the fade scan's gain approach written out in retail's
+// sum order (`sound->gain = sound->gain + PIN_126660(...)`) 305; the target loop's gain approach written out the same
+// way 455; the existing list declared and cleared ahead of the used words 302; the used bit set ahead of
+// `index = candidate` 302; both iterators' index set ahead of their pool 302. Still BLOCKED-BY 0x12aff0 and 0x188f90.
+// Body unchanged.
+// M3 lane 13 r228 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x14b240 and 0x2197b0, all MATCH
+// each run; control 650 at 3247 B, frame 0x4e4, +0x2). Cause of the rise from 302: the -64 dB floor became a plain
+// record defined outside whole-program optimization, and this build now treats it as unchanging: it loads the floor
+// into one XMM register once and keeps it (5 loads, one register more), where retail reloads it into XMM4 after each
+// store through the pool (14 loads). The floor's earlier form (the decibel type with its constructor, defined with
+// the 0x2197f0 functions) gives that reloading again: 302 at 3327 B with 0x2197b0 still MATCH (held as a patch; it
+// undoes the read-only placement, the maintainer's call). Kept: the new target's initial level stored as the -64
+// bit constant, as the pin above does and as retail stores it (`mov dword [...], 0xc2800000`, no floor load), 650 ->
+// 639 (3218 B, frame 0x4e0, first +0x259). Forms: the four floor reads in the two decibel helpers as the -64.0f
+// literal (0x18d730's spelling) 639 (same code: the literal is held as well); the record and its declaration
+// non-const (diagnostic) 639; the pin's floor bound to a const reference first 615 (a steering local); the gain
+// helper in 0x2197f0's one-else shape 674. On the earlier floor form the kept constant store costs 302 -> 517 (the
+// reloads are then retail's, but the constant is hoisted into EBP): drop it with that patch.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -1923,7 +1943,7 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 		if (index == NONE)
 		{
 			index = loop_path_start(g_4ed28c, target->tag, target->gain);
-			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = g_44a0b4;
+			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = s_decibels(0xc2800000ul);
 		}
 		if (index != NONE)
 		{

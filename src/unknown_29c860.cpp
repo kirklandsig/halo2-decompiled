@@ -127,11 +127,11 @@ void function_1e4290(long arg_0, bool arg_1);
 /* the planar vector expressed against a forward direction and the left direction perpendicular to it */
 __forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector3f const *forward, vector3f *result)
 {
+	real vector_i = vector->i;
+	real vector_j = vector->j;
 	vector2f left = { -forward->j, forward->i };
-	real i = vector->j * forward->j + vector->i * forward->i;
-	real j = left.i * vector->i + vector->j * left.j;
-	result->i = i;
-	result->j = j;
+	result->i = vector_j * forward->j + vector_i * forward->i;
+	result->j = left.i * vector_i + vector_j * left.j;
 	result->k = 0.0f;
 }
 
@@ -141,7 +141,7 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 	return normalize3d(arg_0);
 }
 
-// score 352 (was 378; m3 lane 13 r225, its line just above the marker: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
+// score 162 (was 352; m3 lane 5 r319, its line just above the marker). Earlier 352 (was 378; m3 lane 13 r225: frame 0x5b4 as retail). Earlier 378 (was 378; m3 lane 2 r141 unchanged): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
 // sees our 0x299460 leave its sixth parameter alone; round 148's no-LTCG probe gives retail's frame), where retail reads the
 // left vector's home (+0x84) and keeps only
@@ -562,6 +562,18 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // dot_product2d(arg_2, avoidance) 351 (its four x87 instructions are then retail's, only the early 0x44 load stays
 // behind the test). Left: the left vector's stores against the local_11 copy, the slot pair with local_14, the early
 // 0x44 load, the first block's schedule, the second normalize's j product and the tail's EBX.
+// M3 lane 5 r319 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 352, aligned 74). 352 -> 162 (2825 B,
+// first difference +0xab): the helper reads the input vector's two components into named locals (each used twice) ahead
+// of its left vector and writes each row straight to the result. At the in-place first call (the result is the input)
+// the earlier form computed one row's product in place, one instruction short of retail, which shifted ~250 rows.
+// Forms: the helper's row operands swapped in either or both rows, or the j row first, 352 each (same code); the input
+// copied as a whole vector 548 (2889 B), as a planar vector 456 (2868 B); 16 declaration and operand orders of the kept
+// form 162-163; behavioural names for local_13, local_14 and the helper's left vector 162 each (same code); the 0x5d1
+// test's dot through dot_product2d with either operand first 164; the steering rows written stepwise 162; local_14
+// declared at function scope 162; local_13 built ahead of the local_11 copy 159 (under the bar), with local_14 at
+// function scope too 159. Diagnostic: unused initialised locals at the top 352/353. Left: the tail keeps the actor
+// offset in EBX where retail reloads it from its home at both setters, local_13 and local_14 swap their 12-byte
+// slots, the left vector's stores against the local_11 copy, the early 0x44 load and the second normalize's j product.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

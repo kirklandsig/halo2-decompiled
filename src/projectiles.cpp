@@ -1469,6 +1469,13 @@ extern vector3f *g_4687ac;
 // the first query 185 (749 B); the ignored object index read once into a named local for the three queries 183 (736 B,
 // aligned 101); that with the radius field in the test and a local after the normalise 195 (729 B, aligned 95). Still
 // BLOCKED-BY 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 982; control 163 at 757 B).
+// Retail's end point never reaches memory (its vector is formed in registers straight after it), where ours stores
+// it. Forms: `inline` on 0x16a040's definition with its noinline declaration kept and the three queries as calls
+// 328 (611 B, still called; 0xcf040, 0x1c8df0, 0x24da18 and 0x24e59f MATCH); the ignore-object argument through the
+// typed field 163 (same code); the radius local as `real const` 163 (same code); the up pointer declared at
+// function scope ahead of the first query 176 (763 B). Re-measured: the `__forceinline` redeclaration 328, the
+// opposite pair after the first side query 220. Still BLOCKED-BY 0x16a040. Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2690,6 +2697,13 @@ real game_time_get_seconds(void);
 // taken ahead of the sine 331 (1463 B; a statement order, under the bar); the wander's pitch cosine leading the yaw
 // terms in the first two components 332 (1463 B); the wander's second clock (salt times 7) computed ahead of the
 // first 330 (1463 B; a statement order, under the bar). Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with 0xf8eb0 982 and 0xf86f0 MATCH; control 332 at 1463 B, +0x4). The target direction
+// through function_30bf0 464 (1363 B: called, not expanded); the drift axis through the header normalize3d 369
+// (1452 B); the target velocity through it 386 (1435 B). Round 277's lead (the salt as the wander arm's first
+// statement, the output written in each arm) re-measured 331 (+0x51, retail's convention, 0xf8eb0 1025): what differs
+// first is retail loading the direction's j and k into XMM2/XMM1 at their x87 stores (its zero in XMM4) and ours
+// spilling the lead factor where retail reads the definition again; on it, the lead factor read from the definition
+// at both uses 375 (1478 B, the convention lost again at +0x2, 0xf8eb0 1019). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2840,356 +2854,8 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 /* detonates a projectile: (once) its sound, contrail, direct and area
    damage, impact or airburst effects, and the effects of the material
    under it */
-// MiniMax I (11-11): no new form, no lower score (504): the flag word still goes through EAX where retail keeps it in EDI for the OR and the store, the flag test still comes before the definition lookup where retail makes it after, and the frame's slots are in another arrangement.
-// MiniMax H (11-11): no new form, no lower score (504); the flag word still goes through EAX where retail keeps it in EDI for the OR and the store, the flag test comes before the definition lookup where retail makes it after, and the frame's slots are in another arrangement.
-// MiniMax S (11-10): no new form, no lower score (504): the flag word still goes through EAX where retail keeps it in EDI for the OR and the store, the flag test comes before the definition lookup where retail makes it after, and the frame's slots are in another arrangement.
-// MiniMax A (11-10): no new form, no lower score (504): the frame of 0x184 and the first lookup
-// agree, but the header offset's stack home and the flag reload and store differ, and the
-// 0xfcea0 index that retail loads as a word costs that callee 129 points if it is changed.
-// MiniMax R (11-10): no new form, no lower score (504): the home of the parent and owner block, the probe's material term and the order of the two damage stores still differ; every declaration order of the Booleans, the parent and the probe measured the same code as the body above.
-// MiniMax D (11-10): the parent index read from the projectile at each use instead of in a local (fast 519 -> 504, 2171 bytes);
-// the flag word is still loaded once, so the parent lookup still reloads the table pointer and the tail stays one dword copy out.
-// score 29 (was 40): Frame 0x184 and 2190/2190 B length agree (+0x37; all 44 checked peers/callees MATCH).
-// Earlier 40 (was 255): Frame 0x184 and 2190/2190 B length agree (+0x37; 39 in --fast; all matched file/peer functions intact).
-// Earlier 255 (was 360): Frame 0x184 agrees. The header offset and early flag read still use different homes.
-// Round 1 of #1061: full statement walk against retail found no behaviour difference (every offset, constant, condition,
-// callee and argument order agrees). Kept: `switch (mode) { case 2: case 4: ... }` for the a84e0 test (retail's movsx/sub/sub
-// chain; also settles the damage tail, 535 -> 527), native flag bits for the +0x12c tests and stores (child stores stay two
-// separate or/store pairs), the definition bit 3 as `flag_bits.unknown3`, `if (attached) |= 2 else |= 1`, the
-// random-seed pointer in a local (retail loads 0x4e7408 once into esi), the probe index `dword` with a `probe` pointer
-// (retail's edi += 0xc / esi += 0xc / cmp edi, 0xc; 527 -> 518/519), and the area-damage object lookup after d6660 (same score).
-// Remaining: retail re-reads [ebp+0x12c] for the first set, each test and each set (ours reuses the loaded word, 5 sites), the
-// parent +0x10a bit 2 is `mov al; shr al, 2; test al, 1` (ours test byte, 4), the centre scale loads each component and
-// multiplies by the inverse (ours scales the inverse), material_index lives in a 16-bit slot shared with attached_parent (ours
-// stores it as a dword), and the home of attached (0x18)/attached_parent (0x14), owner/point/block position (all 0x30) and up
-// (0x54). Tried: declaration orders of the Booleans/parent/probe/material 527 (no change), owner and current in their own
-// block (no change), `inverse * center.x` (no change), unsigned index without the pointer 518, a word bit view for +0x10a not
-// tried (layout-only struct).
-// Earlier: native definition bit 533; projectile/child flag bits 527; definition bit plus parent field reads 527;
-// common exit 527; saved-position role name 527; distinct direct/area damage names 527;
-// probe-table pointer loop 530; probe declarations reversed 527; all native flag tests/stores 533;
-// unsigned table index 539; material declared at entry 527; parent/Boolean declarations first 527.
-// Round 479: The existing parent-object bitfield gives the retail byte load, shift and test, 422 at 2171 bytes,
-// kept after the plain check. The header offset home and first flag load/OR/store sequence still differ.
-// Long/word header slot 507/522; shared pre-call pool and counting table 498; updated flag word 498;
-// shared child/detachment point 497 (one point, below the gain threshold); saved-parent name 498;
-// direct-victim branches 498.
-// Dword bit setter at entry 435, child stores 360, entry and child 376, material 475.
-// Entry and material 386, child and material 356, all setters 372, all with dword entry test 372.
-// Child marks kept. The two separate OR and store pairs use retail's registers and the body reaches retail length.
-// The entry reload, attached-state slots, and late material flag hold still differ.
-// Header pool still takes EDI before the first flag test, and the header offset and flag write use other homes.
-// Common datum entry 422; header accessor entry 422; entry table 422; common datum all lookups 422;
-// header accessor all lookups 422; typed parent view 422; typed parent and scale fields 422; resolved header local 422.
-// The 0x184 frame still spills the header offset at +0x30, and admission and mark share the flag load.
-// The child-count tag snapshot and single definition receiver shorten the body to 2175 bytes. named
-// point workspaces 360; named attachment and material slots 360; shared parent handle at admission 360;
-// cached tag during child count 410; dword admission shift 360; nested definition gate 360; named parent
-// and position fields 360; single definition receiver 410.
-// M3 lane 7 r228 (fast, plain-confirmed at 255). Kept: the loop's centre accumulation through the existing
-// vector3f_add((vector3f *)&center, (vector3f *)&point, (vector3f *)&center) 360 -> 272 (the centre scale becomes
-// retail's load, multiply, store per component: the point's pieces take late ids and the inverse an early one); the
-// projectile's own two flag sets (bit 12 at the entry, bit 9 at the material effect) through the existing bit_vector_set,
-// as the child sets already are, 272 -> 255 (retail re-reads +0x12c before each OR; the entry is now retail's). Left: in
-// the loop retail adds x and y centre-first and z point-first (ours point-first for all three); in the tail retail keeps
-// the definition in EBX and the material index purely in memory (word loads and stores in the attached parent's cell),
-// ours gives EBX to the material value (ranking 14 against the definition's tail piece 11; forcing the material below
-// it, diagnostic, gives 202). Tried: the own flag tests through bit_vector_test (entry 406, all 400, with the child
-// tests 400; with the sets 255, same code as the sets alone); the entry set alone 266 (2203 B), the material set alone
-// 262; the centre scale through vector3f_scale (same code); the accumulation with the inputs swapped (same code), with the
-// point declared at the block top (same code), through 0xb9dd0's returned pointer 319, with the point typed vector3f
-// (same code). On 255: the probe length read at both uses 355; the probe length declared ahead of the material 241
-// (2172 B, declaration order only, the material still takes EBX); the effect flags initialised at their first use 288;
-// the inverse from the `maximum` local 433; the in-loop count test against `maximum` 469; the damage target as an
-// if/else, the effect index as one conditional, the material test with the flag first, a function-scope material
-// declaration and `long` effect flags (all the same code).
-// M3 lane 3 r310 (fast screen with 0xa84e0, 0xfcea0, 0xfcbc0, 0x1697c0, 0xd7b80, 0xd6660 and 0xd6c80; control 255). The
-// frame packer orders 4-byte cells by references per byte: retail's material/parent cell sits second and the
-// definition's cell lower, because retail keeps the material index wholly in memory (word stores to its home, the
-// NONE test against it there) and the definition in EBX through the tail. Ours ranks the material 14 in the first
-// colouring pass, so it takes EBX before the definition's tail piece (11, a later pass) and is stored only for the
-// 0xa84e0 call. LEAD (match-only form, not kept): 0xa84e0 reading its material pointer through the pointer
-// parameter's own address (`short *const *` to it, read once) marks this function's material as captured: 237 at
-// 2176 B (aligned rows 134 -> 102; material in memory, definition in EBX as retail; 0xa84e0 still MATCH). Left on it:
-// the material copies as dwords where retail moves words, and the homes of the header offset, the centre and the
-// probe vectors. Tried: the damage scale declared after the three bools 252 (declaration order only), with the lead
-// 237; 0xa84e0 copying the material by memcpy 255; the material declared bare at the top 255, with the lead 237.
-// M3 lane GA r18 (44 fast trials + plain/full check; baseline 255 -> 40 at 2190/2190 B, +0x37; 39 in --fast).
-// Kept: material_index typed as existing c_type_47f957 (include/impacts.h; 255 -> 63 at 2190 B: material stays in its 16-bit
-// memory home, definition stays in EBX), pre-if `maximum` snapshot dropped (63 -> 59), and detach-block child/pre-detach point
-// unified into one `point3f point;` removing shadowed inner `position` (recovers all 15 retail frame slot offsets -> 40 full / 39 fast).
-// HELD LEAD (not kept under shared-callee rule): typing function_1ca690's 3rd/4th parameters `short` (retail movsx in 0x1ca690
-// and xor+mov16 at both callers) drops 0xfc330 40 -> 23 at retail's 2190/2190 B (0x1ca690 stays MATCH), but raises its other
-// caller 0xf8eb0 1013 -> 1017 (4683/4682 B) via the 1-instruction-longer xor+mov16 call; held as a patch.
-// Left: 0x1ca690 short arg (17 lines incl. epilogue alignment/jne), entry damage_scale store order (4), direct damage scale/flags
-// order (2), collision.unknown24 init order (2), forward (+0x30) vs owner (+0x1c) slot swap (11), and loop vector3f_add x/y load
-// order (4, point-first vs retail center-first). Not kept (order tweaks, with 0x1ca690 short): damage_scale after bools + data.scale
-// before flags + collision.unknown24 before vector 15 (+0x1f5, 2190 B). Also tried on 15/36: lexical renames of owner/forward/center/point/position/up/vector 15/36;
-// declaration orders of point/center, forward/position/up, owner/effect_index, vector/collision 15 each; no definition_bytes 15;
-// shared child_index 202; no probe ptr 228; no seed local 395; plain += 198 (+ vector3f_scale 198); real_point3d_set 200; b9dd0
-// inline in vector3f_add 289; axis loop 397; vector3f_scale for center/probe 15/15; vector3f_add_scaled(..., 1.0f) 15; point as
-// vector3f 15; owner via ptr/agg/order 202/17/17; component-wise forward copy 206 (+ owner ptr 47).
-// M3 lane GA r21 (19 compiled fast trials with 0xa84e0/0xfcea0/0xfcbc0/0x1697c0/0xd6660/0xd6c80/0x1ca690 MATCH; control 40 at 2190/2190 B, +0x37):
-// typing s_collision_result_1697c0::unknown24 as c_type_47f957 (default ctor initializes NONE before vector) 38 (also drops 0xf8eb0 1013->987
-// at 4701 B with projectile_index in EDI, but raises 0xfaa60 1146->1172; not kept), plus s_type_1e6529::material_index 38, plus s_projectile
-// field 38, plus damage_scale/data.scale orders 32; inline/forceinline effect-owner helper at both owner sites 40/40; owner declared before
-// position/forward/up 40; point3f_add_n 40; point3f_add_ref 40; center scale via real_point3d_set 40; center add via real_point3d_set 220;
-// sound velocity before compressed_forward 58; bit_vector_test for all flag reads 40; data.position before data.origin 46; chained origin=position 46;
-// unnested area_index 40. Diagnostics: 10-byte packed owner 40 (owner still at +0x1c); 1-store owner 191 (owner drops to +0x54 yet forward stays at +0x30
-// with +0x1c unpaired); extra forward call 352 (forward moves to +0x2c, still not +0x1c). Body unchanged.
-// M3 lane GB r21 (23 fast trials with 0xfcea0, 0xfcbc0, 0xa84e0, 0xd6660, 0xd6c80, 0x1697c0, 0x1ca690 all MATCH; control 40 at 2190/2190 B, +0x37; body unchanged):
-// inline effect-owner helper 40, by-value owner helper 289 (2208 B); owner/position-forward-up/all locals at top scope 40/40/40/40 (36 with damage_scale after bools, 32 with all three store orders);
-// point3f add helper / inline returning vector3f* / staged / diagnostic swapped x,y add 40/40/40/40 (MSVC canonicalizes all three components point-first regardless of operand order);
-// center or center+point typed vector3f 40/40; owner typed s_damage_owner or 12-byte padded struct 40/40; owner field order 0/4/8 42; owner via local pointer 40;
-// hoisted probe locals 40; area data.direction component-wise copy 67 (2200 B), memcpy 40, direction before position 56; sound compressed_forward before position 51.
-// forward (+0x30) vs owner (+0x1c) slot pairing and point-first vector3f_add loads stay unchanged across all forms; 0x1ca690 short-arg fix remains held as a patch (raises 0xf8eb0).
-// M3 lane 14 r161 (H2M_FAST). Reading: the 12-byte locals are packed in reference-count order (centre 16, position 11,
-// point 8, forward 7, owner 5), each joining the newest slot it does not overlap, so forward takes the point's slot and
-// owner the centre's; retail's pairing (forward with the centre, owner with the point) comes out when the centre
-// accumulator and the forward vector are one function-scope variable. The add's x/y operand order follows the field
-// symbols' numbering. On the 0x1ca690 short-parameter control (23) with the three store orders (15): owner declared
-// ahead of `current` 15; owner at function scope 15; up declared ahead of forward 15; one point shared through a
-// vector reference 201 (the probe's z product flips); one `vector3f forward` for the centre and the forward vector 4;
-// that with the existing vector3f_scale for the centre scale 4, with the add's inputs as (point, forward) 4, both 2 (left:
-// the y add loads the point first); on 2: the init through a non-const cast 2, the point declared after the init 2, the
-// point at function scope 289, the inverse inside the scale call 2, the point typed as a vector 2, a const cast on the
-// add's input 2. Without the parameter change the 2 form is 19, and without the store orders too 27. Held as a patch
-// (needs the 0x1ca690 change; the shared variable holds two roles).
-// M3 lane GA r26 (24 fast trials + plain check across 53 VAs, 44/44 MATCH, 237 verified targets, 0 differ): kept
-// splitting two-role `point` into `child_position` (inside the loop `if`) and block-scoped `prior_position` around
-// `function_b75a0`/`function_bc1d0` (matching `0xe7900`'s `{ point3f ...; function_bc1d0(...); }` idiom), dropping
-// 40 -> 29 (2190/2190 B, +0x37): recovers retail's `forward` (+0x1c) / `owner` (+0x30) slot packing without variable
-// reuse. Kept on the plain tree (no held patch): `damage_scale` after the bools, `data.scale` before `flags`, and the
-// `collision.unknown24` init before `vector.k` (retail's three orders; 12 -> 4 at 2190/2190 B, +0x1f5). Left:
-// `0x1ca690` short/word arg3 (17; raises `0xf8eb0` 1013 -> 1017 even for arg3 alone, held as a patch),
-// the `vector3f_add` x/y operand order (4; both operand orders give the same code, and the z component already
-// loads the point first). Also tried: split `point` without `{ ... }` around `prior_position` 59 (with
-// uninit `prior_position` 59, swapped add 59, `vector3f_scale` 59, both 58, `child_position` at block top or before
-// `b9dd0` 59, `center` assign 59, `projectile->position` 59, `damage_scale` order 55); on kept 29: `vector3f_scale`
-// 29, `vector3f_add_scaled(..., 1.0f)` 29, both 27 (not kept: `1.0f` scale rewrite), `vector3f_scale` + swapped add 27
-// (not kept: operand order; + `center` vec3 27, + inline inverse 27, + 3 store orders 19, held as a lead), `+=` +
-// `vector3f_scale` 208 (gives center-first x/y/z but breaks center scale), plain add 210, `n[0..2]` `+=` 208, `b9a90`
-// inside block 29, uninit `prior_position` inside block 29.
-// M3 lane GA r29 (17 real + 2 diag fast trials with 7 matched peers MATCH; control 29 at 2190/2190 B, +0x37; body unchanged):
-// dropping `definition_bytes` with typed `s_projectile_definition` fields 207 (+ typed `s_projectile` 207, + both scales 207,
-// + late `child_position` 207, + swapped add 207, + `vector3f_scale` + swapped add 205 [fixes x, y stays child-first], + `center`
-// vec3 207, + 3 store orders + scales 202, + swapped add 200); keeping `definition_bytes`: `vector3f_scale` on probe 29, typed
-// `s_projectile` fields 29, typed `s_projectile *parent` 29, `vector3f child_position` + center scale 29, both `vector3f` + scale 29,
-// late `child_position` + scale 29, `center` assign + scale + swapped add 27 (match-only operand order; x fixed, y stays child-first),
-// `parent_index` local 505; diagnostic phase locals k=1,2 before `center` + scale 29/29. `0x1ca690` short arg remains held as a patch.
-// M3 lane 5 r255 (fast screen with 0xf8eb0, 0x1ca690, 0xa84e0, 0xfcea0, 0xfcbc0, 0x1697c0, 0xd6660, 0xd6c80; plain-confirmed).
-// Held, not kept: 0x1ca690's third and fourth parameters `short` (both retail callers load the 16-bit value with `xor ecx,
-// ecx; mov cx, word` and push the dword, as for a 16-bit formal; 0x1ca690 stays matched) 29 -> 12; alone it raises the
-// other caller 0xf8eb0 from 1013 to 1017, and 0xf8eb0's blend through the existing helpers (982) costs the matched
-// 0x1c4590 and 0x24cf66 in a full check (see the 0xf8eb0 and 0xfaa60 notes). On the 12 form, left (all order forms,
-// match-only): the damage scale stored after the three locals, data.scale before the flags OR and
-// collision.unknown24 before vector.k, the three together 4 (only the centre add's x/y operand order left); unused locals
-// 1..7 on that 4 inert; the centre scaled through vector3f_scale 4, that with the add's inputs as (child, centre) 2 (the
-// y add still loads the child first: the centre members rank 526/521/532 and the child's 525/529/533 for x/y/z); on that 2:
-// the centre typed vector3f 2, the child typed vector3f 2, the centre declared bare and assigned 2, the inverse inside the
-// scale call 2, the two child scale clears as one chained assignment 2, the child position declared at the loop body's top 2.
-// M3 lane 3 r320 (h2m fast). The 0x1ca690 short-parameter lead re-measured: 29 -> 12 (0x1ca690 MATCH; 0xf8eb0 1013 ->
-// 1017 at 4683/4682 B: retail's 0xf8eb0 call has the same `xor ecx, ecx; mov cx, word` setup, and the four come from
-// branch displacements moving by one byte), held as before; on it the three store orders 4, the centre scale through
-// vector3f_scale with the add's inputs as (child, centre) 2. Rank reading on that 2: the add's first sorted leaf is the
-// loaded operand; x (centre 0x141c0 over child 0x141a0) and z (child 0x142a0 over centre 0x14280) are retail's, but the
-// centre's y carries an early first-read ordinal (0x14120) under the child's 0x14220, so y loads the child first; on
-// the 4 form the centre's members rank as plain early locals (0x102c0/0x10300/0x10340), under every child member. Tried
-// on the 2 lead: per-component `+=` accumulation 188 (with the per-component scale 188, with z as `child + centre`
-// 188); the add (child, centre) with the per-component scale 4; a const source cast in the scale call 2; the centre
-// typed vector3f throughout 2; the child position read through 0xb9dd0's returned pointer inside the add 288 (2197 B);
-// the add (centre, child) with the scale helper 4.
-// M3 lane 7 r240 (fast screen with 0x1ca690 and 0xf8eb0; on the held 0x1ca690 short-parameter base with the three
-// store orders and the centre scale through vector3f_scale with the add's inputs as (child, centre), 2). Rank reading:
-// the add's operands are field loads ranked by node number; x (centre 526 over child 525) and z (child 533 over centre
-// 532) are retail's, but the centre's y carries 521 in every form measured (also with no initial copy at all), under
-// the child's 529; at 530, its place in the add, all three would be retail's. Tried on that 2: unused locals at the
-// top, 1 to 12, 2 each; the child-position call ahead of the flag sets and clears 64, between the flag sets and the
-// clears 10; the inverse declared with the centre ahead of the loop 528 (2232 B); the centre copied by memcpy 2; the
-// centre set through real_point3d_set from the origin's members 449 (2203 B); a short stuck count without the casts
-// 199 (201 without the centre forms). Diagnostic: the centre zero-initialised 449.
-// M3 lane 13 r170 (fast with 0x1ca690 and 0xf8eb0; control 29, 0xf8eb0 1013 at 4682/4682 B). Without the held 0x1ca690
-// short-parameter change this body cannot match (its call setup and the early exit's branch target follow from it), so
-// only natural forms were measured: the random seed read through the global at each use 395; the damage scale through
-// the projectile's own field 29 (same code); the stuck count typed `short` with the casts dropped 29 (same code); the
-// definition's count named for the inverse 29 (same code); the flag set ahead of the entry locals 40.
-// M3 lane 8 r251 (fast screen with 0x1ca690, 0xf8eb0, 0xa84e0, 0xfcea0, 0xfcbc0, 0x1697c0, 0xd6660 and 0xd6c80;
-// control 29, 0xf8eb0 1013 throughout): the collision's NONE store written right after its declaration, ahead of the
-// probe vector, 27 (statement order only); the one-pass probe loop as a plain block 332 (2129 B: retail keeps the
-// loop); its counter as `long` 290; the damage target as an if/else 29 and the probe through vector3f_scale 29 (same
-// code each). Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 14 r174 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters give 12, 0xf8eb0 1017 at 4683 B).
-// Rank reading on the 2 form (the three store orders, the centre scaled through vector3f_scale, the add's inputs as
-// (child, centre)): the add operands sort by symbol number, x centre 0x22c over child 0x22b (retail's), y child 0x231
-// over centre 0x230 (retail loads the centre first), z child 0x235 over centre 0x234 (retail's). On that 2 form: the
-// centre declared bare in the outer block and assigned 2; the centre and the child both typed vector3f with no casts 2;
-// the child position declared beside the centre ahead of the loop 2; the parent index and prior position through the
-// projectile's typed fields 2; the definition's +0xe4/+0xe6 words as typed fields 2 (0xf8eb0 1017 throughout).
-// M3 lane 7 r248 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters re-measured on today's main: 12 here,
-// 0x1ca690 MATCH, 0xf8eb0 1017 at 4683 B; with the three store orders 4; with the centre scaled through vector3f_scale and
-// the add's inputs as (child, centre) 2, the y add alone left). Rank reading on that 2 form: the six operand temporaries
-// carry the same numbers in both sort passes, made in the order child x 0x14560, centre x 0x14580, three others, centre y
-// 0x14600, child y 0x14620, two others, centre z 0x14680, child z 0x146a0; the higher number is the loaded operand, so x
-// (centre) and z (child) are retail's and y needs the child's temporary made first, as x's is: retail treats x and y alike
-// and z apart, this build x apart and y and z alike. Forms on the 2 base, the add written out in place of the helper call
-// (not kept; each moves the frame, first +0x37): `centre = child + centre` per member 188; `+=` per member 188; `+=` for x
-// and y with z as `child + centre` 188; `child + centre` for x and y with z as `centre + child` 186; `centre + child` per
-// member 190. Still BLOCKED-BY 0x1ca690 (its held 16-bit parameters, which cost 0xf8eb0 four positional rows).
-// M3 lane 15 r167 (fast screen with 0x1ca690, 0xf8eb0 and the six matched peers; control 29; the held 16-bit parameters
-// re-measured 12, with the three store orders 4, with the centre scaled through vector3f_scale and the add's inputs as
-// (child, centre) 2, 0xf8eb0 1017 throughout). Rank reading on that 2 form: the add and the scale share one number per
-// (vector, member), centre 0xa2c/0xa30/0xa34 and child 0xa2b/0xa31/0xa35 for x/y/z, and the higher number is the loaded
-// operand. Diagnostics (a private copy of the add with its statements reordered, not keepable): j, i, k 6 and k, i, j
-// 9, the y add still loading the child first and the x add the centre in both, so the odd member is the one at offset 0
-// (read as a plain leaf: its pair is numbered in argument order), not the first statement; the members reached through
-// an address sum number the centre first whatever the argument order. Retail numbers x and y in argument order and
-// only z centre-first. Forms on the 2 base: the centre's initial copy through vector casts 2 (same code); the child
-// position declared ahead of the centre in the outer block 2 (same code); the add as a loop over the three components
-// 399 (frame and registers move); on the store-order base, the scale as three compound products through a vector cast
-// with the add (child, centre) 4 (x and y both load the child: the x pair follows the scale's operand spelling, the y
-// pair does not). Body unchanged; still BLOCKED-BY 0x1ca690.
-// M3 lane 5 r269 (fast screen with 0xf8eb0 and 0x1ca690; control 29). Re-measured: 0x1ca690's 16-bit third and fourth
-// parameters 12 (0xf8eb0 1017 at 4683 B), with the three store orders and the centre scaled through vector3f_scale with
-// the add's inputs as (child, centre) 2 (the y add loads the child first). On that 2 base: the centre scaled per member
-// y, x, z 8 (the x add then loads the child too); the centre declared bare at the attached block's top and assigned 2
-// (same code); the centre reached through a `vector3f &` bound to it for the add and the scale 2, now with x and y
-// retail's and z loading the centre (every member of a reference-bound sum is loaded first, whatever the add's argument
-// order: (sum, child) 2 too); that bound sum with the scale through the centre's own cast 199, with the per-member scale
-// 201; the centre copied from the global through the bound reference 2 (z as before); the add on the casts with only
-// the scale through the bound reference 199 (y as before). Retail needs x and y in argument
-// order and z centre-first. Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 8 r263 (fast screen with 0x1ca690 and 0xf8eb0; control 29; the held 16-bit parameters with the three store
-// orders, the centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0x1ca690 MATCH,
-// 0xf8eb0 1017 at 4683 B). Rank reading on that 2 form: the add's leaves sort x 0x14580 over 0x14560, y 0x14620 over
-// 0x14600, z 0x146a0 over 0x14680 (the higher one is loaded), so y needs the centre's leaf made before the child's, a
-// change of creation order rather than a shift of the numbering. On that 2 base: the centre declared at the attached
-// block's top ahead of the counting loop 478 (2204 B); the inner if/else arms swapped (the seed arm first) 31; one
-// block-scope child index for both child loops 199; the stuck maximum named once as a `short` and used at all four
-// sites 492 (2205 B); the second loop's child pointer declared beside the centre 2 (same code). Body unchanged; still
-// BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 7 r258 (fast screen with 0x1ca690 and 0xf8eb0; control 29; the held 16-bit parameters with the three store
-// orders, the centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0xf8eb0 1017 at
-// 4683 B: its call's `movzx` becomes retail's two-byte-longer `xor` and 16-bit `mov`). On that 2 base: the centre and the
-// child both bound by `vector3f &` for the add 4 (x and y then load the child; with the inputs as (centre, child) 4, the
-// same code); only the child bound 201 (frame moves), with (centre, child) 201; the centre read through a
-// `vector3f const &` and written through the cast 199; the child read through a `vector3f const &` 201. Body unchanged;
-// still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 1 r198 (fast screen with 0xf8eb0 and 0x1ca690; control 29). The held 16-bit parameters re-measured 12, 0xf8eb0
-// 1017 at 4683 B; that rise is lockstep shift only (0xf8eb0 runs four instructions short of retail ahead of the call, and
-// its aligned, register-masked rows stay 543 against 544 with the call setup now retail's `xor; mov cx`). On the held
-// base with the three store orders and the centre scaled through vector3f_scale (2 with the add's inputs as (child,
-// centre)): the add into a separate local copied back to the centre 436 (2220 B; all three adds load the centre, z
-// wrong); the three sums as one comma expression, child + centre, 188 (frame moves; x and y retail's, z loads the
-// centre); the add (child, centre) with no scale 507; with the per-member scale 4 (x and y load the child); the add
-// (centre, child) with the scale helper 4; the scale's result spelled as the centre's first member 2 (same code); the
-// scale through a pointer to the centre 199; the add's result through a `vector3f &` 199 (x and y retail's, z loads the
-// centre); its centre input through a `vector3f const &` 199; vector3f_add_scaled(centre, child, 1.0f) 2 (same code).
-// Reading: a sum into another destination numbers its operands in argument order; an in-place sum numbers the +4 and +8
-// members destination first (their store address is formed before the loads), so only x follows the argument order.
-// Retail needs x and y in argument order and z destination first, which no spelling of one in-place add gives. Body
-// unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 16 r226 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters with the three store orders, the
-// centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0xf8eb0 1017 at 4683 B).
-// Reading: the operand temporaries of the add follow the members' symbol numbers, and a member named directly in the
-// source (`child_position.y`) is numbered when the source is read, under every member the add creates, wherever the
-// mention stands. LEAD (diagnostic, not keepable: a dead read): `real child_y = child_position.y;` with `(void)child_y;`
-// on that 2 base gives a byte MATCH (ahead of the add or after it alike; 17 without the held parameters), so retail's
-// source names the child position's y member (and not its z) somewhere. Same mention of x 2, of z 4. Forms on the 2
-// base: the add as vector3f_add_scaled(child, centre, 1.0f, centre) 4; the child passed as `&child_position.x` 2; the
-// add written as a local three-member macro 188 (frame moves); x and y summed into locals ahead of the stores with z
-// in place 4. Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 7 r267 (fast screen; control 29; the held 16-bit parameters with the three store orders, the centre scaled
-// through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0x1ca690 MATCH, 0xf8eb0 1017 at 4683 B).
-// On that 2 base: the add's three pointers spelled through the union's `n` arrays 2; the child position declared at its
-// first use, after the flag sets and clears, 2; the collision's NONE store written ahead of the whole probe vector (as
-// matched 0xde9d0 writes it) in place of the held form's store between j and k 2 (the same code: that order needs no
-// j/k split). On the main body: the three Boolean locals declared at the function's top 509 (2217 B);
-// declared after the early return, ahead of the definition lookup, 29 (same code; only the damage scale declared after
-// them gives retail's entry store order). Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
-// M3 lane 15 r190 (fast screen with 0x1ca690, 0xf8eb0 and the matched peers; control 29, 0xf8eb0 1013 at 4682 B; the
-// held 16-bit parameters re-measured 12 (0xf8eb0 1017 at 4683 B), with the three store orders, the centre scaled
-// through vector3f_scale and the add's inputs as (child, centre) 2, and that with the dead read of the child's y a
-// byte match, as recorded). Whole-image re-test of the held pair on today's main: the 16-bit parameters together with
-// 0xf8eb0's blend through vector3d_from_points3d and vector3f_add_scaled (12 here, 0xf8eb0 982 at 4682 B, 0x1ca690
-// MATCH) lose 0x24cf66 in a full check (2 at +0x3bd, one swapped reload pair); 0x1c4590 and 0x185be0 stay matched
-// this time. Still held as a patch. Other spellings of that blend are in 0xf8eb0's note (none both gains and keeps
-// the image). On the 2 base: one block-scope position used for the children and for the projectile's prior position
-// (retail keeps both in one frame slot) 13 with the add (child, centre) and 15 with (centre, child): the y pair is
-// unchanged and the owner record and the centre exchange homes, so an aggregate copy does not number the member and
-// the two are separate variables. Diagnostics (not keepable): the child's y named only inside `sizeof` 2 and only
-// inside `__noop` 2 (a mention that is parsed but not evaluated does not number the member, so a compiled-out check
-// would not explain retail); the natural call order (centre, child) with both the child's x and y read into dead
-// locals gives a byte match as well, so retail's call is most likely the natural one and its source names the
-// child's x and y (the planar pair) and not its z. Operand numbers read on the 2 form: child x 0xa2b, centre x
-// 0xa2c, centre y 0xa30, child y 0xa31, centre z 0xa34, child z 0xa35; the higher one of a pair is loaded. Body
-// unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters) and by 0xf8eb0's blend costing 0x24cf66.
-// M3 lane 4 r307 (reduced-image screen with 0x1ca690 MATCH and 0xf8eb0 982; control 12: main now has 0x1ca690's
-// 16-bit parameters, so the old 12 form is main's code). The 2 lead re-measured on it (the three store orders, the
-// centre scaled through vector3f_scale, the add's inputs as (child, centre)): 2, the y add alone. On that 2 base: the
-// child's flag sets and clears after the position call and the add 72; the add through the existing
-// point_offset_along_vector with the centre as the point and a 1.0f scale 2 (same code), with the child as the point
-// 4 (first +0x1f5); the child position held in the function's `position` (declared at the top, the projectile's own
-// position read into it later as now) 22; the add written out with x and y in place and z as `child + centre` 188
-// (frame moves). Body unchanged; the 2 lead stays match-only (store orders).
-// M3 lane 2 r205 (reduced-image screen; control 4: the x and y adds load the child where retail loads the centre).
-// Every form that names the centre's and the child's members in the function's own text moves the early homes
-// (first +0x37) and turns the scale into a copy of the inverse: the sum written out with `+=` per member 188 (x and y
-// retail's, z loads the centre), `+=` for x and y with z as `child + centre` 188 (z still loads the centre),
-// `centre + child` for x and y with z as `child + centre` 192; each of those with the scale as `inverse * member`,
-// `member * inverse` or through vector3f_scale the same count; the sum through the existing real_point3d_set with
-// the three sums centre first 190, z child first 192, all child first 188. With the helper add kept, the scale as
-// `member = inverse * member` 4 and `member = member * inverse` 4 (same code as main). Body unchanged; the recorded
-// lead (the child's x and y named in dead reads: a byte match, not keepable) stands.
-// M3 lane 8 r288 (fast screen with 0x1ca690, MATCH; control 4): with the centre scaled through vector3f_scale, the add's
-// destination spelled `(vector3f *)&center.x` 4; all three add arguments as `&member.x` pointers 4; the child position
-// typed vector3f (cast at 0xb9dd0's call) with the natural add order 4; one `vector3f *sum` to the centre for the add's
-// input and result 199 (frame moves, first +0x37); the centre typed vector3f throughout with the per-member scale 4.
-// Body unchanged.
-// M3 lane 15 r206 (fast screen with 0x1ca690 MATCH and 0xf8eb0 982; control 4, the recorded 2 form re-measured 2). The
-// centre sum through the existing real_point3d_set with x and y written child first and z centre first, the scale
-// through vector3f_scale, 186 (2190 B: the three add rows are then retail's exactly, but the scale copies the inverse,
-// `movaps xmm1, xmm0; mulss xmm1, [centre]`, where retail loads the member and multiplies by the inverse); the sum per
-// member through a reference bound to the centre 199; that add with main's per-member scale, with the scale through
-// real_point3d_set, with the reciprocal taken inline in the vector3f_scale call, or with the inverse declared ahead of
-// the loop and assigned after it, 186 each. Reading: once the centre's members are named in the loop every scale
-// spelling ranks the inverse above the member, so retail's scale needs the centre's members unnamed before it while the
-// child's x and y are named. Body unchanged.
-// M3 lane 7 r285 (fast screen with 0x1ca690, MATCH each run; control 4): the add's inputs as (child, centre) with
-// main's per-member scale 4; main's add with the scale through vector3f_scale 4; the child position declared at the
-// loop's scope 4; the add's inputs as (child, centre) with the scale through vector3f_scale, without the store
-// orders, 2 (x and z rows retail's, the y add alone loads the child where retail loads the centre); the stuck count
-// typed short 201. On that 2 base: the centre declared bare and assigned from the global 2; the child position at
-// the loop's scope 2; the add through the existing vector3f_add_scaled with a 1.0f scale 2 (same code); the
-// reciprocal taken inline in the vector3f_scale call 2; the add written out per member as `child + centre` 188
-// (frame moves, first +0x37). Reading: the reassociation sort gives the three add pairs the same shape (adjacent
-// leaf ranks, the higher first), so the y row's operand order is settled after that sort. Body unchanged.
-// M3 lane 5 r306 (reduced-image screen with 0x1ca690 MATCH; control 4). Rank reading of the last sort: the add's child
-// members, never named in this body's text, rank in a higher class (0x14200, 0x14140, 0x142a0 for x, y, z) than the
-// centre's, which the scale statements name (0x102c0, 0x10300, 0x10340), so every add row loads the child first; retail's
-// x and y rows need the child's x and y ranked as named members below the centre's, its z row the child's z unnamed.
-// Forms: the centre set member by member from the global origin 471 (2219 B, first +0x37); declared bare and assigned
-// the origin 4 (same code); the scale statements in z, y, x order 8 (the scale stores follow the statement order); the
-// child position declared beside the centre at the block's top 4 (same code); the member-by-member origin with the
-// add's inputs as (child, centre) and the scale through vector3f_scale 471 (2219 B). Body unchanged.
-// M3 lane 16 r261 (reduced-image screen with 0x1ca690 MATCH; control 4). Both child walks as `while` loops 4; the
-// six raw parent-index reads through the projectile's typed parent field 4; one child pointer declared at the parent
-// block for both walks 4; the child position and its add in a nested block of their own 4 (the same code each); on
-// the 2 form (the centre scaled through vector3f_scale, the add's inputs as (child, centre)) that nested block 2.
-// Diagnostic (a reference that only renames the centre, not keepable without a match): the add and the scale through
-// a `vector3f &` bound to the centre, the add's inputs (child, sum), 2: x and y retail's, z loads the centre; its
-// ranks x centre 0x146c0 over child 0x14580, y 0x14700 over 0x14500, z centre 0x14740 over child 0x14620 (main's
-// form: child 0x14200/0x14140/0x142a0 over the named centre 0x102c0/0x10300/0x10340). Body unchanged.
-// M3 lane 15 r219 (reduced-image screen with 0x1ca690 MATCH; control 4). Rank reading (last sort): with the centre read
-// through a reference or pointer both sides are frame loads (centre 0x146c0/0x14700/0x14740 over the child's
-// 0x14580/0x144c0/0x14620, so x and y are retail's and z is not); with the child read through a pointer local as well
-// they interleave one number apart per row, child below centre in every row whatever operand order a row is written
-// in; on the 2 form (scale through vector3f_scale, add inputs (child, centre)) the x row follows the input order but
-// the y and z rows number the centre first (its +4/+8 addresses come from the result), x 0x14580 over 0x14560, y
-// child 0x14620 over 0x14600, z child 0x146a0 over 0x14680. Retail needs y and z apart, which no spelling here gives;
-// 1 to 16 dead locals (diagnostic) only shift both sides together. Forms: the centre bound to a `vector3f &` with
-// the child read through a `vector3f const *` local 2; that with the add written per row, x and y child first and z
-// centre first 2 (same ranks); the centre through a `vector3f *` local 2; the reference form with the scale through
-// vector3f_scale 2, with the centre assigned the origin through the reference 2. Body unchanged.
+// Matched (#2043): the stuck-children centre summed per component (z as `center.z + child`) and the scale started at
+// 1.0f at the top of the block, divided by the definition's stuck limit after the loop; see the comment in the block.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -3227,6 +2893,9 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 		if (*(parent + 0xaa) == 0 && *(short *)(definition_bytes + 0xe6) && (short)stuck_count > *(short *)(definition_bytes + 0xe6) &&
 			!(*(long *)(parent + 0x13c) != NONE && g_4e6948->state == 1))
 		{
+			/* the scale starts at 1 and is divided by the definition's stuck limit (+0xe6) after the loop; with the centre summed per
+			   component (z as `center.z + child`), this gives retail's operand order in the adds and the scale */
+			real inverse = 1.0f;
 			point3f center = *g_468788;
 
 			for (long child_index = *(long *)(parent + 0x10); child_index != NONE; )
@@ -3244,7 +2913,9 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 						child->unknown158 = 0.0f;
 						child->unknown160 = 0.0f;
 						function_b9dd0(child_index, &child_position);
-						vector3f_add((vector3f *)&center, (vector3f *)&child_position, (vector3f *)&center);
+						center.x += child_position.x;
+						center.y += child_position.y;
+						center.z = center.z + child_position.z;
 					}
 					else
 					{
@@ -3258,7 +2929,7 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 				child_index = *(long *)((byte *)child + 0xc);
 			}
 
-			real inverse = 1.0f / (real)*(short *)(definition_bytes + 0xe6);
+			inverse /= (real)*(short *)(definition_bytes + 0xe6);
 
 			center.x *= inverse;
 			center.y *= inverse;
@@ -4306,6 +3977,13 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // function_259d0 1168; the sound request filled in 0x1895f0's own store order 1168; the vitality arm's flag test as
 // `!(object[0x10a] & 4)` 1174 (4792 B); the drift test through the flags bitfield 1168; the impact cosine through the
 // header dot3f 1185 (4828 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with 0xfaa30, 0xfd7d0, 0xf8200 MATCH and 0xf8eb0 982; control 1168 at 4796 B). Ours keeps
+// the normaliser's magnitude in a slot of its own (+0x1c) besides the speed (+0x10), where retail's one slot takes
+// both (a single-return normaliser), and folds the vitality arm's flag byte test where retail shifts. Forms: the
+// game mode read at both range tests (no local) 1173 (4792 B); the damage definition index declared right after the
+// definition lookup 1183 (4828 B); the sound loop reading the array element at both uses 1168 (same code); the effect
+// loop through a named element local 1168 (same code); the last settle test through the earlier `settled` flag 1181
+// (4784 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

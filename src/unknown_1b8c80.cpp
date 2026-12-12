@@ -1429,6 +1429,17 @@ extern "C" void _ReadWriteBarrier(void);
 // reference `s_slot_4c const &state = *(s_slot_4c const *)slot` with the barrier 6, without it 44 (208 B); the actor as
 // an object reference `s_actor_view &actor = *actor_get(actor_index)` with that state, with/without the barrier 6/44
 // (208 B); the flags byte read into a local right after the barrier and tested 6 (the 6s the same code). Body unchanged.
+// M3 lane 8 r307 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the point copy reading the slot
+// parameter while the flags test reads the state 6 (same code); the point copied through a `point3f` value local in
+// the arm 41 (209 B); the barrier, then the lookup, then the state 44 (208 B); the flags test as `(state->flags & 4)
+// == 4` 6 (same code); the 0x86 test written `7 <= actor->unknown086` 6 (same code). Body unchanged.
+// M3 lane 5 r320 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), none with the barrier, aimed at a second
+// definition of an inlined routine's own state parameter (earlier rounds redefined only this function's parameter):
+// the arms in an always-inline (actor, state) routine whose state parameter is advanced to the point in the flags arm
+// 44 (208 B); the same routine with the parameter cleared in an else for a busy actor 44; an always-inline routine
+// taking (actor index, state) that looks the actor up, runs the arms and returns the actor for the final store 44; the
+// NONE test held in a named bool 44; an always-inline (actor, slot) routine that casts the slot and then clears its own
+// slot parameter 44 (all 208 B, the barrier-free code: the inlined parameter's copy is still propagated). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3109,6 +3120,14 @@ void function_1f86a0(long actor_index);
 // read through the actor fetched again by index 176 (874 B, +0xc); `result` declared first, ahead of the actor 10
 // (+0x7); the joint index declared at function scope beside `result` 3 (same code); the default arm first under a
 // negated slot test with the waiting arm as its else-if 34 (+0x16e). Body unchanged.
+// andrewnakas (#2030, 2026-12-12; full build with stand-in headers on r1434, only this function changed): in the
+// failed block, the result set to the joint index first and cleared to NONE only inside the `if` that releases the slot
+// 2 (the same behaviour; retail's `je` there then reaches the shared `mov eax, ebx` / `ret 8` epilogue at +0x345, as
+// retail does). Left at 2: at +0x1ca the default arm's `element->object_index` copy goes through EDX where retail uses
+// EAX, a scratch temporary that takes the rotating cursor's next register after the seat block's four temporaries.
+// About 25 forms leave it at 2 or worse (the store through the selection view 141), and every spelling that adds one
+// cursor step there also moves the waiting arm (19 to 33). The form moves a store, so it is kept only inside a byte
+// match. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
@@ -3273,7 +3292,7 @@ void __stdcall function_1bb570(long vehicle_index, long actor_index)
                     s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[object_get(*(long *)((byte *)unit + 0x14))->tag_index & 0xffff].bytes;
                     if (!TEST_FIELD_BIT(definition->seats[unit->unknown1fc].flags.bit11))
                     {
-                        function_e68c0(0x1d, actor->unknown018);
+                        function_e68c0(actor->unknown018, 0x1d);
                         goto done;
                     }
                 }
@@ -3302,7 +3321,7 @@ void __stdcall function_1bb570(long vehicle_index, long actor_index)
                         {
                             s_actor_view *other = actor_get(*(long *)(unit + 0x12c));
                             if (function_1df560(other->unknown024, actor->unknown024))
-                                function_e68c0(0x1d, iterator.unit_index);
+                                function_e68c0(iterator.unit_index, 0x1d);
                             else if (other->unknown030 != actor->unknown030)
                                 function_1e3400(*(long *)(unit + 0x12c), (word)actor->unknown030);
                         }

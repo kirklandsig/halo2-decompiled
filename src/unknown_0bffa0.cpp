@@ -1635,6 +1635,16 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // `entry = entries;` is retail's. Forms: the left normalize through the existing 0x30bf0 701 (2730 B; it stays a call);
 // the face table `long const` 290, the direction table `vector3f const` 290, the vertex table's negatives written
 // `0.0f - radius` 290 (same code each); the up negate written out per member (diagnostic) 602 (2780 B). Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B, aligned 199, register-masked 87). Forms: the cone plane point written per member in retail's y, z, x order
+// with the x product scale first 476 (2817 B); one forward pointer for the cone arm's up negate, plane point and plane
+// normal 572 (2804 B); the loop test written `*count > i` 290; the cone half extents with the scale written first
+// (`scale * width * 0.5f`) 290; the vertex table `vector3f const` 290 (same code each). Body unchanged.
+// The vertex stores agree now. The entry address still comes after the bounds stores, left.i stays
+// in XMM5 for normalization and the row products differ. The rotation member for construction,
+// projection or both 290 each, pointers to it 584/472/581. Separate sphere or cone rotations 665/655,
+// both 637 with either row view. Perspective via either planar_scale on the first two components
+// or in place 315, independent numerator pair and depth 533, pair after the three rows 483.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
