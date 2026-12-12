@@ -4807,6 +4807,14 @@ void function_48010(real const *color);
 // Comparisons with the current setters 211, cached mode states only 209 or 228 with comparisons,
 // cached head only 207/211. All cached with comparisons and two texture stores 226, single stores
 // for each flag output 277 or 308 via the device. The latter two lose the mode in EBP at +0xa.
+// With the single bind, function_1cbe0 for both formats 268, cached states 250, comparisons
+// zero first 255 or last 242, identity first 241. Typed slots and identity first 229,
+// with cached comparisons 251/236. One alpha write 218, shared texture choice 277,
+// selecting from PSTextureModes 269, with cached comparisons 243/221, 253/239, 241/232.
+// Shared disable, alpha test and clear 235/231. Inline nonzero program, blend selection
+// or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
+// and order. At 204 four state calls remain out of line and all five returns remain.
+// Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -7216,6 +7224,16 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // NOT kept: one-caller helpers. Facing from the projected point 243 or 542 with PIN, paired vector and
 // point setters 561, reversed coordinates, scoped products or side term accumulated separately 542.
 // Even with the countdown at ESP+0x20 the two MOVAPS copies shift the code up to the loop padding.
+// Component multiply assignments in either direction or with all inputs first 243/544
+// (current clamp / PIN and short passes), product vector with K and I subtotal 243/543
+// (DIVSS now in XMM1). Mutable forward 584/582, working direction 563/589. Projection
+// by value 585 (0x40 frame and reloads), by pointer 544, distance inside or outside.
+// With strength output 607/588 (both cost 0x2df00), return strength and output facing
+// 587/562, return distance and output strength 589/544. NOT kept: one-caller helpers.
+// PIN after projection 465 or 552 with intensity first. Clamp between scaling and
+// translation 548, with intensity first 569. vector3f_scale in place or separate 548,
+// both phases before PIN 548 with or without vector3f_scale.
+// PIN on successful projection 584 (0x2df00 loses its match).
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -7578,7 +7596,6 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
 void function_47ea0(short stage, byte flags);
 
 // score 317 (was 325): the first loop normalizes the direction through the shared
-// The first loop normalizes the direction through the shared
 // normalize_inline instead of the hand-expanded length and scale (retail's 1592 B). Still differs: the length sum
 // keeps the last component in st(0) where retail reloads it; loop 2's base and the perspective test, below.
 // MiniMax I (11-15): no new form, no lower score (325): the length written with the three squared components in
@@ -7655,6 +7672,20 @@ void function_47ea0(short stage, byte flags);
 // by components for basis_dot_xzy 317, inline depth projection 316, one rotation loop for segments and
 // fixed angles 342, with explicit perspective comparison 344 (SETNE DL in loop). NOT kept: one-caller
 // helper for depth 316, only one point lower.
+// On the 195 form, return the displacement or normalized vector by value 360/319,
+// reuse one displacement across loops 319, copy both endpoints or first or last
+// 383/356/325. Inline screen projection 202, with midpoint 194 (moves the cursor step).
+// Screen in rotation output 313, store one rotation pair 317. Width via both branches
+// 195, first dimension named 237 (+0x10 base but JA instead of JBE/JMP), both named
+// 278. Pair with fallback or direct width 231/243, inline width by test or expression
+// 202, returned pair 358. NOT kept: one-caller helpers.
+// I and K subtotal, in-loop perspective branches and PIN directly on both height
+// expressions 177 at 1592 bytes. Both draws align at +0x10, but the second clamp reads
+// the height again. Named interval 295. One condition, either early continue, separate
+// equality test or query failure 177. Size factor after correction 275, all products
+// then translation 281, scale and shift in stages with point_offset_along_vector 186.
+// vector3f_scale in place or separate 281. NOT kept: flag and combined changes. The
+// 177 is held as a patch. The last segment component still stays in st(0) at 0x4f8e0.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -9016,6 +9047,19 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // entry pointer across clipping and copy 294. A span helper with a byte displacement, pitch
 // product or clip pointer 2, typed row 310, column cursor 309, first column and width 35,
 // first pixel and count 293. NOT kept: one-caller helpers and combined changes.
+// From the same patch, a fixed first column with absolute X 334, row-local width 308,
+// pointer end at the top of each column 300, first pixel with indexed width 293,
+// promoted row limits with a relative column 282. A running column byte offset 2,
+// full displacement 331, column pointer 309. Scoped lock, untyped buffer, shared or
+// unsigned row offsets, byte columns in both passes 2. Advancing the copy base 328.
+// Named bitmap dimensions or promoted origin 2, bitmap through prediction 86, slot
+// value copy 313. Cursor initialized from X 309, from the row plus X 97 (address
+// before the test), fixed column base 332, opposite count 309. NOT kept: combined changes.
+// Signed column distance from the lock 322, from the clip origin 314, full width
+// with left added at the store 315, byte distance 353. Distance along the row in
+// words or bytes 172/313, first column plus distance 314, column then pitch 2.
+// D3DLOCKED_RECT with byte offsets, typed columns or row subscripts 26 (0x2024
+// frame and the same two address differences). NOT kept: combined changes.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
