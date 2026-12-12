@@ -4697,11 +4697,11 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 228 (was 244): with the two late flag outputs as plain if/else-if chains the mode parameter is copied into
-// ebp in the prologue and the flag scratch sits in esi, as in retail; the first difference is now at +0x135 (ours
-// 1356 B, retail 1392 B), where retail writes the format as a switch with separate case 0 and default copies; after
-// that retail dispatches the mode with a compare chain (ours a jump table), calls six of its eighteen state setters
-// out of line and expands the program setter in each of the five mode arms.
+// score 207 (was 228): the single program bind uses function_1ccf0. The 0x30 frame and 1392 bytes agree,
+// but at +0x135 format still has one test where retail checks zero then one. Mode uses a jump table
+// instead of a compare chain. The late flag output chains keep mode in EBP and flag scratch in ESI.
+// Retail leaves six state calls out of line and expands five program binds into one common tail.
+// Here all the state setters expand, and the compiler gives each program call its own return.
 // M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
 // through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
 // calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
@@ -4788,6 +4788,12 @@ void function_48010(real const *color);
 // bind per mode arm 208/244 via C or 258/309 via the member. NOT kept: repeated bind, five exits at 208 instead
 // of retail's one. Forced inline format, nonzero blend, depth and cull, or setup through flush 258/226/288/288.
 // NOT kept: one-caller helpers. The 226 is also only two points better.
+// Slot choice in the bind 259, through function_1cc30 274, shared slot table 262. Shared texture test
+// 247, groups by texture count 236, common alpha output 240. Single member bind 228, function_15180 or
+// function_1ccf0 207 in preview. All states through function_0222d0 with the latter 223, equality chain
+// 226 or active first 204. NOT kept: order. Both rows of function_142f0 for disable and alpha blend
+// 374 or active first 294, common disable 370, row index 402. Common states with destination selected
+// by mode 315, signed ranges active or zero first 262/276.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -4925,7 +4931,7 @@ void function_47930(word flags, long format, long mode)
             }
         }
     }
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    function_1ccf0(&g_484f68);
 }
 
 byte g_46713c = true;
@@ -6000,6 +6006,14 @@ dword g_4b8430;
 // both 15, also with vector3f_assign 15, cross3f_staged 9, separate or paired axis loops 302/280, a row submission
 // loop 766, shared phase code 318, typed mesh 9. Forced inline basis, packed arm, axes, scaled rows or whole vertex
 // 368/368/368/9/9. NOT kept: reference binding, one-caller helpers.
+// At 137 the model index still uses one fused load. Split bounds and a signed 24-byte placement, with
+// s_tag_array blocks, a typed size interval, shared clamp or subscript returning an element reference 132.
+// NOT kept: five points. Block template, forced or plain, or subscript returning a value 499. Tag argument
+// by value 499, element reference 132. function_1cda0 511, transform with scale 320.
+// On the earlier reference diagnostic the four basis reload groups still differ. Typed placement, vertex,
+// packed position, s_stream_description, size bounds, size expanded in place, scalar clamp or inline stipple 9.
+// Named interval 11, packed selectors alone or with position 452, transform scale 216, pre-scaled axes
+// in place or separate 532/330. NOT kept: reference binding and one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6650,6 +6664,14 @@ extern dword g_4e6494;
 // record fields 19 (frame 0xd4), with local definition or header 75. Original section layout 3/3, word-indexed passes
 // with plain locals 126/126. Forced inline pass lookup returning tag from table or record from entry, with the lookup
 // 214/3 or plain locals 175/126. NOT kept: one-caller helpers.
+// At 129 the section index still takes the extra EAX to EBX move. With the earlier lookup and strip order,
+// two nested s_tag_array blocks, tag reference, typed part, typed geometry or both 3, record in call 48.
+// Two blocks without lookup 126, both dereferences in the call 126, tag there too 160. Shader and pass in
+// one lookup with independent index 126, record or block in call 166, pointer pair as one expression 165.
+// Program block by reference 126, indexed 62, typed program field 48. Entry by reference 3 or 48 at call.
+// Inline setup from entry or tag data 3/62, last read at call 48/126. Word first and count 67/107, separate
+// index buffer 3. Tag instance, positive support branch, positive section counts, failed setup continue or
+// typed stage table 3 each, final read at call 48 each. NOT kept: grouped lookup, order, one-caller helpers.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7142,6 +7164,13 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // vector3f_scale 561, separate origin 566, each component translated after scaling 542, displacement then
 // translation 561, named coordinates 542, origin first 542, early radius 542, inline facing and projection
 // 560, inline scale and projection 542. NOT kept: counter width.
+// Normalized components shared across the clamp or projection in an axis loop 243. Normalized vector
+// copy 582, distance before strength 527 (first +0x73 but division too early), origin plus offsets 586.
+// On the short pass and PIN form, distance before clamp 550, early depth read 571, scaled components
+// in place or point initializer 542, projection through direction 544. Quotient in the coordinates or
+// depth divided in place 542. Facing and projection loops 570, product loop 543, horizontal and vertical
+// terms or basis_dot_xzy with forward first 542. Intensity in steps or axis loop starting from direction
+// or scale 542. Both scale copies remain where retail multiplies XMM3, XMM4 and XMM2 in place.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
