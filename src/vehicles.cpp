@@ -8434,6 +8434,17 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // Forms: the boost as one conditional initialiser 948 (same code); the tick count's increment ahead of the 0xf44a0
 // call 969; the dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948 (same code); the target rows as `speed * forward->i`
 // 948 (same code); the forward pointer declared at the top beside the vehicle 1157. Body unchanged.
+// M3 lane 6 r315 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380, 0x2056e0 and 0x30bf0 MATCH and 0xf44a0
+// 118 each run; control 948 at 5094 B, brackets = [aligned, registers and slots masked], control [1024, 486]). Retail's
+// quaternion block reads as an expanded helper taking the rotation, the angle out and the axis out: it copies and
+// squares the axis k, j, i as written and lays the normalising arm first. Forms: the block as a file-local `inline`
+// helper 1152 (4979 B, kept out of line); as a `__forceinline` helper 1035 [1016, 486] (the copy and the squares then in
+// retail's k, j, i order); that with the normalising arm first (`if (!(0.0001f > fabs(length)))`, the test the desired
+// up's normalisation already uses) 1035 [1013, 480]; that returning the angle 1035 [1008, 476] (the spin tail's add and
+// the points loop's pad become retail's; the positional count rises because the body is two instructions shorter ahead
+// of the tail, so the tail rows stop lining up); that with the reversal loop as lane GC r2's rolled do-while 1035 (5094
+// B) [972, 412]; the do-while alone 1045 (5077 B) [919, 412]. Lead, not kept: a new one-caller helper, match-only. Body
+// unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

@@ -2461,6 +2461,19 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // gravity clear ahead of its cross 197 (statement order, one point: not kept); the input pointer declared `const`
 // 198; the direct arm's gravity product written rate first 198 (same code); the result bit's test negated with its
 // arms swapped 200. Body unchanged.
+// M3 lane 5 r320 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control
+// 198 at 3047 B, aligned 153, masked 113). Lane 11 r219's held 52 lead rebuilt 52 (3048 B, 18 hunks left: the first arm's
+// speed load, the input length's x87 order, one product's sides, two loads' schedule, the low-normal products and the
+// speed bands' XMM0/XMM2); without its declaration moves 58, also without the first arm's speed local 63. On that 63 form
+// each of its pieces is load-bearing: both one-use length locals folded into their tests 539, the direct arm's alone 575,
+// the general arm's alone 261; the output rows through vector3f_assign 540; the direct arm's speed passed by value 71; the
+// input length written out again 71. Each piece alone on main: the low-normal arm reading the normal through the state
+// (no pointer local) 549; the general delta scaled into place and the current position subtracted in place 501 (3057 B);
+// the direct arm through vector2f and planar_scale 567 (3054 B); the general bound through a direction copy and
+// vector3f_scale 468; the last two together 505. The input length through length_sq3f or dot3f 297 (3036 B); the
+// history maximum through shape_dot 505, with the input length through shape_dot as well 497. The input length through
+// shape_dot alone re-measured 190 in the fast and the plain check (lane GA r27's form; not kept for its reason: it sums
+// (j2 + k2) + i2 where retail sums (i2 + j2) + k2). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

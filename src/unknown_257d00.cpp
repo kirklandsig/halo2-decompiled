@@ -3634,6 +3634,14 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (2396 B, +0x9), both 601 (2376 B, +0x9; the allocator then ranks the datum 227 EBP, the state 192 EBX and the
 // actor 169 EDI, where retail has the actor in EBX and the state in EDI). Lead only (a case moved by score, a
 // ternary's arms by score): the 432 form. Body unchanged.
+// M3 lane 3 r380 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Allocator ledger: on main the actor ranks 184 (EBX) over the state's split piece
+// 91 (EDI); with case 2's turn facing as retail's aggregate copy the state stays one web, 178 (EBX), over the actor 167
+// (EDI), with the state's weight in the request cases' blocks (four blocks of 32 to 80) and the actor's in the entry
+// and tail blocks (96 and 60): retail needs the actor at least 12 above. Forms: the aggregate copy 607 (2400 B, +0x9);
+// that with case 1's target address taken from the cast state view instead of the argument 607 (same code); the
+// argument form alone 399 (same code); case 7/8 ending on `if (!(flags & 4)) break;` and falling into case 0's test
+// 399 (same code: the build already merges the two tests), with the aggregate copy 607. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
