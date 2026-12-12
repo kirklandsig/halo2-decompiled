@@ -1018,6 +1018,15 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // 275/277, with function_80e13 286/288. Short-circuit skip or true before the second query with that
 // reader 286/260 (260 grows to 1114 B). Direct queries or short-circuit skip with function_80e14 245/280.
 // The 245s also have four int3 bytes after the return. Body restored.
+// M3 lane 3 r381 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x1564e0, 0x156b30 and 0x156960,
+// all MATCH each run; in place control 274 at 1101 B). In the existing /arch:SSE file (the allowed move, screened only),
+// on lane 3 r376's 280 form (function_80e14, one `loading` result, the skip flag started true): the texture data output
+// zero-initialised at the top and set to NULL again 282 (1098 B, frame 0x44: the second store is merged away); a dead
+// `__int64 start = 0;` at the top 280 (same code); both outputs zero-initialised at the top with the size zeroed again
+// 265 (1098 B, frame 0x48: two `ebx` stores at the entry as retail, but to the outputs' own homes, and merged to one
+// each); the size's second zero after the memory-status update 270 (1098 B); the status record as `= {0}` with no memset
+// 291 (1082 B). Retail's two entry `ebx` stores go to one dword (status+0x18) and survive, so they are not two plain
+// stores to one local, which merge here. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

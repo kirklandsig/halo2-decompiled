@@ -24,7 +24,10 @@ runtime test (port/compat/msvc_runtime_test.cpp) as a game file, links it
 with the runtime and the host's C library, and runs it; then it prints
 random floats in random formats through the runtime and compares each with
 a model of Microsoft's rules for printing them (--print-cases), and random
-integers, which it compares with the host's snprintf. --host-differences
+integers, which it compares with the host's snprintf. With --target msvc
+it builds the test as a Windows program instead (COFF objects, lld-link,
+import libraries made from the export lists of Windows DLLs) and, with
+--wine, runs it and the two print checks under Wine. --host-differences
 builds and runs port/compat/host_differences_test.c, short tests of what
 the port leaves as the host's C library has it (the order qsort leaves
 equal elements in, the math functions' last bits, the game's 53-bit x87
@@ -100,13 +103,14 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
 # switches on an HRESULT with cases written as 0x8007000e, which clang's
 # C++11 rejects as narrowing by default and Microsoft's compiler, of C++98's
 # time, converts; unknown_0b3d30.cpp). By default clang also gets the
-# console build's fastcall default (--cc) and C++11 (--std); see main(). "msvc" follows
-# Microsoft's object layout: a pointer to a member function of a
-# single-inheritance class is 4 bytes, as the game's size checks expect.
-# "linux" is the host's 32-bit target, with GCC's layout. "msvc-elf" is
-# msvc's layout in the host's object format (ELF), for a build that links on
-# the host. port/compat has every C library header the game includes, so no
-# host header is searched (--host-headers adds them after port/compat).
+# console build's fastcall default (--cc) and C++11 (--std); see main().
+# "msvc" follows Microsoft's object layout: a pointer to a member function
+# of a single-inheritance class is 4 bytes, as the game's size checks
+# expect. "linux" is the host's 32-bit target, with GCC's layout.
+# "msvc-elf" is msvc's layout in the host's object format (ELF), for a
+# build that links on the host. port/compat has every C library header the
+# game includes, so no host header is searched (--host-headers adds them
+# after port/compat).
 CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
                 "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
@@ -591,12 +595,22 @@ def host_library_names():
     return names
 
 
+# The survey's group of C++ names (Microsoft's or the host's mangling) that
+# no compiled game file defines: the functions of a game file that did not
+# compile, the platform layer's and the console libraries' C++ names (the
+# voice engine, the graphics device's own functions, a library class), and
+# game inline functions that no object keeps a copy of at this optimisation
+# level (port/link.py keeps those through generated units).
+CXX_GROUP = "C++ names (not compiled, platform, library, inline)"
+
+
 def symbol_survey(args, out_dir):
     """--objects: the external symbols the compiled game files need that no
     compiled game file defines, grouped: the port's runtime (port/compat),
-    the host's C library, the console's libraries or a game file that does
-    not compile yet, and compiler support (names the compiler itself calls).
-    Written to undefined.txt; returns the summary lines."""
+    the host's C library, compiler support (names the compiler itself
+    calls), the console's libraries by their C names, the platform layer's
+    own port_ names, and C++ names (CXX_GROUP). Written to undefined.txt;
+    returns the summary lines."""
     tool = nm_tool()
     objects = sorted((out_dir / "obj").glob("*.o"))
     if not tool or not objects:
@@ -623,7 +637,7 @@ def symbol_survey(args, out_dir):
     groups = {"port runtime": [], "host C library": [], "compiler support": [],
               "console library (C names)": [],
               "platform layer's own port_ names": [],
-              "game C++ functions this run did not compile": []}
+              CXX_GROUP: []}
     # names the compiler itself calls on the msvc targets (stack probes,
     # 64-bit division, the floating-point marker, pure virtual calls, ...)
     support_re = re.compile(r"^(_?_chkstk|__?alloca_probe|_?_all(div|rem|mul|shl|shr|dvrm)|_?_aull(div|rem|shr|dvrm)|"
@@ -657,7 +671,7 @@ def symbol_survey(args, out_dir):
             # port/compat/time.h)
             groups["host C library"].append(name)
         elif name.startswith("?") or name.startswith("_Z"):
-            groups["game C++ functions this run did not compile"].append(name)
+            groups[CXX_GROUP].append(name)
         else:
             groups["console library (C names)"].append(name)
     lines = ["objects: %d object files; %d external names no compiled game file defines"
@@ -679,7 +693,7 @@ def symbol_survey(args, out_dir):
     text = []
     for kind, names in groups.items():
         lines.append("  %-52s %4d" % (kind, len(names)))
-        if names and not kind.startswith("game"):
+        if names and kind != CXX_GROUP:
             lines.append("      " + ", ".join(names[:60]) + (", ..." if len(names) > 60 else ""))
         text.append("## %s (%d)" % (kind, len(names)))
         text.extend("%s  (%d files)" % (n, len(undefined[n])) if n in undefined else n
@@ -1005,11 +1019,10 @@ def integer_cases(count, seed=258):
     return cases
 
 
-def run_integer_check(args, out_dir, compiler, runtime_obj, env, log):
-    """prints --print-cases random integers through the runtime's _vsnprintf
-    and through the host's snprintf, which follows the C standard's rules
-    as the runtime does for integers, and compares the two; returns the
-    exit status"""
+def integer_prints(out_dir, compiler, runtime_obj, env, log, cases):
+    """builds the integer harness on the host with the runtime object and
+    prints the cases through both: [(the runtime's text, the host's)], or
+    None when the harness does not build (it is reported)"""
     harness_src = out_dir / "integer_harness.c"
     harness = str(out_dir / "integer_harness")
     harness_src.write_text(INTEGER_HARNESS.lstrip())
@@ -1019,14 +1032,25 @@ def run_integer_check(args, out_dir, compiler, runtime_obj, env, log):
     if p.returncode != 0:
         print("--runtime: the integer check's harness failed to build (exit %d)" % p.returncode)
         print((p.stdout + p.stderr).strip()[-3000:])
-        return p.returncode
-    cases = integer_cases(args.print_cases)
+        return None
     feed = "".join("%s %x\n" % (fmt.replace(" ", "_"), value) for fmt, value in cases)
     p = subprocess.run([harness], input=feed, env=env, capture_output=True, text=True, errors="replace")
     got = p.stdout.split("\n")
+    return [tuple((got[i] if i < len(got) else "(no output)\t").partition("\t")[::2])
+            for i in range(len(cases))]
+
+
+def run_integer_check(args, out_dir, compiler, runtime_obj, env, log):
+    """prints --print-cases random integers through the runtime's _vsnprintf
+    and through the host's snprintf, which follows the C standard's rules
+    as the runtime does for integers, and compares the two; returns the
+    exit status"""
+    cases = integer_cases(args.print_cases)
+    prints = integer_prints(out_dir, compiler, runtime_obj, env, log, cases)
+    if prints is None:
+        return 1
     wrong = []
-    for i, (fmt, value) in enumerate(cases):
-        ours, _, theirs = (got[i] if i < len(got) else "(no output)\t").partition("\t")
+    for (fmt, value), (ours, theirs) in zip(cases, prints):
         if ours != theirs:
             wrong.append("  %s of %x: the runtime printed %r, the host %r" % (fmt, value, ours, theirs))
     (out_dir / "integer_check.txt").write_text(
@@ -1035,7 +1059,7 @@ def run_integer_check(args, out_dir, compiler, runtime_obj, env, log):
           % (len(cases) - len(wrong), len(cases)))
     for line in wrong[:10]:
         print(line)
-    return 1 if wrong or p.returncode else 0
+    return 1 if wrong else 0
 
 
 def run_runtime_test(args):
@@ -1056,9 +1080,8 @@ def run_runtime_test(args):
         link_cmd = ["g++", "-m32"]
     else:
         if args.target == "msvc":
-            print("--runtime: the msvc target makes COFF objects, which link only with a "
-                  "Windows linker and C library; use --target msvc-elf on this host")
-            return 2
+            # COFF objects: a Windows program, linked with lld-link
+            return run_windows_runtime_test(args)
         runtime_cmd = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c", runtime_src]
         game = command(args, test_src, out_dir)
         # the msvc targets' code is not position-independent
@@ -1132,10 +1155,7 @@ def run_host_differences(args):
 
 WINDOWS_ENTRY = r"""
 /* port/probe.py --windows-link: the test image's entry point (the image is
-   never run), and the two thread-local storage names that the static part
-   of Microsoft's C library defines */
-int _tls_index;
-__asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
+   never run; --runtime --target msvc runs a Windows program) */
 void port_windows_entry(void) {}
 """
 
@@ -1160,6 +1180,57 @@ def find_tool(*names):
     return None
 
 
+def windows_tools():
+    """the LLVM tools a Windows link needs, or None"""
+    tools = {"lld": find_tool("lld-link", "lld-link-18"),
+             "readobj": find_tool("llvm-readobj", "llvm-readobj-18"),
+             "dlltool": find_tool("llvm-dlltool", "llvm-dlltool-18"),
+             "nm": nm_tool()}
+    return tools if all(tools.values()) else None
+
+
+def windows_dll_dir(args):
+    """the folder of 32-bit Windows DLLs whose export lists make the import
+    libraries (--windows-dlls, or a Wine installation's), or None"""
+    dll_dir = getattr(args, "windows_dlls", None) or \
+        next((d for d in WINDOWS_DLL_DIRS if os.path.isdir(d)), None)
+    return dll_dir if dll_dir and os.path.isdir(dll_dir) else None
+
+
+def windows_import_libraries(tools, dll_dir, win, run):
+    """an import library for each C library and system DLL in dll_dir, made
+    with llvm-dlltool from the DLL's export list (only the export table is
+    read): {name: (library path, the COFF names it gives)}"""
+    libs = {}
+    for name in WINDOWS_C_LIBRARIES + WINDOWS_SYSTEM_LIBRARIES:
+        dll = os.path.join(dll_dir, name + ".dll")
+        if not os.path.exists(dll):
+            continue
+        exports = re.findall(r"^\s*Name: (\S+)$", run([tools["readobj"], "--coff-exports", dll]).stdout,
+                             re.M)
+        definition = win / (name + ".def")
+        definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(exports)))
+        lib = win / (name + ".lib")
+        if run([tools["dlltool"], "-m", "i386", "-d", str(definition), "-l", str(lib),
+                "-D", name + ".dll"]).returncode == 0:
+            # the COFF names: one more leading underscore for a C name
+            libs[name] = (lib, set(e if e.startswith("?") else "_" + e for e in exports))
+    return libs
+
+
+def windows_runtime_command(args, obj):
+    """the command that compiles the port's runtime for i686-pc-windows-msvc.
+    On Windows the runtime calls only plain C functions (no header's form
+    of stderr, no thread-local storage: those parts are for an ELF host),
+    whose declarations are the same in every C library's headers for 32-bit
+    x86, so the host's headers stand in for Windows's."""
+    cmd = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-c",
+           args.compat + "/msvc_runtime.c", "-o", str(obj)]
+    for d in host_include_dirs():
+        cmd += ["-idirafter", d]
+    return cmd
+
+
 def windows_link(args, out_dir):
     """--windows-link: link the msvc target's COFF objects (out_dir/obj) with
     the port's runtime compiled for i686-pc-windows-msvc (the host's C
@@ -1171,13 +1242,12 @@ def windows_link(args, out_dir):
     tables are read. lld-link follows Microsoft's linker's rules; missing
     names are allowed (/FORCE:UNRESOLVED). Returns the summary lines; the
     maps, logs and the lists of missing names go to out_dir/windows."""
-    lld = find_tool("lld-link", "lld-link-18")
-    readobj = find_tool("llvm-readobj", "llvm-readobj-18")
-    dlltool = find_tool("llvm-dlltool", "llvm-dlltool-18")
-    if not (lld and readobj and dlltool and nm_tool()):
+    tools = windows_tools()
+    if not tools:
         return ["windows link: needs lld-link, llvm-readobj, llvm-dlltool and llvm-nm"]
-    dll_dir = args.windows_dlls or next((d for d in WINDOWS_DLL_DIRS if os.path.isdir(d)), None)
-    if not dll_dir or not os.path.isdir(dll_dir):
+    lld = tools["lld"]
+    dll_dir = windows_dll_dir(args)
+    if not dll_dir:
         return ["windows link: no folder of 32-bit Windows DLLs found (--windows-dlls DIR)"]
     win = out_dir / "windows"
     win.mkdir(exist_ok=True)
@@ -1193,31 +1263,14 @@ def windows_link(args, out_dir):
         (win / "windows_link.log").write_text("\n".join(log))
         return lines
 
-    # an import library for each DLL, from its export list
-    libs = {}
-    for name in WINDOWS_C_LIBRARIES + WINDOWS_SYSTEM_LIBRARIES:
-        dll = os.path.join(dll_dir, name + ".dll")
-        if not os.path.exists(dll):
-            continue
-        exports = re.findall(r"^\s*Name: (\S+)$", run([readobj, "--coff-exports", dll]).stdout, re.M)
-        definition = win / (name + ".def")
-        definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(exports)))
-        lib = win / (name + ".lib")
-        if run([dlltool, "-m", "i386", "-d", str(definition), "-l", str(lib),
-                "-D", name + ".dll"]).returncode == 0:
-            # the COFF names: one more leading underscore for a C name
-            libs[name] = (lib, set(e if e.startswith("?") else "_" + e for e in exports))
+    libs = windows_import_libraries(tools, dll_dir, win, run)
     if not any(n in libs for n in WINDOWS_C_LIBRARIES):
         return done(["windows link: no C library DLL (%s) in %s"
                      % (", ".join(WINDOWS_C_LIBRARIES), dll_dir)])
 
     # the runtime and the entry point, as COFF objects
     runtime = win / "msvc_runtime.obj"
-    cmd = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-c",
-           args.compat + "/msvc_runtime.c", "-o", str(runtime)]
-    for d in host_include_dirs():
-        cmd += ["-idirafter", d]
-    if run(cmd).returncode != 0:
+    if run(windows_runtime_command(args, runtime)).returncode != 0:
         return done(["windows link: the runtime does not compile for i686-pc-windows-msvc (%s)"
                      % os.path.relpath(win / "windows_link.log", ROOT)])
     entry_src = win / "entry.c"
@@ -1264,8 +1317,8 @@ def windows_link(args, out_dir):
         from_runtime = sorted(n for n, refs in missing.items() if runtime.name in refs)
         (win / (name + ".missing.txt")).write_text(
             "\n".join("%s  (%s)" % (n, ", ".join(sorted(missing[n])[:8])) for n in sorted(missing)) + "\n")
-        lines.append("  %-9s %s; %d names missing: %d console library calls (stdcall), %d game C++ "
-                     "functions, %d other; %d duplicate definitions"
+        lines.append("  %-9s %s; %d names missing: %d console library calls (stdcall), %d C++ "
+                     "names, %d other; %d duplicate definitions"
                      % (name, "links" if image.exists() else "no image", len(missing), len(stdcall),
                         len(cxx), len(other), len(duplicates)))
         lines.append("      the runtime's names this library also has: %d, %s"
@@ -1279,6 +1332,322 @@ def windows_link(args, out_dir):
             lines.append("      duplicates: " + ", ".join(duplicates[:20]))
     lines.append("  (maps, logs and missing names: %s)" % os.path.relpath(win, ROOT))
     return done(lines)
+
+
+# ---------------------------------------------------------------------------
+# The runtime test as a Windows program (--runtime --target msvc).
+
+WINDOWS_TEST_START = r"""
+/* port/probe.py --runtime --target msvc: the Windows test programs'
+   start-up, in place of the static part of Microsoft's C library, which a
+   Linux host does not have. It runs the C++ initializers that clang's
+   objects list in the .CRT$XCU section, between the two markers below
+   (the linker sorts the .CRT$XC sections by the text after the $), calls
+   main, and leaves through the C library's exit, which runs what was
+   registered with atexit and flushes the open files. A crash ends the
+   program with status 3 instead of starting a debugger. */
+typedef void (__cdecl *port_initializer)(void);
+#pragma section(".CRT$XCA", read)
+#pragma section(".CRT$XCZ", read)
+__declspec(allocate(".CRT$XCA")) __attribute__((used))
+static const port_initializer port_first_initializer = 0;
+__declspec(allocate(".CRT$XCZ")) __attribute__((used))
+static const port_initializer port_last_initializer = 0;
+
+int __cdecl main(void);
+void __cdecl exit(int status);
+
+/* kernel32.dll's, standard calls; the import libraries made from export
+   lists name them without the @ and argument size */
+void __stdcall port_exit_process(unsigned int status) __asm__("_ExitProcess");
+void *__stdcall port_set_crash_filter(long (__stdcall *filter)(void *information))
+	__asm__("_SetUnhandledExceptionFilter");
+
+static long __stdcall port_crashed(void *information)
+{
+	(void)information;
+	port_exit_process(3);
+	return 0;
+}
+
+void __cdecl port_windows_main(void)
+{
+	const port_initializer *p;
+	port_set_crash_filter(port_crashed);
+	for (p = &port_first_initializer + 1; p < &port_last_initializer; p++)
+		if (*p)
+			(*p)();
+	exit(main());
+}
+"""
+
+WINDOWS_PRINT_HARNESS = r"""
+/* port/probe.py --runtime --target msvc: reads lines of a kind (f for a
+   double, i for an integer), a format (an underscore stands for a space)
+   and the value's bits in hex, prints each value through the runtime's
+   _vsnprintf and writes the text on a line of its own. It uses the C
+   library's low-level _read and _write, which need no header's form of
+   stdin and stdout. */
+#include <stdarg.h>
+#include <stddef.h>
+int __cdecl _read(int handle, void *data, unsigned int count);
+int __cdecl _write(int handle, const void *data, unsigned int count);
+int __cdecl _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments);
+
+static int print(char *buffer, size_t count, const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = _vsnprintf(buffer, count, format, arguments);
+	va_end(arguments);
+	return result;
+}
+
+static char input[1 << 16];
+static int input_length, input_next;
+
+/* the next line, without its end, or 0 at the end of the input */
+static char *next_line(char *line, int size)
+{
+	int length = 0;
+	for (;;) {
+		char c;
+		if (input_next == input_length) {
+			input_length = _read(0, input, sizeof(input));
+			input_next = 0;
+			if (input_length <= 0)
+				return length ? (line[length] = 0, line) : 0;
+		}
+		c = input[input_next++];
+		if (c == '\n') {
+			line[length] = 0;
+			return line;
+		}
+		if (c != '\r' && length < size - 1)
+			line[length++] = c;
+	}
+}
+
+int __cdecl main(void)
+{
+	static char line[256], text[2048];
+	while (next_line(line, sizeof(line))) {
+		char *format = line + 2, *hex = format;
+		unsigned long long bits = 0;
+		int length;
+		while (*hex && *hex != ' ')
+			hex++;
+		if (*hex)
+			*hex++ = 0;
+		for (; *hex; hex++)
+			bits = bits * 16 + (unsigned)(*hex <= '9' ? *hex - '0' : (*hex | 0x20) - 'a' + 10);
+		for (length = 0; format[length]; length++)
+			if (format[length] == '_')
+				format[length] = ' ';
+		if (line[0] == 'f') {
+			double value;
+			unsigned char *from = (unsigned char *)&bits, *to = (unsigned char *)&value;
+			for (length = 0; length < 8; length++)
+				to[length] = from[length];
+			print(text, sizeof(text), format, value);
+		} else {
+			/* the argument's size, as the format gives it: I64 or ll take 64
+			   bits, %p and every other size an int's 32 */
+			int wide = 0, i;
+			for (i = 0; format[i]; i++)
+				if ((format[i] == 'I' && format[i + 1] == '6' && format[i + 2] == '4') ||
+				    (format[i] == 'l' && format[i + 1] == 'l'))
+					wide = 1;
+			if (wide)
+				print(text, sizeof(text), format, (long long)bits);
+			else
+				print(text, sizeof(text), format, (int)(unsigned int)bits);
+		}
+		for (length = 0; text[length]; length++)
+			;
+		text[length++] = '\n';
+		_write(1, text, (unsigned int)length);
+	}
+	return 0;
+}
+"""
+
+# where a Wine installation keeps wine.inf, whose time a prefix's
+# .update-timestamp records
+WINE_INF = ("/usr/share/wine/wine.inf", "/usr/share/wine/wine/wine.inf",
+            "/opt/wine-stable/share/wine/wine.inf", "/opt/wine-staging/share/wine/wine.inf",
+            "/opt/wine-devel/share/wine/wine.inf")
+
+
+def wine_ready():
+    """(the wine command, None), or (None, why not). The probe runs a
+    program under Wine only in a prefix that exists and that Wine will not
+    update first: a prefix whose .update-timestamp differs from wine.inf's
+    time makes Wine run wineboot before the program, which the probe never
+    starts (other work on the host may use the same prefix). It never stops
+    a Wine process either: a program that does not finish is waited for."""
+    wine = find_tool("wine")
+    if not wine:
+        return None, "no wine on PATH"
+    prefix = os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine")
+    if not os.path.isdir(os.path.join(prefix, "drive_c")):
+        return None, "no Wine prefix at %s (the probe does not create one)" % prefix
+    stamp = os.path.join(prefix, ".update-timestamp")
+    inf = next((f for f in WINE_INF if os.path.exists(f)), None)
+    if not os.path.exists(stamp) or not inf:
+        return None, "cannot tell whether the prefix at %s is up to date" % prefix
+    recorded = (open(stamp).read().split() or [""])[0]
+    if recorded != "disable" and recorded != str(int(os.stat(inf).st_mtime)):
+        return None, ("the prefix at %s needs an update, which would run wineboot; the probe "
+                      "does not start it" % prefix)
+    return wine, None
+
+
+def run_windows_runtime_test(args):
+    """--runtime --target msvc: the runtime test as a Windows program. The
+    test is compiled as a game file is for the msvc target (COFF), the
+    runtime for i686-pc-windows-msvc (windows_runtime_command), and both
+    are linked with lld-link and a small start-up (WINDOWS_TEST_START),
+    once with each Windows C library, from import libraries made from the
+    DLLs' export lists (ntdll.dll's standing in for the static part of
+    Microsoft's library: the stack probe, the 64-bit helpers). With --wine
+    each program that links runs under Wine (wine_ready), and then the
+    float and integer print checks run through the runtime in a Windows
+    program: floats against the model, integers against the host's
+    snprintf. Returns the exit status."""
+    out_dir = ROOT / "build" / "port" / args.tag
+    win = out_dir / "windows"
+    win.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    log = []
+
+    def run(cmd, **extra):
+        p = subprocess.run(cmd, cwd=ROOT, env=extra.pop("env", env), capture_output=True, text=True,
+                           errors="replace", **extra)
+        log.append("$ " + " ".join(cmd) + "\n" + p.stdout[-20000:] + p.stderr[-20000:])
+        return p
+
+    def done(status):
+        (out_dir / "runtime.log").write_text("\n".join(log))
+        return status
+
+    tools = windows_tools()
+    dll_dir = windows_dll_dir(args)
+    if not tools or not dll_dir:
+        print("--runtime --target msvc: needs lld-link, llvm-readobj, llvm-dlltool, llvm-nm and "
+              "a folder of 32-bit Windows DLLs (--windows-dlls)")
+        return 2
+    libs = windows_import_libraries(tools, dll_dir, win, run)
+    system = [str(libs[n][0]) for n in WINDOWS_SYSTEM_LIBRARIES if n in libs]
+
+    runtime = win / "msvc_runtime.obj"
+    test_obj = win / "msvc_runtime_test.obj"
+    start_src, start = win / "start.c", win / "start.obj"
+    start_src.write_text(WINDOWS_TEST_START.lstrip())
+    game = [c for c in command(args, args.compat + "/msvc_runtime_test.cpp", out_dir)
+            if c != "-fsyntax-only" and not c.startswith("-ferror-limit")]
+    game = game[:-1] + ["-O" + args.opt, "-c", game[-1], "-o", str(test_obj)]
+    for name, cmd in (("runtime", windows_runtime_command(args, runtime)), ("test", game),
+                      ("start-up", ["clang", "--target=i686-pc-windows-msvc", "-O1", "-c",
+                                    str(start_src), "-o", str(start)])):
+        p = run(cmd)
+        if p.returncode != 0:
+            print("--runtime --target msvc: the %s does not compile (exit %d)" % (name, p.returncode))
+            print((p.stdout + p.stderr).strip()[-3000:])
+            return done(p.returncode)
+
+    def link(objects, image, library):
+        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE",
+                 "/ENTRY:port_windows_main", "/NODEFAULTLIB", "/SAFESEH:NO",
+                 "/MAP:" + str(image.with_suffix(".map")), "/OUT:" + str(image)] +
+                [str(o) for o in objects] + [str(libs[library][0])] + system)
+        missing = sorted(set(re.findall(r"undefined symbol: (.*)", p.stdout + p.stderr)))
+        return p.returncode == 0 and image.exists(), missing
+
+    wine, why_not = wine_ready() if args.wine else (None, "give --wine to run them")
+    wine_env = dict(env, WINEDEBUG="-all")
+    status = 0
+    linked = []
+    print("windows runtime test (clang COFF objects, lld-link, import libraries from the DLLs "
+          "in %s):" % dll_dir)
+    for library in WINDOWS_C_LIBRARIES:
+        if library not in libs:
+            continue
+        image = win / ("msvc_runtime_test_%s.exe" % library)
+        if image.exists():
+            image.unlink()
+        ok, missing = link([test_obj, runtime, start], image, library)
+        if not ok:
+            print("  %-9s does not link: %s missing" % (library, ", ".join(missing) or "(see the log)"))
+            continue
+        linked.append(library)
+        if not wine:
+            print("  %-9s links" % library)
+            continue
+        p = run([wine, str(image)], env=wine_env)
+        out = p.stdout.replace("\r", "").strip()
+        print("  %-9s links; under Wine (exit %d): %s" % (library, p.returncode,
+                                                          out.replace("\n", "\n            ")))
+        status = status or p.returncode
+    if not wine:
+        print("  (not run: %s)" % why_not)
+        return done(status if linked else 1)
+    if not linked:
+        return done(1)
+
+    # the print checks through the runtime in a Windows program; the host
+    # builds the runtime too, for the integers' expected text
+    if args.print_cases > 0:
+        harness_src, harness = win / "print_harness.c", win / "print_harness.obj"
+        harness_src.write_text(WINDOWS_PRINT_HARNESS.lstrip())
+        p = run(["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-c",
+                 str(harness_src), "-o", str(harness)])
+        host_runtime = str(win / "msvc_runtime_host.o")
+        q = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-c",
+                 args.compat + "/msvc_runtime.c", "-o", host_runtime])
+        if p.returncode != 0 or q.returncode != 0:
+            print("--runtime --target msvc: the print checks' harness does not build")
+            return done(1)
+        floats = print_cases(args.print_cases)
+        integers = integer_cases(args.print_cases)
+        host = integer_prints(win, ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1"],
+                              host_runtime, env, log, integers)
+        if host is None:
+            return done(1)
+        feed = "".join("f %s %x\n" % (f.replace(" ", "_"), b) for f, b in floats) + \
+            "".join("i %s %x\n" % (f.replace(" ", "_"), v) for f, v in integers)
+        for library in linked:
+            image = win / ("print_harness_%s.exe" % library)
+            ok, missing = link([harness, runtime, start], image, library)
+            if not ok:
+                print("  %-9s print checks: the harness does not link (%s)" % (library, ", ".join(missing)))
+                status = 1
+                continue
+            p = run([wine, str(image)], env=wine_env, input=feed)
+            got = p.stdout.replace("\r", "").split("\n")
+            wrong_f = [i for i, (f, b) in enumerate(floats)
+                       if (got[i] if i < len(got) else None) != model_print(f, b)]
+            base = len(floats)
+            wrong_i = [i for i in range(len(integers))
+                       if (got[base + i] if base + i < len(got) else None) != host[i][1]]
+            lines = ["  %s of %016x: printed %r, the model has %r"
+                     % (floats[i][0], floats[i][1], got[i] if i < len(got) else None,
+                        model_print(*floats[i])) for i in wrong_f] + \
+                    ["  %s of %x: printed %r, the host %r"
+                     % (integers[i][0], integers[i][1],
+                        got[base + i] if base + i < len(got) else None, host[i][1]) for i in wrong_i]
+            (win / ("print_check_%s.txt" % library)).write_text(
+                "%d float and %d integer cases, %d and %d differ\n"
+                % (len(floats), len(integers), len(wrong_f), len(wrong_i)) + "\n".join(lines) + "\n")
+            print("  %-9s print checks under Wine (exit %d): %d of %d random float prints agree with "
+                  "the model, %d of %d random integer prints with the host's snprintf"
+                  % (library, p.returncode, len(floats) - len(wrong_f), len(floats),
+                     len(integers) - len(wrong_i), len(integers)))
+            for line in lines[:10]:
+                print(line)
+            status = status or (1 if wrong_f or wrong_i or p.returncode else 0)
+    return done(status)
 
 
 def expand_files(patterns):
@@ -1359,7 +1728,7 @@ def main():
                          "--windows-dlls), and report what the image lacks and whether the "
                          "runtime's names win")
     ap.add_argument("--windows-dlls", metavar="DIR",
-                    help="with --windows-link: a folder of 32-bit Windows DLLs whose export "
+                    help="with --windows-link or --runtime --target msvc: a folder of 32-bit Windows DLLs whose export "
                          "lists stand in for Microsoft's import libraries (default: a Wine "
                          "installation's i386-windows folder)")
     ap.add_argument("--host-differences", action="store_true",
@@ -1371,10 +1740,18 @@ def main():
                     help="instead of the probe: build port/compat/msvc_runtime_test.cpp as a game "
                          "file in this mode, link it with the port's runtime and the host's C "
                          "library, and run it; then check its float printing against a model "
-                         "of Microsoft's rules (--print-cases)")
+                         "of Microsoft's rules and its integer printing against the host's "
+                         "snprintf (--print-cases). With --target msvc: a Windows program, "
+                         "linked with lld-link against each Windows C library DLL, run under "
+                         "Wine with --wine")
+    ap.add_argument("--wine", action="store_true",
+                    help="with --runtime --target msvc: run the Windows test programs under "
+                         "Wine, in a prefix that exists and needs no update (the probe never "
+                         "starts wineboot and never stops a Wine process)")
     ap.add_argument("--print-cases", type=int, default=20000, metavar="N",
-                    help="with --runtime: random floats printed through the runtime and "
-                         "compared with the model (default: 20000; 0 skips the check)")
+                    help="with --runtime: random floats and integers printed through the "
+                         "runtime and compared with the model and the host's snprintf "
+                         "(default: 20000 each; 0 skips the checks)")
     args = ap.parse_args()
 
     if args.std is None and args.compiler == "clang":

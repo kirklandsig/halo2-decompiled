@@ -6819,6 +6819,13 @@ struct s_damage_object_creation
 // own `node` variable that stores the index and breaks, with `first_node` starting at NONE, 248 (776 B, frame 0x13dc);
 // the same reusing `i` with `first_node` declared after `creation` 248; `forward` copied ahead of `up` 34, with the own
 // `node` while loop as well 34. On main: the own-variable for/break search 223 (793 B). Body unchanged.
+// M3 lane 3 r381 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B; the 29 lead
+// rebuilt at 29, 808 B). On the 29 form without the first-mask local: the first section test as `(dword)(word)` of
+// the parameter inside the loop 170 (792 B), both section tests so 170 (the load is hoisted, but main's registers
+// return); the for/break search with `first_node` declared beside the detached mask and set to NONE ahead of the loop
+// 248 (776 B, frame 0x13dc). On 29: the piece's complement named once (`~` of the 0xdb810 result) for the mask update
+// and the creation's node mask 29 (same code; on main 167, same code); the search's test as `!((detached_nodes >> i) &
+// 1)` 113 (808 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

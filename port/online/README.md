@@ -17,8 +17,12 @@ source.
 | `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, and the online service's start-up (33 names with the console's socket set, 32 with the host's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and two structures with the same layout in both ABIs (an address, and the header in front of each datagram). |
 | `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), and the host's random source. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
-| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on. It runs 152 checks with the console's socket set and 151 with the host's. With `PORT_ONLINE_NATIVE` it runs 119, checking that every family not yet native still answers offline. |
-| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 130 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 125, checking that every family not yet native still answers offline. |
+| `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
+| `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
+| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 142 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes and the system link broadcasts. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for three pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game started through the game's own code, as far as two copies of the port get into loading it, with the game's maps on their `d:` drive (the user's own copy, read only). Both copies run the game's whole start-up and its main loop's pass without the drawing; a third copy loads the main menu as the game does first. Each prints the steps it reaches and a `stop:` line where it stops (below). |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -113,15 +117,117 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   after 2 seconds, so a lookup always completes. Round trips count to the
   frame an answer is read in. The port measures no bandwidth: a result
   gives the lookup's rate up and the target's rate down.
+- **Broadcasts.** The game broadcasts on its port 1001 to
+  255.255.255.255: the system link search's query, and a host's answer.
+  The port sends each to the host's broadcast address for its network
+  instead (the loopback network's, 127.255.255.255, when the host address
+  is a 127 one), marked plain, once for its own base and once for each
+  other base the settings list, so copies of the port on one machine hear
+  each other. It succeeds when one of them is sent. The game's socket must
+  allow broadcasts, as its own does.
 - **The online service's start-up and clean-up** succeed. Every other
   online call still answers offline, so sign-in fails and nobody is
-  signed in.
+  signed in (next section).
 
 Everything else still answers offline: the online service past its
 start-up (including the address of its servers and its own probe) and
 voice. With the switch on and a host address, the game
 starts its transport, and system link play between copies of the port
 reaches the native code.
+
+## The online service past start-up
+
+With the switch on, the transport starts, so the online service calls the
+game makes after start-up reach the stand-ins, where offline they never
+did. Each stand-in's comment in `online_offline.cpp` names the game
+functions that read its answer and what they do with it. What the game
+does after start-up, as `online_service_test.cpp` checks it:
+
+- **Its frames** (the network update, which runs the online tasks' update
+  every frame) make no online service call: the tasks' update runs only
+  with a sign-in task.
+- **Sign-in** (the slot profile's sign-in, `function_6c8b0`) calls
+  the online sign-in call, which fails and hands back no task. The game frees the
+  task slot it took, keeps no sign-in task and returns NONE, so the
+  profile runs its "sign-in failed" path. Pressing it again does the same;
+  nothing piles up. Sign-out needs a sign-in task and makes no call.
+- **Accounts and users**: the gamertag screen's account list is empty
+  (the account list call: success, 0 accounts), the signed-in users are four cleared
+  records (the signed-in users call: null), and no invitation was accepted
+  outside the game (the start prompt screen).
+- **Presence**: a game's name shows as "?", and no friend's, presence
+  record's or message's game is this one, so an invitation is never "to
+  this game". The presence task, the notifications and the presence
+  state are behind the sign-in test and make no call.
+- **The services** (friends, messages, mute lists, feedback, new content,
+  statistics, arbitration, the server list, address translation, the
+  service connection) are all behind the sign-in test and make no call.
+  Storage asks for its server path first, which fails, so its helpers
+  return their error 1 and start no task.
+
+After all of it nobody is signed in, no online task is in use and the
+transport is still up.
+
+The record: each online service stand-in notes its own address the first
+time it is called and counts every call. `port_online_offline_calls` (a C
+function, the host's convention) copies the record out and can empty it;
+`online_service_calls.h` names the addresses. It adds no name to the
+objects but that function.
+
+## A system link game, as far as it goes
+
+`system_link_game_test.py` runs three copies of the whole game, each with
+the game's maps on its `d:` drive, its own port base and its own drive
+folders (deleted after the run). Where they stop, in order:
+
+1. **The main menu's load** (the third copy, which takes the game's own
+   way in). The first pass of the main loop asks for the main menu
+   (`function_18f1c0`), and its load draws a loading screen with text. The
+   text drawing selects the immediate vertex format
+   `g_4670ec[0].field_0c` (`function_1cc60`). Retail's rasterizer start-up
+   (`function_12560`) writes 0x24 to 0x4670f8, which is that field; the
+   game source keeps it as a separate global, `g_4670f8`, so in the port
+   the field stays NONE, the format table is read at index -1, and
+   `function_35790` traps on format 0xc8. The game source's question (one
+   of its shared objects), not the port's. The same stop ends the
+   whole-game run (`port/link.py --run`) when the maps are present.
+
+The host and the client leave the main menu out, and with it the user
+interface's update, whose screens need the main menu's interface data.
+They use the join's three stand-ins (under Running the tests) and make the user interface
+heap. Then, through the game's own functions:
+
+2. **Start-up, sign-in, hosting and the join work.** The whole start-up
+   (the graphics device, sound, all 68 subsystems), a new profile signed
+   in on controller 0 (the session interface gets its local user), the
+   host's session, the client's search and join (result 2, two members,
+   two players).
+3. **The map and the variant are taken.** The level tables that give a
+   map's path are filled from the main menu's map, so the host names the
+   map by its name (the first multiplayer map in the folder, or `--map`;
+   the game makes a map's file name from a path's last part); a default
+   variant of type 0. Both copies see the map, the variant (kind 2) and
+   the host's countdown.
+4. **No member gets the map.** Before the game starts, the host's
+   pre-game state waits for every member to have the map (status 3 or 4,
+   which each machine reports from the map's place in its cache). The map
+   copy into the cache borrows its buffer from the texture cache, which
+   gets its pages only when a map loads (`texture_cache_initialize_for_new_map`);
+   with no map loaded, the copy of the main menu's map waits in its state
+   11 for a buffer forever, the shared map waits behind it, and the chosen
+   map is never queued. Every member stays at status 0, and the host's
+   pre-game state restarts the countdown at 1 every second. This follows
+   from the first stop: in the game's own order the main menu is loaded
+   first.
+
+Past the first stop (seen only in a scratch run that copies 0x24 into
+`g_4670ec[0].field_0c` after the start-up, as retail's one object has it,
+and never in this folder), the main menu's load goes on to the
+subsystems' new-map pass and stops in the physics start-up: Havok's error
+handler is replaced, the freed block is in none of the game's three Havok
+pools, so the game's Havok memory makes its overflow allocator, and that
+allocator's statistics dump (`function_1c4590`) reads the physics world,
+still null.
 
 ## Settings
 
@@ -138,6 +244,15 @@ time the secure layer starts up:
   are 31000 to 31006 on the host.
   Copies of the port that play together need the same base, unless they
   only reach each other through secure addresses, which carry the base.
+- `PORT_ONLINE_BROADCAST`: where a broadcast goes, an IPv4 address in
+  dotted form. Without it: 127.255.255.255 when the host address is a
+  127 one, otherwise the broadcast address of the interface that has the
+  host address (255.255.255.255 if it has none), looked up at most once a
+  second.
+- `PORT_ONLINE_LINK_BASES`: the bases of other copies of the port on the
+  same network, a comma list (for copies on one machine, which each need
+  a base of their own). A broadcast goes to each of them as well as to the
+  copy's own base. Entries that are not numbers up to 65535 are skipped.
 
 ## The socket set
 
@@ -169,7 +284,27 @@ with the cdecl convention written out.
     python3 port/online/build_test.py --native           # the native families too
 
 The native test sets its own settings (127.0.0.1, and a base per
-process); it needs no network beyond the loopback interface. The clang
+process); it needs no network beyond the loopback interface.
+
+    python3 port/online/system_link_test.py              # link the game, build, run five copies
+    python3 port/online/system_link_test.py --reuse      # keep an earlier link (build/port/online-system-link)
+    python3 port/online/system_link_test.py --no-join    # discovery only
+    python3 port/online/online_service_test.py           # the online service past start-up (one copy)
+    python3 port/online/online_service_test.py --reuse   # on the same link as the system link test
+    python3 port/online/system_link_game_test.py --drive-d DIR --reuse   # a system link game (the maps in DIR/maps)
+
+The system link test runs every copy on 127.0.0.1 with a base of its own
+and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
+to 127.255.255.255 and nothing leaves the machine. Its join mode stands
+in for three pieces of the port build that a join needs and discovery does
+not: the network's memory stage (`function_81780`, the first entry of the
+stage table), the message types address that
+`network_stream_allocate` stores as retail's (0x528588), and the eight
+slots a connection's own client is called with (`c_base_450d40` has three).
+Each stand-in goes when its cause is fixed; a fourth, for five globals
+retail keeps inside the network configuration, went when the game source
+made them the configuration's fields. Output goes to
+`build/port/online-system-link/system-link/`. The clang
 modes need `port/probe.py`. The stand-ins need the system
 services header (`port/platform/xtl.h`) for the base status codes. Add
 `--host-headers` when the compiler layer reaches the host's C headers.
