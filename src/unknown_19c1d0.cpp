@@ -878,6 +878,18 @@ struct s_flagged_keys
 // only on the found path (diagnostic) 65; the flagged count read into a local ahead of the walk (a seventh value
 // live across the scan, diagnostic) 134 (393 B: the bound still hoisted with every register in use, but the scan's
 // alignment pad goes). Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B, +0x91). Still
+// blocked by the scan bound: retail reads it at the guard and again at the latch, ours keeps one load in EDI. Retail's
+// out-of-line scan 0x16bc00 hoists it (EDI) and 0x16b840 re-reads it beside a named copy with every register busy.
+// Forms, the first four in the shared scan helper (every user of it then rebuilt): the found index returned inside
+// the loop with NONE after it 65; that loop as a `while` with the increment at its end 65; the scan given the iterator's
+// pool field directly 65; the bitmap pointer named ahead of the loop 64 (the bound still merged); in the body, the
+// iterator's pool set through a read of the parameter by its address 65 (the same code). Body unchanged.
+// AC r677 (fast, key snapshot in the flagged arm): data_find_index and data_next_absolute_index_inlined
+// with data_datum_iterator_set_current both give 51 carrying the iterator index or a separate previous index,
+// 26 carrying the next candidate from zero (393 B, first +0x114). The latter saves index + 1 and loses the
+// alignment jump but still holds the bound in EDI. Both scans with the pool stride and next candidate updated
+// before or after the search give 137/142. NOT kept: one-use key and different walk position.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

@@ -65,13 +65,6 @@ c_query_array_collector::~c_query_array_collector()
 {
 }
 
-struct s_node
-{
-	byte unknown00[0xc];
-	s_node *next;
-	s_node *get_last();
-};
-
 class hkEntity;
 long havok_entity_component_index_get(hkEntity const *entity);
 
@@ -96,14 +89,6 @@ struct s_query_result
 	vector3f direction;
 	real fraction;
 	vector3f normal;
-};
-
-class c_query_callback
-{
-public:
-	virtual void query(s_node *node, s_query_hit const *hit) {}
-	virtual ~c_query_callback() {}
-	real fraction;
 };
 
 // @retail 0x181a60 deleting c_query_callback
@@ -1711,6 +1696,19 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // beside `valid` 242 (1248 B); on the out-value lead, the hit read through real_point3d_set and published by aggregate
 // assignment 311 (1249 B); that on the helper form 323 (1250 B); the classifier's clamp through the existing
 // contact_metadata_pin 238 (same code). Body unchanged.
+// M3 lane 11 r234 (fast with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control 238 at
+// 1247 B): the exclusion test's byte read as `*(byte *)(data + 0x1e)` 238; `hit` declared and then assigned 238; the key
+// adjustment as `8 * data - 8` 238; `plane` declared at the top of the kind-24 arm 238 (same code each); the distance
+// as the contact's distance then `+=` the radius 248 (1247 B). Body unchanged.
+// M3 lane 3 r380 (fast screens with 0x1829b0, 0x1821d0, 0x183670, 0x182b90 and 0x1c5400, all MATCH each run; control
+// 238 at 1247 B). Lane 11 r230's out-value lead (the material out-value declared beside `valid`) rebuilt 230; on it: the
+// hit copied ahead of the origin 229 (1247 B); the decode as `switch (data >> 29)` with the instance arm as the default
+// first 230 at retail's 1243 B; both 229 at 1243 B (one point, match-only: a declaration move and a switch for an if);
+// that with the plane's normal stored before its distance is computed 229 (same code). On main: the switch alone 238 at
+// 1243 B; the normal stored before the distance 238 (same code). Left on the 229 form: retail copies the origin and the
+// hit with float moves into separate homes (origin x in its own 12-byte home, y and z in scalar cells, the same
+// first-member-only home as 0x22cf0's offset), ours copies both aggregates with dword moves; the plane rows' schedule
+// and the publication copy follow from that. Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

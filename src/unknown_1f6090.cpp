@@ -691,6 +691,26 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // at the movement block's site only 1507 (7120 B: the added inline instance turns the weave rotation's operands); the
 // sector index named ahead of the weave's trace 1510; the blocked test negated with the arms swapped 1509 (same code).
 // Body unchanged.
+// M3 lane 13 r226 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Forms: the input copied member by member with the k zero 1681 (7116 B); the zero-length
+// fallback copied from the local facing copy 1592 (7120 B); the last-entry test as `index + 1 == count` 1510; the entry
+// pointer declared ahead of the last flag 1510; the once-only request's unit read from the named unit index 1602.
+// Body unchanged.
+// M3 lane 6 r315 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac, brackets = [aligned, registers and slots masked], control [837, 373]). Why the cosine is
+// reloaded: retail multiplies the j and k rows as cosine times the component (a copy of the cosine for j, the cosine
+// itself for k, with k's component read from memory there), and only the i row as component times cosine. That puts
+// two more references on the cosine and two fewer on k's component, so retail colours the cosine whole (XMM5) and
+// splits k's component, where ours computes all three rows into the components, colours the three components first
+// and splits the cosine. Read off the compiler's operand sort, our leaves order i, k, j above the cosine (sine and
+// cosine are the helper's first-numbered values, the three component loads its last), with the axis loads of j and i
+// below the components and k's above them; retail's rows need i above the axis loads and the cosine, and j and k below
+// both, which no shift of the whole numbering gives since ours numbers i after j and k. Forms, each through a
+// file-local copy of the shared turn (the plain copy is the same code): k read through the pointer at every use 1596
+// (7116 B) [861, 366], the dot then summing (k + j) + i; only the k row reading it 1509 (same code); a late copy of
+// the cosine for the j and k rows 1592 (7120 B) [833, 377], still component-first (the copy is propagated); the cross
+// terms ahead of the projection 1592 (7120 B) [845, 366]; i and j named as well 1814 (6904 B) [806, 408]. Body
+// unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -743,7 +763,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		long unit_index = actor->unknown018;
 		if (function_e70b0(unit_index).value == 0)
 		{
-			if (function_e68c0(0x33, unit_index))
+			if (function_e68c0(unit_index, 0x33))
 				function_114b60(NONE, 0x10, actor->unknown018, 0xd, NULL);
 			actor->unknown226 = true;
 		}
@@ -758,15 +778,15 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 
 		if (action == 6 || action == 7)
 		{
-			function_e68c0(0x27, unit_index);
+			function_e68c0(unit_index, 0x27);
 		}
 		else if ((actor->unknown4ac == 6 || actor->unknown4ac == 5 || actor->unknown4ac == 3) &&
 			!actor->unknown229 && (block->flags & 0x20))
 		{
 			if (action == 5)
-				function_e68c0(0x28, unit_index);
+				function_e68c0(unit_index, 0x28);
 			else if (!actor->unknown264)
-				function_e68c0(0x2c, unit_index);
+				function_e68c0(unit_index, 0x2c);
 			actor->unknown5d0 = false;
 		}
 		else if (entry->type == 2)
@@ -811,7 +831,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 				}
 				else
 				{
-					function_e68c0(0x27, unit_index);
+					function_e68c0(unit_index, 0x27);
 				}
 			}
 			actor->unknown5d0 = false;
@@ -820,9 +840,9 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		{
 			byte const *other = (byte const *)function_1e4990(actor->unknown054);
 			if ((block->flags & 0x20) || (other && (*other & 2)))
-				function_e68c0(0x28, unit_index);
+				function_e68c0(unit_index, 0x28);
 			else
-				function_e68c0(0x27, unit_index);
+				function_e68c0(unit_index, 0x27);
 		}
 	}
 

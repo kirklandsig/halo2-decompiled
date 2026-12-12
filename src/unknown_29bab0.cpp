@@ -1530,6 +1530,22 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // velocity named once and passed to the three dot3f calls 487 (3503 B); the three steering differences as one vector
 // initialiser 696 (3499 B, first +0x60); re-measured: the frame velocity scaled in place through vector3f_scale 460.
 // Body unchanged.
+// M3 lane 3 r379 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run unless said; control 456 at
+// 3504/3499 B; the held 139 form rebuilt on today's body gives 139 at 3499 B). Frame reading: the 12-byte homes are
+// placed by reference density; the position has 7 references and the home shared by the 0x1f9760 output, the target
+// and the late copy 8, so the position lands above that home (retail below it). Forms on the 139 form: the side point
+// computed whole in each arm (`pos + perp * s` into point2f members) 765 (3538 B: the position then has 9 references
+// and lands below as retail, but the point goes to memory and the 8-byte difference joins a 4-byte home); the side
+// point as two scalars, x then y in each arm, 732 (3515 B), y then x 732 (same code); those scalars with the
+// difference as two named scalars dx/dy (no 8-byte local) 706 (3515 B, frame agrees, the differences in x87); the
+// signed root's first product `sqrt(...) * sign` named as a `double` 195 (3499 B: the sign then multiplies first as
+// retail, but the double aligns the frame, EBX is pushed at entry and 0x1f38c0 drops to 13; diagnostic). Body unchanged.
+// M3 lane 15 r221 (fast screens with 0x29b990, 0x1f38c0, 0x110ab0 and 0x29b2e0, MATCH each run; control 456 at
+// 3504/3499 B, +0x100; register- and offset-masked aligned rows 60 of 844). Forms: the target point's sum written
+// (input, position) 456 (same code); the planar input copy as `{ arg_2->i, arg_2->j }` 503 (3512 B, masked 88); the
+// planar axis copy as `{ local_4->i, local_4->j }` 496 (3515 B, masked 70); the position declared ahead of the three
+// opening copies 456 (same code: the 12-byte homes ignore declaration order); the input's length `real const` 456
+// (same code). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

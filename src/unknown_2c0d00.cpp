@@ -1781,6 +1781,20 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // per-object initialisers ahead of the object fetch 718 (same code), with the store lead 549; the unit's location
 // copied through a named object pointer 718 (same code), with the store lead 544 (same code); the loop's object
 // fetched through the header getter (`object_header_get(index)->object`) 718 (same code). Body unchanged.
+// M3 lane 11 r234 (fast screens with 0x2c0d00 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a). Re-measured:
+// the no-actor `else straight = true;` lead 544; with `bool enabled = true;` declared with the per-object defaults 377
+// (main alone 717; both match-only). Forms on main: `aligned` assigned before `straight` 722; the sphere loop's three
+// flag skips as one `||` test 768 (3722 B); the moving test as one `&&` chain 863 (3713 B); the two height skips as
+// one `||` test 718 (same code); the vehicle-actor test on the actor pointer instead of its index 751. Body unchanged.
+// M3 lane 6 r315 (fast with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all MATCH;
+// control 718 at 3731 B, aligned 165, masked 68; the no-actor `else straight = true;` lead re-measured 544). The
+// previous direction moved after `direction` (definition, declarations and the three calls; 0x29a190 MATCH, 0x2c41b0
+// 624, 0x29cbb0 162 as in the baseline) re-measured 764 at 3733 B with retail's entry dot. On it, 1 to 7 unused
+// initialised locals ahead of the location (diagnostic, so only the later dots' numbering shifts) 765, 766, 764, 848,
+// 848, 853, 853: the later dots' operand order does not follow a symbol count there. Forms on main, aimed at the entry
+// dot's k and j sides (they sort on the two pointer parameters' ranks): the previous direction through a pointer copy
+// or a reference for the dot 722 each (first +0x4a, the sides unchanged); the direction through a pointer copy or a
+// reference 720 each (same sides). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
