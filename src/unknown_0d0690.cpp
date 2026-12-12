@@ -2422,6 +2422,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // follows the float-local count), which of the two pinned colours keeps its green and blue in memory (ours the base,
 // retail the lightmap), the inlined rotation's dot order and the first product of each tail colour scale. Lead
 // (statement orders, match-only): the 138 form, held as a patch. Body unchanged.
+// M3 lane 5 r320 (fast screens with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, aligned
+// 305). On main: the first luminance pinned in place and then passed 525 (2192 B, first +0x19); one `limited` colour
+// for the primary pin and the lightmap pin (no `primary`) 525 (2193 B); both 501 (2189 B, other code: aligned 301);
+// the scan's test written mask first 501 (same code: the operands follow rank, not spelling). Lane 2 r223's held 138
+// form rebuilt 138 (aligned 93, 48 hunks of colouring and schedule left); with the mask-first scan test 138 (same code).
+// Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

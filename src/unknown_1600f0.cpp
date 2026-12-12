@@ -2487,6 +2487,19 @@ PRIVATE inline long score_string_list_1608e0()
 // `real *` local to the array 722 (2856 B); the cells indexed as `((real *)&...[4])[index]` 679 (same code); the
 // viewer's index in a named short for its four uses 730 (2840 B); the screen height ahead of the width and x 680; the
 // row position brace-initialised from x and y 679 (same code). Body unchanged.
+// M3 lane 6 r315 (fast with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0, 0x19e1c0
+// and 0x232d77; all MATCH but 0x1603f0, 253 as in the control; control 679, aligned 597, masked 227). The held 41
+// form re-measured 41 (aligned 29, masked 6) and its else-arm form 686. Ledger on the 686 form: the panel's opening
+// piece scores 28 and loses EBP on the tie to the origin's two dword pieces (28 each: +10 in the block after the
+// scroll clamp, five integer candidates referenced there, +18 in the title block), while that block costs the panel
+// -5 as live and unreferenced. With one fewer integer candidate referenced there the panel would score 29 and the
+// origin pieces 26. The fifth is the row total read by the title fade's conversion, which retail also converts there
+// (and keeps in its own cell). Forms on the 686 form: the row total converted once into a named real right after its
+// sum 658 (first +0x91; the panel keeps EBP, but the fades then multiply by a reciprocal); the same named real ahead of
+// the clamp 676 (2895 B, first +0x9e, aligned 77, masked 26: the panel keeps EBP with retail's else-arm stores, the
+// fades as above); the else arm storing the alternate flag first 686; the title fade's fraction computed ahead of the
+// clamp 686 (same code: the conversion still lands after the clamp); an unread converted total ahead of the clamp
+// (diagnostic) 686 (same code). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

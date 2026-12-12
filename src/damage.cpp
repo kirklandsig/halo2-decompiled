@@ -6800,6 +6800,13 @@ struct s_damage_object_creation
 // & 1)` 169 (793 B); `if (section_mask_a != 0)` 167 (same code); the piece guard written `0 < detached_nodes` 217
 // (811 B, first +0xb: the operand order alone turns the entry block); the section loop's test as `section_count > i`
 // 167 (same code). Body unchanged.
+// M3 lane 5 r320 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, aligned 41,
+// masked 11; lane 3 r373's 29 lead rebuilt 29 at 808 B, aligned 24, masked 10, 13 hunks: the first mask's load ahead of
+// the count guard and its test operands, the search's NONE start, the creation block's scratch registers). On 29: the
+// search on its own `node` variable (a while loop, then the `==` select) 29 (same code); the search as a `for` over its
+// own `node` variable that stores the index and breaks, with `first_node` starting at NONE, 248 (776 B, frame 0x13dc);
+// the same reusing `i` with `first_node` declared after `creation` 248; `forward` copied ahead of `up` 34, with the own
+// `node` while loop as well 34. On main: the own-variable for/break search 223 (793 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
