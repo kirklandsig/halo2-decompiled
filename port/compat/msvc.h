@@ -115,9 +115,4 @@ inline unsigned long long operator"" ui64(unsigned long long value) { return val
 
 #endif /* GCC */
 
-/* The game's functions that are declared inline only after their
-   definition, declared inline first: Microsoft's compiler accepts the late
-   declaration, clang does not (late_inline.h says what and why). */
-#include "late_inline.h"
-
 #endif /* PORT_MSVC_H */
