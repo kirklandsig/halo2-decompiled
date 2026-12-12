@@ -159,6 +159,10 @@ struct D3DPalette *WINAPI D3DDevice_CreatePalette2(D3DPALETTESIZE size);
 void WINAPI D3DDevice_Release(void);
 void WINAPI D3DDevice_GetViewport(D3DVIEWPORT8 *viewport);
 void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);
+/* the flag function_12a50 passes with its ramp: of the single bits, only 2
+   gives back retail's bytes there (the inline call uploads the ramp at
+   once). The port applies every ramp at once and ignores the flags. */
+#define D3DSGR_IMMEDIATE 2
 void WINAPI D3DDevice_GetBackBuffer(int index, DWORD type, struct D3DSurface **out);
 struct D3DSurface *WINAPI D3DDevice_GetBackBuffer2(int index);
 void WINAPI D3DDevice_GetDepthStencilSurface(struct D3DSurface **out);
