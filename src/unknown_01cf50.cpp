@@ -74,138 +74,24 @@ long function_25960(void);
 struct s_shader_cache;
 void function_1c590(s_shader_cache *state, long tag, long index);
 void __stdcall function_1c710(void *state);
-// MiniMax I (11-16): no new form, no lower score (188): the body is still 35 bytes longer than retail's 1422 and the first difference is still at +0x335, where retail inlines only the first of the four SetVertexData2s calls and calls the other three out of line while this build inlines the second as well; the only lever for that is an inline_depth pair, which may not be added.
-// MiniMax S (11-15): no new form, no lower score (188).
-// MiniMax H (11-13): no new form, no lower score (188).
-// MiniMax H (11-12): no new form, no lower score (188): the body is still 35 bytes longer than retail's 1422 and the first difference is still at +0x335, where the state setup's flag stores and the two render-state calls sit in another order; retail inlines only the first of the four SetVertexData2s calls and calls the other three out of line, and this build inlines two of them.
-// MiniMax I (11-11): no new form, no lower score (188): the body is 35 bytes longer than retail's 1422 and the first difference is at +0x335, where the state setup's flag stores and the two render-state calls sit in another order.
 
-// MiniMax B (11-11): no new form, no lower score (188); retail inlines only the first of the four SetVertexData2s
-// calls and calls the other three out of line, where ours inlines the second as well, so our body is 35 bytes longer
-// than retail's 1422; the only lever for that (an inline_depth pair) may not be added.
-// MiniMax E (11-11, run 80): no new form, no lower score (188): retail inlines only the first SetVertexData2s (3, 0, 0) and calls the other three out of line where we inline (3, 1, 0) as well, and the only lever for that (an inline_depth pair) may not be added; the body is still 35 bytes longer than retail's 1422 and the state setup's flag stores and the two 0x403xx calls sit in another order from the first difference.
-// MiniMax E (11-10, run 73): no new form, no lower score (188); retail inlines only the first SetVertexData2s (3, 0, 0) and calls the other three out of line where we inline (3, 1, 0) as well, and the only lever for that (an inline_depth pair) may not be added.
-// MiniMax D (11-11): no new form, no lower score (188): the body is still 35 bytes longer than retail's 1422, and the only lever left is the inline_depth pragma pair around the renderer's SetVertexData2s calls, which the rules forbid.
-// MiniMax G (11-11): no new form, no lower score (188): the pixel-shader block writes the same six constants to the same globals, but ours keeps the flag in edi and writes it to a global first while retail writes each constant straight to its global; retail also inlines only the first SetVertexData2s (3, 0, 0) and calls the other three out of line, and the only lever for that (an inline_depth pair) may not be added.
-// MiniMax S (11-10): no new form, no lower score (188): retail inlines only the first SetVertexData2s (3, 0, 0) and calls the other three out of line, ours inlines (3, 1, 0) as well, and the only lever (an inline_depth pair around that call) may not be added; the permuter (61 tries, 605 s) found nothing below its own baseline.
-// MiniMax D (11-10): no new form, no lower score (188).
-// MiniMax I (11-11): score 96 (was 188). Retail inlines only the first SetVertexData2s (3, 0, 0) and
-// calls the other three (0x3fb330); the two inline_depth pairs now sit around the (3, 1, 0) and
-// (3, 1, 1) calls, so both are called as retail calls them and the constant one is no longer
-// hoisted into edi for the combiner count (that alone was worth 188 -> 131). The last (3, 0, 1)
-// call is still inlined here while retail calls it, so our body is 45 bytes longer (1467 against
-// 1422) and the first difference is at that call, +0x4f9; a third pair around it would be needed
-// to call it as well.
-// Round 2 of #1066: score 188 (was 188). Walked against retail: the sampler and render states, the
-// vertex-shader constants (0.0f/1.0f layout, bounds order), the pixel shader fields and their
-// order, 0x14bc0's arguments and the four vertices' coordinates (0.53125f, 64.53125f,
-// 16777215.0f checked in the XBE) all agree up to the pixel shader program; no behaviour bug. The
-// whole remaining difference is that retail inlines only the first SetVertexData2s (3, 0, 0) and
-// calls the other three (0x3fb330) while ours also inlines (3, 1, 0), which in turn hoists the
-// constant one into edi for the combiner count. D3DDevice::SetVertexData2s for that call: 188.
-// MiniMax D (11-01): no lower score: our build puts the constant one into edi for the two
-// combiner-count stores where retail stores the immediate; the permuter timed out.
-// MiniMax D (10-30): the stage states through the existing sampler_state_write plus one more
-// inline_depth(0) pair around the (3, 1, 0) vertex call matched (full check); new in-body pragmas
-// are not kept, so the pair was dropped at review: 188 (fast, 1457 bytes, retail 1422; main 316).
-// Permuter (25 min on #1066, about 800 variants): 104 only with SetVertexData2s/4f arguments swapped; not kept.
-// MiniMax I (11-11), NOT kept (coordinator 11-11): 188 -> 96 only by moving the inline_depth pragma pair from the fourth corner's vertex call to the second's (pragmas are never kept); body at 188.
-// MiniMax A (11-12): no new form, no lower score (188); the body is 35 bytes longer than retail's 1422 and the first
-// difference is at +0x335, where retail inlines only the first of the four SetVertexData2s and calls the other three
-// out of line, and the only lever for that (an inline_depth pair) may not be added.
-// MiniMax I (11-14): no new form, no lower score (188): the permuter (300 s, three tries) found nothing below its 161 differing-instruction baseline, and the first difference stays at +0x335, where retail inlines only the first of the four SetVertexData2s and calls the other three out of line - the only lever for that is an inline_depth pair, which may not be added.
-// MiniMax D (11-14): no new form, no lower score (188): the body is still 35 bytes longer than retail's 1422 and the
-// first difference is still at +0x335, where retail writes each of the pixel shader's constants straight to its own
-// global and inlines only the first of the four SetVertexData2s calls where this build inlines two of them; the only
-// lever for that (an inline_depth pair) may not be added.
-// MiniMax R (11-15): no new form, no lower score (188): retail still inlines only the first of the four SetVertexData2s calls and calls the other three out of line; the only lever for that is an inline_depth pair, which may not be added.
-// MiniMax R (11-16): no new form, no lower score (188): the body is 35 bytes longer than retail's 1422 and the first
-// difference is at +0x335, where retail inlines only the first of the four vertex writes and calls the other three
-// out of line.
-// MiniMax C (11-17): no new form, no lower score (188, was 188): the body is still 35 bytes longer than retail's 1422 and the first difference is still at +0x335, where retail inlines only the first of the four SetVertexData2s and calls the other three out of line; the only lever for that is an inline_depth pair, which may not be added.
-// score 188 (was 188): the body is 35 bytes longer than retail's 1422 and the first difference is at +0x335, where
-// retail inlines only the first of the four SetVertexData2s and calls the other three out of line; the only lever for
-// that is an inline_depth pair, which may not be added.
-// M3 lane 8 r261: the six render states through function_0222d0 188 (same code); that plus the alpha blend through
-// function_142f0(10) 188; the shader load through function_1cc30(1) 253 (our link calls it out of line); the twenty
-// stage states through function_0224f0 316 at 1422 bytes (their dirty-flag updates merge, and the vertex calls are
-// still inlined as before, so the earlier inlining does not move that decision); both pragma pairs removed 297
-// (all four vertex calls inlined). Our link inlines more per function than retail's here and in 0x46ea0 (its
-// second ten stage states): a calibration gap, not a spelling.
-// MiniMax S (11-16): no new form, no lower score (188): this body is 35 bytes longer than retail's, the value 1
-// goes through edi where retail stores the immediate twice, and retail keeps three of the four SetVertexData2s
-// calls out of line where this build inlines them.
-// MiniMax R (11-17): no new form, no lower score (188): the body is 35 bytes longer than retail's 1422 and the first difference is at +0x335, where retail inlines only the first of the four vertex-data writes and calls the other three out of line; the only lever for that is an inline_depth pair, which may not be added.
-// M3 lane GA r55 (23 fast trials with 0x467c0 MATCH; control 188 at 1457/1422 B): D3DDevice:: wrappers keeping pragmas 188 / no pragmas 297; 32 explicit constants 188 / no pragmas 297; direct/member SetTextureStageState 316 (1422 B); 2-use bounds locals 204; function_1ccf0 164 (called out of line, 1432 B); IDirect3DDevice8_SetVertexData2s 297; 4-vertex loop 262 (1327 B); 2D constants[8][4] 188. Replacing ALPHABLENDENABLE=0 with function_142f0(10) plus function_0222d0/D3DDevice:: moves the LTCG inliner wall without pragmas (178 at 1387 B, 173 at 1446 B, 165 at 1400 B), but SetVertexData4f (95 B) stops inlining before SetVertexData2s (69 B), opposite to retail; not kept. Body unchanged.
-// M3 lane 16 r220 (fast screens, confirmed with the fast check): the cause is the link's estimate of how often the last
-// three vertices run, not a size budget. Without the pragma pairs, two tests in front of those three vertices give
-// retail's calls exactly (only the first two-short vertex write expanded, all four four-float writes expanded): two
-// real tests 122; two tests that fold away MATCH (a constant local tested twice, or a success test on the first
-// vertex's two wrapper results, which always return the success code). Both are always-true tests, so not kept: held
-// as a patch. One test in front of the whole block leaves all four expanded (297 shape); two make every two-short
-// write and the begin call out of line (195); 200 bytes more inlined code ahead of the vertices moves nothing. Also
-// measured: the quad as a static helper 561 (990 B, called out of line), as an inline helper 561, as a forceinline
-// helper 297 (1547 B); the corners as a loop over four local corner tables 190 (1426 B, not unrolled, frame 0xb8).
-// Body unchanged.
-// M3 lane 13 r189 (fast, with 0x467c0 MATCH; control 188, aligned 43): the SDK's member forms for the begin call 188, the
-// end call 188, both 188, the first two-short vertex write 188 (same code each: the vertex calls inline as before); the
-// program bind through the existing 0x15180 wrapper 164 at 1432 B, but the aligned count stays 43 (the bind becomes a
-// call where retail expands it and this body already matches retail there; only the positional shift falls), not kept.
-// Retail inlines only the vertex write with two zero coordinates; ours inlines every one of them without the pragma
-// pairs, so this is the link's inline calibration, not a spelling.
-// AC682 (fast, control 188): +0x335 still holds one in EDI. Retail expands just the first texture pair and all four
-// positions. Without the inline-depth pairs, a corner routine with explicit or derived positions 297/297 forced,
-// 434/681 ordinary inline, 173/298 forced with the state and blend helpers. The 173 expands three pairs and three
-// positions. NOT kept: one-caller helper. Horizontal edge routine 297 forced, 695 ordinary, local/static short-pair
-// tables 280/284. Shared sampler setup 297 forced, 368 ordinary, 430 forced with the blend helper. Forced setup
-// through the shader 297/430, shader alone 297/297, selecting the bounds by corner 297/173 (original states / blend helper).
-// At 188 the second pair still expands and 1 goes into EDI at +0x335. Without the pragma pairs,
-// starting the fan at the first corner with computed positions or selected bounds 229/229,
-// with the state and blend helpers 227/178. End at the last corner 297/297 or 298/173.
-// Starting at the first corner leaves Begin out of line. At 173 only the last pair and
-// last position stay out of line, where retail calls the last three pairs and no positions.
-// Start and finish in the corner routine 229/229 or 227/178. UV from pixel midpoint or
-// normalization 297/297 or 173/198. Named corners with span or bounds 297/297 or 298/173.
-// Map UV separately, ordinary inline 119 with either setup (1414 B plus padding, four calls
-// to the mapping routine), forced 297/178. Map positions separately 297/188 or 297/222 forced.
-// Vertex record built from UV or position 297/297, with state helpers 300/173. Interleaved
-// table with a submission member 300 static or 190 local (frames 0x8c/0xbc, loop retained).
-// Open on the top row and close on the bottom, using span or bounds 297/297, with state
-// helpers 187/213. Screen pixels before bias, UV by division, far edge or midpoint 297 each,
-// with state helpers 233 each. Separate mapping 147/297/297.
-// Separate mapping with state helpers 189/201/201. Unbiased real positions scaled by
-// inverse extent 297/276, separate mapping 136/168.
-// Four pairs of vector4f shader constants 297/297, loop for the three unit mappings 326/244,
-// clear and set diagonals 377/381, first mapping initialized with remaining diagonals in a
-// loop 314/314. NOT kept: one-caller helpers, different calls and frame changes.
-// From pixel edges, a corner routine using integer or real scaling, screen scaling or edge
-// tests 297 with __forceinline, integer scaling 684 without it. With the state and blend setters, whole
-// pixels 233 and screen scaling 173. NOT kept: one-caller helper, three pairs and only three
-// positions expand. Unit rectangle or four local pairs 188, no limits 297, also 297 with
-// state and blend setters, 218 with member texture calls (four pairs, three positions).
-// Static pairs with the member calls of 0x254490 and the original position argument 188,
-// without limits 297, the state setter also 188/297, state and blend setters 188/218.
-// F551 (fast): origin then three corners by UV, screen or static pairs 225/249/160, also with
-// the state and blend setters. Perimeter routine from UV or screen 297/297, with those setters
-// 287/218. With the setters and both, texture, position or neither member call, subtracting the
-// screen offset before scaling to UV 127/127/198/198, conditional extents 178/178/178/173,
-// signed pixel inputs 193/212/212 with both or either member. The 127 expands three pairs and
-// two positions. Returning a screen point from the texture write for all or the last three
-// 551/496, with the setters 436/433. Separate texture mapping 297/297 or 198/204 with the setters.
-// NOT kept: one-caller helper. Retail expands one pair and all four positions.
-// Advancing UV or screen coordinates 188, with the state and blend setters 199/251.
-// Opposing edge loops 119 at 1422 bytes but only two pairs and two positions expand.
-// Mapping the last three UVs from pixels 89 or screen points 100 expands one pair and
-// four positions but calls the mapper three times. All four from pixels 156, forced 297.
-// Direct texture calls with a separate position calculation from UVs, pixels, a point
-// table or edge selection 246/233/295/173 with the setters and member positions.
-// NOT kept: one-caller helper. The 173 still expands three pairs and three positions.
-// Both attributes from pixel edges, normalized edges or biased screen bounds
-// 188. With state and blend setters and texture members 246/251/199, two
-// calls to the member instead of the SDK setter. Mapping each perimeter axis
-// before submission 297, with the setters 297 or 281 (first difference
-// +0x446, four pairs still expand). Short axis mapping and member calls
-// 297/218. NOT kept: one-caller helper. No form calls the SDK setter three times.
+// A missing current point opens the fan. A missing next point closes it after the last position.
+PRIVATE __forceinline point2f const *draw_fan_edge(point2f const *current, point2f const *next)
+{
+    if (current)
+    {
+        D3DDevice_SetVertexData4f(0, 0.53125f + current->x * 64.0f,
+            0.53125f + current->y * 64.0f, 16777215.0f, 16777215.0f);
+        if (next)
+            D3DDevice_SetVertexData2s(3, (short)next->x, (short)next->y);
+        else
+            D3DDevice_End();
+    }
+    else
+        D3DDevice_Begin(D3DPT_TRIANGLEFAN);
+    return next;
+}
+
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -261,20 +147,18 @@ void __stdcall function_46230(short target, real const *bounds)
     D3DDevice_SetPixelShaderProgram(&g_484f68);
     function_14bc0(target, 0, false);
     function_1cf50();
-    D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-    D3DDevice_SetVertexData2s(3, 0, 0);
-    D3DDevice_SetVertexData4f(0, 0.53125f, 0.53125f, 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 1, 0);
-    D3DDevice_SetVertexData4f(0, 64.53125f, 0.53125f, 16777215.0f, 16777215.0f);
-#pragma inline_depth(0)
-    D3DDevice_SetVertexData2s(3, 1, 1);
-#pragma inline_depth()
-    D3DDevice_SetVertexData4f(0, 64.53125f, 64.53125f, 16777215.0f, 16777215.0f);
-#pragma inline_depth(0)
-    D3DDevice_SetVertexData2s(3, 0, 1);
-#pragma inline_depth()
-    D3DDevice_SetVertexData4f(0, 0.53125f, 64.53125f, 16777215.0f, 16777215.0f);
-    D3DDevice_End();
+
+    point2f const fan_0 = { 0.0f, 0.0f };
+    point2f const fan_1 = { 1.0f, 0.0f };
+    point2f const fan_2 = { 1.0f, 1.0f };
+    point2f const fan_3 = { 0.0f, 1.0f };
+    point2f const *corner = draw_fan_edge(NULL, &fan_0);
+    D3DDevice_SetVertexData2s(3, (short)corner->x, (short)corner->y);
+    corner = draw_fan_edge(corner, &fan_1);
+    corner = draw_fan_edge(corner, &fan_2);
+    corner = draw_fan_edge(corner, &fan_3);
+    draw_fan_edge(corner, NULL);
+
     function_14bc0((short)g_4858b8, 0, true);
 }
 
@@ -4884,6 +4768,19 @@ void function_48010(real const *color);
 // or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
 // and order. At 204 four state calls remain out of line and all five returns remain.
 // Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
+// F559 (207). The first format test still differs at +0x135. Zero / nonzero first with cached
+// states and comparisons, clear result through all stores and bind 310/295, C or member 310/293.
+// Inline final RGB and submit via C or member 262/246, via function_1ccf0 234/213.
+// Include count with RGB 244/181 via C or member. The 181 gets all five device updates and one
+// tail at 1392 bytes but keeps the address in EDX and leaves four state calls. Held as a patch.
+// Inline cull and colour 259/181, depth alone 275/195, separate groups 275/225. At 259 all six
+// state calls are at the right sites but only two device updates remain. At 225 two calls are
+// on mode zero. Vertex defaults through flush 244 zero first, depth through stipple 275, all
+// three groups 275. Nonzero first, identity prepared early 224, optional transform pointer 299,
+// static or local table with slot, descriptor and row count 314/323.
+// With nonzero first, inline zero arm 181, textured arm 260, blend through alpha 222, clear
+// through textured submission 181. Blend group with destination 205/195 or both disables via
+// function_142f0(10) 295/239. NOT kept: one-caller helpers and order.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6211,6 +6108,15 @@ dword g_4b8430;
 // the decoder result to the plane operations and normalizer 294.
 // Perpendicular result through all uses 321, both returned pointers 421, perpendicular by value
 // 342, translating in the decoder buffer 318. NOT kept: grouped lookup, order and precision.
+// F559 (127). Typed geometry and split bounds still give 2 at +0x736, XMM3 before XMM2.
+// Forward, plane, three axes or rotation copied at the join 307/323/346/570, after the first
+// attribute 307/323/346/561. Forward or left product first in each row 19/47, up and forward
+// 31, left and forward 65. Unscaled up, plane or axes per row 269/363/424. Alternate arm alone,
+// real selector, span or turn 2 each, angular step 197. Period, step or double step for the trig
+// pair 295/295/298, shared by both branches 359/357/153. The 153 gets XMM6/2/3/1 but reverses
+// the first two groups' XMM0 and XMM6. Common selector 319, packed field at every read 452.
+// Shared double period 294, real or double phase 342/364, fraction 352/364, arc 352/358,
+// radians 366. NOT kept: lookup grouping, order and precision. Typed lead held as a patch.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6930,6 +6836,13 @@ extern dword g_4e6494;
 // Late material with section and index 75, geometry too 86, index and transform 56, section and
 // transform 75. Array and offset across all kind tests 56, kind read 202, first test 53 or two
 // tests 55. NOT kept: grouping and order.
+// F559 (129). With the material tests fixed, the first header returned from the entry or tag
+// via lookup or typed fields gives 126 before or at setup. From the header, an inline program
+// read 62, tag reference before / at setup 139/48, tag 213. Index or reference address through
+// the header 138/139, through the record 99/100. Setup and draw from the program 3, header 62.
+// Inline supported pass, entry, part, section, prepared indices or strip 3 each with the record
+// early, 48 at setup. At 3 the +0x266 header still takes EAX, at 48 geometry takes ECX and the
+// section goes through EAX. NOT kept: grouping, order and one-caller helpers.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
