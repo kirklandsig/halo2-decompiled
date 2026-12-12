@@ -4279,211 +4279,137 @@ void function_12fa0(bool scaled, byte const *camera, real const *projection, lon
 real *table_entry_data(long handle);
 long function_184000(long index, long bit);
 
-// score 255 (was 303): At 997 bytes the first gap is ADD before the EDI save instead of LEA after it.
-// The definition stays in EAX at the join, so there is no XOR AL, AL. The material offset is hoisted.
-// MiniMax D (11-05): the permuter run on this function ended with a candidate that only swaps two
-// argument lists and adds a volatile qualifier, so it is not keepable; no new form, no lower score.
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax E (11-06): the bias term is now tested as a byte and masked again for the value, and the
-// transform lookup writes the three floats separately in each of its two paths, as retail does. With
-// the volatile `out` read also dropped this is 301, but the caller 0x44ac0 then loses its match
-// (0 -> 58), so the read stays.
-// b6T walk (11-06, against retail 0x45ce0-0x460c2, fast build, base r727 845b9213e): every block was compared
-// with retail and the logic agrees: field offsets, conditions, callees and arguments (1e280 gets the part and
-// the plane flag, 184000 the instance and bit), the three float stores of each transform path and the
-// bias term. No behaviour difference was found. Spelling changes that moved the score (fast build):
-// the instance test as TEST_FIELD_BIT((unknown00 >> 12) & 1), as retail's shr 0xc / test dl,1 (303 -> 299);
-// the definition read straight from each of the three paths instead of through a section local, retail
-// 0x45d49 and 0x45d7a (299 -> 275); the body inside `if (definition)` with one `return false` after it, so the
-// null path joins the common tail as at 0x45d82 -> 0x45f0f (275 -> 271); 0x1e280's third parameter as `short`
-// (271 -> 239): retail loads the caller's `part` slot as a whole dword (0x45d88, again at 0x45e2e) and pushes it
-// unextended at 0x45f24 for both calls, where a `long` parameter needs a movsx, and 0x1e280 only uses the low
-// word (0x1e291-0x1e29d); 0x1e280 still matches and has no other caller.
-// MiniMax C (11-17): 239 (was 239): no lower score; our definition pointer is still allocated in eax where
-// retail uses ecx, so al is live at the null test and retail's `xor al, al` there and its dead `mov cl, 1` /
-// `mov byte [esp+0xf], cl` are missing, which shifts every later instruction; retail also keeps the visibility
-// byte raw in cl where we store a setne result, and keeps the tag record in edx across the table_entry_data call
-// where we keep it in ebx and compute the section after the call. Tried: bool and raw-call forms of
-// function_184000 (316), the visibility byte assigned in both branches (241), the early-return null path (275),
-// the call before the section load (239) and five spellings of the definition load (239).
-// Earlier build at 255: the body was 15 bytes shorter than retail's (982 against 997); retail keeps `visible` in
-// cl and the stack slot (0x45da9, 0x45e32-0x45e36) where we store a setne result, returns cl for a failed
-// visibility test (0x460be) where we return a constant, and keeps the tag record in edx across the
-// table_entry_data call (0x45e7d) where we use ebx. Tried: `bool function_184000` (no setne) 277,
-// `byte visible` 315, `bool result = false` with one `return result` 313 (these three at 271), the commuted material sum,
-// every order of the four terms of the plane sum (all the same score), dropping the volatile `out` read 323
-// (callers 0x44ac0 and 0x44c90 lose their match: 0 -> 58 and 53).
-// MiniMax R (11-17): no new form, no lower score (239): the entry's address is an add of the link-time address where retail has a lea of the array's address, and no spelling of the index reaches it.
-// Calling function_449e0 without loading 422, guarded output 418, shared result 420, each loses all four callers.
-// Typed part, material, section, caller context or all four 255. With the guard 257, raw byte 279, false at the
-// definition join 246 (NOT kept: 1014 bytes and early EBX/EBP saves). Byte return 263, guarded 258,
-// initialized at the join 291, assigned on both material paths 260, plane records 293, one selected index 283.
-// Separate result byte 298 restores ECX and XOR AL, AL but saves EBX and EBP early. Clear on a missing section
-// 261, with separate result 243 (NOT kept: byte return and combined edits). Conditional instance sentinel 255.
-// Clearing a Boolean instead 263, 248 with separate result (NOT kept: seven points and 1000 bytes),
-// or with the early section return 295.
-// visible_entry_geometry by index fixes the first LEA (253), by entry 255. Separate result and
-// missing-section return 295 each. Clear visibility instead 246/248, first +0xa4 by index
-// (NOT kept: 1000 bytes). Viewing the 0/1 test through its Boolean byte or using one union
-// for visibility 263 each, guarded 258 each, separate result with early exits 302/303, guarded
-// 298/299, clearing visibility 243 each. No SETNE, but AL still reloads. NOT kept: type and
-// combined edits. Testing the plane flag on both copies restores TEST CL at 255, or 246 on
-// the indexed lookup with separate result and clear. real_point3d_set 264/242 (986/991 bytes).
-// Real indexing, four-component rows or s_shader_transform_table 255/246 each.
-// Indexed lookup with one result, set per material, from definition or copied before writes,
-// 295/293/296/308 with a missing-section return, 239/144/251/239 clearing the result instead.
-// True after visible writes 303 with or without helper. Guard with local visibility 255, clear 261.
-// One result or assigned per material alone 241/146. Per material with plane flags 132, with
-// low byte 245. NOT kept: flag assigned in the branches and tested later. Tag as initial result 248.
-// On the 239 the two material shifts and final CL return agree. Low byte 125, union result 127.
-// Default before priority 229 or 115 with low byte, valid section first 247/107. The instance
-// stays in ECX and section arithmetic follows table_entry_data. NOT kept: order, type and length.
-// Direct short circuit with material branches or base selection 197/262, shared return
-// 260/257, separate 265/264, positive section 263/264. Both sentinels in the expression 262/258.
-// On the 107 with early default and both plane flags 89. Instance first 92, promoted bit 229,
-// instance at call 91, both sentinels there 231. Section field twice, inline stride lookup of the
-// section or all blocks, or s_tag_array 89 each. Separate packed and selected instance or field
-// twice 212 each, model and section pair 223. Pair with either instance form 9 at 997 bytes.
-// Ordinary Boolean conversion 210. At 9 the X normal load follows two matrix loads at +0x2c4
-// and the distance terms rotate. NOT kept: grouped model lookup, low-byte view and order.
-// On the 9, accumulated distance 16, named scaled distance 7, translation or its products 9.
-// dot3f first or last 40, scale in place 94. Normal copy 158, inputs YZX/ZYX/XZY/YXZ/ZXY
-// 18/23/24/15/26. Plane and transform fields 18, staged projection 16, field sum 86,
-// scale and Z together either way 16. Staged rows 9, vector3f_assign 26, in-place
-// vector3f_rotate_into_axes 214, normal factors first 9. Switching scale, translation or
-// all factors 9, with scale product named 7. Four named terms in DZYX, XYZD or ZDYX order
-// or just the scale or distance named 9 each.
-// All six axis orders 9. Vector initializer, component stores or distance with input scalars 9,
-// whole plane 169, plane assignment 18. function_184446 479 unresolved, 222 resolved (four callers lost).
-// Three rows into vector3f_assign 47, named results stored or passed to vector3f_assign 46/43.
-// Scaled distance with named fields 16, staged rows 7, separate projection 9.
-// matrix_transform_vector with plane fields 18, with dot3f 9, named scale product or scalar
-// or pointer accumulation 16 each, pointer terms 18, raw plane address 39, function_2477b1 221.
-// On the original paths the matrix helper alone, also with dot3f or with typed pointers
-// 257/257/254, with visible_entry_geometry 255/255/253. NOT kept: two points.
-// At 255 the EDI save still follows the base add. With the paired lookup, in-place plane helper,
-// returning the distance or saving the input distance before rotation, matrix_transform_vector
-// with dot3f or four terms 9 each, running sum 16 each, named scale product plus dot3f 7 each.
-// The latter directly in the caller 18. With dot3f, typed instance 9, caller context, both records
-// or plane assignment 7 each. Scale product named on any of those four 18. Direct fields with
-// either projection 39. The X load precedes the coefficients there but uses XMM0 instead of XMM1.
-// Keep just a matrix, plane or normal pointer, or the normal and position, 39/16/16/7.
-// With the scale product named 39/5/5/18. At 5 the X load still follows both matrix loads
-// at +0x2c4 and the scale is loaded before the plane distance. The other products agree.
-// Scale first, scale or distance named, both named or distance multiplied in steps 5 each
-// with either pointer.
-// Input as a vector, component initializer, vector3f_assign or whole plane 221/16/26/233.
-// Read distance, scale, both or scaled distance before rotation 5/41/41/41. Separate destination
-// normal, position or matrix with early scale 16/18/44.
-// Add dot3f to a scaled accumulator, add the scale to the projection, name the projection or
-// both contributions in either order 5/18/18/18/18. Projection first with named scale 5,
-// compound updates to the field 95, normal first in dot3f 5.
-// XY by dot_product2d with scale and Z, a combined vertical offset or named terms 9/16/16
-// in the plane helper, 16/16/16 in the caller. dot_product2d_stepwise 18/19/18 in either.
-// Share the plane copy, include the position or return the active state 120 each, named
-// scale product 114 each. Include the rotation with memcpy or assignment 116/116, named
-// product 116/120. NOT kept: grouped lookup, low-byte view, order and one-caller helpers.
+#include "matrix_transform.h"
+#include "unknown_044e90.h"
+
+struct s_45ce0_lookup
+{
+    byte *definition;
+    byte *section;
+};
+
+struct s_45ce0_instance
+{
+    transform4x3f transform;
+    short definition_index;
+    byte unknown36[6];
+    point3f center;
+    byte unknown48[0x10];
+};
+
+struct s_45ce0_result
+{
+    long material;
+    point3f position;
+    real radius;
+    byte active;
+    byte unknown15[3];
+    plane3f plane;
+    real priority;
+};
+
+typedef char assert_45ce0_instance_size[(sizeof(s_45ce0_instance) == 0x58) ? 1 : -1];
+typedef char assert_45ce0_result_size[(sizeof(s_45ce0_result) == 0x2c) ? 1 : -1];
+
+// Fill the material, position and optional plane of a visible part.
+// The output pointer arrives in EAX. All four callers pass a local context.
 // @retail 0x45ce0
 bool function_45ce0(short index, byte *out, short part, short transform_index)
 {
     out = *(byte *volatile *)&out;
+    s_45ce0_result *context = (s_45ce0_result *)out;
     s_44940_entry *entry = &g_4ba138[index];
-    byte *definition;
-    if (entry->tag != NONE)
-    {
-        byte *tag = g_4e3b44[entry->tag & 0xffff].bytes;
-        byte *section = *(byte **)(tag + 0x28) + ((entry->flags >> 9) & 0x1ff) * 0x5c;
-        definition = *(byte **)(section + 0x34);
-    }
-    else
-    {
-        byte *structure = (byte *)g_4e0348;
-        if (!TEST_FIELD_BIT((entry->unknown00 >> 12) & 1))
-            definition = *(byte **)(*(byte **)(structure + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
-        else
-        {
-            byte *instance = *(byte **)(structure + 0x144) + ((entry->flags >> 18) & 0x7ff) * 0x58;
-            definition = *(byte **)(*(byte **)(structure + 0x13c) + *(short *)(instance + 0x34) * 0xc8 + 0x50);
-        }
-    }
+    byte *definition = visible_entry_geometry(index);
+    bool visible = false;
     if (definition)
     {
         byte *record = *(byte **)(definition + 4) + part * 0x48;
-        *(real *)(out + 0x10) = 0.0f;
-        *(real *)(out + 0x28) = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
+        visible = true;
+        context->radius = 0.0f;
+        context->priority = *(real *)(record + 0x2c) > 0.0f ? *(real *)(record + 0x2c) : 1.0f;
         byte *material;
-        bool visible = true;
         if (entry->tag != NONE)
             material = *(byte **)(g_4e3b44[entry->tag & 0xffff].bytes + 0x64) + *(short *)(record + 4) * 32;
         else
         {
             material = *(byte **)((byte *)g_4e0348 + 0xa8) + *(short *)(record + 4) * 32;
             long instance = (entry->flags >> 18) & 0x7ff;
-            if (instance == 0x7ff) instance = NONE;
+            long selected_instance = instance == 0x7ff ? NONE : instance;
             long bit = material[0x1c] == 0xff ? NONE : material[0x1c];
-            visible = (byte)function_184000(instance, bit) != 0;
+            // The test returns 0 or 1 in EAX. Only AL passes into the visibility result.
+            union { long value; bool enabled; } test;
+            test.value = function_184000(selected_instance, bit);
+            visible = test.enabled;
         }
-        *(long *)out = *(long *)(material + 0xc);
-        out[0x14] = false;
-        if (!visible) return visible;
-        if (entry->tag != NONE)
+        context->material = *(long *)(material + 0xc);
+        context->active = false;
+        if (visible)
         {
-            long section_index = (entry->flags >> 9) & 0x1ff;
-            if (section_index == 0xff) return false;
-            byte *tag = g_4e3b44[entry->tag & 0xffff].bytes;
-            byte *section = *(byte **)(tag + 0x28) + section_index * 0x5c;
-            byte *transforms = (byte *)table_entry_data(entry->unknown08);
-            short selected = *(short *)(section + 0x2c);
-            if (selected != NONE)
+            if (entry->tag != NONE)
             {
-                byte *transform;
-                if (tag[4] & 4)
+                long section_index = (entry->flags >> 9) & 0x1ff;
+                if (section_index != 0xff)
                 {
-                    selected = ((short *)(transforms + 4))[transform_index * 2];
-                    transform = transforms + 0x44 + selected * 0x30;
+                    s_45ce0_lookup model;
+                    model.definition = g_4e3b44[entry->tag & 0xffff].bytes;
+                    model.section = *(byte **)(model.definition + 0x28) + section_index * 0x5c;
+                    byte *transforms = (byte *)table_entry_data(entry->unknown08);
+                    short selected = *(short *)(model.section + 0x2c);
+                    if (selected != NONE)
+                    {
+                        byte *transform;
+                        if (model.definition[4] & 4)
+                        {
+                            selected = ((short *)(transforms + 4))[transform_index * 2];
+                            transform = transforms + 0x44 + selected * 0x30;
+                        }
+                        else transform = transforms + 0x44 + selected * 0x30;
+                        context->position.x = *(real *)(transform + 0xc);
+                        context->position.y = *(real *)(transform + 0x1c);
+                        context->position.z = *(real *)(transform + 0x2c);
+                    }
+                    else
+                    {
+                        context->position.x = *(real *)(transforms + 0x50);
+                        context->position.y = *(real *)(transforms + 0x60);
+                        context->position.z = *(real *)(transforms + 0x70);
+                    }
+                    if (entry->unknown10[11] & 15)
+                        context->radius = ((entry->unknown10[11] & 15) - 5) * 0.001f;
                 }
-                else transform = transforms + 0x44 + selected * 0x30;
-                *(real *)(out + 4) = *(real *)(transform + 0xc);
-                *(real *)(out + 8) = *(real *)(transform + 0x1c);
-                *(real *)(out + 0xc) = *(real *)(transform + 0x2c);
+                else visible = false;
+            }
+            else if (entry->unknown00 & 0x1000)
+            {
+                s_45ce0_instance const *instance = *(s_45ce0_instance const **)((byte *)g_4e0348 + 0x144)
+                    + ((entry->flags >> 18) & 0x7ff);
+                void *plane = function_1e280(instance->definition_index, true, part);
+                context->active = plane != NULL;
+                if (context->active) context->plane = *(plane3f const *)plane;
+                context->position = instance->center;
+                if (context->active)
+                {
+                    // The rotation reads all three components before writing the normal in place.
+                    plane3f *output_plane = &context->plane;
+                    plane3f const *input_plane = &context->plane;
+                    matrix_transform_vector(&instance->transform, &input_plane->n, &output_plane->n);
+                    real distance = input_plane->d * instance->transform.scale;
+                    distance += instance->transform.position.z * output_plane->k;
+                    distance += instance->transform.position.y * output_plane->j;
+                    distance += instance->transform.position.x * output_plane->i;
+                    output_plane->d = distance;
+                }
             }
             else
             {
-                *(real *)(out + 4) = *(real *)(transforms + 0x50);
-                *(real *)(out + 8) = *(real *)(transforms + 0x60);
-                *(real *)(out + 0xc) = *(real *)(transforms + 0x70);
-            }
-            if (entry->unknown10[11] & 15)
-                *(real *)(out + 0x10) = ((entry->unknown10[11] & 15) - 5) * 0.001f;
-        }
-        else if (entry->unknown00 & 0x1000)
-        {
-            byte *instance = *(byte **)((byte *)g_4e0348 + 0x144) + ((entry->flags >> 18) & 0x7ff) * 0x58;
-            void *plane = function_1e280(*(short *)(instance + 0x34), true, part);
-            out[0x14] = plane != NULL;
-            if (plane) memcpy(out + 0x18, plane, 16);
-            *(point3f *)(out + 4) = *(point3f *)(instance + 0x3c);
-            if (out[0x14])
-            {
-                real x = *(real *)(out + 0x18), y = *(real *)(out + 0x1c), z = *(real *)(out + 0x20);
-                *(real *)(out + 0x18) = *(real *)(instance + 0x1c) * z + *(real *)(instance + 0x10) * y + *(real *)(instance + 4) * x;
-                *(real *)(out + 0x1c) = *(real *)(instance + 0x20) * z + *(real *)(instance + 0x14) * y + *(real *)(instance + 8) * x;
-                *(real *)(out + 0x20) = *(real *)(instance + 0x24) * z + *(real *)(instance + 0x18) * y + *(real *)(instance + 0xc) * x;
-                *(real *)(out + 0x24) = *(real *)(out + 0x24) * *(real *)instance +
-                    *(real *)(instance + 0x30) * *(real *)(out + 0x20) + *(real *)(instance + 0x2c) * *(real *)(out + 0x1c) +
-                    *(real *)(instance + 0x28) * *(real *)(out + 0x18);
+                void *plane = function_1e280((short)((entry->flags >> 9) & 0x1ff), false, part);
+                context->active = plane != NULL;
+                if (context->active) context->plane = *(plane3f const *)plane;
+                context->position = *(point3f *)(record + 0x10);
             }
         }
-        else
-        {
-            void *plane = function_1e280((short)((entry->flags >> 9) & 0x1ff), false, part);
-            out[0x14] = plane != NULL;
-            if (plane) memcpy(out + 0x18, plane, 16);
-            *(point3f *)(out + 4) = *(point3f *)(record + 0x10);
-        }
-        return visible;
     }
-    return false;
+    return visible;
 }
 
 
@@ -4910,6 +4836,17 @@ void function_48010(real const *color);
 // or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
 // and order. At 204 four state calls remain out of line and all five returns remain.
 // Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
+// Nonzero first / zero first with cached states and comparisons, tag and descriptor chosen
+// together 287/293, slot pointer and descriptor 273/286, format pairs 267/271 (frame 0x40).
+// Three identity rows 204/226, zero matrix with diagonal set 271/291. At submission, select
+// the count as in 0x52d40 292/308, final RGB 281/311, both 320/334. One return, but the
+// device update stays in function_1ccf0.
+// Final combiner words together on nonzero paths 211/300, with count 302/318. Count at
+// the single device call 259/274, one device load where retail has five.
+// Alpha blend pair tested first 212/235, additive states before alpha blend 214/233.
+// Shared blend enable 276/284, separate destinations with shared operation 277/310.
+// Common alpha and final RGB choice for one combiner 247/271, texture field as selector
+// 232/241. Still one format test at +0x135. NOT kept: order, 204 with five returns.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6186,6 +6123,13 @@ dword g_4b8430;
 // Double stipple difference with fabsf or real error 5/2, double magnitude rounded to real 5.
 // Weighted endpoints as double or real 7/7, inputs as double or real 4/2, double blend, inverse
 // weight or accumulator 4/320/8. NOT kept: grouped lookup, order and one-caller helpers.
+// The typed lookup still reloads +0x54 before +0xd8 at +0x736. sinf and cosf with separate
+// or shared input 8/12, double results 8 or with double angle 16, selector or span as real 5/5.
+// Divide angle, size or both by 15 or normalize before applying the angle range 2 each.
+// C API on unscaled attributes or matrix rows 407/549, direction with final or raw alpha
+// 173/50, color4f light 225. Inline direction, light or both 2 each. Cell origin initialized,
+// copied, vector3d_from_points3d, three scalars, vector3f_assign or indexed 2/481/94/35/2/568.
+// Separate fade distance or staged fade 2 each. NOT kept: grouped lookup and one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6873,6 +6817,19 @@ extern dword g_4e6494;
 // before the address 11/56, default bounds with one upload 91/131.
 // Both arguments from the bounds count 96/136, assigned on both branches 20/65. At 3 the header
 // still takes EAX at +0x266. NOT kept: grouped lookup, order and one-caller helper.
+// At 129, with the program resolved early / at setup, section index reread or held as a byte
+// 204/204 each, material index reread, initial tag retained or stage reread 3/48 each, kind
+// reread 114/154. Whole lookup initialized 3/48, inner pair 62. Both descriptors or first
+// elements by index 3/48, embedded descriptor alone 62/126, address of program list 102/101.
+// Early / plain pointers / at setup, base and offset across the flush 89/170/128, word count
+// 67/152/107, offset first or paired index and count 3/126/48 each.
+// Material and index together with plain/grouped pass 136/13, material and shader 116/64.
+// With plain pass, material plus kind 136, shader and definition 174, shader and kind 117.
+// Addressing the tag reference 156/111 or its index with plain pass 76 gets the three loads
+// right with plain pass but changes the material base to a displaced LEA.
+// Typed material array indexed at each use 199, element reference or pointer 126/126, shader
+// reference or tag index bound at the element 156/76, typed owner with initial tag 126.
+// The best 3 still loads the header into EAX at +0x266. NOT kept: grouping and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
