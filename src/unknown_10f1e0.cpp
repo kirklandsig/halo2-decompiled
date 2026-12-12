@@ -2709,6 +2709,92 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // mk=23`), and both 2-statement `z,y,x` `project_112070` and 3-statement `x,y,z` + nested guards reach 637 (`3389 B,
 // fr=0xd0, mk=12`), eliminating 11/12 first-projection schedule rows and leaving only the overlay-loop `channel_play`
 // expansion, one `up.i * x` row, and `/Ob1` `0xcd660`. Diag `#pragma inline_depth(1)` ties 677. Body unchanged at 677.
+// M3 lane 13 r217 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, register-masked aligned rows 143): the projection helper's input copy declared const 677 (same code);
+// the first aiming activity as one `&&` expression in place of the `&=` step 674 (3404 B); the two screen lookups as
+// ternary initialisers 685 (3403 B); a separate activity flag for the 0x114 block 677; the default overlay's +0x36 test
+// read through `control` 778 (3373 B); the `&&` activity with the separate flag 674; the bounds fallback as a plain else
+// (its screen_b test is implied by the enclosing test) 653 at 3403 B, NOT kept: retail tests screen_b there (`test edi,
+// edi` before the second copy) and the masked aligned rows rise 143 -> 161, so the gain is only the length; the second
+// projection into its own vector 696, with the `&&` activity 695 (3392 B). Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Diagnostic, reverted: an inline-depth
+// limit of zero around the overlay loop's play statement alone 685 (3390 B): the loop's channel_play is then called as
+// in retail, but the first 0x11df30 stays a call (retail expands it), so the two decisions are independent. Real forms,
+// each new as a set on 677: `for` overlay loop + the projection input as three named reals 701 (3388 B, 257/164/76);
+// existing cross3f + three reals 699 (3403 B, 290/175/71); `for` + cross3f + three reals 695 (3409 B, 235/125/50);
+// that with the first activity as one `&&` expression 689 (3408 B, 235/125/50); that with the 0x114 id copied before its
+// own test, nested under the seat/vehicle test (retail loads 0x114 then tests its index) 696 (3413 B, 202/123/48).
+// Every listed site still differs only where earlier notes say. Body unchanged; still BLOCKED-BY the overlay loop's
+// inline decision (calibration) and the /Ob1 0xcd660 expansion retail shows.
+// M3 lane 2 r215 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, fast check 677). Aligned listing re-read: the sites that differ are the ones listed above (entry
+// load order, the overlay ratio factored to (x + 1) * 0.5 where retail multiplies then adds, the loop's channel_play
+// expanded here, the first angle conversion called here, the first activity cleared by an if in retail, the 0x114 id
+// loaded before its test, 0xcd660 called here) plus the argument setup of the two aiming channel_play calls (retail
+// loads the state between the two pushes of the first call). New forms: one, two and three redundant paren pairs
+// around the cross product's first term 677 each (same code: no operand-order phase here); the projection helper's
+// last row with its j and i terms grouped 677 (same code); the tail's play flags as a conditional initialiser in
+// place of the zero-then-if 687 (3375 B: the tail play then stays a call, away from retail, which expands it); the
+// first activity as `active = active && !(...)` 674 (3404 B, the `&&` form's code, under the bar). Body unchanged;
+// still BLOCKED-BY the overlay loop's inline decision and the /Ob1 0xcd660 expansion retail shows.
+// M3 lane 12 r250 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B). Frame reading: the unit's table offset (index times 12) is retail's +0x6c home and is read
+// again at the tail, where retail expands the dual-wield predicate and looks the unit up through it; ours calls the
+// predicate, so the offset dies at the default overlay's +0x36 test and shares the low +0x1c home with the overlay
+// counter and the default overlay id, which moves the definition, graph and render-model homes as well. Forms: the
+// overlay id bound by `c_type_709360 const &` 708 (3385 B); the id declared once ahead of the loop and assigned in it
+// 677 (same code); the overlay weights through a `real const *` formed ahead of the loop 682; the control pointer
+// declared ahead of the graph 676 (a moved declaration, under the bar); the scratch channel declared at its first use
+// 838 (as listed). Body unchanged; still BLOCKED-BY the overlay loop's inline decision and 0xcd660's expansion.
+// M3 lane 1 r232 (fast screens; control 677 at 3405/3403 B, +0x24): retail's 0xd4 frame keeps the unit's table offset
+// in its own cell to the tail, where retail expands the dual-wield predicate 0xcd660; ours calls it (its file is /Ob1),
+// so the offset dies early and shares a cell, and the projection input goes through a stack copy where retail loads it
+// into XMM registers. Forms: `inline` on 0xcd660's one definition (diagnostic) 730 (3430 B; the predicate expands here
+// but 0xe8de0 171, 0x101690 58, 0x11b710 191 and 0x168470 37 lose their matches); the projection helper reading the
+// input's k, j, i in place 696 (3418 B, frame 0xd0); that with the `inline` 707 (3446 B, frame 0xd4); the projection
+// input read into three named reals 729 (3353 B, frame 0xd0); that with the `inline` 684 (3381 B, frame 0xd4; the input
+// is then loaded into registers as retail, with its products' operand roles swapped; lead only). Body unchanged;
+// BLOCKED-BY 0xcd660.
+// M3 lane 5 r317 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, frame 0xd4). Forms: the default overlay's +0x36 test read through the existing `control`
+// local in place of the second unit lookup 778 (3373 B); the aiming block's matrix and projection declared ahead
+// of the angles 677, the projection ahead of the matrix 677 (same code each); the third channel sampled by one call
+// with its weight chosen first (`real weight = 1.0f; if (...) weight = ...;`) 745 at retail's 3403 B; the overlay
+// counter typed short 677 (same code). Body unchanged; BLOCKED-BY 0xcd660.
+// M3 lane 16 r262 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B). Lead (a moved declaration, match-only): the definition's lookup declared right after the
+// unit, ahead of the state, graph and control 646 (first +0x4c): the entry's loads then come out in retail's order
+// row for row through the render-model lookup, and what is left there is the stack homes (retail's unit table offset
+// at +0x6c lives to the tail, where retail expands 0xcd660). Forms: the definition and the render-model lookups both
+// ahead of the state 819; the control pointer ahead of the graph 676, with the definition first 646 (same code as the
+// lead); the scratch channel declared ahead of the unit 686, with the definition first 684; the definition between
+// the state and the graph 650, between the graph and the control 677 (same code); the definition first with the
+// render model ahead of the control 646 (the lead's code). Body unchanged; BLOCKED-BY 0xcd660.
+// M3 lane 16 r264 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, register-masked aligned 143). Forms: `fabsf` in the overlay play test, in the centered-angles
+// test, and in the second aiming block's relative test 677 each (same code: the float `fabs` overload adds no rank
+// here). Re-measured r262's lead (definition looked up right after the unit) 646, masked 123; on it the overlay ratio
+// as the product then `ratio += 0.5f` 625 at retail's 3403 B (both parts match-only; what is left: the overlay
+// loop's channel_play expansion, the default angles copied through integer registers in retail, the projection input
+// through a stack copy, and the tail's 0xcd660 call); with the default angles copied as one aggregate as well 672
+// (3357 B). Body unchanged; BLOCKED-BY 0xcd660 and the overlay loop's inline decision.
+// M3 lane 13 r228 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Forms: the first activity cleared by an `if`
+// after the 0x111590 call (in place of the `&=` step) 669 at 3403 B, NOT kept: the aligned rows rise to 268/188/92, so
+// the gain is only the length; the definition's two flag tests through TEST_FIELD_BIT 677 (same code); the seat-scaled
+// channel's scale chosen by a conditional into one sample call 796. The overlay ratio: this build factors every
+// one-expression spelling to `(x + 1) * 0.5` where retail multiplies by 0.5 and adds 0.5 from one register:
+// `x / 2.0f + 0.5f`, `0.5f + x * 0.5f`, `0.5f * x + 0.5f` and `(x + 1.0f) / 2.0f` 677 each (same code); only the
+// product then `ratio += 0.5f` (two statements) gives retail's rows, 656 at 3403 B (aligned 261/181/87), a split
+// expression, match-only lead. Body unchanged; BLOCKED-BY 0xcd660 (contributor) and the overlay loop's inline decision.
+// At +0x24 EDI precedes the XMM0 clear. The unit offset shares the counter slot and channel_play still expands.
+// Conditional overlay count, enabled bound or end pointer 805/789/794 (one play). Reject the centre in the
+// interior 744, before pinning 761 or pin only for sampling 761, with conditional extent 797/831/830.
+// Separate bias with the enabled count 806, interior or early centre 739/761. vector3f_assign for all projections
+// from the input or xyz/zyx scalars 696/728/729, with a counted loop and separate bias 748/682/682.
+// Adding the earlier lookup, point angles, cross3f, activity and ID forms 739/635 for direct/xyz.
+// NOT kept: combined changes, 0xd0 frame for 0xd4 at 635 and four play calls for five. Control 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3770,6 +3856,54 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 556 (`al=127, mk=87`); `local_29` via bitwise `|=` 619 (`2578 B`); split `if`/`else if` clear test 624 (`2562 B`);
 // `long *weapons` pointer loop 612 (`2565 B`); dropping `local_24` in case `0xc000043` 570 (`2565 B`). Still
 // BLOCKED-BY contributor 0xe6a20. Body unchanged.
+// M3 lane 5 r311 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, aligned 204, register-masked
+// 78). A stack-slot count of both listings puts retail's extra cell at the decision byte (+0x1b, three references).
+// Re-measured: the decision as a cleared flag set by `if (local_6 || !local_28)` 526 (2578 B, frame 0x80, aligned
+// 116, masked 74; match-only lead), with local_28 first 704, local_28 first with the direct decision 691. Forms:
+// local_28 first with the flag set by `if (local_6) ... else if (!local_28)` 693 (2580 B); a `short` counter in the
+// periodic weapon loop 557 (same code); the three channel blocks' `local_10 = true` tests as `local_10 |= ...` 651
+// (2603 B); the state's still-running test that way 656 (2605 B); both 696 (2633 B). Still BLOCKED-BY contributor
+// 0xe6a20. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40,
+// 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360, all MATCH unless noted; control 557 at 2573/2577 B, +0x0). With stack
+// offsets masked, the first real rows are the 0xe6a20 call's word arguments (retail passes both channel words whole
+// with `movzx`), which put ours four rows behind; the channel-flag arm after it is the same code shifted. Forms:
+// channel 0's active word read from the field at each use 558; `local_5 != local_14` named once for the 0xe5840
+// argument and `local_6` 638 (2591 B); the `channel_dc` block reading the channel through `local_1` at each use 646
+// (2604 B); the pelvis lookup reading the definition through `local_0` 725 (2537 B; caller 0xdd360 16); case
+// 0xc000043's two flag stores state first 557. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 3 r378 (fast screens; control 557 at 2573/2577 B). Retail forms the bit owner's address afresh after the
+// 0x1c7380 call and keeps the unit index in EBX for the tail, where the allocator gives EBX to
+// the control pointer's tail range (priority 3) and splits the unit index (its longest tail piece -4). Forms: the
+// decision as `!(!local_6 && local_28)` 557 (same code); the 0xdc channel's flag7 read as a plain bit-field 625
+// (2568 B); the 0xe5840 argument's two tests in the other order 614 (2579 B); the transform and point locals declared
+// ahead of the bit count 557; the point declared ahead of the transform 557 (same code each). Still BLOCKED-BY 0xe6a20.
+// Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, 203 rows differing when
+// aligned). Diagnostics with 0xe6a20's two flag parameters as `word` (retail pushes both channel words whole with
+// `movzx` and tests bit 0 in the callee; 0xe6a20 still matches with them; contributor code, put back at once) and
+// the three calls passing the words: alone 644 (2540 B, aligned 195); with the decision as a cleared flag set by
+// `if (local_6 || !local_28)` and local_28 computed first, as retail orders it, 662 (2571 B, frame 0x80, aligned
+// 167: local_4 then takes ESI for the whole body); with local_28 after local_29 617 (2541 B, frame 0x80, aligned
+// 108); that with the `active_flags` locals as `word` 617, and with the channel's two event words as `word` in the
+// header as well 617 (same code). Left on the 617 form: ours widens each word at its load (`xor; mov cx`) where
+// retail tests the 16-bit word and widens it at the push, the channel test's place, the clear test's `sete`, NONE
+// in ESI for the resource-request tests, the bit owner's `lea`, the tail's channel pointers. Body unchanged.
+// Two independent name changes 636. With the original / independent name tests, check permission for a
+// change without an override 630/653, discard a denied change 629/653, accumulate the allowed
+// change into restart 616/642, accumulate only on change 618/644, filter the request directly 629/653,
+// restart first after permission 630/653. All keep 47 calls and reuse +0x11 for the restart decision.
+// Retail clears +0x1b before reading +0x11 and reserves 0x80 bytes. These still reserve 0x7c.
+// In one operation for both name changes and restart, clear the two flags together and set them
+// from their tests. Returning either flag, writing both, including permission in the result or returning
+// early on permission all gave 704 with the channel checked first, 526 with the names first. Both
+// get the 0x80 frame. On 526 the channel check is late, on 704 the first name takes ESI. Direct
+// restart with the channel first 691 for both return choices and both permission forms, frame 0x7c.
+// Shared event test and call via the channel or both words 557/557. With restart cleared just before
+// its test, saved active word / field reads / both words 527/579/527. Save the two later channel names
+// around dispatch, include their updates or also share all three event tests 527/527/527. Retail
+// widens the event words for 0xe6a20 where the boolean calls mask them. NOT kept: one-caller
+// helpers, order and a flag set in a test.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

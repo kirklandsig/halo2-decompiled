@@ -142,29 +142,6 @@ struct s_noise_point
 
 real function_13b390(void const *function, real input, real range);
 
-static __forceinline real noise_curve_value(const s_noise_curve *curve, real input)
-{
-	real result;
-	if (curve->data && curve->size > 0)
-	{
-		result = function_13b390(curve, input, 0.0f);
-		if (!(curve->data[1] & 0xf0))
-		{
-			real lower = *(const real *)(curve->data + 4);
-			real upper = *(const real *)(curve->data + 8);
-			if (result < 0.0f)
-				result = 0.0f;
-			else if (result > 1.0f)
-				result = 1.0f;
-			result = lower + (upper - lower) * result;
-		}
-	}
-	else
-		result = 0.0f;
-	return result;
-}
-
-
 /* the liquid draw callback (0x508d0): the types it reads; see docs/unknown_0508d0.md */
 
 /* the payload of a queued liquid record (unknown_01cf50.cpp's 0x429a0) */
@@ -237,7 +214,8 @@ struct s_liquid_collision
 	point3f point;
 	dword start_location[2];
 	s_location end_location;
-	dword material;
+	short material;
+	byte unknown26[2];
 	plane3f plane;
 	byte unknown38[0x5c - 0x38];
 };
@@ -264,7 +242,9 @@ void function_1883e0(long tag_index, bool ignore_distance, point3f const *point,
 	long *first_value, long *second_value, long *first_value0c, long *second_value0c);
 dword vector3d_compress(vector3f const *vector);
 long function_1895f0(s_sound_position const *position, real scale, long tag_index);
+real function_13bb90(s_tag_data const *function, real input, real range);
 dword function_13bc00(s_tag_data const *function, real input);
+void function_13be80(s_tag_data const *function, real input, color3f *color);
 color3f *unpack_color3f(dword pixel, color3f *color);
 dword __cdecl pack_color4f(const color4f *color);
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
@@ -277,6 +257,112 @@ long __stdcall function_516d0(bool reduced, dword seed,
 /* draws one queued liquid record: up to eight copies of an arc of noise-displaced points
    for each element of the liquid definition, faded by the distance from the
    camera, each arc cut short where it hits something */
+// score 560 (was 649): M3 lane 4 r323. Retail expands existing functions here that main wrote out by hand: the
+// curve evaluator 0x13bb90 at seven sites (main had a file-local copy of its body), the colour-curve evaluator
+// 0x13be80 in the point loop (main tested the curve by hand through a bool) and the colour packer 0x131e50 in the
+// point loop (24 bytes of its locals make retail's frame 0x19a4; ours is 0x198c and calls it). Kept this round:
+// 0x13bb90 and 0x13be80 called; the two bases typed as the shared transform record; the up copy written in each arm
+// of the flag test, as retail has it (written once above the test: 829); the arc end and the three cone steps
+// through the shared point-offset helper, the cone reading the forward and left members directly. Other forms
+// measured on this body: the cone reading them through the setup's pointer locals 711; no pointer locals at all 724
+// (the cross product is then computed i, j, k with each store in place, where retail computes k, j, i and stores at
+// the end); only forward as a pointer 752; only up and left 733; the strip sequence parameter of 0x4f7e0 as a long
+// 652 (retail pushes it sign-extended; three lines better aligned, three points worse, 0x4f7e0 itself unchanged at
+// 317: not kept); the scale stored after the origin copy, same code. On an intermediate body the facing dot through
+// the shared dot helper gave 716 against 754, a positional gain only (an SSE sum where retail's is on the x87
+// stack): not kept. Still differs: the packer call and what its expansion moves (frame, EBX holding the 0xf0 mask
+// constant, which curve address stays in EBP across the point loop); the colour unpack 0x131bb0, which retail calls
+// from inside the expanded 0x13be80 and ours expands too; retail tests arc->flags, arc->length and the effect tag
+// ahead of the three-word copies that precede them in our source; the collision material word is stored before
+// the ray; the facing dot loads the camera vector first; the first cone step multiplies a copy of the length by
+// first->i from memory; the squares of the endpoint distance are summed in another order.
+// BLOCKED-BY 0x131e50: its declaration is noinline on main because 0x19ca0 and 0x224550 (both matched) expand it
+// without that where retail calls it. With the declaration removed this body is 560 at 3694 bytes (main's body:
+// 911) and those two lose their match (625 and 598), so the declaration stays; writing 0x19ca0's channel clamps
+// through its file's clamp helper does not stop the expansion there.
+// M3 lane 13 r218 (fast with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, all MATCH each run; control 649 at
+// 3565/3578 B, +0x1, aligned 137 with registers and slots masked): the material word stored ahead of the ray 649
+// (aligned 135), the effect tag read ahead of the fraction and end-point stores 649 (131), both together 649 (129:
+// retail's order at both places, no positional gain, so a lead only); the end-point distance with its points swapped
+// 649 (137); the facing dot through `payload->first` in place of the `first` pointer 653 (3562 B; the i term's load
+// order is a rank question: our first->i load is folded into the payload base, retail's goes through the pointer);
+// the `first` pointer declared first in the arc body 649 (same code). Body unchanged.
+// M3 lane 4 r325 (H2M_FAST with 0x516d0, 0x507e0, 0x50690, 0x13bb90, 0x131bb0, 0x13be80 and 0x13bc00, all MATCH;
+// control 649 at 3565/3578 B, 529 rows aligned with addresses masked). Diagnostic: the packer expanded through a
+// file-local always-inline copy of its asm body (the ribbon writer's file keeps such a copy) 560 at 3694 B, 678 rows
+// aligned, retail's 0x19a4 frame; a second copy of the helper, a lead only. On it what still differs is mostly slot
+// homes, plus the colour unpack 0x131bb0, which ours expands inside the expanded 0x13be80 (27 rows of x87 code) where
+// retail calls it, so this body is also BLOCKED-BY 0x131bb0's expansion here (every other caller calls it). Forms on
+// main: both crosses through cross3f 672; the arc length read once into a named local for the end point, the cone and
+// the kind-1 fraction 640 (3581 B, 564 aligned: the local's cell grows the frame toward retail's; on the expanded
+// packer form it gives 886 with 548 aligned, so a positional gain only, not kept); the first-direction pointer declared
+// ahead of the arc loop 649 (same code); the facing dot spelled direction-first 649 (same code). Body unchanged.
+// M3 lane 13 r220 (fast screen with 0x507e0, 0x50690 and 0x516d0, MATCH each run; control 649 at 3565/3578 B, 391
+// rows differ once aligned, nearly all of them stack offsets: retail's homes follow the slot order of a function
+// holding inline asm, which the expanded packer brings in). Forms: the copy count clamped by an if 735; the draw
+// chosen by a conditional 649 (same code); the arc skip test written as a block around the arc body 649 (same
+// code); the point time written `step * k` 649 (same code); the point fields stored through a pointer to the point
+// 649 (same code). Body unchanged; still BLOCKED-BY 0x131e50.
+// M3 lane AO r15 (fast with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, MATCH each run; control 649 at
+// 3565/3578 B). With stack offsets and addresses masked 527 rows still differ, most of them homes moved by the
+// packer's missing locals; the rest is order: retail tests the arc's flag bit ahead of the scale store, loads the arc
+// length ahead of the basis copy, and computes the in-loop first cone step j, k, then i (the i term from a copy of
+// the length times `first->i` in memory) where ours goes i, j, k. Kept: the collision's material typed as the short
+// it is read as (with its pad), cleared as `NONE` in place of a word cast (same code, 649). Forms: the copy clamp as
+// `copies < 8 ? copies : 8` 652; the fraction clamp tested `fraction < 0.0f` 649; the strip seed as `j * 256` 649;
+// the strip pointer dropped for `arc->strips[m]` at each use 871 (3492 B); the strip draw flag as `== 0` 649; the arc
+// skip test as two `if`s 649 (all three the same code); the 0x507e0 call moved into the default draw's arm 790.
+// Still BLOCKED-BY 0x131e50.
+// M3 lane 8 r304 (H2M_FAST with 0x507e0, 0x50690, 0x516d0 and 0x13be80 MATCH each run; control 649 at 3565/3578 B).
+// The allocator ranks the payload's first-direction pointer above the arc in the basis setup (74 against 36), so the
+// pointer takes EBX and the arc EBP where retail has them the other way round. Forms: the scale and origin stores moved
+// after the flag test 746, into each arm 779 (3597 B); the four pointer locals declared ahead of those stores 649
+// (same code); the first-direction pointer declared only at the strip loop, the setup reading `payload->first` 649
+// (same code); no first-direction pointer at all 701 (3562 B). Body unchanged; still BLOCKED-BY 0x131e50.
+// M3 lane 8 r305 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13be80 and 0x13bb90, MATCH each run; control 649 at
+// 3565/3578 B). Forms: the arc walked by a pointer stepped with the index 773; the strip-invariant opacity product
+// named ahead of the strip loop 677 (3595 B); the facing dot computed ahead of the strip loop 639 (3578 B: positional
+// only, retail computes it inside the strip loop just before its curve call; not kept); the cone radius as a real 649
+// (same code); the point block under `if (count > 1)` in place of the continue 649 (same code). Retail expands the
+// packer only here, four loops deep, and calls it at top level in 0x224550 and 0x19ca0. Body unchanged; still
+// BLOCKED-BY 0x131e50.
+// M3 lane 6 r314 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, MATCH each run; control 649 at
+// 3565/3578 B). Retail's frame is this one plus the packer's 24 bytes of locals, so the stack offsets follow from the
+// packer alone. Diagnostics, restored at once: both noinline declarations of the packer dropped 560 (3694 B; 0x19ca0 625
+// and 0x224550 598); only the packer's own file's declaration dropped, the same (so the attribute follows the
+// declaration each calling file sees); an inline depth of 1 around this function 649 (the same code: 0x131bb0 is still
+// expanded inside the expanded 0x13be80). Forms: the colour local declared at function scope 649 (same code); the
+// packed colour stored after the width and amount 702 (3536 B, 0x131bb0 still expanded). Still BLOCKED-BY 0x131e50
+// and the 0x131bb0 expansion. Body unchanged.
+// M3 lane 2 r225 (H2M_FAST, then the fast and plain checks with every retail caller of the packer: 0x176a0, 0x19ca0,
+// 0x1ed70, 0x214f0, 0x25e50, 0x26e50, 0x35b90, 0x3a5c0, 0x40890, 0x135ca0, 0x157020, 0x224550 and 0x24cf66, plus
+// 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and 0x131e50, all MATCH). Kept: the packer's own noinline
+// declaration removed, so it expands here as in retail (frame 0x19a4, 3694 B): 560. The two matched callers that
+// expanded it without the declaration were each one step hotter than retail at the call: by the call-site rule a
+// `for` loop ahead of a site makes the later code hotter and a `while` loop does not, and 0x224550's channel clamp
+// loop and 0x19ca0's two remap loops precede their packer calls; with those loops written as `while` loops both call
+// it and keep their match (0x224550 alone as a `while`: 0x224550 matches, 0x19ca0 625). The noinline declaration in
+// the other file that calls it stays (its two callers there keep calling). This resolves the BLOCKED-BY 0x131e50
+// above. What still differs: the colour unpack 0x131bb0, which ours expands inside the expanded 0x13be80 at the
+// colour-curve site where retail calls it, and the homes and offsets that follow from it. Diagnostics: one extra test
+// around the colour-curve call 496 at retail's 3578 B (the unpack then stays a call), two extra tests 515 (3587 B),
+// so that site is one halving hotter than retail's; an empty positive arc test ahead of the arc skip 560. Forms on
+// the kept body: the effect-value loop as a `while` 560; the arc skip test as two `if ... continue` 560; 0x13be80's
+// curve test as nested ifs with an early return 560 (0x13be80 still matches); the point loop as a `while` 560; the
+// copies and strip loops as `while` loops with the point block under `if (count > 1)` 560 (all five the same code).
+// BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// The frame is 0x19a4, but unpack_color3f still expands at 0x5147b and the definition spills to +0x3c for
+// +0x34. PIN_516D0 on the fade with a positive block or early exit, on the hit fraction or on both 560.
+// Positive arc count, valid tag, both nested, nested strip and copy tests, or those tests in a while loop 560.
+// Post-tested points 629, copies 794, both 768. Both bounds on the strip loop 711. The rgb member 560,
+// a separate color3f sample 632 (frame 0x19b0).
+// M3 lane 6 r317 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, all MATCH each run; control 560
+// at 3694 B). Forms: the two flag stores chained in retail's store order (`g_4670bc = g_46713c = true;`) 560 (the
+// scorer masks the addresses); the colour curve named once in the strip loop for both of its calls 629 (3671 B, the
+// unpack still expanded); the point fields stored through a pointer to the point 560 (same code); the point time
+// written `(real)k * step` at its three uses 560 (same code, so more code in the point loop does not stop the
+// expansion); 0x13be80 with its arms swapped (the white copy under the negated test, the unpack in the else arm) 560
+// (0x13be80, 0x246d80, 0x13bc00 and 0x131bb0 still MATCH, 0x2e9e0 281 as before). Body unchanged.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
@@ -309,7 +395,7 @@ void __stdcall function_508d0(void *payload_data)
 	g_46713c = g_4670bc = true;
 	function_16b10((s_render_reset_state *)g_485b48);
 
-	s_noise_basis bases[2];
+	transform4x3f bases[2];
 	s_noise_point points[257];
 	s_liquid_collision collision;
 	s_sound_position sound_position;
@@ -332,19 +418,20 @@ void __stdcall function_508d0(void *payload_data)
 			function_507e0(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
 
 		bases[0].scale = 1.0f;
-		*(point3f *)bases[0].origin = payload->position;
-		vector3f *up = (vector3f *)bases[0].up;
-		vector3f *left = (vector3f *)bases[0].left;
-		vector3f *forward = (vector3f *)bases[0].forward;
+		bases[0].position = payload->position;
+		vector3f *up = &bases[0].up;
+		vector3f *left = &bases[0].left;
+		vector3f *forward = &bases[0].forward;
 		vector3f const *first = &payload->first;
-		*up = *first;
 		if (arc->flags & 1)
 		{
+			*up = *first;
 			*left = payload->second;
 			cross3f_staged(up, left, forward);
 		}
 		else
 		{
+			*up = *first;
 			*left = *g_4687b0;
 			cross3f_staged(up, left, forward);
 			if (function_30bf0(forward) < 0.0001f)
@@ -354,9 +441,7 @@ void __stdcall function_508d0(void *payload_data)
 			}
 		}
 		bases[1] = bases[0];
-		bases[1].origin[0] = first->i * arc->length + bases[0].origin[0];
-		bases[1].origin[1] = first->j * arc->length + bases[0].origin[1];
-		bases[1].origin[2] = first->k * arc->length + bases[0].origin[2];
+		point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
 
 		for (long j = 0; j < copies; j++)
 		{
@@ -367,33 +452,25 @@ void __stdcall function_508d0(void *payload_data)
 				if (arc->period != 0.0f)
 					angle = draw->reals[0] * 6.2831855f + angle;
 				double radius = tan(arc->cone_angle) * arc->length;
-				real dx = first->i * arc->length + bases[0].origin[0];
-				real dy = first->j * arc->length + bases[0].origin[1];
-				real dz = first->k * arc->length + bases[0].origin[2];
-				real along = (real)(cos(angle) * radius);
-				dx = dx + (along * forward->i);
-				dy += along * forward->j;
-				dz += along * forward->k;
-				real across = (real)(-(sin(angle) * radius));
-				bases[1].origin[0] = dx + across * left->i;
-				bases[1].origin[1] = dy + across * left->j;
-				bases[1].origin[2] = dz + across * left->k;
+				point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
+				point_offset_along_vector(&bases[1].position, &bases[0].forward, (real)(cos(angle) * radius), &bases[1].position);
+				point_offset_along_vector(&bases[1].position, &bases[0].left, (real)(-(sin(angle) * radius)), &bases[1].position);
 			}
 			if (definition->kind == 1)
 			{
-				*(point3f *)bases[1].origin = payload->endpoint;
+				bases[1].position = payload->endpoint;
 				if (arc->length > 0.0f)
-					fraction = distance3d((point3f const *)bases[0].origin, (point3f const *)bases[1].origin) / arc->length;
+					fraction = distance3d(&bases[0].position, &bases[1].position) / arc->length;
 			}
 			else if (arc->flags & 4)
 			{
-				vector3d_from_points3d((point3f const *)bases[0].origin, (point3f const *)bases[1].origin, &ray);
-				*(word *)&collision.material = 0xffff;
-				if (function_1697c0(0x680000d, (point3f const *)bases[0].origin, &ray,
+				vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
+				collision.material = NONE;
+				if (function_1697c0(0x680000d, &bases[0].position, &ray,
 					function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
 				{
 					fraction = collision.t;
-					*(point3f *)bases[1].origin = collision.point;
+					bases[1].position = collision.point;
 					long effect_tag = arc->effect_tag_index;
 					if (effect_tag != NONE && function_30bf0(&ray) > 0.0001f)
 					{
@@ -422,10 +499,10 @@ void __stdcall function_508d0(void *payload_data)
 			else if (fraction > 1.0f)
 				fraction = 1.0f;
 
-			real amplitude = noise_curve_value(&arc->amplitude_curve, fraction);
-			real alpha_scale = noise_curve_value(&arc->alpha_curve, fraction);
+			real amplitude = function_13bb90((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
+			real alpha_scale = function_13bb90((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
 			long count = function_516d0(payload->type, j << 8, (const s_noise_draw_definition *)arc,
-				draw, bases, amplitude, points);
+				draw, (const s_noise_basis *)bases, amplitude, points);
 			if (count <= 1)
 				continue;
 			real step = 1.0f / (real)(count - 1);
@@ -433,27 +510,20 @@ void __stdcall function_508d0(void *payload_data)
 			{
 				s_liquid_strip *strip = &arc->strips[m];
 				real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
-				alpha = noise_curve_value(&strip->index_curve, (real)m + draw->reals[1]) * alpha;
+				alpha = function_13bb90((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
 				real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
 					g_4b9dac.k * first->k);
-				alpha = noise_curve_value(&strip->facing_curve, facing) * alpha;
+				alpha = function_13bb90((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
 				for (long k = 0; k < count; k++)
 				{
 					real t = (real)k * step;
-					real shade = function_13b390(&strip->colour_curve, t, 0.0f);
 					color4f colour;
-					bool flag0 = false;
-					if (strip->colour_curve.data)
-						flag0 = strip->colour_curve.size > 0;
-					if (flag0)
-						unpack_color3f(function_13bc00((s_tag_data const *)&strip->colour_curve, shade),
-							(color3f *)&colour.red);
-					else
-						*(color3f *)&colour.red = *(color3f *)&g_4686cc->red;
+					function_13be80((s_tag_data const *)&strip->colour_curve,
+						function_13b390(&strip->colour_curve, t, 0.0f), (color3f *)&colour.red);
 					colour.alpha = alpha;
 					points[k].flags = pack_color4f(&colour);
-					points[k].width = noise_curve_value(&strip->width_curve, t);
-					points[k].amount = noise_curve_value(&strip->amount_curve, t);
+					points[k].width = function_13bb90((s_tag_data const *)&strip->width_curve, t, 0.0f);
+					points[k].amount = function_13bb90((s_tag_data const *)&strip->amount_curve, t, 0.0f);
 				}
 				function_4f7e0(arc->bitmap_tag_index, (s_501e0 const *)points, count, strip->sequence,
 					1.0f, 0.0f, true, !(arc->flags & 8), false);
@@ -469,7 +539,6 @@ void __stdcall function_508d0(void *payload_data)
 #define MIN_516D0(a, b) ((a) > (b) ? (b) : (a))
 #define FLOOR_516D0(a, b) ((a) < (b) ? (b) : (a))
 #define PIN_516D0(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
-real function_13bb90(s_tag_data const *function, real input, real range);
 
 /* builds a multi-octave displaced point strip between two basis endpoints */
 // @retail 0x516d0

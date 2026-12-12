@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 #include "axis_sweep_2e1090.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 class solver_2e0120
 {

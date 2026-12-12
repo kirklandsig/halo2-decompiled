@@ -32,7 +32,7 @@ void c_helper_a::v0(long a, long b)
 }
 
 // @retail 0x73750
-void c_helper_a::v8(long a)
+void c_helper_update::v8(long a)
 {
 	source = (s_helper_source *)a;
 	ba = 0;
@@ -2761,6 +2761,35 @@ bool function_1900a5(long index);
 // and `failed = true` 673 (`2830 B`); duplicating user reset into both `else` arms without `valid` 695 (`2894 B`);
 // `s_session_interface_user *user` cursor 741 (`2862 B, mk=230`); plain `inline query_restore_pending()` 835 (`2670 B`,
 // outlined). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r225 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH each run; control 633;
+// body unchanged): the team test ahead of `valid = true` 633; the two flags declared in the other order 633; the
+// group's value pointer declared after the flags 633; the logon test negated with the reset arm first 633 (the same
+// code each); the identity copied after the properties 635. BLOCKED-BY 0x647d0 and the file flags as above.
+// M3 lane 1 r230 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0 and 0x647d0, all MATCH each run; control 633 at 2862 B, aligned 284, masked 151). Forms: the team flag
+// as `!!memcmp(...)` 633 (the same code); the read request's space test with the property space first 633 (the two
+// compares trade places); the completion's variant type read ahead of the received count 633 (one store moves); the read
+// poll's failure test as `state > 1 || state < 0` 633 (the two tests trade places); the completion identity defaulted to
+// the owner and replaced by the team key for type 5 634 (2878 B). Body unchanged; still blocked by the file flags (the
+// slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890.
+// M3 lane 15 r215 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75870, 0x75890, 0x80940, 0x80bf0, 0x80aa0,
+// 0x80d70, 0x73ca0, 0x741f0, 0x647d0, 0x755d0 and the other 21 callers of 0x75870/0x75890, all MATCH unless noted;
+// control 633; body unchanged): 0x75870 and 0x75890 moved into this file (no /Ob1) with this body as it is 633 (0x776a0
+// then expands 0x75890, 102); with the three elapsed tests calling 0x75890 677 (2830 B: our link still calls it here);
+// with every clock read through 0x75870/0x75890 720 (2782 B); the three elapsed tests calling 0x75890 without the move
+// 711 (2798 B); that with a `__forceinline` declaration of 0x75890 in this file 711 (the same code: the declaration does
+// not reach the other file's definition); with 0x75870 declared the same way and every clock read through the two 825
+// (2686 B). So without /Ob1 our link expands 0x75890 in 0x776a0 and calls it here, the opposite of retail. Frame reading
+// (a diagnostic trace of the stack packer): ours puts both builders' buffer counts and the completion's index in one
+// cell of 4 references that sorts above the 12-byte identity copy (density 1000 against 1083), so the copy sits at
+// +0x20 where retail has it at +0x24 with one more 4-byte cell below it (records +0x10, properties +0x14, buffers
+// +0x18, index +0x1c). Still blocked by /arch:SSE (the slot test's cmovne) and the expansion of 0x647d0 and 0x75890.
+// M3 lane 2 r220 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0 and 0x647d0,
+// all MATCH each run; control 633): the completion's identity choice hoisted above the record loop 641 (2878 B); the
+// request block's clock read ahead of the two running totals 643; the completion's state reset as one `else if` chain
+// 633 (same code); the write poll's three counters declared one per statement 633 (same code); the property value as
+// a zero default and an if 642. Body unchanged; still blocked by the file flags (the slot test's cmovne) and the
+// cross-file expansion of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

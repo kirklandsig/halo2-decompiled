@@ -35,7 +35,7 @@ short g_470c4c = -2;
 
 long function_1e4b10(long index);
 bool function_10f630(long object_index, long *first, long *second);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 short __stdcall function_257160(long actor_index);
 short __stdcall function_257290(long actor_index, s_slot *slot, bool active);
@@ -206,7 +206,7 @@ short __stdcall function_257290(long actor_index, s_slot *slot, bool active)
 			{
 				return g_470c48;
 			}
-			function_e68c0(0x34, actor->unknown018);
+			function_e68c0(actor->unknown018, 0x34);
 		}
 	}
 	return result;

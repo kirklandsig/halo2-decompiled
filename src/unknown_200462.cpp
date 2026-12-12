@@ -760,6 +760,102 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // that follow the corners: all five moved ahead of the half extents (after the pulse query) 165 (859 B); `value18` stored
 // first 23; `value1c` ahead of `value20` 55 (850 B); `field_c` ahead of `field_0` 38; and the shared entry index typed
 // `short` 223 (858 B). Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x2008fc 0x200891, both MATCH; control 14, the sprite pointer form rebuilt
+// 12). Ledger on the 12 form, the draw block's candidates listed: the first costing pass references 18 float values
+// there (the pulse, the bounds' x1, x0, y1 and y0, the 0.5, both half extents, the product, the stepped x, the running
+// x, y, the four corner values, the zero and the 2.0 factor), the second 18 as well (the 2.0 factor gone, the product
+// with a second piece behind the calls); the bounds' x0 and y0 are counted in both though they stay memory operands.
+// The half height (first pass) and the stepped x's piece (second pass) hold nine units each, 162 against 162, stamps
+// 240 against 234. Forms on the 12 form: the pulse rate read into a named local ahead of the `value20` product 12;
+// the corners as a flat `real[8]` 12 (both the 12 form's code); the running position as two plain `real` locals copied
+// out of the queried point ahead of the loop 36, only y so 34, only x so 36 (849 B each: the locals get homes of
+// their own, frame 0x54, and the XMM3/XMM4 pair is unchanged). Body unchanged.
+// M3 lane 8 r298 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). The pulse-rate factor as a
+// file-scope `static real const` 2.0 14, the same without `static` 14, with the draw pass's sprite pointer named as the
+// first pass names it 12 (the constant still folds to the literal and is hoisted to the loop's pre-header, a candidate
+// with no register, so the half height (162, stamp 240) still ties the stepped x (162, stamp 234) and takes XMM3); the
+// sprite read through a new record with the bounds at +8 (`(*(record **)(sprite + 0x38))->bounds`) 14, with the named
+// factor 14 (the bounds copy stays `add esi, 8`). Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12, only the XMM3/XMM4 pair left). Allocator view on the 12 form re-read:
+// the half-height local (first pass, stamp 240) and the stepped x's draw piece (second pass, a piece of the candidate
+// stamped 234) both rank 162 in the draw block's 18 candidates; a piece keeps its parent's stamp. Forms on the 12
+// form: the pulse delay in a named `char` ahead of the rate product 12; the two pixel sizes through explicit `(long)`
+// casts 12; the pulse declared at function scope 12; the 0.5 as a function-scope `real const` used by the pre-loop
+// half and both half extents 12 (the four the 12 form's code); the table index read into a named local for the
+// colour lookup's call and the table factor 80 (850 B, first +0x5: the local is kept across the calls). Body
+// unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). Allocator view on main: the half height and the stepped x's draw piece
+// both rank 162 among the draw block's 18 candidates, the half height's later stamp (240 against 234) takes XMM3. Forms
+// on the 12 form: the later corners copied from the earlier corner members 28; the four edges named in every row 12;
+// the first x step written `x = x + product` 12; the corner array declared at the top of the draw loop's body 12; the
+// stepped position read into named x and y for the corners 12 (the four 12s the same code). Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). Forms on the 12 form: the half height built in two steps on its own local
+// (`= span * height; *= 0.5f;`) 12; both half extents so 12; the first step's product in a named one-use local 12; the
+// half-height local declared `register` 12; the closing x step's product written pulse first 12 (the five the 12 form's
+// code: the half height still colours ahead of the stepped x). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms on main: the draw extents
+// read through `s_float_rect const &` bound to the rectangle 14; the corners read through `point2f const &` bound to the
+// running position 14; the four corners through a file-local inline (corners, centre, half width, half height) 14 (the
+// three the same code); the queried point in a local of its own with the running position a by-value copy of it 165
+// (861 B); the rectangle copied from a `s_float_rect const &` bound to the sprite's bounds, in a block of its own, 100
+// (851 B). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). On the 12 form the half height's copy (stamp 240) and the step product's
+// piece (stamp 234) both rank 162 in the draw block; a forced-ranking search over 16 decisions found nothing else below
+// 12. Forms: on the 12 form the four corner y values written ahead of the x step and the x corners 35 (first +0x119), the
+// same on main 37; on the 12 form both x steps with the pulse first 12, the first x step as `x = product + x` 12 (both the
+// 12 form's code); on main the bounds copied with memcpy 14 (same code). Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Every tag-block element read in
+// both passes (the entry table, the sequence, the frame and the sprite) through one file-local element accessor
+// taking the block's address, the index and the element size: returning the sum directly 14 (same code: the frame's
+// address still folds into the load, `add esi, 8`); with the element held in a local inside 12 (the bounds copy becomes
+// retail's `lea esi, [eax + 8]`; the XMM3/XMM4 pair is left); that accessor on a typed two-member block view (count,
+// address) 12 (same code); on the 12 accessor form, the `value20` seconds through a file-local ticks-to-seconds inline
+// taking a `real` with a local inside, then doubled, 12 (same code); the corners' shared values written as chained
+// assignments (`[0].x = [3].x = x - half width` and so on) 87 (846 B). Allocator reading on the accessor form: the
+// `h + y` sum (pass 1, 9 units x 18 candidates, stamp 240) still ties the stepped x's draw piece (pass 2, 9 x 18, stamp
+// 234). Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). Aimed at the tie's stamp (a value defined twice takes its last
+// definition's stamp): the half height assigned the span times the pixel height ahead of the first x step and halved
+// in place (`*= 0.5f`) after it 20, on the 12 form 18 (the step product then takes retail's XMM3 and the half-height
+// copy XMM4, but the whole height chain is scheduled after the product, the 0.5 moves to XMM7 and the running x to XMM4);
+// the `value20` product stored and then doubled in place (`value20 *= 2.0f;`) 14, on the 12 form 12; written
+// `2.0f * (delay * rate)` 14 (the three the same code as their base). Body unchanged.
+// With a named first sprite in the draw pass, doubling integral/real ticks before
+// applying the rate 22/15, adding two periods in a local/inline 58/58. Across the colour call,
+// combined ticks 97, real ticks 86, seconds 84, full interval 88. Taking ticks/seconds with the
+// pulse 101/152, seconds before the pulse 151, ticks and both periods with the pulse 166.
+// The pointer fixes the copy. Real ticks move the multiply before the clock load but still swap XMM3/XMM4.
+// M3 lane 13 r227 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). Allocator view on the 12 form: the half height's copy (pass 1, stamp
+// 240) and the product/stepped x piece (pass 2, stamp 234) weigh 9 each (a copy or a store 1, a source operand 1, an
+// in-place add 3 + 3) over the draw block's 18 candidates, 162 each, so the stamp decides. Forms on the 12 form: the
+// draw pass's pulse pointer formed at the top of the loop body, ahead of the mask test, 12; the half height computed
+// ahead of the half width 24 (first +0x220); the three draw values declared bare ahead of the pulse call and assigned
+// in place 12; the closing x step through a product named after the corners 12; the corner array declared beside the
+// running position at function scope 12 (the 12s the 12 form's code). Body unchanged.
+// M3 lane 16 r265 (reduced-image screen with 0x200462 alone; control 14, first +0x1cb; the 12 form rebuilt 12, first
+// +0x257, where retail's x step product takes XMM4 and the half-height copy XMM3, ours the reverse). On the 12 form: the
+// half height kept unhalved and halved at each corner 17 (first +0x129); the corners' y members stored first 86 (846 B);
+// top and bottom named ahead of the x stores 30; the corners stored as chained pairs, bottom first, 41; the x step's
+// product named before the step 12; the step written `x = x + local_23 * local_24` 12 (both the 12 form's code). Body
+// unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). On the 12 form: the lower corners' y written `half height + y` 12; the
+// right corners' x written `half width + x` 12; both 12 (the three the 12 form's code: the sums are canonicalised);
+// the bottom and top edges named, bottom first, after the x step 89 (846 B), ahead of the x step 85 (846 B). Allocator
+// view re-read on the 12 form: the half height's copy (162, stamp 240) and the step product (162, stamp 234) still
+// tie in the 18-candidate draw block. Body unchanged.
+// AC690: +0x1cb sprite load, then half height and horizontal step have XMM3/XMM4 exchanged.
+// The full nine-pulse row, both tag references and shared bitmap records 12 (+0x257). Named falling
+// phase or modulated fade field 12/12. User gain at fade or interval 12/12, at colour or pulse 88/119,
+// stored first 60. Falling phase at colour or pulse 214/235, combined fade at colour 208.
+// Double phase or gain 16/42. Double final interval product or half-second division 69/69 (step in XMM3
+// but 841 B), clock 75, enabled pulse 120, spacing 139, pixel extents 125. NOT kept: types, two-point gain.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

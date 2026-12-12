@@ -67,7 +67,6 @@ public:
 	virtual long v5(long size, void *data) { return 0; }
 	virtual long v6();
 	virtual bool v7();
-	virtual void v8(long a);
 
 	s_helper_source *source;
 	bool b8;
@@ -104,6 +103,7 @@ class c_helper_update : public c_helper_a
 public:
 	virtual void v2();
 	virtual long v5(long size, void *data);
+	virtual void v8(long a);
 };
 
 struct s_session_searches

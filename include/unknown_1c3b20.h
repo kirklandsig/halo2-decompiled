@@ -22,7 +22,6 @@ struct c_shape_owner : c_shape_library_base_a
 	virtual void *v3() { return &g_480504; }
 	virtual void v4(void *) {}
 	virtual long v5() { return 0x13; }
-	virtual void get_bounds(transform_2df220 const &transform, float tolerance, bounds_2df220 &bounds) const;
 	virtual float reach(__m128 const &direction) const;
 	virtual result_2df6e0 cast_ray(void const *ray, void *output);
 	virtual void collect_hits(s_244980_ray const *ray, s_244980_output *output, c_244c10 *callback);

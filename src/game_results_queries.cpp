@@ -1,9 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "input_record.h"
-#if GAME_BUILD
-#include "game_results_object.h"
-#endif
 
 // @flags /O2 /Gr
 
@@ -16,11 +13,6 @@
    yet final. The players' entries are reached through input_device() */
 
 /* the teams' entries: active, standing (unknown01) and score (value) */
-#if GAME_BUILD
-s_input_entry (&g_511a74)[16] = g_game_results.teams;
-#else
-s_input_entry g_511a74[16];
-#endif
 
 /* a player's statistic of one category (the 45 blocks of 8 counters at
    +0x9c of each player's counters) */

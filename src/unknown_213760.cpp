@@ -2495,6 +2495,98 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // handle cleared between the close call and its wait 95; the write's handle as an aggregate read from `file->handle`
 // 7; the write header declared ahead of the count 7; the checksum compare with the header's value first 7 (the three
 // 7s the same code). Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B: the write's flags zero in EAX ahead of the handle load, the stored checksum in EDX). Forms on
+// main: `resized` copied into a named bool after the resize's wait with the write under the copy 7; the write count
+// and a named pointer to it declared at the size-mismatch block's top, the call and the test through the pointer 7;
+// the empty header through a named pointer with the size and the count test as `sizeof` of it 7; `valid` declared at
+// function scope and reset in each iteration 7 (the four the same code); the close's handle read into a named by-value
+// copy ahead of the `!written` test, tested and passed 166 (946 B); the size test's arms swapped (`size ==
+// expected_size` first, the resize in its else) 165 (931 B). Re-measured on main: the write's wait through a helper
+// taking the task id 7 (same code). Body unchanged.
+// M3 lane 8 r298 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B). Aimed at the checksum load's register (retail EAX, ours EDX; `valid` holds EAX from the 0x213800 result to the
+// compare). Forms: the 0x213800 call tested directly with the compare in its arm and `valid = false` in the else 15
+// (the header clears then take a fresh zero in AL and the call result is tested `test al, al`, where retail shares the
+// BL zero and compares `cmp al, bl`); as a ternary 15; `valid = false;` ahead of the tested call 15; the negated test
+// with the arms swapped 15; the call result in a named bool tested with an else arm 15; the named bool copied into
+// `valid` and tested 7 (same code). Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B: the write's flags zero in EAX ahead of the handle load, the stored checksum in EDX). Forms on main: the
+// validation call's path argument named ahead of the call 7; the read header through a named pointer for the string
+// clears and the validation call 7; the header read's result in a named bool of its own, tested 7; the range test on
+// a named copy of the index 7; the size test held in a named bool 7 (the five the same code); the size test with the
+// limit on the left (`expected_size != size`) 8 (first +0x181: the compare's operands swap). Body unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Allocator view: the write's flags temporary is a coloured candidate (priority 40, every register free) and
+// takes EAX ahead of the handle's scratch load. Re-measured: the named write-handle copy just ahead of the call 114
+// (917 B: the write block is retail's, but the close's `mov ecx, eax` copy is dropped as the scratch cursor lands on
+// EAX, and the checksum loads into ECX). Forms: that copy with a named by-value close-handle copy in the close arm 114
+// (917 B); the write-handle copy at the top of the resized block 114 (917 B); the write's handle read through the
+// global file table 7 (same code); a named flags object ahead of the write-handle copy 118 (917 B); `written` declared
+// at the top of the size-mismatch block 7 (same code). Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B). Forms on main: the validation result assigned as `function_213800(...) != false` 77 (931 B); the
+// checksum compare through the header type's `map_value` on both sides (the file's stored header viewed as the header
+// type) 7; `written` declared ahead of the resize call 7; `resized` declared at the size-mismatch block's top 7; `written`
+// declared at that block's top 7 (the four 7s the same code). Body unchanged.
+// M3 lane 2 r218 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B; the named write-handle copy just ahead of the call rebuilt 114 at 917 B). On main: the write's handle through
+// `s_file_handle const &` bound to `*handle` 7 (same code). On the copy form, a file-local inline that emits no code
+// between the write and the close, aimed at the scratch temporary the close is missing: the count test through it 114,
+// the close's open test through it 114, the close's handle argument returned by value from it 114, `written = true`
+// through a setter 114 (917 B each: the close still pushes the tested EAX). Body unchanged.
+// M3 lane 16 r259 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The write's handle in a named copy (0x2141f0's spelling) gives retail's write block exactly, but one scratch
+// temporary fewer is handed out before the close: the close's handle copy coalesces into EAX (`push eax` for retail's
+// `mov ecx, eax; push ecx`), the checksum load moves to ECX and two loop-head pads shift, 114 (917 B). Forms: the copy at
+// the top of the resized block 114; with a named flags object after it 114; the copy after the header's string clears
+// 114; with the stored checksum read into a local bound to a `long const &` 114; with the close's handle in a named copy
+// in the close arm 114 (917 B each). Body unchanged.
+// M3 lane 13 r224 (reduced-image screen with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B). Forms on main: the header-read arm taking the file record again from the table by index
+// (`&g_557c90.files[index]`) for the validation path and the stored checksum 7 (same code: the address merges with the
+// handle pointer); the validation call and the checksum compare in one `&&` expression 78; the checksum compare written
+// header first 7 (same code). With the write's handle in a named copy just ahead of the call (114 at 917 B): plus the
+// re-fetched record 114. One named handle copy taken ahead of the resize and passed to the resize and the write (the close
+// keeps `*handle`) 139 (917 B). Body unchanged.
+// M3 lane 15 r219 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Allocator view on main: the write's flags zero is a coloured candidate (priority 40, its block only) and
+// takes EAX, so the handle's scratch load follows it; scratch temporaries take a function-wide eax/ecx/edx cursor (14
+// on main, 13 with a named write-handle copy, which moves the close's copy onto EAX); at the checksum compare the
+// post-pass finds EAX (`valid`, coloured over the compare's whole block) and ECX busy and takes EDX. Forms: the
+// checksum written `valid = valid && ...` 78 (the zero-register sharing changes); that with the named write-handle
+// copy 119 (914 B); the named copy with the close's argument as an explicit `s_file_handle(*handle)` temporary 114
+// (917 B: the copy still coalesces); `empty_header` declared ahead of `bytes_written` 7; the header, its clears and
+// the write in a `{}` block of their own 7 (both the same code). Body unchanged.
+// F539: the query and transfer slots agree. At +0x1e1 the write zero takes EAX ahead of the handle, and the
+// checksum loads into EDX. Copying the stored word from the byte array with memcpy at offsetof(s_cache_header,
+// map_value) and comparing header.map_value gives 5 at 930 B (EAX checksum). NOT kept: two-point gain.
+// Raw handle copied by memcpy at write / close / both 114/119/114, close copy also tested 119, with a write
+// snapshot 114, all four calls on copies 118. Path and checksum via the stored header's current_map view 7.
+// One transfer handle reassigned at close, before or after its test, 114/114. With the checksum copy and a write
+// snapshot, closing via a copied scalar, member, record test or rewrapped scalar 114 each. The positioned-write
+// record or a copied write member with that checksum 114 each. The 114s lose the close copy and end at 917 B.
+// M3 lane 16 r265 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The write through a new file-local inline wrapper taking the handle by value, the flags built inside, 114
+// (917 B: the write block is retail's, the close's `mov ecx, eax` copy is lost); the same wrapper taking the handle by
+// pointer 7 (main's code); the by-value wrapper with the close's handle copied into a local in the close arm and pushed
+// as `s_file_handle(local)` 114 (917 B: the checksum loads into EAX as in retail, only the close copy and two pads left);
+// that local formed under `if (!written)` with the open test nested 114; a blocking write helper returning
+// `bytes_written == 0x800` 355 (not expanded, frame 0x940). A forced-ranking search on main and one on the two-local
+// form found no single decision that matches. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The write, close and resize through file-local inline wrappers: write (handle by value, flags built
+// inside) and close (handle by value) 114 (917 B: the close's `mov ecx, eax` copy coalesces); those two and a resize
+// wrapper 118 (917 B); the write wrapper with a close wrapper taking the handle by pointer 114 (917 B); the close
+// wrapper alone 119 (917 B: a by-value handle parameter alone loses the close copy); the first with `written =
+// bytes_written == 0x800;` 107 (930 B, the flag materialised by sete). Body unchanged.
+// AC690: the 0x1144 frame and both count slots agree. The write builds zero before the handle at +0x1e1.
+// Both header views on the slot 7, current-map or copy-header word via memcpy 5/5 (checksum now EAX).
+// Copy or map header cursor 210/225, separate copy pointer 171. Constructed write header with the copy
+// field 5, also saving the output file handle 114 (close copy lost). Complete output slot 102. Positioned
+// write with resize, query or both request records 6 each (resize, buffer and close registers).
+// NOT kept: two-point gain and one-use copy.
 // @retail 0x213970
 void function_213970(void)
 {

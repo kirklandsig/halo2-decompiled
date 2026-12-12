@@ -572,7 +572,8 @@ struct s_clan_task_target
 };
 #pragma pack(pop)
 
-s_clan_task_target g_54e420;
+/* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
+#define g_54e420 (*(s_clan_task_target *)g_54d598.unknowne88)
 
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 

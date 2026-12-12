@@ -2,6 +2,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "overlap_callback_2784c0.h"
+#include "sized_reference_a9ef0.h"
 #include "unknown_1cec30.h"
 #include "object_list.h"
 #include "slot_handler.h"
@@ -79,13 +80,7 @@ public:
 	virtual bool test(void *first, void *second) { return false; }
 };
 
-class c_reference_277820 : public c_havok_reference_counted
-{
-public:
-	c_reference_277820() { reference_count = 1; }
-};
-
-class c_callback_277820 : public c_reference_277820
+class c_callback_277820 : public c_sized_reference_a9ef0
 {
 public:
 	c_callback_277820() { target = NULL; }

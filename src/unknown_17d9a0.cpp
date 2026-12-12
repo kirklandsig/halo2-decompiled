@@ -530,6 +530,21 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // NOT kept: retail loads the successor index at the latch. The 323 form carries its address in EDI and still keeps
 // the clipping pass in EDX. Carrying the previous 3D endpoint or its vertex index scored 494 or 514. Projecting
 // both endpoints from each edge scored 546.
+// F544 (control 381 at 1799 B). Carry the second face number instead of the comparison in clipping 405,
+// both walks 423. Carry the current endpoint side 408/429. All four put the secondary count at +0x1c
+// but shrink the frame to 0x58 and still test DX. Carry the projected point and select the previous one
+// on entry 382. Copy with point2f_set at the latch 425 or on entry 392. Gather after both clip outcomes
+// 402, test clipped first 416. In-place point_offset_along_vector 381, real_point3d_set for the displaced
+// vertex 381, dot_product2d_stepwise for clip distance 381. The original still carries iteration in EDX
+// and stores the secondary count at +0x18. Body unchanged.
+// F556. Break at a closed ring with a do or while loop, break on empty at the latch, or copy the
+// previous point with memcpy 381 each. Load the corners on the first projection 379 (pass in memory
+// but frame 0x58), carry the point as soon as the normal is formed 379. Take the successor value
+// with the orientation in clipping or both walks 432/442 (edge table in EDX but frame 0x60).
+// Initialize the plane with zero distance 382. Set the count, mask, corners and count, or all three
+// on the first projection 324/379/400/419. Select the prior output before taking the next bank 440.
+// NOT kept: order. The 324 moves the four past the loop head and still tests DX. Retail sets four
+// before the loop and tests the pass at +0x18, where the original still saves the secondary count.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1259,6 +1274,20 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // Scaling both axes under one test scored 1056, an indexed in-place transform 869, and a shared scale loop 1045.
 // Carrying the winning signed coordinates out of the scan scored 955 with either direct or cached candidate reads.
 // Retail reloads both table entries with the winning index after the scan.
+// The entry chooses between two vector addresses. One destination before the common rotation cuts 0x90 to 0x84,
+// still above 0x60. Product first with a copy or vector3f_assign on identity 840/1037, rotating in place 875/986,
+// identity first 850/1042 or in place 864/991. With the setter on identity and direct placement 1066/1014.
+// Setting before the scale in a local or the output 1077/991, from placement 1069/983, with vector3f_add 1069/1002.
+// On the direct placement with a local, set both axes in place together or one at a time 1069/1070, with the
+// setter only on identity 1066/1072. Reusing one axis input with a local or output 1070/987, identity setter 1057/960 (0x68).
+// On 960, assign the direction before scaling 991, set or copy on identity 1008/960, scale directly from
+// the direction 960, use the matrix through preparation 987 (0x64). NOT kept: combined changes and a shorter body.
+// Scaling mutable inputs before rotation 1041, also rotating the displacement in place 1033. Using the two final
+// axes as mutable inputs 898 (frame 0x68), all three rotations in place 909, with vector3f_add on the point 903,
+// keeping the second direction planar until needed 1010. On 898 a projection pointer 925, reading the stored
+// bitmap group 909, both 869 (frame 0x64). With bounds from the up axis 875, original placement input 887,
+// both 893. On 869 vector3f_assign on the normal load 871, up store 887, both 867, store with up bounds 893.
+// Moving the normal out of EBX leaves the random state there. The definition still spills at +0x10.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1659,6 +1688,22 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // local with `(byte)unknown0 != 0` at each use 383. Retail pushes the whole dword it loaded into EBX at the first
 // 0x17ee20 call (0x17e7fb) and re-reads the byte at 0x17ed47; that needs a `bool` parameter, whose declarations
 // are in other files (unknown_175bd0.cpp, unknown_23aa70.cpp), so it is out of this lane's scope.
+// F544 (control 363, frame 0x1178). On the bool, scoped hit, mesh base and radius-first lead, discard type 4
+// then promote a query hit 382, select inside success 374, resolve to record or null 422. With the repeated
+// source test, chain both default indices before seeding 385, carry the supplied record across the seed,
+// default before saving it or XOR the point in a loop 353 each. Initial vector3f_assign 316, or ecx, -1
+// but both callers lost (6/32). On 245 with the world record first, both origins via real_point3d_set,
+// point_offset_along_vector or aggregates 245 each, both rays via vector3f_assign 245, vector3f_scale 246
+// (axes base +0x74 but five padding bytes). Input memcpy or initial point setter with early defaults
+// 353/353, late defaults and world record first 245/245. NOT kept: order, repeated test and parameter type.
+// Still +0x4e on 245, late index stores, copy reuses ECX, neighbour products and axes base differ.
+// F556 on the scoped bool form with both -1 indices before seeding and the world record first.
+// Begin the collision record before seeding 354 or before normalization 350, scope the initial
+// point with the record 350, assign the cluster only on a hit 316 (1774 B), unsigned indices 350.
+// Set the material only for a new query 344, select a const hit on success 354, copy the seed
+// words with memcpy 420, save the seed only in deterministic mode 313, separate query directions
+// 350. NOT kept: type, order and repeated test. The 313 frame is 0x1170 but EBP still carries -1
+// through the query instead of the input vector. The original frame remains 0x1178.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

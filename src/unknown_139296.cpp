@@ -606,8 +606,13 @@ void new_hud_initialize_for_new_map(void)
 
 dword __cdecl pack_color3f(const color3f *color);
 
-dword g_502234[4];
-byte g_502244;
+/* the hud function context g_5021d0 (src/user_interface_hud_functions.cpp) keeps four packed colours at +0x64 and
+   their count, a byte, at +0x74: 0x2c3b0, which sets up such a context, clears its byte +0x74, and 0x1392f8 writes
+   the colours at 0x502234 and the count at 0x502244 (= 0x5021d0 + 0x64 and + 0x74, verified at 0x13930f, 0x13933c) */
+struct s_interface_function_context;
+extern s_interface_function_context g_5021d0;
+#define g_502234 ((dword *)((byte *)&g_5021d0 + 0x64))
+#define g_502244 (*((byte *)&g_5021d0 + 0x74))
 
 // @retail 0x1392f8
 void function_1392f8(s_player_appearance const *appearance)

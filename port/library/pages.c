@@ -1,0 +1,249 @@
+/* Supply the network allocator table and pack live blocks into the game's page heap. */
+#include <limits.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct c_page_allocator;
+struct page_methods {
+    void (__thiscall *free_pages)(struct c_page_allocator *, unsigned char *, long, long);
+    long (__thiscall *get_page_size)(struct c_page_allocator *);
+    void *(__thiscall *allocate_pages)(struct c_page_allocator *, long, long, long);
+};
+
+struct c_page_allocator {
+    const struct page_methods *methods;
+};
+
+/* The game constructs the derived page heap in an existing memory range.
+   Its base has no data fields and construction immediately installs the derived table. */
+struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
+    __asm__("??0c_page_allocator@@QAE@XZ");
+struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
+{
+    return heap;
+}
+
+void __thiscall page_base_destroy(struct c_page_allocator *heap) __asm__("??1c_page_allocator@@UAE@XZ");
+void __thiscall page_base_destroy(struct c_page_allocator *heap)
+{
+    (void)heap;
+}
+
+/* Each span owns a run of game pages. Sizes live outside the caller's buffers
+   so that an exact size query needs no read from the supplied pointer. */
+struct span {
+    struct span *next;
+    unsigned char *base;
+    long bytes, stride;
+    unsigned slots, live, next_free;
+    long sizes[];
+};
+
+struct allocator_methods;
+struct c_library_32a850 {
+    const struct allocator_methods *methods;
+    const unsigned long (*small)[4];
+    const unsigned long (*large)[4];
+    struct c_page_allocator *heap;
+    struct span *spans;
+    long page_size, split;
+};
+
+typedef char check_base_size[sizeof(struct c_library_32a850) <= 0x34 ? 1 : -1];
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+struct allocator_methods {
+    void (__thiscall *release)(struct c_library_32a850 *, void *, long);
+    bool (__thiscall *get_info)(struct c_library_32a850 *, void *, void *);
+    void *unused2[3];
+    void *(__thiscall *allocate)(struct c_library_32a850 *, long, long, long);
+    void *unused6[4];
+    void (__thiscall *compact)(struct c_library_32a850 *, long);
+    void *unused11[2];
+    void (__thiscall *dispose)(struct c_library_32a850 *, long);
+};
+
+static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned long size)
+{
+    if (rows)
+        for (; (*rows)[0]; ++rows)
+            if (size <= (*rows)[0])
+                return *rows;
+    return NULL;
+}
+
+static struct span *new_span(struct c_library_32a850 *self, long stride, unsigned long preferred)
+{
+    long page = self->page_size;
+    unsigned long mask = (unsigned long)page - 1;
+    if (preferred < (unsigned long)stride)
+        preferred = stride;
+    if (preferred > LONG_MAX - mask)
+        return NULL;
+    long bytes = (long)((preferred + mask) & ~mask);
+    long minimum = (long)(((unsigned long)stride + mask) & ~mask);
+    struct c_page_allocator *heap = self->heap;
+    unsigned char *base = heap->methods->allocate_pages(heap, mask, bytes, 0);
+    /* A small heap may only have enough pages for one slot of this class. */
+    if (!base && bytes > minimum) {
+        bytes = minimum;
+        base = heap->methods->allocate_pages(heap, mask, bytes, 0);
+    }
+    if (!base)
+        return NULL;
+    unsigned slots = bytes / stride;
+    struct span *span = malloc(sizeof(*span) + slots * sizeof(*span->sizes));
+    if (!span) {
+        heap->methods->free_pages(heap, base, bytes, 0);
+        return NULL;
+    }
+    span->next = self->spans;
+    span->base = base;
+    span->bytes = bytes;
+    span->stride = stride;
+    span->slots = slots;
+    span->live = 0;
+    span->next_free = 0;
+    for (unsigned i = 0; i < slots; ++i)
+        span->sizes[i] = -1;
+    self->spans = span;
+    return span;
+}
+
+static void *__thiscall allocate(struct c_library_32a850 *self, long size, long a, long b)
+{
+    (void)a;
+    (void)b;
+    if (size < 0 || !self->page_size)
+        return NULL;
+    unsigned long needed = size ? (unsigned long)size : 1;
+    const unsigned long *row = NULL;
+    if (size < self->split)
+        row = size_row(self->small, needed);
+    if (!row)
+        row = size_row(self->large, needed);
+    unsigned long unit = row ? row[0] : needed;
+    if (unit > LONG_MAX - 3)
+        return NULL;
+    long stride = (long)((unit + 3) & ~3ul);
+    pthread_mutex_lock(&lock);
+    struct span *span = self->spans;
+    while (span && (span->stride != stride || span->live == span->slots))
+        span = span->next;
+    if (!span)
+        span = new_span(self, stride, row ? row[2] : unit);
+    void *result = NULL;
+    if (span) {
+        unsigned slot = span->next_free;
+        while (span->sizes[slot] >= 0)
+            slot = (slot + 1) % span->slots;
+        span->sizes[slot] = size;
+        ++span->live;
+        span->next_free = (slot + 1) % span->slots;
+        result = span->base + slot * (unsigned long)stride;
+    }
+    pthread_mutex_unlock(&lock);
+    return result;
+}
+
+static struct span *find_block(struct c_library_32a850 *self, const void *block, unsigned *slot)
+{
+    for (struct span *s = self->spans; s; s = s->next) {
+        uintptr_t offset = (uintptr_t)block - (uintptr_t)s->base;
+        if (offset >= (unsigned long)s->bytes || offset % s->stride)
+            continue;
+        unsigned index = offset / s->stride;
+        if (index < s->slots && s->sizes[index] >= 0) {
+            *slot = index;
+            return s;
+        }
+    }
+    return NULL;
+}
+
+static bool __thiscall get_info(struct c_library_32a850 *self, void *block, void *info)
+{
+    unsigned slot;
+    pthread_mutex_lock(&lock);
+    struct span *span = find_block(self, block, &slot);
+    long size = span ? span->sizes[slot] : -1;
+    if (info)
+        memcpy(info, &size, sizeof(size));
+    pthread_mutex_unlock(&lock);
+    return size >= 0;
+}
+
+static void __thiscall release(struct c_library_32a850 *self, void *block, long size)
+{
+    (void)size;
+    unsigned slot;
+    pthread_mutex_lock(&lock);
+    struct span *span = find_block(self, block, &slot);
+    if (span) {
+        span->sizes[slot] = -1;
+        --span->live;
+        span->next_free = slot;
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+static void return_spans(struct c_library_32a850 *self, bool all)
+{
+    struct span **link = &self->spans;
+    while (*link) {
+        struct span *span = *link;
+        if (all || !span->live) {
+            *link = span->next;
+            self->heap->methods->free_pages(self->heap, span->base, span->bytes, 0);
+            free(span);
+        } else {
+            link = &span->next;
+        }
+    }
+}
+
+static void __thiscall compact(struct c_library_32a850 *self, long size)
+{
+    (void)size;
+    pthread_mutex_lock(&lock);
+    return_spans(self, false);
+    pthread_mutex_unlock(&lock);
+}
+
+extern void __cdecl port_operator_delete(void *) __asm__("??3@YAXPAX@Z");
+
+static void __thiscall dispose(struct c_library_32a850 *self, long flags)
+{
+    pthread_mutex_lock(&lock);
+    return_spans(self, true);
+    pthread_mutex_unlock(&lock);
+    if (flags & 1)
+        port_operator_delete(self);
+}
+
+/* The derived game constructor writes this table after the base returns. A
+   strong definition supplies all slots accessed through the allocator interface. */
+const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_page_allocator@@6B@") = {
+    .release = release, .get_info = get_info, .allocate = allocate, .compact = compact, .dispose = dispose
+};
+
+struct c_library_32a850 *__thiscall c_library_32a850(struct c_library_32a850 *, void *, void *, long, long,
+    long, long, void *, void *, long, long, long, long, long) __asm__("??0c_library_32a850@@QAE@PAX0JJJJ00JJJJJ@Z");
+struct c_library_32a850 *__thiscall c_library_32a850(struct c_library_32a850 *self, void *small, void *large,
+    long a3, long a4, long split, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13)
+{
+    (void)a3; (void)a4; (void)a6; (void)a7;
+    (void)a9; (void)a10; (void)a11; (void)a12; (void)a13;
+    self->methods = &c_network_page_allocator;
+    self->small = small;
+    self->large = large;
+    self->split = split;
+    self->spans = NULL;
+    self->heap = heap;
+    long page = heap ? self->heap->methods->get_page_size(self->heap) : 0;
+    self->page_size = page > 0 && !(page & (page - 1)) ? page : 0;
+    return self;
+}

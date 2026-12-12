@@ -3,6 +3,9 @@
    content check (type 13) (lane D) */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -85,7 +88,9 @@ struct s_content_item
 };
 
 /* set when a content enumeration fails for any reason other than running out */
+#if !GAME_BUILD
 bool g_54e7f8;
+#endif
 
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *data, s_content_item *item)

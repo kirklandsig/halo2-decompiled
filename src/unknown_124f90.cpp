@@ -399,7 +399,11 @@ s_record_pool *g_502114;
 void *g_51ebd8;
 void *g_51ebdc;
 void *g_51ebe0;
-void *g_47f0e4;
+class c_wma_codec;
+extern c_wma_codec g_47f0d0;
+
+// The codec stores the packet buffer pointer at offset 0x14.
+#define g_47f0e4 (*(byte **)((byte *)&g_47f0d0 + 0x14))
 
 void function_2186b0(void);
 void function_21eae0(void);
@@ -4336,6 +4340,69 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // rotate 530, scalar velocity 543, both 530, + `real_point3d_set` 485 at `2277 B, 538/538 insns, fr=0xe4`), but shifts
 // the `ebp` induction base to `[edx+0x9c]` and still drops `or esi, -1` at the loop head. Still BLOCKED-BY `local_4`
 // spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 15 r212 (H2M_FAST with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950, MATCH each run; control
+// 336 at 2297/2290 B, aligned 317). Frame reading: slots over 0x80 bytes are packed by references per byte, and
+// retail's order (forward, up, point, object index, state cursor, location, ..., velocity after six 4-byte slots)
+// puts the velocity vector far lower than here, where its in-place rescale gives it 16 references. Forms: the
+// listener's own fields instead of the transform view 476 (2300 B); the velocity rows through a pointer to the
+// listener's velocity 485 (2329 B, aligned 256); the rescale on a copy of the velocity 565 (2348 B, aligned 231); the
+// listener pointer declared in each arm 485 (2329 B, aligned 257); that with the listener's own fields 330 (2298 B,
+// aligned 317: under the bar and a declaration moved into the arms, not kept); with the rescaled copy too 562. Body
+// unchanged.
+// M3 lane 7 r292 (fast screens; control 336 at 2297/2290 B; 142 rows differ once aligned with stack offsets masked,
+// 68 with registers masked too): the state pointer as a ternary in both arms 555 (2339 B); local_8 declared ahead of
+// local_7 336, the result as `word` 336, the inactive arm's two NONE stores in the other order 336, the result tested
+// as a bare value 336 (the same code each). Allocator reading: the 0x155760 result (local_4) is never coloured here,
+// its weighted cost is -6 (two referenced blocks +36 against five live, unreferenced blocks between the call and its
+// test, -42, the block after the shift test alone -22); the NONE constant then takes EBX from the loop head to the
+// inactive arm with 8 references. A forced-ranking search moving only the result's priority (to 11 or 17) leaves 336,
+// and moving it to the top gives 524 (frame 4 bytes smaller), so more than that one decision differs. Body unchanged.
+// M3 lane 7 r293 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run, and 0x16f3a0's callers 0x176210, 0x153d10 and
+// 0x1396c7; control 336). Aimed at the player arm's bsp-index tests (the NONE constant's counted uses there; retail
+// compares them with an immediate): the state pointer through 0x16f3a0 with its `noinline` dropped, both arms 485 (2329
+// B), the success arm only 487 (2331 B), each also expanding it into 0x176210 (lost); with `inline` on its declaration
+// 485 (0x176210 and 0x1396c7 lost); a file-local `__forceinline` copy of its body in both arms 485, the success arm
+// only 487. Expanded, its 16-bit test still compares with the NONE register (`cmp word ptr [global], bx`) and the
+// result stays spilled, so retail's immediate does not come from expanding that helper. Body unchanged.
+// M3 lane 16 r260 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, MATCH each run; control 336 at 2297/2290 B, aligned 314). Forms: the in-use test through a named `bool`
+// 466 (2314 B, frame 0xec); the 0x155760 result declared ahead of the player's unit index and assigned after it 336
+// (same code); the result as `short const` 336 (same code); the result kept as a `bool` (`!= 0` at the call) 566
+// (2344 B); the transform view as a const pointer 336 (same code); the scale read into a named local for its test
+// and divide 489 (2334 B, aligned 245, masked 116); the vehicle condition as a named `bool` re-measured 713 (2492 B,
+// as listed). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
+// 0x1427f0.
+// M3 lane 1 r237 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12). Forms: the object index read under a second in-use
+// test (a conditional with NONE in its other arm) 438 (2303 B, first +0x7); the four vectors and the location named
+// for their roles 336, and with forward and up named so they sort the other way 336 (same code: these homes do not
+// follow the names); the state pointer chosen between the vehicle record and its parent index read 532 (2300 B); the
+// object index as `long const` 336 (same code); the lerp's result point declared with the vectors at the block top 336
+// (same code). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
+// 0x1427f0.
+// M3 lane 1 r239 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run; control 336 at 2297/2290 B, +0x12). A
+// forced-ranking search over twelve single decisions found nothing under 335 (2079 left untried), so no one ranking is
+// the cause. Forms: the active flag set at the top of the in-use arm 467 (2313 B, first +0x7); the rotation quaternion
+// declared with the output vectors at the in-use block top 336 (same code); the parent and object index tests written
+// constant first 336 (same code); the tail record declared ahead of the environment array 336 (same code); the listener
+// array read into a local before the loop 485 (2329 B). Re-measured lead: the tail record filled forward, up,
+// position, velocity (retail's store order) 327, a statement order, not kept. Body unchanged.
+// F544 (control 336, 2297/2290 B). Select the location for the zone test and final stores by cluster 520,
+// use the state location directly only in the ordinary arms 535, default to the computed location after the
+// query 454 or before the player test 481. Conditional mode mask 535, accumulate the accepted bits 555.
+// Select the seat by parent presence 487, with default index 485, across the state lookup 503. The last
+// and the early location default recover test bx, bx and both cmovne in 0xe8 but lose the loop-head
+// or esi, -1. The original still spills the first mode and carries NONE in EBX. Body unchanged.
+// F558 (336). The first mode still spills at ESP+0x80 with NONE in EBX. Set NONE only in the
+// inactive arm and publish both indices, just cluster or just leaf after the branch from the
+// location 521/541/552, from scalar outputs 546/548/530. The first two location forms get
+// test bx, bx and both cmovne at 0xe4 but load NONE in the inactive block. Use s_127401 for
+// the outputs with fallback field copies 575, whole copy 732. Object with mode by assignment
+// or initializer 466 each, mode with parent 467.
+// Mode with unit or seat 470/487, parent with seat 475. Shared location with the two-step
+// rotation 558 at 2327 B gets the 0xe8 frame and test bx, bx, still no loop-head or esi, -1.
+// Select the vector3f_scale result or source 482, update the source pointer only on rescale
+// 517, select its in-place result 465, fill the scaled value on both arms 449. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

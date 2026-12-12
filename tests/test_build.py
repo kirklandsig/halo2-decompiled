@@ -5,6 +5,7 @@ import subprocess
 import pytest
 
 import build
+import game_build
 from build import file_flags, stub_sources, scan, source_flags
 
 SOURCE = '''#include "unknown_11c920.h"
@@ -466,6 +467,47 @@ def test_tool_arg_leaves_arguments_alone_on_windows(monkeypatch, tmp_path, platf
         assert build.tool_arg(arg) == arg
 
 
+@pytest.mark.parametrize('platform', ['darwin', 'linux', 'win32', 'cygwin', 'msys'])
+@pytest.mark.parametrize('launcher', ['checker', 'whole-game'])
+def test_sdk_launchers_pass_paths_and_environment(tmp_path, monkeypatch, platform, launcher):
+    xdk = tmp_path / 'Xbox SDK'
+    for folder in ('include', 'lib'):
+        (xdk / folder).mkdir(parents=True)
+    source = str(tmp_path / 'test source.cpp')
+    output = '/tmp/test output.obj'
+    args = ['/c', source, '/Fo' + output]
+    calls = []
+
+    def fake_once(command, cwd, env):
+        calls.append((command, cwd, env))
+        return 0, 'output\n', 'warning\n'
+
+    monkeypatch.setattr(build.sys, 'platform', platform)
+    monkeypatch.setenv('WINEDEBUG', '-all')
+    monkeypatch.setattr(build, '_run_tool_once', fake_once)
+    expected_cwd = str(tmp_path)
+    if launcher == 'checker':
+        assert build.run_tool('CL.Exe', args, expected_cwd, str(xdk)) == 'output\n'
+    else:
+        monkeypatch.setattr(game_build, 'ROOT', expected_cwd)
+        assert game_build.tool('CL.Exe', args, str(xdk)) == (0, 'output\nwarning\n')
+
+    def expected_path(path):
+        path = str(path)
+        if platform in ('darwin', 'linux'):
+            return 'Z:' + path.replace('/', '\\')
+        return path
+
+    prefix = ['wine'] if platform == 'darwin' else []
+    (command, cwd, env), = calls
+    assert command == [*prefix, str(xdk / 'bin' / 'vc71' / 'CL.Exe'), '/nologo', '/c',
+                       expected_path(source), '/Fo' + expected_path(output)]
+    assert cwd == expected_cwd
+    assert env['INCLUDE'] == expected_path(xdk / 'include')
+    assert env['LIB'] == expected_path(xdk / 'lib')
+    assert env['WINEDEBUG'] == '-all'
+
+
 def test_standin_names_number_each_sources_markers_in_order():
     marked = [build.Marked('src/ui.cpp', 0x10, 'a', 'void', []), build.Marked('src/hud.cpp', 0x20, 'b', 'void', []),
               build.Marked('src/ui.cpp', 0x30, 'c', 'void', [])]
@@ -533,6 +575,21 @@ def test_run_tool_retries_once_after_a_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(build, '_run_tool_once', fake_once)
     assert build.run_tool('CL.Exe', [], str(tmp_path), str(xdk)) == 'ok'
     assert len(calls) == 2
+    assert calls[0] == calls[1]
+
+
+def test_run_tool_reports_a_failed_tool_without_retrying(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_once(command, cwd, env):
+        calls.append(command)
+        return 2, 'link output\n', 'link error\n'
+
+    monkeypatch.setattr(build, '_run_tool_once', fake_once)
+    with pytest.raises(SystemExit) as error:
+        build.run_tool('Link.Exe', [], str(tmp_path), str(tmp_path))
+    assert str(error.value) == 'Link.Exe failed:\nlink output\nlink error\n'
+    assert len(calls) == 1
 
 
 def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):

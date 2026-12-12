@@ -5,7 +5,8 @@
 // point placed in the first shape's frame.
 #include <xmmintrin.h>
 
-static __declspec(align(16)) const unsigned long sign_mask_309300[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+#define sign_mask_309300 g_4124a0
 
 class shape_309300
 {

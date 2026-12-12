@@ -1,0 +1,115 @@
+/* port: the base integer, handle, string and time types, status codes and
+   error codes of the console's system services, as the game's code uses them.
+   Part of the platform layer's xtl.h; declarations only.
+
+   Every value here was read from the game's own compiled code (the matched
+   functions named beside it) or follows from how the game uses the name. */
+#ifndef PORT_SYSTEM_TYPES_H
+#define PORT_SYSTEM_TYPES_H
+
+#include <stddef.h>
+
+/* calling-convention words the game writes on its own declarations */
+#ifndef WINAPI
+#define WINAPI __stdcall
+#endif
+/* the WMA decoder's read callback is written with this; the build decorates
+   it as a standard call (wma_codec_read_callback) */
+#ifndef CALLBACK
+#define CALLBACK __stdcall
+#endif
+
+/* the game's voice callback interface declares its methods with this:
+   each is a virtual method returning HRESULT */
+#ifndef STDMETHOD
+#define STDMETHOD(method) virtual HRESULT __stdcall method
+#endif
+
+typedef void VOID;
+typedef int BOOL;                     /* tested as a whole register (test eax, eax) */
+typedef unsigned char BYTE;           /* mixed with the game's own byte */
+typedef BYTE *PBYTE;
+typedef unsigned short WORD;          /* mixed with the game's own word */
+typedef unsigned long DWORD;          /* the game passes its dword * where DWORD * is taken */
+typedef long LONG;
+typedef unsigned int UINT;
+typedef unsigned long long ULONGLONG; /* 8 bytes: the game compares it with 64-bit user ids */
+typedef unsigned long SIZE_T;         /* the game's own XMemAlloc-style wrappers take it as unsigned long */
+typedef void *PVOID;
+typedef void *LPVOID;
+typedef void *HANDLE;                 /* the game stores handles in void * fields */
+typedef unsigned short WCHAR;         /* the game passes its word strings where WCHAR ones are
+                                         taken (saved-game names), as its own compiler allowed */
+typedef long HRESULT;                 /* signed: SUCCEEDED compiles to a sign test */
+
+/* as three of the game's own files define them where they use them without
+   this header; FALSE is also CreateMutexA's initial owner in function_120a90 */
+#ifndef FALSE
+#define FALSE 0
+#endif
+#ifndef TRUE
+#define TRUE 1
+#endif
+
+/* an unsigned 64-bit count (free disk space) */
+typedef union port_ularge_integer
+{
+	ULONGLONG QuadPart;
+} ULARGE_INTEGER;
+
+/* a 64-bit time in two halves, the low one first: function_137000 copies
+   +0 to its own low word and +4 to its high word; 8 bytes in the game's
+   cache header (last_used at 0x14c, the next field at 0x154) */
+typedef struct port_filetime
+{
+	DWORD dwLowDateTime;
+	DWORD dwHighDateTime;
+} FILETIME;
+
+/* a broken-down date and time, 16 bytes of words (function_139030 reads
+   year +0, month +2, day +6, hour +8, minute +0xa and second +0xc) */
+typedef struct port_systemtime
+{
+	WORD wYear;
+	WORD wMonth;
+	WORD port_unused04;
+	WORD wDay;
+	WORD wHour;
+	WORD wMinute;
+	WORD wSecond;
+	WORD port_unused0e;
+} SYSTEMTIME;
+
+/* waits and handles */
+#define INFINITE 0xFFFFFFFF                     /* function_1208b0: push -1 */
+#define INVALID_HANDLE_VALUE ((HANDLE)-1)       /* function_136970: cmp eax, -1 */
+
+/* status codes */
+#define S_OK ((HRESULT)0)                       /* c_voice_xhv::LocalChatDataReady: xor eax, eax */
+#define E_NOTIMPL ((HRESULT)0x80004001L)        /* c_voice_xhv::SpeechRecognized */
+#define E_FAIL ((HRESULT)0x80004005L)           /* online_message_block_send_friend_request */
+#define SUCCEEDED(status) (((HRESULT)(status)) >= 0)
+#define FAILED(status) (((HRESULT)(status)) < 0)
+
+/* error codes (function_136970's switch on GetLastError) */
+#define ERROR_SUCCESS 0
+#define ERROR_FILE_NOT_FOUND 2
+#define ERROR_PATH_NOT_FOUND 3
+#define ERROR_ACCESS_DENIED 5
+#define ERROR_INVALID_DRIVE 15
+#define ERROR_NO_MORE_FILES 18                  /* content_find_next: cmp eax, 0x12 */
+#define ERROR_SHARING_VIOLATION 32
+#define ERROR_HANDLE_EOF 38                     /* file_ref_read: push 0x26 */
+#define ERROR_INVALID_NAME 123
+#define ERROR_IO_PENDING 997                    /* function_124ee0: cmp eax, 0x3e5 */
+
+/* a compile-time check: unknown_18f62b.cpp checks a structure's size with
+   it at file scope (a false check makes an array of size -1) */
+#ifndef C_ASSERT
+#define C_ASSERT(e) typedef char port_c_assert[(e) ? 1 : -1]
+#endif
+
+/* the longest path: content_item_from_find_data copies 0x104 characters */
+#define MAX_PATH 260
+
+#endif

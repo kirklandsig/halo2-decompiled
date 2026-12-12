@@ -3,6 +3,9 @@
    and the intrusive lists the widgets keep their delegates in */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <string.h>
 #include <wchar.h>
 #include "screen_widgets.h"
@@ -64,7 +67,9 @@ void function_22d13d(c_class_22cc8e *text, short_rectangle2d const *bounds,
 	output->bottom = measured.bottom;
 }
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 struct s_name_buffer;
 void function_08cc20(s_name_buffer *buffer, const wchar_t *name);

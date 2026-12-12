@@ -57,7 +57,7 @@ void function_1c2910()
   local_0->flags = 0xc;
   local_0 = new (local_0) c_1c2910;
   c_shape_library_base_a *local_1 = (c_shape_library_base_a *)local_2->function_1d7390(0x14, 0x22);
-  local_1->allocation_size = 0x14;
+  local_1->flags = 0x14;
   local_1 = new (local_1) c_shape_library_base_a((c_havok_reference_counted *)local_0, function_1c2911());
   g_4f55b0 = (c_havok_reference_counted *)local_1;
   havok_reference_remove((c_havok_reference_counted *)local_0);

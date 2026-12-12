@@ -1724,7 +1724,7 @@ void function_204010(long squad_index, long other_squad_index)
             {
                 byte *parent = squad_transfer_object(function_baf40(parent_index));
                 if (parent[0xaa] == 1 && (*(long *)(parent + 0x3a0) & 0xffff) != (other_squad_index & 0xffff))
-                    function_e68c0(0x1e, unit_index);
+                    function_e68c0(unit_index, 0x1e);
             }
             if (*(long *)(unit + 0x14) == NONE)
             {

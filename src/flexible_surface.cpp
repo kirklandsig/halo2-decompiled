@@ -366,7 +366,7 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 	output->j *= horizontal;
 }
 
-vector3f *random_unit_vector(vector3f *result, dword *seed);
+vector3f *random_unit_vector(dword *seed, vector3f *result);
 void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
 
 // score 114 (was 130): 884 bytes against 880 and frame 0x1c against 0x20; the turn axis drawn through random_unit_vector and the turn through rotate_direction
@@ -1447,6 +1447,57 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `vj`-after + retail ops on HEAD `113` (`881 B, +0x35, fr 0x20, 209/209 insns, mk 38` -- NOT kept: 1-caller helper and
 // -1 under keep bar), `vj`-top + retail ops on HEAD `118` (`880 B, al 52`), named `aj_vi` or `dk` before `vj` `148`/
 // `155` (`893 B, fr 0x20`), inline `cross_i` on `vj`-top `148`/`155` (`fr 0x1c`). Body unchanged at 114.
+// M3 lane 16 r261 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH; control 114).
+// The shared rotate_direction reading the vector's j once at its top 113 (881 B, first +0x35), but every matched user
+// of the helper breaks (0x1ecf50 161, 0xd0080 58, 0x1faa20 237, 0x28dbd0 48, 0xe3910 199): restored. The cosine's
+// argument named 119 (887 B); the squared oscillation named for the angle 174 (889 B); on the `long` rate time-first
+// form (re-measured 121, 884 B) the named argument 126 (887 B) and the named square 181 (889 B). A forced-ranking
+// search on that 121 form (12 single scheduler decisions in the entry block) moved nothing. Body unchanged.
+// M3 lane 8 r305 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, MATCH each run; control 114 at
+// 884/880 B). Values bound to a const reference so they keep a home of their own: the fraction 208 (891 B); the time
+// 119 (887 B); the angle 119 (887 B); the oscillation 119 (887 B); the `long` rate with the time first and the time
+// through a const reference 126 (887 B: retail's store and reload of the time, but ESI still loads after it). Frame
+// reading: the fraction's integer (one reference) joins the shared 4-byte temporary slot; retail has one more slot
+// from a second spilled cross term of the rotation. Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, all MATCH each run; control 114 at
+// 884 B, register-masked aligned 43). Forms: the initial wind direction drawn through random_unit_vector, as the turn
+// axis is, 119 (887 B, masked 38); the draw as
+// the length test's argument (`function_30bf0(random_unit_vector(...))`) 119 (same code); that first draw with a `long`
+// rate 198 (884 B); with the time product ahead of the fraction 126 (887 B); the axis declared at function scope 114
+// (same code). Unused initialised locals at the top (diagnostic) 1 to 8: 119, 119, 119, 146, 131, 131, 131, 131.
+// Body unchanged.
+// M3 lane 5 r319 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B, aligned 86, masked 43). Retail's turn keeps the direction's k in a register and multiplies the
+// axis's i from memory; ours reloads k from the global and keeps i. Forms: the time product first with the rate read
+// from the field and the axis declared at function scope 147 (884 B); the turn applied to a local copy of the
+// direction, copied back after it, 172 (901 B); that with the time product first 179 (901 B); that with the axis at
+// function scope 172 (901 B); the time product first with the turn's sine and cosine through sinf/cosf 148 (884 B).
+// Body unchanged.
+// M3 lane 15 r221 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B). Frame reading: retail's fifth 4-byte cell comes from a second spilled cross term inside the turn,
+// live with the sine's cell, so the sine keeps +0x14 alone and the fraction's integer, that spill and the tail's three
+// stored wave terms share +0x18; ours spills one cross term and shares the sine's cell with the integer and the wave
+// terms. Forms: the turn's sine and cosine named ahead of the axis draw 162 (863 B, frame 0x18); named after the draw
+// 162 (same code); the angle as `oscillation * oscillation * fraction * 0.15f` 114 (same code); as `fraction *
+// (oscillation * oscillation) * 0.15f` 189 (886 B); as `fraction * 0.15f * oscillation * oscillation` 114 (same
+// code). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run unless
+// noted; control 114 at 884/880 B). A forced-ranking search on this body (40 single decisions) gets nothing below 114.
+// Forms: the angle as `0.15f * fraction * oscillation * oscillation` 114 (same code); as `oscillation * fraction *
+// oscillation * 0.15f` 114 (same code); the flag set as `g_55e714 = !(fabs(...) < 0.0001f)` 171 (891 B); the frame
+// count stored from a plain `g_4ba034` read 211 (890 B; 0x118140 also moves, 53 at +0xa); the clamp's upper test
+// first 119 (886 B). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B). The time as two statements (`time = (real)game_time; time *= rate;`): with main's order 114 (same
+// code); read ahead of the fraction with no rate local 147 (884 B); the clock first, then the oscillation, then the
+// fraction and the angle 142 (880 B: the rate's `movsx` and the clock's `fild` become retail's rows, but the random
+// state pointer still loads after the clock reads and the time is kept with `fst` where retail stores and reloads
+// it, frame 0x1c); the rate local first and the time's multiply after the fraction 206 (891 B); no rate local with
+// the multiply after the fraction 161 (889 B). On the 142 order, a `dword *seed` local for the three draws declared
+// after the definition 141 (880 B; the state pointer still loads after the clock), declared ahead of the
+// definition 141 (same code), declared after the time 166 (884 B); the one-statement time with a rate local 141 and
+// 166 for the same two places; the fraction first with the seed local ahead of the definition, one-statement time
+// 158 (881 B), two-statement time 158. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
@@ -1464,7 +1515,7 @@ void function_117dd0(long index, vector3f *wind)
 	if ((long)g_4ba034 > g_55e710)
 	{
 		vector3f axis;
-		random_unit_vector(&axis, &g_4e7408->seed);
+		random_unit_vector(&g_4e7408->seed, &axis);
 		rotate_direction(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
 		function_117c80(&g_55ecd4, &g_55ecd4, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */

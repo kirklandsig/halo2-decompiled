@@ -141,10 +141,13 @@ void __stdcall function_224550(s_draw_sprite_seed const *seed,s_particle_value_c
 	tint.green=color->green*tint.green;
 	tint.blue=color->blue*tint.blue;
 	real *components=&tint.alpha;
-	for(long channel=0;channel<4;++channel)
+	// a while loop: with a for loop here 0x131e50 below expands, where retail calls it
+	long channel=0;
+	while(channel<4)
 	{
 		if(components[channel]<0.0f) components[channel]=0.0f;
 		else if(components[channel]>1.0f) components[channel]=1.0f;
+		++channel;
 	}
 	dword packed=pack_color4f(&tint);
 	s_draw_sprite_uv geometry;
