@@ -8178,6 +8178,13 @@ public:
 // swapped (`loaded` first) 495 (same code); `total` declared just ahead of the slot loop 529; `first_slot` declared
 // there 493; the slot cursor declared after `magazine_count` 514 (1799 B); `empty` and `loaded` in one declaration
 // 495. Body unchanged; still BLOCKED-BY 0x106030 and the symbol count.
+// M3 lane 13 r228 (H2M_FAST with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0 and
+// 0xcd6a0, all MATCH each run; control 495, 1815 B). Forms: the pickup loop's player index through the existing
+// unit_get_player_index 653 (1910 B); the slot loop's held definition index read at each of its two compares with no
+// local 495 (same code); the two mode sets of the hand loop as one chained assignment 495 (same code); the 0x1509e0
+// test and argument through unit_get_player_index 782 (2003 B); the first pass's state pair tested with `!` 495 (same
+// code). Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop where retail calls it) and the symbol
+// count.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9969,6 +9976,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // fields at each use and the assume 368 (1602 B, frame 0xbc: the definition is uncoloured but the test's range load is
 // still reused after the branch, the assume separates nothing); the computation there in a one-caller inline helper
 // taking the definition 377 (1598 B, the parameter is propagated). Body unchanged.
+// M3 lane 13 r228 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH each run; control 62).
+// Reading: ahead of the shake block both builds read the engine global through ECX for the mode test; retail's
+// definition piece then takes EDX, the next scratch register, where ours reuses ECX. Forms: the damage type word
+// (+0x12) read once into a named short for its three uses 342 (1598 B); the shake guard's mode test through the
+// existing 0x138880 predicate, negated, 64; the player index fetched once into a two-use local for the test and the
+// controller lookup 340 (1582 B: retail expands the getter twice); the hit test on +0x44 / +0x48 held in one named
+// bool for its three uses 322 (1574 B); the entry's unit through the file's masked-index getter 62 and the three owner
+// reads through it 62 (the same code each). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11086,6 +11101,12 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // origin and position copies 119; with `normal` declared after the NONE locals as well 119; with a forward pointer for
 // the 0x11d000 call and the cross product as well 115; the block pointer and the forward pointer alone 119 (the second
 // name's symbol-count effect, not kept). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged.
+// M3 lane 13 r228 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590 and 0xcbd50, all MATCH each run; control 127). Past the
+// entry's two extra rows only the ray rows' operand order and the tail's store order differ. Forms: the damage
+// direction negated ahead of the origin and position copies 123 (a statement order, 4 under the bar); the two surface
+// NONE locals in one declaration 127 (same code); the across and up half sizes named ahead of the two direction_scale
+// calls 511; the damage flag set after the origin and position copies 147. Still BLOCKED-BY 0xcbd50 (contributor) for
+// the entry. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
