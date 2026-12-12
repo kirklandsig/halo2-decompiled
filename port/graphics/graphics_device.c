@@ -214,8 +214,16 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 		return;
 	}
 	port_graphics.exists = 1;
+	/* a device starts writing every byte of a colour (the write mask the
+	   game sets when it wants all four, 0x1010101, graphics_target.c);
+	   the game sets the mask itself before its passes that want fewer */
+	if (!D3D__RenderState[D3DRS_COLORWRITEENABLE])
+		D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101u;
 	D3D__pDevice = port_graphics.device;
 	*device = (struct D3DDevice *)port_graphics.device;
+	/* the drawing backend, when the switch asks for it, starts with the
+	   first device (and says so once) */
+	port_vulkan_on();
 	port_vblank_start();
 }
 
@@ -296,6 +304,7 @@ void WINAPI port_D3DDevice_Release(void)
 	if (!port_graphics.exists)
 		return;
 	port_vblank_stop();
+	port_target_forget_all();
 	port_frame_buffers_free();
 	port_push_destroy();
 	port_graphics.exists = 0;
@@ -348,12 +357,18 @@ static void port_present_wait(void)
    counts as presented (the vertical blank data's +4 changes). The back
    buffer stays the same memory: nothing is shown, and the game's views
    of it (function_14600) stay right. With the push recorder on, the words
-   the game wrote so far belong to this frame. */
+   the game wrote so far belong to this frame. The frame is the back
+   buffer as the game left it (function_13f10 calls function_13d80, which
+   writes into it, right before this call): the target layer brings the
+   drawing backend's image up to date with it and writes the frame file
+   when one is asked for (graphics_target.c). */
 PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
 	(void)flags;
+	port_push_run();
 	port_record_frame();
+	port_target_present();
 	port_present_wait();
 	port_graphics.swaps++;
 }
@@ -461,6 +476,7 @@ void WINAPI port_D3DDevice_GetDepthStencilSurface(struct D3DSurface **out)
 PORT_GFX_EXPORT(D3DDevice_SetRenderTarget, "_D3DDevice_SetRenderTarget@8");
 void WINAPI port_D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurface *depth)
 {
+	port_push_run();
 	port_graphics.render_target = target;
 	port_graphics.depth_target = depth;
 }
@@ -485,21 +501,29 @@ void WINAPI port_D3DDevice_GetViewport(D3DVIEWPORT8 *viewport)
 PORT_GFX_EXPORT(D3DDevice_SetViewport, "_D3DDevice_SetViewport@4");
 void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 {
+	port_push_run();
 	if (viewport)
 		port_graphics.viewport = *viewport;
 }
 
 /* D3DDevice_Clear(count, rectangles, flags, colour, z, stencil): five game
-   files clear the target, depth and stencil before drawing; nothing is
-   read back, and this device draws nothing yet, so it is counted. */
+   files clear the target before drawing (seven calls); every one passes
+   count 0 and no rectangles, and nothing is returned. The colour part
+   (flags 0xf0, or some of its four bits) fills the render target's
+   viewport rectangle with the colour word (graphics_target.c says where
+   the game's code shows each of these): in the target's memory, or on the
+   drawing backend's image when it is on. The depth and stencil parts
+   (flags 1 and 2: 0xf3 with depth 1.0 and stencil 0 from function_13450
+   and function_44ac0, function_14b60's caller's depth and stencil)
+   clear the same rectangle of the depth target (format 0x2a: a 24-bit
+   depth above an 8-bit stencil), each part alone keeping the other, in
+   its memory or on the backend's depth and stencil image. */
 PORT_GFX_EXPORT(D3DDevice_Clear, "_D3DDevice_Clear@24");
 void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
-	(void)count;
-	(void)rectangles;
-	(void)flags;
-	(void)color;
-	(void)z;
-	(void)stencil;
+	if (count || rectangles)
+		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
+	port_push_run();
+	port_target_clear(flags, color, z, stencil);
 	port_graphics.clears++;
 }

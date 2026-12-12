@@ -46,17 +46,34 @@
 #endif
 
 /* Standard C library calls whose host behaviour differs from Microsoft's in
-   a way the game relies on: rand (Microsoft's generator and range), memcpy
-   over overlapping blocks (see string.h) and fopen of the console's drive
-   paths (see stdio.h). On an ELF host the game reaches the port's own
-   versions, named port_<name> by an assembler label as the wide calls are,
-   so the host's own stay untouched for host code. A Windows build keeps
-   the plain names (Microsoft's rand; its memcpy and its paths are for that
-   build to check, port/README.md). */
+   a way the game relies on: rand (Microsoft's generator and range) and
+   memcpy over overlapping blocks (see string.h). On an ELF host the game
+   reaches the port's own versions, named port_<name> by an assembler label
+   as the wide calls are, so the host's own stay untouched for host code. A
+   Windows build keeps the plain names: Microsoft's rand is the console's,
+   and the runtime test, built for Windows and run under Wine, finds that
+   library's memcpy moving overlapping blocks as memmove does (Microsoft's
+   own is to be checked on Windows; port/README.md). */
 #if defined(__ELF__)
 #define PORT_MICROSOFT(name) __asm__("port_" #name)
 #else
 #define PORT_MICROSOFT(name)
+#endif
+
+/* fopen of the console's drive paths ("d:\launch.txt"): no host's C
+   library opens them, Windows's no more than an ELF host's (its d: is
+   another drive; the runtime test built for Windows and run under Wine
+   failed to open one), so on every host the game reaches the port's fopen, port_fopen,
+   which maps the path through the platform layer (see stdio.h). The label
+   starts with the target's own prefix for C names (an underscore on 32-bit
+   Windows, none on ELF), so that the game's call names the symbol of the
+   runtime's C definition. */
+#define PORT_LABEL_TEXT(x) #x
+#define PORT_LABEL_PREFIX(x) PORT_LABEL_TEXT(x)
+#if defined(__USER_LABEL_PREFIX__)
+#define PORT_CONSOLE_PATH(name) __asm__(PORT_LABEL_PREFIX(__USER_LABEL_PREFIX__) "port_" #name)
+#else
+#define PORT_CONSOLE_PATH(name) __asm__("port_" #name)
 #endif
 
 /* The Microsoft C library names (_vsnprintf, _wcsicmp, ...) have no

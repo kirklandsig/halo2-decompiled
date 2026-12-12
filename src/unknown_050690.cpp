@@ -257,7 +257,7 @@ long __stdcall function_516d0(bool reduced, dword seed,
 /* draws one queued liquid record: up to eight copies of an arc of noise-displaced points
    for each element of the liquid definition, faded by the distance from the
    camera, each arc cut short where it hits something */
-// score 649 (was 736): M3 lane 4 r323. Retail expands existing functions here that main wrote out by hand: the
+// score 560 (was 649): M3 lane 4 r323. Retail expands existing functions here that main wrote out by hand: the
 // curve evaluator 0x13bb90 at seven sites (main had a file-local copy of its body), the colour-curve evaluator
 // 0x13be80 in the point loop (main tested the curve by hand through a bool) and the colour packer 0x131e50 in the
 // point loop (24 bytes of its locals make retail's frame 0x19a4; ours is 0x198c and calls it). Kept this round:
@@ -334,6 +334,28 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // expanded inside the expanded 0x13be80). Forms: the colour local declared at function scope 649 (same code); the
 // packed colour stored after the width and amount 702 (3536 B, 0x131bb0 still expanded). Still BLOCKED-BY 0x131e50
 // and the 0x131bb0 expansion. Body unchanged.
+// M3 lane 2 r225 (H2M_FAST, then the fast and plain checks with every retail caller of the packer: 0x176a0, 0x19ca0,
+// 0x1ed70, 0x214f0, 0x25e50, 0x26e50, 0x35b90, 0x3a5c0, 0x40890, 0x135ca0, 0x157020, 0x224550 and 0x24cf66, plus
+// 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and 0x131e50, all MATCH). Kept: the packer's own noinline
+// declaration removed, so it expands here as in retail (frame 0x19a4, 3694 B): 560. The two matched callers that
+// expanded it without the declaration were each one step hotter than retail at the call: by the call-site rule a
+// `for` loop ahead of a site makes the later code hotter and a `while` loop does not, and 0x224550's channel clamp
+// loop and 0x19ca0's two remap loops precede their packer calls; with those loops written as `while` loops both call
+// it and keep their match (0x224550 alone as a `while`: 0x224550 matches, 0x19ca0 625). The noinline declaration in
+// the other file that calls it stays (its two callers there keep calling). This resolves the BLOCKED-BY 0x131e50
+// above. What still differs: the colour unpack 0x131bb0, which ours expands inside the expanded 0x13be80 at the
+// colour-curve site where retail calls it, and the homes and offsets that follow from it. Diagnostics: one extra test
+// around the colour-curve call 496 at retail's 3578 B (the unpack then stays a call), two extra tests 515 (3587 B),
+// so that site is one halving hotter than retail's; an empty positive arc test ahead of the arc skip 560. Forms on
+// the kept body: the effect-value loop as a `while` 560; the arc skip test as two `if ... continue` 560; 0x13be80's
+// curve test as nested ifs with an early return 560 (0x13be80 still matches); the point loop as a `while` 560; the
+// copies and strip loops as `while` loops with the point block under `if (count > 1)` 560 (all five the same code).
+// BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// The frame is 0x19a4, but unpack_color3f still expands at 0x5147b and the definition spills to +0x3c for
+// +0x34. PIN_516D0 on the fade with a positive block or early exit, on the hit fraction or on both 560.
+// Positive arc count, valid tag, both nested, nested strip and copy tests, or those tests in a while loop 560.
+// Post-tested points 629, copies 794, both 768. Both bounds on the strip loop 711. The rgb member 560,
+// a separate color3f sample 632 (frame 0x19b0).
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

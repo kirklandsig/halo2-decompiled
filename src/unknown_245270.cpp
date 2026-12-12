@@ -1611,6 +1611,12 @@ void function_245400(s_source_245400 const *source, long index,
 // the edge vector formed ahead of the plane table pointer 200 (first +0x2). Retail loads the first plane's k once and
 // reuses it for the i and j rows (`movaps`), every other product loads the second plane's component first. Body
 // unchanged; still BLOCKED-BY 0x142640 (its file's /Ob1).
+// AC678. Project the cross in each side test. For the disjunction, conditional and two
+// rejection tests respectively, the original loads give 238/234/229. Decode before the
+// edge with the second record pointer or both pointers 164/206/246 each, early edge
+// 210/208/248, saved short codes decoded first 232/212/250. The 164s get the 0x2c frame
+// and the entry to +0x35 but reuse k from the other normal.
+// cross3f_staged ties all three tests with the original loads and both record forms.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

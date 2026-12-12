@@ -19,6 +19,7 @@ there, so no test touches the user's own data.
 """
 
 import argparse
+import importlib.util
 import os
 import pathlib
 import re
@@ -87,13 +88,13 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-Wall", "-Wextra", "-Wno-unused-parameter",
               "-Iport/platform"]
 
-# a game object: the port's clang command (port/probe.py's msvc-elf target
-# with its defaults, object code at -O1)
-GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10",
-            "-msse", "-msse2", "-std=gnu++11", "-fms-extensions", "-fms-compatibility",
-            "-fasm-blocks", "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
-            "-fno-exceptions", "-fno-rtti", "-fcheck-new", "-w",
-            "-Xclang", "-fdefault-calling-conv=fastcall", "-O1"]
+# a game object: the port's clang command, taken from port/probe.py's own
+# command() (the msvc-elf target, gnu++11, the fastcall default, the whole
+# game's build, the probe's include path with --compat's layer), as
+# port/library/test.py and port/link.py take it, so its flags cannot drift
+# from the probe's; object code at -O1 in place of the syntax check
+GAME_STD = "gnu++11"
+GAME_OPT = "-O1"
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 
@@ -107,25 +108,34 @@ def run(cmd, log, **kw):
 COMPAT = "port/compat"
 
 
-def game_includes():
-    """The probe's include list. The compiler layer's msvc.h is included
-    only when it is the layer's own (it has a clang part); the seed copy maps
-    the calling conventions away for GCC, which would drop the game's
-    standard calls. When the layer has no string.h yet (the seed copy), an
-    empty stand-in under build/ takes its place, as build/port/shim does for
-    headers no lane has written: <xtl.h> includes it, and the tests use
-    nothing from it. --compat names another copy of the layer."""
-    flags = []
-    msvc_h = ROOT / COMPAT / "msvc.h"
-    if msvc_h.exists() and "__clang__" in msvc_h.read_text(errors="replace"):
-        flags += ["-include", COMPAT + "/msvc.h"]
-    flags += ["-I" + COMPAT, "-Iport/platform", "-Iinclude", "-Ibuild/port/shim"]
-    if not (ROOT / COMPAT / "string.h").exists():
-        stand_in = OUT / "stand-in"
-        stand_in.mkdir(parents=True, exist_ok=True)
-        (stand_in / "string.h").write_text("/* empty stand-in: port/compat has no string.h yet */\n")
-        flags += ["-I" + str(stand_in.relative_to(ROOT))]
-    return flags
+def game_cxx():
+    """The probe's command for a game object without its file: port/probe.py
+    loaded and its command() asked, with the settings port/link.py gives it
+    for the port's compiler, -fsyntax-only replaced by -O1. When the
+    compiler layer has no string.h yet (a seed copy named by --compat), an
+    empty stand-in under build/ comes last on the include path, as
+    build/port/shim does for headers no lane has written: <xtl.h> includes
+    it, and the tests use nothing from it."""
+    global _GAME_CXX
+    if _GAME_CXX is None:
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
+        probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+        settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target="msvc-elf",
+                                      compat=COMPAT, platform="port/platform", host_dirs=[],
+                                      game_build=True)
+        cmd = probe.command(settings, "-", OUT)
+        _GAME_CXX = [c for c in cmd[:-1] if c != "-fsyntax-only"] + [GAME_OPT]
+        if not (ROOT / COMPAT / "string.h").exists():
+            stand_in = OUT / "stand-in"
+            stand_in.mkdir(parents=True, exist_ok=True)
+            (stand_in / "string.h").write_text("/* empty stand-in: the compiler layer has no string.h yet */\n")
+            _GAME_CXX += ["-I" + str(stand_in.relative_to(ROOT))]
+    return list(_GAME_CXX)
+
+
+_GAME_CXX = None
 
 
 def nm_tool():
@@ -199,7 +209,7 @@ def screen_exports(objs, log):
     lines += ['};', '']
     refs.write_text("\n".join(lines))
     obj = OUT / "symbol_check.o"
-    p = run(GAME_CXX + game_includes() + ["-c", str(refs), "-o", str(obj)], log)
+    p = run(game_cxx() + ["-c", str(refs), "-o", str(obj)], log)
     mismatched = []
     if p.returncode != 0:
         print("symbol check: the reference file did not compile")
@@ -235,7 +245,7 @@ def run_family(name, test, objs, log):
             else:
                 compiled = game_src
             game_obj = OUT / ("game_" + pathlib.Path(game_src).stem + ".o")
-            p = run(GAME_CXX + game_includes() + ["-c", compiled, "-o", str(game_obj)], log)
+            p = run(game_cxx() + ["-c", compiled, "-o", str(game_obj)], log)
             if p.returncode != 0:
                 print("%s: %s did not compile" % (name, game_src))
                 print(p.stderr.strip()[-3000:])
@@ -250,7 +260,7 @@ def run_family(name, test, objs, log):
                 print(p.stderr.strip()[-3000:])
                 return {"built": False, "calls": {}}
             game_objs.append(str(compat_obj))
-    p = run(GAME_CXX + game_includes() + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    p = run(game_cxx() + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
     if p.returncode != 0:
         print("%s: the test did not compile" % name)
         print(p.stderr.strip()[-3000:])
