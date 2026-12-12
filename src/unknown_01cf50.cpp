@@ -4794,6 +4794,12 @@ void function_48010(real const *color);
 // 226 or active first 204. NOT kept: order. Both rows of function_142f0 for disable and alpha blend
 // 374 or active first 294, common disable 370, row index 402. Common states with destination selected
 // by mode 315, signed ranges active or zero first 262/276.
+// Device members for the vertex attribute, identity upload or all setup 207 each. All cached state
+// calls with those members 223, mode comparisons zero first 226 or active first 204. NOT kept: order.
+// Common member program on those three 250/258/244, just one device update instead of five.
+// Comparisons with the current setters 211, cached mode states only 209 or 228 with comparisons,
+// cached head only 207/211. All cached with comparisons and two texture stores 226, single stores
+// for each flag output 277 or 308 via the device. The latter two lose the mode in EBP at +0xa.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5874,7 +5880,8 @@ dword g_4b8430;
 // after the second grow call (retail loads [esp+0xd8] into xmm2 and then [esp+0x54] into xmm3, ours the other
 // way round); the row 12 products in named locals (11), the up component in a local (238) and the permuter
 // (19 tries, 250 s) do not move it.
-// score 127 (was 127): main's body. On the reference form (the model entry's address bound to a const
+// score 127 (was 127): the Fast constant upload restores the earlier reload order. The model
+// lookup still folds LEA and the load at +0xc2. On the reference form (the model entry's address bound to a const
 // reference, the index < 0 test ahead of the geometry load: 2 in the plain check, kept only on a match) the
 // only difference left is two independent float reloads after the second SetVertexData4f grow call (retail
 // loads [esp+0xd8] into xmm2 and then [esp+0x54] into xmm3, ours the other way round).
@@ -6014,6 +6021,19 @@ dword g_4b8430;
 // packed position, s_stream_description, size bounds, size expanded in place, scalar clamp or inline stipple 9.
 // Named interval 11, packed selectors alone or with position 452, transform scale 216, pre-scaled axes
 // in place or separate 532/330. NOT kept: reference binding and one-caller helpers.
+// The one-vector Fast upload at 0x4e3f9 gives 127 alone from 137, 125 with the signed index test
+// split off or also with s_tag_reference. The ordinary upload and packed draw handle give 132.
+// On the entry-reference diagnostic the Fast upload gives 2 at +0x736. After the second buffer
+// grow the +0x54 reload into XMM3 still precedes +0xd8 into XMM2. Component stores or packed
+// handle 2 with Fast, 9 without. Distance class local 445. Member upload 2/9, member stipple or
+// indexed draw 2. Copies from output buffers 151, decode into up 340. Accumulate per component 2,
+// vector3f_assign on cosine or sine terms 333/326, vector3f_scale 333/326, vector3f_add_scaled 333.
+// Inline submission per axis 549, with assigned or gathered vector 530, early translation 552.
+// Assign scaled rows just before output 111, transposed matrix 127. NOT kept: reference binding,
+// split index check, one-caller helpers.
+// With the reference and Fast call, function_1c8a0 with word locals or direct arguments 59/59.
+// Entry pointer local bound by reference or both pointers as at function_4ebd0 2, block first 25.
+// Word draw range 2, scope by count or valid geometry 2/2. NOT kept: reference binding and order.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6041,7 +6061,7 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
         real local_0 = *(real *)(definition + 8);
         real local_1 = *(real *)(definition + 0xc);
         real constants[4] = {g_52598c[handle >> 30], g_525998[handle >> 30], 0.0f, 1.0f};
-        D3DDevice_SetVertexShaderConstant(-43, constants, 1);
+        D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
         point3f center;
         center.x = node->center.x - 4.0f;
         center.y = node->center.y - 4.0f;
@@ -6672,6 +6692,16 @@ extern dword g_4e6494;
 // Inline setup from entry or tag data 3/62, last read at call 48/126. Word first and count 67/107, separate
 // index buffer 3. Tag instance, positive support branch, positive section counts, failed setup continue or
 // typed stage table 3 each, final read at call 48 each. NOT kept: grouped lookup, order, one-caller helpers.
+// At 129, function_1c8a0 with the grouped program lookup 72, with nested or direct inputs 108/112.
+// At 108 the three loads agree but the draw stays out of line. Separate part list 3 or 48 with the
+// final read in the call. References to the outer array, address field or first header 3 each, final
+// read in the call 48/48/126. Program pointer slot or tag by reference 101/100. s_lookup_4b2d0 for
+// stage and range 177 with program locals, 140 with both lookups, 178 with last read in the call.
+// Geometry shared from header or record to draw 3, from setup 48. The header still takes EAX at +0x266.
+// Group only the pass or the program 126. Pointer references for pass, program, both or entry
+// 126/140/140/144. NOT kept: lookup grouping, reference binding and order.
+// Member transform, indexed draw, states or all three 3 each. Member path with record in the call
+// 48 or plain pass locals 126. General transform upload 215 or 213 with record in call.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7171,6 +7201,14 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // depth divided in place 542. Facing and projection loops 570, product loop 543, horizontal and vertical
 // terms or basis_dot_xzy with forward first 542. Intensity in steps or axis loop starting from direction
 // or scale 542. Both scale copies remain where retail multiplies XMM3, XMM4 and XMM2 in place.
+// Pass the real_point3d_set result to function_48b00 243. vector3f_add_scaled separate or in place
+// 561/561, separate final opacity product with either clamp 246. With PIN and the short passes,
+// separate fade or point setter at call 542, vector3f_add_scaled 566 both ways. The vector forms
+// defer the stores, but load the origin early. Returning a point by value 580, also writing strength
+// 572, with PIN, named terms or basis_dot_xzy 572 each. Point offset and projection together 542.
+// NOT kept: one-caller helpers. Facing from the projected point 243 or 542 with PIN, paired vector and
+// point setters 561, reversed coordinates, scoped products or side term accumulated separately 542.
+// Even with the countdown at ESP+0x20 the two MOVAPS copies shift the code up to the loop padding.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
