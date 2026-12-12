@@ -2773,9 +2773,9 @@ bool __stdcall function_fdc70(long weapon_index, short magazine_index)
         if (current || weapon_index == other_weapon)
         {
             if (magazine_index == 0)
-                result = function_e68c0(current ? 0 : 10, unit_index);
+                result = function_e68c0(unit_index, current ? 0 : 10);
             if (magazine_index == 1)
-                result = function_e68c0(current ? 1 : 11, unit_index);
+                result = function_e68c0(unit_index, current ? 1 : 11);
         }
     }
     return result;

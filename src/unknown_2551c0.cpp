@@ -30,7 +30,7 @@ real function_30bf0(vector3f *v);
 bool function_26bf10(long object_index);
 long function_1fa7f0(void);
 void function_cfec0(long unit_index);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 short g_470b4c = -1;
 short g_470b50 = -2;
@@ -130,7 +130,7 @@ bool __stdcall function_2551f0(long actor_index, s_slot *slot)
 		s_unit_0c_view *unit = (s_unit_0c_view *)object_get(actor->unknown018);
 		if (*(short *)((byte *)unit + unit->unknown346 + 0x36) != 0)
 		{
-			function_e68c0(0x27, actor->unknown018);
+			function_e68c0(actor->unknown018, 0x27);
 		}
 		result = true;
 	}

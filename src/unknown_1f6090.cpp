@@ -743,7 +743,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		long unit_index = actor->unknown018;
 		if (function_e70b0(unit_index).value == 0)
 		{
-			if (function_e68c0(0x33, unit_index))
+			if (function_e68c0(unit_index, 0x33))
 				function_114b60(NONE, 0x10, actor->unknown018, 0xd, NULL);
 			actor->unknown226 = true;
 		}
@@ -758,15 +758,15 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 
 		if (action == 6 || action == 7)
 		{
-			function_e68c0(0x27, unit_index);
+			function_e68c0(unit_index, 0x27);
 		}
 		else if ((actor->unknown4ac == 6 || actor->unknown4ac == 5 || actor->unknown4ac == 3) &&
 			!actor->unknown229 && (block->flags & 0x20))
 		{
 			if (action == 5)
-				function_e68c0(0x28, unit_index);
+				function_e68c0(unit_index, 0x28);
 			else if (!actor->unknown264)
-				function_e68c0(0x2c, unit_index);
+				function_e68c0(unit_index, 0x2c);
 			actor->unknown5d0 = false;
 		}
 		else if (entry->type == 2)
@@ -811,7 +811,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 				}
 				else
 				{
-					function_e68c0(0x27, unit_index);
+					function_e68c0(unit_index, 0x27);
 				}
 			}
 			actor->unknown5d0 = false;
@@ -820,9 +820,9 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		{
 			byte const *other = (byte const *)function_1e4990(actor->unknown054);
 			if ((block->flags & 0x20) || (other && (*other & 2)))
-				function_e68c0(0x28, unit_index);
+				function_e68c0(unit_index, 0x28);
 			else
-				function_e68c0(0x27, unit_index);
+				function_e68c0(unit_index, 0x27);
 		}
 	}
 
