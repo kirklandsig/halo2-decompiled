@@ -5,7 +5,16 @@
    prints each failing check and exits non-zero if any fails. port/probe.py
    --runtime builds and runs it in each mode, and with --target msvc as a
    Windows program, linked with a Windows C library (--wine runs it). Only
-   names the game itself uses are called. */
+   names the game itself uses are called, but for the three the test needs
+   for itself, which it declares below: the runtime's own question about a
+   block (port_operator_new_owns), the stand-in for the platform's path
+   mapping, and getenv, which chooses the test's second mode.
+
+   The second mode (the environment variable PORT_RUNTIME_TEST set to
+   delete-pool-object, for a build whose operator delete is the runtime's)
+   releases an object that lies in a pool with delete: the runtime must
+   refuse it with its message and stop the program. probe.py runs it after
+   the checks and reads the message. */
 
 #include <string.h>
 #include <stdlib.h>
@@ -85,6 +94,276 @@ static int __cdecl compare_longs(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
+/* ------------------------------------------------------------------------
+   The sort (the game's qsort is the runtime's own on every host). */
+
+/* an element with its key and the place it had before the sort */
+struct sort_item
+{
+	long key;
+	long order;
+};
+
+/* a wider element, sorted through the heap's room when there are many */
+struct sort_wide
+{
+	long key;
+	long order;
+	long payload[8];
+};
+
+/* the test's own generator, so every host sorts the same arrays (and the
+   rand check below still starts from rand's first value) */
+static unsigned long sort_seed = 261;
+
+static unsigned long sort_random(void)
+{
+	sort_seed = (sort_seed * 1103515245u + 12345u) & 0xffffffffu;
+	return sort_seed >> 8;
+}
+
+static long sort_calls;
+
+static int __cdecl sort_by_key(const void *a, const void *b)
+{
+	long x = ((const sort_item *)a)->key, y = ((const sort_item *)b)->key;
+	sort_calls++;
+	return x < y ? -1 : x > y;
+}
+
+/* compare functions that never answer 0, as two of the game's: -1 for
+   equal keys (the AI's tracking candidates), 1 for equal keys (its prop
+   candidates) */
+static int __cdecl sort_equal_as_less(const void *a, const void *b)
+{
+	long x = ((const sort_item *)a)->key, y = ((const sort_item *)b)->key;
+	return x > y ? 1 : -1;
+}
+
+static int __cdecl sort_equal_as_greater(const void *a, const void *b)
+{
+	long x = ((const sort_item *)a)->key, y = ((const sort_item *)b)->key;
+	return x < y ? -1 : 1;
+}
+
+/* no order at all: -1, 0 or 1 at random */
+static int __cdecl sort_at_random(const void *a, const void *b)
+{
+	(void)a;
+	(void)b;
+	return (int)(sort_random() % 3) - 1;
+}
+
+/* the lobby's compare: the elements are player indices, the key is the
+   player's team (session_lobby_screen.cpp) */
+static const char sort_teams[8] = {1, 0, 1, 0, 0, 1, 1, 0};
+
+static int __cdecl sort_by_team(const void *a, const void *b)
+{
+	char x = sort_teams[*(const long *)a], y = sort_teams[*(const long *)b];
+	return x > y ? 1 : x < y ? -1 : 0;
+}
+
+static int __cdecl sort_by_first_byte(const void *a, const void *b)
+{
+	unsigned char x = *(const unsigned char *)a, y = *(const unsigned char *)b;
+	return x < y ? -1 : x > y;
+}
+
+/* the array under test lies between two guard zones, which no sort may
+   touch */
+#define SORT_MOST 2000
+#define SORT_GUARD 16
+static sort_item sort_storage[SORT_GUARD + SORT_MOST + SORT_GUARD];
+static sort_item *const sort_array = sort_storage + SORT_GUARD;
+static sort_wide sort_wide_storage[2 + 600 + 2];
+static unsigned char sort_bytes[8 + 3 * 300 + 8];
+
+static void sort_fill(long count, long keys)
+{
+	for (long i = 0; i < SORT_GUARD; i++) {
+		sort_storage[i].key = sort_storage[i].order = 0x5a5a5a5a;
+		sort_array[count + i].key = sort_array[count + i].order = 0x5a5a5a5a;
+	}
+	for (long i = 0; i < count; i++) {
+		sort_array[i].key = (long)(sort_random() % (unsigned long)keys);
+		sort_array[i].order = i;
+	}
+}
+
+static int sort_guards_whole(long count)
+{
+	for (long i = 0; i < SORT_GUARD; i++)
+		if (sort_storage[i].key != 0x5a5a5a5a || sort_storage[i].order != 0x5a5a5a5a ||
+		    sort_array[count + i].key != 0x5a5a5a5a || sort_array[count + i].order != 0x5a5a5a5a)
+			return 0;
+	return 1;
+}
+
+/* every element of the array is there once (by its first place) */
+static int sort_elements_whole(long count)
+{
+	static char seen[SORT_MOST];
+	memset(seen, 0, sizeof(seen));
+	for (long i = 0; i < count; i++) {
+		long order = sort_array[i].order;
+		if (order < 0 || order >= count || seen[order])
+			return 0;
+		seen[order] = 1;
+	}
+	return 1;
+}
+
+/* a count for one random array: mostly short, as the game's lists are, and
+   one in ten up to the longest (the network priority list's 2,000) */
+static long sort_count(long round)
+{
+	return 2 + (long)(sort_random() % (round % 10 == 9 ? SORT_MOST - 1 : 38));
+}
+
+static void sort_checks(void)
+{
+	/* the lobby's case: players 0 to 7 in join order on teams 1 0 1 0 0 1
+	   1 0, sorted by team, stay in join order within each team */
+	{
+		long players[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+		static const long sorted[8] = {1, 3, 4, 7, 0, 2, 5, 6};
+		qsort(players, 8, sizeof(long), sort_by_team);
+		CHECK(!memcmp(players, sorted, sizeof(sorted)));
+	}
+	/* random arrays with few keys: sorted, equal elements in their first
+	   order, every element there once, nothing outside the array written */
+	{
+		long sorted = 0, stable = 0, whole = 0, rounds = 10000;
+		for (long round = 0; round < rounds; round++) {
+			long count = sort_count(round);
+			int in_order = 1, kept = 1;
+			sort_fill(count, 4);
+			qsort(sort_array, count, sizeof(sort_item), sort_by_key);
+			for (long i = 1; i < count; i++) {
+				if (sort_array[i - 1].key > sort_array[i].key)
+					in_order = 0;
+				if (sort_array[i - 1].key == sort_array[i].key &&
+				    sort_array[i - 1].order > sort_array[i].order)
+					kept = 0;
+			}
+			sorted += in_order;
+			stable += kept;
+			whole += sort_elements_whole(count) && sort_guards_whole(count);
+		}
+		CHECK(sorted == rounds);
+		CHECK(stable == rounds);
+		CHECK(whole == rounds);
+	}
+	/* a compare that answers -1 for equal elements keeps their first
+	   order, and one that answers 1 reverses it exactly: the compare
+	   function gets the earlier element first, on every host */
+	{
+		long kept = 0, reversed = 0, rounds = 10000;
+		for (long round = 0; round < rounds; round++) {
+			long count = sort_count(round);
+			int first_order = 1, last_order = 1;
+			sort_fill(count, 4);
+			qsort(sort_array, count, sizeof(sort_item), sort_equal_as_less);
+			for (long i = 1; i < count; i++)
+				if (sort_array[i - 1].key > sort_array[i].key ||
+				    (sort_array[i - 1].key == sort_array[i].key &&
+				     sort_array[i - 1].order > sort_array[i].order))
+					first_order = 0;
+			kept += first_order && sort_guards_whole(count);
+			sort_fill(count, 4);
+			qsort(sort_array, count, sizeof(sort_item), sort_equal_as_greater);
+			for (long i = 1; i < count; i++)
+				if (sort_array[i - 1].key > sort_array[i].key ||
+				    (sort_array[i - 1].key == sort_array[i].key &&
+				     sort_array[i - 1].order < sort_array[i].order))
+					last_order = 0;
+			reversed += last_order && sort_guards_whole(count);
+		}
+		CHECK(kept == rounds);
+		CHECK(reversed == rounds);
+	}
+	/* a compare that answers at random: every element is still there once
+	   and nothing outside the array is written */
+	{
+		long whole = 0, rounds = 10000;
+		for (long round = 0; round < rounds; round++) {
+			long count = sort_count(round);
+			sort_fill(count, 4);
+			qsort(sort_array, count, sizeof(sort_item), sort_at_random);
+			whole += sort_elements_whole(count) && sort_guards_whole(count);
+		}
+		CHECK(whole == rounds);
+	}
+	/* no elements, or one: the compare function is not called */
+	{
+		sort_fill(1, 4);
+		sort_calls = 0;
+		qsort(sort_array, 0, sizeof(sort_item), sort_by_key);
+		qsort(sort_array, 1, sizeof(sort_item), sort_by_key);
+		CHECK(sort_calls == 0 && sort_array[0].order == 0 && sort_guards_whole(1));
+	}
+	/* wide elements, enough of them that the merge's room comes from the
+	   heap: whole elements move, in a stable order */
+	{
+		long right = 0, rounds = 200;
+		for (long round = 0; round < rounds; round++) {
+			long count = 100 + (long)(sort_random() % 501);
+			sort_wide *wide = sort_wide_storage + 2;
+			int ok = 1;
+			memset(sort_wide_storage, 0x5a, sizeof(sort_wide_storage));
+			for (long i = 0; i < count; i++) {
+				wide[i].key = (long)(sort_random() % 7);
+				wide[i].order = i;
+				for (long k = 0; k < 8; k++)
+					wide[i].payload[k] = i * 31 + k;
+			}
+			qsort(wide, count, sizeof(sort_wide), sort_by_key);
+			for (long i = 0; i < count; i++) {
+				if (i && (wide[i - 1].key > wide[i].key ||
+				          (wide[i - 1].key == wide[i].key && wide[i - 1].order > wide[i].order)))
+					ok = 0;
+				for (long k = 0; k < 8; k++)
+					if (wide[i].payload[k] != wide[i].order * 31 + k)
+						ok = 0;
+			}
+			for (long i = 0; i < 2 * (long)sizeof(sort_wide); i++)
+				if (((unsigned char *)sort_wide_storage)[i] != 0x5a ||
+				    ((unsigned char *)(wide + count))[i] != 0x5a)
+					ok = 0;
+			right += ok;
+		}
+		CHECK(right == rounds);
+	}
+	/* elements of an odd size (3 bytes: a key and a 16-bit place) */
+	{
+		long right = 0, rounds = 1000;
+		for (long round = 0; round < rounds; round++) {
+			long count = 2 + (long)(sort_random() % 299);
+			unsigned char *bytes = sort_bytes + 8;
+			int ok = 1;
+			memset(sort_bytes, 0x5a, sizeof(sort_bytes));
+			for (long i = 0; i < count; i++) {
+				bytes[i * 3] = (unsigned char)(sort_random() % 5);
+				bytes[i * 3 + 1] = (unsigned char)i;
+				bytes[i * 3 + 2] = (unsigned char)(i >> 8);
+			}
+			qsort(bytes, count, 3, sort_by_first_byte);
+			for (long i = 1; i < count; i++) {
+				long before = bytes[i * 3 - 2] | bytes[i * 3 - 1] << 8;
+				long after = bytes[i * 3 + 1] | bytes[i * 3 + 2] << 8;
+				if (bytes[i * 3 - 3] > bytes[i * 3] || (bytes[i * 3 - 3] == bytes[i * 3] && before > after))
+					ok = 0;
+			}
+			for (long i = 0; i < 8; i++)
+				if (sort_bytes[i] != 0x5a || bytes[count * 3 + i] != 0x5a)
+					ok = 0;
+			right += ok;
+		}
+		CHECK(right == rounds);
+	}
+}
+
 static unsigned short x87_control_word(void)
 {
 	unsigned short word;
@@ -115,6 +394,41 @@ struct constructed
 	long value;
 	constructed() : value(42) {}
 };
+
+/* Is this build's operator delete the runtime's? It is where the compiler
+   names the allocation functions as Microsoft's compiler does (clang's
+   msvc targets, which define _MSC_VER); a GCC or clang linux build calls
+   the host C++ library's instead, and the runtime's are not in its link. */
+#if defined(_MSC_VER)
+#define PORT_TEST_RUNTIME_HEAP 1
+/* the runtime's own question: did operator new hand this address out, and
+   has operator delete not taken it back? */
+extern "C" int __cdecl port_operator_new_owns(const void *block);
+#else
+#define PORT_TEST_RUNTIME_HEAP 0
+#endif
+
+/* the C library's, to choose the test's mode; the game does not call it,
+   so port/compat's stdlib.h does not declare it */
+extern "C" char *__cdecl getenv(const char *name);
+
+/* The second mode: an object constructed in a pool (static storage here,
+   as the game's pools are blocks of its own) is released with delete, as
+   a class does whose deleting destructor reaches operator delete instead
+   of the pool's release. The runtime's operator delete must refuse the
+   address and stop the program; a return from it is the failure. The
+   object's address is printed first, for probe.py to find in the
+   message. */
+static int delete_pool_object(void)
+{
+	static long pool[64];
+	constructed *volatile object = new (pool + 8) constructed;
+	printf("%08lX\n", (unsigned long)object);
+	fflush(0);
+	delete object;
+	printf("operator delete returned\n");
+	return 1;
+}
 
 /* A stand-in for the platform runtime's console path mapping, which the
    runtime's fopen calls when it is linked (it is not a game name): the
@@ -152,6 +466,12 @@ int main()
 	char text[64];
 	wchar_t wide[64];
 	int result;
+
+	{
+		const char *mode = getenv("PORT_RUNTIME_TEST");
+		if (mode && !strcmp(mode, "delete-pool-object"))
+			return delete_pool_object();
+	}
 
 	/* _vsnprintf: bound and result */
 	memset(text, '#', sizeof(text));
@@ -284,6 +604,52 @@ int main()
 		delete[] array;
 		delete object;
 	}
+#if PORT_TEST_RUNTIME_HEAP
+	/* the runtime's operator delete knows the blocks operator new handed
+	   out, and no other address: not one inside a block, not a pool's or
+	   the stack's, not a block already released */
+	{
+		static long pool[16];
+		long on_stack = 0;
+		long *array = new long[3];
+		constructed *object = new constructed;
+		void *array_address = array, *object_address = object;
+		CHECK(port_operator_new_owns(array) && port_operator_new_owns(object));
+		CHECK(!port_operator_new_owns(array + 1) && !port_operator_new_owns(pool + 4) &&
+		      !port_operator_new_owns(&on_stack) && !port_operator_new_owns(0));
+		delete[] array;
+		delete object;
+		CHECK(!port_operator_new_owns(array_address) && !port_operator_new_owns(object_address));
+		/* a null pointer is released without a word */
+		operator delete((void *)0);
+		operator delete[]((void *)0);
+		/* many blocks, so the runtime's table grows, released in another
+		   order than they were made */
+		static constructed *many[5000];
+		long owned = 0, gone = 0, kept = 0;
+		for (long i = 0; i < 5000; i++) {
+			many[i] = new constructed;
+			if (!many[i])
+				break;
+		}
+		for (long i = 0; i < 5000; i++)
+			owned += port_operator_new_owns(many[i]);
+		for (long i = 0; i < 5000; i += 2)
+			delete many[i];
+		for (long i = 0; i < 5000; i++)
+			if (i % 2)
+				kept += port_operator_new_owns(many[i]);
+			else
+				gone += !port_operator_new_owns(many[i]);
+		CHECK(owned == 5000 && gone == 2500 && kept == 2500);
+		for (long i = 4999; i > 0; i -= 2)
+			delete many[i];
+		owned = 0;
+		for (long i = 0; i < 5000; i++)
+			owned += port_operator_new_owns(many[i]);
+		CHECK(owned == 0);
+	}
+#endif
 	/* 64-bit division and remainder, which clang's code for the msvc
 	   targets leaves to _alldiv, _aulldiv, _allrem and _aullrem; volatile
 	   so that no compiler works the results out itself */
@@ -339,6 +705,7 @@ int main()
 		qsort(values, 5, sizeof(long), compare_longs);
 		CHECK(values[0] == -3 && values[1] == 0 && values[2] == 2 && values[3] == 5 && values[4] == 9);
 	}
+	sort_checks();
 	CHECK(strlen("four") == 4 && !memcmp("abc", "abd", 2));
 	CHECK(abs(-5) == 5 && abs(-7L) == 7L && abs(-2.5f) == 2.5f);
 	CHECK(sqrt(16.0) == 4.0 && sqrt(2.25f) == 1.5f && floor(-1.5) == -2.0);

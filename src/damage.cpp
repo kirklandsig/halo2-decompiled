@@ -4597,6 +4597,13 @@ enum
 // ahead of the parent walk 451 (1889 B); the walk's parent read through a named object pointer 309 (same code); the
 // walk index declared at function scope ahead of the walk test 318; the attacker's player index named for the event
 // test and call 312; the report declared at function scope 309 (same code). Body unchanged.
+// M3 lane 8 r310 (reduced-image screen with 0xd9b60/0xdb210/0xd8cb0/0xd82e0, all MATCH each run; control 309). Ranking:
+// the victim's player index (56, EAX) ranks above the event word (38, EBX); retail behaves as if the word is coloured
+// first. Evidence for the reported block's read: matched 0xd9110 reads the shield material through the accumulator's
+// info pointer, the path retail takes. `kill = true` ahead of the 0x84 store 307; the body flag first, friendly ahead
+// of the definition and `kill = true` first 306 (both statement order, match-only); the reported block's shield
+// material through the accumulator's info, re-measured, 297 (1882 B); the three order forms with that read 291 (1882 B,
+// the lead, match-only); that lead with the pass loop as a pre-decrement `while` 291 (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6841,6 +6848,11 @@ struct s_damage_object_creation
 // 248 (776 B, frame 0x13dc). On 29: the piece's complement named once (`~` of the 0xdb810 result) for the mask update
 // and the creation's node mask 29 (same code; on main 167, same code); the search's test as `!((detached_nodes >> i) &
 // 1)` 113 (808 B). Body unchanged.
+// M3 lane 1 r241 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On main:
+// the second section test alone written `((word)section_mask_b >> i) & 1` 201 (811 B, +0x56); the first alone so 203
+// (811 B, +0x44); `info` declared in the `if` condition with the bound read at each test 179 (811 B); the count
+// `long const` 167; the count as a second declarator of the `for` initialiser 167 (both the same code); the info
+// lookup ahead of the definition lookup 227 (first +0x13: the definition load then follows the call). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
