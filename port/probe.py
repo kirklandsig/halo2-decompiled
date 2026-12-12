@@ -38,6 +38,13 @@ as the whole game's build has it (--no-game-build leaves it out); GCC's
 command is the coordinator's probe command, without it (--game-build adds
 it).
 
+Two Microsoft rules that single game files rely on have compile-side
+answers in the port's command: clang's -Xclang -fdebugger-support (a
+pointer compared with 0 by >) and port/compat/late_inline.h, which
+port/compat/msvc.h includes (a function declared inline after its
+definition). --without pointer-compare and --without late-inline leave one
+out, to see whether the game's source still needs it.
+
 Kinds of first error:
   platform layer   a type, call, constant or header of the console's
                    libraries (system services, Xbox Live, networking, sound,
@@ -100,7 +107,15 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
 # switches on an HRESULT with cases written as 0x8007000e, which clang's
 # C++11 rejects as narrowing by default and Microsoft's compiler, of C++98's
 # time, converts; unknown_0b3d30.cpp). By default clang also gets the
-# console build's fastcall default (--cc) and C++11 (--std); see main(). "msvc" follows
+# console build's fastcall default (--cc) and C++11 (--std); see main().
+# -fdebugger-support is a front-end option (-Xclang) that lets a pointer be
+# compared with an integer by < or >: Microsoft's compiler accepts a pointer
+# compared with 0 that way, and one game file has it (if (file > 0), a
+# FILE *, unknown_2d7aa0.cpp:27 and :59), which is an error in C++ for clang
+# otherwise. The comparison is compiled as the unsigned one a pointer
+# comparison is. Every other game file's object code is the same with and
+# without it (port/README.md, "The two files clang used to reject"; --without
+# pointer-compare leaves it out). "msvc" follows
 # Microsoft's object layout: a pointer to a member function of a
 # single-inheritance class is 4 bytes, as the game's size checks expect.
 # "linux" is the host's 32-bit target, with GCC's layout. "msvc-elf" is
@@ -110,7 +125,7 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
 CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
                 "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
-                "-Wno-c++11-narrowing",
+                "-Wno-c++11-narrowing", "-Xclang", "-fdebugger-support",
                 "-fno-exceptions", "-fno-rtti", "-fcheck-new",
                 "-w", "-ferror-limit=50",
                 "-fno-color-diagnostics"]
@@ -512,9 +527,40 @@ def game_build(args):
     return args.compiler == "clang" and not getattr(args, "no_game_build", False)
 
 
+# --without: the compile-side answers to two Microsoft rules that single
+# game files rely on, each of which can be left out to see whether the
+# game's source still needs it (port/README.md, "The two files clang used
+# to reject"): the flags an answer adds to clang's command, and the macro
+# that says it is left out (it turns the answer's header off, or the
+# runtime test's checks of it).
+ANSWERS = {
+    "pointer-compare": {"flags": ["-Xclang", "-fdebugger-support"],
+                        "define": "PORT_NO_POINTER_COMPARE"},
+    "late-inline": {"flags": [], "define": "PORT_NO_LATE_INLINE"},
+}
+
+
+def without_answers(args, flags):
+    """flags without the options of the answers --without names, and the
+    defines that turn their headers off."""
+    left_out = getattr(args, "without", None) or ()
+    defines = []
+    for name in left_out:
+        answer = ANSWERS[name]
+        drop = answer["flags"]
+        for i in range(len(flags) - len(drop) + 1):
+            if drop and flags[i:i + len(drop)] == drop:
+                flags = flags[:i] + flags[i + len(drop):]
+                break
+        if answer["define"]:
+            defines.append("-D" + answer["define"])
+    return flags, defines
+
+
 def command(args, src, out_dir):
     defines = ["-DGAME_BUILD=1"] if game_build(args) else []
     if args.compiler == "gcc":
+        defines += without_answers(args, [])[1]
         return ["g++"] + with_std(GCC_FLAGS, args.std) + defines + includes(args) + [src]
     extra = list(defines)
     if args.cc == "fastcall":
@@ -524,8 +570,8 @@ def command(args, src, out_dir):
     if args.target.startswith("msvc"):
         for d in args.host_dirs:
             extra += ["-idirafter", d]
-    return ["clang++"] + CLANG_TARGETS[args.target] + with_std(CLANG_COMMON, args.std) + \
-        includes(args) + extra + [src]
+    common, off = without_answers(args, with_std(CLANG_COMMON, args.std))
+    return ["clang++"] + CLANG_TARGETS[args.target] + common + includes(args) + extra + off + [src]
 
 
 def log_name(src):
@@ -591,12 +637,22 @@ def host_library_names():
     return names
 
 
+# The survey's group of C++ names (Microsoft's or the host's mangling) that
+# no compiled game file defines: the functions of a game file that did not
+# compile, the platform layer's and the console libraries' C++ names (the
+# voice engine, the graphics device's own functions, a library class), and
+# game inline functions that no object keeps a copy of at this optimisation
+# level (port/link.py keeps those through generated units).
+CXX_GROUP = "C++ names (not compiled, platform, library, inline)"
+
+
 def symbol_survey(args, out_dir):
     """--objects: the external symbols the compiled game files need that no
     compiled game file defines, grouped: the port's runtime (port/compat),
-    the host's C library, the console's libraries or a game file that does
-    not compile yet, and compiler support (names the compiler itself calls).
-    Written to undefined.txt; returns the summary lines."""
+    the host's C library, compiler support (names the compiler itself
+    calls), the console's libraries by their C names, the platform layer's
+    own port_ names, and C++ names (CXX_GROUP). Written to undefined.txt;
+    returns the summary lines."""
     tool = nm_tool()
     objects = sorted((out_dir / "obj").glob("*.o"))
     if not tool or not objects:
@@ -623,7 +679,7 @@ def symbol_survey(args, out_dir):
     groups = {"port runtime": [], "host C library": [], "compiler support": [],
               "console library (C names)": [],
               "platform layer's own port_ names": [],
-              "game C++ functions this run did not compile": []}
+              CXX_GROUP: []}
     # names the compiler itself calls on the msvc targets (stack probes,
     # 64-bit division, the floating-point marker, pure virtual calls, ...)
     support_re = re.compile(r"^(_?_chkstk|__?alloca_probe|_?_all(div|rem|mul|shl|shr|dvrm)|_?_aull(div|rem|shr|dvrm)|"
@@ -657,7 +713,7 @@ def symbol_survey(args, out_dir):
             # port/compat/time.h)
             groups["host C library"].append(name)
         elif name.startswith("?") or name.startswith("_Z"):
-            groups["game C++ functions this run did not compile"].append(name)
+            groups[CXX_GROUP].append(name)
         else:
             groups["console library (C names)"].append(name)
     lines = ["objects: %d object files; %d external names no compiled game file defines"
@@ -679,7 +735,7 @@ def symbol_survey(args, out_dir):
     text = []
     for kind, names in groups.items():
         lines.append("  %-52s %4d" % (kind, len(names)))
-        if names and not kind.startswith("game"):
+        if names and kind != CXX_GROUP:
             lines.append("      " + ", ".join(names[:60]) + (", ..." if len(names) > 60 else ""))
         text.append("## %s (%d)" % (kind, len(names)))
         text.extend("%s  (%d files)" % (n, len(undefined[n])) if n in undefined else n
@@ -1264,8 +1320,8 @@ def windows_link(args, out_dir):
         from_runtime = sorted(n for n, refs in missing.items() if runtime.name in refs)
         (win / (name + ".missing.txt")).write_text(
             "\n".join("%s  (%s)" % (n, ", ".join(sorted(missing[n])[:8])) for n in sorted(missing)) + "\n")
-        lines.append("  %-9s %s; %d names missing: %d console library calls (stdcall), %d game C++ "
-                     "functions, %d other; %d duplicate definitions"
+        lines.append("  %-9s %s; %d names missing: %d console library calls (stdcall), %d C++ "
+                     "names, %d other; %d duplicate definitions"
                      % (name, "links" if image.exists() else "no image", len(missing), len(stdcall),
                         len(cxx), len(other), len(duplicates)))
         lines.append("      the runtime's names this library also has: %d, %s"
@@ -1340,6 +1396,12 @@ def main():
                          "the checker's stand-ins for them out)")
     ap.add_argument("--no-game-build", action="store_true",
                     help="clang: leave GAME_BUILD undefined, as the checker's build has it")
+    ap.add_argument("--without", action="append", choices=tuple(ANSWERS), default=[], metavar="ANSWER",
+                    help="leave out one of the compile-side answers to a Microsoft rule, to see "
+                         "which files still need it: pointer-compare (clang's -Xclang "
+                         "-fdebugger-support, for a pointer compared with 0 by >) or late-inline "
+                         "(port/compat/late_inline.h, for a function declared inline after its "
+                         "definition); may be given twice")
     ap.add_argument("--keep-ii", action="store_true", help="with --strip-asm, keep the stripped files")
     ap.add_argument("--compare", metavar="TAG",
                     help="list files that passed in an earlier run's results but fail now")
@@ -1430,6 +1492,7 @@ def main():
         (" " + args.std if args.std else "") + " " + args.cc + \
         (" host headers" if args.host_dirs else "") + (" --strip-asm" if args.strip_asm else "") + \
         (" GAME_BUILD=1" if game_build(args) else "") + \
+        "".join(" without " + w for w in args.without) + \
         (" -O" + args.opt if args.objects else "") + \
         (" platform from " + " ".join(args.platform_from) if args.platform_from else
          " platform " + args.platform if args.platform != "port/platform" else "")

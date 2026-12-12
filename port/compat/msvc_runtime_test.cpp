@@ -465,6 +465,26 @@ int main()
 		}
 	}
 
+#if defined(__clang__) && !defined(PORT_NO_POINTER_COMPARE)
+	/* a pointer compared with 0 by >, as the game's binary file writer
+	   tests its FILE * before it closes it (if (file > 0 && owns_file),
+	   unknown_2d7aa0.cpp). The port's clang flags accept the form
+	   (-fdebugger-support). It must be an unsigned comparison, so that a
+	   pointer in the upper half of the address space, where a 32-bit
+	   program's memory can be, still counts as set; a signed one would
+	   leave such a file open. GCC rejects the form, so only clang's builds
+	   have these checks. The pointers are volatile so that the comparison
+	   is made when the test runs. */
+	{
+		static FILE *volatile low = (FILE *)0x1000;
+		static FILE *volatile high = (FILE *)0x90000000;
+		static FILE *volatile none = 0;
+		CHECK(low > 0);
+		CHECK(high > 0);
+		CHECK(!(none > 0));
+	}
+#endif
+
 	printf("%d of %d runtime checks pass\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }
