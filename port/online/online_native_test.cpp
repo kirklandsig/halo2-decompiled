@@ -1,17 +1,22 @@
 /* port: checks the native networking (online_native.cpp) on the loopback
-   interface, calling it the way the game's callers do: the transport's
-   datagram endpoints (UDP and the voice-and-data kind), a TCP connection
-   made without blocking and watched with select as
-   transport_endpoint_test_connection 0xb52b0 watches it, the reasons
-   WSAGetLastError gives, and the key and connection calls. Built as a game
-   file is built, so every call goes through the decorated name a game
-   object uses; online_native_test_host.c plays the far end of the TCP
-   connection. build_test.py --native builds, links and runs it; it prints
-   one line per failed check and exits nonzero on any. */
+   interface, calling it the way the game's callers do: start-up as
+   function_8d840 0x8d840 makes it, the transport's datagram endpoints (UDP
+   and the voice-and-data kind), a TCP connection made without blocking and
+   watched with select as transport_endpoint_test_connection 0xb52b0
+   watches it, the reasons WSAGetLastError gives, the key, address and
+   connection calls, a peer's datagrams between two processes (a session's
+   host and a client joining it, each with its own port base) with the
+   host finding the client's console address and key as function_07ab60
+   0x7ab60 does, quality-of-service probes (in one process and between
+   the two) read as network_qos.cpp reads them, and the link going down. Built as a game file is built,
+   so every call goes through the decorated name a game object uses;
+   online_native_test_host.c plays the far end of the TCP connection and
+   sets the port's settings. build_test.py --native builds, links and runs
+   it; it prints one line per failed check and exits nonzero on any. */
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "xtl_net.h"
+#include "xonline.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -21,10 +26,18 @@ int __attribute__((cdecl)) port_test_listen(unsigned short *port);
 int __attribute__((cdecl)) port_test_accept(int listener);
 int __attribute__((cdecl)) port_test_echo(int s);
 int __attribute__((cdecl)) port_test_close(int s);
+int __attribute__((cdecl)) port_test_send_raw(unsigned short port, const void *data, int length);
+int __attribute__((cdecl)) port_test_setenv(const char *name, const char *value);
+int __attribute__((cdecl)) port_test_fork(void);
+int __attribute__((cdecl)) port_test_wait_child(int child, int milliseconds);
+void __attribute__((cdecl)) port_test_sleep(int milliseconds);
+int __attribute__((cdecl)) port_test_free_base(unsigned int *base);
+void __attribute__((cdecl)) port_test_exit(int code);
 }
 
 static int failures;
 static int checks;
+static const char *who = "";               /* "(client) " in the second process */
 
 static void check(bool ok, const char *what)
 {
@@ -32,7 +45,7 @@ static void check(bool ok, const char *what)
 	if (!ok)
 	{
 		failures++;
-		printf("FAIL: %s\n", what);
+		printf("FAIL: %s%s\n", who, what);
 	}
 }
 
@@ -319,22 +332,454 @@ static void keys(void)
 
 static void connections(void)
 {
+	/* the machine itself connects; an address that is not a peer's secure
+	   one does not, and is not "connected" to function_0785d0 */
 	IN_ADDR in;
 	in.s_addr = htonl(test_loopback);
-	check(XNetConnect(in) == 0, "XNetConnect: nothing to set up");
-	check(XNetGetConnectStatus(in) == 2, "connected (the state function_0785d0 accepts)");
+	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "127.0.0.1 (the machine itself): connected");
+	in.s_addr = htonl(0xc0000201UL);
+	check(XNetConnect(in) != 0 && XNetGetConnectStatus(in) != 2, "a host address: not a peer's, not connected");
+	in.s_addr = htonl(0x00010203UL);
+	check(XNetConnect(in) != 0 && XNetGetConnectStatus(in) != 2, "an unknown secure address: not connected");
+}
+
+/* function_8d840 0x8d840's start-up parameters */
+static XNetStartupParams test_parameters(void)
+{
+	XNetStartupParams parameters;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.cfgSizeOfStruct = sizeof(parameters);
+	parameters.cfgFlags = 0;
+	parameters.cfgPrivatePoolSizeInPages = 12;
+	parameters.cfgEnetReceiveQueueLength = 8;
+	parameters.cfgIpFragMaxSimultaneous = 4;
+	parameters.cfgIpFragMaxPacketDiv256 = 8;
+	parameters.cfgSockMaxSockets = 24;
+	parameters.cfgSockDefaultRecvBufsizeInK = 8;
+	parameters.cfgSockDefaultSendBufsizeInK = 8;
+	parameters.cfgKeyRegMax = 8;
+	parameters.cfgSecRegMax = 40;
+	parameters.cfgQosDataLimitDiv4 = 0xff;
+	return parameters;
+}
+
+/* the console address the port gives a machine (online_native.cpp,
+   port_own_address): its host address, the base in wPortOnline, and the
+   two again as abEnet */
+static XNADDR test_console_address(DWORD host, unsigned base)
+{
+	XNADDR address;
+	BYTE *bytes = (BYTE *)&address;
+	memset(&address, 0, sizeof(address));
+	const BYTE parts[6] = { (BYTE)(host >> 24), (BYTE)(host >> 16), (BYTE)(host >> 8), (BYTE)host,
+		(BYTE)(base >> 8), (BYTE)base };
+	memcpy(bytes, parts, 4);
+	memcpy(bytes + 8, parts + 4, 2);
+	memcpy(bytes + 0xa, parts, 6);
+	return address;
+}
+
+/* the game's byte swap (function_07a9b0, function_07aec0) */
+static DWORD byte_swap(DWORD v)
+{
+	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
+}
+
+/* function_07aec0 0x7aec0's test of a secure address, as the game holds it
+   (byte-swapped): not 0 (function_7af40), and its low byte, once swapped
+   back, 0 */
+static bool test_secure(IN_ADDR in)
+{
+	DWORD held = byte_swap(in.s_addr);
+	return held != 0 && (BYTE)byte_swap(held) == 0;
+}
+
+static bool all_zero(const void *data, unsigned size)
+{
+	BYTE any = 0;
+	for (unsigned i = 0; i < size; i++)
+		any |= ((const BYTE *)data)[i];
+	return any == 0;
+}
+
+static void startup(void)
+{
+	/* function_8d840: link, then the three start-up calls, each 0 */
+	XNetStartupParams parameters = test_parameters();
+	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0, "the link is up (PORT_ONLINE_ADDRESS set)");
+	check(XNetStartup(&parameters) == 0, "XNetStartup with function_8d840's parameters: 0");
+	WSADATA data;
+	memset(&data, 0xab, sizeof(data));
+	check(WSAStartup(MAKEWORD(2, 0), &data) == 0 && data.port_unused00 == 0, "WSAStartup: 0, data cleared");
+	DWORD online_parameters = 0;
+	check(XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == S_OK, "XOnlineStartup with a zeroed dword: 0");
+	check(XOnlineGetLogonUsers() == NULL, "past its start-up the online service still answers offline");
+}
+
+static void addresses(void)
+{
+	/* function_07a9b0 0x7a9b0 and function_07ae70 0x7ae70 */
+	XNADDR own;
+	memset(&own, 0xcc, sizeof(own));
+	DWORD flags = XNetGetTitleXnAddr(&own);
+	check(flags != XNET_GET_XNADDR_PENDING && flags != XNET_GET_XNADDR_NONE && (flags & 0x1c) != 0,
+		"title address: there, with the bits function_07a9b0 tests");
+	check(byte_swap(own.ina.s_addr) == test_loopback, "its host address is the one set, byte-swapped as the game keeps it");
+	XNADDR expected = test_console_address(test_loopback, 0);
+	check(memcmp(&own, &expected, sizeof(own)) == 0, "the rest: no online address, the base (0 here), abEnet from both");
+	check(!all_zero(own.abEnet, sizeof(own.abEnet)), "abEnet, the machine's name to the game, is not zero");
+
+	XNKID kid;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0, "a session's key");
+	kid.ab[0] = (BYTE)((kid.ab[0] & 0xf) | XNET_XNKID_SYSTEM_LINK);
+	check(XNetRegisterKey(&kid, &key) == 0, "registered");
+
+	/* transport_security_get_address 0x7adf0 */
+	IN_ADDR in;
+	check(XNetXnAddrToInAddr(&own, &kid, &in) == 0 && byte_swap(in.s_addr) == 0x7f000001UL,
+		"the machine's own console address: 127.0.0.1 (function_59e50 joins nothing there)");
+	XNKID stranger;
+	memset(&stranger, 0x77, sizeof(stranger));
+	in.s_addr = 0xffffffffUL;
+	check(XNetXnAddrToInAddr(&own, &stranger, &in) != 0 && in.s_addr == 0, "a key not registered: fails, clears");
+	XNADDR peer = test_console_address(0x0a000002UL, 1234);
+	check(XNetXnAddrToInAddr(&peer, &kid, &in) == 0 && test_secure(in), "a peer: a secure address function_07aec0 takes");
+	IN_ADDR again;
+	check(XNetXnAddrToInAddr(&peer, &kid, &again) == 0 && again.s_addr == in.s_addr, "the same peer: the same address");
+	XNADDR none;
+	memset(&none, 0, sizeof(none));
+	check(XNetXnAddrToInAddr(&none, &kid, &again) != 0 && again.s_addr == 0, "no host address: fails, clears");
+
+	/* function_07ab60 0x7ab60 */
+	XNADDR back;
+	XNKID back_kid;
+	check(XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && memcmp(&back, &peer, sizeof(peer)) == 0 &&
+		memcmp(&back_kid, &kid, sizeof(kid)) == 0, "back: the peer's console address, whole, and the key");
+	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "a peer's secure address: connected at once");
+	IN_ADDR unknown;
+	unknown.s_addr = htonl(0x007f7f7fUL);
+	memset(&back, 0xff, sizeof(back));
+	memset(&back_kid, 0xff, sizeof(back_kid));
+	check(XNetInAddrToXnAddr(unknown, &back, &back_kid) != 0 && all_zero(&back, sizeof(back)) &&
+		all_zero(&back_kid, sizeof(back_kid)), "an unknown secure address: fails, clears");
+	IN_ADDR loopback;
+	loopback.s_addr = htonl(test_loopback);
+	check(XNetInAddrToXnAddr(loopback, &back, &back_kid) != 0, "127.0.0.1 is not a secure address (function_07aec0 never asks)");
+
+	/* a datagram to an unknown secure address has no route (function_b5110) */
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address to_unknown = test_ipv4(byte_swap(unknown.s_addr), 1000);
+	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, 0x10) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
+		"sendto an unknown secure address: WSAEHOSTUNREACH");
+	closesocket(s);
+
+	/* 40 peers (cfgSecRegMax), not 41 */
+	int made = 1;
+	for (int i = 0; i < 64; i++)
+	{
+		XNADDR other = test_console_address(0x0a010000UL + (DWORD)i, 1234);
+		IN_ADDR result;
+		if (XNetXnAddrToInAddr(&other, &kid, &result) == 0)
+			made++;
+	}
+	check(made == 40, "40 peers (function_8d840's cfgSecRegMax), not 41");
+
+	/* releasing the key drops its peers */
+	check(XNetUnregisterKey(&kid) == 0, "the key released");
+	check(XNetInAddrToXnAddr(in, &back, &back_kid) != 0 && XNetGetConnectStatus(in) != 2,
+		"its peers go with it");
+	check(XNetRegisterKey(&kid, &key) == 0 && XNetCleanup() == 0 && XNetUnregisterKey(&kid) != 0,
+		"XNetCleanup drops every key");
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+}
+
+/* qos_target_status 0x7b720: 0 nothing sent, 1 probing, 2 partial,
+   3 complete (or unknown), 4 disabled, 5 contacted */
+static long qos_status(const XNQOS *qos, long index)
+{
+	const XNQOSINFO *info = &qos->axnqosinfo[index];
+	if (info->bFlags & XNET_XNQOSINFO_COMPLETE)
+	{
+		if (info->bFlags & XNET_XNQOSINFO_TARGET_DISABLED)
+			return 4;
+		return (info->bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) ? 5 : 3;
+	}
+	if (info->bFlags & XNET_XNQOSINFO_PARTIAL_COMPLETE)
+		return 2;
+	return info->cProbesXmit > 0;
+}
+
+/* polls the link once a frame (as transport_update does) until nothing is
+   pending (qos_is_complete 0x7b6c0) or the time is up */
+static bool qos_wait(const XNQOS *qos, int milliseconds)
+{
+	for (int waited = 0; qos && waited <= milliseconds; waited += 10)
+	{
+		XNetGetEthernetLinkStatus();
+		if (qos->cxnqosPending == 0)
+			return true;
+		port_test_sleep(10);
+	}
+	return false;
+}
+
+static const char test_description[] = "a session's description";
+
+static void set_base(unsigned base);
+
+static void qos(void)
+{
+	/* the QoS port is the game's 1002 plus the base, so not base 0 */
+	unsigned base = 0;
+	check(port_test_free_base(&base) == 0, "QoS: a base with game ports 1000 and 1002 free");
+	set_base(base);
+	XNKID kid, stranger;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "QoS: a session's key");
+	memset(&stranger, 0x5a, sizeof(stranger));
+	XNADDR own;
+	XNetGetTitleXnAddr(&own);
+
+	/* network_session_set_key 0x5fb00, then function_731d0 0x731d0 */
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
+	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
+	check(XNetQosListen(&kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
+	static BYTE big[0x3fd];
+	check(XNetQosListen(&kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&kid, big, sizeof(big), 0, 5) != 0,
+		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
+	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
+	check(XNetQosListen(&stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
+
+	/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
+	   second (qos_lookup's rate for NONE); one target answers, one (a key
+	   not listened under) does not and completes when its time is up */
+	const XNADDR *addresses[2] = { &own, &own };
+	const XNKID *kids[2] = { &kid, &stranger };
+	const XNKEY *keys[2] = { &key, &key };
+	XNQOS *probe = NULL;
+	check(XNetQosLookup(2, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe &&
+		probe->cxnqos == 2, "a lookup of two targets: 0, a result");
+	check(qos_wait(probe, 4000), "it completes (qos_is_complete), the unanswered target too");
+	if (probe && probe->cxnqosPending == 0)
+	{
+		const XNQOSINFO *info = &probe->axnqosinfo[0];
+		check(qos_status(probe, 0) == 5 && qos_status(probe, 1) == 3, "contacted (5); the other complete, not contacted (3)");
+		check(info->cProbesXmit == 8 && info->cProbesRecv == 8, "8 probes sent, 8 answered");
+		check((info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED) && info->cbData == sizeof(test_description) &&
+			info->pbData && memcmp(info->pbData, test_description, sizeof(test_description)) == 0,
+			"the listener's data (qos_target_result)");
+		check(info->wRttMinInMsecs <= info->wRttMedInMsecs && info->wRttMedInMsecs < 2000, "round trips: minimum, median");
+		check(info->dwUpBitsPerSec == 16384 && info->dwDnBitsPerSec == 20000, "rates: the lookup's up, the listener's down");
+		check(probe->axnqosinfo[1].cProbesRecv == 0 && !(probe->axnqosinfo[1].bFlags & XNET_XNQOSINFO_DATA_RECEIVED),
+			"nothing from the other");
+	}
+
+	/* function_06f4b0 0x6f4b0: no probes, only the data */
+	XNQOS *data_only = NULL;
+	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && qos_wait(data_only, 3000) &&
+		qos_status(data_only, 0) == 5 && data_only->axnqosinfo[0].cbData == sizeof(test_description),
+		"a lookup with no probes: the data");
+
+	/* network_session_release_key 0x5fb60 */
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0, "listening stops (0x10)");
+	check(XNetQosRelease(probe) == 0 && XNetQosRelease(data_only) == 0, "XNetQosRelease: 0 (qos_release forgets them)");
+	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
+
+	/* clean-up completes what is pending */
+	XNQOS *pending = NULL;
+	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
+		pending->cxnqosPending == 1, "a lookup nobody answers now");
+	check(XNetCleanup() == 0 && pending && pending->cxnqosPending == 0 && qos_status(pending, 0) == 3,
+		"XNetCleanup completes it, not contacted");
+	check(XNetQosRelease(pending) == 0, "and it is released after");
+	set_base(0);
+}
+
+/* waits for a datagram on s and reads it (the port drops one that is not
+   its own and goes on); its size, or -1 */
+static int receive_one(long s, char *buffer, int size, test_socket_address *from)
+{
+	for (int waited = 0; waited < 5000; waited += 20)
+	{
+		XNetGetEthernetLinkStatus();           /* transport_update polls it every frame */
+		if (!wait_readable(s, 20))
+			continue;
+		int from_length = sizeof(*from);
+		int read = recvfrom(s, buffer, size, 0, (sockaddr *)from, &from_length);
+		if (read >= 0)
+			return from_length == 0x10 ? read : -1;
+		if (WSAGetLastError() != WSAEWOULDBLOCK)
+			return -1;
+	}
+	return -1;
+}
+
+static void set_base(unsigned base)
+{
+	char text[16];
+	sprintf(text, "%u", base);
+	port_test_setenv("PORT_ONLINE_PORT_BASE", text);
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+}
+
+/* the client: joins the host's session as function_59e50 0x59e50 does,
+   once under a key the host never registered (dropped there), then
+   under the session's; and reads the host's answer */
+static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsigned base)
+{
+	failures = 0;
+	who = "(client) ";
+	XNetCleanup();
+	set_base(base);
+	XNADDR own;
+	check(XNetGetTitleXnAddr(&own) != XNET_GET_XNADDR_NONE && memcmp(&own, host, sizeof(own)) != 0,
+		"a console address of its own");
+	XNKID other;
+	XNKEY other_key;
+	check(XNetCreateKey(&other, &other_key) == 0 && XNetRegisterKey(&other, &other_key) == 0 &&
+		XNetRegisterKey(kid, key) == 0, "the session's key, and another the host lacks");
+	long c = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(c != -1 && bind(c, (const sockaddr *)&any, 0x10) == 0, "port 1000 on any address");
+	IN_ADDR to_host, again;
+	check(XNetXnAddrToInAddr(host, &other, &to_host) == 0 && test_secure(to_host), "the host's secure address");
+	test_socket_address to = test_ipv4(byte_swap(to_host.s_addr), 1000);
+	check(sendto(c, "lost", 4, 0, (const sockaddr *)&to, 0x10) == 4, "a datagram under the other key");
+	check(XNetXnAddrToInAddr(host, kid, &again) == 0 && again.s_addr == to_host.s_addr, "the same address, now under the session's key");
+	check(sendto(c, "join", 4, 0, (const sockaddr *)&to, 0x10) == 4, "the join");
+	char buffer[32];
+	test_socket_address from;
+	memset(buffer, 0, sizeof(buffer));
+	int read = receive_one(c, buffer, sizeof(buffer), &from);
+	check(read == 7 && memcmp(buffer, "welcome", 7) == 0, "the host's answer");
+	check(from.family == AF_INET && from.ipv4_address == to_host.s_addr && from.port == htons(1000),
+		"from the host's secure address and port 1000");
+
+	/* network_observer_channel_probe: the host, under the session's key */
+	const XNADDR *addresses[1] = { host };
+	const XNKID *kids[1] = { kid };
+	const XNKEY *keys[1] = { key };
+	XNQOS *probe = NULL;
+	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && qos_wait(probe, 4000),
+		"a QoS lookup of the host completes");
+	check(probe && qos_status(probe, 0) == 5 && probe->axnqosinfo[0].cProbesRecv == 8, "the host answers all 8 probes");
+	check(probe && probe->axnqosinfo[0].cbData == sizeof(test_description) && probe->axnqosinfo[0].pbData &&
+		memcmp(probe->axnqosinfo[0].pbData, test_description, sizeof(test_description)) == 0, "with its session's data");
+	check(XNetQosRelease(probe) == 0, "released");
+	closesocket(c);
+	port_test_exit(failures ? 1 : 0);
+}
+
+static void peers(void)
+{
+	/* each process's game ports 1000 and 1002 land on free host ports */
+	unsigned host_base = 0, client_base = 0;
+	check(port_test_free_base(&host_base) == 0 && port_test_free_base(&client_base) == 0 &&
+		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
+		"two bases with free ports");
+	unsigned short host_port = (unsigned short)(host_base + 1000u);
+	set_base(host_base);
+	XNADDR host;
+	XNetGetTitleXnAddr(&host);
+	XNKID kid;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "the host's session key");
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		"the host listens for QoS probes, with its session's data");
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
+
+	/* a datagram without the port's header is not the port's */
+	char buffer[32];
+	check(port_test_send_raw(host_port, "stray", 5) == 0, "a datagram that is not the port's");
+	int from_length = 0x10;
+	test_socket_address from;
+	bool dropped = wait_readable(s, 2000);
+	dropped = dropped && recvfrom(s, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
+		WSAGetLastError() == WSAEWOULDBLOCK;
+	check(dropped, "it is dropped: WSAEWOULDBLOCK");
+
+	int child = port_test_fork();
+	if (child == 0)
+	{
+		closesocket(s);
+		client(&host, &kid, &key, client_base);
+	}
+	check(child > 0, "the client's process");
+	memset(buffer, 0, sizeof(buffer));
+	int read = receive_one(s, buffer, sizeof(buffer), &from);
+	check(read == 4 && memcmp(buffer, "join", 4) == 0, "the join (the datagram under a key not registered here was dropped)");
+	IN_ADDR in;
+	in.s_addr = from.ipv4_address;
+	check(from.family == AF_INET && test_secure(in) && from.port == htons(1000),
+		"from a secure address, and the client's own game port 1000");
+
+	/* function_07ab60 */
+	XNADDR remote;
+	XNKID remote_kid;
+	XNADDR expected = test_console_address(test_loopback, client_base);
+	check(XNetInAddrToXnAddr(in, &remote, &remote_kid) == 0, "function_07ab60: the address goes back");
+	check(memcmp(&remote, &expected, sizeof(remote)) == 0, "to the client's console address, whole (as its channel holds it)");
+	check(memcmp(&remote_kid, &kid, sizeof(kid)) == 0, "and the session's key (in the game's registry)");
+	check(XNetGetConnectStatus(in) == 2 && XNetConnect(in) == 0, "connected: function_0785d0 lets the request through");
+	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, 0x10) == 7, "the answer, to the client's secure address");
+	/* the host goes on with its frames (answering the client's probes)
+	   until the client is done */
+	int status = -1;
+	if (child > 0)
+	{
+		status = -2;
+		for (int waited = 0; status == -2 && waited < 15000; waited += 10)
+		{
+			XNetGetEthernetLinkStatus();
+			status = port_test_wait_child(child, 10);
+		}
+		if (status == -2)
+			status = port_test_wait_child(child, -1);
+	}
+	check(status == 0, "every check in the client passes");
+	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
+	closesocket(s);
+	XNetUnregisterKey(&kid);
+	set_base(0);
+}
+
+static void link_down(void)
+{
+	XNADDR address;
+	port_test_setenv("PORT_ONLINE_ADDRESS", "off");
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+	check(XNetGetEthernetLinkStatus() == 0, "PORT_ONLINE_ADDRESS=off: the link is down (the game stays offline)");
+	memset(&address, 0xff, sizeof(address));
+	check(XNetGetTitleXnAddr(&address) == XNET_GET_XNADDR_NONE && all_zero(&address, sizeof(address)), "and there is no title address");
+	port_test_setenv("PORT_ONLINE_ADDRESS", NULL);
+	XNetStartup(&parameters);
+	bool up = (XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0;
+	DWORD flags = XNetGetTitleXnAddr(&address);
+	check(up == (flags != XNET_GET_XNADDR_NONE), "from the host's interfaces: the link is up exactly when there is a title address");
+	printf("note: the host %s a running interface other than the loopback one\n", up ? "has" : "has no");
 }
 
 int __cdecl main(void)
 {
-	WSADATA data;
-	memset(&data, 0xab, sizeof(data));
-	check(WSAStartup(MAKEWORD(2, 0), &data) == 0 && data.port_unused00 == 0, "WSAStartup: 0, data cleared");
+	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
+	startup();
 	datagrams();
 	streams();
 	keys();
 	connections();
-	check(WSACleanup() == 0, "WSACleanup");
+	addresses();
+	qos();
+	peers();
+	link_down();
+	check(XOnlineCleanup() == S_OK && WSACleanup() == 0 && XNetCleanup() == 0, "the three clean-up calls (transport_shutdown 0x8d970)");
 	printf("%d of %d checks pass\n", checks - failures, checks);
 	return failures != 0;
 }

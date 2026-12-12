@@ -26,6 +26,9 @@
 struct IDirectSound;
 struct IDirectSoundBuffer;
 struct IDirectSoundStream;
+/* the decoder object (below); C files see these four as incomplete types,
+   since their bodies are C++ */
+struct XMediaObject;
 typedef struct IDirectSound *LPDIRECTSOUND;
 typedef struct IDirectSoundBuffer *LPDIRECTSOUNDBUFFER;
 typedef struct IDirectSoundStream *LPDIRECTSOUNDSTREAM;
@@ -305,6 +308,7 @@ typedef struct port_xmediapacket
 
 /* the decoder object the WMA codec holds: the build calls its release
    through slot 1 and its process through slot 4 (c_wma_codec) */
+#ifdef __cplusplus
 struct XMediaObject
 {
 	virtual void port_slot0() = 0;
@@ -313,6 +317,7 @@ struct XMediaObject
 	virtual void port_slot3() = 0;
 	virtual HRESULT Process(XMEDIAPACKET *input, XMEDIAPACKET *output) = 0;
 };
+#endif
 
 /* how the decoder reads the compressed data, as wma_codec_read_callback is
    written (context, offset, byte count, where to put the data pointer) */
@@ -398,6 +403,8 @@ void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback callback, LPVOID con
 
 /* ---- the objects ---- */
 
+/* member calls and virtual slots are C++; C sees the tags only */
+#ifdef __cplusplus
 /* the sound object: every member call the game writes compiles to the
    matching C call above */
 struct IDirectSound
@@ -451,5 +458,6 @@ struct IDirectSoundStream
 	void SetLFO(DSLFODESC const *lfo) { IDirectSoundStream_SetLFO(this, lfo); }
 	void SetOutputBuffer(LPDIRECTSOUNDBUFFER buffer) { IDirectSoundStream_SetOutputBuffer(this, buffer); }
 };
+#endif
 
 #endif

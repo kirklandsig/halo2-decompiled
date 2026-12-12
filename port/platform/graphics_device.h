@@ -176,10 +176,16 @@ struct D3DResource
 	DWORD Data;
 	DWORD Lock;
 
+#ifdef __cplusplus
 	/* the game also asks a resource itself (resource->IsBusy() > 0) */
 	inline BOOL IsBusy();
 	inline void BlockUntilNotBusy();
+#endif
 };
+
+struct port_d3dlocked_rect;
+
+#ifdef __cplusplus
 
 /* adds the format +0xc and the size +0x10: 0x14 bytes (function_14600
    allocates texture headers of 0x14 bytes and fills these five) */
@@ -192,8 +198,6 @@ struct D3DPixelContainer : D3DResource
 struct D3DBaseTexture : D3DPixelContainer
 {
 };
-
-struct port_d3dlocked_rect;
 
 struct D3DTexture : D3DBaseTexture
 {
@@ -219,6 +223,22 @@ struct D3DSurface : D3DPixelContainer
 struct D3DPalette : D3DResource
 {
 };
+
+#else
+
+/* C (the port's own device code, port/graphics): the same headers with
+   the base's words spelled out, at the same offsets */
+#define PORT_D3DPIXELCONTAINER_WORDS DWORD Common; DWORD Data; DWORD Lock; DWORD Format; DWORD Size;
+struct D3DPixelContainer { PORT_D3DPIXELCONTAINER_WORDS };
+struct D3DBaseTexture { PORT_D3DPIXELCONTAINER_WORDS };
+struct D3DTexture { PORT_D3DPIXELCONTAINER_WORDS };
+struct D3DCubeTexture { PORT_D3DPIXELCONTAINER_WORDS };
+struct D3DVolumeTexture { PORT_D3DPIXELCONTAINER_WORDS };
+struct D3DSurface { PORT_D3DPIXELCONTAINER_WORDS void *Parent; };
+struct D3DPalette { DWORD Common; DWORD Data; DWORD Lock; };
+#undef PORT_D3DPIXELCONTAINER_WORDS
+
+#endif
 
 /* the game passes D3DPalette and D3DBaseTexture where these are taken */
 typedef struct D3DPalette IDirect3DPalette8;
@@ -330,6 +350,8 @@ void WINAPI D3DSurface_UnlockRect(struct D3DSurface *surface);
 }
 #endif
 
+#ifdef __cplusplus
+
 inline BOOL D3DResource::IsBusy() { return D3DResource_IsBusy(this); }
 inline void D3DResource::BlockUntilNotBusy() { D3DResource_BlockUntilNotBusy(this); }
 
@@ -361,6 +383,14 @@ struct D3DDevice
 	static void GetBackBuffer(int index, DWORD type, struct D3DSurface **out);
 	static void Release();
 };
+
+#else
+
+/* C: the device stays opaque (the game reaches it only through the calls
+   and D3D__pDevice) */
+struct D3DDevice;
+
+#endif
 
 /* the second and third parts: creating and presenting the device, surfaces,
    locks, viewport and gamma; the push buffer and the device's own state */

@@ -2,7 +2,8 @@
    sockets. online_native.cpp (built as a game file is built) defines the
    console calls the game makes and translates the console's constants and
    address bytes into the plain forms below; online_host.c (built as host
-   code) carries them out on the host's own sockets. Neither side sees the
+   code) carries them out on the host's own sockets, and reads the port's
+   network settings (the host address and port base). Neither side sees the
    other's headers: the console's socket names and the host's are the same
    words with different values, so they cannot share a file.
 
@@ -59,6 +60,31 @@ struct port_net_address
 	unsigned int scope;
 };
 
+/* The header the port puts in front of every datagram it sends, so that
+   the far end (another copy of the port) knows who sent it and under which
+   key: the port's own stand-in for the console's secure layer. Bytes only,
+   so both sides lay it out the same. A datagram without it, or one too
+   short to hold it, is not the port's and is dropped. */
+#define PORT_NET_FRAME_SIZE 52
+#define PORT_NET_FRAME_PLAIN 1     /* sent to a host address or a broadcast */
+#define PORT_NET_FRAME_SECURE 2    /* sent to a peer's secure address */
+#define PORT_NET_FRAME_QOS_PROBE 3 /* a quality-of-service probe (online_native.cpp) */
+#define PORT_NET_FRAME_QOS_REPLY 4 /* and the answer to one */
+
+struct port_net_frame
+{
+	unsigned char magic[4];        /* 'p', 'o', 'r', 't' */
+	unsigned char kind;            /* PORT_NET_FRAME_* */
+	unsigned char unused[3];
+	unsigned char sender[0x24];    /* the sender's title address, as the game stores it */
+	unsigned char kid[8];          /* the key the sender's secure address was made under */
+};
+
+/* the port's own setting for the first game port: game port p is host
+   port p + base (the game's ports 1000 to 1006 are below the host's
+   unprivileged ones); chosen below the host's usual ephemeral range */
+#define PORT_NET_PORT_BASE_DEFAULT 30000
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -70,6 +96,8 @@ extern "C" {
 int PORT_NET_CALL port_net_last_reason(void);
 int PORT_NET_CALL port_net_last_detail(void);
 int PORT_NET_CALL port_net_fail(int reason);
+/* puts back a failure read with the two calls above */
+void PORT_NET_CALL port_net_set_last(int reason, int detail);
 
 /* Sockets. A socket is a number of 0 or more; -1 is failure. Each call
    returns 0 (or a count) on success and -1 on failure, with the reason
@@ -80,8 +108,15 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
 int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address);
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length);
 int PORT_NET_CALL port_net_receive(int s, void *buffer, int length);
-int PORT_NET_CALL port_net_send_to(int s, const void *buffer, int length, const struct port_net_address *to);
-int PORT_NET_CALL port_net_receive_from(int s, void *buffer, int length, struct port_net_address *from);
+
+/* Datagrams, each with the port's header in front. Sending returns the
+   bytes of buffer sent; receiving fills frame and from and returns the
+   bytes after the header put in buffer (more are cut off). A datagram too
+   short for the header comes back with a zero frame and 0 bytes. */
+int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
+	int length, const struct port_net_address *to);
+int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, void *buffer,
+	int length, struct port_net_address *from);
 int PORT_NET_CALL port_net_set_option(int s, int option, int value);
 int PORT_NET_CALL port_net_get_option(int s, int option, int *value);
 int PORT_NET_CALL port_net_shutdown(int s);              /* both directions */
@@ -95,6 +130,24 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 
 /* count bytes from the host's random source; 0, or -1 if there is none */
 int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
+
+/* The port's network settings, from the environment:
+   - PORT_ONLINE_ADDRESS: the host's IPv4 address to use, in dotted form,
+     or "off" for none. Without it, the first IPv4 interface that is up
+     and running and is not the loopback one; with none, there is no
+     address.
+   - PORT_ONLINE_PORT_BASE: the port base (0 to 65535), by default
+     PORT_NET_PORT_BASE_DEFAULT.
+   port_net_title gives the address (4 bytes, network order) and the base;
+   it returns 0 with an address and -1 without one (the base is filled
+   either way). Without PORT_ONLINE_ADDRESS it looks at the interfaces at
+   most once a second. port_net_reload reads the settings again at the
+   next call. */
+int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
+void PORT_NET_CALL port_net_reload(void);
+
+/* the host's steady clock, in milliseconds (it wraps) */
+unsigned int PORT_NET_CALL port_net_milliseconds(void);
 
 #ifdef __cplusplus
 }

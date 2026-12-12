@@ -1,0 +1,116 @@
+/* Read PCM frames and the game's independently decodable four-bit blocks. */
+#include "state.h"
+
+/* Quantizer steps and index adjustments from the public IMA recommendation. */
+static const int steps[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+    34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+    157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
+    598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707,
+    1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+    5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635,
+    13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
+};
+static const int adjust[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+
+static int signed_word(const BYTE *data)
+{
+    unsigned value = data[0] | (unsigned)data[1] << 8;
+    return (int)value - ((value & 0x8000) ? 65536 : 0);
+}
+
+int sound_format_supported(const struct sound_format *format)
+{
+    const WAVEFORMATEX *w = &format->wave;
+    if ((w->nChannels != 1 && w->nChannels != 2) || !w->nSamplesPerSec)
+        return 0;
+    if (w->wFormatTag == WAVE_FORMAT_PCM)
+        return (w->wBitsPerSample == 8 || w->wBitsPerSample == 16) &&
+               w->nBlockAlign >= w->nChannels * (w->wBitsPerSample / 8);
+    return w->wFormatTag == WAVE_FORMAT_XBOX_ADPCM && w->wBitsPerSample == 4 &&
+           format->samples_per_block == 64 && w->nBlockAlign == 36 * w->nChannels;
+}
+
+struct sound_span sound_span(const struct sound_format *format, const BYTE *data, DWORD bytes)
+{
+    struct sound_span span = {data, bytes, 0};
+    if (!data || !sound_format_supported(format))
+        return span;
+    unsigned align = format->wave.nBlockAlign;
+    if (!format->samples_per_block) {
+        span.frames = bytes / align;
+        return span;
+    }
+    unsigned group = 4 * format->wave.nChannels;
+    unsigned tail = bytes % align;
+    span.frames = (uint64_t)(bytes / align) * format->samples_per_block;
+    if (tail >= group) {
+        /* Each channel needs its header and its share of each four-byte word. */
+        unsigned payload = tail - group;
+        unsigned last = payload % group;
+        unsigned common = last > group - 4 ? last - (group - 4) : 0;
+        unsigned frames = 1 + 8 * (payload / group) + 2 * common;
+        span.frames += frames < format->samples_per_block ? frames : format->samples_per_block;
+    }
+    return span;
+}
+
+static void decode_block(const BYTE *data, unsigned channels, unsigned count, struct sound_block *block)
+{
+    for (unsigned ch = 0; ch < channels; ++ch) {
+        int value = signed_word(data + 4 * ch);
+        int index = data[4 * ch + 2];
+        if (index > 88)
+            index = 88;
+        block->sample[0][ch] = value;
+        for (unsigned i = 1; i < count; ++i) {
+            unsigned n = i - 1;
+            unsigned word = channels * (1 + n / 8) + ch;
+            unsigned byte = data[4 * word + n % 8 / 2];
+            unsigned code = (byte >> (4 * (n % 2))) & 15;
+            int step = steps[index];
+            int delta = step / 8;
+            if (code & 4) delta += step;
+            if (code & 2) delta += step / 2;
+            if (code & 1) delta += step / 4;
+            value += code & 8 ? -delta : delta;
+            if (value > 32767) value = 32767;
+            if (value < -32768) value = -32768;
+            block->sample[i][ch] = value;
+            index += adjust[code & 7];
+            if (index > 88) index = 88;
+            if (index < 0) index = 0;
+        }
+    }
+    block->data = data;
+    block->count = count;
+}
+
+void sound_sample(const struct sound_format *format, const struct sound_span *span,
+                  uint64_t frame, struct sound_block *block, int16_t out[2])
+{
+    unsigned channels = format->wave.nChannels;
+    if (frame >= span->frames) {
+        out[0] = out[1] = 0;
+        return;
+    }
+    if (format->samples_per_block) {
+        unsigned offset = frame % format->samples_per_block;
+        const BYTE *data = span->data + (size_t)(frame / format->samples_per_block) * format->wave.nBlockAlign;
+        uint64_t available = span->frames - frame + offset;
+        unsigned count = available < format->samples_per_block ? (unsigned)available : format->samples_per_block;
+        if (block->data != data || block->count != count)
+            decode_block(data, channels, count, block);
+        out[0] = block->sample[offset][0];
+        out[1] = block->sample[offset][channels - 1];
+    } else {
+        const BYTE *data = span->data + (size_t)frame * format->wave.nBlockAlign;
+        if (format->wave.wBitsPerSample == 8) {
+            out[0] = ((int)data[0] - 128) * 256;
+            out[1] = ((int)data[channels - 1] - 128) * 256;
+        } else {
+            out[0] = signed_word(data);
+            out[1] = signed_word(data + 2 * (channels - 1));
+        }
+    }
+}
