@@ -93,6 +93,8 @@ void port_video_free(void *block);
 DWORD port_video_physical(void const *pointer);
 /* the cached view of a physical address */
 void *port_video_pointer(DWORD physical);
+/* whether a range of physical addresses lies inside the device's window */
+int port_video_contains(DWORD physical, size_t bytes);
 /* bytes of the window in use and free (for the tests) */
 void port_video_usage(size_t *used, size_t *free_bytes);
 /* whether the write-combined view could be mapped */
@@ -254,6 +256,92 @@ void port_record_close(void);
 /* the vertical blank (device.c) */
 void port_vblank_start(void);
 void port_vblank_stop(void);
+
+/* ---- colour targets and the frame (graphics_target.c) ---- */
+
+/* a colour target the device can work on: a linear surface of 32-bit
+   pixels in the device's video memory (the back buffer and the game's
+   views of it, function_14600) */
+struct port_target
+{
+	DWORD physical;    /* the data word: where its pixels are */
+	BYTE *bits;        /* the cached view of them */
+	DWORD width, height;
+	DWORD pitch;       /* bytes from one row to the next */
+	DWORD format;      /* the device format */
+};
+
+/* the target a surface header describes; 0 when the device cannot work on
+   it (another format, or memory that is not the device's) */
+int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out);
+/* D3DDevice_Clear's colour part on the render target, within the viewport */
+void port_target_clear(DWORD flags, D3DCOLOR color);
+/* the game is about to read or write a resource's memory itself (a lock,
+   the pixel finder) */
+void port_target_memory_access(struct D3DPixelContainer const *container);
+/* a frame ends (D3DDevice_Swap): the back buffer is the frame */
+void port_target_present(void);
+/* the device's frame buffers go or change (release, reset, creation), or
+   one block of video memory goes */
+void port_target_forget_all(void);
+void port_target_forget(void const *memory);
+
+/* what the target layer has done so far */
+struct port_target_counts
+{
+	unsigned long software_clears;   /* done in the device's memory */
+	unsigned long backend_clears;    /* done by the drawing backend on its image */
+	unsigned long uncleared;         /* a target the device cannot work on, or no colour asked */
+	unsigned long uploads;           /* memory to the backend's image */
+	unsigned long downloads;         /* the backend's image to memory */
+	unsigned long frames_written;    /* frame files */
+	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
+	unsigned long frames_different;  /* and how many of them differed */
+};
+extern struct port_target_counts port_target_counts;
+
+/* host calls for the tests and for a run's notes (plain C calls):
+   "headless", or "vulkan: " and the host device's name */
+char const *port_backend_name(void);
+/* the back buffer's pixels as the backend holds them (the drawing
+   backend's image when it is on, the device's memory when not), rows of
+   width * 4 bytes with no padding; the bytes written, 0 when there is no
+   back buffer or the room is too small */
+unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room);
+/* the eight counts above, in their order */
+void port_backend_counts(unsigned long counts[8]);
+
+/* ---- the drawing backend (graphics_vulkan.c): off unless
+   HALO2_PORT_GRAPHICS is "vulkan" and the host has a Vulkan device ---- */
+
+/* whether the backend is on (the first call tries to start it) */
+int port_vulkan_on(void);
+/* whether the backend is on with the check (HALO2_PORT_GRAPHICS_CHECK):
+   the headless device's memory is kept alongside the backend's image, and
+   every presented frame's image is compared with it */
+int port_vulkan_checking(void);
+/* the host device's name once the backend is on */
+char const *port_vulkan_device_name(void);
+/* clears a rectangle of the target's image to a colour (every channel);
+   1 when the backend did it, 2 when it did and the caller is to do the
+   same clear in the memory too (the check), 0 when it is off or failed */
+int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color);
+/* the game (or the device's own software path) is about to read or write
+   the memory at this physical address: when an image covers it and holds
+   newer pixels they are copied to the memory first, and the memory counts
+   as newer from here on (with the check the memory is never behind, and
+   what the game writes is found by comparing) */
+void port_vulkan_memory_access(DWORD physical);
+/* brings the target's image up to date with the memory when the memory is
+   newer and waits for the host device; 1 when there is an image. With the
+   check, the image is then compared with the memory, byte for byte. */
+int port_vulkan_settle(struct port_target const *target);
+/* the image's pixels as the backend holds them (width * 4 bytes a row);
+   0 when there is no image */
+int port_vulkan_read(struct port_target const *target, unsigned char *pixels);
+/* drops the image over this physical address, or every image */
+void port_vulkan_forget(DWORD physical);
+void port_vulkan_forget_all(void);
 
 /* a log line on the host's standard error, at most once per message */
 void port_graphics_note(char const *message);

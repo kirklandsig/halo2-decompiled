@@ -16,7 +16,16 @@ push buffer code (two src/ files) linked with the device.
 
 It also runs record_test.cpp, the push recorder's checks (what the game
 writes into the push buffer itself, recorded when HALO2_PORT_PUSH_RECORD
-names a file). And it runs two screens: every name the device defines for the game is
+names a file), and frame_test.cpp, the frame's pixels (the clear within
+the viewport, the game's own writes into the back buffer, the frame
+presented): once on the headless device and once with the Vulkan drawing
+backend on (HALO2_PORT_GRAPHICS=vulkan, on the host's software Vulkan
+device unless HALO2_PORT_VULKAN_DEVICE names another; a third run adds
+the backend's own check, HALO2_PORT_GRAPHICS_CHECK), each run writing
+one frame to a file; the files must be byte-identical and hold the
+frame the test computed itself. A host with no Vulkan device gets a line
+saying the second run was not made (--require-vulkan makes that a
+failure). And it runs two screens: every name the device defines for the game is
 one the game's source uses, and each one's symbol is the one a game object
 compiled with the platform headers references (name, calling convention,
 argument bytes). Output goes to build/port/graphics/ (objects, the
@@ -24,6 +33,7 @@ program, its output, summary.txt).
 """
 
 import argparse
+import os
 import pathlib
 import re
 import shutil
@@ -39,6 +49,15 @@ TESTS = ["device_test.cpp"]
 # the push recorder's test (graphics_record.c, on with
 # HALO2_PORT_PUSH_RECORD): its checks are the recorder's, not a call's
 RECORD_TESTS = ["record_test.cpp"]
+
+# the frame's pixels (graphics_target.c and the Vulkan drawing backend,
+# graphics_vulkan.c): run on the headless device and with the backend on.
+# Each run writes the frame with this number (the fourth the test
+# presents: every byte value in every channel, and the game's pixels)
+FRAME_TESTS = ["frame_test.cpp"]
+FRAME_FILE_NUMBER = 4
+# the host's software Vulkan device, by a part of its name
+SOFTWARE_VULKAN_DEVICE = "llvmpipe"
 
 # tests that run the game's own graphics code on the device: the test and
 # the game sources it links (they need the compiler layer's C headers, so
@@ -63,6 +82,9 @@ GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-
             "-Xclang", "-fdefault-calling-conv=fastcall", "-O1"]
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
+# the device starts a thread (the vertical blank) and loads the host's
+# Vulkan loader by name when the drawing backend is asked for
+LINK_LIBS = ["-lpthread", "-ldl"]
 
 # the C++ names the device defines (the game declares their scopes itself),
 # with the readable name the checks use and the expression a game object
@@ -234,7 +256,9 @@ def build_game_sources(sources, log):
     return objs, None
 
 
-def run_test(test, objs, log):
+def run_test(test, objs, log, env=None, tag=None):
+    """builds, links and runs one test program; env and tag give a run its
+    own environment and its own output file"""
     src = GRAPHICS / test
     obj = OUT / (src.stem + ".o")
     exe = OUT / src.stem
@@ -243,32 +267,156 @@ def run_test(test, objs, log):
         print("%s: the test did not compile" % test)
         print(p.stderr.strip()[-3000:])
         return None
-    p = run(LINK + [str(obj)] + objs + ["-lpthread", "-o", str(exe)], log)
+    p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % test)
         print(p.stderr.strip()[-3000:])
         return None
     try:
-        p = run([str(exe)], log, timeout=300)
+        p = run([str(exe)], log, timeout=300, env=env)
         output, status = p.stdout, p.returncode
         if p.stderr.strip():
             output += "".join("stderr: " + line + "\n" for line in p.stderr.splitlines())
     except subprocess.TimeoutExpired as e:
         output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         status = "timeout"
-    (OUT / (src.stem + ".out")).write_text(output)
+    (OUT / (src.stem + ("-" + tag if tag else "") + ".out")).write_text(output)
     calls = {}
     for line in output.splitlines():
         m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
         if m:
             calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
-    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output}
+    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+
+
+def picture_rows(path):
+    """the pixels of a frame file (a 32-bit bitmap picture, bottom row
+    first) as (width, height, bytes from the top row down), or None"""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if len(data) < 54 or data[:2] != b"BM" or int.from_bytes(data[28:30], "little") != 32:
+        return None
+    start = int.from_bytes(data[10:14], "little")
+    width = int.from_bytes(data[18:22], "little")
+    height = int.from_bytes(data[22:26], "little")
+    if len(data) != start + width * height * 4:
+        return None
+    rows = [data[start + y * width * 4:start + (y + 1) * width * 4] for y in range(height)]
+    return width, height, b"".join(reversed(rows))
+
+
+def checksum(data):
+    """frame_test.cpp's checksum of a frame's bytes"""
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xffffffff
+    return value
+
+
+def run_frame_tests(objs, log, report, require_vulkan):
+    """frame_test.cpp on the headless device and with the Vulkan backend
+    on; returns 0 when every check passes, both frame files hold the frame
+    the test computed and the two files are the same bytes"""
+    status = 0
+    for test in FRAME_TESTS:
+        stem = pathlib.Path(test).stem
+        files = {}
+        for mode in ("headless", "vulkan", "vulkan-check", "headless-newest", "vulkan-refused"):
+            frame_file = OUT / ("%s-%s.bmp" % (stem, mode))
+            if frame_file.exists():
+                frame_file.unlink()
+            env = dict(os.environ, HALO2_PORT_FRAME_FILE=str(frame_file))
+            for name in ("HALO2_PORT_GRAPHICS", "HALO2_PORT_GRAPHICS_CHECK", "HALO2_PORT_FRAME_NUMBER"):
+                env.pop(name, None)
+            if mode != "headless-newest":
+                env["HALO2_PORT_FRAME_NUMBER"] = str(FRAME_FILE_NUMBER)
+            if mode.startswith("vulkan"):
+                env["HALO2_PORT_GRAPHICS"] = "vulkan"
+                env.setdefault("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+            if mode == "vulkan-check":
+                # the image and the headless device's memory side by side,
+                # compared at every presented frame
+                env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+            if mode == "vulkan-refused":
+                # the switch on and no host device to be had: one note, and
+                # the headless device's own paths go on
+                env["HALO2_PORT_VULKAN_DEVICE"] = "no such device"
+            result = run_test(test, objs, log, env=env, tag=mode)
+            if result is None:
+                report.append("%s (%s): did not build" % (test, mode))
+                return 1
+            backend = next((line[8:] for line in result["output"].splitlines() if line.startswith("backend ")), "?")
+            if mode == "vulkan-refused":
+                checks = result["calls"].get("frame", [])
+                good = sum(1 for state, _ in checks if state == "PASS")
+                noted = sum(1 for line in result["output"].splitlines() if line.startswith("stderr: graphics: Vulkan backend off"))
+                fine = backend == "headless" and checks and good == len(checks) and noted == 1 and \
+                    result["status"] == 0 and result["done"]
+                report.append("frame (%s, the switch on and no Vulkan device to be had): %s" % (
+                    test, "one note and the headless device goes on, %d checks pass" % good if fine else
+                    "FAILS (backend %s, %d of %d checks, %d notes)" % (backend, good, len(checks), noted)))
+                if not fine:
+                    status = 1
+                continue
+            if mode.startswith("vulkan") and not backend.startswith("vulkan"):
+                note = next((line for line in result["output"].splitlines() if line.startswith("stderr: graphics:")), "")
+                report.append("frame (%s): NOT RUN on the Vulkan backend: this host gave none (%s)" % (
+                    test, note[8:] or "no note"))
+                if require_vulkan:
+                    status = 1
+                continue
+            checks = result["calls"].get("frame", [])
+            good = sum(1 for state, _ in checks if state == "PASS")
+            frames = {}
+            for line in result["output"].splitlines():
+                m = re.match(r"^frame (\d+) (\d+) (\d+) ([0-9a-f]{8})$", line)
+                if m:
+                    frames[int(m.group(1))] = (int(m.group(2)), int(m.group(3)), int(m.group(4), 16))
+            picture = picture_rows(frame_file)
+            if mode == "headless-newest":
+                # without a frame number the first frame is written, then
+                # the newest at most once a second: one of the test's frames
+                held = picture is not None and any(
+                    picture[:2] == shape[:2] and checksum(picture[2]) == shape[2] for shape in frames.values())
+                report.append("frame file without a number (%s, headless): %s" % (
+                    test, "holds a frame the test presented, byte for byte" if held else "FAILS"))
+                if not held:
+                    status = 1
+                continue
+            wanted = frames.get(FRAME_FILE_NUMBER)
+            held = picture is not None and wanted is not None and picture[:2] == wanted[:2] and \
+                checksum(picture[2]) == wanted[2]
+            report.append("frame (%s, %s): %d checks pass, %d fail; frame file: frame %d %s" % (
+                test, backend, good, len(checks) - good, FRAME_FILE_NUMBER,
+                "(%d x %d) holds the test's own frame byte for byte" % picture[:2] if held else "FAILS"))
+            for state, what in checks:
+                if state != "PASS":
+                    report.append("  FAIL frame (%s): %s" % (mode, what))
+            if good != len(checks) or not checks or not held or result["status"] != 0 or not result["done"]:
+                status = 1
+                if result["status"] != 0 or not result["done"]:
+                    report.append("%s (%s): stopped early or failed (exit %s)" % (test, mode, result["status"]))
+            files[mode] = frame_file
+        if len(files) > 1:
+            a = files["headless"].read_bytes()
+            same = all(path.read_bytes() == a for path in files.values())
+            report.append("frame files (%s): the headless device's and the Vulkan backend's (%s) are %s (%d bytes)" % (
+                test, " and ".join("with the check" if mode == "vulkan-check" else "plain"
+                                    for mode in files if mode != "headless"),
+                "byte-identical" if same else "DIFFERENT", len(a)))
+            if not same:
+                status = 1
+    return status
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--compat", default="port/compat",
                     help="the compiler layer's folder, relative to the root (default port/compat)")
+    ap.add_argument("--require-vulkan", action="store_true",
+                    help="fail when the host gives the frame test no Vulkan device")
     args = ap.parse_args()
     global COMPAT
     COMPAT = args.compat.rstrip("/")
@@ -338,6 +486,8 @@ def main():
             status = 1
             if result["status"] != 0 or not result["done"]:
                 report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+    if run_frame_tests(objs, log, report, args.require_vulkan):
+        status = 1
     for test, sources in GAME_TESTS.items():
         game_objs, error = build_game_sources(sources, log)
         if game_objs is None:

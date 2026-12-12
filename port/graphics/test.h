@@ -68,4 +68,15 @@ extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, U
 extern "C" void __cdecl port_video_usage(unsigned int *used, unsigned int *free_bytes);
 extern "C" int __cdecl port_video_has_write_combined_view(void);
 
+/* the frame's pixels (host C calls of the device's own, graphics.h):
+   "headless" or "vulkan: <host device>"; the back buffer's pixels as the
+   backend holds them (width * 4 bytes a row), returning the bytes written;
+   and the target layer's eight counts (clears in memory, clears by the
+   drawing backend, clears not drawn, copies to its image, copies back,
+   frame files written, frames checked against the memory, frames that
+   differed) */
+extern "C" char const *__cdecl port_backend_name(void);
+extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
+extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
+
 #endif
