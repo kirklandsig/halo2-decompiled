@@ -3113,6 +3113,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // top of the iteration body 410; the one-contact arm through a named normal pointer (three uses) 410; the count arms
 // tested one first (`if (collected == 1) ... else if (collected == 2)`) 417; the contact formed ahead of the count's
 // store-back 410 (masked 113). Body unchanged.
+// M3 lane 1 r238 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 410 at 2089 B). On the
+// `collected` body: `long count = 0;` declared between the surface and object NONE stores 408 (retail's store order
+// there; a declaration move two points under the bar); that with the first loop's contact count read in its head 408;
+// with `indices` declared beside it as well 408; `candidate` renamed `scan` 410 and `minimum` renamed `closest` 410
+// (names do not move the inner loop's cursor and minimum cells). Allocator reading: the float colouring has no
+// candidate for any of direction's components (the inner dot reads all three from the stack), so XMM6/XMM7 go to the
+// normalized desired.i/j (163 each, referenced in the fallback and both count arms) without a contest. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
