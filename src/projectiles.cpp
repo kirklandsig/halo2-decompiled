@@ -3252,6 +3252,9 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 		if (*(parent + 0xaa) == 0 && *(short *)(definition_bytes + 0xe6) && (short)stuck_count > *(short *)(definition_bytes + 0xe6) &&
 			!(*(long *)(parent + 0x13c) != NONE && g_4e6948->state == 1))
 		{
+			/* the scale starts at 1 and is divided by the stuck count after the loop; with the centre summed per
+			   component (z as `center.z + child`), this gives retail's operand order in the adds and the scale */
+			real inverse = 1.0f;
 			point3f center = *g_468788;
 
 			for (long child_index = *(long *)(parent + 0x10); child_index != NONE; )
@@ -3269,7 +3272,9 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 						child->unknown158 = 0.0f;
 						child->unknown160 = 0.0f;
 						function_b9dd0(child_index, &child_position);
-						vector3f_add((vector3f *)&center, (vector3f *)&child_position, (vector3f *)&center);
+						center.x += child_position.x;
+						center.y += child_position.y;
+						center.z = center.z + child_position.z;
 					}
 					else
 					{
@@ -3283,7 +3288,7 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 				child_index = *(long *)((byte *)child + 0xc);
 			}
 
-			real inverse = 1.0f / (real)*(short *)(definition_bytes + 0xe6);
+			inverse /= (real)*(short *)(definition_bytes + 0xe6);
 
 			center.x *= inverse;
 			center.y *= inverse;
