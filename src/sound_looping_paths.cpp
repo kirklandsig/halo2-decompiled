@@ -13,7 +13,6 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster, point3f con
 	real range, long *indices, long *gains, long *portals, long *clusters, long *count);
 real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point);
 #include "unknown_21e230.h"
-extern s_decibels const g_44a0b4;
 extern real g_4670fc;
 extern long g_509420;
 struct s_unknown_13bf00;
@@ -1923,7 +1922,7 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 		if (index == NONE)
 		{
 			index = loop_path_start(g_4ed28c, target->tag, target->gain);
-			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = g_44a0b4;
+			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = g_44a0b4.value;
 		}
 		if (index != NONE)
 		{
