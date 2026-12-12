@@ -14,7 +14,9 @@ With a compiler layer that compiles the game's C headers (--compat), it
 also runs game_graphics_test.cpp: the game's own texture, palette and
 push buffer code (two src/ files) linked with the device.
 
-It also runs two screens: every name the device defines for the game is
+It also runs record_test.cpp, the push recorder's checks (what the game
+writes into the push buffer itself, recorded when HALO2_PORT_PUSH_RECORD
+names a file). And it runs two screens: every name the device defines for the game is
 one the game's source uses, and each one's symbol is the one a game object
 compiled with the platform headers references (name, calling convention,
 argument bytes). Output goes to build/port/graphics/ (objects, the
@@ -33,6 +35,10 @@ GRAPHICS = ROOT / "port" / "graphics"
 OUT = ROOT / "build" / "port" / "graphics"
 
 TESTS = ["device_test.cpp"]
+
+# the push recorder's test (graphics_record.c, on with
+# HALO2_PORT_PUSH_RECORD): its checks are the recorder's, not a call's
+RECORD_TESTS = ["record_test.cpp"]
 
 # tests that run the game's own graphics code on the device: the test and
 # the game sources it links (they need the compiler layer's C headers, so
@@ -316,6 +322,22 @@ def main():
     if unknown:
         report.append("checks of names the device does not define: %s" % ", ".join(unknown))
     report.append("checks: %d pass, %d fail" % (checks_pass, checks_fail))
+    for test in RECORD_TESTS:
+        result = run_test(test, objs, log)
+        if result is None:
+            status = 1
+            report.append("%s: did not build" % test)
+            continue
+        checks = result["calls"].get("record", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        report.append("push record (%s): %d checks pass, %d fail" % (test, good, len(checks) - good))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL record: %s" % what)
+        if good != len(checks) or not checks or result["status"] != 0 or not result["done"]:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
     for test, sources in GAME_TESTS.items():
         game_objs, error = build_game_sources(sources, log)
         if game_objs is None:
