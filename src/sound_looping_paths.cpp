@@ -1785,6 +1785,16 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // On this floor the datum walks and paired word_flags_set bit 9 each or together give 639. The separate pin
 // result restores the immediate store at 581, with both walks and flags 610. Direct selection 769, early returns
 // 727. NOT kept: result local, type, combined changes or larger frame.
+// M3 lane 13 r229 (H2M_FAST with 0x18bb80, 0x2195f0, 0x2197b0, 0x2197f0 and 0x219650, all MATCH each run; control
+// 639). Cause: with the floor still in read-only data, this build reloads it after each store through the pool, as
+// retail does, once its address is taken anywhere in the program. The floor bound to a const reference in both
+// decibel helpers 521 (3304 B, +0x2a6, frame 0x4e0, the -64 bits again hoisted into EBP), in the clamp helper only 517,
+// in the log helper only 521; each with the new target's level stored from the floor 361/360/361 (3327 B, first +0x2,
+// frame 0x4e4: the stored level passes through a stack temporary where retail stores the immediate). The reference
+// only in 0x2197b0 (still MATCH) gives 517 and 360 the same way. With that address taken, the level stored as
+// `-64.0f` 595, as `s_decibels(-64.0f)` 592, into its value as `-64.0f` 541, as the floor's value 508. The references
+// are steering locals (match-only), so none is kept; still needed: a natural form that takes the floor's address,
+// plus a constant store that is not hoisted. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
