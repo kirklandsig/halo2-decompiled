@@ -21,7 +21,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00013630,76,game,speed,a16 pad,,,00014bc0 00015720,src/unknown_01cf50.cpp,matched
 00013680,275,game,speed,a16 pad,,,00016ac0 0001bdf0 0001de20 0001fd20 00021a80 00022710 0002bcd0,src/unknown_01cf50.cpp,matched
 000137a0,202,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
-00013870,793,game,speed,a16 pad,,,000137a0 00016b10 000214f0 00022710 000245c0 0002d140 0002df00 00134fc0,src/unknown_01cf50.cpp,todo
+00013870,793,game,speed,a16 pad,,,000137a0 00016b10 000214f0 00022710 000245c0 0002d140 0002df00 00134fc0,src/unknown_01cf50.cpp,matched
 00013b90,136,game,speed,a16 pad,,,0001dc40 0001de20 0001fcd0 0001fd00 0001fd20 00022070 000351a0,src/unknown_01cf50.cpp,matched
 00013c20,167,game,speed,a16 pad,,,000132d0 0002f970 0002fd90 003f9fc0,src/unknown_01cf50.cpp,matched
 00013cd0,115,game,speed,a16 pad,,,0001cf50 003fb520,src/unknown_01cf50.cpp,matched

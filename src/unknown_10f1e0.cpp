@@ -2788,6 +2788,13 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `x / 2.0f + 0.5f`, `0.5f + x * 0.5f`, `0.5f * x + 0.5f` and `(x + 1.0f) / 2.0f` 677 each (same code); only the
 // product then `ratio += 0.5f` (two statements) gives retail's rows, 656 at 3403 B (aligned 261/181/87), a split
 // expression, match-only lead. Body unchanged; BLOCKED-BY 0xcd660 (contributor) and the overlay loop's inline decision.
+// At +0x24 EDI precedes the XMM0 clear. The unit offset shares the counter slot and channel_play still expands.
+// Conditional overlay count, enabled bound or end pointer 805/789/794 (one play). Reject the centre in the
+// interior 744, before pinning 761 or pin only for sampling 761, with conditional extent 797/831/830.
+// Separate bias with the enabled count 806, interior or early centre 739/761. vector3f_assign for all projections
+// from the input or xyz/zyx scalars 696/728/729, with a counted loop and separate bias 748/682/682.
+// Adding the earlier lookup, point angles, cross3f, activity and ID forms 739/635 for direct/xyz.
+// NOT kept: combined changes, 0xd0 frame for 0xd4 at 635 and four play calls for five. Control 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

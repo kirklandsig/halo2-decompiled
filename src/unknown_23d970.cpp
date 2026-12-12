@@ -1557,6 +1557,16 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // `right` with a zero initialiser 219 (1261 B); the pitch cosine as `double` 45 (same code). A forced-ranking search
 // colouring right.j ahead of right.i gives 38 with the rest of the block unchanged; right.i's two extra references come from
 // the shared second product multiplying it in place. Body unchanged.
+// M3 lane 1 r240 (fast screens with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B). Forms on main: the rounding helper taking the 0.33 seconds and reading the tick rate itself, at all three
+// sites, 45 (same code); that with the second product through cross3f_staged 217 (1270 B); that with the else arm's
+// forward written through a pointer that is also the facing call's argument 43 (1262 B, the else arm's stores
+// retail's; under the bar); `advance` declared just ahead of the player block 342 (1261 B, first +0x2); the target
+// typed as the existing object view with its type field read by name 45 (same code). The existing
+// include/vector_angles.h helper in the else arm re-measured 156 (the stores go through ECX as retail's, but the
+// angles are loaded once where retail reloads each after the store). Diagnostics, restored: 1 to 24 unused
+// initialised locals at the top give only three states on main, 45, 49 (1264 B) and 219 (1261 B), with 4, 5, 12 and
+// 20 at 219; on the else-arm pointer form 2, 4, 8 and 16 give 47, 219, 43, 43. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
