@@ -35,7 +35,7 @@ s_physical_memory_globals g_global_f9ae07;
 static vector3f forward = {{1, 0, 0}}, up = {{0, 0, 1}};
 vector3f *g_4687a8 = &forward, *g_4687b0 = &up;
 static byte pool[0x10000];
-static byte cached_samples[3][4096];
+static byte cached_samples[3 * 4096];
 static s_sound_cache_entry entries[3];
 static s_sound_cache_page pages[3];
 static s_record_pool entry_pool, page_pool;
@@ -139,6 +139,40 @@ static void cached_stream(s_sound_stream *channel)
           !entries[0].lock_count && !entries[1].lock_count && !entries[0].reference_count && !entries[1].reference_count);
 }
 
+/* Exercise the mono and stereo cache streams with synthetic blocks. Each
+   packet spans cache pages and changes its predictors halfway through. */
+static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool capture)
+{
+    const unsigned blocks = 144, block_size = 36 * channels;
+    memset(cached_samples, 0, blocks * block_size);
+    for (unsigned i = 0; i < blocks; ++i) {
+        byte *block = cached_samples + i * block_size;
+        short left = i < blocks / 2 ? 4096 : -8192;
+        memcpy(block, &left, sizeof(left));
+        if (channels == 2) {
+            short right = i < blocks / 2 ? -2048 : 1024;
+            memcpy(block + 4, &right, sizeof(right));
+        }
+    }
+
+    DWORD begin = test_mix_frame();
+    s_sound_chunk chunk = {0, blocks * block_size, 0};
+    sound_stream_add_chunk(channel, &chunk);
+    sound_stream_update(channel);
+    CHECK(test.cached_packet, channel->started_count == 1 && entries[0].lock_count == 1 &&
+          entries[0].reference_count == 1);
+    test_advance(200);
+    function_21ec00();
+    CHECK(test.cached_packet, channel->chunk_count == 1 && entries[0].reference_count == 1 &&
+          entries[0].lock_count == 1);
+    test_advance(15);
+    function_21ec00();
+    CHECK(test.cached_packet, !channel->chunk_count && !channel->started_count &&
+          !entries[0].reference_count && !entries[0].lock_count);
+    if (capture)
+        printf("CACHED %u %lu %lu\n", channels, begin, test_mix_frame());
+}
+
 static void decoded_stream(s_sound_stream *channel)
 {
     const long base = 0x61000, bytes = 2 * 0x10000;
@@ -183,6 +217,11 @@ int main(int argc, char **)
     impulse_playback(driver, argc > 1);
     cached_stream(&driver->channels[0]);
     decoded_stream(&driver->channels[81]);
+    function_21f570();
+    test_clock(0);
+    function_21ec00();
+    cached_adpcm(&driver->channels[driver->unknown1a0c[1]], 2, argc > 1);
+    cached_adpcm(&driver->channels[driver->unknown1a0c[0] + 1], 1, argc > 1);
     function_21eae0();
     CHECK(test.shutdown, !driver->unknown0000 && !driver->direct_sound && !driver->channel_count &&
           !test_device_count() && !test_buffer_count() && !test_stream_count());
