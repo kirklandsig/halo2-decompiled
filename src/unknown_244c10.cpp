@@ -33,9 +33,9 @@ void c_244c10::query(s_node *arg_0, s_query_hit const *arg_1)
 		if (function_1691a0(local_0, field_08, field_0c, field_10, field_14, local_1))
 		{
 			if (field_08 & 0x10000000)
-				field_04 = 0.f;
+				fraction = 0.f;
 			else
-				field_04 = field_04 > ((real *)field_1c)[1] ? ((real *)field_1c)[1] : field_04;
+				fraction = fraction > ((real *)field_1c)[1] ? ((real *)field_1c)[1] : fraction;
 			field_18 = true;
 		}
 	}
@@ -113,7 +113,7 @@ bool function_244980(long cluster_index, point3f const *point, vector3f const *v
         callback.field_14 = vector;
         callback.field_18 = false;
         callback.field_1c = result;
-        callback.field_04 = ((real *)result)[1];
+        callback.fraction = ((real *)result)[1];
         end.x = point->x + vector->i;
         end.y = point->y + vector->j;
         end.z = point->z + vector->k;

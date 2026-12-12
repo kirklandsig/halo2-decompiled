@@ -3,7 +3,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 __declspec(align(16)) const dword g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-__declspec(align(16)) const dword g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // the bounds of a box under a transform: the half extents turned by the rotation, their
 // absolute values summed and widened by a radius, then moved to the transformed centre.

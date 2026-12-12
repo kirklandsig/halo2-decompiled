@@ -2704,6 +2704,12 @@ real game_time_get_seconds(void);
 // first is retail loading the direction's j and k into XMM2/XMM1 at their x87 stores (its zero in XMM4) and ours
 // spilling the lead factor where retail reads the definition again; on it, the lead factor read from the definition
 // at both uses 375 (1478 B, the convention lost again at +0x2, 0xf8eb0 1019). Body unchanged.
+// M3 lane 3 r381 (reduced-image screen with 0xf86f0 MATCH and 0xf8eb0 each run; control 332 at 1463 B, 0xf8eb0 982). Lane 4 r318's
+// 106 lead rebuilt at 106 (1463 B, first +0x20d, retail's convention; 0xf8eb0 1025 at 4694 B, so not kept without a
+// match). On it, the drift arm's up pointer declared elsewhere to move its first mention: at the function's top 374
+// (1479 B: the index goes back to a register, 0xf8eb0 1019); after the distance 336 (1472 B); after the axis declaration
+// 106 (same code); after the aim-point declaration 374 (1479 B); ahead of the target-point call 374 (1479 B). So where
+// the up pointer is first named also decides the index's convention. Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

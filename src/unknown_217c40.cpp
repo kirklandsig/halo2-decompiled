@@ -582,6 +582,14 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // second-first at the top of the controller block and assigned at the atan2 25 (same code); every sign factor as
 // `x >= 0.0f ? 1 : -1` 85; the layout preference in a `long` local 137; both fallback tests as `fabs(y) < fabs(x)` 278
 // (2016 B). Body unchanged; still BLOCKED-BY the link order of the two hoisted constants.
+// M3 lane 11 r236 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): the first
+// stick's absolute offset written at its three uses with the second stick's named 2 (the reverse of r304's 25); the
+// named absolute kept for the gate and `fabs(offset)` written in the two snap products, first stick 2, both sticks 2
+// (each gives the offset a second use, so its subtraction stays ahead of the magnitudes; a mix of a named value and
+// at-use reads, not kept without a match); both absolutes bound to `real const &` 25; the first absolute declared at
+// the controller block's top and assigned in place 25 (both the same code). As before, any form
+// with two uses of the offset leaves only the two hoisted constant loads. Body unchanged; still BLOCKED-BY the link
+// order of the two hoisted constants.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

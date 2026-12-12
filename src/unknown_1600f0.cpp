@@ -2500,6 +2500,13 @@ PRIVATE inline long score_string_list_1608e0()
 // fades as above); the else arm storing the alternate flag first 686; the title fade's fraction computed ahead of the
 // clamp 686 (same code: the conversion still lands after the clamp); an unread converted total ahead of the clamp
 // (diagnostic) 686 (same code). Body unchanged.
+// The viewer still takes EDI and the coordinate pair is forwarded. game_engine_get_statborg 754,
+// game_engine_team_is_active 770, both 816 (extra calls). Capture the title from the cursor and advance
+// from the snapshot, cursor or title bottom 686/686/675. Copy the other way and use the bottom 706.
+// Clock exception explicit 679, disabled case first 682, initially enabled 723. With four divisions,
+// independent widths and scoped colors the same copies give 705/705/702/703. From snapshot or bottom
+// with the original height 662/664, screen extents together 698/643. Title first with the clock
+// exception or disabled case 703/703. NOT kept: order, shorter length or whole-point copy, no transfer to +0x18.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

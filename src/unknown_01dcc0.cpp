@@ -1058,6 +1058,14 @@ long g_55e6c0;
 // Selecting size before layout 29, storing size through its pointer before the common word 48 (height
 // in EAX and count in EDX, but EBX saved before the clears). Seeding capacity in the nonnegative arm
 // 138, separate upper then lower or lower then upper limits testing the raw count 43/166.
+// M3 lane 16 r265 (reduced-image screen with 0x1db10, 0x1dc40 and 0x1d770, all MATCH unless noted; control 29).
+// Allocator view on main: the clamped count's value (priority 36) is coloured ahead of the height's top piece (24) and
+// takes EAX, where retail keeps the height. Forms: the signed pitch/packed form with the clamp in a `levels` local
+// stored after the packing and `long *header` for the header word and the register call, as spelled here, 158 (471 B);
+// `offset` declared just ahead of the level loop 110 (480 B); `levels` copied from `count` at the block top and clamped
+// in place before its store 174 (503 B; 0x1db10 5, 0x1dc40 5, 0x1d770 159), the same with if / else-if 174 (same
+// callers); `levels` copied after the kind store and clamped in place 168 (497 B); the clamp as `count >= 0 ? count > 4
+// ? 4 : count : 0` 32 (first +0x11). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

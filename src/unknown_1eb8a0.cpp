@@ -1250,6 +1250,11 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // together scored 689. Qualifying the speed measurement by time and state scored 670, resolving acceleration
 // with admission 684, and measuring only in the positive-speed phase 681. Using remaining clearance scored
 // 662 at 2872 bytes. All eight still load the supplied direction into EBX at entry.
+// At activation / refresh / both, staging the difference before in-state normalization 702/693/730,
+// resolving the fallback in the working vector 683/686/755, storing directly on success or failure
+// 715/695/785. Carrying the heading through the angle limit from refresh / activation 693/787,
+// storing it in the two angle branches 735/807. At 755/785/787/807 the sample takes EBX with
+// the zero-tick cmove. The direction displaces the clock from EDI. The frame stays 0x24.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

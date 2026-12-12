@@ -1285,6 +1285,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // exact 118; declaration order is match-only); that with the type byte through a `long` local 615 (the shift count
 // is still loaded as `mov cl`, retail `movzx ecx`). Left: the bit-25/26 flag stores and the component re-read
 // (rows 153-175), the type byte load, then product and divide register orders from row 438. Body unchanged.
+// Decoding bits 1/2, 25/26 or both pairs from shared shifts 636/636/629. The first pair loads EAX
+// but shifts before copying to ECX. Testing shifted options at use 906/852/890, original masks
+// at use 916/877/900. Both shrink the frame to 0x1d0. Keeping only the repeated call decisions
+// as bools 911/866/915, testing limited gravity 871. Idle owner / idle pair 629/631. Including
+// activation after both simulation queries with active / idle tests 650/647, after the marker
+// 659/659, accumulating both queries into activation 898 at 4259 B but with a 0x1d8 frame.
+// All twenty keep 32 calls. Retail shifts the two copies independently and reserves 0x1d4.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

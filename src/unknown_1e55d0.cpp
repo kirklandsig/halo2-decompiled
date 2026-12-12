@@ -1010,6 +1010,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // & 1` on this body 267 (1196 B), held in a named bool 277 (1204 B); the placed flag as `(... >> 8) & 1` 262 (same
 // code); the world-bounds test spelled with the position on the left 262 (same code); the frame rate read at each of
 // the three position rows 266 (1196 B). Still BLOCKED-BY 0xb7430 and 0x1ec690. Body unchanged.
+// M3 lane 2 r225 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B). Forms: case 6's tick
+// count stored straight from the rounding call, no rounded local, 262 (same code); the attachment notification in the
+// bounds block through an attachment index read from a fresh lookup 262 (same code); the last two shape arms swapped
+// with the test negated 262 (same code); the plain-type arm tested ahead of the capsule arm 271 (1200 B); the
+// velocity bound through a pointer local and a reference 267 (1196 B). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

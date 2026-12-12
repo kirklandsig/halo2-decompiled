@@ -14,7 +14,7 @@ class c_query_callback
 public:
 	virtual void query(s_node *node, s_query_hit const *hit) = 0;
 	virtual ~c_query_callback() {}
-	union { real fraction; real field_04; };
+	real fraction;
 };
 
 struct s_query_batch_result

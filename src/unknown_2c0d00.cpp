@@ -1795,6 +1795,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // dot's k and j sides (they sort on the two pointer parameters' ranks): the previous direction through a pointer copy
 // or a reference for the dot 722 each (first +0x4a, the sides unchanged); the direction through a pointer copy or a
 // reference 720 each (same sides). Body unchanged.
+// M3 F545 (fast, 718 at 3731 B including 2 pad bytes). Default from missing actor or direction and
+// gate the dot on straight 932, use that default for both cones 918, shared validity predicate 934, gate
+// on aligned 932. Resolve both before the unit 923, after settings 928, exhaustive at the join 881.
+// The 934/923 forms cost 0x29a190 its match. Start enabled from both classification tests 718, settings
+// alone 715, relationship alone 715. One permission through both relationship and motion 882, using the
+// skip flag for motion 865, for settings and motion 865. NOT kept: three points. Both 715s set DL by
+// comparison. Retail loads 1. The +0x4a branch still skips the no-actor store.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

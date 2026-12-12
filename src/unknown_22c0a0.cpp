@@ -175,6 +175,24 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // m_size sits in edi from 0x22c101. Tried, no gain: `long *field` at m_buffer + m_size - (i * 8 + 4) (retail's -4 base,
 // 0x22c12c) with a `from[-1] = from[0]` shift (m_size - j * 8 then + m_buffer, 0x22c1a0) 122; do-while, guarded for,
 // `i` outside, local copies of m_size/m_count, a found-local, all 24 declaration orders (125 best).
+// F542: at +0x32 the table limit still goes in edi rather than ecx. A separate append result 138, same
+// with a fixed destination 122, completing the gap record for append 143 (table or byte offset). Looking
+// up the offset and size separately by byte displacement gives retail's cursor on size with offset at -4
+// (124), also using displacements for the move and insertion 122, adding the completed record 140.
+// Publishing the fields separately 150, with the byte scan 147, testing the return value directly 118
+// (416 B). Separate append record with field stores 141, whole store 124 (436 B, restores the edx/ebp
+// reloads on failure). Complete the record only after the result test 120, store offset and size directly
+// 119 at 424 B. NOT kept: gain under 8 or wrong length. A shared byte limit or slot address gives 120
+// with two lookups per move, 118 with the source only, 126 with separate records, 121 with direct stores.
+// On separate records: gap record in the call block 124, common result test 184, publishing the gap
+// result after insertion 180, breaking before insertion 167. Returning the accepted append pointer only on
+// success restores the immediate spill and single return, but swaps the result and index slots (+0x15)
+// and drops the failure loads (before insertion 134, after 138). Returning it after the append test 149,
+// direct result on both branches 125, rejecting a full table first 143.
+// A shared insertion helper 228-259 out of line, 175-212 inlined (the immediate result spill to [esp+10h]
+// returns but the move loop survives on append). Moving from the old count 204, field stores 210,
+// postincrement 204, shift before increment 218, only the gap insertion in the helper 124 or 125.
+// NOT kept: one-caller helper and length. The scan and append still need the same result slot.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {

@@ -2327,6 +2327,11 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // the forward block 295 (1195 B; retail stores it ahead of the forward test); the side test with the side's members
 // first in each product 129 (same code). Reading of retail's trace call: the trace radius is stored into a dead
 // parameter home and pushed from there. Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// One inline operation for the trace and signed angle starting at the desired point, its normalization,
+// the world ray or the sector check gave 290 returning the angle and 273 writing it only on success.
+// The radius stays in XMM4. Lateral via two cross_product2d calls, alone or with ordinary or stepwise
+// forward dots or with the side test also via cross_product2d, gave 209 for both point and vector
+// directions. NOT kept: one-caller helper, higher counts and a different sign on some zero distances.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
