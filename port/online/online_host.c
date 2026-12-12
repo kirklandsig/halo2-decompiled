@@ -2,7 +2,9 @@
    the game's socket calls carried out on the host's POSIX sockets, with
    the port's header in front of each datagram; the port's network
    settings (the host address, from the environment or the host's
-   interfaces, and the port base); and the host's random source for keys.
+   interfaces, the port base, and where a broadcast goes: the broadcast
+   address and the other copies' bases); and the host's random source for
+   keys.
    Host code, built for the host's own 32-bit ABI (build_test.py's
    RUNTIME_CC); online_native.cpp is its only caller.
 
@@ -367,6 +369,13 @@ static int port_net_address_found;
 static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static struct timespec port_net_scanned;
+static int port_net_broadcast_given;      /* PORT_ONLINE_BROADCAST was set and read */
+static unsigned char port_net_broadcast_bytes[4];
+static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
+static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
+static unsigned char port_net_interface_host[4];       /* the host address the next two are for */
+static unsigned char port_net_interface_broadcast[4];
+static struct timespec port_net_interface_looked;
 
 /* the first IPv4 interface that is up and running and is not the loopback
    one; 0 when found */
@@ -390,6 +399,52 @@ static int port_net_scan(unsigned char *address)
 	return found;
 }
 
+/* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a
+   value that does not read whole is left out */
+static void port_net_read_broadcast_settings(void)
+{
+	const char *text = getenv("PORT_ONLINE_BROADCAST");
+	const char *list = getenv("PORT_ONLINE_LINK_BASES");
+	struct in_addr parsed;
+	port_net_broadcast_given = text && *text && inet_pton(AF_INET, text, &parsed) == 1;
+	if (port_net_broadcast_given)
+		memcpy(port_net_broadcast_bytes, &parsed, 4);
+	port_net_link_base_count = 0;
+	while (list && *list && port_net_link_base_count < PORT_NET_LINK_BASES_MAX)
+	{
+		char *end;
+		unsigned long value = strtoul(list, &end, 10);
+		if (end != list && (*end == ',' || !*end) && value <= 0xffff)
+			port_net_link_bases[port_net_link_base_count++] = (unsigned int)value;
+		while (*end && *end != ',')
+			end++;
+		list = *end ? end + 1 : end;
+	}
+	memset(port_net_interface_host, 0, sizeof(port_net_interface_host));
+}
+
+/* the broadcast address of the interface that holds address, or
+   255.255.255.255 when no interface does or it has none */
+static void port_net_interface_broadcast_of(const unsigned char *address, unsigned char *broadcast)
+{
+	struct ifaddrs *list, *entry;
+	memset(broadcast, 0xff, 4);
+	if (getifaddrs(&list))
+		return;
+	for (entry = list; entry; entry = entry->ifa_next)
+	{
+		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+			continue;
+		if (memcmp(&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, address, 4))
+			continue;
+		if ((entry->ifa_flags & IFF_BROADCAST) && entry->ifa_broadaddr &&
+			entry->ifa_broadaddr->sa_family == AF_INET)
+			memcpy(broadcast, &((const struct sockaddr_in *)entry->ifa_broadaddr)->sin_addr, 4);
+		break;
+	}
+	freeifaddrs(list);
+}
+
 static void port_net_read_settings(void)
 {
 	const char *text = getenv("PORT_ONLINE_ADDRESS");
@@ -402,6 +457,7 @@ static void port_net_read_settings(void)
 		if (!*end && value <= 0xffff)
 			port_net_base = (unsigned int)value;
 	}
+	port_net_read_broadcast_settings();
 	port_net_address_given = text && *text;
 	port_net_address_found = 0;
 	if (port_net_address_given)
@@ -451,6 +507,46 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
 void PORT_NET_CALL port_net_reload(void)
 {
 	port_net_settings_read = 0;
+}
+
+int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases, int room)
+{
+	unsigned char host[4];
+	unsigned int base;
+	int count = 0, i, j;
+	if (port_net_title(host, &base))
+		return -1;
+	if (port_net_broadcast_given)
+		memcpy(address, port_net_broadcast_bytes, 4);
+	else if (host[0] == 127)
+	{
+		address[0] = 127;
+		memset(address + 1, 0xff, 3);
+	}
+	else
+	{
+		/* the interfaces are looked at again for a new host address, and
+		   at most once a second otherwise, as port_net_title does */
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if (memcmp(host, port_net_interface_host, 4) || now.tv_sec != port_net_interface_looked.tv_sec)
+		{
+			port_net_interface_broadcast_of(host, port_net_interface_broadcast);
+			memcpy(port_net_interface_host, host, 4);
+			port_net_interface_looked = now;
+		}
+		memcpy(address, port_net_interface_broadcast, 4);
+	}
+	if (room > 0)
+		bases[count++] = base;
+	for (i = 0; i < port_net_link_base_count && count < room; i++)
+	{
+		for (j = 0; j < count && bases[j] != port_net_link_bases[i]; j++)
+			;
+		if (j == count)
+			bases[count++] = port_net_link_bases[i];
+	}
+	return count;
 }
 
 unsigned int PORT_NET_CALL port_net_milliseconds(void)
