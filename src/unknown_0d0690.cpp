@@ -3176,6 +3176,15 @@ real function_30bf0(vector3f *vector);
 // colour1's copy after the direction1 negate 239; colour0's copy beside colour1's 450 (0x3db00 12, 0x3dfe0 24); the
 // angle written into both trig calls with no `angle` local 209 (a two-use value written at each use, under the bar);
 // the `value1c` store at the top of the fallback block 371. Body unchanged.
+// F543 (fast 215). Early square, test-set mobile flag, factor split across luminance, scale0 and the
+// shared length delta, with lighting_pin_color retained for all three final pins. Scores in pairs for
+// pinned_real / lighting_pin on the doubled products. Separate colour pointers at each use or grouped
+// 172/42 each, all three pins in a record operation 164/52, three colour inputs 173/51, bounds inside
+// each pin 173/51, both bounds passed to the record operation 160/50. On 42 the clear matches, but the
+// jump at +0x140 spans two extra bytes. The first two dot products trade places, j and k still multiply
+// on the wrong side and two comparisons lag the previous store. NOT kept: order and test-set flag.
+// On the original body, interpolating brightness in place or subtracting the lower endpoint in place
+// 208/208 at 1870 B including one int3 (under the bar). Attenuating the response or the running brightness 223/223 at 1871 B.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
