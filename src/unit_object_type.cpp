@@ -3244,6 +3244,11 @@ void function_c5740(long unit_index, bool start)
 // object in a named pointer for its definition's tag 97 (same code each); the definition's NONE test taken into a bool
 // at entry 116 (359 B: the bool takes a register of its own across the body). Body unchanged; still BLOCKED-BY
 // 0xcf040's call line.
+// AC678. A bool helper suppressing fallback even for a missing effect gives 97 starting
+// at the unit lookup or the slot test, 123 at the object gate. The current-slot getter
+// inside or before it and the hand-zero pool lookup give 123 each. Short and typed
+// material arguments tie throughout. The 123s expand 0x1012c0, return with RET 0xc
+// and lose 0xcf040 (11). At 97 the definition still misses EBP and the pool data stays live.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
