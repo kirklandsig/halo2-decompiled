@@ -1567,6 +1567,12 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // angles are loaded once where retail reloads each after the store). Diagnostics, restored: 1 to 24 unused
 // initialised locals at the top give only three states on main, 45, 49 (1264 B) and 219 (1261 B), with 4, 5, 12 and
 // 20 at 219; on the else-arm pointer form 2, 4, 8 and 16 give 47, 219, 43, 43. Body unchanged.
+// M3 lane 11 r237 (H2M_FAST with 0x1f0870 (198), 0x1c3770, 0x23dda0 and 0x23dd30, MATCH each run; control 45 at
+// 1262 B): the observer's saved point typed as a point3f member, no cast at its two uses, 45 (same code); previous_up
+// declared at function scope and assigned in the camera block 45 (same code); the typed saved point with the else arm's
+// forward through a pointer that is also the facing call's argument 43 (the listed pointer form's code, under the bar);
+// the player's controller index as a typed long member of the file's player view 45 (same code); the typed saved point
+// with the typed controller index 45 (same code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
