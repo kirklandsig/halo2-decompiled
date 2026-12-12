@@ -3873,6 +3873,11 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // header as well 617 (same code). Left on the 617 form: ours widens each word at its load (`xor; mov cx`) where
 // retail tests the 16-bit word and widens it at the push, the channel test's place, the clear test's `sete`, NONE
 // in ESI for the resource-request tests, the bit owner's `lea`, the tail's channel pointers. Body unchanged.
+// Two independent name changes 636. With the original / independent name tests, check permission for a
+// change without an override 630/653, discard a denied change 629/653, accumulate the allowed
+// change into restart 616/642, accumulate only on change 618/644, filter the request directly 629/653,
+// restart first after permission 630/653. All keep 47 calls and reuse +0x11 for the restart decision.
+// Retail clears +0x1b before reading +0x11 and reserves 0x80 bytes. These still reserve 0x7c.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

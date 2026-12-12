@@ -3150,6 +3150,12 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // (names do not move the inner loop's cursor and minimum cells). Allocator reading: the float colouring has no
 // candidate for any of direction's components (the inner dot reads all three from the stack), so XMM6/XMM7 go to the
 // normalized desired.i/j (163 each, referenced in the fallback and both count arms) without a contest. Body unchanged.
+// The first projection subtracting from direction in place by fields / axis loop / named products 417 each,
+// with a scaled normal 504/505. Scaling into direction before subtracting from desired 468/472 puts i,j
+// in XMM6/7 but multiplies j first. Copying desired before that projection 460. Normalizing direction
+// and saving desired from it 419 gets the inner dot's register order but k at +0x40 instead of +0x64.
+// With desired / direction normalized, a projection input copy 517/514, a separate projected result
+// 522/528, stopping on the third hit 470/454, projecting a fresh copy on the first two hits 444/423.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
