@@ -2771,6 +2771,14 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // lead); the scratch channel declared ahead of the unit 686, with the definition first 684; the definition between
 // the state and the graph 650, between the graph and the control 677 (same code); the definition first with the
 // render model ahead of the control 646 (the lead's code). Body unchanged; BLOCKED-BY 0xcd660.
+// M3 lane 16 r264 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, register-masked aligned 143). Forms: `fabsf` in the overlay play test, in the centered-angles
+// test, and in the second aiming block's relative test 677 each (same code: the float `fabs` overload adds no rank
+// here). Re-measured r262's lead (definition looked up right after the unit) 646, masked 123; on it the overlay ratio
+// as the product then `ratio += 0.5f` 625 at retail's 3403 B (both parts match-only; what is left: the overlay
+// loop's channel_play expansion, the default angles copied through integer registers in retail, the projection input
+// through a stack copy, and the tail's 0xcd660 call); with the default angles copied as one aggregate as well 672
+// (3357 B). Body unchanged; BLOCKED-BY 0xcd660 and the overlay loop's inline decision.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

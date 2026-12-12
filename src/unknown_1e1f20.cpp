@@ -1682,6 +1682,16 @@ void swarm_leader_detach(long actor_index);
 // for its test and lookup 59; the walked prop index named per iteration 59 (all the same code); the closing release
 // reading the cached actor in place of a fresh lookup 276 (984 B); the memory entry's record index named for its two
 // stores 108 (958 B). Body unchanged (59).
+// M3 lane 6 r314 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B). Reading of the slot loop's head
+// (instruction order before and after scheduling): ours generates the address `lea` first and the type load reads
+// through it, so the offset in EDX dies at the `lea`, the handler takes EDX, and the handler load can then not move
+// above the `lea` (it overwrites the register the `lea` reads); retail's handler reuses ECX, which leaves the `lea` free
+// to fall after the test. On the 4 form: the stop pointer declared ahead of the loop 4; the handler as a const
+// pointer local with its stop tested and called 297 (996 B); the slot index declared ahead of the loop 4; the slot
+// pointer named first and the type read through it (0x1a80e0's spelling) 297 (996 B); the call written twice, the
+// slot in one arm and NULL in the other, 282 (964 B). A forced-ranking search over the head's scheduling decisions
+// ended on a link hang. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
