@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""port/graphics/test.py: builds the port's headless graphics device (the
+graphics calls under port/graphics/), builds its test program the way the
+game's objects are built (clang for the Microsoft ABI in ELF objects, the
+platform layer's <xtl.h>), links them, runs the test, and counts the calls
+whose checks all pass.
+
+Run from the worktree root, with Python 3 and clang (no Wine):
+
+    python3 port/graphics/test.py                # build, screen, test
+    python3 port/graphics/test.py --compat DIR   # with another compiler layer
+
+With a compiler layer that compiles the game's C headers (--compat), it
+also runs game_graphics_test.cpp: the game's own texture, palette and
+push buffer code (two src/ files) linked with the device.
+
+It also runs record_test.cpp, the push recorder's checks (what the game
+writes into the push buffer itself, recorded when HALO2_PORT_PUSH_RECORD
+names a file). And it runs two screens: every name the device defines for the game is
+one the game's source uses, and each one's symbol is the one a game object
+compiled with the platform headers references (name, calling convention,
+argument bytes). Output goes to build/port/graphics/ (objects, the
+program, its output, summary.txt).
+"""
+
+import argparse
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+GRAPHICS = ROOT / "port" / "graphics"
+OUT = ROOT / "build" / "port" / "graphics"
+
+TESTS = ["device_test.cpp"]
+
+# the push recorder's test (graphics_record.c, on with
+# HALO2_PORT_PUSH_RECORD): its checks are the recorder's, not a call's
+RECORD_TESTS = ["record_test.cpp"]
+
+# tests that run the game's own graphics code on the device: the test and
+# the game sources it links (they need the compiler layer's C headers, so
+# they are skipped, and said so, when the layer cannot compile them)
+GAME_TESTS = {"game_graphics_test.cpp": ["src/unknown_0158f0.cpp", "src/unknown_015d00.cpp"]}
+
+# the device: host code for the host's own 32-bit ABI, built as
+# port/runtime is (-mstackrealign: the game's code keeps the stack 4-byte
+# aligned, the host's may assume 16 bytes). A literal list: the port's
+# link reads it (port/link.py, folder_c_command).
+RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
+              "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-Wall", "-Wextra", "-Wno-unused-parameter",
+              "-Iport/platform"]
+
+# a game object: the port's clang command (port/probe.py's msvc-elf target
+# with its defaults, object code at -O1), as port/runtime/test.py builds
+# its tests
+GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10",
+            "-msse", "-msse2", "-std=gnu++11", "-fms-extensions", "-fms-compatibility",
+            "-fasm-blocks", "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
+            "-fno-exceptions", "-fno-rtti", "-fcheck-new", "-w",
+            "-Xclang", "-fdefault-calling-conv=fastcall", "-O1"]
+
+LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
+
+# the C++ names the device defines (the game declares their scopes itself),
+# with the readable name the checks use and the expression a game object
+# uses to reference each
+CPP_NAMES = {
+    "?MakeRequestedSpace@D3D@@YGPCKKK@Z": ("D3D::MakeRequestedSpace", "(void *)&D3D::MakeRequestedSpace"),
+    "?SetFence@D3D@@YGKK@Z": ("D3D::SetFence", "(void *)&D3D::SetFence"),
+    "?LazySetStateVB@CDevice@D3D@@QAEXK@Z": ("D3D::CDevice::LazySetStateVB", None),
+    "?BlockOnResource@D3D@@YGXPAUD3DResource@@@Z": ("D3D::BlockOnResource", "(void *)&D3D::BlockOnResource"),
+    "?FindSurfaceWithinTexture@PixelJar@D3D@@YGXPAUD3DPixelContainer@@KIPAPAEPAK222@Z":
+        ("D3D::PixelJar::FindSurfaceWithinTexture", "(void *)&D3D::PixelJar::FindSurfaceWithinTexture"),
+    "?m_PushSegmentSize@CDevice@D3D@@2KA": ("D3D::CDevice::m_PushSegmentSize", "(void *)&D3D::CDevice::m_PushSegmentSize"),
+}
+
+# the device's data the game reads and writes by its C name
+DATA_NAMES = ["D3D__pDevice", "D3D__RenderState", "D3D__TextureState", "D3D__DirtyFlags",
+              "D3DSIMPLERENDERSTATEENCODE"]
+
+# lane 7's run order (port/link.py --run 30 --run-through, this round's
+# scratch runs with each call noting its first use): the calls the game
+# reaches, in that order. The first 23 are the start-up, up to where the
+# run stops (the voice start-up, after the sound start-up fails); the
+# rest are from a diagnostic run that got past the sound start-up into
+# the frames.
+RUN_ORDER = ["Direct3D_CreateDevice", "D3DDevice_Swap", "D3DDevice_Release", "Direct3D_SetPushBufferSize",
+             "D3DDevice_CreatePalette2", "D3DPalette_Lock2", "D3DPalette_Unlock", "D3DDevice_SetPalette",
+             "D3DDevice_SetShaderConstantMode", "D3DDevice_SetRenderState", "D3DDevice_SetTextureStageState",
+             "D3DDevice_GetBackBuffer", "D3DDevice_GetDepthStencilSurface", "D3DDevice_CreateTexture2",
+             "D3DTexture_GetSurfaceLevel2", "D3DResource_Register", "D3DTexture_LockRect",
+             "D3DTexture_UnlockRect", "D3DVolumeTexture_LockBox", "D3DVolumeTexture_UnlockBox",
+             "D3DCubeTexture_LockRect", "D3DCubeTexture_UnlockRect", "D3DDevice_SetVerticalBlankCallback",
+             "D3DResource_Release", "D3DDevice_SetDepthClipPlanes", "D3DDevice_SetVertexShaderConstant",
+             "D3DDevice_SetRenderTarget", "D3DDevice_SetViewport", "D3DDevice_Clear",
+             "D3DDevice_SetVertexData4f", "D3DDevice_SetIndices", "D3DDevice_SetPixelShader",
+             "D3DDevice_SetBackBufferScale", "D3DDevice_SetFlickerFilter", "D3DDevice_SetSoftDisplayFilter"]
+
+COMPAT = "port/compat"
+
+
+def run(cmd, log, **kw):
+    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", **kw)
+    log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
+    return p
+
+
+def game_includes():
+    """The probe's include list, as port/runtime/test.py gives it: the
+    compiler layer's msvc.h only when it is the layer's own (it has a clang
+    part), and an empty stand-in for string.h when the layer has none."""
+    flags = []
+    msvc_h = ROOT / COMPAT / "msvc.h"
+    if msvc_h.exists() and "__clang__" in msvc_h.read_text(errors="replace"):
+        flags += ["-include", COMPAT + "/msvc.h"]
+    flags += ["-I" + COMPAT, "-Iport/platform", "-Iinclude", "-Ibuild/port/shim"]
+    if not (ROOT / COMPAT / "string.h").exists():
+        stand_in = OUT / "stand-in"
+        stand_in.mkdir(parents=True, exist_ok=True)
+        (stand_in / "string.h").write_text("/* empty stand-in: port/compat has no string.h yet */\n")
+        flags += ["-I" + str(stand_in.relative_to(ROOT))]
+    return flags
+
+
+def nm_tool():
+    for tool in ("llvm-nm", "llvm-nm-18", "nm"):
+        if shutil.which(tool):
+            return tool
+    sys.exit("test.py: no nm tool found")
+
+
+def symbols(obj, defined):
+    p = subprocess.run([nm_tool(), obj], capture_output=True, text=True)
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if defined and len(parts) == 3 and parts[1] in "TDBR":
+            out.append(parts[2])
+        elif not defined and len(parts) == 2 and parts[0] == "U":
+            out.append(parts[1])
+    return out
+
+
+def build_device(log):
+    objdir = OUT / "obj"
+    objdir.mkdir(parents=True, exist_ok=True)
+    objs, ok = [], True
+    for src in sorted(GRAPHICS.glob("*.c")):
+        obj = objdir / (src.stem + ".o")
+        p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        if p.returncode != 0 or p.stderr.strip():
+            print("device: %s: %s" % (src.name, "failed" if p.returncode else "warnings"))
+            print(p.stderr.strip()[-3000:])
+            ok = ok and p.returncode == 0 and not p.stderr.strip()
+        objs.append(str(obj))
+    return ok, objs
+
+
+def readable(symbol):
+    """the name a check uses for an exported symbol, or None for host code"""
+    m = re.match(r"^_([A-Za-z0-9_]+)@(\d+)$", symbol)
+    if m:
+        return m.group(1)
+    if symbol in CPP_NAMES:
+        return CPP_NAMES[symbol][0]
+    if symbol in DATA_NAMES:
+        return symbol
+    return None
+
+
+def game_source_words():
+    words = set()
+    for base in ("src", "include"):
+        for path in (ROOT / base).rglob("*"):
+            if path.suffix in (".c", ".cpp", ".h", ".hpp", ".inl") and path.is_file():
+                words.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", path.read_text(errors="replace")))
+    return words
+
+
+def screen_exports(objs, log):
+    """every name the device exports is one the game's source uses, and each
+    export's symbol is the one a game object built with the platform headers
+    references"""
+    exports = {}
+    for obj in objs:
+        for s in symbols(obj, True):
+            name = readable(s)
+            if name:
+                exports[name] = s
+    words = game_source_words()
+    unused = sorted(n for n in exports if n.split("::")[-1] not in words)
+    refs = OUT / "symbol_check.cpp"
+    lines = ['/* generated by port/graphics/test.py: references every name the device defines,',
+             '   through the declarations a game file sees */',
+             '#include "../../../port/graphics/test.h"',
+             'void symbol_check_member(D3D::CDevice *device) { device->LazySetStateVB(0); }',
+             'void *symbol_check_table[] = {']
+    for name, s in sorted(exports.items()):
+        if s in CPP_NAMES:
+            expression = CPP_NAMES[s][1]
+            if expression:
+                lines.append('\t%s,' % expression)
+        else:
+            lines.append('\t(void *)&%s,' % name)
+    lines += ['};', '']
+    refs.write_text("\n".join(lines))
+    obj = OUT / "symbol_check.o"
+    p = run(GAME_CXX + game_includes() + ["-c", str(refs), "-o", str(obj)], log)
+    if p.returncode != 0:
+        print("symbol check: the reference file did not compile")
+        print(p.stderr.strip()[-3000:])
+        return exports, unused, sorted(exports)
+    referenced = set(symbols(str(obj), False))
+    mismatched = sorted(n for n, s in exports.items() if s not in referenced)
+    return exports, unused, mismatched
+
+
+def build_game_sources(sources, log):
+    """compiles the game sources a game test links; returns their objects,
+    or the first error when the compiler layer cannot compile one"""
+    objdir = OUT / "game"
+    objdir.mkdir(parents=True, exist_ok=True)
+    objs = []
+    for source in sources:
+        obj = objdir / (pathlib.Path(source).stem + ".o")
+        p = run(GAME_CXX + game_includes() + ["-c", source, "-o", str(obj)], log)
+        if p.returncode != 0:
+            first = next((line for line in p.stderr.splitlines() if "error:" in line), p.stderr.strip()[:200])
+            return None, "%s: %s" % (source, first.strip())
+        objs.append(str(obj))
+    return objs, None
+
+
+def run_test(test, objs, log):
+    src = GRAPHICS / test
+    obj = OUT / (src.stem + ".o")
+    exe = OUT / src.stem
+    p = run(GAME_CXX + game_includes() + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    if p.returncode != 0:
+        print("%s: the test did not compile" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    p = run(LINK + [str(obj)] + objs + ["-lpthread", "-o", str(exe)], log)
+    if p.returncode != 0:
+        print("%s: the test did not link" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    try:
+        p = run([str(exe)], log, timeout=300)
+        output, status = p.stdout, p.returncode
+        if p.stderr.strip():
+            output += "".join("stderr: " + line + "\n" for line in p.stderr.splitlines())
+    except subprocess.TimeoutExpired as e:
+        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        status = "timeout"
+    (OUT / (src.stem + ".out")).write_text(output)
+    calls = {}
+    for line in output.splitlines():
+        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
+        if m:
+            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--compat", default="port/compat",
+                    help="the compiler layer's folder, relative to the root (default port/compat)")
+    args = ap.parse_args()
+    global COMPAT
+    COMPAT = args.compat.rstrip("/")
+    OUT.mkdir(parents=True, exist_ok=True)
+    log = []
+    ok, objs = build_device(log)
+    if not ok:
+        (OUT / "test.log").write_text("\n".join(log))
+        print("device: build failed (build/port/graphics/test.log)")
+        return 1
+    exports, unused, mismatched = screen_exports(objs, log)
+    report = ["graphics device: %d names defined for the game (%d calls, %d data)" % (
+        len(exports), len([n for n in exports if n not in DATA_NAMES and "m_PushSegmentSize" not in n]),
+        len([n for n in exports if n in DATA_NAMES or "m_PushSegmentSize" in n]))]
+    report.append("  not used by the game's source: %s" % (", ".join(unused) or "none"))
+    report.append("  symbol not what a game object references: %s" % (", ".join(mismatched) or "none"))
+    status = 0 if not unused and not mismatched else 1
+    passing, failing, checks_pass, checks_fail = set(), set(), 0, 0
+    for test in TESTS:
+        result = run_test(test, objs, log)
+        if result is None:
+            status = 1
+            report.append("%s: did not build" % test)
+            continue
+        for call, checks in result["calls"].items():
+            for state, _ in checks:
+                if state == "PASS":
+                    checks_pass += 1
+                else:
+                    checks_fail += 1
+            if all(state == "PASS" for state, _ in checks):
+                passing.add(call)
+            else:
+                failing.add(call)
+        if result["status"] != 0 or not result["done"]:
+            status = 1
+            report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+        for call in sorted(failing):
+            for state, what in result["calls"].get(call, []):
+                if state == "FAIL":
+                    report.append("  FAIL %s: %s" % (call, what))
+    passing -= failing
+    untested = sorted(n for n in exports if n not in passing and n not in failing)
+    unknown = sorted(n for n in passing | failing if n not in exports)
+    if failing or untested or unknown:
+        status = 1
+    report.append("run order: %s" % ", ".join("%s %s" % (n, "passes" if n in passing else "FAILS") for n in RUN_ORDER))
+    report.append("all names: %d defined, %d passing their checks, failing: %s; untested: %s" % (
+        len(exports), len([n for n in exports if n in passing]), ", ".join(sorted(failing)) or "none",
+        ", ".join(untested) or "none"))
+    if unknown:
+        report.append("checks of names the device does not define: %s" % ", ".join(unknown))
+    report.append("checks: %d pass, %d fail" % (checks_pass, checks_fail))
+    for test in RECORD_TESTS:
+        result = run_test(test, objs, log)
+        if result is None:
+            status = 1
+            report.append("%s: did not build" % test)
+            continue
+        checks = result["calls"].get("record", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        report.append("push record (%s): %d checks pass, %d fail" % (test, good, len(checks) - good))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL record: %s" % what)
+        if good != len(checks) or not checks or result["status"] != 0 or not result["done"]:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+    for test, sources in GAME_TESTS.items():
+        game_objs, error = build_game_sources(sources, log)
+        if game_objs is None:
+            report.append("%s: skipped, the compiler layer (%s) cannot compile the game's code: %s" % (
+                test, COMPAT, error))
+            continue
+        result = run_test(test, game_objs + objs, log)
+        if result is None:
+            status = 1
+            report.append("%s: did not build" % test)
+            continue
+        game_pass = sum(1 for checks in result["calls"].values() for state, _ in checks if state == "PASS")
+        game_fail = sum(1 for checks in result["calls"].values() for state, _ in checks if state != "PASS")
+        functions = sorted(result["calls"])
+        report.append("%s (the game's %s on the device): %d checks pass, %d fail; functions: %s" % (
+            test, " and ".join(sources), game_pass, game_fail, ", ".join(
+                "%s %s" % (f, "passes" if all(st == "PASS" for st, _ in result["calls"][f]) else "FAILS")
+                for f in functions)))
+        for f in functions:
+            for state, what in result["calls"][f]:
+                if state != "PASS":
+                    report.append("  FAIL %s: %s" % (f, what))
+        if game_fail or result["status"] != 0 or not result["done"]:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+    (OUT / "summary.txt").write_text("\n".join(report) + "\n")
+    (OUT / "test.log").write_text("\n".join(log))
+    print("\n".join(report))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

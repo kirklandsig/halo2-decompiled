@@ -17,9 +17,12 @@
    answers; build_test.py builds and runs it.
 
    With PORT_ONLINE_NATIVE defined, the families online_native.cpp does
-   natively (the socket calls, the secure layer's keys and connections)
-   are left out here; the byte-order calls stay, being the same either
-   way. Every other call still answers offline. */
+   natively (start-up and the link, the title address, the socket calls,
+   the secure layer's keys, addresses and connections, the QoS probes
+   between machines, and the online service's start-up and clean-up) are
+   left out here; the byte-order calls
+   and XNetRandom stay, being the same either way. Every other call still
+   answers offline. */
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
@@ -192,6 +195,7 @@ int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_s
 
 /* ---- the secure network layer ----------------------------------------- */
 
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetStartup(const XNetStartupParams *parameters) { (void)parameters; return 1; }
 int __stdcall XNetCleanup(void) { return 0; }
 
@@ -203,6 +207,7 @@ DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 	port_clear(address, sizeof(*address));
 	return XNET_GET_XNADDR_NONE;       /* network_session_host keeps mode 0 */
 }
+#endif
 
 /* reached offline (transport_get_random_bytes): every byte random, since
    function_07ad50 asks again while its 8 bytes are all zero */
@@ -223,7 +228,6 @@ int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 
 int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key) { (void)kid; (void)key; return 1; }
 int __stdcall XNetUnregisterKey(const XNKID *kid) { (void)kid; return 1; }
-#endif
 
 int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADDR *result)
 {
@@ -239,7 +243,10 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
 	port_clear(kid, sizeof(*kid));
 	return 1;
 }
+#endif
 
+/* the online service's server addresses: no online service natively
+   either, so this stays as it is offline */
 int __stdcall XNetTsAddrToInAddr(const TSADDR *address, DWORD service, const XNKID *kid, IN_ADDR *result)
 {
 	(void)address; (void)service; (void)kid;
@@ -256,6 +263,7 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address) { (void)address; return 0;
 
 /* ---- quality-of-service probes ---------------------------------------- */
 
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWORD bits_per_second, DWORD flags)
 {
 	(void)kid; (void)data; (void)size; (void)bits_per_second; (void)flags;
@@ -273,6 +281,10 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	return 1;                          /* the handle stays NONE */
 }
 
+int __stdcall XNetQosRelease(XNQOS *qos) { (void)qos; return 0; }
+#endif
+
+/* the online service's probe: no online service natively either */
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 {
 	(void)zero0; (void)zero1;
@@ -281,13 +293,13 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 	return 1;
 }
 
-int __stdcall XNetQosRelease(XNQOS *qos) { (void)qos; return 0; }
-
 /* ---- the online service ------------------------------------------------ */
 
 /* start-up and sign-in: sign-in never starts */
+#ifndef PORT_ONLINE_NATIVE
 HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters) { (void)parameters; return port_offline_failure; }
 HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
+#endif
 
 HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
 {
