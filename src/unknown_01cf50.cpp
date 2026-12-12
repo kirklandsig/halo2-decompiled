@@ -5743,6 +5743,13 @@ struct s_filter_coordinates
 // 710, also relative attributes through vector2d_from_points2d 682. Signed divides,
 // no target jump table.
 // Positive pass and setup guards, separately or nested, 656. Entry still uses MOVSS.
+// Four named SIZE pairs from texture_surface_dimensions 770, with a SIZE viewport 770. Full, half and quarter
+// extents inside the mode guard 700, native point copy and shared half/quarter scale 724, both 739 (0x98 frame).
+// On the four pairs, position alone 722, both 660, mode and flags at each use 789, both selections with these
+// reads 676 (705 without the pairs). Initializing only z and w before selection with default x/y zeros 678,
+// separating the constant source 622 (NOT kept: length, 2632 vs 2652, extra branch before the table).
+// With four pairs 789/786, with direct mode and flag reads 690/675. Four pairs call both Begin and End,
+// the loop expands both. The initial MOVSS remains.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -6912,6 +6919,17 @@ extern dword g_4e6494;
 // lookup 16/16/14/24. Material prefix 126 or 3. Shader reference address in the lookup,
 // with the pass pair or separate 100/139/159, value 199/199/197, index address 99/138/159.
 // Array element reference with the pair or separate 62/126. NOT kept: grouped lookup and order.
+// F558 (129). The inner lookup and strip count first still give 3 at 877 B. At +0x266 the header
+// takes EAX instead of ECX and geometry reloads after the record. With geometry and the record
+// together 62, with the header or part 48, program 213, entry 126. Geometry, header or the section
+// and part with the stream inputs 3 each, record with streams 62, last read at setup 48 or 126.
+// Material after the kind tests 56 with plain pointers (correct header sequence), 15 with lookup.
+// Kind before material 202/8, table via tag chain 126/3, table after stage or range 102/47.
+// Pass tag with definition or header 90, last read at setup 76, tag and program 90, tag with both
+// pointers 36. Stage with definition or tables 102/135, tables with definition 114.
+// Late material with section and index 75, geometry too 86, index and transform 56, section and
+// transform 75. Array and offset across all kind tests 56, kind read 202, first test 53 or two
+// tests 55. NOT kept: grouping and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7339,6 +7357,16 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // components for point_offset_along_vector before the products 543, over
 // PIN 569 in place or separate, after the quotient 564. Both MOVAPS remain.
 // NOT kept: copies, order and counter width.
+// F558 (243). At +0x5b K still starts in XMM1. On PIN and fractional short passes, direction
+// with scale 549, dot with scale 544 (component products 543), dot with strength 550, radius
+// with scale before division 562, strength with scale 550, projected point with radius 581.
+// Product vector with dot 546, dot with intensity 544. Scale first in all rows 544, with
+// component products 543.
+// Group the projection products 544 with either factor first, sums 544. With the component
+// products, group the projection products or both products and sums 543, point setter in the
+// call 543. Facing products grouped 544, K and I subtotal with or without product groups
+// 542, I and J subtotal 544. K and I together put the three directions in XMM3, XMM4 and
+// XMM2 but both MOVAPS remain. NOT kept: grouping, order and counter width.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {

@@ -2721,6 +2721,9 @@ void function_27dd10(void)
 // Double precision for the saved, incoming or both frame fractions 304/268/254.
 // The rotation join still needs the packet in EBX before the count in ECX.
 // NOT kept: changed mask registers and lost sampler matches.
+// M3 lane 3 r382 (H2M_FAST with 0x281b60 and the six matched walk users, all MATCH each run; control 2 / 2): the same
+// five parameter-order forms on the shared walk as 0x281b60's r382 entry, each 2 / 2 (the count reload still ahead of
+// the flags reload). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3429,6 +3432,11 @@ void function_2818e0(void)
 // reloads but use XORPS and MOVSS in place of EAX, adding 16 bytes. Empty lane or
 // vector initializer 6 each, one explicit zero 298 each, value-initialized vector
 // 283. NOT kept: peer losses or the same count-first rotation reload.
+// M3 lane 3 r382 (H2M_FAST with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH each run; control 2 / 2). Parameter orders on the shared walk, each changed in the
+// definition and at every call: function_288572's count first 2 / 2; its component first 2 / 2; function_288573's
+// output pointer first 2 / 2; node_destination_get's out-parameter first 2 / 2; node_flags_test's index taken by
+// `long const &` 2 / 2 (all five leave pass 0's count reload ahead of the flags reload). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
