@@ -2520,6 +2520,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // 0x73530 8); the capacity read first 842 (2812 B, 0x73530 8); the summary read first 844 (2812 B, 0x73530 8); the
 // type-5 machine scan as a `while` loop 855 (same code). Each 0x73530 loss is the session arriving in another register.
 // Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 2 r223 (fast screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH unless noted;
+// control 855 at 2796/2828 B, +0x2): the overall average's test in positive order (`if (out->rated_count)` first) 855
+// (same code); the add loop's maximum as one conditional initialiser 863 (2792 B); the spread and party-count tests joined
+// with `||` into one `result = false` 867 (2792 B); the group's total count stepped ahead of the rated test 855 (same
+// code); `available` declared at the excess block 813 (2840 B) but 0x73530 8 (the session arrives in another register;
+// a declaration moved later, match-only). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

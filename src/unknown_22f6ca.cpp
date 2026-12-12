@@ -754,6 +754,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // control 23 at 416 B), aimed at the symbol order the helpers' definitions set: the model helper 0x22fa5b defined
 // below this function (its prototype left in its place) 23; the text helper 0x22f9bf so 23; both 23; the bitmap
 // helper 0x22fa30 so 23; 0x22fa7d so 23 (all five the same code). Body unchanged.
+// M3 lane 13 r227 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf/0x22fa30/0x22fa7d, all MATCH each run; control
+// 23 at 416 B). Every loop's element address through one file-local inline element routine (elements, index), with
+// the element held in a local inside 127 (410 B), returning the address directly 127 (410 B: both lose the hidden
+// element offsets the five loops step); the block-18 inner counter declared at the top beside `i` 23 (same code); a
+// redundant `if (0 < pane->text_count)` around the text loop 26 (417 B); that guard together with the listed one
+// around the model loop 71 (420 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

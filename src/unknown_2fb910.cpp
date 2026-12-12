@@ -3,7 +3,7 @@
 // pair run with the sides the other way round.
 #include "pair_agents_2eab70.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back

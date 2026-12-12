@@ -4557,6 +4557,11 @@ enum
 // of the damage call 316; the body flag declared first 308; that with friendly ahead of the definition 308 (friendly's
 // store then precedes the definition's spill as retail's, the flag homes still differ); that with `reported` moved up
 // beside friendly 494; friendly declared first of all, then body, shield 308. Body unchanged.
+// M3 lane 2 r223 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B),
+// testing whether the byte flags' frame homes follow their names: `friendly` renamed `is_friendly` 309; the two children
+// flags renamed `children_take_shield` / `children_take_body` 309; `reported` renamed `damage_reported` 309;
+// `region_absorbs` renamed `absorbed` 309; `kill` renamed `object_killed` 309 (all the same code: the flags' homes here
+// do not follow their names). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6782,6 +6787,11 @@ struct s_damage_object_creation
 // `first_node = i; break;` 248 (776 B: that search makes the detached mask a register candidate with a positive cost,
 // 12 against -2 on 29 at identical per-reference costs, so it takes ESI and the frame drops to 0x13dc);
 // `detached_nodes |= 1 << i` first in the detach block 34. Body unchanged.
+// M3 lane 13 r226 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On
+// main: the section tests as `((word)mask >> i) & 1` 184 (first +0x44); the search test as `!((detached_nodes >> i)
+// & 1)` 169 (793 B); `if (section_mask_a != 0)` 167 (same code); the piece guard written `0 < detached_nodes` 217
+// (811 B, first +0xb: the operand order alone turns the entry block); the section loop's test as `section_count > i`
+// 167 (same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
