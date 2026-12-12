@@ -25,8 +25,11 @@
      differs by one (the test's frame of 300 random triangles and 21
      blended polygons: one pixel in 307,200), which the check counts apart
      from real differences.
-   No texture, no blend, no depth test, no culling yet: each pixel gets
-   the colour; the colour word's bytes the game's write mask covers alone
+   Without the pixel stage each pixel gets the colour; with it (a pixel
+   program, a blend or the alpha test set: graphics_pixel.c) the colour
+   goes through the textures and the program, then the alpha test and the
+   blend with the pixel already there. No depth test yet. Then the colour
+   word's bytes the game's write mask covers alone
    (D3DRS_COLORWRITEENABLE: one bit per byte of the word, 0x1010101 the
    four, 0x10101 the three colours without the alpha at the top). */
 
@@ -50,8 +53,125 @@ static void port_triangle_of(struct port_triangle *out, struct port_vertex_out c
 	{
 		out->x[i] = corner[i]->x;
 		out->y[i] = corner[i]->y;
+		out->z[i] = corner[i]->z;
+		out->w[i] = corner[i]->w;
 		memcpy(out->color[i], corner[i]->color, sizeof(out->color[i]));
+		memcpy(out->specular[i], corner[i]->specular, sizeof(out->specular[i]));
+		memcpy(out->texture[i], corner[i]->texture, sizeof(out->texture[i]));
 	}
+}
+
+/* the cull mode: the game draws its text and its screen rectangles with
+   0x901 (function_35b90, function_043a40) as quads and fans whose corners
+   go round clockwise on the screen (function_1f3a0: top left, top right,
+   bottom right, bottom left; function_36880 the same), and those are
+   drawn: so 0x901 drops the triangles that turn the other way, and 0x900
+   (function_116b00 writes it as 0x901 - 1) those that turn clockwise. The
+   turn is taken from the corners in the window, y downwards. */
+unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
+{
+	unsigned kept = 0, i;
+	if (mode != D3DCULL_CW && mode != D3DCULL_CCW)
+		return count;
+	for (i = 0; i < count; i++)
+	{
+		struct port_triangle const *t = &triangles[i];
+		float area = (t->x[1] - t->x[0]) * (t->y[2] - t->y[0]) - (t->x[2] - t->x[0]) * (t->y[1] - t->y[0]);
+		int clockwise = area > 0.0f;
+		if ((mode == D3DCULL_CCW && !clockwise) || (mode == D3DCULL_CW && clockwise))
+		{
+			port_pixel_counts.culled++;
+			continue;
+		}
+		if (kept != i)
+			triangles[kept] = triangles[i];
+		kept++;
+	}
+	return kept;
+}
+
+/* the near plane. The game's vertex programs end in the window: x times
+   the scale over w plus the centre, for x, y and z, the scale and centre
+   being function_12fa0's registers -86 and -85 (the game's programs read
+   them as constants 10 and 11 in their last instructions, the window
+   transform the built-in g_43f2b0 ends with too). So a corner's place
+   before the division is the window place less the centre, times w over
+   the scale; a triangle is cut where w reaches the near plane along its
+   edges (every output weighed there as well), and the pieces go back to
+   the window the same way. */
+#define PORT_CLIP_PARTS 28   /* x, y, z, w, colour 4, specular 4, textures 16 */
+
+static void port_unproject(struct port_triangle const *t, int i, float const scale[3], float const centre[3],
+	float out[PORT_CLIP_PARTS])
+{
+	out[0] = (t->x[i] - centre[0]) * t->w[i] / scale[0];
+	out[1] = (t->y[i] - centre[1]) * t->w[i] / scale[1];
+	out[2] = (t->z[i] - centre[2]) * t->w[i] / scale[2];
+	out[3] = t->w[i];
+	memcpy(&out[4], t->color[i], 4 * sizeof(float));
+	memcpy(&out[8], t->specular[i], 4 * sizeof(float));
+	memcpy(&out[12], t->texture[i], 16 * sizeof(float));
+}
+
+static void port_project(struct port_triangle *t, int i, float const in[PORT_CLIP_PARTS], float const scale[3],
+	float const centre[3])
+{
+	float over = 1.0f / in[3];
+	t->x[i] = in[0] * scale[0] * over + centre[0];
+	t->y[i] = in[1] * scale[1] * over + centre[1];
+	t->z[i] = in[2] * scale[2] * over + centre[2];
+	t->w[i] = in[3];
+	memcpy(t->color[i], &in[4], 4 * sizeof(float));
+	memcpy(t->specular[i], &in[8], 4 * sizeof(float));
+	memcpy(t->texture[i], &in[12], 16 * sizeof(float));
+}
+
+unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near)
+{
+	float const *scale = port_graphics.vertex_constants[10], *centre = port_graphics.vertex_constants[11];
+	unsigned made = 0, t;
+	for (t = 0; t < count; t++)
+	{
+		struct port_triangle const *triangle = &triangles[t];
+		float corner[3][PORT_CLIP_PARTS], polygon[4][PORT_CLIP_PARTS];
+		int inside[3], i, n = 0;
+		for (i = 0; i < 3; i++)
+			inside[i] = triangle->w[i] >= near;
+		if (inside[0] && inside[1] && inside[2])
+		{
+			out[made++] = *triangle;
+			continue;
+		}
+		port_pixel_counts.near_cut++;
+		if ((!inside[0] && !inside[1] && !inside[2]) || scale[0] == 0.0f || scale[1] == 0.0f || scale[2] == 0.0f)
+			continue;
+		for (i = 0; i < 3; i++)
+			port_unproject(triangle, i, scale, centre, corner[i]);
+		/* the corners past the plane, in order, and where each edge
+		   crosses it */
+		for (i = 0; i < 3; i++)
+		{
+			int j = (i + 1) % 3, k;
+			if (inside[i])
+				memcpy(polygon[n++], corner[i], sizeof(corner[i]));
+			if (inside[i] != inside[j])
+			{
+				float along = (near - corner[i][3]) / (corner[j][3] - corner[i][3]);
+				for (k = 0; k < PORT_CLIP_PARTS; k++)
+					polygon[n][k] = corner[i][k] + (corner[j][k] - corner[i][k]) * along;
+				polygon[n][3] = near;
+				n++;
+			}
+		}
+		for (i = 1; i + 1 < n; i++)
+		{
+			struct port_triangle *piece = &out[made++];
+			port_project(piece, 0, polygon[0], scale, centre);
+			port_project(piece, 1, polygon[i], scale, centre);
+			port_project(piece, 2, polygon[i + 1], scale, centre);
+		}
+	}
+	return made;
 }
 
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
@@ -134,8 +254,19 @@ static DWORD port_byte(float value)
 	return (DWORD)lrintf(value * 255.0f);
 }
 
+/* the parts the pixel stage weighs besides the colour: the second colour,
+   then four stages of four texture coordinates */
+#define PORT_PIXEL_PARTS 20
+
+static float const *port_part(struct port_triangle const *triangle, int corner, int part)
+{
+	if (part < 4)
+		return &triangle->specular[corner][part];
+	return &triangle->texture[corner][(part - 4) / 4][(part - 4) % 4];
+}
+
 unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
-	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask)
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
 	unsigned long written = 0;
 	unsigned t;
@@ -151,8 +282,14 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		long x[3], y[3], left, right, top, bottom, row, column;
 		int order[3] = { 0, 1, 2 }, i, c;
 		long long area;
-		float fx[3], fy[3], dadx[4], dady[4];
+		float fx[3], fy[3], dadx[4], dady[4], dpdx[PORT_PIXEL_PARTS], dpdy[PORT_PIXEL_PARTS];
+		float depth0 = 0.0f, dddx = 0.0f, dddy = 0.0f;
 		int ok = 1;
+		/* with the depth test on w every corner is past the near plane
+		   (port_clip_near); a corner at or behind the eye has no place */
+		if (pixel && pixel->depth == 2 &&
+			!(triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f))
+			continue;
 		for (i = 0; i < 3; i++)
 			ok &= port_snap(triangle->x[i], &x[i]) & port_snap(triangle->y[i], &y[i]);
 		if (!ok)
@@ -211,6 +348,35 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 				dadx[c] = (da01 * dy20 - dy01 * da20) * inverse;
 				dady[c] = (da20 * dx01 - dx20 * da01) * inverse;
 			}
+			/* the pixel stage's parts, the same way */
+			if (pixel)
+			{
+				float dtdx[4][4], dtdy[4][4];
+				for (c = 0; c < PORT_PIXEL_PARTS; c++)
+				{
+					float da01 = *port_part(triangle, 0, c) - *port_part(triangle, 1, c);
+					float da20 = *port_part(triangle, 2, c) - *port_part(triangle, 0, c);
+					dpdx[c] = (da01 * dy20 - dy01 * da20) * inverse;
+					dpdy[c] = (da20 * dx01 - dx20 * da01) * inverse;
+				}
+				memcpy(dtdx, &dpdx[4], sizeof(dtdx));
+				memcpy(dtdy, &dpdy[4], sizeof(dtdy));
+				port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy);
+				/* the depth's plane: the window z (weighed on the screen as
+				   the colours), or one over w, which is what the screen
+				   weighs evenly for w */
+				if (pixel->depth)
+				{
+					float d[3], da01, da20;
+					for (i = 0; i < 3; i++)
+						d[i] = pixel->depth == 2 ? 1.0f / triangle->w[i] : triangle->z[i];
+					da01 = d[0] - d[1];
+					da20 = d[2] - d[0];
+					depth0 = d[0];
+					dddx = (da01 * dy20 - dy01 * da20) * inverse;
+					dddy = (da20 * dx01 - dx20 * da01) * inverse;
+				}
+			}
 		}
 		for (row = top; row <= bottom; row++)
 		{
@@ -230,8 +396,46 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 				}
 				if (!inside)
 					continue;
+				/* the depth test, before the pixel's colour is worked out (a
+				   pixel it keeps out needs none); its write after the alpha
+				   test */
+				DWORD *depth_word = NULL, depth = 0;
+				if (pixel && pixel->depth && (DWORD)column < pixel->depth_width && (DWORD)row < pixel->depth_height)
+				{
+					float d = depth0 + dddx * ((float)column - fx[0]) + dddy * ((float)row - fy[0]);
+					if (pixel->depth == 2)
+					{
+						d = d > 0.0f ? 1.0f / d : 0.0f;
+						if (!(d >= pixel->depth_near && d <= pixel->depth_far))
+						{
+							port_pixel_counts.depth_clipped++;
+							continue;
+						}
+					}
+					depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : (DWORD)(d + 0.5f);
+					depth_word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
+					if (!port_pixel_depth_passes(pixel, depth, *depth_word))
+					{
+						port_pixel_counts.depth_tested_out++;
+						continue;
+					}
+				}
 				for (c = 0; c < 4; c++)
 					value[c] = triangle->color[0][c] + dadx[c] * ((float)column - fx[0]) + dady[c] * ((float)row - fy[0]);
+				if (pixel)
+				{
+					float parts[PORT_PIXEL_PARTS], texture[4][4], shaded[4];
+					for (c = 0; c < PORT_PIXEL_PARTS; c++)
+						parts[c] = *port_part(triangle, 0, c) + dpdx[c] * ((float)column - fx[0]) +
+							dpdy[c] * ((float)row - fy[0]);
+					memcpy(texture, &parts[4], sizeof(texture));
+					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, shaded);
+					if (!port_pixel_finish(pixel, shaded, pixels[column]))
+						continue;
+					memcpy(value, shaded, sizeof(value));
+					if (depth_word && pixel->writes_depth)
+						*depth_word = (depth << 8) | (*depth_word & 0xffu);
+				}
 				/* the parts are red, green, blue, alpha; the word is alpha,
 				   red, green, blue from the top byte */
 				word = (port_byte(value[3]) << 24) | (port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) |

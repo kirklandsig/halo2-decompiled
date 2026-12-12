@@ -1400,6 +1400,13 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // not keep the two masks apart: the element address is shared with case 0 and the convention moves (kind in ESI,
 // `ret 4`). Also the switch under `kind != 7` with the kind-7 result as a one-case switch in the else 119 (232 B)
 // [213]; main's kind-7 switch first on a one-read byte type 117 [213]. Body unchanged.
+// M3 lane 3 r382 (fast with the caller 0x1d5bf0 in brackets): round 118's one-read form rebuilt 28 [0]. Allocator
+// reading on it: the rigid body ranks 94 (its entry-block references weigh 8 x 11 candidates) and takes ECX ahead of
+// the object index (73) and the headers (53); retail's EDX/ECX/ESI need it below both, and a forced-ranking search's
+// best single decision (rigid body to ESI) still leaves 67 rows apart. On the 28 form: the rigid body as a byte offset
+// from the body array 28 [0]; the rigid body pointer `* const` 28 [0]; the body array assigned, then `+=
+// rigid_body_index` 28 [0] (the three the same code); the index parameter `dword` 101 [189]; the kind-7 route as
+// `return type == 1 ? 0xc : 1;` 94 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

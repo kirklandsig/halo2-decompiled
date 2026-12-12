@@ -19,23 +19,24 @@
    frames itself.
 
    "menu" is the game's own way in: the first pass asks for the main menu
-   (function_18f1c0 0x18f1c0) and function_18e810 0x18e810 loads it. That
-   load stops the copy (the first stop): its loading screen draws text,
-   function_1cc60 0x1cc60 selects the immediate vertex format
-   g_4670ec[0].field_0c, which retail's rasterizer start-up (function_12560
-   0x12560) sets to 0x24 through 0x4670f8 and the port's image keeps apart
-   (g_4670f8), so the format table is read at index -1 and function_35790
-   0x35790 traps on format 0xc8.
+   (function_18f1c0 0x18f1c0) and function_18e810 0x18e810 loads it. Since
+   the game source made 0x4670f8 the vertex format field of g_4670ec[0]
+   (2026-12-12), the load goes through: its loading screen draws text and
+   the main menu's map loads whole.
 
-   "host" and "client" therefore leave out the main menu's request, and
-   with it the user interface's update (function_1479c3 0x1479c3), whose
-   screens need the main menu's interface data, and take the steps the
-   game's own screens would take, by the game's own functions:
-   1. the join's three stand-ins, as system_link_test.cpp has them (its
-      head comment says why): the network's memory stage (function_81780
-      0x81780; with a map, the stage table runs it), the streams' message
-      types and the own clients' eight slots; and the user interface heap
-      (function_1a474c 0x1a474c), which the system link test makes too;
+   "host" and "client" load the main menu the same way first, with the user
+   interface's update (function_1479c3 0x1479c3); "direct" leaves out the
+   main menu's request and that update (round 228's way, while the main
+   menu's load stopped), and the test then makes the memory stage and the
+   interface heap itself. Then both take the steps the game's own screens
+   would take, by the game's own functions:
+   1. the join's stand-ins, as system_link_test.cpp has them (its head
+      comment says why): the streams' message types and the own clients'
+      eight slots, checked again after each map's load (a stage that
+      builds the connections anew drops them); with "direct", also the
+      network's memory stage
+      (function_81780 0x81780; with a map, the stage table runs it) and
+      the user interface heap (function_1a474c 0x1a474c);
    2. controller 0 signs in with a new profile, as the profile screens do
       (player_profile_initialize 0x1a07b0, player_slot_set_profile
       0x18fb34), so the session interface has a local user (function_64610
@@ -46,9 +47,10 @@
       function_199b6a 0x199b6a, function_199c47 0x199c47);
    4. the host sets the session's map (network_session_interface_set_value4d08
       0x63f60; the lobby takes the path from the level tables, function_19c970
-      0x19c970, which only the main menu's map fills, so the test is given
-      the map's name unless asked to look it up: the game makes a map's file
-      d:\maps\NAME.map from a path's last part, s_map_name 0x214db0) and a
+      0x19c970, which only the main menu's map fills; the test is given
+      the map's name unless asked to look it up, since the game makes a
+      map's file d:\maps\NAME.map from a path's last part, s_map_name
+      0x214db0, and checks that the tables are filled) and a
       default game variant of type 0
       (function_19d220 0x19d220, function_64060 0x64060), as the lobby's
       choices do;
@@ -58,15 +60,17 @@
       for it) before they take both copies through the start of the game
       (start-game 0x6e500, in-game 0x6eb90, which launches the game,
       function_06ec80 0x6ec80) and the main loop loads the map
-      (function_18e810).
+      (function_18e810); then 10 s of frames in the map, in which the game
+      time must advance.
    Each copy prints the session's state, its members' map status, its own
    map status and the map copy's state (function_2141f0 0x2141f0) as it
    goes, and a "stop:" line where it stops.
 
    Usage (system_link_game_test.py runs it): system_link_game_test menu DIR,
-   or system_link_game_test host DIR MAP_ID [PATH|tables], or
-   system_link_game_test client DIR. The host names the map by its id and
-   its name or path ("tables" looks the path up as the lobby does). The two copies share DIR: the host writes "hosting" there once it
+   or system_link_game_test host DIR MAP_ID PATH|tables [direct], or
+   system_link_game_test client DIR [direct]. The host names the map by its
+   id and its name or path ("tables" looks the path up as the lobby does).
+   The two copies share DIR: the host writes "hosting" there once it
    hosts, the client "joined" once it has joined and "client-done" at its
    end, and each "host-loaded" or "client-loaded" if its map loads. */
 
@@ -195,9 +199,16 @@ static void start_up(void)
 	step("start-up done");
 }
 
-/* host and client leave out the main menu's request (the first stop is
-   in its loading screen), and with it the interface's update */
+/* host and client load the main menu first, as the game does, unless
+   asked to leave it out ("direct", round 228's way while the main menu's
+   load stopped): then the frames leave out its request and the interface's
+   update, whose screens need the main menu's interface data */
 static bool leave_out_main_menu;
+static bool direct_way_in;
+
+/* the join's stand-ins, once on, are put back after each map's load */
+static bool stand_ins_on;
+static void stand_ins_after_load(void);
 
 /* function_12b450 0x12b450, in its order, without function_223240 */
 static void frame(void)
@@ -210,6 +221,7 @@ static void frame(void)
 	if (g_4ed294 != 2 && g_4ed294 != 5 && !g_4ed39d && !leave_out_main_menu)
 		function_18f1c0(0);
 	function_18e810();
+	stand_ins_after_load();
 	if (main_globals.unknown72)
 		function_12bad0();
 	if (main_globals.unknown6f)
@@ -365,14 +377,37 @@ void __stdcall function_1a474c(long stage);
 
 static void stand_in_memory_stage(void)
 {
-	function_81780(1);
-	/* and the user interface heap, the stage's too (the join test makes it
-	   before the system link list; here the sign-in's dialog needs it) */
-	function_1a474c(1);
+	/* with the main menu loaded, its stage has run the table (the memory
+	   stage and the interface heap): only the own clients are stood in */
+	if (leave_out_main_menu)
+	{
+		function_81780(1);
+		/* and the user interface heap, the stage's too (the join test makes
+		   it before the system link list; here the sign-in's dialog needs it) */
+		function_1a474c(1);
+	}
 	for (long i = 0; i < g_4d87d0; i++)
 		*(void **)&link_connection_get(i)->own_client = *(void **)&own_client;
-	printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with eight-slot own clients\n",
-		who, g_4d87d0);
+	stand_ins_on = true;
+	if (leave_out_main_menu)
+		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with eight-slot own clients\n",
+			who, g_4d87d0);
+	else
+		printf("%sjoin stand-in: the main menu's stage made %ld connections; each gets an eight-slot own client\n",
+			who, g_4d87d0);
+}
+
+/* host and client, the game's own way in: the main menu first, as the menu
+   copy loads it; false if it is not loaded within 30 s */
+static bool main_menu_first(void)
+{
+	if (leave_out_main_menu)
+		return true;
+	step("main menu: frames until it is loaded (30 s at most)");
+	bool loaded = frames(30000, menu_is_loaded);
+	status("main menu");
+	check(loaded, "the main menu is loaded within 30 s (function_18f1c0 0x18f1c0, function_18e810 0x18e810)");
+	return loaded;
 }
 
 static void stand_in_streams(void)
@@ -383,6 +418,33 @@ static void stand_in_streams(void)
 		if (stream->unknown0c == (void *)0x528588)
 			stream->unknown0c = &g_528000.collection;
 	}
+}
+
+/* a map's load may run the stage table again (function_18ef00 0x18ef00);
+   function_81780 0x81780 then builds the connections and their streams
+   anew, with the game's three-slot own clients. Once the stand-ins are on,
+   each frame checks them right after the load (function_18e810 0x18e810),
+   before the network's update calls a connection client's eighth slot,
+   and puts back any the stage dropped (from the main menu to a
+   multiplayer map none was dropped in round 229's runs) */
+static void stand_ins_after_load(void)
+{
+	if (!stand_ins_on)
+		return;
+	long put = 0;
+	for (long i = 0; i < g_4d87d0; i++)
+	{
+		void **table = (void **)&link_connection_get(i)->own_client;
+		if (*table != *(void **)&own_client)
+		{
+			*table = *(void **)&own_client;
+			put++;
+		}
+	}
+	stand_in_streams();
+	if (put)
+		printf("%sjoin stand-in: %ld own clients put back after the stage rebuilt the connections (%ld connections)\n",
+			who, put, g_4d87d0);
 }
 
 /* ---- the game's functions the steps call, as their files declare them ---- */
@@ -397,6 +459,7 @@ void function_199b33(bool flag);
 long function_199b6a(long start);
 void function_199c47(long index);
 const char *function_19c970(long campaign_id, long map_id);
+long function_19c580();
 bool network_session_interface_set_value4d08(long value4d08, long value4d0c, const char *string);
 bool __stdcall function_64060(s_game_variant *variant);
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
@@ -507,7 +570,13 @@ static void to_the_map(const char *directory, unsigned int limit)
 		{
 			step("the map is loaded");
 			tell(directory, who[1] == 'h' ? "host-loaded" : "client-loaded");
-			frames(2000, NULL);
+			/* the game in the map: its clock (g_510c54) runs with the
+			   frames */
+			long before = g_510c54 ? g_510c54->game_time : -1;
+			frames(10000, NULL);
+			long after = g_510c54 ? g_510c54->game_time : -1;
+			printf("%sin the map: game time %ld ticks, then %ld after 10 s of frames\n", who, before, after);
+			check(after > before, "the game runs in the map (the game time advances, g_510c54)");
 			break;
 		}
 	}
@@ -535,8 +604,10 @@ static const char *given_map_path = NULL;
 static int host(const char *directory, long map_id)
 {
 	who = "(host) ";
-	leave_out_main_menu = true;
+	leave_out_main_menu = direct_way_in;
 	start_up();
+	if (!main_menu_first())
+		return 1;
 	stand_in_memory_stage();
 	frames(300, NULL);
 	sign_in();
@@ -576,6 +647,16 @@ static int host(const char *directory, long map_id)
 	const char *map_path = map_from_tables ? function_19c970(NONE, map_id) : given_map_path;
 	printf("%sthe map: id %ld, path '%s' (%s)\n", who, map_id, map_path ? map_path : "(none)",
 		map_from_tables ? "from the level tables" : "given by the test");
+	/* with the main menu loaded, the level tables are filled: their
+	   first multiplayer map id (function_19c580 0x19c580) and whether the
+	   lobby's lookup names a path for it */
+	if (!map_from_tables && !leave_out_main_menu)
+	{
+		long first = function_19c580();
+		const char *listed = first != NONE ? function_19c970(NONE, first) : NULL;
+		printf("%sthe level tables: first multiplayer map id %ld, %s path\n", who, first, listed ? "with a" : "no");
+		check(listed != NULL, "the level tables are filled (function_19c580 0x19c580, function_19c970 0x19c970)");
+	}
 	if (!map_path)
 		return 1;
 	check(network_session_interface_set_value4d08(NONE, map_id, map_path), "the session takes the map");
@@ -600,8 +681,13 @@ static int host(const char *directory, long map_id)
 static int client(const char *directory)
 {
 	who = "(client) ";
-	leave_out_main_menu = true;
+	leave_out_main_menu = direct_way_in;
 	start_up();
+	if (!main_menu_first())
+	{
+		tell(directory, "client-done");
+		return 1;
+	}
 	stand_in_memory_stage();
 	frames(300, NULL);
 	sign_in();
@@ -645,7 +731,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv) __asm__
 
 extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 {
-	const char *usage = "usage: system_link_game_test host DIR MAP_ID NAME|tables, client DIR, or menu DIR\n";
+	const char *usage = "usage: system_link_game_test host DIR MAP_ID NAME|tables [direct], client DIR [direct], or menu DIR\n";
 	if (argc < 3)
 	{
 		printf("%s", usage);
@@ -658,10 +744,14 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	{
 		map_from_tables = strcmp(argv[4], "tables") == 0;
 		given_map_path = argv[4];
+		direct_way_in = argc > 5 && strcmp(argv[5], "direct") == 0;
 		host(argv[2], atoi(argv[3]));
 	}
 	else if (strcmp(argv[1], "client") == 0)
+	{
+		direct_way_in = argc > 3 && strcmp(argv[3], "direct") == 0;
 		client(argv[2]);
+	}
 	else
 	{
 		printf("%s", usage);
