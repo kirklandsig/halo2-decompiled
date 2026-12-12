@@ -2544,6 +2544,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // on balance failure or also exit before the mask. Roster first 859/921/859, selected index
 // 844/954/844, original lookup order 992/1032/992. NOT kept: order and an extra index test.
 // The 808 form has frame 0xb4 and ret 4 but still expands 0x193250 and adds 28 bytes.
+// M3 lane 5 r321 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH unless noted;
+// control 855 at 2796/2828 B). Forms: the loop's written-out lookup as a call to 0x192e60 962 (2676 B); `result`
+// assigned true after the clear 855 (same code); no index local, the session's index getter read at the top call and
+// at each loop use 885 (2876 B, 0x73530 8); the type-5 scan's exit as `return false;` 855 (same code); the opening test
+// split in two returning tests (summary/count/variant, then the capacity bounds) 855 (same code). Still BLOCKED on the
+// link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
