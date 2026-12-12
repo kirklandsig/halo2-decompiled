@@ -1583,6 +1583,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // summed i, j, k 1647 (same code); the copy written member by member as an initialiser list 1596 (5996 B, the copy
 // folds); the squares summed into a named `real` ahead of the root with the copy kept 1327 (6238 B, aligned 1303),
 // without the copy 1647 (5996 B). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1291 at 6238 B). Diagnostic (not kept): 64 or 250 extra live `long` locals read ahead of the first loop leave the
+// contact loop strength-reduced (one `imul` against retail's three), so no limit on tracked locals explains retail's
+// memory-held counter. Forms: the query result row read as `local_36[local_38]` at each use (no row pointer) 1344;
+// the contact's sliding-mode bit read at each use (no bool) 1379 (6268 B); the contact normal read through the
+// contact at each use (no normal pointer) 1383; the duplicate scan with a `found` flag set at the match (match-only:
+// a flag set inside a test) 1289, which gives retail's scan shape (the hit jumps straight past the append); the
+// append test as `local_75 == local_33` 1354. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
