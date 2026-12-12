@@ -3270,6 +3270,12 @@ struct s_unit_event
 // lookup in both destroy arms 608 (1940 B); the region reference declared ahead of the object lookup 420 (same code).
 // Re-measured: both notifications through a named object pointer fetched again before each test 416 (lane 12 r240's
 // form). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420 at 1868 B, +0xc). Forms: the permutation pointer formed straight from the info's region array (no
+// region pointer) 558 (1852 B, first +0xe); the region states through a named states pointer 523 (1852 B, first
+// +0x5a); the region bit parenthesised 420 (same code); the region and permutation pointers as `+` offsets 420 (same
+// code); the marker bit passed straight to the 0xd9d60 call (no named bool) 420 (same code); the damage source passed
+// straight to the 0xd9e70 call (no named byte) 459. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6863,6 +6869,15 @@ struct s_damage_object_creation
 // (811 B, +0x44); `info` declared in the `if` condition with the bound read at each test 179 (811 B); the count
 // `long const` 167; the count as a second declarator of the `for` initialiser 167 (both the same code); the info
 // lookup ahead of the definition lookup 227 (first +0x13: the definition load then follows the call). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, +0x58; lane 3
+// r373's 29 lead rebuilt 29 at 808 B). Allocator reading on main: in the section loop the bit (priority 50) and the
+// index (57) are coloured first, the hoisted first mask (2) next and the count last (-3, live over the whole loop but
+// referenced only at its guard and latch), so the count takes EDI; retail's EAX count needs it coloured ahead of the
+// bit. Forms on the NONE-preset for/break search (223, 793 B, frame 0x13dc): the piece loop as a do-while under the
+// existing guard 223 (same code); the detached mask typed `dword` 223; the detached mask declared, zeroed, at the top
+// of the model block (ahead of the node-state read) 203 (777 B, first +0x37); at the top of the `section_mask_a`
+// block 223. On main: the detached mask typed `dword` 167; declared at the top of the model block 177 (799 B). Body
+// unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
