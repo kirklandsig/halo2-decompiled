@@ -3243,6 +3243,23 @@ real function_30bf0(vector3f *vector);
 // inside 41 each. At 34 all dot and cross products agree through +0x405, but the base
 // scale flips. At 19 the entire tail agrees, with the last cross and the three projection
 // sums left. Held as a patch. NOT kept: one-caller helper, order and test-set flag.
+// AC696: On the 19 with interpolate_linear and rotate_vector_146320, separate
+// source, destination, both directions or all four fields 21/135/138/297.
+// Copy and negate before the blend 308 or 304 with a destination input,
+// copy only 19/130. Taking the axis after or before angle conversion 33/35,
+// before the copy or blend 240 each. Taking the turn destination after or
+// before conversion 20/16, taking both pointers 45/29. Convert in place,
+// keep degrees separate or hold a double 234/208/50. angle_radians_112e20
+// with direct trig, both values or an axis local 19/21/33.
+// On 16, named trig, sine or cosine 16/16/27, in-place conversion or double
+// 207/30, function_x84d9e8 or rotate_vector_170d70 78/34. Supply the primary
+// direction, primary colour or secondary colour separately 20/291/307.
+// Take the axis after angle conversion, before the destination or after trig
+// 29/47/31, axis before angle with destination after it 47, axis input 31.
+// Return the negated direction with direct trig, named trig or named axis
+// 25/25/35. At 16 (1870 B) the j dot operands and the first and last
+// projection sums still reverse. Held as a patch. NOT kept: one-caller
+// helper, order, test-set flag and one-use destination pointer.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
