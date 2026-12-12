@@ -159,6 +159,13 @@ void __stdcall function_1c710(void *state);
 // positions. NOT kept: one-caller helper. Horizontal edge routine 297 forced, 695 ordinary, local/static short-pair
 // tables 280/284. Shared sampler setup 297 forced, 368 ordinary, 430 forced with the blend helper. Forced setup
 // through the shader 297/430, shader alone 297/297, selecting the bounds by corner 297/173 (original states / blend helper).
+// From pixel edges, a corner routine using integer or real scaling, screen scaling or edge
+// tests 297 with __forceinline, integer scaling 684 without it. With the state and blend setters, whole
+// pixels 233 and screen scaling 173. NOT kept: one-caller helper, three pairs and only three
+// positions expand. Unit rectangle or four local pairs 188, no limits 297, also 297 with
+// state and blend setters, 218 with member texture calls (four pairs, three positions).
+// Static pairs with the member calls of 0x254490 and the original position argument 188,
+// without limits 297, the state setter also 188/297, state and blend setters 188/218.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -7570,7 +7577,8 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_47ea0(short stage, byte flags);
 
-// score 317 (was 325): The first loop normalizes the direction through the shared
+// score 317 (was 325): the first loop normalizes the direction through the shared
+// The first loop normalizes the direction through the shared
 // normalize_inline instead of the hand-expanded length and scale (retail's 1592 B). Still differs: the length sum
 // keeps the last component in st(0) where retail reloads it; loop 2's base and the perspective test, below.
 // MiniMax I (11-15): no new form, no lower score (325): the length written with the three squared components in
@@ -7610,6 +7618,31 @@ void function_47ea0(short stage, byte flags);
 // (ret 0x1c), so every stack offset differs; retail also calls 0x14560 with the stage in
 // ecx, and holds 1.0f in the vertex-shader constants at indices 0, 5, 8, 13, 16, 21, 24
 // and 29 where ours holds it at 0, 5, 10, 15, 16, 21, 26 and 31.
+// normalize3d 317, perspective ternary 328 (stack byte), explicit true and false branches
+// 299 (test al and setne dl in the right place, but 1603 bytes). NOT kept: flag, length.
+// Decrement count 323, input segment or midpoint or both named 317, index the second
+// endpoint from one 352 (also raises 0x4f010 to 260).
+// point_offset_along_vector 317, in place 315 (base +0x10 but adds the stack copy).
+// Local camera direction and basis_dot_xzy 328, with point offset 326. Also a local eye
+// and vector3d_from_points3d 401/397. Depth accumulated i, k, j 319, products named 317.
+// Both bounds before clipping 317, a radius local after the copy 318, also 318 for both
+// bounds from that local, bounds before copying 314. PIN on expressions 330 (base +0x10,
+// stores delayed), on named bounds 317, clamp_callback 333/317. One indexed point 319.
+// One radius with PIN or clamp_callback 332. Accumulated depth with PIN 331, sharing the
+// radius 332, also 332 with the last term separate. Perspective branches and one radius
+// with PIN 196 (1592 bytes), with accumulated depth 204. NOT kept: flag, combined changes.
+// Projection enabled on one branch 323, function_30bf0 404, separate displacement
+// and direction 361. Inline rotation from a displacement 359 or endpoints 319.
+// A position pointer with direct correction or point_offset_along_vector 317. Height
+// reused at both draws 323, basis_dot_xzy on a direction initialized by component 317,
+// i and k as a subtotal 317, radius between the displacement and the dot 315.
+// Alone / with the perspective branches and shared PIN radius: displacement first
+// 317/196, accumulated 319/204, subtotal then final term 317/195. basis_dot_xzy with
+// vector3f_assign 317/201, negative shift at the point offset 317/196. Use the first size
+// unless the second wins, with the same PIN bounds 329, also with the branches 227
+// (+0x10 base and 1592 bytes). NOT kept: flag, combined changes. The 195 is held as a patch.
+// real_point3d_set alone or with vector3f_assign, explicit ratio and depth change with
+// or without point_offset_along_vector 317. vector3f_assign with accumulation and PIN 332.
 // At 1592 bytes, +0x7f is a branch displacement. The missing in-loop test and SETNE, the retained
 // direction.k at 0x4f8e0 and the +0xc draw base still account for the first shifts. function_30bf0 404,
 // normalize3d 317, point pair 317, decrement count before/after the loop 323/317. Inline direction, projected
@@ -8035,167 +8068,6 @@ PRIVATE __forceinline real callback_curve(byte const *curve, real time, real ran
     return value;
 }
 
-// score 253 (was 299): The group counter now steps on every group, as retail's
-// does (0x4f795..0x4f79c). The earlier build went from 82 to 51 aligned differences. The old body
-// stepped the counter only for a group with points, so a group without points looped forever.
-// The points are written as points[i] (the one-use out_point pointer is gone), which gives retail's point iterator
-// (points[i].field_c in edi). Left: the group counter is sixteen bits wide (movzx) where retail keeps a 32-bit one, the
-// count test is cmp/jl against retail's test/jle, and the loop's zero lives in ebp.
-// MiniMax E (11-15): no new form, no lower score (299): the group index is still sign-extended where retail moves the dword, and the group's counter and the facing float still sit in different homes.
-// MiniMax H (11-13): no new form, no lower score (299): the count's early test is retail's mov eax, [edi + 8]; test
-// eax, eax; jle where ours compares the memory with 1 (cmp dword ptr [edi + 8], 1; jl); spelling the test as
-// *(long *)(definition + 8) <= 0 lines the instruction stream up with retail's from the start and so shows the real
-// difference, 310 instructions, but it scores 313, and with it the group index's sign extension (movzx esi, ax against
-// retail's mov esi, eax) and the index slot at [esp + 0x3c] against retail's [esp + 0x54]; counting the group after
-// the test, as retail does at 0x4f7a5, measures 300.
-// MiniMax G (11-13): no new form, no lower score (299): the thirty-two bit group index forms measure 506 to 507 again (a for loop over the counter 506, the counter as an int 507, the index widened by a cast 506), so the group index is still sign-extended where retail moves the thirty-two bit value, and the body stands.
-// MiniMax S (11-11): no new form, no lower score (299): the group index is still sign-extended (movsx esi, ax)
-// where retail moves the thirty-two bit index, the index slot still sits at [esp+0x3c] against retail's [esp+0x58],
-// an extra mov edi, edi still stands in the loop head and the body is still three bytes longer than retail's; the
-// thirty-two bit index forms score 507 to 514 and the permuter ran to the outer time limit and was stopped with no
-// result, so the body stands.
-// MiniMax D (11-10): NOT kept: 298, one below S's 299 already in main (under the 8-point bar): a for loop over
-// an unsigned short counter; the group counter is 16 bits wide and the early exit compares the
-// group count with one; the loop keeps a single counter and recomputes the stride with imul, the frame is
-// 0x1894 as in retail's and the function is 2000 bytes as in retail's. What still differs: retail's early exit
-// loads the count and tests it while this build compares the count in memory with one, so this build's exit is
-// one instruction shorter; retail's loop bottom compares a 32-bit counter where this build widens the 16-bit
-// one, and that counter wraps for counts above 65535 where retail's does not.
-// Earlier 310 (was 310): this round: no new form and no lower score; the loop still strength-reduces
-// group * 0x98 into a second counter at [esp+0x40], so the frame is 0x1898 against retail's 0x1894 and
-// the zero for both counters lives in EBP where retail keeps a single counter and an imul.
-// MiniMax S (11-09): the group loop is a while loop over a 16-bit index with the step at the end of the body,
-// which drops the strength-reduced second counter and the zero register: the frame is 0x1894 as in retail, the
-// count test is a test/jle and the loop head carries the imul of the 0x98 stride.
-// MiniMax E (11-10): no new form, no lower score (299); the sign-extended group index and the index slot's
-// place in the frame are what the loop's induction variable fixes.
-// MiniMax H (11-12): no new form, no lower score (299): the group index is still sign-extended where retail moves the 32-bit index, the index slot still sits at another offset in the frame, and this build still strength-reduces the group stride into a second counter, which makes the frame 0x1898 against retail's 0x1894.
-// MiniMax B (11-13): no new form, no lower score (299): the group index is still sixteen bits wide where retail
-// moves the 32-bit index, the while-loop form keeps retail's 0x1894 frame, and retail's stride is still an imul of
-// the 0x98 against this build's strength reduction into a second counter.
-// MiniMax H (11-14): no new form, no lower score (299): retail's entry loads the count into a register and tests
-// it, this build compares the count in memory with one, the group index is still sixteen bits wide where retail
-// moves the thirty-two bit index, and the index slot sits at [esp+0x3c] against retail's [esp+0x58]; the
-// thirty-two bit counter reads 514 and the "<= 0" count test reads 313.
-// MiniMax C (11-14): no new form, no lower score (299): retail's entry guard loads the group count into a
-// register and tests it (mov eax,[edi+8]; test eax,eax; jle) where this build compares the count in memory
-// with one; the group index is still sign-extended where retail moves the thirty-two bit index, and the index
-// slot sits at [esp+0x3c] against retail's [esp+0x58]; the "<= 0" count test reads 313 and the thirty-two bit
-// counter reads 514.
-// MiniMax R (11-15): no new form, no lower score (299): re-measured in the reduced image with 0x46ea0 and
-// 0x1f5c0 as controls; the group index is still sign-extended where retail moves the 32-bit index, the index
-// slot still sits at [esp+0x3c] against retail's [esp+0x58], and the body is still three bytes longer than
-// retail's, so the body stands.
-// MiniMax C (11-16): 299 (was 299): no new form, no lower score; retail's entry loads the group count
-// into a register and tests it where this build compares the count in memory with one, the group index is
-// still widened from sixteen bits (movzx esi, ax) where retail moves the thirty-two bit index, and the
-// index slot sits at [esp+0x3c] against retail's [esp+0x58]; a thirty-two bit counter strength-reduces the
-// 0x98 stride into a second counter (506) and the for-loop form keeps the counter in a slot (300).
-// MiniMax C (11-17): no new form, no lower score (299, was 299): our group index is still sign-extended (movsx esi, ax) where retail moves the 32-bit index, the index slot still sits at [esp+0x3c] against retail's [esp+0x58], an extra mov edi, edi still stands in the loop head, and the body is still 3 bytes longer than retail's.
-// Earlier 299 (was 310): fast score; our group index is sign-extended (movsx esi, ax) where retail moves the
-// 32-bit index, the index slot sits at [esp+0x3c] against retail's [esp+0x58], an extra mov edi, edi stands in
-// the loop head, and the body is 3 bytes longer than retail's.
-// MiniMax D (11-10): NOT kept: 298, one below S's 299 already in main (under the 8-point bar): a for loop over
-// an unsigned short counter; the group counter is 16 bits wide and the early exit compares the
-// group count with one; the loop keeps a single counter and recomputes the stride with imul, the frame is
-// 0x1894 as in retail's and the function is 2000 bytes as in retail's. What still differs: retail's early exit
-// loads the count and tests it while this build compares the count in memory with one, so this build's exit is
-// one instruction shorter; retail's loop bottom compares a 32-bit counter where this build widens the 16-bit
-// one, and that counter wraps for counts above 65535 where retail's does not.
-// MiniMax D (11-09): no new form, no lower score (310); the group stride is still strength-reduced into a
-// second counter kept in a stack slot, while retail recomputes the product with imul and keeps one counter,
-// and retail saves the frame pointer around the loop where this build saves it in the prologue, so the
-// frame is 0x1898 against retail's 0x1894 and every local above the counter sits four bytes higher.
-// MiniMax D (11-08): no new form, no lower score (310, measured on the full image); our loop still strength-reduces
-// group * 0x98 into a second counter at [esp+0x40], so the frame is 0x1898 against retail's 0x1894 and the zero for
-// both counters lives in EBP; a short group removes the slot and keeps the imul but scores 390 here.
-// MiniMax B (11-07): no new form, no lower score (310); the group stride is still strength-reduced into a second
-// counter at [esp+0x40], so the frame is 0x1898 against retail's 0x1894, the zero for the counters lives in EBP
-// and every local above that slot sits 4 bytes higher; writing the two count tests as equality tests (retail
-// compares with `test`, so a negative count behaves as retail's) leaves the code unchanged.
-// MiniMax C (11-07): round 53: no new form, no lower score; the permuter never left its baseline build.
-// Earlier fast 310 (was 308), statement-by-statement walk against retail (f1D, 11-05): every field, offset,
-// condition direction, callee, argument, constant and loop/branch shape agrees with retail; the one
-// behaviour difference found is the order of the x87 sum for the facing cosine. Retail adds
-// k, then j, then i (0x4f179..0x4f1af: fld [esp+0x7c]; fmul [ebx+0x1c]; fld [esp+0x78]; fmul [ebx+0x18];
-// faddp; fld [esp+0x74]; fmul [ebx+0x14]; faddp; fabs). The old single (double) expression compiled to
-// k, i, j whatever the order of its terms or the parentheses (all 6 orders and the a+(b+c) forms); the
-// three-statement accumulation below emits retail's instruction sequence exactly (the (double) casts are
-// not needed for the x87 form: no store between the products). This costs 2 fast-score points
-// because the surrounding scheduling shifts (movaps now before the first faddp, retail has it before).
-// MiniMax D (11-01/11-05): two integer comparisons against zero written against one gave 309, not kept (gain under 8).
-// What still differs: ours strength-reduces group * 0x98 into a second counter ([esp+0x40]),
-// retail keeps a single counter and an imul at 0x4f165, so our frame is 0x1898 against retail's 0x1894,
-// every local above that slot sits 4 bytes higher, and the zero for both counters lives in ebp
-// (retail: xor eax,eax, push ebp only around the loop at 0x4f15e). Tried, no change (308): dword group,
-// do/while with and without the count guard (675/330), group = group + 1, continue form, a
-// __forceinline element helper, a typed 0x98-byte struct pointer or array index, (group << 3) * 19,
-// entry += group * 0x98, a use of group after the loop; a `short group` removes the second counter
-// (frame 0x1894, imul kept, 2000 bytes, 421 with the old facing) but adds a movsx retail lacks; a cached
-// group count local gives 417 but retail reloads it. Positions written as `positions = NULL; if
-// (cond) positions = ...` is closer to retail (one jmp and one mov fewer) but scores 513 here because of
-// the shifted slots. Also unaddressed: the point iterator tracks points[i].field_c (retail [edi-0xc], ours [edi-0x10]).
-// The call to 0x4f7e0 matches retail's register setup (tag in ecx, eight stack words).
-// Permuter, 30 minutes (11-06, on the source before the facing-sum change): 291 only with call arguments swapped (pow's
-// two, function_13bb90's last two, function_4ff50's last two), which changes behaviour. Not kept.
-// MiniMax G (11-11): no new form, no lower score: the early exit as `<= 0` 313 (2003 bytes) - the load and the
-// test now match retail's, but the group index is still sixteen bits wide (movzx esi, ax against retail's
-// mov esi, eax), so everything after the loop head stays out of step; a thirty-two bit group index 514 (2011
-// bytes) and with the index copied into a named local 507 - the index is then strength-reduced into a second
-// counter at [esp+0x40] instead of retail's imul; a thirty-two bit index with the step at the end of the
-// body 513 (2000 bytes) - the loop's zero register moves to ebp and the frame pointer is pushed in the
-// prologue. The body was restored.
-// MiniMax R (11-11): no new form kept this round, no lower score (299): the +8 field test written as <= 0 gives retail's load, test and jle, but the one-byte shift it makes downstream raises the score to 313, so the original test stays.
-// MiniMax A (11-12): no new form, no lower score (299); the count test written as `<= 0` gives retail's load, test
-// and jle instead of a compare against 1, but the length that changes makes the rest of the body pair against the
-// wrong instruction and the score rises to 313, so the original stands.
-// MiniMax B (11-14): no new form, no lower score (299): retail increments the group counter on the path that skips
-// the entry body, and this build increments it only inside the body, so moving the increment out (the for-loop form)
-// gives 298 with retail's exact 2000-byte size and 0x1894 frame, but the counter still lives in a stack slot and the
-// zero register is EBP where retail has EAX, so the body stays one instruction out of step; a thirty-two bit counter
-// puts it in EAX but the compiler strength-reduces the 0x98 stride into a second counter (506, 507, 508). The body
-// stands.
-// MiniMax B (11-14, third pass): no new form, no lower score (299): retail's entry holds four instructions - the
-// load of the count, the test, the store of the definition pointer and the branch - where the compare against 1
-// gives three, and the checker pairs the two sides by instruction, so the pair after the entry no longer lines up;
-// the count test written as `<= 0` gives retail's four, and then the body agrees with retail instruction for
-// instruction from the entry to the group loop head, where retail moves its thirty-two bit group counter into esi
-// and this build widens its sixteen bit one with movzx. The increment of the group counter stands where this build
-// has it, inside the body, while retail counts every group: retail's increment is in the block that the skipped
-// groups also reach (0x4f7a2), and this build's counter would stand still on a group with no points. Moving the
-// increment out gives retail's exact 2000-byte length and 300, and with it the count test has to be `<= 0` as well,
-// which then puts the zero register in ebp (452) where retail has eax (313). A thirty-two bit group counter gives
-// retail's imul of the 0x98 stride its own counter at [esp+0x40] and a frame of 0x1898 (514).
-// MiniMax B (11-14, second pass): no new form, no lower score (299): the count test written as `<= 0` does give
-// retail's own load, test and jle, so the block matches instruction for instruction from `mov ecx, [g_4e3b44]` to the
-// branch, but the three bytes it takes off the entry make the rest of the body pair against the wrong instruction and
-// the score rises to 313, so the compare against 1 stays; a named count local makes no difference (313). What still
-// differs: retail's group counter is a thirty-two bit value in EAX, compared against the count in EAX, while this build
-// keeps the counter sixteen bits wide in a stack slot and widens it with movzx before the imul of the 0x98 stride;
-// retail keeps that counter at [esp+0x54] and the facing float at [esp+0x50] under its `push ebp` around the loop,
-// where this build keeps the counter at [esp+0x3c] and the facing at [esp+0x4c] without the push; and retail pads the
-// loop head with `push ebp; nop` where this build pads it with `push ebp; mov edi, edi`.
-// MiniMax D (11-15): no new form, no lower score (299): retail's first test jumps to a block placed after the function's end where ours jumps inside it, so the two streams are laid out differently from the entry.
-// MiniMax D (11-16): no new form, no lower score (299): the first test read as `<= 0` matches retail's `mov eax, [edi + 8]; test eax, eax; jle` byte for byte but scores 313 (the group's home and the fade's slots then sit four bytes off), and a 32-bit group counter costs four more frame bytes (514).
-// MiniMax S (11-16): no new form, no lower score (299): the group index is still widened from sixteen bits
-// where retail moves the thirty-two bit value, the group's home still sits at [esp+0x3c] against retail's
-// [esp+0x54], and retail's first test jumps to a block placed after the function's end.
-// MiniMax R (11-17): no new form, no lower score (299): the count test written as `<= 0` does give retail's own load, test
-// and jle, but the three bytes it takes off the entry pair the rest of the body against the wrong instruction (313), and a
-// thirty-two bit group counter grows the frame again (514); the group's home still sits at [esp+0x3c] against retail's
-// [esp+0x54] and the counter is still widened with movzx where retail moves the thirty-two bit value.
-// With indexed point stores, s_tag_array and a nonpositive group guard 449. Long index 513, typed groups 513,
-// entry helper by pointer or index 513, alpha reset helper 513. Consume the index before the points test 460,
-// typed distance and group fields 505, positive fade scope 513, sample block choice 331, point2f samples 513.
-// Forced inline traversal with own or caller buffer or including setup 942, ordinary inline 2155. The forced
-// form restores the multiply but expands the endpoint and color calls. Point curves via function_13bb90 255,
-// color via function_13be80 300, both 463. With long index 512, 505, 498. Curves in the forced traversal 941.
-// Geometric spacing helper 631 (0x1894 frame and IMUL, both endpoint calls expanded), color helper 512,
-// sample and multiplier initialization order 507, fade PIN 513. Keeping the queries outside the spacing helper,
-// all math 519, just power and inverse 513, just endpoint ratio 498. Endpoint loop 701, separate linear defaults
-// 410, ordinary inline spacing 756. Linear case assigns start and offset 511, multiplier and inverse
-// 412 (IMUL, frame 0x1894 and both calls intact), multiplier alone 516, inverse alone 527, start alone 289,
-// offset alone 525. Chained linear defaults with geometric conditional updates 540.
 // @retail 0x4f010
 void __stdcall function_4f010(void *payload)
 {
@@ -8203,7 +8075,8 @@ void __stdcall function_4f010(void *payload)
     s_42850_payload *state = (s_42850_payload *)payload;
     if (state->b == NONE) return;
     byte *definition = g_4e3b44[state->b & 0xffff].bytes;
-    if (*(long *)(definition + 8) < 1) return;
+    s_tag_array const *groups = (s_tag_array const *)(definition + 8);
+    if (groups->count <= 0) return;
     real fade = 1.0f;
     vector3f direction;
     direction.i = g_4b9da0.x - state->position.x;
@@ -8221,36 +8094,42 @@ void __stdcall function_4f010(void *payload)
     g_46713c = true;
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
-    for (word group = 0; group < *(long *)(definition + 8); ++group)
+    for (long group = 0; group < groups->count; ++group)
     {
-        byte *entry = *(byte **)(definition + 0xc) + group * 0x98;
+        byte *entry = (byte *)groups->address + group * 0x98;
         if (*(long *)(entry + 0xc) > 0)
         {
             bool filtered = (bool)((*(dword *)entry >> 3) & 1);
-            // retail sums k, j, i in that order (0x4f179-0x4f1af); one expression compiles as k, i, j
-            real facing = direction.k * state->first.k;
-            facing += direction.j * state->first.j;
-            facing += direction.i * state->first.i;
-            facing = fabsf(facing);
+            real facing = fabsf(dot3f(&direction, &state->first));
             real angle = clamp_callback(1.0f - facing, 0.0f, 1.0f);
             real time = 1.0f - function_13b390(entry + 0x30, angle, 0.0f);
             long count = *(long *)(entry + 0xc);
-            real step = 1.0f / (real)(count - 1);
             real strength = 0.0f, horizontal = 1.0f, vertical = 0.0f;
             real output[2] = {1.0f, 1.0f};
-            real start = 1.0f, multiplier = 1.0f, inverse = 1.0f, offset = 0.0f;
             byte *positions = NULL;
-            if (*(long *)(entry + 0x60) == count) positions = *(byte **)(entry + 0x64);
+            real step = 1.0f / (real)(count - 1);
+            real multiplier = 1.0f, start = 1.0f, inverse = 1.0f, offset = 0.0f;
+            s_tag_array const *samples = (s_tag_array const *)(entry + 0x60);
+            if (samples->count == count) positions = (byte *)samples->address;
             if (*(dword *)(entry + 0x5c) & 1)
             {
                 real first = function_13bb90((s_tag_data *)(entry + 0x18), 0.0f, time);
                 real second = function_13bb90((s_tag_data *)(entry + 0x18), 1.0f, time);
                 if (second > first)
                 {
-                    if (!(first > second * (1.0f / 256.0f))) first = second * (1.0f / 256.0f);
+                    real minimum = second * (1.0f / 256.0f);
+                    first = first > minimum ? first : minimum;
                 }
-                else if (!(second > first * (1.0f / 256.0f))) second = first * (1.0f / 256.0f);
-                if (!(fabs(first) < 0.0001f)) multiplier = (real)pow((double)second / first, (double)step);
+                else
+                {
+                    real minimum = first * (1.0f / 256.0f);
+                    second = second > minimum ? second : minimum;
+                }
+                if (!(fabs(first) < 0.0001f))
+                {
+                    real ratio = second / first;
+                    multiplier = (real)pow(ratio, step);
+                }
                 start = first;
                 if (!(fabs(first - second) < 0.0001f)) inverse = 1.0f / (second - first);
                 offset = 0.0f - first * inverse;
@@ -8285,9 +8164,7 @@ void __stdcall function_4f010(void *payload)
                 colour.blue = clamp_callback(blue, 0.0f, 1.0f);
                 colour.alpha = clamp_callback(opacity * fade, 0.0f, 1.0f);
                 point3f point;
-                point.x = state->first.i * length + state->position.x;
-                point.y = state->first.j * length + state->position.y;
-                point.z = state->first.k * length + state->position.z;
+                point_offset_along_vector(&state->position, &state->first, length, &point);
                 points[i].field_0 = point;
                 points[i].field_c = width * output[0];
                 points[i].field_10 = width * output[1];
@@ -8976,6 +8853,13 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // declared earlier, typing the lock result after the test, int indices, separate column and row
 // offsets, and a typed row in the inner loop all leave 2. Pixel, row and fill helpers also 2.
 // Shift or double X, add the buffer last or index the byte column by pitch times Y 2.
+// From the 2-difference form, either or both indices before the lock, a shared stride or a
+// fill-only stride 2. Inclusive last column 295, last row 108, step y at the multiply 287,
+// index from the first column of the buffer 331. Both passes with typed columns 2, row
+// subscripts 304, row starts 310. Both coordinates at the copy store 336, copy cursor 341,
+// entry pointer across clipping and copy 294. A span helper with a byte displacement, pitch
+// product or clip pointer 2, typed row 310, column cursor 309, first column and width 35,
+// first pixel and count 293. NOT kept: one-caller helpers and combined changes.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

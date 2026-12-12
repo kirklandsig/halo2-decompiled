@@ -39,7 +39,10 @@ struct s_223241
 {
 	byte field_0[0x358];
 };
-s_223241 g_4e9c8c[4];
+/* retail 0x4e9c8c is g_4e9bd4 + 0xb8: the local players' view state (g_4e9bd4[i].state,
+   0x358 bytes apart), read here as an array of its own. One object, so a name for it, not a
+   second definition (a separate array is never written, so view 0's camera stays zero). */
+#define g_4e9c8c ((s_223241 *)&g_4e9bd4[0].state)
 extern s_unknown_13bf00 *g_510c50;
 struct s_unknown_485a88
 {

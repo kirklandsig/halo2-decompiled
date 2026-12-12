@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-12: 11183 functions match
+
+```
+matched 11183 of 11326 game functions (2511242 of 2786206 bytes, 90.13%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 599 (#2054): `0x41640` and `0x4f010` match.
+
 ## 2026-12-12: 11181 functions match
 
 ```

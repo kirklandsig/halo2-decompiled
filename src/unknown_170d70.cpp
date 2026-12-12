@@ -15,11 +15,12 @@
 #include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
-/* limits read by the range checks below (zero in the retail image; set at run time) */
-real g_54e854;
-real g_54e858;
-real g_54e85c;
-real g_54e860;
+/* Values assigned by retail startup initializers 377670, 377690, 3776b0, 3776d0: the default
+   field of view (70 degrees), its range (1 to 110 degrees) and the largest scale. */
+real g_54e854 = 1.22173047f;
+real g_54e858 = 0.0174532924f;
+real g_54e85c = 1.91986215f;
+real g_54e860 = 50000.0f;
 
 extern real g_4e9bd0;
 short g_468d3c[6] = { 3, 3, 2, 1, 1, 3 };

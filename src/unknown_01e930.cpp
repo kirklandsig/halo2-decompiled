@@ -1027,6 +1027,15 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // each); the size's second zero after the memory-status update 270 (1098 B); the status record as `= {0}` with no memset
 // 291 (1082 B). Retail's two entry `ebx` stores go to one dword (status+0x18) and survive, so they are not two plain
 // stores to one local, which merge here. Body unchanged.
+// M3 lane 6 r316 (in a file of its own with /arch:SSE, screened only; the file's other 14 matched functions MATCH each
+// run). M3 lane 1 r99's 150 lead re-measured 150 (frame 0x44 against 0x40). On it: the counter reader's zero not
+// volatile 297 (1054 B, frame 0x38: its zero stores vanish and the top `start = 0` is packed into the status record at
+// +8/+0xc); that with both texture outputs zero-initialised 295 (1065 B); the outputs zero-initialised alone 288 (1101
+// B); the outputs zeroed with no top start zero 278 (1074 B); the top start zero declared after the outputs 150 (same
+// code); `start = 0` placed after the memory-status update 155. Reading: retail's two entry `ebx` stores fit the top
+// `start = 0`'s two dead halves, both packed into status+0x18 ahead of the status clear, and retail's live high half
+// of start shares the reader's high zero cell; the lead stores both halves after the clear in two cells of their own
+// and keeps start's high half apart, which is the 4 bytes. In place unchanged at 274; body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
