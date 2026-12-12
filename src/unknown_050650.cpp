@@ -2206,6 +2206,11 @@ struct s_actor_looking_structure_view
 // pointer formed after the 0x210770 call 220 (first +0xb); a location pointer `&actor->location` named after the
 // 0x26c180 call for every location read 247 (898 B); the result flag declared after the pathfinding pointer 13 (first
 // +0x30); the clamp as `score > 0.6f ? score : 0.6f` 6. Body unchanged.
+// F539: +0x1ee still trades the sources of two axis-j products. With the shared rotation, basis_dot_xzy
+// for ranking candidate / forward first 55/60 (EDI follows j instead of k), direct eight-argument traces 55,
+// candidate pointer from the trace / facing copy 55/57, early axis with wrapped / direct traces 139/138,
+// post-rotation pointer and direct traces 55. All three products named with wrapped / direct traces 141/143,
+// i-k subtotal then j with direct traces 20, also naming the axis before the angle 137.
 // M3 lane 8 r307 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, all MATCH unless noted; control
 // 4). In the shared rotation helper of 0x146320's file: its dot written j, k, i 4 (same code); its cross terms declared
 // j, k, i 4 (same code); declared i, k, j 20 (first +0x17b; 0x296e60 32, 0x146320 18); the three cross terms ahead of

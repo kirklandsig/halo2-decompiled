@@ -3863,6 +3863,16 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // (2568 B); the 0xe5840 argument's two tests in the other order 614 (2579 B); the transform and point locals declared
 // ahead of the bit count 557; the point declared ahead of the transform 557 (same code each). Still BLOCKED-BY 0xe6a20.
 // Body unchanged.
+// M3 lane 8 r308 (H2M_FAST with the twelve peers above, all MATCH each run; control 557, 203 rows differing when
+// aligned). Diagnostics with 0xe6a20's two flag parameters as `word` (retail pushes both channel words whole with
+// `movzx` and tests bit 0 in the callee; 0xe6a20 still matches with them; contributor code, put back at once) and
+// the three calls passing the words: alone 644 (2540 B, aligned 195); with the decision as a cleared flag set by
+// `if (local_6 || !local_28)` and local_28 computed first, as retail orders it, 662 (2571 B, frame 0x80, aligned
+// 167: local_4 then takes ESI for the whole body); with local_28 after local_29 617 (2541 B, frame 0x80, aligned
+// 108); that with the `active_flags` locals as `word` 617, and with the channel's two event words as `word` in the
+// header as well 617 (same code). Left on the 617 form: ours widens each word at its load (`xor; mov cx`) where
+// retail tests the 16-bit word and widens it at the push, the channel test's place, the clear test's `sete`, NONE
+// in ESI for the resource-request tests, the bit owner's `lea`, the tail's channel pointers. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
