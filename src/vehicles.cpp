@@ -4475,6 +4475,13 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // with `inverse` declared ahead of the copy 1052 (same code); with the scaling through vector3f_scale 1052 (same
 // code); the aggregate copy as a separate assignment after the declarations 1000 (same code); the velocity
 // declared after the planar locals 1000 (same code). Frame still 0x78. Body unchanged.
+// M3 lane 13 r227 (reduced-image screen with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH each run;
+// control 1000 at 4698 B). Retail's slow-bit scaling already agrees here (one shared multiply after the two constant
+// loads); the difference at that site is still retail's call to 0xa75d0 and its expanded 0x142640. The working
+// velocity copied member by member with the slopes squared in place 1048 (4666 B); the slow flags read once into a
+// `word` local 1071 (4698 B), that with the member copy 1057 (4682 B); both slow bits tested together (`& 0x30`) with
+// the factor chosen by `& 0x20` 1082, that with the member copy 1070 (4682 B); the 0xa75d0 argument named in a local
+// first 1071. None lower. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
