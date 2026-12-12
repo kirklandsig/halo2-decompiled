@@ -844,6 +844,18 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // top and bottom named ahead of the x stores 30; the corners stored as chained pairs, bottom first, 41; the x step's
 // product named before the step 12; the step written `x = x + local_23 * local_24` 12 (both the 12 form's code). Body
 // unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). On the 12 form: the lower corners' y written `half height + y` 12; the
+// right corners' x written `half width + x` 12; both 12 (the three the 12 form's code: the sums are canonicalised);
+// the bottom and top edges named, bottom first, after the x step 89 (846 B), ahead of the x step 85 (846 B). Allocator
+// view re-read on the 12 form: the half height's copy (162, stamp 240) and the step product (162, stamp 234) still
+// tie in the 18-candidate draw block. Body unchanged.
+// AC690: +0x1cb sprite load, then half height and horizontal step have XMM3/XMM4 exchanged.
+// The full nine-pulse row, both tag references and shared bitmap records 12 (+0x257). Named falling
+// phase or modulated fade field 12/12. User gain at fade or interval 12/12, at colour or pulse 88/119,
+// stored first 60. Falling phase at colour or pulse 214/235, combined fade at colour 208.
+// Double phase or gain 16/42. Double final interval product or half-second division 69/69 (step in XMM3
+// but 841 B), clock 75, enabled pulse 120, spacing 139, pixel extents 125. NOT kept: types, two-point gain.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

@@ -1481,6 +1481,12 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // 162 (same code); the angle as `oscillation * oscillation * fraction * 0.15f` 114 (same code); as `fraction *
 // (oscillation * oscillation) * 0.15f` 189 (886 B); as `fraction * 0.15f * oscillation * oscillation` 114 (same
 // code). Body unchanged.
+// M3 lane 15 r222 (fast screens with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run unless
+// noted; control 114 at 884/880 B). A forced-ranking search on this body (40 single decisions) gets nothing below 114.
+// Forms: the angle as `0.15f * fraction * oscillation * oscillation` 114 (same code); as `oscillation * fraction *
+// oscillation * 0.15f` 114 (same code); the flag set as `g_55e714 = !(fabs(...) < 0.0001f)` 171 (891 B); the frame
+// count stored from a plain `g_4ba034` read 211 (890 B; 0x118140 also moves, 53 at +0xa); the clamp's upper test
+// first 119 (886 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -1,11 +1,17 @@
-/* port/compat/host_differences_test.c: short tests of the three host
-   behaviours the port leaves as the host's C library has them
-   (port/README.md, "Host differences"): the order qsort leaves equal
-   elements in, the last bits of the math functions, and what the game's
-   53-bit x87 precision does to the double math functions. Each prints what
-   it measured, one finding a line; nothing here fails. The console's own
-   library code is not read: the tests measure the host, and the README
-   says what a player could notice.
+/* port/compat/host_differences_test.c: short tests of three behaviours of
+   the host's C library that differ from the console's, or could
+   (port/README.md, "Host differences"): the order the host's own qsort
+   leaves equal elements in, the last bits of the math functions, and what
+   the game's 53-bit x87 precision does to the double math functions. Each
+   prints what it measured, one finding a line; nothing here fails. The
+   console's own library code is not read: the tests measure the host, and
+   the README says what a player could notice.
+
+   The game no longer meets the first: its qsort is the port's own stable
+   sort on every host (port_qsort in msvc_runtime.c, which the runtime test
+   checks). The sort test stays as the record of what a host's own qsort
+   does, which is why the port has its own. The other two are left as the
+   host has them.
 
    Host code, for the host's own 32-bit ABI: gcc -m32 or clang
    --target=i686-linux-gnu, linked with the math library (probe.py
@@ -34,11 +40,13 @@ static double port_uniform(double low, double high)
 }
 
 /* ------------------------------------------------------------------------
-   1. Sort ties. The game sorts with 13 qsort calls; several compare
-   functions return 0 for different elements (the lobby's and
-   matchmaking's team compares), and two return 1 or -1 for equal
-   priorities whichever comes first, so equal elements end up wherever the
-   library's algorithm leaves them. */
+   1. Sort ties, with the host's own qsort. The game sorts with 13 qsort
+   calls; several compare functions return 0 for different elements (the
+   lobby's and matchmaking's team compares), and two return 1 or -1 for
+   equal priorities whichever comes first, so with a library's qsort equal
+   elements end up wherever that library's algorithm leaves them. (The
+   game's calls now go to the port's own sort, which keeps them in their
+   first order on every host.) */
 
 struct port_player {
 	int index; /* join order */

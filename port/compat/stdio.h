@@ -18,7 +18,7 @@ PORT_EXTERN_C_BEGIN
 
 /* the game opens files by the console's drive paths: on every host the
    port's runtime maps them (see port_fopen there) */
-FILE *__cdecl fopen(const char *name, const char *mode) PORT_CONSOLE_PATH(fopen);
+FILE *__cdecl fopen(const char *name, const char *mode) PORT_RUNTIME(fopen);
 int __cdecl fclose(FILE *file);
 size_t __cdecl fread(void *data, size_t size, size_t count, FILE *file);
 size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);

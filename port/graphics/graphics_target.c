@@ -239,8 +239,10 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	static struct port_triangle *triangles;
 	static unsigned room;
 	struct port_target target;
+	struct port_pixel_state pixel;
 	DWORD x0, y0, x1, y1, mask = port_write_mask();
 	unsigned made;
+	int pixel_on;
 	if (!count || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
 	{
 		port_target_counts.undrawn++;
@@ -268,9 +270,63 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 		port_target_counts.undrawn++;
 		return;
 	}
+	/* the pixel stage's state; with the depth test on w the triangles are
+	   cut at the near plane first (graphics_raster.c), then culled */
+	pixel_on = port_pixel_begin(&pixel);
+	if (pixel.depth == 2)
+	{
+		static struct port_triangle *cut;
+		static unsigned cut_room;
+		if (cut_room < 2 * made)
+		{
+			struct port_triangle *more = realloc(cut, (size_t)2 * made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			cut = more;
+			cut_room = 2 * made;
+		}
+		made = port_clip_near(triangles, made, cut, pixel.depth_near > 0.0f ? pixel.depth_near : 1.0f);
+		if (room < made)
+		{
+			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return;
+			}
+			triangles = more;
+			room = made;
+		}
+		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
+	}
+	made = port_cull(triangles, made, D3D__RenderState[D3DRS_CULLMODE]);
+	if (!made)
+		return;
 	port_target_counts.triangles += made;
 	/* the draw stays within the viewport, as the clear does */
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
+	/* a draw whose pixels need the pixel stage (textures, the pixel
+	   program, the alpha test, the blend, the depth test) is drawn by the
+	   software path,
+	   in memory; with the drawing backend on, its image's pixels come to
+	   the memory first, as for the game's own writes, and the memory goes
+	   back to the image before the backend works on it again */
+	if (pixel_on)
+	{
+		if (port_vulkan_on())
+		{
+			port_vulkan_memory_access(target.physical);
+			if (pixel.depth)
+				port_vulkan_memory_access(pixel.depth_physical);
+			port_pixel_counts.software_for_backend++;
+		}
+		port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, &pixel);
+		port_target_counts.software_draws++;
+		return;
+	}
 	if (port_vulkan_on())
 	{
 		int done = port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask);
@@ -280,7 +336,7 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 			return;
 		/* 2: the check draws in the memory as well */
 	}
-	port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask);
+	port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL);
 	port_target_counts.software_draws++;
 }
 
@@ -332,7 +388,10 @@ unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room)
 	bytes = (size_t)target.width * target.height * 4;
 	if (room < bytes)
 		return 0;
-	if (port_vulkan_on() && port_vulkan_read(&target, pixels))
+	/* what the backend would present now: the memory's newer pixels (the
+	   game's own writes, the draws the pixel stage made there) go to the
+	   image first */
+	if (port_vulkan_on() && port_vulkan_sync(&target) && port_vulkan_read(&target, pixels))
 		return (unsigned)bytes;
 	for (row = 0; row < target.height; row++)
 		memcpy(pixels + (size_t)row * target.width * 4, target.bits + (size_t)row * target.pitch, target.width * 4);
@@ -355,7 +414,9 @@ unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
 	bytes = (size_t)target.width * target.height * 4;
 	if (room < bytes)
 		return 0;
-	if (port_vulkan_on() && port_vulkan_read(&target, words))
+	/* the backend's image, once what the pixel stage wrote in memory (the
+	   depth test's writes) has gone to it */
+	if (port_vulkan_on() && port_vulkan_sync(&target) && port_vulkan_read(&target, words))
 		return (unsigned)bytes;
 	for (row = 0; row < target.height; row++)
 		memcpy(words + (size_t)row * target.width * 4, target.bits + (size_t)row * target.pitch, target.width * 4);
@@ -498,6 +559,28 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		fprintf(file, "push words the game wrote, read\t%lu\n", read);
 		fprintf(file, "of them passed over (methods not run yet)\t%lu\n", passed);
 	}
+	{
+		unsigned long drawn, vertices, undrawn;
+		port_stream_counts(&drawn, &vertices, &undrawn);
+		fprintf(file, "draws from vertex streams\t%lu\n", drawn);
+		fprintf(file, "vertices read from the streams\t%lu\n", vertices);
+		fprintf(file, "stream draws not drawn (no table, a buffer the device cannot read, an attribute type not "
+			"known)\t%lu\n", undrawn);
+	}
+	/* the pixel stage (graphics_pixel.c) */
+	fprintf(file, "pixels through a pixel program\t%lu\n", port_pixel_counts.shaded);
+	fprintf(file, "pixels blended\t%lu\n", port_pixel_counts.blended);
+	fprintf(file, "pixels the alpha test kept out\t%lu\n", port_pixel_counts.alpha_tested_out);
+	fprintf(file, "triangles the cull mode dropped\t%lu\n", port_pixel_counts.culled);
+	fprintf(file, "draws with a texture of a format not read yet\t%lu\n", port_pixel_counts.formats_unknown);
+	fprintf(file, "draws with a cube or volume texture (not read yet)\t%lu\n", port_pixel_counts.textures_unknown);
+	fprintf(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
+	fprintf(file, "draws the drawing backend handed to the pixel stage\t%lu\n",
+		port_pixel_counts.software_for_backend);
+	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
+	fprintf(file, "pixels outside the depth clip planes\t%lu\n", port_pixel_counts.depth_clipped);
+	fprintf(file, "triangles the near plane cut (the depth test on w)\t%lu\n", port_pixel_counts.near_cut);
+	fprintf(file, "draws with the stencil test on (not run yet)\t%lu\n", port_pixel_counts.stencil_unrun);
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);
 }

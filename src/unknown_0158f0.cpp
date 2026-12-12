@@ -790,6 +790,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // 101 at 28 B (77); the result and flag preset with an empty NULL arm and the success arm in the else 99 (77); a
 // restrict-qualified `out` does not compile with this compiler. The creation stays out of line in each: still
 // BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 16 r266 (fast screens with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five peers MATCH
+// each run; control 99 at 30/95 B, 0x1d3f0 77). Plain statement blocks (no loop) around the creation: the creation and
+// the NULL test in their own braces with the result and flag declared outside 99 (77); the whole body in one block 99
+// (77); the early-return tail inside such a block 103 at 26 B (77); the result pointer holding the call with the flag
+// set in an if/else 101 at 28 B (96); that inside a block 101 at 28 B (96). A block alone does not lift the call: only
+// the one-pass loop form (held) does. Still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
