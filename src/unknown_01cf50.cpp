@@ -166,6 +166,14 @@ void __stdcall function_1c710(void *state);
 // state and blend setters, 218 with member texture calls (four pairs, three positions).
 // Static pairs with the member calls of 0x254490 and the original position argument 188,
 // without limits 297, the state setter also 188/297, state and blend setters 188/218.
+// F551 (fast): origin then three corners by UV, screen or static pairs 225/249/160, also with
+// the state and blend setters. Perimeter routine from UV or screen 297/297, with those setters
+// 287/218. With the setters and both, texture, position or neither member call, subtracting the
+// screen offset before scaling to UV 127/127/198/198, conditional extents 178/178/178/173,
+// signed pixel inputs 193/212/212 with both or either member. The 127 expands three pairs and
+// two positions. Returning a screen point from the texture write for all or the last three
+// 551/496, with the setters 436/433. Separate texture mapping 297/297 or 198/204 with the setters.
+// NOT kept: one-caller helper. Retail expands one pair and all four positions.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -5646,6 +5654,24 @@ struct s_filter_coordinates
 // 656, signed divisor 687, mode field at each use 669 (0x98 frame). Area ratio 656, both reduced dimensions before
 // truncation 656, shared factor 652 (NOT kept: four points), inline dimension 651,
 // inline area correction 644 (NOT kept: one-caller helper).
+// F551 (fast): input as color4f or s_filter_vector 656, color copy 730. Invalid surface
+// first 656, SIZE pairs directly or via texture_surface_dimensions 656, empty pair 756.
+// Filter bits at each use 657, skipped filters with shared or separate store 659/670.
+// Choose outputs only for active filters 655, also reload the bits 605 (2652 bytes but
+// retail chooses outputs first). Separate selectors 639, default pair 657. With direct
+// flags, reload material 685, mode 639 (retail 0x98 frame and 2652 bytes), both 686.
+// Lower row driving both scanlines 687, typed 687, zero-based sides 656. Next-row limit
+// 682 with or without upper index. Upper vertex plus side stride 601, column pointer
+// or flat index 656. Both loops still count down and End expands. NOT kept: field pointer,
+// order and combined changes. The mode and flags form is held as a patch.
+// On the original and that 0x98 form, vector2d_from_points2d for relative attributes
+// 661/638, position 690/678, both 690/678, also the viewport span 654/661.
+// SIZE input 691, output 656, conversions at use 647 (extra FLD and FSTP remain).
+// On the 0x98 form both sizes 659, upper vertex 648.
+// Select a full, half or quarter SIZE before one target call 727, direct flags and mode
+// 710, also relative attributes through vector2d_from_points2d 682. Signed divides,
+// no target jump table.
+// Positive pass and setup guards, separately or nested, 656. Entry still uses MOVSS.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -7686,6 +7712,19 @@ void function_47ea0(short stage, byte flags);
 // then translation 281, scale and shift in stages with point_offset_along_vector 186.
 // vector3f_scale in place or separate 281. NOT kept: flag and combined changes. The
 // 177 is held as a patch. The last segment component still stays in st(0) at 0x4f8e0.
+// On the 177 form, the height address throughout the loop or at both draws
+// with a single radius gives 182 at 1592 bytes. The loop base is +0x10, XMM1
+// spans both clamps and both width branches align. Direct bounds through that
+// pointer 177 (two reads). With one radius, height-first test 195, fallback
+// first 247, width from height 232, span pointer 202, height value 281.
+// On 182, position after clamps 186, position as input 249, also as origin 288.
+// Shift or coordinate order, point_offset_along_vector or real_point3d_set 182,
+// shift before ratio 280. Separate products 182, interleaved 193, horizontal
+// first 188. Camera copies with basis_dot_xzy or vector3d_from_points3d 337/332
+// lose 0x4f010. NOT kept: flag, field pointer and combined changes.
+// Direction or screen outside the loop 182, next endpoint as base 189, also
+// for the midpoint 356. normalize3d 182, rotation defaults before projection 347.
+// The 182 with one height pointer is held as a patch. K still stays in st(0).
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -8904,6 +8943,13 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // words or bytes 172/313, first column plus distance 314, column then pitch 2.
 // D3DLOCKED_RECT with byte offsets, typed columns or row subscripts 26 (0x2024
 // frame and the same two address differences). NOT kept: combined changes.
+// From 2, top row plus relative pitch 304, split vertical offsets 165/308, test
+// distance to bottom 19, advance clip.top 328. Moving word or byte origin with
+// fixed left column 2, moving row 302, pitch offset cursor 2, reverse count 4.
+// Signed guard and unsigned span from first column 93 (sum in EAX, extra JE),
+// from first pixel 94. Guard then end by equality 2, with relative column 308
+// or relative row subscript 97. Left edge inside the store with word or byte
+// distance 2. NOT kept: combined changes. Still adds the buffer last at 0x1f913.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
