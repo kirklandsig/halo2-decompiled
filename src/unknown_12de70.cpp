@@ -1144,6 +1144,10 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // block named in a local for the release base 27; the tail's pointer record bound as a reference for its two stores 27;
 // the arm's test on the field with the block local declared inside the arm for the call 27 (the 27s the same code).
 // Body unchanged; still BLOCKED-BY 0x223e00.
+// Filling the release inputs across the link test, geometry first, then the byte address, first page,
+// allocation, page pool, allocator or page shift scored 41/41/35/50/27/46. Taking that physical input
+// before the test and adding the group on success scored 48/44/38/42/30/34. The allocation gives the
+// terminal ECX load but swaps EDI and EBP. The link test still uses ESI directly.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
