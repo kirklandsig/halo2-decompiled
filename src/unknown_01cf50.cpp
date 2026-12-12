@@ -5743,6 +5743,13 @@ struct s_filter_coordinates
 // 710, also relative attributes through vector2d_from_points2d 682. Signed divides,
 // no target jump table.
 // Positive pass and setup guards, separately or nested, 656. Entry still uses MOVSS.
+// Four named SIZE pairs from texture_surface_dimensions 770, with a SIZE viewport 770. Full, half and quarter
+// extents inside the mode guard 700, native point copy and shared half/quarter scale 724, both 739 (0x98 frame).
+// On the four pairs, position alone 722, both 660, mode and flags at each use 789, both selections with these
+// reads 676 (705 without the pairs). Initializing only z and w before selection with default x/y zeros 678,
+// separating the constant source 622 (NOT kept: length, 2632 vs 2652, extra branch before the table).
+// With four pairs 789/786, with direct mode and flag reads 690/675. Four pairs call both Begin and End,
+// the loop expands both. The initial MOVSS remains.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
