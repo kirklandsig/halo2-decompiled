@@ -838,6 +838,12 @@ bool g_47f05b;
 // Publishing from the buffer owner's constructor, as a base or a member, gives 34 with a
 // block guard and 35 testing placement failure. The 35s recover the arm reload and LEA.
 // The abstract table write at +0x29 is still missing in every form.
+// With storage in the fixed object, the arm reload and LEA agree but the abstract table store still drops.
+// A typed saved page assigned as a unit / value-initialized / set with function_2d6fc0 / range first 61/46/72/33,
+// losing 0x146b80 and 0x22c3e0. Assigning the buffer and length together to a second base 16 (141 B, the
+// sentinel moves earlier and 0x15000 uses ESI), memcpy 16 (0x146b80 loses), including the count 41/41.
+// An incoming pair assigned / copy-constructed / masked after copying / read memberwise 42/42/54/42.
+// NOT kept: one-use aggregate and layout. The size load only aligns the later stores.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -895,6 +895,14 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // strip total moves the zero store later, 104 both ways. Three scoped values with vector3f_assign 401,
 // named coordinates 399, k beside the pack 127, assignment and four-vertex loop 403. NOT kept: one-use
 // manager, merged index and floating-point order.
+// On the 43 form the count is still in EDX before the first allocator call. Receiver before the strip
+// walk / before the bounds / in the table type 43/115/43, short sum 45. Guarding the k store and vertex walk
+// with the index test 40, first row term by term 255, three staged rows with five grouped products and sums
+// 20 (2683 B, all four transforms exact), two grouped squares too 67. Two-stage byte size directly / from
+// the published short 45/45, before / after the receiver 20/20. Narrow in place 435, widened low word for both
+// uses before / after the receiver 440/440. Direct pool and a widened word / in-place narrowing / short sum
+// 421/418/423 get EAX and EDX but spill the signed count before the shift. Widen for the size only / keep the short
+// through both uses 45/45. NOT kept: shared index, one-use pool, repeated test and float order. Held as a patch.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
