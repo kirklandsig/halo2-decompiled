@@ -1693,6 +1693,34 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `particle->lifetime = life` after gravity (846 / 839 at exact 3483 B, keeping all three products in both arms);
 // `(r + r) - 1.0f` on all 9 draws emits all 9 `fadd st(0), st(0)` at 890 (3435 B); guard-free `while` with asymmetric
 // `vector3f_assign` / `x, z, y` 887 / 869. Body unchanged at 822.
+// State still arrives on the stack when the volume call expands. Using vector3d_from_points3d
+// and particle_direction_squared_2b for the gather / exclusion / both 827/822/827, the latter
+// helper for wrapped distance / speed 847/822. All three distances 821, also with speed or
+// point_offset_along_vector 821 each. Held as patches, one point at 3483 bytes.
+// Jitter as vector3f / initialized by axis 822/822. Force by axis 826, vector3f_add of the
+// base after field / setter / loop products 849/827/848. Integrating by vector3f_add_scaled
+// after field products / both axis loops 849/826.
+// Horizontal force by planar_scale with separate vertical gravity, direct velocity / through
+// vector3f_assign and vector3f_add_scaled 827/823, same in place. With two lifetime arms all
+// four 854, vertical multiplier on right 854, vertical first / gravity in arms 855/855.
+// All share the products after the join, 3403 bytes with ret 4, caller 249.
+// scale_vector_by_double on speed limit / inverse lifetime / both / lifetime and time step
+// 840/892/877/903. With two lifetime arms, separate / in place / double reciprocal / time step
+// 903/901/883/819. Held 819 as a patch, frame 0xe4 at 3487 bytes, caller 249. NOT kept:
+// changed precision, repeated volume guard, order, swapped arms and one-caller range helper.
+// M3 lane GC r70 (24 untried compiled fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all
+// MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
+// ret 8; body unchanged): on HEAD without a volume guard, `0x38390` still inlines (`ret 8`) under `if
+// (function_12de70(...))` wrapping (840, + nested exclusion & `for/break` 862), clean retail bundle (967 wrapped / 949
+// early return), nested exclusion `if` (822, same code), two-arm `vector3f_scale` in-place or out-of-place (854/854),
+// scale-left transforms (822, same code), and reloading `g_4e0348` volumes inside `for` (889, 3515 B, reloads at the
+// tail loop as retail); switching to guard-free `while (i < volume_count)` with direct `g_4e0348` volumes keeps
+// `0x38390` out of line (969 on HEAD at 3348 B, `fr=0xcc`; 912/916 on retail bundles at 3530 B, `fr=0xd4`). On the
+// `if (volume_count > 0)` match-pursuit lead (`ret 4`, `0x36b50` 249): `vector3f_scale` (in-place or separate),
+// assignment-in-divisor, and named `mass` all still tail-merge all three products (864 at 3417 B); `transform4x3f
+// const &` with direct `px/py/pz` second transform 858 (3404 B; 879 with one-`if` float lifetime); ternary fade 881;
+// reloading `g_4e0348` volumes with `vector3f_assign` lifetime arms (gravity after join or inside arms, with or without
+// pre-radius `g_4e0348`) 884..895 (3545 B, `fr=0xd4`). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
