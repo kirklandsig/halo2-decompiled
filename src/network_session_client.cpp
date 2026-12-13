@@ -1681,6 +1681,16 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // still follows the branch and takes EAX, the summary ECX. At 10 both LEAs precede the branch
 // but players come first. NOT kept: the 5s and 10 need a one-use address reference and mask copy,
 // extra count guard and jump to one exit. Held as patches.
+// AC720, indexed member copy with guard and per-slot mask copy. With two stored pointers,
+// returning one machine by object or bytes 36, taking the identity or SDK address by value
+// 132/148 (0xee0 frame), filling from the field or SDK address by value 36/148. Word then
+// dword or dword then word via scalars 133/133, via an assembled record 71/112. Slot iterator
+// over input / output / both, separate check and step 99 each, advance and test 261 each,
+// find the next assigned slot with input / both 264/253.
+// Copying the machine / player / both pointers before the stored flag 9/13/39, before the
+// state test 44/42/44. Also copying the other inside the flag 38/38 or 42/41. At 9 and 13
+// the flag uses CL and the copied address precedes the flag branch. Both callers match.
+// NOT kept: one-use pointer and mask copies, redundant guard and single-exit jump. Held as patches.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

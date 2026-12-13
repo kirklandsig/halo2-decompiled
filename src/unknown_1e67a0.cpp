@@ -1878,6 +1878,12 @@ struct s_physics_initial_state
 // with sinf and cosf for the rotation 134 (1371 B); with the moved-away flag preset false and set in its test 221
 // (1336 B); with the rotation angle computed ahead of the copy 233 (1337 B); with the turn test as `turning && c` 221
 // (1338 B); the guard as `fabs((double)angle)` 80 (1385 B). Body unchanged.
+// M3 lane 16 r269 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, +0x1f3: the rotation's j and k products still load the axis first). Forms: the sampled
+// movement written straight into the state's velocity and scaled there by the scale local (no movement local) 244
+// (1347 B, first +0x1b0); the rotation local const 75 (same code); the side test's flag written `moved_away == true` 76
+// (1386 B); the two crosses as a two-element array local 124 (1391 B, first +0x2); the moved-away flag const 75 (same
+// code). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

@@ -3016,6 +3016,17 @@ static __forceinline long player_round_ticks(real value)
 // as a patch): 623 (`2741 B, fr=0x6c, al=622, mk=188`) on HEAD and 637 (`2723 B, fr=0x6c, al=544, mk=163`) with
 // `function_cbd50`, both still expanding `0xccd20`. Body unchanged at 649; still BLOCKED-BY contributor `0xccd20`
 // expanding here and `0xe68c0`'s file flags.
+// M3 lane GB r132 (14 untried compiled fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0,
+// 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats on
+// 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls; body unchanged): existing `distance_sq3f`
+// (`0x24550`, either argument order; expands inline with `x,y,z` order), existing `real_to_long` replacing
+// `player_round_ticks`, nesting the `actions & 4`/`0x20`/`0x80` and `buttons & 0x10` guards, using entry `unit` in
+// place of the fresh `current` lookup at the dual-slot test, and a `can_lock` bool in the target latch all tie 649
+// (`2740 B, fr=0x6c`); ternary melee `target` 654 (`2740 B`); `else` `limit = first + second` with `rest = 0` first
+// 655 (`2735 B`); `lunge = z*z+y*y+x*x > 0.81f` 664 (`2745 B`); dropping `activity` copy 682 (`2719 B`); splitting
+// mode-4 seat exit without `accepted` 695 (`2733 B`); `actions & 2` as `else if` 714 (`2722 B`); reading `decay`
+// directly from `settings` at both uses reaches retail's `fr=0x74` at 739 (`2693 B, +0x3, al=574`; + `distance_sq3f`
+// 737). Body unchanged at 649; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

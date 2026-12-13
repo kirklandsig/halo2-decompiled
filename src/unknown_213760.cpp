@@ -2666,6 +2666,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // its size or using the paired output 107 each. Shortfall or equality helper on
 // both counts 163/115. NOT kept: one point and grouped inputs. The checksum copy
 // alone still gives 5, held as a patch. The one-use copy requires a match.
+// M3 lane 16 r269 (reduced-image screen; control 7 at 930 B). Lane 2 r227's form (named copies of the query's and the
+// write's handle) re-measured 6: the resize's handle load, the write's buffer lea and the close's copy each take another
+// scratch register. On that 6 form: the write copy declared at the top of the resized block 6 (same code); the query copy
+// declared ahead of the size local 6 (same code); the query copy also passed to the resize 169 (914 B); a named close copy
+// in the close arm 118 (917 B). On main: the write copy with the stored checksum word copied out by memcpy 114 (917 B, the
+// close's copy lost). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
