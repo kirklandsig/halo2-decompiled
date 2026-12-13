@@ -2485,6 +2485,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // blend scheduling, axis and direction loads in the rotation and first scale products differ.
 // Both shared square sums alone 526. On 126, color1 pointer throughout 359, named complementary
 // weight after or before the clamps 287/356, primary term first or its weight first 126 each.
+// Separate lightmap clamps with the descending normal sum and length_sq3f on direction0 reproduce 126.
+// On 126, direct term / reflected product as scalars 284/368 either before or at each store, as a color
+// 507/456 before or 252/497 at the stores. Product in either pin before weighting, weighted, doubled 454/523/536.
+// Indexed scan 359, one flags word with shift inside / outside 138/561, type bool 142. Next row on use
+// 589/569, end pointer 616/594, counted flags read 590. The 138 still has TEST EBX,EAX at +0x2b.
+// On 126, vector3f_negate_ab on either turn 363, both 226. Rotation via function_x84d9e8 215,
+// both angles named 126, second angle before the copy 130. scale_particle_vector_2b on the pair or
+// all 193, last alone 126. Separate sine then cosine 126, cosine then sine 124 (2191 B, first +0x19).
+// NOT kept: order. The 124 held as a patch needs the inverted scan, moved setup, pins and scales,
+// swapped product and reversed trig order. Retail has FSIN first. Aligned differences rise from 78 to 81.
+// On 126 / indexed 138 a per-channel helper with the full sum, product, direct term, weighted product
+// or doubled product named gave 370/390/374/372/374 and 368/387/373/368/373. NOT kept: one-caller helper.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
