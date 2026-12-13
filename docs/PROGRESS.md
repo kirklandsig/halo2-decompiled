@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-13: 11200 functions match
+
+```
+matched 11200 of 11326 game functions (2535571 of 2786206 bytes, 91.00%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted), and `0x24cf66` regained:
+- @DigitalEpidemic's #2063: 0x2bcd0 matched, with 0x25dc0 moved unchanged into its own /Ob1 file (retail calls it out of line at both of its sites); 0x24cf66 regained and 0x41640 lost as accepted link-time coin flips (their source is unchanged).
+
 ## 2026-12-12: 11199 functions match
 
 ```
