@@ -870,6 +870,10 @@ void function_11bed0(s_location *location, point3f const *point);
 // round 88's walk, the sound pointer ahead of the audible test 161 (281 B: the test is emitted), the local copy 170
 // (287 B), and `index != NONE` after the audible test 161 (281 B, emitted). 0x11bed0 stays expanded in all five.
 // Body unchanged; still BLOCKED-BY 0x11bed0's inline decision (calibration).
+// M3 lane 3 r383 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1e1500, MATCH each run; control 77
+// at 217 B): the first sound as a conditional expression, the first sound set by if/else, the latch's sound set by
+// if/else, both by if/else, and a `for` with the sound update in its header 77 each (same code). Body unchanged; still
+// BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4271,6 +4275,29 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // memory); that with `alternate` inside the guard 584 (2497 B); the start arm's faded branch first (`if (flags & 1)`)
 // 506 (2503 B); the old-end fade's duration read at its conversion (no `duration` local) 543 (2500 B); the sound tables
 // global read at each use (no `tables` local) 495 (same code). Body unchanged.
+// M3 lane GB r120 (22 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at 2504/2518 B,
+// +0x4, frame 0x3c, 767/767 insns, aligned 287, masked 151; body unchanged): four element-sized `memset` clears on
+// `listener_gains` 710 (2501 B: emits retail's four direct `[ebp + 0xc4..0xd0]` integer zero stores without `lea`,
+// reusing a zero `eax`); early returns at `definition_index == NONE` alone 798 (2485 B, +0x3) and across all exits
+// 802 (2459 B, +0x3, confirming single exit); a single reused impulse flag bool (plain ifs or existing
+// `flag_set_12a1b0`) 636/636 (2507 B); a local bit-set/test flags struct for `impulse_states` 669 (2495 B); an inline
+// helper for the track's next-state sound lookup 658 (2491 B); `track_alternate` as one `&&` expression 616 (2518 B);
+// `else replacement = NONE` without `end_flags` 635 (2518 B); inlined `start_with_fade` 646 (2503 B); full
+// early-return + flags-struct + `(bool)` alternate + four-`memset` stack 800 (2458 B); hoisted `stored_source` from
+// after the source copy through the tail 497 (same with `class_pitch` and merged stop fade guard 497); dropping
+// `stored_source` at the tail 496; nested tail release `if` 594; `class_pitch` computed ahead of `bounds` (either add
+// order), merged stop fade guard without `continue`, `scale * gain * gains[gain_index]`, `if/else`
+// `lookup_identifier`, inlined `current_alternate` before the walk, and `sound_index == NONE` first in the active arm
+// all tie 495 (same code). Body unchanged.
+// M3 lane 13 r231 (fast screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run; control
+// 495 at 2504/2518 B, aligned 269). Allocator reading on main: the track definition ranks 120 and the track 100 (the
+// loop-top block alone gives the definition +160 and the track +32), so a change of about 20 in either decides who
+// holds EBP. Forms: the pitch arm's two track stores in the other order 495 (same code); the impulse states built in a
+// `byte` 677 (2484 B); the fade-out arm's sound index read into a local once 495 (same code); that with `alternate`
+// inside the definition guard 656 (2488 B, first +0x1c, aligned 257); the combine block's distance, position and gains
+// declared together at its top 495 (same code). Re-measured: `alternate` inside the definition guard alone 656;
+// `created = true` ahead of the creation call 494. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

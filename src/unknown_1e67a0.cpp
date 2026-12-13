@@ -1833,6 +1833,27 @@ struct s_physics_initial_state
 // the guard with direct channel or pointer 129/137. Existing function_293133 with
 // local angle, product at call, sample scaled in place or direct axis 185/194/194/178.
 // NOT kept: destination pointers and alternate rotation.
+// M3 lane 11 r238 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Sign-equivalent cross spellings (a negated cross flips its side dot; the side product
+// keeps its sign when both are negated, or the test turns to `>= 0.0f` when one is): both crosses as (vector, goal)
+// 125 (1386 B); only the old cross so, test `>= 0.0f`, 106 (1386 B); only the new cross so, test `>= 0.0f`, 96 (1387
+// B); both so with the moved-away dot as (rotated, goal) 125 (1386 B); both so through the existing cross3f_staged 125
+// (1386 B). Body unchanged.
+// M3 lane GC r59 (23 compiled untried fast trials across 2 batches with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 each run; control 75 at 1385/1382 B,
+// +0x1f3, al=95, mk=58; body unchanged): on the 75 base, `memcpy` for the eight initial vector/point copies, five
+// inline flag-setting methods plus bit-6 set/clear methods on the state struct, asymmetric side dots `(old, up) *
+// (up, new)` and `(up, old) * (new, up)`, and direct `s_biped_physics_output` parameter with a 3-use byte pointer to
+// `physics` all tie 75 (`1385 B, al=95, mk=58`); 3-use byte pointer to `physics`, 2-use const reference to
+// `channels[0]`, both together, and the flag methods with the `physics` pointer all score 133 (`1382 B`, shifting
+// `state_up` off `0 mod 8` so all six `[ebp]` products load `[ebp]` first; + preset `moved_away` 163); `goal` pointer
+// from initial store through turn block 135 (`1382 B`); `rotated` declared before angle guard 98 (`1385 B`);
+// `vector3f_assign` velocity with `has_graph()` + `animation_id.valid()` or with direct output + `physics` pointer 77
+// (`1385 B, al=93, mk=56`), with `physics` pointer alone 196 (`1382 B, +0x2`), with bit-0 assign (`= 1`/`= 0`) 126
+// (`1382 B`); bit-0 assign alone (or with direct output + `physics` pointer) 116 (`1382 B`); six inline flag methods
+// 307 (`1373 B, +0xbf`); five flag methods + inline animation-readiness and tick-rate helpers 116 (`1382 B`), +
+// `rotate_vector_170d70` 82 (`1385 B`); inline member initialization function on the state struct 1621 (`125 B`, stays
+// out of line) and `__forceinline` member 188 (`1398 B`). None turns the four rotation j/k products to copy-first.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

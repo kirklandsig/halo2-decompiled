@@ -1820,6 +1820,30 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // squared length declared ahead of the radius with the test as `distance_squared > object_radius * object_radius`
 // 718; the same test with main's declaration order 718 (both the same code); the entry dot as
 // `dot3f(previous_direction, direction)` 720. Body unchanged.
+// M3 lane GB r120 (22 untried compiled fast trials across 2 batches; control 718 at 3731/3731 B, +0x4a, 923/921 insns,
+// aligned 204, masked 109; body unchanged): rewriting the distance skips as `!(distance_squared <= r * r)` (object
+// alone 718 [211/103], sphere alone 718 [200/101], both 718 [207/95]; `d2 > r * r` sphere/both 718 [202/102, 210/97])
+// evaluates both offsets ahead of the radius products while keeping retail's `comiss r*r, d2; jb`, and on the held 377
+// lead (`else straight = true;` + early `enabled`) gives 383 (3731 B, 923/921 insns, +0x91, aligned 194, masked 85;
+// with `d2 > r * r` + vehicle `vector3d_from_points3d` + direct `*(long *)(object + 0x248)` 482 [174/99]; with `!(d2 <=
+// r * r)` + direct `0x248` + swapped marker/moving dots + parenthesised flags 522 at 3713 B, 917/921 insns [168/87]).
+// Other forms on main: vehicle offset through `vector3d_from_points3d` + `dot3f` (offset or direction first) 862 (3713
+// B, 917/921 insns), plus dropping `vehicle_index` 843 (exact 3731/3731 B, 921/921 insns, aligned 184, masked 106,
+// matching the `cmp [edi + 0x248], -1` vehicle tail); aggregate vehicle offset + `dot3f` 857 (3716 B; with both `!(d2
+// <= r * r)` 854); `dot3f(direction, velocity)` on the vehicle/moving velocity dots 715 (-3, operand order, under bar);
+// `dot3f(direction, &marker->matrix.left)` 718 (aligned 206); `switch (type)` 826 (3764 B); block-local `vehicle_actor`
+// 720; sphere difference through `vector3d_from_points3d` 862 (3713 B); parenthesised `combined_flags`,
+// `object_index != settings->unknown18`, and re-reading the unit definition for `no_obstacle` all tie 718 (same code).
+// Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x2c0d00, 0x29a190 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a;
+// the held 377 lead, the no-actor `else straight = true;` with `enabled` declared with the per-object defaults, rebuilt
+// 377 at 3731 B, first +0x91). On 377 the first rows left are the unit's location copy (retail: the object in EDX,
+// the two halves through EAX and ECX; ours the object in EAX, the halves through EDX and EAX), the query call's
+// argument scratch registers one step round from retail's, and the loop head's pool load ahead of the index (retail
+// after it). Forms on the 377 lead: the location declared with the flags at the top 377; the index array declared
+// ahead of the location 377; the raised point declared at function scope ahead of the location 377; the query count
+// declared ahead of the index array and assigned by the call 377 (the four the same code); the location copied
+// through a block-local pointer to the unit's location 806 (3745 B). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

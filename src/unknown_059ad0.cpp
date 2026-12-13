@@ -5263,6 +5263,24 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // At 96 the reply is last but AL tests both flags, success stores an
 // immediate and the disconnect omits the result test. Nine padding bytes.
 // NOT kept: flags, order and one-use field copy.
+// M3 lane GA r126 (32 untried compiled fast trials across 3 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0,
+// 0x75870 and 0x94520 all 7 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8, al=149, mk=133; body unchanged):
+// on clean HEAD (9 untried), `observer` local in the acknowledgement block 293 (`1264 B, al=191, mk=148`, -2 under bar),
+// `result` declared before `state`, dropping both `version`/`old_version` locals, and struct-assigned 0xc0 map copies all
+// tie 295 (same code), negated `identity_differs` (`!= 0`) 296 (`1264 B`), zero-goto `bool valid = true` received block
+// 320 (`1240 B`), separate `bool silent = false` with `if (result) return result; if (silent) { result = true; return
+// result; } return result;` on main 362 (`1241 B`), `observer` local in the host/channel check 373 (`1242 B`), and
+// dropping `host_state` 378 (`1237 B`). On flat-range flag base without `bool invalid`/`owner` (6): two-bool `silent`
+// variants 342/385 (`1230 B`), shared-accept/state-8-accept variants 353..409. On exact `bool invalid` + `owner` flag
+// base (17): separate `bool silent = false` (set on state-8/ch7/host-ack) with `if (result) return result; if (silent)
+// { result = true; return result; } return result;` (`ack` inside/before/`else if`/setting `silent`, `return true`,
+// kept-arm `return result`, single return, or `if (!result)` wrapper) 345..378 (`1223..1239 B, al=32..72, mk=17..48`:
+// collapses the post-disconnect `result` test and folds `ack` to `mov al, 1`); joining `bool silent` with the `if
+// (!result)` wrapper and `accept:` (kept arm `goto exit_check` or `goto done`) 339 (`1245 B, al=31, mk=16`: keeps the
+// unfolded `ack` exit and post-disconnect `test al, al; jne` with no `xor al, al`, while the kept arm still stores
+// immediate 1 instead of carrying `AL = 1` across `same`/`better` and `state == 8` drops its early copy); direct
+// `0x1f7c70`-style `if (!same && !better) goto disconnected; return result;` on the wrapper base 321 (`1264 B`), inline
+// state-8 `return result;` 386 (`1217 B`), `done:` after `accept:` 359 (`1243 B`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

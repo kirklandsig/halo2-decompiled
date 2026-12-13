@@ -16,9 +16,13 @@
    only subtracts and compares file times and converts them back through
    these calls). Months count from 1 (January) and days from 1. */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #define _GNU_SOURCE
 #include <string.h>
 #include <time.h>
+#endif
 
 #include "runtime.h"
 
@@ -91,10 +95,14 @@ LONG WINAPI port_CompareFileTime(const FILETIME *first, const FILETIME *second)
 /* the host's offset from UTC at that time, in seconds */
 static long port_local_offset(int64_t seconds)
 {
+#ifdef _WIN32
+	return port_host_local_offset(seconds);
+#else
 	struct tm parts;
 	time_t when = (time_t)seconds;
 	localtime_r(&when, &parts);
 	return parts.tm_gmtoff;
+#endif
 }
 
 PORT_EXPORT(FileTimeToLocalFileTime, "_FileTimeToLocalFileTime@8");

@@ -3018,6 +3018,25 @@ real magnitude3d(vector3f const *v);
 // projection) 323 (2896 B, first +0x2e); the clamped count ahead of the nearest reset and `inside` 350; the projection
 // through the existing vector3f_scale and vector3f_add 646 (2923 B, first +0x1). The 323 and 328 forms are statement
 // and declaration moves (match-only): leads, not kept. Body unchanged.
+// M3 lane GB r120 (11 untried compiled fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, 635/629 insns, aligned 162, masked 90; body
+// unchanged): on main, placing the two edge rays inside the normalize test with `use_normal = false` after both rays
+// 397 (2893 B, 635/629, aligned 262); existing `cross3f_staged` on `perpendicular` 343 (same code) and on both `side`
+// and `perpendicular` 352; swapped `dot3f(&side, &prism->plane.n)` 343 (same code); nested `if (along > 0.0f)` clamp
+// 606 (2909 B); existing `vector3f_negate_ab(&ray, &ray)` for the negative edge ray 583 (2892 B); `if (!inside)` first
+// 352; existing `vector3f_assign` for `relative` and `edge` 542 (2915 B). On the held 112 match-pursuit lead (count
+// then radius per kind, `inside` before `distance`, early `nearest_squared_local`, both-arm `separation`, a file-local
+// vector-scaling normalizer and hand-written positive-first `middle`): edge rays inside the normalize test (`use_normal
+// = false` before rays) 350 (2884 B, 632/629, aligned 230, confirming retail's separate `if (use_normal)` / `else`
+// raycast arms); `if (!inside)` first 121 (2875 B, 629/629); existing `vector3f_assign` for `relative` and `edge` 482
+// (2883 B, 631/629). Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B; lane 16 r263's held 117 lead rebuilt 117 at 2875 B, its first difference the vertex cursor in EBX for
+// retail's EBP, then the side cross's operand order and XMM colours). Declaration and loop forms on the 117 lead, aimed
+// at the order the vertex loop's candidates are created: `second` declared ahead of `first` 117; `edge` declared ahead
+// of `relative` (computed in the same order) 117; `side` declared at the loop body's top 117; the successor index
+// declared after the two points 117; the vertex loop as a `while` with the counter declared ahead of it and stepped at
+// the body's end 117 (the 117s the same code: the cursor and the coordinate copy keep their registers). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

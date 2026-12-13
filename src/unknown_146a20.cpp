@@ -844,6 +844,18 @@ bool g_47f05b;
 // sentinel moves earlier and 0x15000 uses ESI), memcpy 16 (0x146b80 loses), including the count 41/41.
 // An incoming pair assigned / copy-constructed / masked after copying / read memberwise 42/42/54/42.
 // NOT kept: one-use aggregate and layout. The size load only aligns the later stores.
+// M3 lane GA r126 (14 untried compiled source trials + 1 /GX diagnostic across 2 batches with 0x146ac0, 0x146b80,
+// 0x1470f0, 0x22c0a0 and 0x22c3e0 all MATCH every run, 0 target caveats; control 34 at 141/146 B, +0x25; header,
+// src/unknown_22c0a0.cpp, src/unknown_147090.cpp and body restored): three cross-TU creator functions in
+// src/unknown_22c0a0.cpp matching the two allocator placements and offset (no block local 36 at 146 B, al=7; storage
+// subclass 35 at 140 B, al=1; with block local 34 at 141 B); cross-TU creator in src/unknown_147090.cpp (/O2 /Gr) 36
+// (146 B, 0x147090 MATCH); template placement helper on storage subclass 118 (67 B, outlines); byte * buffer with
+// static_cast storage subclass 35; on novtable 1-arg base constructor: (dword)this == 0 guard, out-of-line non-virtual
+// init method in src/unknown_22c0a0.cpp, union buffer pointer, zero-trip m_count loop, void * self local, and
+// field-pointer init helper all score 35 (140 B, al=1, mk=1, 0x453760 still dropped); pointer-offset equality guards
+// ((byte *)this == (byte *)m_buffer 60 at 161 B, (byte *)this + 0x30 == (byte *)this 44 at 153 B, mk=5) keep both
+// vtable stores (0x453760 and 0x4576a4) along with the branch. Diagnostic /GX on src/unknown_146a20.cpp 72 (172 B,
+// still drops 0x453760). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -3953,6 +3953,13 @@ real g_47ff30 = 2.5f;
 // + `vector3f` masses `656` at `fr=0xf8, al=677`; with `cross3f` + `real_point3d_set` + late `scale` `670`/`666`
 // `normalize3d` with/without planar, `662`/`666` manual `up` without/with planar at `3251`/`3249 B, mk=436`/`448`);
 // + `rates` ptr + magnitude macro in slip/bank `688` (`fr=0xfc`). Body unchanged at 672.
+// M3 lane 15 r224 (H2M_FAST; control 672, aligned 570). At the current transform retail copies the vehicle's up with
+// folded [ebp+0x7c..0x84] loads (i, k, j), crosses it with folded up operands and the forward through a pointer, and
+// stores the position from the float zero register; ours shares one up pointer between the copy and the cross. The up
+// copied per component 692 (3267 B: the cross then folds the up operands as retail, but the copies go through SSE;
+// aligned 557); forward and up both per component 698 (3277 B); the left as three explicit rows on the vehicle fields
+// 711 (3245 B), with three zero position stores 692 (3255 B); the up copied from `*(vector3f *)&vehicle->up.i` 672
+// (same code). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5760,6 +5767,12 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // every arm 567 (scale form, 1113 B) and 572 (rows, 1112 B; the arms do not merge and the entry convention moves); the
 // up row i written in each arm with rows j and k shared 125 (796 B, lane 3's form re-measured), with the byte return
 // 137 (790 B). Body unchanged.
+// M3 lane 15 r224 (H2M_FAST with 0xf4800, 948 throughout; control 118). Every arm with its own trig, forward and up
+// rows, no shared tail, 259 (920 B: the arms do not merge); the shared up rotation as vector3f_scale of the axis by
+// the sine and vector3f_add_scaled of the up by the cosine 128 (798 B); the default arm through a pair-rotation helper
+// (forward, up, sine, cosine) with the roll arms' own up rows 311 (966 B); sine and cosine as one two-element array,
+// cosine first or sine first, 127 each (806 B: the array takes its own eight bytes and every stack offset moves, so
+// the parameter homes are not reached). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7197,6 +7210,14 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // blend computed first in the 0xb000597 else arm 601 (2980 B); `driven` ahead of `moving` 585; 0xb000713's gear test,
 // 0xe000583's flag test and 0xf000584's count test each positive with the result inside it 569/569/569 (same code).
 // Body unchanged; still BLOCKED-BY 0xf8070.
+// M3 lane GC r58 (11 compiled untried fast trials with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210
+// and 0x11d580 all MATCH, 0 caveats; control 569 at 2977/2974 B, al 281, mk 10): in 0xb000597, default linear_velocity
+// with positive if 571 (mk 13), default speed with positive if 581 (2981 B), moving ahead of speed 594 (mk 32), if/else
+// blend clamp 569, moving * (1 - blend) + driven * blend 569; in 0xe00057c, calling function_f78b0 592 (2947 B), else
+// result = 0.0f alone 571 (2979 B), inline reverse ternary 569 (mk 29); in 0x1300057e, result direct + if (turning >
+// result) 569; MAX(speed, 0.0f) in 0xd00057b + ternary 0x5000581 565 (2974 B, mk 222, under bar); bit-shift tests in
+// 0x4000580 and 0xe000583 506 (3001 B, mk 50; NOT kept: grows length away from retail and worsens masked diff). Still
+// BLOCKED-BY 0xf8070. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8535,6 +8556,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `flipped` reused `961` (`5110 B`), + full bundle + 2-step angular accel `1010`, + quaternion helper `966` (`5110 B,
 // 1179/1179 insns, al=747, mk=271`). Remaining blocker on the `fr=0xd8, idx=esi` leads: stack-slot order (`facing`
 // at `+0x6c`/`+0x74` vs retail `+0x70`/`+0x78` and `definition` at `+0xb8` vs `+0xb0`). Body unchanged.
+// M3 lane 15 r224 (H2M_FAST; control 948). On the small differences left once the frame, the index register and the
+// reversal loop are set aside: `unknown374 = unknown374 + change` 948, written `change + unknown374` 948 (retail loads
+// the field and adds; ours folds the field as the memory operand); the angular target's first row times `inverse_dt`
+// on the right 948; the mass products all scale first 948; the strafe rows all `facing.left.x * strafe` 948 (same code
+// each). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

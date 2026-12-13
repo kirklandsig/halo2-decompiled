@@ -1463,6 +1463,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the barrier 31. A forced-ranking search on the 29 form (24 single decisions) gives nothing below 29: the folded data
 // load and the entry push are not register choices. Lead: the view is the first form here that loads the slot ahead
 // of the compare without a record; retail loads it after the pool's data load, which stays separate. Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6): an always-inline (actor,
+// state) routine for the busy test and the arms whose state parameter is advanced to the point in the flags arm, with
+// the barrier ahead of the call, 6; the same routine given the slot cast as its argument with no state local 6; the
+// same routine with the barrier at its own head and none in this function 6; the state as a pointer reference bound
+// to the slot parameter, with the barrier, 6 (the 6s the same code); the flags test inverted with the 0x86 and 0x50c
+// arms nested in its then-arm and the flags arm in the else 38 (209 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3170,6 +3176,13 @@ void function_1f86a0(long actor_index);
 // byte) default`) 142 (868 B, first +0x51: the flags byte is no longer hoisted); the same with the default arm first
 // under the negated 0x20 test 157 (866 B); each of those on the release-result lead 142 and 157; the first with the
 // default arm's object store through the selection 131 (865 B). Body unchanged.
+// M3 lane 8 r311 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the default
+// arm's flag update written `selection->flags = selection->flags | 0x29` 3; the same update as `|= 0x20 | 0x08 | 0x01` on
+// main 3 (both the same code); the failed path as `result = NONE; if (joint_index != NONE) release; else result =
+// joint_index;` 36 (876 B); the fallback's element index copied to the joint index ahead of the slot stores 162 (first
+// +0x51, as the direct assignment); the waiting arm's bit-6 value read through a byte copy of the flags 3 (same code).
+// Re-measured: the fallback assigned straight to the joint index 162 and the selection's object index in a local for
+// the 0x1b8c80 argument and the 0x26c compare 177 (873 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

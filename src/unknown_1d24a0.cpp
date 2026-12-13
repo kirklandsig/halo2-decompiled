@@ -1292,6 +1292,27 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // activation after both simulation queries with active / idle tests 650/647, after the marker
 // 659/659, accumulating both queries into activation 898 at 4259 B but with a 0x1d8 frame.
 // All twenty keep 32 calls. Retail shifts the two copies independently and reserves 0x1d4.
+// M3 lane 8 r311 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550,
+// MATCH each run; control 626 at 4250/4259 B, +0x14). Forms: the attached component's rigid-body count named once
+// for both clamp arms 665 (4252 B); the four record flags typed byte 917 (4270 B, +0x9); block 4's matrix product as
+// its own statement ahead of the quaternion conversion 626 (same code); the first rigid body fetched at each of its
+// two uses (no pointer local) 626 (same code); the bit-13 test ahead of the entry flag in local_1 781 (4256 B). Body
+// unchanged.
+// M3 lane GB r122 (25 compiled untried fast trials across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH each run; control 626 at 4250/4259 B, +0x14, ins=979/982,
+// al=124, mk=70; body unchanged): `fabsf(arg_1)` + member `local_14->rigid_body_mass_get` at all 4 calls hits 619
+// (`4254 B, ins=980/982, al=131, mk=62`, -7 under keep bar; identical at 619 when also dropping `local_19`, using
+// existing `dot3f` + `vector3f_add`, using `s_havok_object::havok_component_index`, scalar-first `function_1d24a2`,
+// forward-first Block 2/3 dot, or `min > val` clamp order; + `hkVector4` `operator()` or `m_quad.m128_f32` position
+// 624 at `4265 B`; + Block-1 velocity-first dot 625; + `vector3d_from_points3d` + `dot3f` in `function_1d24a7` 629;
+// + `fabsf` at all 4 abs sites 802 at `4165 B`; + 2-use `marker_pos` value copy 886 at `4299 B`). `fabsf(arg_1)` +
+// block-4 `function_1d24a1` 627 (`4256 B, ins=980/982, al=107, mk=57`; + member `rigid_body_mass_get` in either arg
+// order 623 at `4260 B, ins=981/982, mk=59`; + 2-stmt `(i+j)+k` SSE dot 621 at exact `4259/4259 B, ins=982/982,
+// al=122, mk=62`; + `local_18` before `local_17` diagnostic 607 at exact `4259/4259 B, ins=982/982, al=111, mk=56`,
+// NOT kept: order). Dropping `local_15` (`local_10->field_1` everywhere) 902 (with `fabsf` 905, + drop `local_19` 905,
+// + member mass + block-4 `function_1d24a1` 901). `fabsf` + Block-3 `vector3f_add_scaled` 629; + Block-4
+// `vector3f_add_scaled` 639; + both + member mass + block-4 `function_1d24a1` 642. Left: `mov cl` vs `movzx ecx` on
+// the single type shift, and `local_24.matrix.forward.i/j` vs `.k` symbol rank in Blocks 2/3. Body unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
