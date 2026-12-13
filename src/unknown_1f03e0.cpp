@@ -2994,6 +2994,30 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // before size and adds z to rise. Lower scores held as patches. NOT kept:
 // one-caller projections and speed, order, count dispatch, one-use step bit,
 // grouping and precision changes. The 4 remains closer.
+// On 410, direction from the returned fallback scale alone / with both negative
+// scales / also with both step differences 410/410/422. Desired from the returned
+// direction 454. Subtracting the returned scale via vector3d_from_points3d with
+// separate storage / in direction 468/468. Returned tangent scale 447, both
+// projections 446, fallback and plane 468, all three 446, with both negative
+// scales and step differences 530. The 454 and 468 give direction XMM6/7 but zero XMM7.
+// On the held 4, pairing point / z with settings 386/111, rise address 380/62,
+// rise value 379/25. Passing the settings pairs by value 381/492, both scalars
+// by value 577. Returning point / z and rise addresses together 10/10, before
+// the step test 10. Assigning both addresses or using reference members 380/62,
+// constructing them 380/59, initializing both scalar addresses together 62.
+// At 59 z loads first but the rise still needs an extra address add in EAX.
+// Inline scalar SSE on request / values / addresses in either order 635 each.
+// Constructing settings with z / request in either order 49/47, z first /
+// settings then request before the step test 47/45. Step word / bit then
+// settings 386/427, settings first 49/14, rise address last 383/424 or first
+// 115/14. Returning the word / bit or settings from their common lookup 10 each.
+// Reading the initial size with the step test and settings / rise address /
+// height, returning any of the three inputs and refreshing size after each
+// contact, 10 each. Size with the flags / bit in a record with settings
+// 386/384 or the rise address 385/379. At 10 settings still load before size
+// and z adds to the rise. NOT kept: order, count dispatch, one-use step test,
+// one-caller helpers, grouped inputs and tangent grouping. The 4 held as a
+// patch is closer.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
