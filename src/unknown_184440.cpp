@@ -1291,6 +1291,34 @@ __forceinline bool function_184448(long arg_0)
 // The 45 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order, rotation sums,
 // tests and marking a duplicate NONE require a match. The x product, spacing and power reloads, second
 // force and padding still differ. Both the 45 and the earlier 6 restore k, j, i before distance.
+// F579. On the held 45, scalar x, y, z before the conditional scale in function_184445 give 10.
+// The x product, second force and padding agree, 4590 bytes, 994 instructions, frame 0x11cc.
+// normalize3d twice and direct function_259d0 draws tie 10. At +0xc10 and +0x10aa zero
+// still precedes spacing. At +0xf81 k, j, i, distance, one, zero for distance, k, one, zero, j, i.
+// Spacing from the field or a helper 591/543, clearing corners in pairs or separately 539/545.
+// Scaled and unscaled point setters 751, scale read once 152, result setter 45, result
+// aggregate 829. Returning axis or sign 539/61. Three axis branches 10, function_120850 1018.
+// Scalar draws 800, adding indices in place 43, both scaled steps in place 74. Row outside
+// the column loop 541, inside 543. Separate indices 88, point pair 713, jittering it in place 662.
+// Direct pins for grid, weights or both 37/79/54. Rotation through matrix member 18, staged
+// scalars 45. subtract_points3f chained or separate and square_root 10, distance3d 910/909.
+// Typed force pair 10, common force helper 636, named speed 194, record method 103.
+// World coordinates once 557, before projection 588, vertex copy 762, conditional bounds 10.
+// Old endpoint pairs 623, upper first 53, minima together 43. World and plane initializers 10.
+// Spacing with rectangle 218, four independent edges 866, integer cell pair 863.
+// Plane from axis by value with d from input or copy 695/18, both planes together 729/63.
+// Axis and computed d passed separately 813. Both spacing pairs agree, distance and k come
+// first, but the normal copies change and nine instructions disappear (4542 bytes).
+// Offset on a value axis 687, paired offsets 819, origin via vector3f_assign 557 or 832
+// with both input axes. Point setter for jitter 821/820, cell indices 441/431, offsets 126.
+// planar_scale in place 135, separate result 606. particle_object_for_tag 54, separate
+// result 18. TAG_GROUP, TAG_GET and DATUM 10. On the opening body those accessors 973,
+// particle_object_for_tag 996, subtract_points3f at both sites or vector3f_scale 973,
+// point2f_set on the two cached coordinates 974.
+// Sampling helper with real or short indices 1187/1260, offsets or displaced coordinates
+// 10/54, copying the origin 1174, returning a point 1157, including projection 1245.
+// The 10 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
