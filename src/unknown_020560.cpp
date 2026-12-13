@@ -2261,6 +2261,10 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // nearest)` all tie 402 (same code); shared `best_distance` + early `fraction` + `if (second) ... else` copy 408
 // (`2124 B, mk 87`); `opposite` ahead of scan 1 + late `first` 539 (`2107 B, fr=0x20, mk 111`, `nearest` still in
 // memory). Body unchanged at 418.
+// M3 lane 6 r318 (reduced-image screen with 0x22750/0x22c30/0x24550/0x23690, all MATCH each run; control 418 at
+// 2094 B): scan 2 skipping the nearest with `continue` 418; scan 2's dot as `dot3f(&offset, &delta)` 418; scan 2's
+// distance as `dot3f(&offset, &offset)` 646 (2039 B), with the swapped dot 646; the offset declared at the top of the
+// scan-2 body 418 (the 418s the same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
