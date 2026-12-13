@@ -5915,6 +5915,22 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // the facing goal copied first of the four copies 412; `look` declared beside `aim` at the block top 408 (same code);
 // `overshoot` declared first in the turn block 408 (same code). Re-measured: the flight arm's branches the other way
 // round 423. Body unchanged.
+// M3 lane GD r70 (20 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100,
+// 0x1faf80 and 0x1197b0 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344,
+// mk=165; body unchanged): on HEAD, nesting `physics_mode != 6` inside `physics_mode != 3` 411 (`2723 B, mk=148`);
+// pre-check `bool special` with `changed`/`special` renamed in both alphabetical orders 405 each (`2726 B, mk=139`,
+// `changed` still `+0x12`, confirming reference-count order decides); `(j+k)+i` wall cosine 573 (`2721 B, 648/650`),
+// + inline `wall` bit-test 475 (`2732 B`); `biped_rotate` scaling `v` by `cosine` first 545 (`fr=0x7c`), via
+// `cross3f(v, axis)` + `-sine` 517 (`2726 B`), or inline `v`-first cross + `cosine * v` 507 (`2712 B`); staged pitch
+// `real` locals 570 (`2719 B, mk=143`). On the `399` + inline `wall` + `turned_j` + `clamp cross3f` + unsigned
+// `node_count` with hoisted `a`/`b` base: adding `(j+k)+i` wall cosine + renamed `threshold = 0.99f` override reaches
+// 480 (`2731 B, al=301, mk=124`, matching `special`/`wall`, `clamp turned`, all 106 `0.98f`/`node_count`/mode-6 entry
+// insns, pitch `i`/`j` and tail; keeping `dot3f` cosine raises `mk` to `162` at `538`, dropping override `633`); on
+// that base, `0x1faf80` retail param order `(object_index, settings, facing, control, threshold, turn)` keeps both
+// `0x1faf80` and `0x1197b0` MATCH and reaches `478` (`al=299, mk=122`), `overshoot` `i/j/k` reals `534` (`650/650,
+// al=295, mk=125`), `cross3f`+`(k+j)+i` `overshoot` `610` (`al=288`) / both triples `605` (`mk=129`), `wall1` `cross3f`
+// both `528` (`650/650, mk=128`) / facing-only `567`, inline `v`-first `biped_rotate` `414` (`2712/2712 B, al=306`),
+// and a file-local `(j+k)+i`-dot rotation diagnostic `450` (`2722 B, al=297`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
