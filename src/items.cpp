@@ -1824,6 +1824,10 @@ struct s_item_flags_view_10b850
 // with a normal reference or 712 at 4076 B (ins=872/877, al=229, mk=133) with exact stack offsets; a 4-argument inline
 // spin helper scores 708..747 (or outlines at 1225). Still BLOCKED-BY noinline 0x16a040 (0x1c8df0), switch #2 unreachable
 // default, and rotate_direction axis hoisting in the spin tail.
+// M3 lane 5 r324 (reduced-image screen with 0x10b360, 0x10d5f0, 0x10ca80 and 0x109a00, all MATCH; control 813): the flow
+// amount from the tick-length local 901 (4137 B); the lift as a ternary 813 (same code); the entry's early return as one
+// enclosing `if` 813 (same code); the clamp's cast outside the ternary 888 (4067 B); `slow` declared ahead of `floor`
+// 858. Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
