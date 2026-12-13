@@ -30,6 +30,9 @@
      save needs, and rounds a save's size with the cluster size in blocks of
      0x4000. */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -42,6 +45,7 @@
 #include <sys/statvfs.h>
 #include <sys/types.h>
 #include <unistd.h>
+#endif
 
 #include "runtime.h"
 
