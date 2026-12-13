@@ -2843,6 +2843,32 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // snapping `0..296` and `376..878` byte-for-byte including `mulss xmm0, [esp+0x8c]`, with only two extra `left.k`
 // reloads from 3-stmt projection). Still BLOCKED-BY overlay-loop `channel_play` inlining and contributor `/Ob1`
 // `0xcd660`.
+// M3 lane 2 r229 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, the full image's count; the fast, plain and full checks agree). HELD lead, measured and put
+// back: the first activity cleared by an `if` after the 0x111590 call, in place of the `&=` step, 669 at retail's 3403
+// B (fast, plain check and listing agree). It was listed at 669 and left out because the aligned rows rose by one;
+// that rise is only the padding rows the listing prints once the length agrees: hunk by hunk the block is then
+// retail's (`mov [active], al` after the call, and again behind `test al, al; jne`), four hunks gone and none added.
+// NOT kept all the same: it is a flag set by an `if` whose condition can be written directly, and the direct `&&`
+// expression is listed above at 674 (three points), so the eight points do not hold there. On the 669 form: the 0x114
+// id copied under the seat test and tested there 675 (aligned 243: retail's rows for that block and its slot for the
+// dead entry store, but the projection copy's cells move by four); the default angles as one aggregate copy 692 (3352
+// B); both 707 (3357 B); the projection's input read into three reals, k first, 754 (3344 B, frame 0xd0); that with
+// the nested id 743 (3349 B), with the reals read i first 743. Still BLOCKED-BY the overlay loop's channel_play
+// expansion (inliner calibration) and 0xcd660 (contributor, /Ob1). Body unchanged (677).
+// M3 lane GA r133 (22 untried compiled fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660
+// all MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, 43 calls, 0 fpatan, al=293, mk=143; body
+// unchanged): named intermediate model-tag local, nested `channel_dc` seat-weight ifs, nested overlay clamp `if/else`,
+// shift-mask overlay bit test, pre-increment `do/while`, non-Yoda `wa`/`wb < 0.0001f`, `i`-first `angles_centered`,
+// nested second-aiming weight check, and `j`-first relative subtraction/compare all tie 677 (identical code); `active`
+// assigned under `if (function_111590(unit_index, 4))` 677 (`3403 B, al=293, mk=143`); `unit, control, state, graph,
+// definition` order 676 (`al=293`); positive `function_cd660` arm first 674 (`3406 B, al=393, mk=209`); `wa >= 0.0001f`
+// first 681; non-negated overlay `fabs >= 0.0001f` 684; tail `slots[0]` ternary flags (local or inline) 687 (`3375 B`);
+// direct `graph_tag_index`/`animation_id` tests on `channel_9c`/`bc`/`dc` 696; inlined `angles_centered` 697 (`3421 B`);
+// 2-use default-overlay weight local 749; default-overlay `UNIT_ANIMATION_CONTROL(unit)` 775 (`3376 B`); ternary
+// `channel_dc` weight 796 (`3403 B`); plain `else` dropping both `else if (screen_b)` checks 582 (`3391 B, al=303,
+// mk=155`, NOT kept: drops two retail `test edi, edi` guards at 0x112710/0x11297e, worsens `al`/`mk` and length).
+// Still BLOCKED-BY overlay-loop `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3976,6 +4002,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // ties 557; direct component subtraction for pelvis offset 556 (al=119, mk=77); single-expression `local_24` in case
 // 0xc000043 615; pointer-indexed weapon request loop 612; explicit `!(local_2->flags & 1)` before
 // `unit_animation_state_finished` 638. Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
+// M3 lane GC r68 (13 untried single-file compiled fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
+// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control
+// 557 at 2573/2577 B, +0x0, fr=0x7c; body unchanged): `(channel_flags & 0x4002) == 0x4002` in channel 0 601 (2576 B);
+// pre-initialized `local_19 = *g_4687a4` without `else` 602 (2573 B); pelvis node index via top-level `local_3` 740
+// (2523 B, fr=0x16c, breaks caller 0xdd360); `else if` for `local_29`'s second compare 611 (2577 B); combined `local_30`
+// with channel-0 validity inlined (no `local_28`) 651 (2541 B, fr=0x7c); tail `if (function_10dc70(arg_0))` / `if
+// (function_10eaf0(arg_0))` 573 (2584 B); nested `if (!(local_2->flags & 1))` in channel 0, per-channel pointers in case
+// 0x700005c/0x700005d, combined `&&` `if` for `local_24` in case 0xc000043, nested `if (!(local_2->unknown6e & 1))`
+// around the ternary clear test, nested `if (local_2->graph_tag_index != NONE)` after 0x10f430, nested `if (unknown11 &
+// 0xe)` with `word flags_9c` in `channel_9c` (active check outside), and nested `if (unknown11 & 0xa)` in `channel_dc`
+// all tie 557 (2573 B). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

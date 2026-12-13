@@ -42,6 +42,9 @@
    state. A file that cannot be read is reported, and no gamepad is
    plugged in (the event devices are not searched either). */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
@@ -49,6 +52,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#endif
 
 #include "runtime.h"
 

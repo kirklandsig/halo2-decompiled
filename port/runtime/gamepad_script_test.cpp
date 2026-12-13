@@ -11,19 +11,35 @@
 #include "test.h"
 #include "host_input.h"
 
-/* the host's own calls */
+/* the host's own calls: POSIX's on Linux (ELF); on Windows the C
+   library's (msvcrt.dll), whose open flags differ (and need binary mode);
+   setenv is test.h's */
+extern "C" char *__cdecl getenv(const char *name);
+#ifdef __ELF__
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
-extern "C" char *__cdecl getenv(const char *name);
-extern "C" int __cdecl snprintf(char *text, unsigned int size, const char *format, ...);
+enum { HOST_O_WRONLY = 1, HOST_O_CREAT = 0x40, HOST_O_TRUNC = 0x200 };
+#else
+extern "C" int __cdecl _open(const char *path, int flags, ...);
+extern "C" int __cdecl _write(int fd, const void *data, unsigned int size);
+extern "C" int __cdecl _close(int fd);
+enum { HOST_O_WRONLY = 1, HOST_O_CREAT = 0x100, HOST_O_TRUNC = 0x200, HOST_O_BINARY = 0x8000 };
+static int open(const char *path, int flags, int mode) { return _open(path, flags | HOST_O_BINARY, mode); }
+static int write(int fd, const void *data, unsigned int size) { return _write(fd, data, size); }
+static int close(int fd) { return _close(fd); }
+#endif
 
 /* the game declares the counter itself (unknown_2da0d0.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 
-enum { HOST_O_WRONLY = 1, HOST_O_CREAT = 0x40, HOST_O_TRUNC = 0x200 };
+/* a folder's path and a name (the root is far shorter than the buffers) */
+static void join(char *path, const char *folder, const char *name)
+{
+	test_copy(path, folder);
+	test_copy(path + test_length(path), name);
+}
 
 static bool write_file(const char *path, const char *text)
 {
@@ -101,9 +117,9 @@ int main()
 {
 	char path[1024], bad_path[1024], missing[1024];
 	const char *root = getenv("HALO2_PORT_ROOT");
-	snprintf(path, sizeof(path), "%s/script.txt", root ? root : ".");
-	snprintf(bad_path, sizeof(bad_path), "%s/bad_script.txt", root ? root : ".");
-	snprintf(missing, sizeof(missing), "%s/no_such_script.txt", root ? root : ".");
+	join(path, root ? root : ".", "/script.txt");
+	join(bad_path, root ? root : ".", "/bad_script.txt");
+	join(missing, root ? root : ".", "/no_such_script.txt");
 	bool written = write_file(path, g_script) && write_file(bad_path, g_bad_script);
 	TEST_CHECK("port_gamepad_script_check", "the test's scripts are written", written);
 

@@ -1876,6 +1876,58 @@ struct s_physical_block_iterator
 // &size` in the page-count helper, and pointer out-parameter page-count helper all fold to 68 (`scEDI=0, resEDI=0`);
 // hoisting `entry->previous = NONE` above the head `if/else` gives 67 (`al=56, mk=31`, still `scEDI=0, resEDI=0`). Body
 // unchanged at 201.
+// M3 lane GC r66 (28 untried compiled fast trials + 1 repro + 1 pragma diagnostic across 2 batches with 0x13d320 and
+// all 6 file peers 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at
+// 1214/1213 B, +0x1cc; body unchanged): on clean HEAD, `s_data_datum_iterator` and `#pragma inline_depth(1)` tie 201,
+// swapped admission/scan compares give 204, and single-`if` duplicated-head insertion with fresh predecessor reload
+// gives 212 (1227 B). On the held 35 lead (repro 35 at 1213/1213 B, +0x338, `al=95, mk=9, scEDI=0, resEDI=0`): folding
+// `pages`'s loop-depth-1 walk reference into memory (`offset - best.offset < pages`) drops `pages`'s Pass-1 penalty
+// while keeping `ret 0xc`, matching all 307 prefix instructions (including `maximum`/`bit` EDI/EBX) and all 72
+// insertion-tail instructions (including `result`/`NONE` EDI/EBX) verbatim and differing only on the 17-insn overlap
+// check (97 at 1213 B, +0x356, `mk=12, scEDI=1, resEDI=1`); splitting the shifted base into a single-return `if/else`
+// (`base + 1` vs `base`) inside the page-count helper or inline also snaps both pairs (`scEDI=1, resEDI=1`) but shifts
+// `size` to EDX / `ret 8` (369 / 306; stays 369 / `ret 8` even with callers 0x12de70 and 0x218850 linked); `base + 1`
+// without `else` keeps `ret 0xc` at 383 (helper) / 347 (inline, `scEDI=0`), `(size + mask) >> shift` 406 (`ret 8`),
+// bool-add page count 384 (`ret 0xc`), single-`if` duplicated-head insertion (pooled or direct) 56, swapped walk `&&`
+// 66, swapped admission/scan compares 39, `pages < limit` / `>=` clamp 37 / 36; while `base` + `count++`, `(size,
+// physical)` helper order, `const` physical pointer, `s_data_datum_iterator`, nested `!busy` oldest test,
+// `block->offset + block->pages`, unsigned mask + `+= 1`, mask-before-shift, direct `data_next_absolute_index_inlined`
+// loop, all-site block-lookup helper, and `memcpy` for `best` all tie 35. Body unchanged at 201.
+// M3 lane GB r132 (50 untried compiled fast trials + 3 repros across 3 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD, a limit local clamped by `if (limit > pages)` and rewriting the outer and
+// deletion loops as `for` loops both tie 201 (same code). On the held two-stage 35 lead (repro 35 at 1213/1213 B,
+// +0x338, `al=95, mk=16, scEDI=0, resEDI=0`): remainder-based `+ 1` page count, a file-local forced-inline insertion
+// helper, `for` outer/deletion loops + `if (candidate->pages < pages) continue`, a limit local clamped by `if`,
+// deletion-walk `continue` guards, a file-local overlap helper (by value or `const &`), file-local iterator init/next
+// helpers, and a file-local `if`-clamping minimum helper all fold to identical 35 (`scEDI=0, resEDI=0`); a file-local
+// subtraction-form overlap helper (`offset - start < count`) reproduces `scEDI=1, resEDI=1` at 97 (`1213 B, +0x356`).
+// On the single-if duplicated-head 56 base (1213 B, +0x338): `for` outer/deletion loops, `while` inner loop,
+// `continue` guards, limit-local/pointer/helper `if` clamps, in-loop `end`, overlap/block locals, `const` or post-decl
+// `pages`, and copy-shift / shift-local page count all tie 56; `for (init; cond; step)` deletion loop 491 (`1288 B,
+// scEDI=1`), separate allocated-handle local assigned at end 182 (`1213 B, +0x1`), `best_previous` local 186 (`1218 B`),
+// entry fields before link 101 (`1238 B`). On the single-expression case-0 base (212 at 1243 B): reversed `pages < limit`
+// 214, entry fields pre-link 249, `page_count` local 356 (`scEDI=1`), hand-inverted outer loop 361 (`scEDI=1`), early
+// return on alloc 378, and the other 12 clamp/walk/page-count forms tie 212. Body unchanged at 201.
+// M3 lane GB r134 (27 compiled untried source trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH unless noted, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (4), late-defined static non-inline page-count helper `202` (`1215 B`),
+// late-defined static case-0 comparator `237` (`1178 B`), `const &` template minimum clamp `396` (`1228 B`), and
+// `case 2`/`default: __assume(0)` + dual `MAX(x, 0)` + single-if duplicated-head insertion `225` (`1241 B`). On the
+// held two-stage `35` lead (repro `35` at `1213/1213 B, +0x338, scEDI=0, resEDI=0, ret 0xc`; 23 compiled untried):
+// late-defined static non-inline page-count, case-0 comparator, minimum-clamp, limit-update, limit-index-pin and
+// overlap helpers (individually or the four small ones combined), `dword` page count, and a `current` copy with
+// `current = block->next` kept after the busy test all tie `35`; single-if duplicated-head insertion with
+// `case 2`/`default: __assume(0)` `56` (`1213 B, +0x338`); direct `*out` page-count helper without internal local
+// (inline or late-defined static) `95` (`1213 B, +0xcc`, `add edi, ebx` walk); late-defined static insertion /
+// deletion-walk helpers `279` / `298` (`1053` / `1084 B`, out of line); inline `const &` deletion-walk helper `484`
+// (`1101 B`); `__forceinline` void clamp-min helper `344` (`1213 B, +0x2f`); `const &` template minimum clamp
+// (inline or `__forceinline`) `400` (`1224 B`, out of line, `resEDI=1` but `ret 8`); early `return NONE` on admission
+// `393` (`1230 B`); direct pool indexing on `current` before `busy_proc` `355` (`1196 B, scEDI=1, resEDI=0, ret 0xc`)
+// or in both arms `382` (`1228 B`); advancing `current = block->next` ahead of `busy_proc` via a saved index local
+// `370` (`1197 B, scEDI=1, resEDI=1, ret 0xc`, pulling `push edi` into entry); and the split `base + 1`/`else base`
+// page count with 5 callers linked (`0x12de70`, `0x218850`, `0x1406b0`, `0x180d80`, `0x12d2f0`) still shifts to
+// `ret 8` (`369` at `1213 B`, breaking `0x12d2f0` `81` and `0x180d80` `73`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

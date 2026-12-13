@@ -1474,6 +1474,21 @@ extern "C" void _ReadWriteBarrier(void);
 // code); the 0x50c arm through function_1f8640(actor_index) with a file-scope `__forceinline` declaration, with the
 // barrier 48 (209 B: the call stays out of line, so that declaration in the calling file does not expand a function
 // defined in another file), without it 52 (212 B), that with the NULL-initialised state 52. Body unchanged.
+// M3 lane 8 r314 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Allocator view: the slot is
+// candidate #1 over the NONE block and the flags arm only (ECX, priority 10), so its load sits at its first use; the
+// no-barrier code (44, diagnostic) folds the 0x26c load into the address and takes ECX for it, which is free only
+// because the slot is not yet live. Forms, with the barrier: the point copied member by member 33; the state declared
+// at the head of the NONE block 6 (same code); `(void)list;` after the barrier 6 (same code); a second barrier ahead of
+// the point copy 10; the flags arm's 0x41c store ahead of the 0x420 store (the order every other writer of the pair
+// uses) 6. Body unchanged.
+// M3 lane 16 r269 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). A forced-ranking search over 30
+// scheduling decisions (the only kinds the difference offers: one colour pass, three picks) finds nothing below 6: the
+// slot's load sits in the NONE block, so no decision inside the entry block can reach it. Forms, each with the barrier:
+// the point bound to a `point3f const &` after the barrier, copied through it in the arm, 6; the same reference ahead of
+// the lookup 6; a `point3f const *` to the point formed first, ahead of the state, 6 (the address sinks to its use each
+// time, the same code); the flags test through TEST_FIELD_BIT on `(flags >> 2) & 1` 6 (a repeat of an earlier form); the
+// final 0x450 store through a second lookup 71 (226 B). Diagnostic, not keepable: the state advanced to the point in the
+// flags arm (a second definition) 6, same code. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3200,6 +3215,11 @@ void function_1f86a0(long actor_index);
 // the three 0x1fb7e0 calls as one call with the type picked by a nested conditional in a named local 30 (+0x51); on the
 // lead, the default arm's near radius stored ahead of the object index 6 (+0x1ca), the far radius stored second and the
 // near radius fourth 4, the slot byte tested as `!= 0` on a byte read 2 (same code). Body unchanged.
+// M3 lane 5 r324 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch
+// reading on main unchanged (the default arm's object-index load takes the cursor's EDX right after the seat block's four,
+// with EAX busy over it). Forms on main: the default arm with the seat store first 9 (+0x1ca), with the flag update first
+// 139 (+0x51), with the far radius before the near radius 5; the waiting arm's compare written selection object first 5
+// (+0x196); the waiting arm's seat read through the top's unit pointer 256 (842 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

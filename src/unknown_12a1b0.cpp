@@ -886,6 +886,35 @@ void function_11bed0(s_location *location, point3f const *point);
 // (same code), `datum_get_inlined(data, data_datum_index(data, index))` 234 (331 B), and an `audible != 1` split-latch
 // `continue` 198 (312 B). 0x11bed0 stayed expanded in all twelve. Body unchanged; still BLOCKED-BY 0x11bed0's inline
 // decision.
+// M3 lane GC r65 (12 untried compiled fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run and 0 caveats on 0x21a100; control 77
+// at 217/217 B, +0x1, al=79, mk=52; body unchanged): on round 88's datum walk (148, 271 B, 0x11bed0 expanded), a
+// file-local unchecked inline element getter, a file-local inline per-index update helper, a file-local inline
+// datum-latch helper, byte-stride pointer arithmetic, a file-local inline audible predicate, and direct
+// `data_datum_index(data, function_16bc00(data, 0))` entry all score 148 (271 B, al=53, mk=34); outer `if (data !=
+// NULL)` 151 (271 B), and with a file-local inline spatial-update helper 144 (268 B, mk=28); shared `word` slot for
+// element lookup and latch start 139 (265 B); explicit `short *` salt lookup in the latch 132 (259 B). On HEAD 77:
+// byte-stride pointer arithmetic 77 (identical) and a file-local inline spatial-update helper 72 (217/217 B, al=92,
+// mk=62, -5 under bar and one-caller helper, not kept). 0x11bed0 stayed expanded in all twelve. Body unchanged; still
+// BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 11 r240 (H2M_FAST with 0x11bed0, 0x16bc00, 0x125920 and 0x21dde0, all MATCH each run; control 77). Single
+// levels measured one at a time before, combined: on round 88's datum walk the type test held in a named bool 148
+// (271 B); that walk as a `for` with the named bool and `continue` ahead of the call 148; with an early return on an
+// empty pool as well as the named bool 148 (same code each); main's walk with the named bool 77 (same code); a `for`
+// through next_sound_datum at both sites with the named bool 86 (231 B). 0x11bed0 stays expanded in all of them: the
+// combined levels fold before the link's decision as the single ones do. Body unchanged; still BLOCKED-BY 0x11bed0's
+// inline decision.
+// M3 lane GA r133 (18 untried compiled fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on 0x21a100; control 77 at
+// 217/217 B, +0x1, al=73, mk=46; body unchanged): on round 88's datum walk (11), raw byte-mask test `(&source)[3] & 0xf
+// == 1`, reading `LOOPING_SOUNDS` directly without `data`, guarded `if (index != NONE) do ... while`, and separate
+// `s_location *`/`point3f const *` pointers all score 148 (`271 B`); `for` dropping the ternary in the latch 121
+// (`249 B`); `if (index != NONE) start = ...` latch 145 (`269 B`); no `sound` local 150 (`281 B`); 3-case `switch`
+// (`0/1/2/default`) and `audible >= 1 && audible <= 1` both 161 (`281 B`); nested `if (audible != 0) if (audible == 1)`
+// 162 (`282 B`); pre-advance `index` + `audible != 1` `continue` 167 (`286 B`). On HEAD 77 (7): direct `LOOPING_SOUNDS`,
+// `if` + `do-while`, and raw byte-mask test tie 77 (identical code); 3-case `switch` and `>= 1 && <= 1` 81 (`222 B`);
+// no `sound` local 86 (`207 B`); pre-advance + `continue` 92 (`232 B`). `0x11bed0` stayed expanded (`c=2`) in all
+// eighteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4348,6 +4377,43 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // inline `current_alternate`, member flag-test helper, named start-sound local, `distance` before `maximum` and inline
 // max-distance helper tie 717/739; walk-loop cached sound-definition local 773 (2452 B, frame 0x38); file-local
 // old-end fade helper outlines (839 at 2388 B). Body unchanged at 495.
+// M3 lane 3 r384 (H2M_FAST with 0x21aeb0, 0x21b070, 0x21cf80, 0x21b940, 0x21bd00 and 0x21be20, all MATCH each run;
+// control 495 at 2504 B). Allocator reading: the flags byte (four reads) takes EBX on main; retail's EBX is the constant
+// 1. Re-measured: `alternate` declared inside the definition guard 656 (2488 B; the entry is then retail's to +0x68, EBX
+// = 1, and the energy loop loses its jump over the padding). Forms: the lookup-miss arm's `goto done` as `return
+// result;` 498 (2518 B, retail's length; lead, the count rises); that with `alternate` inside the guard 649 (2500 B);
+// `maximum` set by if / else in place of the ternary 495; `minimum` so 495; the position declared ahead of the gain
+// 495 (the 495s the same code). Body unchanged.
+// M3 lane GC r68 (23 untried compiled fast trials + 2 refs across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c; body unchanged): on clean HEAD (9), dropping `end_flags` hits retail's 2518 B (590,
+// `td=EBP`); `seed` via `if/else` flips `track` into EBP (552 at 2499 B, `td=EDI`; with no `end_flags` 608 at 2504 B,
+// `td=EBP`); a 4-float array wrapper with element `memset` clear on both `gains` and `listener_gains` 712 (2518 B);
+// hoisting `stored_source` ahead of `function_21d060` across combine and tail 497; a track-block union, a track-block
+// pointer, inline `(gains[i] * gain) * (gains[i] * gain)`, and nested `if (state == 0)` start guard all tie 495 (same
+// code). On the phase-wrapper + guard-scoped `alternate` + element-`memset` + bit-flags-struct + `(bool)` alt stack
+// (14 untried; refs 743 merged / 735 unmerged shift-test at frame 0x40, `trk=EBP, td=ESI`): dropping `end_flags`
+// restores frame 0x3c (`+0x1c`) and flips `track_definition` back above `track` into EBP (721/734 merged, 722/732
+// unmerged, confirming +/-2 stop-arm refs decide the `track`/`track_definition` boundary); `track_definition` after
+// `seed` and `seed` via `if/else` both 738; nested `start_sound_index` local, active arm without early `continue`s,
+// typed tag-reference struct in the walk, track-block pointer/union, track-alternate predicate, and inline next-sound
+// method all tie their base (735 / 721 / 734). Body unchanged at 495.
+// M3 lane GA r134 (19 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c, aligned 250, masked 127; body unchanged): on main (7 trials): `for` energy loops and
+// named `fade_ms` in the old-end fade both tie 495 (same code); replacing `goto done` with `return result` 498
+// (2518 B); dropping the old-end `duration` local 543 (2500 B, frame 0x38); early returns after both `function_21b070`
+// calls 556 (2519 B); inline `(bool)` at all three active-arm alternate compares dropping `current_alternate` 628
+// (2496 B, aligned 242, masked 119); `if/else` `combine_sources` 670 (2487 B, aligned 247, masked 123). On the held
+// 1-byte phase-wrapper + guard-scoped `alternate` + element-`memset` + local bit-flags-struct + `(bool)` alternate
+// stack with `if/else` `combine_sources` (12 trials): plain-`inline` bit-flags methods outline under `/Ob1` (727..833,
+// frame 0x44..0x48 across `for` energy loops, no `goto`, `track` before `track_definition`, cached track flags, and
+// early `function_21b070` returns); with `__forceinline` bit-flags methods 717 (2495 B, +0x1c, frame 0x3c, `track` in
+// EBP, `track_definition` in ESI, aligned 253, masked 96; same 717 with inline `(bool)` at all three active compares),
+// dropping `end_flags` 737 (2489 B, frame 0x38, `track_definition` in EBP), and re-indexing the track definition inside
+// the active arm drops masked diffs to 78 (719 at 2484 B, +0x1c, frame 0x3c, `track` in EBP, aligned 217) with active
+// walk, crossfade and playback matching retail structurally once `track_definition` leaves its callee-saved register.
+// Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

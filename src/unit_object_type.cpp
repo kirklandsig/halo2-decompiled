@@ -2946,329 +2946,14 @@ void function_c5740(long unit_index, bool start)
 /* plays the sounds of a unit's impact: its weapon's (+0x58) when it holds
    a weapon that allows it (0x1012c0), else the globals' material sound
    (+0x154, 0xb4 bytes each) and the definition's +0xac */
-// score 97 (was 97): Frameless extent agrees. Retail keeps the definition index in EBP and reloads the pool data after the weapon gate. The build still retains unit and material indices in registers and keeps the pool data across the call.
-// the prologue's register roles differ - this build hoists the unit index into EBX and the material index into EBP where retail keeps the definition index in EBP and reads the unit index from the stack - and the effect call's arguments follow the 0x188180 helper's own convention.
-// MiniMax B (11-19): no new form tried this round, no lower score (97): the body is still retail's 350 bytes with the
-// same instruction sequence; retail keeps the definition index in EBP and the object globals pointer in EDI and
-// re-reads the unit index and the material from the stack at each use, while this build loads the globals pointer into
-// EAX before the pushes and hoists the unit index into EBX, and the call's register arguments follow the 0x188180
-// helper's own body in another file: BLOCKED-BY 0x188180.
-// MiniMax I (11-16): no new form, no lower score (97): the body is still retail's 350 bytes with the same instruction sequence; retail keeps the definition index in EBP and the object globals pointer in EDI and re-reads the unit index and the material from the stack at each use, while this build loads the globals pointer into EAX before the pushes and hoists the unit index into EBX, and the call's register arguments follow the 0x188180 helper's own body in another file: BLOCKED-BY 0x188180.
-// MiniMax S (11-16): no new form, no lower score (97): the body is still retail's 350 bytes with the same instruction sequence; the prologue still differs in that this build loads the object globals pointer into EAX before the pushes and hoists the unit index into EBX, while retail reads the unit index from the incoming stack slot into EAX and keeps the globals pointer in EDI, and the hoisted parameter differs too (retail's EBP holds the definition index, this build's EBP the material index); the call's register arguments follow the 0x188180 helper's own body, in another file: BLOCKED-BY 0x188180.
-// MiniMax E (11-20): no new form, no lower score (97): the prologue's register roles still differ - this build hoists the unit index into EBX and the material index into EBP where retail keeps the definition index in EBP and reads the unit index from the stack - and the effect call's arguments follow the 0x188180 helper's own convention, whose file this lane may not edit: BLOCKED-BY 0x188180.
-// Earlier measurement 97 (was 97): the prologue's register roles differ - this build hoists the unit index into EBX and the material index into EBP where retail keeps the definition index in EBP and reads the unit index from the stack - and the effect call's arguments follow the 0x188180 helper's own convention.
-// MiniMax C (11-15): no new form, no lower score (97): the body is retail's length and the first difference is still
-// the prologue - retail keeps the definition index in EBP and the object globals pointer in EDI and re-reads the unit
-// index and the material from the stack at each use, while this build keeps the unit index in EBX and the material in
-// BP; the effect helper's seventh parameter and its register convention are in src/unknown_187ec0.cpp:
-// BLOCKED-BY 0x188180.
-// MiniMax A (11-14): no new form, no lower score (97): retail keeps the definition index in ebp and the object globals
-// pointer in edi and re-reads the unit index and the material from the stack, while this build keeps the unit index in
-// ebx and the material in bp; the effect helper's convention in src/unknown_187ec0.cpp is not this lane's to change.
-// MiniMax H (11-14): no new form, no lower score (97): the sound call still takes the point in ECX and the forward on the stack where retail takes the point in EAX and the forward in ECX; that convention belongs to 0x188180, in a file this lane may not edit.
-// MiniMax D (11-14): no new form, no lower score (97): retail still keeps the definition index in EBP and re-reads the unit index and the material from the stack, while this build keeps the unit index in EBX and the material in BP; 0x188180 parameter types are in src/unknown_187ec0.cpp: BLOCKED-BY 0x188180.
-// MiniMax B (11-13): no new form, no lower score (97): retail keeps the definition index in EBP and the object globals pointer in EDI and re-reads the unit index and the material from the stack, while this build keeps the unit index in EBX and the material in BP; the callers' setup fixes that outside this file.
-// MiniMax H (11-12): no new form, no lower score (97): retail keeps the definition index in ebp and reads the unit index and the material from the stack at each use where ours keeps the unit index in ebx and the material in bp; the effect helper's parameter convention in src/unknown_187ec0.cpp is not this lane's to change.
-// MiniMax S (11-11): no new form, no lower score (90): the body is retail's length and the first difference is at
-// +0x0, where retail keeps the definition index in EBP and reads the unit index and the material from the stack at
-// each use, while ours keeps the unit index in EBX and the material in BP; the effect helper's parameter convention
-// (src/unknown_187ec0.cpp) is not this lane's: BLOCKED-BY 0x188180.
-// MiniMax I (11-11): no new form, no lower score (90); the prologue differs - retail keeps the definition
-// index in EBP and reads the unit index and the material from the stack at each use, ours keeps the unit
-// index in EBX and the material in BP, and the call to 0x188180 is unmatched in another lane's file.
-// MiniMax R (10-31): no new form, no lower score: retail passes the point in ECX and again on the stack and
-// never the forward to 0x188180, whose parameter types live in src/unknown_187ec0.cpp.
-// MiniMax G (11-12): no new form tried this round, no lower score (90): the call to 0x188180 still needs its
-// parameter types fixed in another lane's file, so the call setup cannot be matched from here.
-// MiniMax H (11-13): no new form, no lower score (97); retail keeps the definition index in EBP and the object globals pointer in EDI and re-reads the unit index and the material from the stack, while this build keeps the unit index in EBX and the material in BP.
-// MiniMax I (11-15): no new form, no lower score (97): retail still keeps the definition index in ebp and the object globals pointer in edi and re-reads the unit index and the material from the stack at each use, where this build keeps the unit index in ebx and the material in bp; the effect helper's seventh parameter and its register convention live in another file. The pool's data pointer is the other half: retail reloads it out of the pool global after the 0x1012c0 call, which is what a build that treats the callee as opaque does, while this build keeps the pointer in esi across the call because the callee's body is visible to it and the re-read folds away; that callee lives in another file, which this lane may not edit.
-// Earlier measurement 94 (was 94): Frameless length agrees; definition/material/pool register ownership and call setup remain.
-// Earlier (score 94, was 94): Frameless length agrees; definition/material/pool register ownership and call setup remain.
-// Pool snapshot 92 (two-point gain rejected); headers 94; shared tag lifetime 94; pool/tag 92;
-// direct unit observations 94; conditional material result 94; weapon getter 121; pool/getter 135;
-// existing masked-index getter 94. Original body restored.
-// Round 178: retail passes all five on the stack (ret 0x14) and pushes the material dword unextended;
-// every 0xcbd50 form here makes our LTCG pass two in registers (ret 0xc), inline 0x1012c0 and break
-// matched 0xcf040 (11): 0xcbd50 alone 121, with a unit local 121, with if/else arms and a short-
-// parameter material lookup 121, the same with a long material parameter 125 (0xcf040 228); a char
-// slot index in the original body 99.
-// Round 180: the material lookup through the existing global_material_get 94 (identical code, kept), as a
-// named material local 94; with 0xcbd50 for the slot weapon 121 (ret 0xc again); a pool snapshot 94; the
-// unit or material parameter read once through its address 94/94. Diagnostics: no material argument to
-// 0x188180 flips the convention (material in a register, 331 bytes, 115); a (word) argument 94. Retail
-// pushes the material slot's raw dword to 0x188180 (its seventh parameter is a short there, a long in
-// our declaration and definition), reloads the pool's data after 0x1012c0 (our LTCG treats that matched
-// callee as read-only) and keeps the definition index in EBP.
-// Round 37: the weapon's definition and root lookups through a block pool local used twice 96 (retail's
-// data reload after 0x1012c0 and its EDI/ESI roles, but the prologue shifts); the slot reads through it instead 96;
-// the local first at function scope 96, after the slot read 96. Diagnostic only, on a link of this file with a
-// scratch copy of 0x188180's definition (not kept): its seventh parameter as a short, alone and with the pool local,
-// moves no closer (the material then sits in EBP; our 0x188180 still takes point, forward and the effect value in
-// other registers than retail's EAX, ECX and stack). BLOCKED-BY 0x188180 (parameter type and register convention).
-// Round 57 (m3 lane 9): retail's 0xcf3d0 also pushes the material's raw dword, so the short parameter here is right;
-// 0x188180's seventh parameter is declared in two held files. Retail holds definition_index in EBP, the tag in EBX,
-// the weapon in ESI and the object array in EDI, re-reading unit and material from the stack. A NONE-initialised
-// weapon index with if/else exits 121 (333 bytes, 0xcf040 11); both sound plays through an inline helper 94; the
-// material path as an inline helper 260 (kept out of line, 0xcf040 6); an early return on a NONE definition 94;
-// `goto done` for the weapon exit 94. Diagnostic (reverted): a global store in 0x1012c0 gives the pool reload but
-// 96 (351 bytes), so that reload is not the main cause.
-// Lane 18 round 24 (fast): separate material/definition tag locals 94 (same code); a NONE-initialised weapon index with
-// the early return kept 121 (333 bytes, 0xcf040 11); the definition tag as a ternary 94 (same code); `if (tag_index ==
-// NONE) return;` before the 0x188180 call 94 (same code); the weapon slot field read at each use 99. Retail sets EAX
-// (point) before ECX (forward) for 0x188180. Still BLOCKED-BY 0x188180 (parameter type and register convention).
-// Round 281: full-width material local 106; full-width slot 110; both 118; early receiver declarations 94;
-// nested weapon gates 94; named admission result 94; early receivers with full-width material 106;
-// immutable definition-argument lifetime 94. Full-width material forms also lose matched 0xcf040 (232).
-// Round 350: Single-exit weapon/fallback with guarded/conditional handle production, short/char slot and
-// original/pool receivers: 121/121/124/124/123/123/123/123. Definition/material/pool ownership and
-// effect convention remain.
-// Round 144 (m3 lane 5, fast; retail's 0x188180 call takes the point in EAX and the forward in ECX, ours the effect
-// value in ECX, so the first differences are that callee's convention, BLOCKED-BY 0x188180): the definition's tag read
-// before the material play 103; the unit read at each use 94; a weapon unit local 94; a named root index 94; the
-// material tag read at entry 106. Original body restored.
-// M341: Native root fields through mutable/const pointer/reference, each with expression
-// or in-place final definition index: 94/94/94/94/94/94/94/94. Original root/index body
-// restored; definition/material/pool ownership and effect-call convention remain.
-// Round 1 of #1049 (fresh walk against retail 0xceee0-0xcf03b, fast, still 94): no logic difference left: weapon
-// slot, 0x1012c0 gate, definition tag +0x58, root through 0xbaf80, the 0x188180 argument list (point in EAX,
-// forward in ECX, tag, unit, 0xf, 0, raw material dword, root+0x70, root+0x28, 1.0), the material record's
-// +0x64 and the definition record's +0xac sounds all agree. What differs is only the prologue and the 0x188180
-// call setup: retail keeps definition_index in EBP (loaded first), the object globals pointer in EDI (reloaded
-// through [edi+0x44] after 0x1012c0), and reads unit_index and the material from the stack at each use, while
-// ours puts unit_index in EBX and the material in BP; and 0x188180 is still unmatched (bipeds.cpp, items.cpp
-// and unknown_187ec0.cpp), so which registers carry its first arguments is not ours to decide.
-// MiniMax R (11-11): no new form tried this round, no lower score (90): the body is retail's length and the first difference is at +0x0, so what is left is the register home of the two index arguments and the width of the material argument, which the callers' setup fixes outside this file.
-// Coordinator (11-12, lane 13 r85's held change): 0x188180's seventh parameter now carries the material as c_type_47f957,
-// the type its callee 0x1883e0 already takes (0xe4d90 168 -> 138, 0x10c880 69 -> 39, 0xec4f0 23 -> 8, 0x247070 30 -> 6);
-// this function rose 90 -> 97 with it. Its own parameter as that type gives 114 fast and needs contributor 0xcf040's call line.
-// MiniMax A (11-13): no new form tried this round, no lower score (97): retail keeps the definition index in EBP
-// and the object globals pointer in EDI and re-reads the unit index and the material from the stack, while this
-// build keeps the unit index in EBX and the material in BP; the callers' setup fixes the convention outside this
-// file: BLOCKED-BY 0x188180 (src/unknown_187ec0.cpp).
-// MiniMax R (11-17): no new form, no lower score (97): retail keeps the definition index in EBP and the object globals pointer in EDI and re-reads the unit index and the material from the stack, while this build keeps the unit index in EBX and the material in BP; the callers' setup fixes the convention outside this file.
-// MiniMax S (11-17): no new form, no lower score (97): retail keeps the definition index in EBP and the object globals pointer in EDI and re-reads the unit index and the material from the stack, while this build keeps the unit index in EBX and the material in BP; the callers' setup fixes the convention outside this file: BLOCKED-BY 0x188180 (src/unknown_187ec0.cpp).
-// Typed object effect field 97, Direct typed object effect field 97, Typed weapon effect tag-link
-// binding 97, Typed effect with material object at entry 97, Typed effect with material object after
-// slot read 97, Typed effect with material object in effect path 97, Typed effect with final fallback
-// guards 97, Typed effect with weapon and final fallback guards 97.
-// Kept the typed object effect field at the opening score. The other forms do not improve the pool or parameter homes.
-// M3 lane 14 r136 (h2m fast with 0xcf040, 0xcf3d0, 0x188180, 0x1012c0, 0xbaf80 and 0x189060; 0xcf040 MATCH, 0xcf3d0 484 each
-// run; control 97; 0x188180's convention now agrees: point EAX, forward ECX, eight pushes): definition_index copied to a
-// local at the top 97 (same code); unit_index read volatile at its three call uses 104 (unit from the stack as retail);
-// plus the material volatile at both uses 113 (363 B), in the fallback only 98 (EBP then holds definition_index as
-// retail); plus one pool local `s_record_pool *objects = g_4e0300;` for all three lookups 98; with that pool local
-// declared in the weapon block for the definition and root lookups only (the unit through UNIT_GET) 27 (351 B: retail's
-// EDI/ESI roles and the data re-read after 0x1012c0). On 27: no volatile at the 0x188180 call 71 (unit back in EBP); unit
-// through one read of its address 88 (folded); no material volatile 75; the pool local at function scope after the unit
-// lookup 27; volatile on one or neither 0x189060 call 27/27; the volatile only at the first lookup 27 (same rows: the call
-// setup order is not the volatile's). The material parameter typed c_type_47f957 (measured only: it needs the contributor
-// 0xcf040's call line) with the unit read and the block pool local 27 with no material volatile; that type alone 114;
-// type and pool local with no volatile 88; the block pool local alone 98. On the typed form: a named weapon definition
-// pointer 27; unit_get_current_weapon (the 0xcbd50 inline) 138 (0x1012c0 inlined); one function-scope tag_index 27; the
-// fallback as a forceinline helper taking the indices 88 (no volatile); the material tag read at each use from a named
-// record pointer 27. A 600 s permuter run on the 27 form (full image 26): 24 tries, none below 26. Left at 27: the weapon
-// definition load's destination (ECX for retail's EAX), the 0x188180 argument setup (ours loads the material first into
-// EDX, retail unit_index first into ECX), the first 0x189060 call's unit register and the fallback's table register.
-// Weapon view for the gated slot or at both slot uses 97/97. Shared slot accessor, fallback-first
-// branch, nested validation, named object definition, fallback guard and separate fallback tags
-// 123 each with the shared accessor. NOT kept: the accessor gives a 331-byte body and changes the
-// matched caller. The definition index and pool data keep their opening homes.
-// Explicit object-header lookup for unit, weapon, root, unit/weapon, weapon/root, unit/root,
-// all three or post-gate headers with typed root members: 97 each. NOT kept: no gain; the
-// definition-index and pool-data homes remain.
-// Scoped entry slot selection 123, conditional selection 123, scoped material tag 97,
-// both scopes 123, typed fallback material 97, one typed material for both calls 97,
-// typed material with scoped selection 123, scoped nested sentinel and call gates 123.
-// NOT kept: the 331-byte selection forms change the matched caller, and the other forms tie.
-// Damage-presence test before material lookup 105, masked damage slot before/after material
-// lookup 91/93, selected tag instance 97, typed damage/material/both playback indices
-// 97/97/97, and inline effect dispatcher 97. NOT kept: the six- and four-point gains
-// leave the prologue different and split the damage index into two register values.
-// Round 454: the definition index still misses EBP and the pool data stays live across the weapon gate.
-// Common object lookup for unit, weapon or root 97/97/97; for unit plus weapon, weapon plus root, unit plus
-// root or all three 97/97/97/97; post-gate common lookups with typed root forward member 97. Body restored.
-// Retained pool and shared post-gate header array, refreshed initial array, post-gate global array,
-// common header type for both acquisitions, pool reference, common post-gate headers only,
-// read-only arrays, and early masked unit index with separate arrays: 97 each.
-// NOT kept: the same header data stays live across the gate and the material stays in BP.
-// Combined direct-slot gate or its failed arm first 97/97; conditional slot and separate fallback
-// tags 123; returned weapon or final definition call 97/97; borrowed fallback or weapon tag fields
-// 100/90; immutable tag values and returned final call 97. NOT kept: 90 gains seven at 350 bytes and
-// leaves the different prologue, pool-data lifetime and a spare field-address instruction. The
-// 331-byte form changes 0xcf040.
-// Whole effect link by reference or pointer 90/90; scalar effect index pointer 90.
-// Set the typed material member before or after the root lookup, or for both
-// playback paths 97/97/97. Immutable initial unit and slot 97; definition
-// presence before the weapon gate 115. NOT kept: the 90 forms gain
-// seven, add a field address and leave the entry registers and pool reload different.
-// M3 lane 8 r268 (fast screen with 0x1012c0, 0xcf040, 0x188180 and 0x189060, all MATCH; control 97): the material
-// element named ahead of its +0x64 read 97; the weapon slot index as long 111; the unit looked up at each of its two
-// uses (no unit local) 97; the definition's tag block through a named definition pointer 97. Diagnostic, not keepable:
-// 0x1012c0's result stored through a pointer to its own local, so its callers see a callee that may write memory, 98:
-// the pool header then stays in EDI and its data pointer is read again after that call, with EDI/ESI as retail. Retail's
-// 0x1012c0 is a leaf that writes nothing, so retail's re-read comes from that callee's summary (BLOCKED-BY 0x1012c0),
-// not from 0x188180, whose argument setup matches ours apart from the material's register. Left after it: the
-// allocator's first pass ranks the material 27, the unit index 25 and the definition index 11 (its two uses come
-// last, with eight live blocks between), so the material and unit take EBP/EBX where retail keeps the definition index
-// in EBP. A forced-ranking search of 16 single decisions: the search's best 95. Body unchanged.
-// M3 lane 3 r344 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80; control 97): the material
-// parameter typed as 0x188180's material argument (c_type_47f957; needs 0xcf040's call line) 114; with the 0x1012c0
-// own-local pointer diagnostic 88 (material read from the stack as retail, unit index still in EBP); plus a volatile
-// read of unit_index as 0x188180's argument (or at all three calls) 27/27 (aligned 19, masked 4: the unit index leaves
-// EBP, the definition index takes it, and what is left is register choice in the 0x188180 argument setup). Volatile
-// reads without the typed material 104, with the diagnostic only 75, with the typed material only 98. Natural 0x1012c0
-// spellings (the 0x102e10 weapon getter, a definition reference local, a set-if-true result) leave its callers'
-// summary unchanged: 98/98/98 on the typed volatile form (set-if-true also costs 0x1012c0 18). NOT kept: the 27 form
-// needs the diagnostic, volatile reads and 0xcf040's call line. Body unchanged.
-// M3 lane 7 r264 (h2m fast with 0xcf040, 0xcf3d0, 0x188180, 0x1012c0, 0x189060 and 0xbaf80; control 97). The existing
-// slot getter 0xcbd50 called inside the slot test 97 (same code, but its own NONE test then repeats the outer one); on the
-// current slot with no outer test 123 (331 B; 0x1012c0 expanded, 0xcf040 11); the slot index read through the unit at its
-// test and its use 102; separate material and definition tag locals 97 (same code); the definition's record named for
-// its +0xac read 97 (same code). Body unchanged.
-// M3 lane 6 r283 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH; control 97): the
-// definition test with its tag assigned in the condition (`definition_index != NONE && (tag_index = ...) != NONE`) 97
-// (same code); the material and definition sounds as a file-local `static inline` helper taking (unit, definition,
-// material) 259, taking (unit, material, definition) 259, with an early return on a NONE definition 259 (the helper is
-// kept out of line each time, 0xcf040 still MATCH); the same helper `__forceinline` 97 (same code). Body unchanged.
-// M3 lane 1 r205 (fast with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80; control 97, 0xcf3d0 526 in that
-// image; body unchanged). Diagnostics (scratch copies, restored at once, nothing kept): 0x1012c0 defined `inline` 97
-// (the same code here, so retail's re-read of the pool data after that call is not the missing summary of an
-// inline-defined callee); lane 8's own-local pointer store in 0x1012c0 re-measured 98 (retail's EDI/ESI head); on it,
-// the material parameter typed c_type_47f957 with both call lines changed 88 (0xcf040 MATCH, 0xcf3d0 526 as the
-// control), and the unit index as a one-member handle parameter with a converting constructor 98 (88 with the typed
-// material; 0xcf040 215 because the caller then builds a temporary; 114 at 336 B without the callee diagnostic), so a
-// handle type is not what keeps retail's unit index in its stack home. Form: the unit index and the material read
-// through const references bound at the top 97 (the same code; 98 on the callee diagnostic). Evidence for the typed
-// material: 0xcf3d0 already holds a c_type_47f957 and passes its member here. Still BLOCKED-BY 0x1012c0 (its file is
-// another lane's this round) and 0xcf040's call line.
-// M3 lane 13 r203 (fast screen with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80; control 97, aligned 50).
-// Diagnostic, restored at once: 0x1012c0 alone in its own /GL- file with weapons.cpp's other flags 89 (355 B, aligned
-// 37), but this function then re-reads the pool global itself after the call where retail keeps it in EDI and re-reads
-// only its data, takes a register argument, and is expanded into matched contributor 0xcf040 (253); a callee the link
-// cannot see is more opaque than retail's. Forms: the weapon block's two lookups through one header array local 97
-// (same code); 0x1012c0 written as an early return 97 (0x1012c0 itself 19 at 61 B); one function-scope tag index for
-// the weapon, material and definition tags 97 (same code), with a pool pointer local for the weapon block's two
-// lookups as well 98 (aligned 36). The allocator ranks the material 27 (EBP), the weapon path's tag 44 (EBX) and the
-// unit index's whole-body piece 7 (EBX); the definition index's whole-body piece has no positive weight, where retail
-// loads it into EBP at entry and leaves the unit index and the material in their stack homes. Body unchanged.
-// M3 lane 4 r317 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH; control 97). Allocator
-// reading: the first pass colours the material (27, EBP) and a whole-body piece of the unit index (7, EBX) and leaves the
-// definition index's whole-body web uncoloured (no positive weight over the eleven blocks ahead of its two uses), where
-// retail colours that web EBP from the entry. Forms: the weapon index chosen by a conditional (NONE without a current
-// slot) behind one gate 123 (331 B, 0xcf040 11); the root's effect value and location read as the record's forward and
-// +0x28 fields 97 (same code); the current slot read at each use 102; the weapon gate as two nested ifs 97 (same code);
-// the weapon's definition as a typed object-definition pointer with its footstep tag read at the test and at the call,
-// with the typed root, 94 (the same allocation, only the argument setup shifted; three points, not kept); that with the
-// slot read at each use 99; that with the material's sound tag read at each use through a named element 94. Still
-// BLOCKED-BY 0x1012c0 (its file is another lane's this round) and 0xcf040's call line (contributor). Body unchanged.
-// M3 lane GD r47 (18 untried clean fast trials + 1 diagnostic with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80,
-// all 5 MATCH unless noted; control 97 at 350/350 B, +0x0, al=65, mk=32; body unchanged): dropping __stdcall (/Gr),
-// if/else with assigned weapon_index, bool handled single-exit, goto fallback, inline pool-arg lookup helper for all 3,
-// dword unit/definition params, c_type_47f957 material helper, objects local for unit only, unit_at_masked_index at entry
-// only, and inline 0x188690 lookup body all tie 97 (same code); __cdecl 102 (0xcf040 12); unit_action_pool_hand_weapon_get
-// and unit_weapon_in_slot both 123 (331 B, 0x1012c0 expanded, 0xcf040 11); (word) casts on all indices 122 (331 B, 0xcf040
-// MATCH), entry only 111, definition only 100; calling 0x188690 out of line 154 (296 B); 0xd1540's two-pool idiom
-// (objects + weapon_objects) 98 (350 B, al=45, mk=20: reproduces the post-0x1012c0 [edi+0x44] reload without touching
-// 0x1012c0, while unit/material still take EBX/EBP). Diagnostic (restored): 0xcbd50 with 0x1012c0 kept out of line 97
-// (350 B, 0xcf040 MATCH: identical to HEAD, proving 0xcbd50's 331 B shift was solely 0x1012c0 inlining). Still blocked
-// by unit_index vs definition_index entry register priority, 0x1012c0 reload, and 0xcf040's call line.
-// M3 lane 16 r252 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH each run; control 97 at
-// 350/350 B). HELD lead, not applied: the unit looked up through one pool pointer local and the weapon and its root
-// through a second (0xd1540's idiom, listed at 98) together with the material parameter typed c_type_47f957 and passed
-// on whole: 88 at 350 B, 0xcf040 and the four callees still MATCH. It needs 0xcf040's call line (contributor) to build
-// the typed argument, so the body stays as it was and the diff is kept as this round's held patch. On that form the
-// pool header sits in EDI with its data re-read after the 0x1012c0 call (0x1012c0 itself unchanged), the weapon in
-// ESI, the material is read from its stack home and the three sound tags load straight into EBX, all as retail; the
-// one difference left is EBP, which the unit index takes (rank 20) where retail gives it to the definition index
-// (rank 11 here: 36 for its last two blocks less 25 over the eight blocks where it is live and unread). One more
-// value counted in the definition lookup's block would tie them, and the definition index, created later, wins a
-// tie. On the 88 form: one pool pointer for all three lookups 110 (97 on main's body); the unit index read through a
-// pointer to its own parameter at its three call uses, or at all four uses, 88 / 88 (the reads fold and the parameter
-// stays in the count); the two sounds through a file-local inline helper taking the unit index and the tag 88; the
-// definition's tag data through a file-local inline accessor 88; both 88; a separate tag local for the definition's
-// sound 88. Diagnostic, never kept: the unit index read through a pointer-to-volatile at its call uses 27 at 351 B
-// (aligned 19: retail's allocation throughout, the residue being where the volatile read lands in the 0x188180
-// argument setup). Retail loads the unit index into ECX at the top of that block and pushes it later, the shape of an
-// ordinary value that lost its register, so the unit index is a counted value in retail too and only its rank
-// against the definition index is missing. Still BLOCKED-BY 0xcf040 (its call line); 0x1012c0 is no longer needed.
-// Body unchanged (97).
-// M3 lane GD r60 (10 untried clean fast trials + 4 diagnostic trials on the held c_type_47f957 two-pool 88 form, all
-// restored; 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80 all MATCH unless noted, 0 caveats; control 97 at
-// 350/350 B, +0x0, al=50, mk=19; body unchanged):
-// Clean HEAD (10): reading the definition +0xac sound tag at both test and call (combined && or nested if) ties 97 on
-// HEAD and 98 (al=37, mk=11) on 0xd1540's two-pool form (CSE folds the second lookup before web scoring, leaving
-// definition_index below unit_index); a file-local force-inline sound helper on two-pool ties 98 (al=37, mk=11);
-// (word) or (short) on definition_index with two-pool 100/100 (al=39, mk=14); reading all three sound tags at both test
-// and call (combined or nested) 143/143 (385 B) on HEAD and 148 (388 B, 0xcf040 regresses) on two-pool.
-// Diagnostic on held 88 form (two-pool + c_type_47f957 material_index, 0xcf040 restored): repro 88 (al=35, mk=14, 10 B
-// shorter code + int3 pad); definition +0xac tag at both test and call (combined or nested) ties 88/88 (CSE folds before
-// web scoring); all three tags at both test and call 121 (381 B). Still BLOCKED-BY 0xcf040 (contributor call line) and
-// unit_index vs definition_index EBP priority. Body unchanged.
-// M3 lane 15 r212 (H2M_FAST with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80, MATCH each run unless
-// noted, 0xcf3d0 526; control 97 at 350/350 B, aligned 66). Forms: the root through the existing object_get 97 (same
-// code); the current weapon slot read at its two uses (no slot local) 102 (aligned 74); the material parameter typed
-// `word` with `(short)` at its two uses 97 (same code); a tag local of its own for the definition's sound 97 (same
-// code); the material parameter typed c_type_47f957 with its constructor made implicit, so both call lines stay as
-// they are, 114 (336 B, aligned 44), with 0xcf040 then building a temporary at 219 (0xcf3d0 483): the typed parameter
-// still needs 0xcf040's call line. Body unchanged.
-// M3 lane 8 r300 (fast with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, MATCH each run; control 97). The
-// allocator's ledger on this body: the material ranks 27 (its 0x188180 block alone gives 20 of it) and takes EBP, while
-// the definition index's whole-body web ranks 11 (36 from its last two blocks, less 25 over eight blocks where it is
-// live and unread), so it finds no callee-saved register left. Forms: the unit through the existing weapon view getter
-// with the weapon from the existing slot helper 97; one function-scope tag local for all three sounds 97; the
-// definition's record in a named pointer 97; the material's record in a named pointer 97; the root's index named
-// before its lookup 97 (same code each). Body unchanged.
-// M3 lane 6 r310 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH unless noted; control 97):
-// one object-pool local for the unit lookup and the weapon index read 98; that with the root looked up through the
-// same pool local 97 (the unit index then stays on the stack at every use, as retail: the material and the unit index
-// rank 27 each and the material, created later, takes EBP); that with the material converted once at the top into a
-// c_type_47f957 local 97; with the weapon's definition and root through a second pool local 98 (the two-pool form),
-// both pools declared at entry 98, the root through the first pool 97; the weapon index NONE-initialised and set by
-// an if 116 (335 B, 0xcf040 11), with the second pool 147 (381 B). With the held c_type_47f957 parameter (both call
-// lines changed, measured only): main's body 114 (336 B), the one-pool root form 104, the two-pool form 88 (re-measured).
-// On the 88 form the unit index ranks 20 (54 from its four blocks less 34 over ten live, unread blocks) above the
-// definition index's 11; a forced-ranking search over those two (single decisions) gives 27 with the unit index left
-// uncoloured, the rest being scratch choices in the weapon tag lookup and both effect calls' setup. Body unchanged.
-// M3 lane 3 r378 (H2M_FAST with 0x1012c0 and 0xcf040, both MATCH unless noted; control 97 at 350/350 B). Ledger on
-// main: the material ranks 27 (38 from five blocks, 20 of it the 0x188180 block, less 11 over three live, unread
-// blocks), the unit index 25, the definition index's whole-body web 11 (36 less 25 over eight blocks), so the
-// definition index loses EBP. Forms: a NONE test of the material ahead of its lookup 96 (350 B; it also changes the
-// NONE path, not kept); the material argument built by the default constructor and a member store 97 (same code);
-// the definition's NONE test as an early return 97; the definition's sound tag read ahead of the material sound 97
-// (0xcf040 11); one pool local for the unit, the weapon's definition and the root, with the definition as a typed
-// object-definition pointer 97; the two default position and direction globals named once for both fallback calls
-// 106. Still BLOCKED-BY 0xcf040's call line (the material typed as the effect call's argument). Body unchanged.
-// M3 lane 1 r239 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, MATCH each run; control 97 at
-// 350/350 B, +0x0). Forms: the material argument as a named c_type_47f957 local in the weapon arm just before the
-// 0x188180 call 97; the root's 0x70 member as `(long)root + 0x70` 97; the unit pointer typed const 97; the weapon
-// object in a named pointer for its definition's tag 97 (same code each); the definition's NONE test taken into a bool
-// at entry 116 (359 B: the bool takes a register of its own across the body). Body unchanged; still BLOCKED-BY
-// 0xcf040's call line.
-// AC678. A bool helper suppressing fallback even for a missing effect gives 97 starting
-// at the unit lookup or the slot test, 123 at the object gate. The current-slot getter
-// inside or before it and the hand-zero pool lookup give 123 each. Short and typed
-// material arguments tie throughout. The 123s expand 0x1012c0, return with RET 0xc
-// and lose 0xcf040 (11). At 97 the definition still misses EBP and the pool data stays live.
-// M3 lane GD r63 (77 untried fast trials across 5 batches: 57 clean, 20 on the held typed-material form; peers
-// 0x1012c0, 0xcf040, 0x188180, 0x189060, 0xbaf80 and 0xcbd50, 0 caveats; control 97 at 350/350 B, +0x0). HELD 0-diff
-// byte match (full-check verified: 0xceee0 97 -> MATCH at 350/350 B, 0xcf040 and all five peers MATCH, 0xcf3d0
-// unchanged at 127, 0 losses image-wide; held as a patch, BLOCKED-BY 0xcf040 contributor call line needing
-// c_type_47f957((short)material_index)): c_type_47f957 material parameter + one weapon-block s_record_pool local (for
-// weapon and root lookups) + named weapon and damage tag pointers with their sound tag fields read at both the != NONE
-// test and the call site (damage tag pointer alone 88 -> 29 at 351 B, +0x6f, mk=4; weapon tag pointer alone 88 -> 77;
-// material pointer alone 88; weapon + damage pointers MATCH with one or two pool locals; no pool local 100; three pool
-// locals 114). Clean short/word material forms (no edit to 0xcf040, all peers MATCH unless noted): named tag/material
-// pointers with fields read at test and call 94 (weapon on HEAD), 98 (all three on HEAD), 97/92/98/91 (weapon/damage/
-// material/all three on two-pool, 91 on one weapon-block pool; 6-point gain not kept); on 91: word material, local
-// c_type_47f957 copy, and address/cast reads of material all tie 91; remaining pool subsets (G,P1,G)/(G,G,P1)/
-// (P1,P2,G)/(P1,P2,P3) 97 each, (P1,P1,G)/(P1,P1,P2) 98 (+0x5, unit on stack, reloads after 0xbaf80); post-0x1012c0
-// header local 97/97; tag-table local 97/98 (88 on held); file-local tag lookup helper 98; bool handled, goto,
-// do/while(0) and definition ternary on two-pool 98 each (88 on held); two-arm/three-arm file-local force-inline
-// fallback and definition-sound helpers 86/263/99/272/109/120/494/87/139/248/104 (ret 0x10, 0xcf040 8/11; with one
-// parameter address read keeping ret 0x14: 85/99/113/108/291/249, match-only, not kept; on held 109/266/379/270/113);
-// split-at-0x1012c0 fallback 263/269 (0xcf040 11/8). Body unchanged at 97.
+// Matched (coordinator, 12-13): Gemini lane GD r63's held form, measured again by Claude lane 2 r229. The material
+// parameter is c_type_47f957, the type 0x188180's seventh parameter and its callee 0x1883e0 already take, so both
+// callers pass that type (one call line each in contributor 0xcf040, which still matches, and in 0xcf3d0). The
+// weapon and its root are read through one local pointer to the object pool, and the weapon's and the damage
+// definition's sound tags through named tag pointers read at both the NONE test and the call, as retail re-reads
+// them. The function's earlier notes (about 60 rounds at 90 to 97) are dropped with the match.
 // @retail 0xceee0
-void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
+void __stdcall function_ceee0(long unit_index, long definition_index, c_type_47f957 material_index, point3f const *point,
 	vector3f const *forward)
 {
 	s_unit *unit = UNIT_GET(unit_index);
@@ -3280,29 +2965,32 @@ void __stdcall function_ceee0(long unit_index, long definition_index, short mate
 
 		if (weapon_index != NONE && function_1012c0(weapon_index))
 		{
-			long tag_index = ((s_object_definition const *)UNIT_DEFINITION_GET(UNIT_GET(weapon_index)))->footstep_effects.tag_index;
+			s_record_pool *objects = g_4e0300;
+			s_object_definition const *weapon_tag =
+				(s_object_definition const *)UNIT_DEFINITION_GET(((s_unit_header *)objects->data)[weapon_index & 0xffff].unit);
 
-			if (tag_index != NONE)
+			if (weapon_tag->footstep_effects.tag_index != NONE)
 			{
-				byte *root = (byte *)UNIT_GET(function_baf80(weapon_index));
+				byte *root = (byte *)((s_unit_header *)objects->data)[function_baf80(weapon_index) & 0xffff].unit;
 
-				function_188180(tag_index, unit_index, 0xf, 0, c_type_47f957(material_index),
+				function_188180(weapon_tag->footstep_effects.tag_index, unit_index, 0xf, 0, material_index,
 					point, forward, (long)(root + 0x70), (s_location const *)(root + 0x28), 1.0f);
 			}
 			return;
 		}
 	}
-	long tag_index = *(long *)(global_material_get(material_index) + 0x64);
+	long tag_index = *(long *)(global_material_get(material_index.m_index) + 0x64);
 	if (tag_index != NONE)
 	{
 		function_189060(unit_index, NONE, g_468788, g_4687a8, 1.0f, tag_index);
 	}
 	if (definition_index != NONE)
 	{
-		tag_index = *(long *)(g_4e3b44[definition_index & 0xffff].bytes + 0xac);
-		if (tag_index != NONE)
+		byte const *damage_tag = g_4e3b44[definition_index & 0xffff].bytes;
+
+		if (*(long *)(damage_tag + 0xac) != NONE)
 		{
-			function_189060(unit_index, NONE, g_468788, g_4687a8, 1.0f, tag_index);
+			function_189060(unit_index, NONE, g_468788, g_4687a8, 1.0f, *(long *)(damage_tag + 0xac));
 		}
 	}
 }
@@ -6641,7 +6329,7 @@ void function_cf040(long unit_index, short type)
 		long material_index = *(long *)&damage.material_index;
 		if (function_188690(c_type_47f957((short)material_index)))
 		{
-			function_ceee0(unit_index, damage_definition_index, (short)material_index, &point, g_4687b0);
+			function_ceee0(unit_index, damage_definition_index, c_type_47f957((short)material_index), &point, g_4687b0);
 		}
 	}
 }
@@ -8230,6 +7918,33 @@ public:
 // first-slot direct `held_weapon->definition_index` with `modes[hand] = false` tie 495 (same code); early `return
 // result` inside the pickup loop 500 (1815 B). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
 // 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GC r68 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing `unit_at_masked_index` at
+// all lookups combined with existing `function_101240` + `function_101640` (both sites) 488 (-7 under keep bar, 1785 B,
+// fr=0x40, dl/bl flags, masked 316 -> 263), with direct empty-loop count read (no `held_count`) 489 (-6, 1785 B,
+// masked 291), with existing `function_cbd50` 507 (1803 B, aligned 471 -> 424, masked 263), with `if`-form holder 507,
+// with both `function_cbd50` and no `held_count` 507; `unit_at_masked_index` on weapon/slot/held lookups only (keeping
+// `unit`/`holder` as `UNIT_GET`) 495 (1815 B); `function_cbd50` + no `held_count` (without `unit_at_masked_index`) 530;
+// bitwise OR `(state[i * 8 + 1] | state[i * 8]) == 0` in the first pass 523; unguarded `while` first pass + `while`
+// inner `m` loops 506 (1799 B); slot loop early `continue`s 495 (same code), + unguarded `while` first pass 511 (1799
+// B); combined `if (!has_rounds || !dual[hand])`, nested `if (unit->actor_index != NONE)`, and `if`-assigned
+// `dual_wieldable` all tie 495 (same code). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
+// 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GD r74 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=503, mk=129; body unchanged): existing
+// `unit_at_masked_index` at all lookups with the first-pass `0x2c0` loop-bound reload or with `magazine_count` dropped
+// 488 each (-7 under keep bar, retail's 1785 B, `dl`/`bl` flags, `al=481, mk=125`); `unit_at_masked_index` with
+// existing `function_101240` alone 490 (`1785 B, mk=124`), with existing `function_101640` alone 494 (`1787 B`), with
+// existing `unit_action_pool_hand_weapon_get` or `function_cbd50` 507 each (`1803 B, al=421`), with `function_101640`
+// and `unit_action_pool_hand_weapon_get` 504, with all four plus `0x2c0` reload 492 (`al=415`), with typed weapon and
+// magazine structs plus `101240`/`101640` 498, with early `held_weapon` and definition lookup ahead of the weapon-empty
+// compare plus `101240`/`101640` 493; a three-site file-local force-inline definition-match helper alone ties 495
+// (still expanding `0x106030`), and with the unguarded `while` first pass keeps `0x106030` a call at the slot loop and
+// expanded at the held loop at 515 (`1767 B, al=421, mk=119`); `short i` in the 4-slot loop 546 (`fr=0x44`); indexed
+// `unit->weapon_object_indices[i]` local without the `slot` pointer ties 495. Still BLOCKED-BY 0x106030 and held-pair
+// escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10055,6 +9770,35 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // `real_bounds` interpolation (reducing `definition` refs inside shake by 1) 190/197/206 (fr=0xb4: keeps `definition`
 // uncoloured at `[esp+0x10]` with `movss xmm0, [ecx+0x58]`, yet MSVC still reuses `xmm0` across `jbe`); re-reading
 // `definition` from `g_4e3b44` at the stun guard 414. Body unchanged.
+// M3 lane GC r68 (20 untried compiled fast trials across 2 batches with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700,
+// 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at 1602/1602 B,
+// +0xc6, fr=0xb8; body unchanged): `0xc98a0` reordered `(unit_index, type, value, direction)` (matching both retail
+// callers) with named `unit_player` or both `0x15cbf0` players 56 (-6 under keep bar, 1602 B, fixes both the 0xc98a0
+// setup and the hoisted `+0x13c` load plus stun `movaps/mulss`, leaving 1 extra jump-table `nop`; both players alone
+// 62); adding a two-use `stun_rate` local (`+0x34`) to either gives 54 (-8, 1602 B, NOT kept: `stun_rate` alone ties
+// 62 and only removes the jump-table `nop` by reverting the stun-multiply fix; `stun_rate` + `0xc98a0` alone 56;
+// `stun_rate` + both players on main 60). Testing `definition` priority with direct shake reads: `stun_rate` local +
+// direct shake / pointer lerp helper / two-step out-pointer helper 392 / 392 / 385 (`+0x7`, `definition` still takes
+// EBX); nested 3-level shake guards + direct shake 383 (same on 48 lead 386); naming damage type `+0x12` only for its
+// bottom two uses (`0xca700` + `switch`) 145 alone, and with direct shake drops `definition` back off EBX to `[esp+0x14]`
+// (`222` on main; `188` at `+0x55` on the 48 lead, same with an out-pointer helper that pre-zeroes `*out`, confirming a
+// non-escaped local out-pointer still lets MSVC reuse `xmm0` across `jbe`). On the 48 lead (`50` lead + `stun_rate`):
+// direct shake / direct pointer lerp 386 / 386; pointer lerp with named `range` / direct `range` + named `minimum` +
+// fraction 102 / 102 (`1602 B, +0x478`). Body unchanged.
+// M3 lane GD r74 (21 compiled fast trials, 20 untried + 50-lead control, with all 9 matched peers 0xc98a0, 0xc42e0,
+// 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at
+// 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, `0xc98a0` reordered `(unit_index, type,
+// value, direction)` combined with existing `function_138860()` or `!function_138880()` 58 each (`1602 B, mk=19`, +
+// both `0x15cbf0` players named 130 at `1598 B, mk=17`), with `s_tag_array` grenade/stun-globals reads or a two-site
+// file-local inline tag getter 56 each (`1602 B, mk=21`, -6 under bar; `s_tag_array` alone ties 62); direct shake
+// through an inline const member function (computation only or test+call), commuted direct `(max - min) * fraction`,
+// direct `span` computed first, and a 12-byte shake struct const reference all propagate into `definition`, promote it
+// to `EBX`, and reuse `xmm0` across `jbe` at 383 (`1610`/`1614 B, +0x7`); named `range` with a `real_bounds const &`
+// 116 (`1602 B, mk=15`). On the held 50 lead (`50` at `1602 B, +0x478, mk=15`): inline const member function, commuted
+// direct shake, direct `span` first, direct `range` with `real const &minimum`, and 12-byte shake struct const
+// reference all give 386 (`1602 B, +0x7`); named `range` with `real_bounds const &` 111 (`1598 B, +0x417, mk=5`);
+// `!function_138880()` 124 (`1598 B, +0x247`); direct `range` with named `minimum` 102 (`1602 B, +0x478, mk=10`). Body
+// unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11198,6 +10942,63 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // loop 526 (2213 B); `damage.position` ahead of `damage.origin` with inline `0.0f -` 131 (2229 B); memberwise `origin`/
 // `position` copies 571 (2277 B); capturing the multi-use pointer returned by `function_11d000` 534 (2242 B, fr=0x180).
 // Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool-data carry. Body unchanged.
+// M3 lane 2 r229 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
+// control 127 at 2229/2229 B, first +0xf, aligned 29). HELD LEAD 2 (2229 B, first difference +0x224, aligned 2: one
+// product), not a byte match, so the body is main's; kept as this round's patch. The entry no longer needs 0xcbd50's
+// body.
+// The entry: with the weapon read through unit_weapon_in_slot on the entry's unit (one lookup, the note's 333 form;
+// `unit_weapon_view_get(unit_index)` or a cast of `unit` give the same code) the allocator's second pass ranks the
+// unit index 50 (entry, the 0xcafc0 call and the tail's four calls: 82 referenced less 32 live and unread) above the
+// pool pointer's 45, so the index takes EDI. A forced-ranking search of 24 single decisions on it: the best one makes
+// the unit index a plain reload at its last use (first difference +0x49). In source, the unit index read through a
+// pointer-to-volatile to its own parameter at the 0xcafc0 call only takes that block's 28 points off: 442 positional,
+// but the first difference moves to +0x5b and the whole entry is retail's (pool in EDI, slot in CX, NONE in EBP ahead
+// of the slot test, the index read from its stack home twice). That read at the 0xceee0 call instead 461, at the
+// tail's four calls 509 (2223 B), at 0xcafc0 and the tail 449, at every later use 480 (2255 B): the parameter is then
+// killed by each call that takes a local's address, so only the one read at 0xcafc0 keeps the tail's ESI piece once
+// the rest is right.
+// On that entry the earlier rounds' leads add up: `normal` assigned after the NONE locals 25 (aligned 15: the NONE
+// register's uses, both loop pads and the tail's unit index in ESI all become retail's with it); the damage direction
+// ahead of the origin and position copies alone 442 (aligned 31), both 21; plus one pointer to the weapon definition's
+// +0x1b0 block for the seat byte, the two half sizes and the reach 17; plus a two-use forward pointer for 0x11d000 and
+// the cross product 13 (aligned 5); plus center, across and up in a nested block 2. Left on it: the i row's third
+// product loads the reach first (`movss xmm3, [esi+0x1b8]; mulss xmm3, [edi]`) where retail loads the aim first.
+// On the 2 form, third-product states (i, j, k row; A = aim first as retail, R = reach first): main R R R; the 2 form
+// R A A; without the forward pointer 6 (R A A and the i row's sum order); without the block pointer 10 (R R R); the i
+// row read through the forward pointer 13 (A R R); the forward pointer assigned ahead of the block pointer 5 (R A A,
+// the address formed two rows early), at the function's top 153 (2233 B); the block pointer assigned after the cross
+// product, as `byte *` or `real const *`, 2 / 2 (R A A); those two with the i row through the forward pointer 4 / 4 (A
+// R R: the i row is retail's, the j and k rows flip); the i row through the forward pointer and the definition's own
+// reach, block pointer first 11, block pointer after the cross product 2 (A R A: only the j row's product is left;
+// kept as a second patch); no block pointer and the i row through the forward pointer 8 (A R R); a pointer to the
+// reach alone 13 (R R R); all three rows through the forward pointer 411 (A A A, but 2223 B: the pointer then lives in
+// ESI across the loops), the j and k rows only 405; the product's operands swapped in the i row or in all three 2 / 2
+// (same code); a second aim pointer formed just ahead of the loops for the i row 6 with the forward pointer, 2 without
+// (R A A); the tail's player index folded into its lookup 2; the forward pointer assigned first with the i row through
+// it 18 (R R R). Diagnostic, never kept: one to four dead initialised locals at the top 432 / 6 / 6 / 6 (the i row's
+// sum order moves, its third product does not), so that product is not a symbol-count state.
+// Reading of the states: a row spelled through the unit loads the reach first where the block's reach first appears
+// (the i row on the 2 form, the j row when the i row reads the definition's reach) and the aim first in the rows after
+// it; an i row spelled through the forward pointer loads the aim first, and when it reads the block's reach the j and
+// k rows then load the reach first. Retail has all three aim first with the i row through EDI and the j and k rows
+// through EBX, a state no spelling here reaches. Not kept: the own-parameter read, the two statement orders and the
+// nested block are match-only forms and the best is 2, not a match. Body unchanged (127).
+// M3 lane GA r133 (39 untried compiled fast trials + 1 repro across 3 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0,
+// 0xcbd50 and 0xea090 all MATCH each run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, al=38, mk=30; body
+// unchanged): on HEAD (127), declaring the weapon-definition pointer at top scope, typing the weapon definition as a
+// struct (block- or top-scoped), and testing `unit_get_player_index(unit_index) != NONE` directly all tie 127 (`RRR`);
+// i-first ray sums 132 (`RRR`); top-scoped weapon-definition or +0x1b0 block pointer with the held layout leads 123
+// (`RRR`) / 115 (`RAA`, same with `UNIT_GET(unit_index)->current_weapon_index` into `function_cbd50`). Clean one-lookup
+// entries without volatile: non-volatile own-parameter reads (at `0xcafc0` or top), `UNIT_GET` slot + `unit_weapon_view_get`,
+// and two `unit_get_player_index` calls on `unit_weapon_in_slot` all score 527..528 (`2235 B`, `unit_index` in `EDI`,
+// `RAA`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50` (and `unit_weapon_view_get`) with layout leads gives `ps=AAA`
+// (all three ray products aim-first with `[edi]`/`[ebx+0x16c/0x170]`, 1-lookup entry without volatile) at 381 (`2219 B`,
+// `g_4e0300->data` kept in `ECX`; 543 plain layout; 540 `slot` before `definition`; 353 `weapon_index` before
+// `definition`; 522 `ARR` without block/forward pointers; `s_record_pool *` local for 3 or all lookups 515/570, breaking
+// the `0xcbd50` fold). On the held `2` lead (repro 2 inline, 432 with named ref local, 6 without block pointer or with
+// typed weapon def): i-first or aim-first ray sums 17 (`RAA`), incremental `+=` j-first 13 / i-first 8 (`RAR`),
+// top-scoped weapon def 2 (`RAA`), and `UNIT_DEFINITION_GET(unit)` collapses to the same 381 (`AAA`) / 522 (`ARR`).
+// Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
@@ -11374,7 +11175,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 	}
 	if (global_material_get(material_index.m_index))
 	{
-		function_ceee0(unit_index, damage_index, material_index.m_index, &point, &normal);
+		function_ceee0(unit_index, damage_index, material_index, &point, &normal);
 		if (self_damage_index != NONE)
 		{
 			s_type_1e6529 damage;
