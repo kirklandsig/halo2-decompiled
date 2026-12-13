@@ -1561,6 +1561,27 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // read through the actor at each use) 471; the side distance read from the definition at each use (no local_23) 726
 // (3480 B, first +0x2); the side flip as `local_21 = local_22 == (... > 0.0f);` 661; the frame-velocity add through
 // vector3f_add(&local_6, &local_7, &local_6) 662 (3499 B, first +0x60). Body unchanged.
+// M3 lane 5 r322 (fast screens with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run; control 456 at 3504/3499 B,
+// +0x100). Forms on the input copy that feeds the opening normalize: copied member by member i, j, k 765 (3487 B, first
+// +0x60); i, k, j 765 (same code); j, i, k 770 (3482 B); the planar part as a vector2f copy and then k 764 (3488 B);
+// re-measured, through normalize_inline 762 (3503 B). Body unchanged.
+// M3 lane GB r120 (50 compiled untried fast trials across 6 batches with 0x29b990, 0x29b2e0, 0x1f38c0 and 0x110ab0 all
+// MATCH and 0x2922b0 219 each run; control 456 at 3504/3499 B, +0x100, fr=0x88; body unchanged). HELD LEAD (match-only:
+// repeated x/y side-point arms, byte same, statement/operand orders, held as a patch): computing both x and y of the
+// side point in full if/else arms (MSVC factors x to the join and leaves y per arm, moving local_8 to +0x80 and all 19
+// stack homes to retail's exact offsets at fr=0x88) with two independent vector2d_from_points2d differences, byte same,
+// heading-first 0x654 dot, early field_50, early mode-2 i/j, dot_product2d_stepwise turn dot, cross3f_staged with
+// local_28 kept and velocity-first frame_velocity dots, and a separate velocity local at function_ba1d0 reaches **16**
+// (exact 3499/3499 B, 844/844 insns, +0x2c7, al=46, mk=38; 828/844 insns byte-identical including i,k,j normalize3d,
+// all 408 middle insns, all three frame_velocity dots, all three signed roots and the closing blend; only fstp/movaps
+// swap, two ja targets, two cross3f_staged [eax+0x80] operand sides and closing dot3f i,k,j vs k,j,i remain). Ablations
+// on that lead: dot_product2d turn dot 28 (+ cross3f 58, + two direct vector2f diffs without local_28 51 / with local_28
+// 70, + magnitude2d 37 / 64, + normalize_inline 768, + vector3f_add on local_6 340, + perp vector2f 357, + perp after
+// local_19/local_20 52/53, + velocity pointer local 48, + single vector2f diff 765, + dropping byte same 604, + 3-way
+// 0x654 if/else-if 661, + 2-way if/else 18, + cross3f with stepwise 48, + local_29 delta vector3f 735). Clean trials on
+// main 456: magnitude3d + vector3f_scale 663, PIN macro 663, cross3f_staged + separate velocity 680 (+ stepwise 680),
+// full-xy + two vector2d_from_points2d on main 488; on held 139 + separate velocity 198; per-side Y + two
+// vector2d_from_points2d 688..714. Body unchanged at 456.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -1282,6 +1282,12 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // setter only on identity 1066/1072. Reusing one axis input with a local or output 1070/987, identity setter 1057/960 (0x68).
 // On 960, assign the direction before scaling 991, set or copy on identity 1008/960, scale directly from
 // the direction 960, use the matrix through preparation 987 (0x64). NOT kept: combined changes and a shorter body.
+// Scaling mutable inputs before rotation 1041, also rotating the displacement in place 1033. Using the two final
+// axes as mutable inputs 898 (frame 0x68), all three rotations in place 909, with vector3f_add on the point 903,
+// keeping the second direction planar until needed 1010. On 898 a projection pointer 925, reading the stored
+// bitmap group 909, both 869 (frame 0x64). With bounds from the up axis 875, original placement input 887,
+// both 893. On 869 vector3f_assign on the normal load 871, up store 887, both 867, store with up bounds 893.
+// Moving the normal out of EBX leaves the random state there. The definition still spills at +0x10.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

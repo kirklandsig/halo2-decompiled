@@ -41,6 +41,17 @@ copied into the image. The headless device is its reference: with
 compared. Without the switch nothing of Vulkan is loaded or touched. No
 window is opened: the frames go to a file when one is asked for.
 
+The software rasteriser shares a large draw (a rectangle of 16,384 pixels
+or more) between threads by rows, since round 337 (`graphics_raster.c`):
+bands of four rows dealt round in turn, each thread going through every
+triangle of the draw for its own rows, with its own copy of the draw's
+pixel state and counts and the drawing thread's floating-point
+environment, so every pixel is worked as by one thread and the bytes are
+the same. `HALO2_PORT_RASTER_THREADS` sets how many threads (1: the
+drawing thread alone); without it, one per host processor, at most 8.
+The notes count the draws shared. The test's 57 frame, notes and output
+files are byte-identical with 8 threads and with 1.
+
 ## Building and testing
 
     python3 port/graphics/test.py                 # build, screen, test
@@ -76,19 +87,24 @@ window is opened: the frames go to a file when one is asked for.
 6. builds and runs `record_test.cpp`, the push recorder's checks (below):
    words written the way each of the game's five writers writes them,
    over three frames, and the recorder's table read back;
-7. builds `frame_test.cpp`, the frame's pixels (below), and runs it five
-   times: on the headless device, with the Vulkan backend on (on the
+7. builds `frame_test.cpp`, the frame's pixels (below), and runs it six
+   times: on the headless device (four drawing threads), on it with one
+   drawing thread, with the Vulkan backend on (on the
    host's software Vulkan device, `llvmpipe`, unless
    `HALO2_PORT_VULKAN_DEVICE` names another), with the backend and its
    check on, each writing its fourth frame to a file; once more headless
    with no frame number; and once with the switch on and a device name
    no host device has, where one note must come and the headless device
    must go on with every check passing. Each run's file must hold the
-   frame the test computed itself, byte for byte, and the headless and
-   the Vulkan files must be the same bytes. On a host that gives no
+   frame the test computed itself, byte for byte, and the headless, the
+   one-thread and the Vulkan files must be the same bytes (the one-thread
+   run's other frames too, by their checksums). On a host that gives no
    Vulkan device the two Vulkan runs are reported as not made;
-   `--require-vulkan` makes that a failure;
-8. runs `draw_test.cpp`, the first geometry (below), the same five ways.
+   `--require-vulkan` makes that a failure; a Vulkan run that stops
+   early or exits with a failure is a failure whatever it printed (the
+   host's software driver takes the program down on a malformed shader
+   instead of refusing it, and the test's own output goes with it);
+8. runs `draw_test.cpp`, the first geometry (below), the same six ways.
    It draws through the game's own built-in vertex program, whose words
    test.py copies out of the game's source (`g_43f2b0` in
    `src/unknown_01cf50.cpp`) into `build/port/graphics/game_program.h`.
@@ -98,7 +114,7 @@ window is opened: the frames go to a file when one is asked for.
    Vulkan pipeline's frame with the software rasteriser's pixel by pixel,
    and test.py prints both runs' checksums. Its sixth frame writes push
    words as the game does, its seventh draws from vertex streams;
-9. runs `pixel_test.cpp`, the pixel stage (below), the same five ways.
+9. runs `pixel_test.cpp`, the pixel stage (below), the same six ways.
    Its fourth frame (the game's font through its own pixel program,
    with both filters; a swizzled, a palette and a compressed texture;
    blend modes, the alpha test, the cull mode, the program's mappings and
@@ -130,9 +146,10 @@ it is.
 | `graphics_device.c` | 18 calls: create, reset and release, presenting a frame at the presentation interval's pace and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
 | `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend, keeping the backend's images and the memory in step, the frame file and its notes |
 | `graphics_program.c` | the vertex stage (no game name of its own): the program memory the game loads its vertex programs into, and a vertex run through the selected program, instruction by instruction, on the host's processor |
-| `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles, the near plane's cut, the cull mode, and the software rasteriser (through the pixel stage and the depth test when the draw needs them) |
-| `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the pixel program's register combiners and final combiner, the alpha test, the depth test's state and compare, the blend |
-| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the copies to and from the memory, the check |
+| `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles, the near plane's cut, the cull mode, and the software rasteriser (colours and texture coordinates weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows) |
+| `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, cube maps, the texture modes (2D, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the alpha test, the depth and stencil tests' state and compares, the stencil operations, the blend |
+| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders and pipelines made per shape, the copies to and from the memory, the check |
+| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the combiners, the final combiner, the alpha test and the depth on w, step for step as `graphics_pixel.c` works them |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package) |
 | `graphics_push.c` | 15 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush, callbacks and visibility tests |
 | `graphics_resources.c` | 22 calls: creating textures (2D, cube and volume; swizzled and linear) and palettes, the palette header, register and release, busy and block, the lock and unlock calls of textures, cubes, volumes, palettes and surfaces, surface levels, descriptions, and finding a surface within a texture |
@@ -144,7 +161,7 @@ it is.
 | `record_test.cpp` | the push recorder's test |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend |
 | `draw_test.cpp` | the first geometry: immediate primitives, push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is |
-| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, run as `frame_test.cpp` is |
+| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the backend's host shaders, run as `frame_test.cpp` is |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
 
 ## How the game's objects find the device
@@ -435,10 +452,16 @@ device's words. The game's colour view of the depth buffer's memory
 (function_14600) clears the same memory, and a depth clear after it
 starts from those words.
 
-**What the step leaves out:** targets that are not linear 32-bit surfaces, and
-the game's own render targets, which lie in its own physical memory
-(function_1db10) and not in the device's window: a clear of either is
-counted (no frame the run reaches clears one);
+**What the step leaves out:** targets that are not linear 32-bit surfaces
+(a clear of one is counted). Since round 337 the game's own render
+targets are drawn and cleared too: they lie in its own physical memory,
+from 0x61000 up to the device's window (function_12b400), where
+function_1db10 takes them from the top of its physical allocator and
+function_1df20 makes linear headers over them (function_1d770: one of
+640 x 480, several of 320 x 240, two of 160 x 120); the scene's passes
+draw into them and later passes read them as textures. Before that round
+their draws and clears were counted as not done (221 primitives and 10
+clears in the first 30 s of the title). Left out besides:
 textures, pixel shaders, blending, the depth and stencil tests, culling,
 points and lines, the draws from vertex streams (the first geometry
 draws the rest, below); showing the frame in a window. A read of a
@@ -529,11 +552,20 @@ device and not by the software one (the game's targets are 640 x 480).
 ## The pixel stage: textures, the pixel program, the blend
 
 Since round 336 (`graphics_pixel.c`). A draw goes through the pixel stage
-when a pixel program is set (the device's set-pixel-program call), the blend
-or the alpha test is on; otherwise the vertex colour is written as
-before. The rasteriser then weighs, per pixel, the two colours and the
-four texture coordinates the vertex program wrote (outputs oD0, oD1, oT0
-to oT3) and hands them to the stage.
+when a pixel program is set (the device's set-pixel-program call), the blend,
+the alpha test, the depth test or the stencil test is on; otherwise the
+vertex colour is written as before. The rasteriser then weighs, per
+pixel, the two colours and the four texture coordinates the vertex
+program wrote (outputs oD0, oD1, oT0 to oT3) and hands them to the stage.
+
+**Weighing through 1/w** (round 337, `graphics_raster.c`). A triangle
+whose corners all have w above zero and not all the same is weighed as
+the screen sees it: each corner's share of a pixel is its edge function
+times its 1/w, the three shares then made to add up to 1, so colours and
+texture coordinates bend with the depth as on the console (the title's
+bridge, city and hills were drawn with textures sliding across them
+before). A triangle with one w (the text, the screen rectangles) is
+weighed evenly on the screen, as before.
 
 **Textures.** Each stage whose texture mode is 1 (a 2D texture) reads the
 texture set on it (the set-texture call), level 0, through the stage's
@@ -547,6 +579,29 @@ order function_358d0 gives; a linear texture's coordinates are in texels,
 a swizzled one's in fractions of its size (function_35b90 scales them so).
 The game's font (function_1eff0, function_1f5c0) is format 0x1d: linear,
 4 bits a channel, a transparent white border round every glyph.
+
+**Cube maps and the other texture modes** (round 337). The texture mode
+is 5 bits a stage in the program's texture-modes word, and stages 1 to 3
+have 4 bits each in its dot-mapping word and two bits in its
+input-texture word (which earlier stage's texel a dot product reads).
+Mode 3 reads a cube map at the direction the stage's first three
+coordinates give: the face is the largest part and its sign (the faces
+in the order +x, -x, +y, -y, +z, -z: function_1d7d0 locks them in that
+order), the other two parts over the largest give the place on the face,
+read as a flat texture's with its edges clamped. A cube map's levels lie
+one after another within each face, and a face is rounded up to 128
+bytes (the device's layout in `graphics_memory.c`). Mode 4 gives the
+coordinates themselves as a colour. The dot-product modes take an earlier
+stage's texel as a vector by the stage's mapping (the parts as they are;
+each byte signed about 128, which is what function_023540's program asks
+for: the flat normal 0x8080ff is 0, 0, 1; the byte as a two's complement
+number; two 16-bit values) and multiply the stage's coordinates by it:
+mode 17 keeps the product for the stages after it, mode 9 reads a flat
+texture at stage 1's and its own products, mode 11 a cube map at the
+three products of stages 1 to 3, mode 12 a cube map at the eye's
+reflection about that vector (the eye from the fourth coordinates of
+stages 1 to 3). The title scene uses modes 1, 3, 9, 11, 12 and 17; a
+mode not run yet is counted and reads zero.
 
 **The pixel program.** The game's pixel programs are register combiner
 words (function_35b90 builds the text's): up to eight general stages,
@@ -588,19 +643,68 @@ times function_12fa0's scale over w plus the centre, registers -86 and
 before the division is recovered from the window place and w; a triangle
 wholly nearer than the near plane is dropped, one across it is cut where
 its edges reach the plane (every output weighed there too) into one or
-two, which go back to the window the same way and are then culled. The
-stencil test is counted, not run.
+two, which go back to the window the same way and are then culled.
 
-**With the Vulkan backend.** The backend's pipeline has no pixel stage
-yet: a draw that needs one is drawn in memory by the software path (the
+**The stencil test** (round 337). With the stencil-enable render state
+on, the reference and the pixel's stencil byte (the depth word's low
+byte), both through the stencil mask, are compared by the
+stencil-function render state (the compare functions the depth test
+has), before the depth test. A failing pixel takes the stencil-fail
+operation, one that passes it and fails the depth test the depth-fail
+operation, one that passes both the pass operation: the game's two
+(keep and replace with the reference, which function_15370 and
+unknown_03bcb0.cpp set) and the others of the public OpenGL numbers
+(zero, one more or less stopping at the ends or going round, every bit
+turned); the write mask covers the bits changed. When the alpha test is on and a failing
+test changes the stencil, the pixel's colour is worked out first and the
+tests come after the alpha test, so a pixel the alpha test drops changes
+nothing.
+
+**With the Vulkan backend.** The backend draws no pixel stage yet: a
+draw that needs one is drawn in memory by the software path (the
 backend's image is brought to the memory first, and back before it is
 read or presented), and the notes count such draws. A draw with the
-depth test brings the backend's depth image to the memory the same way.
+depth or stencil test brings the backend's depth image to the memory the
+same way, and so does a draw without the pixel stage whose triangles
+need weighing through 1/w (the backend's pipeline weighs evenly on the
+screen).
+
+Since round 337 the backend makes each shape of pixel stage the game draws
+with into a host shader and pipeline once (`graphics_shader.c`, called from
+the draw's way to the rasteriser): the shape is the texture modes and which
+stages have a texture, the program's combiner words, the alpha test's
+compare function and whether the depth is on w; the constants, the fog
+colour, the alpha reference, the depth clip planes and the textures'
+coordinate scales would come from a uniform buffer per draw (binding 4),
+the textures from bindings 0 to 3, so the game's materials share shaders.
+The fragment shader does what `graphics_pixel.c` does, step for step in
+single precision: each register is four numbers, the input mappings,
+products and dot products, the multiplexer on R0's alpha, the scales and
+biases, the final combiner, the alpha test as a byte, and with the depth
+on w the depth from one over the fragment's w (left out beyond the depth
+clip planes). The notes count the shapes the host device took and
+refused; `pixel_test.cpp` checks that the host device takes all of its
+own (11 shapes, none refused), and every shape tried in a scratch run
+passes the public SPIR-V validator (the 23 the title draws with in its
+first 30 s, and 400 made from random combiner words, texture modes and
+mappings). The words must be right: the software Vulkan driver does not
+refuse a malformed shader but takes the program down with it. Drawing with them is the next step:
+the textures as host images (decoded through the device's own texel
+reader, kept per frame), the blend factors and operations, the depth
+and stencil tests and their operations as pipeline state, a render pass
+with the depth image beside the colour one, and the check comparing the
+result with the software path's.
 
 **Choices where the game's code shows no value:** the alpha and colour
 as bytes for the alpha test; the magnifying filter when the texture
 changes by at most one texel a pixel; the fog register's factor (fog is
-not run); texture modes other than 0, 1 and 4 read as zero and counted.
+not run); texture modes other than 0, 1, 3, 4, 9, 11, 12 and 17 read as
+zero and counted; a cube map is read at level 0 with its faces' edges
+clamped and the face's magnifying filter; a dot-product vector's bytes
+are rounded to the nearest; where two parts of a cube map's direction
+are equally large the earlier face (x, then y) is taken; the stencil
+test before the depth test, and after the alpha test when a failing
+test would change the stencil.
 
 ## Draws from vertex streams
 
@@ -722,12 +826,16 @@ game writes are counted, not read.
 
 ## What a headless device cannot give
 
-- Pixels beyond what is drawn so far: no stencil test, no fog, no cube
-  or volume textures, texture modes other than 2D textures and
-  coordinates as colours, no points or lines; linear 32-bit targets
-  only. Visibility tests count no pixels. The software pixel stage is
-  slow (the title screen runs at about 5 frames a second on the host);
-  the backend draws none of the pixel stage itself yet.
+- Pixels beyond what is drawn so far: no fog, no volume textures, no
+  mip levels (level 0 is read), texture modes other than those above, no
+  points or lines; linear 32-bit targets only. Visibility tests count no
+  pixels. The software pixel stage is slow: with one thread the title's
+  3D scene took 3 to 4 s a frame on the host (155 frames presented in
+  the first 75 s, 55 million pixels through the pixel stage); with the
+  drawing threads (8) close to a second (217 frames and 238 million
+  pixels in the same 75 s).
+  The backend makes the pixel stage's shaders but draws none of the
+  pixel stage itself yet.
 - A window: frames go to a file (`HALO2_PORT_FRAME_FILE`); the window
   waits for a yes, since it would open on the user's display.
 - The `0xf0000000` view needs the addresses 0xf3145000 to 0xf4000000 free

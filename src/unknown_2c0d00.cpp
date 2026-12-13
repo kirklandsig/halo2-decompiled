@@ -1812,6 +1812,29 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // array at each use (no object index local) 863 (3713 B); the sphere radius and `local_4d3867` given descriptive
 // names 718 (same code); the other actor's facing test on `local_4d3867` (`&& !local_4d3867`) 882 (3718 B).
 // Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x2c0d00, 0x29a190 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a; the
+// no-actor store lead re-measured 544 and with `enabled` ahead of the settings test 377). On that 377 the object
+// distance block still computes the radius sum first (ours XMM3) where retail computes the offset z, y, x first and
+// the radius last (XMM0). Forms on main: the object offset through the existing vector3d_from_points3d 862 (3713 B);
+// the distance test as `length_sq3f(&offset) > object_radius * object_radius` with no squared local 863 (3713 B); the
+// squared length declared ahead of the radius with the test as `distance_squared > object_radius * object_radius`
+// 718; the same test with main's declaration order 718 (both the same code); the entry dot as
+// `dot3f(previous_direction, direction)` 720. Body unchanged.
+// M3 lane GB r120 (22 untried compiled fast trials across 2 batches; control 718 at 3731/3731 B, +0x4a, 923/921 insns,
+// aligned 204, masked 109; body unchanged): rewriting the distance skips as `!(distance_squared <= r * r)` (object
+// alone 718 [211/103], sphere alone 718 [200/101], both 718 [207/95]; `d2 > r * r` sphere/both 718 [202/102, 210/97])
+// evaluates both offsets ahead of the radius products while keeping retail's `comiss r*r, d2; jb`, and on the held 377
+// lead (`else straight = true;` + early `enabled`) gives 383 (3731 B, 923/921 insns, +0x91, aligned 194, masked 85;
+// with `d2 > r * r` + vehicle `vector3d_from_points3d` + direct `*(long *)(object + 0x248)` 482 [174/99]; with `!(d2 <=
+// r * r)` + direct `0x248` + swapped marker/moving dots + parenthesised flags 522 at 3713 B, 917/921 insns [168/87]).
+// Other forms on main: vehicle offset through `vector3d_from_points3d` + `dot3f` (offset or direction first) 862 (3713
+// B, 917/921 insns), plus dropping `vehicle_index` 843 (exact 3731/3731 B, 921/921 insns, aligned 184, masked 106,
+// matching the `cmp [edi + 0x248], -1` vehicle tail); aggregate vehicle offset + `dot3f` 857 (3716 B; with both `!(d2
+// <= r * r)` 854); `dot3f(direction, velocity)` on the vehicle/moving velocity dots 715 (-3, operand order, under bar);
+// `dot3f(direction, &marker->matrix.left)` 718 (aligned 206); `switch (type)` 826 (3764 B); block-local `vehicle_actor`
+// 720; sphere difference through `vector3d_from_points3d` 862 (3713 B); parenthesised `combined_flags`,
+// `object_index != settings->unknown18`, and re-reading the unit definition for `no_obstacle` all tie 718 (same code).
+// Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

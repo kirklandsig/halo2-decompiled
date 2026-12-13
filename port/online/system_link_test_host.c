@@ -1,7 +1,8 @@
 /* port: the host side of the system link test (system_link_test.cpp): a
    pause, a steady clock, whole-file writes and reads, which the two
    copies of the game use to hand each other the host's session summary
-   and to say they are done, an end without exit-time destructors, and a
+   and to say they are done, a look at the environment for the tests'
+   switches, an end without exit-time destructors, and a
    fault report (the game test's: where a copy stops). Host code, built for the host's own 32-bit ABI
    with the online folder's RUNTIME_CC (build_test.py); every function is a
    plain C call with the cdecl convention written out, since the test is
@@ -17,6 +18,7 @@
 #include <signal.h>
 #include <ucontext.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -93,6 +95,13 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int si
 	}
 	close(file);
 	return total;
+}
+
+/* 1 when the environment has the name, else 0 (the test's switches; the
+   game's own headers declare no environment calls) */
+int PORT_LINK_TEST_CALL port_link_test_has_setting(const char *name)
+{
+	return getenv(name) != 0;
 }
 
 /* ends the process with the status once the output is out, without the

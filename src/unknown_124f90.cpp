@@ -4393,6 +4393,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Select the seat by parent presence 487, with default index 485, across the state lookup 503. The last
 // and the early location default recover test bx, bx and both cmovne in 0xe8 but lose the loop-head
 // or esi, -1. The original still spills the first mode and carries NONE in EBX. Body unchanged.
+// F558 (336). The first mode still spills at ESP+0x80 with NONE in EBX. Set NONE only in the
+// inactive arm and publish both indices, just cluster or just leaf after the branch from the
+// location 521/541/552, from scalar outputs 546/548/530. The first two location forms get
+// test bx, bx and both cmovne at 0xe4 but load NONE in the inactive block. Use s_127401 for
+// the outputs with fallback field copies 575, whole copy 732. Object with mode by assignment
+// or initializer 466 each, mode with parent 467.
+// Mode with unit or seat 470/487, parent with seat 475. Shared location with the two-step
+// rotation 558 at 2327 B gets the 0xe8 frame and test bx, bx, still no loop-head or esi, -1.
+// Select the vector3f_scale result or source 482, update the source pointer only on rescale
+// 517, select its in-place result 465, fill the scaled value on both arms 449. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
