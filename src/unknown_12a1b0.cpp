@@ -886,6 +886,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // (same code), `datum_get_inlined(data, data_datum_index(data, index))` 234 (331 B), and an `audible != 1` split-latch
 // `continue` 198 (312 B). 0x11bed0 stayed expanded in all twelve. Body unchanged; still BLOCKED-BY 0x11bed0's inline
 // decision.
+// M3 lane GC r65 (12 untried compiled fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run and 0 caveats on 0x21a100; control 77
+// at 217/217 B, +0x1, al=79, mk=52; body unchanged): on round 88's datum walk (148, 271 B, 0x11bed0 expanded), a
+// file-local unchecked inline element getter, a file-local inline per-index update helper, a file-local inline
+// datum-latch helper, byte-stride pointer arithmetic, a file-local inline audible predicate, and direct
+// `data_datum_index(data, function_16bc00(data, 0))` entry all score 148 (271 B, al=53, mk=34); outer `if (data !=
+// NULL)` 151 (271 B), and with a file-local inline spatial-update helper 144 (268 B, mk=28); shared `word` slot for
+// element lookup and latch start 139 (265 B); explicit `short *` salt lookup in the latch 132 (259 B). On HEAD 77:
+// byte-stride pointer arithmetic 77 (identical) and a file-local inline spatial-update helper 72 (217/217 B, al=92,
+// mk=62, -5 under bar and one-caller helper, not kept). 0x11bed0 stayed expanded in all twelve. Body unchanged; still
+// BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
