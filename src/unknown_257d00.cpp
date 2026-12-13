@@ -3666,6 +3666,20 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 399; memcpy inside normalize2d's argument (address formed first) 399 (all the same code); the result as `long`
 // returned as `(short)` 399 (same code), with case 13 as `{ local_30 = 1; goto local_31; }` 471 (2400 B). Body
 // unchanged.
+// M3 lane GD r61 (16 compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0
+// and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx, al=134, mk=65; body unchanged):
+// on HEAD: interleaving case 6's `0x29` and `0x48` ORs across the two `1000.f` stores (plain byte ORs or a byte bitfield
+// view) still folds both into `0x69` (`399`, same code each); `cmd = &local_1->command` + `&local_0->position` `399` (same
+// code); replacing raw `local_0` byte offsets with typed `s_actor_view` fields `399` (`2420 B, act=ebx, al=131, mk=64`);
+// copying `local_0->unknown458` as a typed `vector3f` in the tail `619` (`2416 B, +0x9, act=edi`); keeping `vector3f_assign`
+// and case 4's facing copy while applying retail case 7/8->0, case 5, no case 13, held case 18/21 refs, direct case 20
+// `dx/dy/dz`, `0x465 ? 1 : 0`, and `0x456` before `0x458` `475` (`2396/2396 B, +0x51, act=ebx, 611/623`). With case 2's
+// turn facing as an aggregate copy (dropping `actor` below `state` -> `act=edi`, `+0x9`): + case 20 `dx/dy/dz` `607`
+// (`2400 B`); + inline case 2 2D dot `607` (both `607`; + tail scalar copies `633`); + `arg_2->flags3` in cases 6/18/21/14
+// `607`; + case 7/8->0, case 5, no case 13, typed actor fields `644` (`2368 B`); full clean retail base (case 2 aggregate,
+// case 4 `dot3f`, case 7/8->0, case 5, no case 13, held case 18/21 refs, case 20 `dx/dy/dz`) `652` (`2356 B, mk=69`), +
+// inline 2D dot + `0x465`/`0x456` `655` (`mk=66`), + `arg_2->flags3`/`unknown8` everywhere `652`, without case 4 `dot3f`
+// `640` (`2372 B`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -927,6 +927,16 @@ struct s_flagged_keys
 // Consuming its slot before or after the flag update 223/208. NOT kept: one-use key, larger frames.
 // Returning just the slot and datum or writing them together keeps 0x198 but hoists the bound
 // into EDI. Pool step 67/67, remembering step 143/143, either index scan with the setter 138/138.
+// M3 lane GD r61 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=17, mk=6; body
+// unchanged): on 65 base, a key-pointer push method, an entry-pointer push helper, a `long &` slot-returning method, and
+// a `long const &` push helper all evaluate `entry->key` after `flagged.count` and tie `65` (same code each); wrapping
+// `keys` in `s_flagged_keys` too `179` (`439 B, +0xd`). On the match-only value-taking push `51` base (`+0x11d, al=8,
+// mk=4`): `counts[2]` array view at `+0x38`, existing `bit_vector_test` (`include/bit_vector.h`) inside a file-local
+// step copy, `byte flag` with `datum->flag = 1`, `for (long next = iterator->index + 1; ...)` scan, and an inline
+// iterator-begin helper all tie `51` (still hoisting `[ebx+0x38]` into `edi`); inlining `get_table_c`/`get_entry_c`
+// `140` (`393 B, +0x0`); a datum-storing iterator class (`while (walker.next())`) `137` (`382 B`, breaks `0x19c190`).
+// Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
