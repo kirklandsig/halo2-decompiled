@@ -3656,6 +3656,20 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // the response flags local typed `dword` 1193; the response selection as one conditional expression initialising the
 // type 1125 (same code); the game mode local typed `char` (the field's type) 1169 (4792 B); the direction declared
 // bare and assigned from the velocity 1125 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane GC r71 (22 compiled untried fast trials across 2 batches with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560,
+// 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 all MATCH except the projectile_normalize trial, 0xf8eb0 982, 0 caveats;
+// control 1125 at 4808/4828 B, +0x2, fr=0x21c, al=619, mk=419; body unchanged): impact velocity-noise multiply order
+// (and unary minus), bounce `velocity += reflected - displacement`, `bit_vector_set` on impact parameters and on
+// settle bits 4/14, `word` response/potential-response fields with `short response_type`, inline `(real)` falloff
+// cast, typed struct fields in place of raw byte offsets, `vector3f_add_scaled` bounce parallel, `4 || 5` bounce test,
+// and loop-scoped `dword i` all tie 1125 (4808 B, same code except `4 || 5` al=620); retail sound-request store order
+// 1125 (al=672); bounce `dot3f` (either arg order) 1142 (4792 B, al=609); `mode` local at all four checks 1145
+// (fr=0x220); falloff `*=` then `PIN` 1152 (4792 B); reusing `settled` at the second check 1155 (4784 B, fr=0x220);
+// combined bounce `reflected` without separate parallel/perpendicular scales 1165 (4792 B); `projectile_random_range`
+// or `function_259d0` with `0.0f` lower bound for impact velocity noise 1193 (4808 B, `function_259d0` al=614: matches
+// retail's `fld` ahead of the random step and `fstp st(0)`; same 1193 with `function_11ce20` arg swap and named
+// fields); single-return `i*i + k*k + j*j` `projectile_normalize` 1223 (4792 B, breaks 0xfa580 and 0xfbd40). Body
+// unchanged at 1125; still BLOCKED-BY 0xfaa30.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
