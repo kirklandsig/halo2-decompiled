@@ -1733,6 +1733,23 @@ void swarm_leader_detach(long actor_index);
 // with folded unlink checks, inline actor-iterator init, inline unit detach with `s_object_position_view`,
 // `data_datum_index` without `result = 0;`, early-return iterator step (`!= NONE` or `== NONE` first), and dropping
 // the `data` local inside the iterator step all tie 297 (996 B, fr=0x24). Body unchanged (59).
+// M3 lane GB r127 (30 compiled untried fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the
+// 4-form (3 trials), file-local force-inline slot-stop helper taking the slots array and `slot_index = slot_index + 1`
+// both tie 4 (980 B, same code), while `unsigned short slot_index` scores 259 (964 B, fr=0x20, emits `movzx`/`sbb`).
+// On handler-named H (27 trials): `unsigned short slot_index` and `(unsigned short)slot_index < 4` alone each score
+// 100 (980/980 B, 283/283 insns, fr=0x24, masked 16/15: dropping `xor edx, edx` keeps `actor_index` in `EDI` and puts
+// `lea` after `test`, though emitting `sbb` and still spilling the walk pointer); `long` byte-offset memory walk 283
+// (964 B, fr=0x1c, folds walk pointer); file-local force-inline slot-argument helper taking a `long` index 293 (996 B,
+// 287/283 insns); flipped `!actor->unknown007` with `else if` 298 (996 B); two-call `for` on `prop_iterator` 405
+// (1078 B, fr=0x20); `s_data_datum_iterator` passed to `data_iterator_next_inlined` (directly or with `prop` copy,
+// alone or combined with `void *other` and `actor_query_object`), `short` byte-offset memory walk (`for` or `do-while`),
+// `(long)` memory-type cast, empty-`if`/`else` on `actor == other`, `prop_iterator` and `!handler->stop`, pointer-arith
+// and `(long)`-index handler lookup, `data`/`index`/`datum_index` init order, `void *other`, explicit `!= 0` on
+// `unknown00a`/`unknown007`/`unknown009`, existing `actor_query_object` in unit detach, one-call `for` and in-condition
+// `prop`/`other` declarations, `s_slot_memory_entry &` reference in memory body, and file-local force-inline prop-release
+// helper taking one or two pool pointers all tie 297 (996 B, fr=0x24). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
