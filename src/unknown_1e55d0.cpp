@@ -1101,6 +1101,26 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // existing `vector3f_add_scaled` `34`, a `point3f const *` origin pointer `35`, `rate` before `position` with
 // `velocity.{j,k} * rate` `35`, existing `real_point3d_set` `112`, and a shared `s_game_time_globals *` local `348`.
 // Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r134 (27 compiled untried source trials + 1 repro across 2 batches with all 14 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70
+// and 0xdc370 MATCH every run, 0 caveats; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (7),
+// late-defined static non-inline capsule helper `514` (`984 B`, out of line), late-defined static shape-membership
+// helper `280` (`1224 B`), typed physics view with inline accessors, late-defined static case-6 countdown helper, and
+// a file-local velocity-apply helper (`__forceinline` or late-defined static) all tie `262` (`1192 B`); wrapping
+// HEAD's exact shape block inside a `__forceinline` helper scores `252` (`1184/1164 B`, stopping `0xdc370` expansion;
+// NOT kept: one-caller helper is match-only). On the held `1164 B` 2-level move-helper patch using plain `(bool)((flags
+// >> 5) & 1)` without the 1-bit bitfield and without the address-taken `physics` temporary (held as a patch; 20
+// compiled untried): passing `*(long *)(state + 4)` straight to the 2-level move helper with a double-eval `MAX`
+// capsule clamp and a file-local shape-membership helper inside the shape helper reaches `32` (`1164/1164 B, +0x175`,
+// matching 339/341 instructions including the post-`0xb87b0` `xmm` reload order and leaving only `movss xmm0, [ebx];
+// mulss xmm0, xmm2` vs `movaps xmm0, xmm2; mulss xmm0, [ebx]`); dropping `state`, `input`, `out`, or both `state` and
+// `input`, typed physics accessors, binding the velocity reference inside the `0x20` block, declaring a velocity
+// pointer right before `switch`, `velocity * rate`, `origin + rate * velocity`, `origin + velocity * rate`, and a
+// file-local velocity-apply helper (alone or with an inline tick-length getter) all tie `32` (`1164 B, +0x175`); a
+// `__forceinline` position-step helper `34`, array-indexed velocity `35`, `z,y,x` position order `39`, velocity
+// reference declared first `47` (`+0x21`), `move_index` before `rate` `69` (`1168 B`), velocity pointer before entry
+// store `189` (`1164 B`), late-defined static move helper `388` (`960 B`), and late-defined static shape helper `740`
+// (`756 B`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
