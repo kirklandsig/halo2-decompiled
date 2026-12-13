@@ -6,10 +6,9 @@
 #include "globals.h"
 #include "unknown_0259d0.h"
 #include "timed_effect.h"
+#include "unknown_01dcc0.h"
 
 s_timed_effect_globals *g_5093e0;
-dword g_4b5690;
-byte g_4b569d;
 long g_4ba04c;
 point3f *g_468718 = (point3f *)&g_440a00.red;
 point3f *g_468720 = (point3f *)&g_440a20.red;
@@ -72,10 +71,10 @@ void function_01fcd0(void)
 	if (g_5093e0)
 	{
 		memset(g_5093e0, 0, sizeof(s_timed_effect_globals));
-		if (g_4b5690)
+		if (g_4b4b58[18].data)
 		{
-			if (!g_4b569d)
-				g_4b569d = 1;
+			if (!g_4b4b58[18].flag95)
+				g_4b4b58[18].flag95 = 1;
 		}
 	}
 }
