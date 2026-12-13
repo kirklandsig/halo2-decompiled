@@ -1651,6 +1651,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // first +0x7b). Build all three axes or the full transform out of line 989/1007 each, expanded
 // 582/399/571 and 522/584/605. With magnitude3d, scale_particle_vector_2b in the sphere block
 // or the two-axis operation 543/474.
+// M3 lane 5 r323 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B). Forms: one pointer to the sphere arm's up axis for its negate and both crosses 629 (2807 B); one pointer
+// to the left axis for the first cross, the normalize and the second cross 632 (2791 B); the sphere arm's two flags
+// stored ahead of its depth 352; the sphere test held in a named bool for the count and the arm test 640 (2824 B); the
+// direction table declared ahead of the face table re-measured 322. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
