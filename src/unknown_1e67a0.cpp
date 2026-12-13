@@ -1833,6 +1833,12 @@ struct s_physics_initial_state
 // the guard with direct channel or pointer 129/137. Existing function_293133 with
 // local angle, product at call, sample scaled in place or direct axis 185/194/194/178.
 // NOT kept: destination pointers and alternate rotation.
+// M3 lane 11 r238 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Sign-equivalent cross spellings (a negated cross flips its side dot; the side product
+// keeps its sign when both are negated, or the test turns to `>= 0.0f` when one is): both crosses as (vector, goal)
+// 125 (1386 B); only the old cross so, test `>= 0.0f`, 106 (1386 B); only the new cross so, test `>= 0.0f`, 96 (1387
+// B); both so with the moved-away dot as (rotated, goal) 125 (1386 B); both so through the existing cross3f_staged 125
+// (1386 B). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
