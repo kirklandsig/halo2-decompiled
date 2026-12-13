@@ -1622,6 +1622,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1396, clean `if/else` + late `sqrt` 1507 at `imul=0`, duplicate `found` flag 1387 at 6238 B, shared loop counter
 // 1418, `local_50` first + `havok_component_rigid_body_get` 1418, combined 1437, `local_60` scale+add 1405, direct
 // `local_56` 1445, `normalize3d(&local_48)` 1408, + early `local_48`/`found` 1428) stay search-first. Body unchanged.
+// M3 lane 5 r323 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B, frame 0x5cc). Frame reading: every address above +0x128 (the dedup list, the impact record, the query
+// results) sits exactly 0x40 above retail's, so the extra bytes are all in the small homes. The back end keeps every
+// aggregate here in its own home (none shares, even across the two loops), and the five inlined magnitude copies take
+// 12 bytes each, 60 of the 64; retail's magnitude rows read the vector's own home (`fld [v+8]; fmul [v+8]`, k, j, i),
+// so its helper has no copy, and one 4-byte cell is still to find. Forms: both arrays declared at the function's top
+// 1409; both arrays declared after the two velocity outputs 1457 (6249 B); the query results declared ahead of the
+// dedup list 1291 (same code); the magnitude copy declared and then assigned 1291 (same code); the ray record and its
+// test in a block of their own 1292 (each frame 0x5cc). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

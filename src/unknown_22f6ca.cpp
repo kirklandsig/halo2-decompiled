@@ -795,6 +795,46 @@ void function_22fba9(c_class_1473c9 *screen)
 // flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
 // model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
 // (421 B). Body unchanged.
+// AC699 tested a memcpy template for animation (models, texts, both, first three
+// lists, indexed lists, all) 31/55/63/149/157/164. Copying count or table for
+// models 174/41, texts 73/59, both 191/68, grids 102/93, all 248/203. The 174
+// and 191 push through ESI but spill the model index and add calls.
+// Copying the grid byte, both grid bounds or all six bounds 99/120/265.
+// Direct memcpy for the model or text animation type 23 each (same code).
+// A long count copy, a combined copy and test, or a test selecting the count
+// by data member for models, the final two or all outer loops 23/23/140 each.
+// Publishing the index at scope exit after a successful creation, on leaving
+// the iteration, with the index reserved before creation or with the factory
+// result captured directly, for models, grids or all indexed lists 23 each.
+// AC701: advancing the grid cell at the call or on return 36 each. Taking the current
+// index and advancing before the lookup for grids, groups, bitmaps, models, texts or
+// both final lists 91/119/171/41/59/70. Advancing on return for texts, models, both,
+// groups or bitmaps 33/36/46/116/167. Checking the live bound and returning the
+// child through an output for models, texts, both, grid cells, groups or all four
+// 35/27/46/69/98/113. Returning the comparison for models, texts, both or cells
+// 18/58/54/84. Positive branch for models or both 35/46. NOT kept: one-caller helper.
+// The 18 uses SETL and TEST at the loop top and loses the signed back edge. Both
+// resets still differ and the model animation still copies ESI to EAX.
+// Keeping the pane and index together from lookup or after it 143 each, adding
+// the parent 144, activity or a member walk 146 each, unchanged with separate
+// final passes. A local index with the parent, activity or member walk, all lists
+// together / final passes separate 24/24, 54/54, 54/54. NOT kept: grouped state.
+// AC704 still has the reversed text and model clears and extra ESI copy at the model push.
+// Returning owner and child together for models, texts, both or all lists 24/30/28/144,
+// as success outputs 23/23/23/159. Adding the ordinal for models or models and bitmaps
+// 70/228. Resolving owner and definition at the signed bound for models, texts or both
+// 35/27/46, returning the comparison 18/58/54. The 18 is held as a patch. Its one-caller
+// helper groups the owner with a one-use definition pointer in the loop test. Both
+// changes need a match. SETL and TEST replace the signed back edge.
+// Advancing the byte offset at lookup for grid, group, both, text, model or both final
+// lists gave 48/44/67/35/74/74 with a guarded loop and 51/46/72/36/69/69 with a for loop.
+// The 74 pushes through ESI but spills the ordinal and uses EBX for the offset.
+// An initial ordinal of NONE for no pane with a NONE or sign test 167/161. Establishing
+// it before or after activity, or returning it with pane or pane and activity outputs,
+// 66 each. These match the model loop but zero the grouped lists with EBX.
+// Returning pane and starting index by value with zero or NONE on failure 152/167,
+// returning the pane with an index output 25/164. The 25 gets the text AND but moves
+// the initial XOR before the pane call and keeps the model AND and screen copy.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

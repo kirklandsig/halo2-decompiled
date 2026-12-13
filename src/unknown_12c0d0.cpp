@@ -1889,6 +1889,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // loop's two stores swapped (`wait` cleared first) 188; the load test as `loaded != NULL` and `unscaled == false`
 // 188; the fallback test as `result == NULL` 188; the final flag store in braces 188 (all the same code). Body
 // unchanged.
+// M3 lane GD r62 (22 compiled untried fast trials + 1 repro across 2 batches with all 9 peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats; control
+// 188 at 651/658 B, +0x16; body unchanged): on HEAD 188: a file-local scale-override helper 188 (same code); a
+// file-local default-texture switch helper with an uninitialised texture local and `failed = true` 192 (`663 B`);
+// `result = bitmap->texture; return result;` + three-return default-texture helper + `failed = true` 198 (`669 B`).
+// On single-assignment ahead of nested throttle (`224`, `671 B`): `result = bitmap->texture; return result;`,
+// three-return default-texture helper, and all-`goto done` tie `224`; `goto done` on early exits `220`; a file-local
+// throttle helper `220`; direct-return default-texture helper `211`; main's priority chain `229`. On rebuilt `65`
+// lead (`656/658 B, 223/223, al=27, mk=18`): three-return default-texture helper, `case 2`/`__assume(0)` helper,
+// direct `block_indices[arg_1]` double read in `0x12c990`, and `i != 3` loop all tie `65`; early `return` in
+// `0x12c990` `else if` ties `65` (breaks `0x12c990` 16); ternary default-texture expression `72` (`658 B`); direct-
+// return default-texture helper `213`; default-texture helper with a local (`= NULL` or uninitialised texture or
+// resource local) `218` (`664 B`, drops `result=ESI`); `(word)` touch cast in `0x12c990` `305` (breaks `0x12c990` 34
+// and `0x12c450` 12). Body unchanged at 188.
+// M3 lane GD r64 (24 compiled untried fast trials across 2 batches with all 9 peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH throughout, 0 caveats; control 188 at 651/658 B,
+// +0x16; body unchanged): on HEAD 188: swapping `0x12c990`'s `(request, wait)` parameter order to `(wait, request)`
+// (updated at definition and calls), `if (!candidate) continue;` in the fallback loop, `long flags`, `loaded = NULL`
+// beside `result`, and `long const &` block index in `0x12c990`'s `else if` all tie `188` (`651 B`, same code); nested
+// `if (result) return result;` + `failed = true` switch and two-use `throttle = g_4e6470` + `failed = true` switch both
+// `198` (`669 B`); nested `if (g_4e6470 > 0)` with a named format-match bool `209` (`661 B`). On E1 + repeated
+// `priority = 2` + `failed = true` switch: `(wait, request)` and `throttle` local both tie `220` (`669 B`); `throttle` +
+// `format_mode` locals `224` (`671 B`). On single-assignment nested throttle (`224`): `(wait, request)`, full single-exit
+// (both `0x200` and shared return), nested `if (result) return result;`, `if (!candidate) continue;` with loop priority 2,
+// `if/else` `wait` store, and format-match bool all tie `224` (`671 B`); shared-return single-exit alone `220` (`667 B`);
+// `0x200` single-exit alone `205` (`679 B`); `priority = 2` before `level` `232` (`679 B`). On the held `65` lead:
+// `(wait, request)`, `if (!candidate) continue;` with loop priority 2, and `long const &` in `0x12c990`'s `else if` all
+// tie `65` (`656 B`); `priority = 2` before `level` `111` (`665 B`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

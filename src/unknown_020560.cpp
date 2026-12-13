@@ -2237,6 +2237,30 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `samples`: `offset.n[0..2]` + 2nd-diff `particle_direction_squared_2b` `435` (`2122/2122 B, fr=0x28`); `delta.n[]` +
 // `offset.n[]` on `entries` `782` (`2307 B, fr=0x30`); `if (second) { ... } else copy_light_sample(first, ...)` +
 // 2nd-diff `particle_direction_squared_2b` `415` (`2112 B, fr=0x28, mk=123`, `-3` under keep bar). Body unchanged at 418.
+// M3 lane 3 r383 (H2M_FAST with 0x22750, 0x22c30, 0x24550 and 0x23690, all MATCH each run; control 418 at 2094 B,
+// aligned 273, masked 262). A parenthesised pair keeps its grouping, so retail's (k + j) + i was pinned in scan 2: the
+// distance as `offset.i * offset.i + (offset.k * offset.k + offset.j * offset.j)` 646 (2039 B); the projection as
+// `delta.i * offset.i + (offset.k * delta.k + offset.j * delta.j)` 440 (2111 B); both 646; both with scan 2's offset from
+// `source->entries[i]` 628 (2057 B, masked 76: two walking pointers, the pass counter at +0x18 and both sums grouped as
+// retail; left are `nearest` in memory in scan 1, no spill of delta.k or of the offset's first member, and a zero
+// register shared from the top that also feeds the fallback's zero pushes); that with the distance as
+// length_sq3f(&offset) 628 (same code); the grouped distance with dot3f on that form 628 (masked 116); the offset through
+// the vector's array member with both grouped sums 572 (2109 B), with the delta through it too 572. Body unchanged.
+// M3 lane GC r61 (14 compiled untried fast trials + 1 repro with all 5 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020 and 0x23690 MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c, al 273, mk 262; body
+// unchanged): forming `s_light_sample const *sample = &source->entries[i]` ahead of `if (i != nearest)` with late
+// `first` gives 591 (`2080 B, fr=0x20`), + shared `best_distance` + early `fraction` + `if (second) ... else`
+// copy gives 546 (`2122/2122 B, fr=0x20`) with `distance_sq3f` and 635 (`2051 B, mk 113`) with
+// `particle_direction_squared_2b(&offset)`, + direct `j,k,i` offset + `particle_direction_squared_2b(&offset)` 635
+// (`2051 B`), + direct `i,j,k` offset + 2nd-diff `particle_direction_squared_2b` 584 (`2140 B, fr=0x2c`). On
+// `samples`: shared `best_distance` + late `first` 439 (`2088 B, fr=0x1c`). On `point3f const *sample_pos` with
+// early `first`: direct `j,k,i` offset gives 635 (`2051 B`, 1-diff) and 584 (`2140 B, fr=0x2c`, 2nd-diff);
+// `opposite` ahead of scan 1 + late `first` + direct `i,j,k` offset + 2nd-diff gives 465 (`2129 B, fr=0x2c,
+// 579/580 insns`, dead store at `[esp+0x28]`, `nearest` still in memory). On the rebuilt 402 lead (`2124 B,
+// fr=0x2c, 580/580, al 91, mk 60`): shared `best_distance`, early `fraction`, and `sample` ahead of `if (i !=
+// nearest)` all tie 402 (same code); shared `best_distance` + early `fraction` + `if (second) ... else` copy 408
+// (`2124 B, mk 87`); `opposite` ahead of scan 1 + late `first` 539 (`2107 B, fr=0x20, mk 111`, `nearest` still in
+// memory). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

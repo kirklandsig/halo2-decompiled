@@ -3680,6 +3680,14 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // case 4 `dot3f`, case 7/8->0, case 5, no case 13, held case 18/21 refs, case 20 `dx/dy/dz`) `652` (`2356 B, mk=69`), +
 // inline 2D dot + `0x465`/`0x456` `655` (`mk=66`), + `arg_2->flags3`/`unknown8` everywhere `652`, without case 4 `dot3f`
 // `640` (`2372 B`). Body unchanged at 399.
+// M3 lane 1 r242 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Allocator trace on main: the tail's 0x6d4 pair is the first pair of scratch
+// temporaries after the cursor reset (EAX, ECX) and normalize2d's argument then reuses EAX without moving the cursor,
+// where retail forms that address (`lea eax`) ahead of the pair, which then takes ECX and EDX. Forms aimed at an address
+// temporary ahead of the pair: the pair as one 64-bit copy 399; the copy as the argument itself
+// (`normalize2d(&(local_20 = pair))`) 399; a file inline copy that returns its destination, passed to normalize2d 399
+// (all three the same code); the pair as a two-long array with an initialiser 401 (2416 B: only case 2's dot operands
+// swap); the 2-D local declared at function scope 399 (same code). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
