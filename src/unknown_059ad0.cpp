@@ -5251,6 +5251,18 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // Derive success from refusal before the masks 236, at their join 201, after disconnect 258, track
 // acceptance through the version test 276. session_state_is_live 320 on entry or 118 with separate
 // outcomes (extra call), inline depth one 433 (member lookup inlined). NOT kept: flags and order.
+// AC696. Carry the recipient number / member state pointer to the reply
+// on the structured map test. Set success after sending or in an else
+// after the map phase 96/334 each, on deciding to reply 331/334, before
+// sending 233/336. Reply before the map phase 238/348.
+// Return directly after sending 105/342, mark success on setting the
+// reply flag 331.
+// Test acceptance before / after eligibility. Start with known senders
+// 360/412, grant replies only on the two relevant paths, before the host
+// sender check or by default 328 each in either order.
+// At 96 the reply is last but AL tests both flags, success stores an
+// immediate and the disconnect omits the result test. Nine padding bytes.
+// NOT kept: flags, order and one-use field copy.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

@@ -1617,6 +1617,27 @@ void function_245400(s_source_245400 const *source, long index,
 // 210/208/248, saved short codes decoded first 232/212/250. The 164s get the 0x2c frame
 // and the entry to +0x35 but reuse k from the other normal.
 // cross3f_staged ties all three tests with the original loads and both record forms.
+// AC696. Original loads with sweep_transform_vector, sweep_transform_point,
+// both, function_290852 or function_290a16 after scaling 163 each.
+// Decode both sides before forming the edge with a second record pointer /
+// both pointers. Sweep vector alone or both transforms 172/172, either
+// with dot3f 112/116. Second pointer and sweep point alone 138,
+// function_290852 with the original sum or dot3f 172/112.
+// function_290a16 after scaling 138/138, also dot3f 158/160.
+// At 112 the 0x2c frame and XMM3-5 agree but two of 783 bytes are padding.
+// The first mask follows the second spill, k reloads and both transforms
+// start from up instead of forward. NOT kept: order and grouping.
+// Sweep vector with cross_out_11ea30 and dot_11ea30 on original loads 213.
+// Decode through the second record with dot_11ea30 and cross3f,
+// cross_out_11ea30 or vector_basis_cross 112 each. The last two with
+// the original sum 172 each, cross_out_11ea30 with dot3f 112.
+// Both records with either of the last two and dot_11ea30 116 each.
+// With edge preparation from the table, index and second material, test
+// equality outside or inside, return the start point 189 each or success
+// 181 each. Add sweep_transform_vector and dot3f for 129 in all four.
+// With both records and those helpers 136 for either return. Pass both
+// codes, return the point 218, with those helpers 203 or success 199.
+// NOT kept: one-caller helper.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
