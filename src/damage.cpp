@@ -3291,6 +3291,20 @@ struct s_unit_event
 // (`1868 B`); on `if/else if/else goto after_destroy` (`293`): `function_b9c60` + `function_138880` `293`, a file-local
 // campaign-state helper + `function_138880` `293` (`al=24, mk=4`), `objects` in vehicle + uniform `*(word *)` `369` (4
 // callers lost). Body unchanged at 420.
+// M3 lane GD r64 (18 compiled untried fast trials + 2 repros across 2 batches with all 17 matched peers 0xd6800,
+// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880,
+// 0x138860, 0xa7a30, 0xb9c60 and 0xe68c0 MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): on clean
+// HEAD (`&region_index` kept): reading `accumulator` once through its address at `0x400000`, a file-local campaign-state
+// inline helper, and a 4-use `dword *` pointer to `accumulator->flags` all tie `420` (`1868 B`, same code); adding
+// `objects` across `0x60`/`0x300`/`0x20000` with `unit_weapon_in_slot` and `function_e6900` gives `465` (`1868 B`). On
+// main's two-arm destroy on the `29` base (repro `519` at `1852 B`, `accumulator` steals `ESI` from `datum_offset`):
+// reading `accumulator` through its address (at `0x400000`, all flag sites, section sites, without `objects`, or with
+// `unit_get_current_weapon`), `bit_vector_set` on `accumulator->flags`, the campaign-state inline helper, uniform
+// `s_damage_object_datum`, and the 4-use `dword *` pointer to `accumulator->flags` all tie `519` (`1852 B`; with
+// `function_a7a30` `523`); a `word *` section-mask pointer (alone or with the `dword *` flags pointer) gives `503`
+// (`1868 B`, `accumulator` still takes `ESI`). On the rebuilt `29` lead (`1868/1868 B, +0x76`): `function_a7a30` alone
+// `79` (`1868 B, +0x5a`); ternary `switch` destroy `289` (`1884 B`, triggers `mov esi, 1` and `cmp [eax+8], esi` with
+// `flags & 1` first, adding `shr/and/dec/dec`). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6923,6 +6937,22 @@ struct s_damage_object_creation
 // all tie `29`; `piece_node` local `53` (`809 B`); `short i` in the section loop `191` (`808 B`); non-`break` `for` or
 // `while` (`i < node_count && first_node == NONE`) `215`/`215` (`808 B, fr=0x13e0`); `for` (`&& first_node == NONE`)
 // with `break` and inner `do/while` with `break` both `248` (`776 B, fr=0x13dc`). Body unchanged at 167.
+// M3 lane GD r64 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xdb810, 0xdbb40, 0xd6800,
+// 0xd8a40, 0xa6430, 0xd5b60, 0xd5de0 and 0xba690 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0; body
+// unchanged): on clean HEAD: a 3-use pointer to `states`, a file-local pointer-taking inline section bit-test helper,
+// `(short)(1 << i)` section OR stores, a `model_index` local ahead of the model guard, `long section_count = 0;` at
+// entry assigned inside `if (info)`, and `long i = 0;` before `section_count` inside `if (info)` all tie `167` (same
+// code); merging the outer guard and loop into `while (detached_nodes > 0 && crate != NONE)` `219` (`795 B`); stepping
+// a `byte *node` record cursor in the node loop `214` (`799 B`). On retail's NONE-preset `for/break` search (`223,
+// fr=0x13dc`): stepping a `byte *node` or typed 8-byte struct record cursor in the node loop (alone or paired with a
+// stepped `node_states` cursor) hits `167` (`797 B, fr=0x13e0`, keeping `detached_nodes` in memory and emitting retail's
+// `or eax, -1; xor ecx, ecx; ...; mov eax, ecx` search, while swapping `node_states`/`node_count` into `EDI`/`EBX` and
+// computing `node` ahead of `jle`; with match-only `dword first_mask` + two-use `piece` `157` at `796 B`, NOT kept); a
+// stepped `node_states` cursor alone `223` (`fr=0x13dc`, `248` with `first_mask` + `piece`); `states` pointer, merged
+// `while`, `memcpy` for `up`/`forward`, and `goto` out of the search all tie `223` (`793 B, fr=0x13dc`); component-wise
+// `up`/`forward` copies `219` (`819 B, fr=0x13dc`); match-only `first_mask` + `piece` + `for/break` + a two-use crate
+// pointer ahead of the guard `149` (`808 B, fr=0x13e0`, adds a search count guard, NOT kept). On the rebuilt `29` lead:
+// `creation.unknownb8 = true` ahead of `unknownc0`/`unknownbc` `30` (`808 B`). Body unchanged at 167.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
