@@ -915,6 +915,18 @@ void function_11bed0(s_location *location, point3f const *point);
 // `if` + `do-while`, and raw byte-mask test tie 77 (identical code); 3-case `switch` and `>= 1 && <= 1` 81 (`222 B`);
 // no `sound` local 86 (`207 B`); pre-advance + `continue` 92 (`232 B`). `0x11bed0` stayed expanded (`c=2`) in all
 // eighteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GB r135 (14 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=79, mk=52; body unchanged): on round 88's datum walk (8), `audible != 1`
+// `goto` skip, constant-first `1 == audible`, and `s_record_pool_iterator` holding `data`/`datum_index` all score 148
+// (`271 B, al=54, mk=34`); `s_sound_position &` reference inside `if` and a file-local inline helper taking
+// `s_sound_position &` both 136 (`265 B, al=50, mk=24`); existing `record_pool_lookup` 113 (`252 B, calls=3`); existing
+// `datum_get_absolute` 162 (`286 B, calls=3`); carrying `slot = index & 0xffff` across entry/latch 151 (`273 B`). On
+// HEAD 77 (6): `audible != 1` `goto` skip ties 77 (same code); `s_sound_position &` reference inside `if` 72 (`217 B,
+// al=92, mk=62`, -5 under bar and field reference, not kept); early `if (index == NONE) return;` + `do-while` 83
+// (`206 B`); next start index local ahead of `if` 84 (`222 B`); existing `datum_get_absolute` 87 (`206 B,
+// calls=4`); single sound-pointer assignment in `while` header 109 (`186 B`). `0x11bed0` stayed expanded in all
+// fourteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
