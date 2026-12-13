@@ -2672,6 +2672,19 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // declared ahead of the size local 6 (same code); the query copy also passed to the resize 169 (914 B); a named close copy
 // in the close arm 118 (917 B). On main: the write copy with the stored checksum word copied out by memcpy 114 (917 B, the
 // close's copy lost). Body unchanged.
+// F582 with the stored checksum copied by memcpy. Pairing the count destination with flags
+// by pointer or reference, aggregate/constructor/completion method 5 each, returned pair
+// 144 each (ESI across the wait). Returned pointer for submission only 10, flags first 130,
+// raw flags 10, adding offset/size/buffer 134/134/35. At 10 the flags take ECX but the count
+// address takes EAX early, so the file loads into ECX after the push and the close copies to EDX.
+// Returning flags with the live file pointer, reference or slot, or flags first 5 each,
+// constructed pointer pair 13, both buffer orders 128. The 5s still load the file late.
+// Native and file handle union at write or close 114 throughout. With a saved write file
+// and the original checksum, pairing close validity and file in either order by aggregate,
+// constructor or output pointer 105 each (setne), returned validity/file first 119/112.
+// With the checksum copy and saved write file, polling a two-state result, a returned byte
+// record or its copied byte at entry, in the loop or both 114 each (917 bytes, no close copy).
+// The 5 is held as a patch. NOT kept: one-use checksum copy, grouped inputs and two-point gain.
 // @retail 0x213970
 void function_213970(void)
 {
