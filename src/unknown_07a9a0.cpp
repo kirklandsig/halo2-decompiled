@@ -2606,6 +2606,30 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // spread first, 0x7e796, then the count, 0x7e7b0, so the drop is positional and the length moves away: NOT kept);
 // the group's rated count cleared ahead of its total 855. Still BLOCKED on the link's inline choices (the top
 // 0x192e60 a call in retail, the capacity switch and the loop's lookups expanded). Body unchanged.
+// F578. Retail uses the same +0x44 area for machine IDs and 16 dword bins. The output pointer
+// arrives in EDI at +0x78. Here EBX takes it at +0x7, before EBP is saved. Separate roster and
+// capacity tests, then separate bounds, then both pointers first, on the original loop,
+// scoped IDs and long bins with session_summary_get_player_value, or also joining the machine
+// scan to the result 1235/1095/1076, 1235/1091/1116, 1119/1033/1053. Two booleans before
+// or after the null checks 1091/862 or 930/911. All give ret 8 and lose 0x6d4c0 and 0x73530.
+// With the scoped arrays and shared player call, lookup for a selected index only. Separate
+// roster and variant tests 1035, booleans 905/925, lower bound under upper 1036, both upper
+// limits together 820, interval after pointers 888, roster result first 963, accepted roster
+// then bounds 968, early pointer exit 917. With separate or final machine scan, upper selector
+// 968/855, interval first 964/839, upper bound first 964/880, roster first 820/859, roster
+// first with variant_upper_place 970/855. One rejection after the scan with either size test 855.
+// On the last roster and selector scan, balance failure clears result 977, early excess exit
+// 874, one group check for excess and mask 935 with either branch. Mask exit or type 5 exit
+// 855, unrestricted counts first 832 with nested or flat party tests.
+// Unconditional lookup with roster first, both pointers first or interval first and a final
+// scan 994/998/993, both upper limits and separate scan 961. All lose both callers.
+// Using s_session_summary and the XUID guest test on the original loop 855, shared player
+// call 986, also scoped IDs and long bins 964. Paired upper limits with direct or selected
+// lookup 961/820, direct lookup and roster-first scan 994.
+// The 820 has frame 0xb4, ret 4 and 2836 bytes, but calls 0x193300 and expands 0x1931a0 and
+// 0x193250. The 832 has the other six retail calls but still expands 0x193250. Both held as
+// patches. NOT kept: extra index test, changed test order and array scope, reversed mask
+// arms on the 832. The original frame and lookup differences remain.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
