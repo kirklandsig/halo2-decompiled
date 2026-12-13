@@ -848,8 +848,88 @@ int main()
 		TEST_CHECK("pixel", "text among glyphs off the grid: a glyph on the grid keeps its exact colour", exact);
 		TEST_CHECK("pixel", "rows no glyph covers keep the clear", untouched);
 		printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
+		/* what the backend holds against the memory, through a lock: the
+		   same frame; with the check the memory is the software path's,
+		   and the two weigh the glyphs' coordinates across a triangle and
+		   the four texels the filter reads each in its own single-precision
+		   way, so a pixel can land either side of a rounding point */
+		{
+			unsigned long apart = 0;
+			int most = 0;
+			D3DLOCKED_RECT locked;
+			D3DSurface_LockRect(g_back, &locked, NULL, 0);
+			for (DWORD y = 0; y < g_height; y++)
+				for (DWORD x = 0; x < g_width; x++)
+				{
+					DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = ((DWORD *)g_read)[y * g_width + x];
+					if (a == b)
+						continue;
+					apart++;
+					for (int shift = 0; shift < 32; shift += 8)
+					{
+						int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
+						if (d < 0)
+							d = -d;
+						if (d > most)
+							most = d;
+					}
+				}
+			D3DSurface_UnlockRect(g_back);
+			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
+			TEST_CHECK("pixel", "the back buffer's memory holds the frame the backend drew, through a lock (with the "
+				"check: the software path's frame, its filtered glyph pixels at most one step apart)",
+				checking ? most <= 1 : apart == 0);
+		}
 		D3DDevice_Swap(0);
 		g_frames++;
+	}
+
+	/* ---- before frame 6: a render target read as a texture, as the game
+	   reads its own (function_1df20 makes linear headers over them, and
+	   later passes read them as textures): a 64 x 32 linear texture whose
+	   surface is the target of two clears, then drawn on the back buffer
+	   on whole pixels, point read, through a program that gives texture
+	   0. With the backend on it reads the target's own image, with no copy
+	   to the memory. Frame 6 clears the back buffer after ---- */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
+		unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS];
+		bool read = false;
+		port_vulkan_pixel_counts(before);
+		if (level)
+		{
+			D3DDevice_SetRenderTarget(level, NULL);
+			set_viewport(0, 0, 64, 32);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff204080, 1.0f, 0);
+			set_viewport(8, 4, 16, 8);
+			D3DDevice_Clear(0, NULL, 0xf0, 0x80c0a060, 1.0f, 0);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
+			glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			read = true;
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+					if (read_pixel(200 + x, 100 + y) !=
+						((x >= 8 && x < 24 && y >= 4 && y < 12) ? 0x80c0a060u : 0xff204080u))
+						read = false;
+			D3DDevice_SetTexture(0, NULL);
+			D3DResource_Release(level);
+		}
+		if (texture)
+			D3DResource_Release(texture);
+		port_vulkan_pixel_counts(after);
+		TEST_CHECK("pixel", drawing ? "a render target read as a texture: the back buffer holds its two clears, read "
+			"from the target's own image" : "a render target read as a texture: the back buffer holds its two clears",
+			read && (drawing ? after[16] > before[16] : after[16] == 0));
 	}
 
 	/* ---- frame 6: the depth test, as the game's 3D draws set it
@@ -1395,8 +1475,26 @@ int main()
 	{
 		unsigned long counts[8];
 		port_backend_counts(counts);
-		TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed",
+		TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
+			"by more than one step in a byte",
 			counts[6] == (checking ? (unsigned long)g_frames : 0) && counts[7] == 0);
+		{
+			/* the backend's pixel stage: with the backend on every draw
+			   through the pixel stage is the backend's, none left to the
+			   software path; only frame 5's off-grid glyphs one step apart */
+			unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
+			port_vulkan_pixel_counts(c);
+			TEST_CHECK("pixel", drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
+				"blends, the alpha, depth and stencil tests, 1/w), leaving none to the software path" :
+				"without the backend no draw goes through its pixel stage",
+				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 : c[0] == 0);
+			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone; "
+				"no depth buffer a depth step apart (the test's depths come out exact)",
+				c[14] == (checking ? 1u : 0u) && c[15] == 0);
+			printf("backend pixel stage: %lu draws, %lu left to the software path, %lu texture images, %lu uploads, "
+				"%lu samplers, %lu pipelines; checked pixels one step apart %lu, two to four %lu, more %lu\n", c[0],
+				c[1] + c[2] + c[3] + c[4] + c[5], c[6], c[7], c[8], c[9], c[11], c[12], c[13]);
+		}
 		{
 			/* the backend makes each shape of pixel stage drawn (the
 			   program's words, the texture modes, the alpha test, the depth

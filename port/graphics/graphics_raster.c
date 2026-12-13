@@ -426,7 +426,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				}
 				memcpy(dtdx, &dpdx[4], sizeof(dtdx));
 				memcpy(dtdy, &dpdy[4], sizeof(dtdy));
-				port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy);
+				if (port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy) && band == 0)
+					port_pixel_counts.past_level0++;
 				/* the depth's plane: the window z (weighed on the screen as
 				   the colours), or one over w, which is what the screen
 				   weighs evenly for w */

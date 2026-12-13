@@ -429,16 +429,18 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int cube)
 		(unsigned long long)(faces - 1) * s->face_bytes + level.size > PORT_VIDEO_PHYSICAL_END)
 		return;
 	/* a texture the device draws into as well (a render target the game
-	   reads back as a texture): with the drawing backend on, what its
-	   image holds comes to the memory first */
-	if (port_vulkan_on())
-		port_vulkan_memory_access(texture->Data);
+	   reads back as a texture): with the drawing backend on, its image
+	   holds the pixels; the backend reads that image as it is, and the
+	   software path brings it to the memory first (graphics_target.c) */
+	s->physical = texture->Data + level.offset;
 	s->bits = (BYTE const *)port_video_pointer(texture->Data + level.offset);
 	s->format = format;
 	s->width = level.width;
 	s->height = level.height;
 	s->pitch = level.pitch;
 	s->bytes = (DWORD)port_format_bits(format) / 8;
+	s->size = level.size;
+	s->levels = (texture->Format >> 16) & 0xf;
 	s->linear = port_format_linear(format);
 	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
@@ -453,6 +455,16 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int cube)
 			s->palette = (DWORD const *)port_video_pointer(palette->Data);
 	}
 	s->on = 1;
+}
+
+void port_sampler_decode(struct port_sampler const *sampler, DWORD face, float *out)
+{
+	struct port_sampler s = *sampler;
+	DWORD x, y;
+	s.bits += (size_t)face * s.face_bytes;
+	for (y = 0; y < s.height; y++)
+		for (x = 0; x < s.width; x++, out += 4)
+			port_texel(&s, x, y, out);
 }
 
 /* ---- the draw's state ---- */
@@ -538,6 +550,26 @@ int port_pixel_begin(struct port_pixel_state *state)
 				port_graphics_note("graphics: a pixel program's texture mode the pixel stage does not run yet: "
 					"counted, read as 0");
 			}
+		}
+		/* the fog register (3) as an input of a general stage's halves or
+		   of the final combiner, with fog on (the game turns it on at
+		   start-up, unknown_01cf50.cpp): its factor is read as 1 (fog is
+		   not run yet), counted so a frame that needs fog shows */
+		if (D3D__RenderState[D3DRS_FOGENABLE])
+		{
+			DWORD count = state->definition.PSCombinerCount & 0xff, i, shift;
+			int fog = 0;
+			for (i = 0; i < count && i < 8; i++)
+				for (shift = 0; shift < 32; shift += 8)
+					if (((state->definition.PSRGBInputs[i] >> shift) & 15) == 3 ||
+						((state->definition.PSAlphaInputs[i] >> shift) & 15) == 3)
+						fog = 1;
+			for (shift = 0; shift < 32; shift += 8)
+				if (((state->definition.PSFinalCombinerInputsABCD >> shift) & 15) == 3 ||
+					(shift && ((state->definition.PSFinalCombinerInputsEFG >> shift) & 15) == 3))
+					fog = 1;
+			if (fog)
+				port_pixel_counts.fog_reads++;
 		}
 		/* stage 2's cube map at three dot products needs stage 3's */
 		if (state->texture_modes[2] == 11 && state->texture_modes[3] != 12 && state->texture_modes[3] != 17)
@@ -1122,10 +1154,13 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 }
 
 /* the texture coordinate change across one pixel decides magnified (at
-   most one texel a pixel: the magnifying filter) or not */
-void port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4])
+   most one texel a pixel: the magnifying filter) or not; past level 0 is
+   more than the square root of two texels a pixel (the level of detail
+   past a half), on a texture with more than one level */
+int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4])
 {
 	DWORD stage;
+	int past = 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		struct port_sampler const *s = &state->samplers[stage];
@@ -1133,7 +1168,10 @@ void port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4],
 		float ux = dtdx[stage][0] * sx, vx = dtdx[stage][1] * sy, uy = dtdy[stage][0] * sx, vy = dtdy[stage][1] * sy;
 		float rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
 		state->magnified[stage] = rho <= 1.0f;
+		if (s->on && s->levels > 1 && rho > 2.0f)
+			past = 1;
 	}
+	return past;
 }
 
 /* the depth test: the compare functions the alpha test has, the pixel's

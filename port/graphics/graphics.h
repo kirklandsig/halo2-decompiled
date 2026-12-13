@@ -361,6 +361,9 @@ struct port_sampler
 	int cube;                    /* a cube map: six faces, face_bytes apart */
 	DWORD face_bytes;
 	DWORD format, width, height, pitch, bytes;
+	DWORD size;                  /* level 0's bytes (of one face) */
+	DWORD levels;                /* the texture's levels (level 0 alone is read) */
+	DWORD physical;              /* level 0's physical address (a render target's image is found by it) */
 	int linear;                  /* coordinates in texels (else in fractions of the size) */
 	int swizzled;                /* texels in function_358d0's order */
 	DWORD address_u, address_v;  /* D3DTSS_ADDRESSU and V */
@@ -415,9 +418,15 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
+/* level 0 of a sampler's texture (one face of a cube map) as the pixel
+   stage reads its texels: four floats a texel (red, green, blue, alpha),
+   width a row, rows from the top (the drawing backend's copy of it) */
+void port_sampler_decode(struct port_sampler const *sampler, DWORD face, float *out);
 /* a triangle's texture coordinate change across one pixel (x, then y):
-   chooses the magnifying or the minifying filter per stage */
-void port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
+   chooses the magnifying or the minifying filter per stage; 1 when a
+   stage reads a texture with more levels so far minified that a device
+   reading the levels would read past level 0 (counted: mip levels) */
+int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
 /* a pixel's colour (red, green, blue, alpha) from its colours and texture
    coordinates: the textures and the pixel program */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
@@ -455,6 +464,8 @@ struct port_pixel_counts
 	unsigned long perspective;          /* triangles whose colours and texture coordinates were weighed through 1/w */
 	unsigned long cube_lookups;         /* pixels read from a cube map */
 	unsigned long dot_lookups;          /* pixels read through a dot-product texture mode */
+	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
+	unsigned long past_level0;          /* triangles minifying a texture with more levels past level 0 */
 };
 extern struct port_pixel_counts port_pixel_counts;
 /* a triangle's corner to the fixed-point step both rasterisers work in:
@@ -601,6 +612,10 @@ char const *port_vulkan_depth_format_name(void);
    as newer from here on (with the check the memory is never behind, and
    what the game writes is found by comparing) */
 void port_vulkan_memory_access(DWORD physical);
+/* the same for a read alone (a render target the pixel stage reads as a
+   texture): the memory is brought up to the image, and the image stays as
+   new as the memory, so the next draw into it needs no copy back */
+void port_vulkan_memory_read(DWORD physical);
 /* brings the target's image up to date with the memory when the memory is
    newer and waits for the host device; 1 when there is an image. With the
    check, the image is then compared with the memory, byte for byte. */
@@ -647,6 +662,35 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 /* makes the draw's pixel stage into a host shader and pipeline once per
    shape (graphics_vulkan.c); 1 when the host device took it */
 int port_vulkan_pixel_shader(struct port_pixel_state const *state);
+/* a draw through the pixel stage by the drawing backend (graphics_vulkan.c):
+   its shader, its textures as host images, the blend, depth and stencil
+   tests as the pipeline's state, its constants in a uniform buffer; on the
+   target's image and the depth buffer's. 0 when the backend did not draw
+   it (the caller draws it in memory, after port_vulkan_memory_access on
+   the target and the depth buffer), 1 when it did, 2 when it did and the
+   check wants the same draw in memory too (then port_vulkan_software_drew
+   after it) */
+int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
+/* the check: the software path drew the same draw in memory, within the
+   rectangle (and on the depth buffer's memory): the kept copies follow,
+   so what was drawn is not taken for the game's own writes */
+void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1,
+	struct port_pixel_state const *pixel);
+/* the backend's pixel stage, for the notes: draws it drew; draws it left to
+   the software path because the host device refused the shader, a texture
+   it could not take, a border colour it has not, the depth buffer, and
+   any other reason; texture images made and texture uploads; samplers;
+   pipelines made and refused; and the check's pixels: compared pixels
+   that differed by one step in a byte at most, by two to four, by more;
+   and the frames whose differing pixels were each one step apart at most
+   but too many for the check's few (the pixel stage's filtered and
+   weighed colours: not counted as different); the depth buffers whose
+   differing depths were each one step apart at most, with the same
+   stencils (the depth from 1/w: not counted as different); render
+   targets read as textures from their own images (no copy to the memory) */
+#define PORT_VULKAN_PIXEL_COUNTS 17
+void port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the shapes the host device took, refused, and those past the backend's
    room for them */
 void port_vulkan_shader_counts(unsigned long counts[3]);
