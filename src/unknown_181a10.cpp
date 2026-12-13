@@ -1733,6 +1733,31 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // member by member from the transform 308 (1245 B); one entity local for the root guard (`type == 1 ? entity :
 // NULL`, tested) reused by the else arm's lookup 238 (same code); the plane declared inside each decode arm 238
 // (same code); the next node's shape in a named local inside an `if (first->next)` block 307 (1245 B). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x182020 and 0x182b90, all MATCH each run; control 238 at
+// 1247/1243 B, frame 0x40). Retail's copy run after the key clamp loads the origin z, y, x and the hit y, x, z with
+// float moves; the hit lands in one 12-byte home at +0x2c, the distance at +0x28, the origin's x at +0x38 and its y and
+// z in the cells the node pointers used. Forms: the origin `point3f const` 238; declared, then assigned 238; the
+// origin and the hit in one declaration 238; the hit `point3f const` 238 (all the same code); the distance computed
+// ahead of both copies 305 (1245 B). Body unchanged.
+// M3 lane GD r62 (26 compiled untried fast trials + 1 repro across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH throughout; control 238 at 1247/1243 B, +0x2, fr=0x40, al=149, mk=101; body unchanged): bound-first nested `if`
+// clamp (`limited = 1; if (limited <= value) { limited = 16; if (limited >= value) limited = value; }`) in
+// `batch_shape_pointer` (plain, empty-`if`/`else`, `const &` bounds, or with a file-local material-data helper) hits
+// `320` (`1243/1243 B, al=146, mk=90`, emitting exact 9-insn `mov ecx, 1; cmp; mov ecx, 0x10; cmp; mov ecx, eax; cmp
+// ecx, eax` while still keeping value-first `cmp eax, ecx` and 1 data load; same on both clamps `320` at `mk=100`);
+// bound-first `const &` ternary clamp ties `238`. `switch (data >> 29)` with `case 5` / `case 1` / `default: __assume(0)`
+// hits `238` (`1243 B, al=144, mk=100`), whereas `case 1` / `case 5` / `default: __assume(0)` (plain or through a
+// file-local key-decode helper) hits `323` (`1227 B, al=129, mk=88`), matching all 20 consecutive decode+instance
+// instructions `0x1824e2..0x182530` verbatim including unsunk `and ecx, 0x1fff` ahead of `dec eax; je`; combining that
+// switch with the bound-first `if` clamp gives `340` (`1222 B, al=125, mk=76`), + kind-24 `shape` local `346` (`mk=77`),
+// + `root->type == 1/2` + scoped `next_shape` `321` (`1221 B, al=132, mk=72`; with `default` switch `308`). On the
+// match-only `short material` beside `valid` lead (`fr=0x44`, `229` repro at `1243 B`): `plane_distance_to_point` in
+// both arms `230` (`1243 B, al=151`), + file-local in-place plane transform `309`, + `real_point3d_set` for `origin`
+// `310` (`1249 B`), + `z,y,x` `origin` and `y,x,z` `hit` helpers + aggregate publish `315` (all keep `origin`
+// contiguous); + `case 1`/`case 5`/`__assume(0)` `324` (`229` order `323`, decode helper `324`), + bound-first `if` clamp
+// `338`/`339` (`al=125, mk=76`), + `shape` `345`, + all pieces `332` (`mk=73`); `229` + bound-first `if` clamp (default
+// or `case 5`/`case 1`/`__assume(0)`) `327`/`327`. Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

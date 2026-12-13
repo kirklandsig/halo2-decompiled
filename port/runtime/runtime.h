@@ -110,11 +110,15 @@ BOOL port_find_continue(void *find, WIN32_FIND_DATA *data);
 const char *port_find_folder(void *find);
 void port_find_free(void *find);
 
-/* ---- gamepads (input.c, gamepad_evdev.c) ---- */
+/* ---- gamepads (input.c, gamepad_evdev.c, gamepad_script.c) ---- */
 
 /* the hooks a host input backend calls are in host_input.h; the runtime's
    own event-device backend starts with XInitDevices */
 void port_evdev_start(void);
+/* the scripted gamepad (gamepad_script.c): starts the script that
+   HALO2_PORT_GAMEPAD_SCRIPT names, once; 1 when the variable is set (the
+   event devices are then not searched), 0 when it is not */
+int port_gamepad_script_start(void);
 
 /* ---- time (times.c) ---- */
 

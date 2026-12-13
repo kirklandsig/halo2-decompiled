@@ -529,6 +529,15 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // at +0xb, also with the shared direction or movement and unit getters. The copied output then 1243.
 // Clearing both pointers on the absent path 1184 at +0x15. A private entry and flag lookup with
 // the presence test outside or inside 1165/1258. The actor offset still dies before the alert cases.
+// M3 lane GB r121 (10 untried single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and
+// 0x1fdbf0 MATCH each run; control 1101 at 5112/5128 B, +0x2, fr=0xac, al=572, mk=211; body unchanged):
+// `switch (type)` for target-change and target stores 1122 (5104 B, al=584, mk=224); `switch (actor->target_type)` for
+// target evaluation 1281 (5152 B, fr=0xb0); `long type` 1110 (5116 B, al=609, mk=200); structured `if/else` removing
+// `goto proximity` 1101 (same code); `vector3f_add` on `aim_offset_step` + `aim_offset` alone 1101 (al=570, mk=209);
+// `if/else if` in place of `switch (state)` 1076 (5103 B, al=605, mk=225, NOT kept: drops retail's jump table);
+// second `switch (entry->special_mode)` `case 2:` first 1101 (same code); ternary `flags810` bit updates 1124 (5092 B);
+// direct `actor->first_scale` without `scale` local 1099 (5116 B, al=594, mk=235, -2 under bar); combined false alert
+// arms `unknown488 || (!unknown4a1 && unknown4a2)` 1102. Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

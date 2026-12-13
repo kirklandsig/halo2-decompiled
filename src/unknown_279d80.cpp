@@ -440,7 +440,8 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 }
 
 /* the transforms of the nodes the object-space parent nodes set */
-real_quaternion_transform g_502430[255];
+/* 16-byte aligned, as retail places it (0x502430): the animation pass reads it with aligned SSE loads */
+__declspec(align(16)) real_quaternion_transform g_502430[255];
 
 /* the transform helpers (unknown_11cb00.cpp) */
 void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
@@ -2724,6 +2725,14 @@ void function_27dd10(void)
 // M3 lane 3 r382 (H2M_FAST with 0x281b60 and the six matched walk users, all MATCH each run; control 2 / 2): the same
 // five parameter-order forms on the shared walk as 0x281b60's r382 entry, each 2 / 2 (the count reload still ahead of
 // the flags reload). Body unchanged.
+// M3 lane 11 r238 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x2898b0/0x27f530,
+// all MATCH unless noted; control 2 / 2; scores here / 0x281b60): in function_288572 the node index copied into a
+// per-iteration local at the bit-set arm's top for the lookup, both root scales and both applies 2 / 2 (0x288570 120);
+// the interpolation's three saves and three sets through a pointer to the settings global 2 / 2 (0x285750 37, 0x288570
+// 120, 0x289580 78), with the three restores through it too 2 / 2 (0x285750 37, 0x289580 78); the inner loop on its own
+// node index with the shared index set to the group end after it 391 / 394 (1735 B, every walk user regresses); the
+// destination mask read once into a local at the helper's top 414 / 403 (1745 B, every walk user regresses). Body
+// unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3437,6 +3446,14 @@ void function_2818e0(void)
 // definition and at every call: function_288572's count first 2 / 2; its component first 2 / 2; function_288573's
 // output pointer first 2 / 2; node_destination_get's out-parameter first 2 / 2; node_flags_test's index taken by
 // `long const &` 2 / 2 (all five leave pass 0's count reload ahead of the flags reload). Body unchanged.
+// M3 lane 11 r238 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x2898b0/0x27f530,
+// all MATCH unless noted; control 2 / 2; scores here / 0x281b60): in function_288572 the node index copied into a
+// per-iteration local at the bit-set arm's top for the lookup, both root scales and both applies 2 / 2 (0x288570 120);
+// the interpolation's three saves and three sets through a pointer to the settings global 2 / 2 (0x285750 37, 0x288570
+// 120, 0x289580 78), with the three restores through it too 2 / 2 (0x285750 37, 0x289580 78); the inner loop on its own
+// node index with the shared index set to the group end after it 391 / 394 (1735 B, every walk user regresses); the
+// destination mask read once into a local at the helper's top 414 / 403 (1745 B, every walk user regresses). Body
+// unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

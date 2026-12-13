@@ -1811,6 +1811,31 @@ struct s_physical_block_iterator
 // declared bare and assigned just ahead of the walk 185 (first +0x1d); the busy and oldest tests reading the block's
 // time through the segment time just set from it 301 (1196 B); the oldest test with the time comparison first 39
 // (first +0x17e). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). Lane 7
+// r278's out-parameter page-count lead rebuilt 97 (1213 B, first +0x356: only the deletion walk differs, where retail
+// sums `pages + best.offset` into the pages register, keeps the best offset in EDI and compares a copy of it in EDX,
+// and holds the record base in EBX). On it the walk's first test as main's `offset < best.offset + pages` 93 (first
+// +0x338: the sum goes into the best offset's register, the second test reads the best offset from memory and the
+// insertion tail sets up NONE in EDI ahead of the allocation test again). On that 93 form: the second test as `best.offset
+// < offset + pages` 93, as `pages + offset > best.offset` 93, the first test as `best.offset + pages > offset` 93, as
+// `offset < pages + best.offset` 93, both tests negated under one `!( || )` 93 (all the same code).
+// A forced-ranking search of 24 single decisions on the 93 form and 16 on the 97 form found nothing lower (best 96:
+// the record base in EBX). Body unchanged.
+// M3 lane GA r125 (34 untried compiled fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B, +0x1cc;
+// body unchanged): on clean HEAD, a file-local inline clamp-minimum helper and renaming the page-count local tie 201,
+// calling record_pool_iterator_step directly 270 (1163 B), and single-if duplicated-head insertion 212 (1227 B). On the
+// held 35 lead (repro 35 at 1213 B, +0x338, aligned 29, masked 9): two-return page-count helpers (`return p + 1`,
+// increment before return, or `if/else` return) drop the page count's Pass-1 penalty and snap both the deletion bit-scan
+// (maximum EDI, bit EBX) and the entire insertion tail (result EDI, NONE EBX) to retail, scoring 306 (1213 B, +0xa,
+// shifting the size argument to EDX / `ret 8`); an in-place shifted size parameter scores 346 (`ret 8`, stays EBX/EDI).
+// Tying 35 on the lead: inline or forced-inline `>` clamp-minimum helpers, a clamp-local copy, shift/mask/remainder locals
+// or `(size, page_shift)` parameters or pointer/reference out-parameter through a local in the page-count helper, a nested
+// limit-clamp `if`, and a file-local block-lookup helper. Other forms on the 35 lead: `<` clamp-minimum helper 36, a
+// file-local entry-fill helper 37, a named admission bool 37, segment pages stored ahead of segment time 41, single-if
+// duplicated-head insertion 56 (direct pool 56, hoisted NONE 74, segment pages first 62, early previous 75, embedded
+// allocation 56, early return 349), inline page count with renamed local 95, record_pool_iterator_step 211 (1165 B).
+// Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

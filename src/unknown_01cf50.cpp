@@ -6117,6 +6117,22 @@ dword g_4b8430;
 // the first two groups' XMM0 and XMM6. Common selector 319, packed field at every read 452.
 // Shared double period 294, real or double phase 342/364, fraction 352/364, arc 352/358,
 // radians 366. NOT kept: lookup grouping, order and precision. Typed lead held as a patch.
+// F560 (127). On typed geometry, forward.j crosses two growth calls and forward.k three.
+// The second still restores forward.j before scaled up.i at +0x736. Scalar forward or all
+// axes at the join, clamp or first matrix row 255/424 each. Scaled forward or up before
+// attribute 11 gives 225/224, after it 281/157. Inline angle from the packed word as real
+// or double 2/18, from the code 2, shared four-bit range or fraction 2/2, divide after
+// conversion 13. Default transform first 137, flag bitfield or direct page bounds 2/2.
+// Scope the draw by sign, upper bound, variant or count 2 each. NOT kept: grouped lookup,
+// order and one-caller helpers.
+// F561 (127). On typed geometry the grow at +0x728 still restores XMM3 before XMM2.
+// Strip at the join or after attribute 11 as in the other three-row draw 290/258.
+// Translation scalars there 2/2. Read the next row's position, forward, up or all
+// components before each preceding attribute 2/255/269/424. Angle, size, both
+// bitfields or both with the normal 2 each. Decode both codes ahead of lighting in
+// dwords, words or bytes 481/478/478. Paired trig outputs from the code or a real
+// or double angle 369/26/34, round both after cosine 8/12/16. NOT kept: grouped
+// lookup, order and one-caller helpers.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6843,6 +6859,21 @@ extern dword g_4e6494;
 // Inline supported pass, entry, part, section, prepared indices or strip 3 each with the record
 // early, 48 at setup. At 3 the +0x266 header still takes EAX, at 48 geometry takes ECX and the
 // section goes through EAX. NOT kept: grouping, order and one-caller helpers.
+// F560 (129). At +0x266 the header still occupies EAX until the record loads. A mesh
+// reference from the part, pass or header through setup and the strip gives 3 each with
+// the program resolved first, 48 each with the tag reference read at setup. Separate
+// stream input before the header, before the record or after it 3 each. Plain / grouped
+// pass, kind predicate before material 201/201, eligibility bool or combined guard 126/3
+// each. First two exclusions together 3. Construct or fill a typed selection through the
+// header / program 48/3 each, return it by value 109/113. NOT kept: grouping and order.
+// F561 (129). At +0x266 the pass header still takes EAX until the record load.
+// Named tag slot, table, entry tag reference, data reference or its address 3 each.
+// Instances, data references, slots or field addresses along all three tag reads 3 each.
+// Separate table, element index and tag at or before support with grouped / plain /
+// block lookup 3/126/126 each, table outside the pass loop 119/162/162. Material
+// base before the part, its index or NONE test, or offset before NONE 3/126 each
+// with grouped / plain lookup. Long material subscript 137/182 (extends before
+// comparing). NOT kept: grouping and order.
 // @retail 0x4c690
 void function_4c690(long tag, transform4x3f const *nodes)
 {
@@ -7779,6 +7810,12 @@ void function_47ea0(short stage, byte flags);
 // 287, both aggregates 280. The latter restores the correction at 0x4fb7d
 // but the clamps use XMM6/XMM7 for XMM3/XMM5. K still stays in st(0).
 // NOT kept: flag, field pointer, one-caller helper and combined changes.
+// F560 (317). On the one-radius form, component initializers for the first, second
+// or both endpoints 269/321/262 use SSE subtraction. Starting the offset at the eye
+// by aggregate or vector3f_assign 182/182, storing the camera products as a vector
+// by aggregate, setter or in-place copy 189/195/339. Forward aggregate alone with
+// basis_dot_xzy either way 197/197, camera first on J and K 182. K still stays in
+// ST(0) at 0x4f8e0. NOT kept: flag, field pointer and combined changes.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -9025,6 +9062,19 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // or both near edges 333/326, bottom or promoted bottom 303/283. Shared
 // point lookup with a point cursor, per pixel or per row 299/290/321.
 // NOT kept: combined changes. The row displacement still enters the LEA first.
+// F560 (328). On the checked cell the clear still adds the buffer last at 0x1f913.
+// Word lock and reverse count with a column or pitched cursor 309/302, X test with
+// the first pixel from the edge or the running X 331/97. Shared word column pointer
+// or pixel reference with byte offset or pitch and Y 2 each. Word span with bounds
+// or promoted edges 2/2, both passes together with or without clipping 2/2.
+// Rectangle returned or filled by output pointer 187/2, clip by axis 266. Expand
+// all edges before field-order or paired clamps 292/290. NOT kept: combined changes
+// and one-caller helpers.
+// F561 (328). The checked cell still adds the lock last at +0x352. Backward fill
+// 317, byte endpoints from zero or the row 313/346. Short relative X with short
+// or promoted span 332/311, short absolute X from the first word 165. Signed
+// coordinates from right by column or end pointer 118/118, bottom 133, both 286.
+// Relative to the glyph in X, Y or both 318/321/320. NOT kept: combined changes.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
