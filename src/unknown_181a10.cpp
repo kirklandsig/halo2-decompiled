@@ -1789,6 +1789,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // compared `cmp eax, ecx`, where retail reloads it into EDX for each bound); the shape pointer kept, with that
 // preset reading the word at each use, 321; by value with `limited <= value` / `limited >= value` 326; the shape
 // pointer with the preset on a named value and the result compared with a re-read word 320. Body unchanged at 238.
+// M3 lane 6 r319 (reduced-image screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670 and 0x182b90, all MATCH every run; control
+// 238 at 1247 B): both plane arms publishing the normal through vector3f_assign 322 (1229 B); the entity's two
+// indices fetched other index first 240; the material out-value declared at the kind-24 arm's top beside the data word
+// 238 (same code); the bsp global read at both uses (no local) 238 (same code); the key clamp written inside the
+// rejection test (no `limited` local) 238 (same code). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

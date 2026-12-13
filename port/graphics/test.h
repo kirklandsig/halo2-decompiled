@@ -97,5 +97,10 @@ extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
+/* the backend's pixel stage: its draws, those it left to the software
+   path (by reason), its textures, samplers and pipelines, and the check's
+   pixels and frames by how far apart (graphics.h; the same count) */
+#define PORT_VULKAN_PIXEL_COUNTS 17
+extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 
 #endif

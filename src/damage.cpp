@@ -3331,6 +3331,15 @@ struct s_unit_event
 // still keeps its offset in a scratch register where retail loads it into ESI). Forms: the effect index read into a
 // named long for its test and the 0xd9d60 argument 420 (same code); the two seat words read into short locals for
 // the 0xba6f0 call 489. Body unchanged.
+// M3 lane 5 r324 (reduced-image screens with 0xdaaa0, 0xd9d60, 0xd9e70 and 0xd9ff0, MATCH each run; control 420 at
+// +0xc). Allocator reading: the permutation pointer ranks 66 (entry block +136 over 17 values, -308 over 83 blocks where
+// it is live and unreferenced) above the region index 58 (+34, +16, +16, -8), so the pointer takes EBP and the index EBX.
+// Forms: the region-state element pointer formed at the top 561 (1852 B); `*region_reference` passed to 0xa8360 420; the
+// 0x60/0x300 blocks' type tests through a per-block datum pointer 420; the section test as `section_name != NONE &&
+// section_name` 420 (the 420s the same code); each notification's object fetched once into a named pointer in its own
+// block 416 (lead, under the keep bar); on that lead: with the per-block datum pointers 416, one pointer fetched again
+// before the second notification 416, the seat loop's unit object named 416, the 0x20000 block's tests through a datum
+// pointer 475; the top's object pointer fetched again for each notification 491. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
