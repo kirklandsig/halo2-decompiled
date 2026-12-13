@@ -1537,6 +1537,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // reads 625 (same code); the copy-out append as a store and a separate count increment 625 (same code); the trace loop's
 // passthrough test as a positive block with no `continue` 625 (same code); the first three together 774. Body
 // unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00 (their file was another lane's this round).
+// M3 lane GB r125 (12 compiled untried clean single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and
+// 0x2c0d60 718 every run, 0 caveats; control 625 at 2986/2986 B, +0xa, fr=0x1f88, al=328, mk=178; body unchanged):
+// `previous_node` assigned before `previous_point` in the `else` arm 625 (same code); `break` at `*out_count >= 4`
+// with `avoidance_length2d` + `planar_scale` 674 (`2970 B, fr=0x1f88, al=307, mk=170`), with `for` node walk + early
+// `parent` 696 (`2970 B, fr=0x1f8c, al=284, mk=152`), with both 683 (`2970 B, fr=0x1f88, 772/775 insns, al=274,
+// mk=155`), with local `output_count` (direct or via `dest`) 818 (`3023 B, fr=0x1f88, al=311, mk=150`), and with all
+// plus ignored-group `point3f` copy 886 (`3083 B, fr=0x1f90, al=265, mk=145`); `current` trace pointer with
+// `avoidance_length2d` + `planar_scale` 675 (`al=316, mk=180`); ignored-group `point3f` copy (with `z = 0.0f`) into
+// `obstacle_list_add` 733 (`3011 B, fr=0x1f94, al=314, mk=175`), plus state-point `obstacle_list_add` 784 (`3043 B,
+// fr=0x1f98`); `goal` scoped into the avoidance block 736 (`2986 B`), plus `break` and `previous_node` first 735
+// (`2970 B, fr=0x1f8c`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

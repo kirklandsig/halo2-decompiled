@@ -1854,6 +1854,21 @@ struct s_physics_initial_state
 // 307 (`1373 B, +0xbf`); five flag methods + inline animation-readiness and tick-rate helpers 116 (`1382 B`), +
 // `rotate_vector_170d70` 82 (`1385 B`); inline member initialization function on the state struct 1621 (`125 B`, stays
 // out of line) and `__forceinline` member 188 (`1398 B`). None turns the four rotation j/k products to copy-first.
+// M3 lane GB r125 (22 compiled untried single-file fast trials across 2 batches with all 6 matched peers 0x1e5af0,
+// 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at
+// 1385/1382 B, +0x1f3, ins=364/364, al=58, mk=45; body unchanged): `scale * movement.{i,j,k}` and `g_510c54->rate *
+// angle` both tie 75 (identical code); `real rate = g_510c54->rate;` 137 (`1382 B`), with direct
+// `s_biped_physics_output` parameter 129 (`1371 B`); `bool snapped` single-exit on `state_up` base 92 (`1385 B`);
+// `moved_away ||` first with preset `moved_away` 109 (`1375 B`); `scale * movement` + `rotate_vector_170d70` + preset
+// `moved_away` 110 (`1383 B, mk=42`); existing `rotate_direction` form (dot3f without `vector_k`) + preset `moved_away`
+// 103 (`1383 B, al=55, mk=42`); `s_havok_component::flag1` via `havok_component_get` 340 (`1383 B, +0x3a`);
+// `vector3f &rot_ref = rotated` without `state_up` + preset `moved_away` 93 (`1382/1382 B, +0x29a, 364/364 insns`,
+// reproducing 46/47 side-dot/exit insns verbatim while `[ebp+8]` still outranks `rotated.{j,k}`), same 93 with swapped
+// `moved_away`/side dots or `havok_component_get`, 109 (`+0x29a`) with `new_cross = cross3f_staged`, 149 with
+// `rotate_direction` form, 151 with both `cross3f_staged`, 168 with direct output + `rate` local, 172 with
+// `component_time_step()`, and 188 (`1367 B`) with `vector3f_assign` velocity (same with `rotate_vector_170d70`);
+// `rotated_ptr` with `up_ref` or between `rotation` and `state_up` + preset 160 (`1374 B`), with `state_up` at top of
+// anim block + preset 165 (`1382 B`). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
