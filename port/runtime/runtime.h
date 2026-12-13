@@ -110,11 +110,40 @@ BOOL port_find_continue(void *find, WIN32_FIND_DATA *data);
 const char *port_find_folder(void *find);
 void port_find_free(void *find);
 
-/* ---- gamepads (input.c, gamepad_evdev.c, gamepad_script.c) ---- */
+/* ---- gamepads (input.c, gamepad_evdev.c, gamepad_windows.c,
+   gamepad_script.c) ---- */
 
 /* the hooks a host input backend calls are in host_input.h; the runtime's
-   own event-device backend starts with XInitDevices */
+   own backend starts with XInitDevices: the event devices on Linux, the
+   system's gamepad library on Windows */
 void port_evdev_start(void);
+void port_windows_gamepads_start(void);
+
+/* a gamepad's state in the game's terms, for the device backends
+   (function_124c00, unknown_1248b0.cpp, reads digital button j from bit
+   1 << j of the state's buttons and analog button j from byte j of its
+   analog buttons; gamepad_evdev.c names the game code each comes from) */
+#define PORT_PAD_UP 0x01
+#define PORT_PAD_DOWN 0x02
+#define PORT_PAD_LEFT 0x04
+#define PORT_PAD_RIGHT 0x08
+#define PORT_PAD_START 0x10
+#define PORT_PAD_BACK 0x20
+#define PORT_PAD_LEFT_THUMB 0x40
+#define PORT_PAD_RIGHT_THUMB 0x80
+
+enum
+{
+	PORT_ANALOG_A,
+	PORT_ANALOG_B,
+	PORT_ANALOG_X,
+	PORT_ANALOG_Y,
+	PORT_ANALOG_BLACK,
+	PORT_ANALOG_WHITE,
+	PORT_ANALOG_LEFT_TRIGGER,
+	PORT_ANALOG_RIGHT_TRIGGER,
+	PORT_ANALOG_COUNT
+};
 /* the scripted gamepad (gamepad_script.c): starts the script that
    HALO2_PORT_GAMEPAD_SCRIPT names, once; 1 when the variable is set (the
    event devices are then not searched), 0 when it is not */
