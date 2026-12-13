@@ -1897,6 +1897,34 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // al=75, mk=33; + inline 0x12aff0 and `sq` 516, al=57, mk=20), showing that on HEAD's `s_decibel_constant` g_44a0b4,
 // replacing the new-target `= g_44a0b4` assignment removes the sole `const &` use of g_44a0b4 and collapses its 14 XMM4
 // reloads to 5 in XMM5. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// For distance and cubic limits, original products / shared square / square with interpolate_real,
+// clamp_2e9e0 and pin_unit each 771/769/774, clamp_11ea30 305/302/296. With the square, the
+// distance limit alone gives 769 for either of the first two (early XMM3 zero, 3302 B), 774 with
+// clamp_2e9e0 and interpolation. Only the cubic through clamp_2e9e0 gives 302.
+// At both limits without/with interpolate_real, particle_clamp_175430 305/299 or 302/296 with the
+// square. With pinned_real 620/620 or 291/285 with the square. The 291 gets the distance in XMM0
+// and square in XMM2, the 285 also gets the portal load. First difference then +0x578 at the
+// override add. NOT kept: combination. The 285 held as a patch needs both the clamp and square,
+// neither gains alone. Interpolation alone saves six.
+// channel_pin_gain at the decibel limit 979, on raw log 1073, final log 898, both 957.
+// channel_linear_gain 1045, with the final log limit 973 or both 1027. All have 12 calls for 5.
+// flag_set on the used word 302, also word_flags_set on both bit 9 writes 304. With both datum
+// scans 527 either way (NONE in EBX, 3305 B). All still OR directly into memory.
+// Limiting only the quotient through clamp_2e9e0, pin_unit and clamp_11ea30 with original products
+// or shared square 450/453, 450/450 and 417/417. All get XMM0 but clear XMM3 before division.
+// Accumulating the blend from the square 305, with interpolate_real 299. Body unchanged.
+// M3 lane GD r70 (13 compiled untried fast trials + 2 repros with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0,
+// 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run, 0 caveats; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0,
+// al=103, mk=70; body unchanged): on HEAD 302, removing the override `gain` local (`+=` or `+`), a 3-use `long *slot`
+// detail pointer, and `if (choices.count == 2) break;` all tie 302 (identical 3327 B code); constant-first cubic
+// (`3.0f * (f*f) - 2.0f * (f*f*f)`) 305 (3327 B, al=106); flat `existing_count` / `existing_elements[64]` array 546
+// (3327 B, fr=0x4dc, +0x2, al=98, mk=62); `loop_path_decibels` assigning `g_44a0b4` directly with `s_decibels(0xc2800000ul)`
+// new-target init 644 (3305 B, preserves all 11 `xmm4` loads and emits immediate `0xc2800000` at init while replacing the 7
+// clamp immediates); both `loop_path_decibels` and `loop_path_logarithmic` assigning `g_44a0b4` with immediate init 600
+// (3297 B, 3 `xmm4` loads); `s_decibels decibels` in `loop_path_logarithmic` with immediate init (592 repro; + `g_44a0b4`
+// init 531 repro) combined with `word_flags_set` bit 9 at both sites 594, with `real level` before `portal` 586, and with
+// `data_datum_iterator_next_inlined` (shared or separate iterator, bit 9 on set / both) 646/646/640 (3287-3291 B, al=197,
+// mk=98-101). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
