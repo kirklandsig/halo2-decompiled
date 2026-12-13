@@ -3037,6 +3037,21 @@ real magnitude3d(vector3f const *v);
 // of `relative` (computed in the same order) 117; `side` declared at the loop body's top 117; the successor index
 // declared after the two points 117; the vertex loop as a `while` with the counter declared ahead of it and stepped at
 // the body's end 117 (the 117s the same code: the cursor and the coordinate copy keep their registers). Body unchanged.
+// M3 lane GD r65 (18 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, frame 0xb964,
+// 635/629 insns, aligned 141, masked 68; body unchanged): standalone on main: file-local `a->j*b->k - a->k*b->j`
+// cross helper at `side` and `perpendicular` 343 (same code); existing `basis_dot_xzy` at `amount`, `along` and
+// `separation` 628 (2908 B, frame 0xb958; with the cross helper 628); `edge` computed ahead of `relative` 525 (2894 B);
+// `next` computed after the first `function_120790` call 581 (2900 B, shifts vertex cursor out of EBX into EDI). On
+// the held `112` lead (repro 112 at 2875 B, 629/629 insns, aligned 84, masked 24, 78 differing rows all inside the
+// vertex loop): `a->j*b->k - a->k*b->j` cross helper at `side` or both 112 each (same code); `edge` computed ahead of
+// `relative` 504 (2873 B; with cross helper 504); `basis_dot_xzy` at all three sites 604 (frame 0xb958; + `edge` first
+// 625 at 2860 B); `point2f const *` base pointer for `prism->points` 584 (2885 B, frame 0xb958); `next` computed after
+// the first `function_120790` call 588 (2879 B, vertex cursor in EDI); hand-written plane-first `perpendicular` 620
+// (2907 B, frame 0xb968); `cross3f(&relative, &edge, &side)` with `> 0.0f` 115 (2875 B, 629/629 insns, masked 22);
+// direct component-wise `relative`/`edge` 628 (2909 B, frame 0xb968); `vector3d_from_points3d` + `dot3f` for `along`
+// 621 (2862 B, frame 0xb958); a pointer to the first vertex formed ahead of `next` 474 (2883 B, cursor stays in EBX). Body
+// unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
