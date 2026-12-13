@@ -856,6 +856,31 @@ bool g_47f05b;
 // ((byte *)this == (byte *)m_buffer 60 at 161 B, (byte *)this + 0x30 == (byte *)this 44 at 153 B, mk=5) keep both
 // vtable stores (0x453760 and 0x4576a4) along with the branch. Diagnostic /GX on src/unknown_146a20.cpp 72 (172 B,
 // still drops 0x453760). Body unchanged at 34.
+// M3 lane GC r63 (20 untried compiled source trials + 2 diagnostics across 2 fast batches with 0x146ac0, 0x146b30,
+// 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 all MATCH every run,
+// 0x146e30 unchanged at 120, 0 target caveats; control 34 at 141/146 B, +0x25; header, src/unknown_147090.cpp,
+// src/unknown_1470f0.cpp and body restored). Retail XBE scan confirms 0x453760 appears in .text only at 0x146a4b
+// (0x146a20), 0x1470fa (0x1470f0) and 0x3798a6 (0x3798a0, static dtor of g_4798b0). Inside a novtable 1-arg
+// c_havok_fixed_memory_base constructor used by a derived storage subclass placed at g_479888: non-empty checks on
+// base fields keep BOTH vtable stores (0x453760 and 0x4576a4) alongside the check — `if (m_unknown08[0] != 0) m_count = 0;`
+// 33 (154 B, 42/39 insns, al=0, mk=0, NOT kept: adds cmp/je/mov, lengthens past 146 B, gain of 1); `if (m_unknown08[3] != NONE)
+// m_count = 0;` 33 (154 B, al=0, mk=0, NOT kept); `if (m_unknown08[0] == 1) m_size = 0;` 39 (154 B, al=3, mk=1);
+// `if (m_unknown04 != 1) m_count = 0;` 54 (161 B); `if (((byte *)m_buffer - (byte *)this) != 0x30) m_count = 0;` 47
+// (156 B, mk=0); alignment branch on `((byte *)m_buffer - (byte *)this) & 0xf` 93 (185 B); `memmove(m_buffer, m_buffer, 0)`
+// 69 (166 B, out-of-line call). Forms eliminated before intra-block DSE all drop 0x453760: branchless alignment pad 67
+// (166 B); `memset(m_buffer, 0, 0)` 56 (155 B); `if (m_size != 0x15000) m_count = 0;` 35 (140 B, constant-folded);
+// empty `if (m_unknown08[0] != 0) {}` 35 (140 B); `static_cast<c_havok_fixed_memory_base *>(static_cast<c_havok_abstract_allocator *>(this))`
+// 35 (140 B). Cross-TU and body forms also drop 0x453760: storage-subclass creator in src/unknown_147090.cpp (/O2 /Gr,
+// 0x147090 MATCH) 35; non-inline `~c_havok_abstract_allocator()` in src/unknown_1470f0.cpp with storage subclass 35;
+// both allocators via file-local out-parameter placement helpers 36 (146 B, al=6); typed arena struct holding the
+// storage subclass and c_havok_page_pool_allocator 35; `static_cast<c_havok_abstract_allocator *>` with `sizeof` 35;
+// `s_havok_refcount_header` cast increment on g_4798b0 with storage subclass 35; double-aligned union storage member 35;
+// separate 0x15000 buffer plus 0x10 pad array 35. Diagnostics (NOT kept): `#pragma optimize("g", off)` around the 1-arg
+// base constructor 35 (140 B, LTCG optimizes under caller flags); identical-arm `if (m_unknown08[0] != 0) m_count = 0;
+// else m_count = 0;` in the novtable 1-arg base constructor reaches 0-diff MATCH (146/146 B, all 11 peers MATCH, 0x146e30
+// 120, 0 caveats) with zero barriers and zero volatile (NOT kept: forbidden identical-arm if/else), proving MSVC 7.1
+// intra-block DSE runs strictly before post-DSE branch tail-merging, so only a pre-DSE CFG diamond in the base/derived
+// constructor chain that collapses cleanly after DSE preserves 0x453760 without extra instructions. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

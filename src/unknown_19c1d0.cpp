@@ -371,6 +371,11 @@ void function_19c6d0(s_record_pool *data, long key0)
 	}
 }
 
+// AC708 lead (held, not kept): a byte match (65 -> 0, 393/393) comes from reading the flagged key before the count
+// update plus a scan whose bound is read from the field on entry and, after each free slot, through a pointer to
+// the same field captured before the loop. Reading the field directly at both points scores 51 (+0x11d); the
+// pointer only shapes the reload, so the match is held as a steering form. A real-form cause for retail's reload
+// after a free slot is the open question.
 // score 65 (was 108): GB r28 kept a two-field counted stack `s_flagged_keys` (`long count; long elements[50];`) with
 // `long index = flagged.count; flagged.count = index + 1; flagged.elements[index] = entry->key;` and the callers'
 // `long temporary;` for `sort_4byte` (108 -> 65, +0x91, 400/393 B, sub esp 0x198, ret 4, all peers including 0x19c190

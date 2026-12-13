@@ -1644,6 +1644,20 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // entry 207/143/235. One-based player number 130, postincrement in the player test 224.
 // Selecting the session under the flag 36/149, using it for only the player / machine 153/137.
 // NOT kept: one-use copies or references, extra count guard and result order. Held as patches.
+// AC708, guarded indexed member copy and per-slot mask copy. Testing machine presence before or
+// after binding the player pointer 10, binding the bool 151 or the machine address too 36.
+// Selecting the player pointer by machine presence 10. At 10 the two EBX-based LEAs precede
+// the branch but use ECX/EAX, and the summary uses EDX. A common settings view for both
+// tables or variant inputs 36. Advancing from a captured slot or copying the next slot 36.
+// Passing the session on at the setters 36/74. Empty summary at entry / before the flag /
+// before testing the pair 45/43/151, with the variant there 45/43/153. At 151 both callers
+// match but EAX and ECX are cleared before selection. Binding the availability byte or pointer 36.
+// Checking the getter result again 146, naming or binding the source before / inside its
+// test 36/36, binding the field address 43/36. Separate admission / call cursors with
+// the other lookup indexed 122/150, copying the cursor 122/150. At 122 EBX and ESI
+// agree, but the controller and input pointers spill and the frame grows to 0xec0.
+// Advancing at capture 139/158, two input cursors 117/124. NOT kept: the 10s need a
+// one-use pointer reference and mask copy, a count guard and result order. Held as patches.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
