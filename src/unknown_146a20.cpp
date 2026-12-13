@@ -897,6 +897,11 @@ bool g_47f05b;
 // 0x453760 still dropped); non-identical ternary `m_count = (m_unknown08[0] == 0) ? 0 : m_unknown08[0]` in the
 // novtable 1-arg base constructor 37 (149 B, 40/39 insns, mk=1, preserves BOTH 0x453760 and 0x4576a4 with zero branches,
 // leaving only one `mov ecx, [eax + 8]` load after post-DSE ternary folding). Body unchanged at 34.
+// M3 lane 5 r324 (reduced-image screen with 0x146b80, 0x22c3e0, 0x146ac0 and 0x1470f0, all MATCH each run; control 34 at
+// 141/146 B, +0x25): the fixed allocator's result in a typed local before the global store 38 (137 B); the pool's result
+// in a typed local 34; both placements through `::new` 34; the placement and buffer cast to `void *` 34; the
+// reference-count header's constructor `__forceinline` (header) 34 (the 34s the same code; header restored). Body
+// unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
