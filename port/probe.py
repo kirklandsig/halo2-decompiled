@@ -46,7 +46,10 @@ which the game's namesakes of system calls are decorated as a Windows SDK's
 are; it reports what the image lacks, by the port folder whose Linux build
 defines it, and whether the port's objects define every namesake (none
 imported). --windows-run SECONDS then runs it under Wine with a stand-in for
-every missing name and reports where it stops.
+every missing name and reports where it stops; with --windows-interrupt
+SECONDS the run has a terminal of its own and Ctrl+C is typed at it that
+long after main began, and the report says whether the start-up's console
+handler ended the program through exit.
 
 With clang, the port's compiler, every file is compiled with GAME_BUILD=1,
 as the whole game's build has it (--no-game-build leaves it out); GCC's
@@ -1876,6 +1879,25 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
              "\tport_windows_say_hex((unsigned long)__ImageBase);",
              '\tport_windows_say(")\\n");',
              "\tExitProcess(4);", "}"]
+    interrupt = getattr(args, "windows_interrupt", None)
+    if interrupt:
+        # for a run in which Ctrl+C is typed: an exit-time function that
+        # says it runs, registered 2 s after the program's start by a
+        # thread of its own, so after main has registered the port's end
+        # of a run (port/link/start.cpp), as the port's own exit-time
+        # functions are (the motor stop, the sound output, the recorder).
+        # One registered before main would come after that end, which
+        # ends the process, and never run
+        text += ["int __cdecl atexit(void (__cdecl *function)(void));",
+                 "unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, "
+                 "void *argument);",
+                 "__declspec(dllimport) unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);",
+                 "static void __cdecl port_windows_exit_note(void)", "{",
+                 '\tport_windows_say("port windows: an exit-time function runs\\n");', "}",
+                 "static void __cdecl port_windows_exit_note_later(void *unused)", "{",
+                 "\t(void)unused;", "\tSleepEx(2000, 0);", "\tatexit(port_windows_exit_note);", "}",
+                 "__attribute__((constructor)) static void port_windows_exit_note_start(void)", "{",
+                 "\t_beginthread(port_windows_exit_note_later, 0, 0);", "}"]
     for i, n in enumerate(functions):
         text.append("__attribute__((noinline, used)) void port_missing_%d(void) __asm__(%s);" % (i, c_string(n)))
         text.append("void port_missing_%d(void) { port_windows_missing(%d, __builtin_return_address(0)); }" % (i, i))
@@ -1915,9 +1937,21 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
     # range (0xf3140000 up) when the game mapped it in 16 runs of 312
     # (2026-12-13; 0 of 40 with it off). The game then wrote through the
     # missing view and crashed.
-    q = run([wine, str(image)], env=run_env, preexec_fn=load_runtime_test().no_randomisation)
+    interrupted = None
+    if interrupt:
+        # the same run with a terminal of its own for the standard input
+        # (so Wine gives the program a console), and Ctrl+C typed at it
+        # that many seconds after the start-up has called main
+        runtime_test = load_runtime_test()
+        text_out, code, typed = runtime_test.run_under_wine_terminal(
+            [wine, str(image)], [], win / "game-run.out", "port windows: start-up done; calling main", 1,
+            timeout=seconds + 120, delay=interrupt, before_start=runtime_test.no_randomisation, env=run_env)
+        output = text_out + Path(str(win / "game-run.out") + ".err").read_text(errors="replace").replace("\r", "")
+        interrupted = typed
+    else:
+        q = run([wine, str(image)], env=run_env, preexec_fn=load_runtime_test().no_randomisation)
+        output, code = (q.stdout + q.stderr).replace("\r", ""), q.returncode
     took = time.time() - t0
-    output = (q.stdout + q.stderr).replace("\r", "")
     (win / "game-run.log").write_text(output)
     rows, _ = read_link_map(image.with_suffix(".map"))
     stop = None
@@ -1940,17 +1974,27 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
                 where_in_map(rows, int(w, 16) - base + 0x400000) for w in m.group(6).split()[:6])
     if not stop and "still running after" in output:
         stop = "still running after %d s (it ended itself)" % int(seconds)
+    if not stop and interrupted is not None:
+        # the console handler's status is 0xc000013a; the host sees its
+        # lowest byte
+        handled = "port windows: Ctrl+C; the program ends through exit" in output
+        noted = "port windows: an exit-time function runs" in output
+        stop = ("Ctrl+C typed %s after main began (%d typed): the start-up's handler %s, an exit-time function "
+                "registered after main began %s, and the status is %s"
+                % ("%g s" % interrupt, interrupted, "said so" if handled else "did NOT say so",
+                   "ran" if noted else "did NOT run",
+                   "the handler's (0xc000013a, of which the host sees 58)" if code == 0x3a else "%s, not the handler's" % code))
     if not stop:
-        stop = "ended with status %d" % q.returncode
+        stop = "ended with status %s" % code
     started = "start-up done; calling main" in output
     drives = []
     for d in sorted(root.iterdir()) if root.exists() else []:
         files = [f for f in d.rglob("*") if f.is_file()]
         drives.append("%s: %d files" % (d.name, len(files)))
     shutil.rmtree(root)
-    lines.append("  windows run under Wine (%s.dll; %d stand-ins: %d functions, %d globals; %.2f s, exit %d): %s%s; "
+    lines.append("  windows run under Wine (%s.dll; %d stand-ins: %d functions, %d globals; %.2f s, exit %s): %s%s; "
                  "the drives after the run: %s (deleted); output: %s"
-                 % (library, len(functions) + len(data), len(functions), len(data), took, q.returncode,
+                 % (library, len(functions) + len(data), len(functions), len(data), took, code,
                     "" if started else "(the start-up did not finish) ", stop, ", ".join(drives) or "none",
                     os.path.relpath(win / "game-run.log", ROOT)))
     # the graphics device's frame file, when HALO2_PORT_FRAME_FILE asked for
@@ -2351,6 +2395,10 @@ def main():
                          "every missing name and run it under Wine (a prefix that needs no "
                          "update) with a fresh HALO2_PORT_ROOT; the program ends itself after "
                          "SECONDS; report where it stopped")
+    ap.add_argument("--windows-interrupt", type=float, metavar="SECONDS",
+                    help="with --windows-run: the run has a terminal of its own, and Ctrl+C is typed "
+                         "at it SECONDS after the start-up has called main; report whether the "
+                         "start-up's console handler ended the program through exit")
     ap.add_argument("--windows-run-library", choices=("msvcrt", "ucrtbase"), default="msvcrt",
                     help="with --windows-run: the C library DLL of the image that runs (default: msvcrt)")
     ap.add_argument("--windows-source", action="append", metavar="PORTFILE=FILE",
@@ -2404,6 +2452,8 @@ def main():
         sys.exit(run_host_differences(args))
     if (args.keep_units or args.windows_run) and not args.windows_link:
         sys.exit("--keep-units and --windows-run go with --windows-link")
+    if args.windows_interrupt and not args.windows_run:
+        sys.exit("--windows-interrupt goes with --windows-run")
     if args.keep_units and not os.path.isabs(args.keep_units) and not (ROOT / args.keep_units).exists():
         args.keep_units = os.path.join("build", "port", args.keep_units)
     if args.windows_link:

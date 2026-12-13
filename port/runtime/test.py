@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "port" / "runtime"
@@ -438,6 +439,12 @@ WINDOWS_TEST_SCRIPT = ("# test.py: one button held from 0.05 s; the next step co
 # the host layer's test: plain host C, the same file the Linux run builds
 # against the system's headers
 WINDOWS_HOST_TEST = "windows/host_layer_test.c"
+# the library the host layer's test loads by its file name: the test's own
+# source built again with a define, linked as a DLL with no C library, its
+# entry point and its two exports (export name: the object's name, as
+# WINDOWS_TEST_LIBRARIES gives them)
+WINDOWS_HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY", "port_library_entry@12",
+                             {"port_library_sum": "_port_library_sum@8", "port_library_mode": "port_library_mode,DATA"})
 # the port's Windows start-up: the entry point (start.c) and, for each C
 # library DLL, the part that goes with it. Every Windows program here is
 # linked with start.c and the part for its C library DLL (msvcrt.dll, or
@@ -452,6 +459,10 @@ WINDOWS_ENTRY = "port_windows_start"
 # must have, in this order, the lines it must not have, a line its
 # standard error must have)
 WINDOWS_START_TEST = "windows/start_test.c"
+# the status of a program the start-up's console handler ended, which is
+# the one Windows's default handler gives; a Linux host sees a Wine
+# program's status through the host's own, which keeps its lowest byte
+WINDOWS_CONSOLE_EVENT_STATUS = 0xC000013A
 WINDOWS_START_RUNS = [
     ("", {}, 7,
      ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
@@ -467,7 +478,39 @@ WINDOWS_START_RUNS = [
     ("abort", {}, 3, [], [], None),
     ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5, [], [],
      "port windows: still running after 1 s; the program ends itself"),
+    ("two-exits", {}, 11,
+     ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
+     [], None),
+    ("exit-in-exit", {}, 13, ["exit-time function calls exit"], [], None),
+    ("interrupt", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["waiting for Ctrl+C", "exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no event came"], "port windows: Ctrl+C; the program ends through exit"),
+    ("interrupt-hang", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["waiting for Ctrl+C", "exit-time thread: another", "exit-time function begins and does not finish"],
+     ["exit-time function done", "exit-time on_exit status -1073741510 data ok", "no event came"],
+     "port windows: Ctrl+C; the program ends through exit"),
+    ("interrupt-main", {}, 14,
+     ["exit-time function waits for Ctrl+C", "exit-time function done", "exit-time on_exit status 14 data ok"],
+     [], "port windows: Ctrl+C; the program ends through exit"),
+    ("break", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no event came"], "port windows: Ctrl+Break; the program ends through exit"),
+    ("close", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["exit-time thread: the event's", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no event came", "the system's routine returned"], "port windows: the console closed; the program ends through exit"),
 ]
+# the runs test.py types Ctrl+C in: the line of the program's output it
+# waits for, and how many times it types (0.3 s after the line, then 1 s
+# apart). Such a run has a terminal of its own for its standard input,
+# which makes Wine give the program a console (run_under_wine_terminal)
+WINDOWS_START_PRESSES = {
+    "interrupt": ("waiting for Ctrl+C", 1),
+    "interrupt-hang": ("waiting for Ctrl+C", 2),
+    "interrupt-main": ("exit-time function waits for Ctrl+C", 1),
+}
 WINDOWS_START_ARGUMENTS = ["first", "two words"]
 # the system libraries: kernel32 and ws2_32 hold the game's namesakes,
 # ntdll the counter and the compiler's helpers, winmm the timer period the
@@ -530,6 +573,57 @@ def run_under_wine(cmd, log, out_path, **kw):
     log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + output + err_path.read_text(errors="replace"))
     out_path.write_text(output)
     return output, code
+
+
+def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120, delay=0.3, before_start=None, **kw):
+    """As run_under_wine, for a run in which Ctrl+C is typed. The program's
+    standard input is a terminal of its own (a pseudo-terminal, in a session
+    of its own), which makes Wine give the program a console; its output
+    still goes to the two files. When wait_line shows in the output (either
+    file), the byte 03 is written to the terminal, as a keyboard's Ctrl+C:
+    presses times, delay seconds after the line and then 1 s apart. Only
+    that terminal's own program gets the key. before_start, if given, runs
+    in the program's process before it starts. Returns the output, the
+    exit status and the number of presses typed."""
+    import fcntl
+    import pty
+    import termios
+    err_path = pathlib.Path(str(out_path) + ".err")
+    master, slave = pty.openpty()
+
+    def own_terminal():
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        if before_start:
+            before_start()
+
+    typed, seen, code = 0, None, None
+    with open(out_path, "wb") as stdout_file, open(err_path, "wb") as err_file:
+        p = subprocess.Popen(cmd, cwd=ROOT, stdin=slave, stdout=stdout_file, stderr=err_file,
+                             preexec_fn=own_terminal, close_fds=True, **kw)
+        os.close(slave)
+        began = time.time()
+        while time.time() - began < timeout:
+            code = p.poll()
+            if code is not None:
+                break
+            if seen is None and (wait_line.encode() in out_path.read_bytes() or
+                                 wait_line.encode() in err_path.read_bytes()):
+                seen = time.time()
+            if seen is not None and typed < presses and time.time() - seen >= delay + typed:
+                os.write(master, b"\x03")
+                typed += 1
+            time.sleep(0.02)
+        if code is None:
+            p.kill()
+            p.wait()
+            code = "timeout"
+    os.close(master)
+    output = out_path.read_text(errors="replace").replace("\r", "")
+    log.append("$ " + " ".join(str(c) for c in cmd) + " (a terminal of its own; Ctrl+C typed %d times)\n" % typed +
+               output + err_path.read_text(errors="replace"))
+    out_path.write_text(output)
+    return output, code, typed
 
 
 def run_windows(args):
@@ -895,9 +989,23 @@ def run_windows(args):
         status = 1
     else:
         p = link([host_obj, out / "host_windows.obj"] + start, host_exe)
+        # the test's own library, beside the program
+        library, define, entry, exports = WINDOWS_HOST_TEST_LIBRARY
+        library_obj = out / (pathlib.Path(library).stem + ".obj")
+        q = run(WINDOWS_CC + ["-Iport/runtime/windows", define, "-c", "port/runtime/" + WINDOWS_HOST_TEST,
+                              "-o", str(library_obj)], log)
+        if q.returncode == 0:
+            q = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/ENTRY:" + entry, "/NODEFAULTLIB", "/SAFESEH:NO",
+                     "/OUT:" + str(out / library)] +
+                    ["/EXPORT:%s=%s" % (name, symbol) for name, symbol in sorted(exports.items())] +
+                    [str(library_obj)] + [str(l) for l in libraries], log)
         if p.returncode != 0 or not host_exe.exists():
             report.append("the host layer: %s does not link:" % WINDOWS_HOST_TEST)
             report.append((p.stdout + p.stderr).strip()[-3000:])
+            status = 1
+        elif q.returncode != 0 or not (out / library).exists():
+            report.append("the host layer: the test's library %s does not build:" % library)
+            report.append((q.stdout + q.stderr).strip()[-3000:])
             status = 1
         else:
             test_root = out / "root_host_layer_test"
@@ -966,13 +1074,21 @@ def run_windows(args):
                 if mode:
                     run_env["HALO2_PORT_TEST_MODE"] = mode
                 out_path = out / ("%s.%s.out" % (exe.stem, mode or "checks"))
-                output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, log, out_path,
-                                              env=run_env, timeout=600)
+                problems = []
+                if mode in WINDOWS_START_PRESSES:
+                    wait_line, presses = WINDOWS_START_PRESSES[mode]
+                    output, code, typed = run_under_wine_terminal([wine, str(exe)] + WINDOWS_START_ARGUMENTS, log,
+                                                                  out_path, wait_line, presses, env=run_env)
+                    if typed != presses:
+                        problems.append("Ctrl+C typed %d times, not %d" % (typed, presses))
+                else:
+                    output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, log, out_path,
+                                                  env=run_env, timeout=600)
                 errors = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
                 lines = output.splitlines()
-                problems = []
-                if code != want_code:
-                    problems.append("exit %s, not %d" % (code, want_code))
+                # the host sees the lowest byte of a Windows status
+                if code != (want_code & 0xff):
+                    problems.append("exit %s, not %d" % (code, want_code & 0xff))
                 problems += ["failed: " + line[5:] for line in lines if line.startswith("FAIL ")]
                 at = 0
                 for want in want_lines:

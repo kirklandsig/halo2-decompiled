@@ -21,16 +21,18 @@
       31 ms. The system drops the request when the program ends;
    3. has the C library DLL make the program's arguments and environment
       (the DLL's own file, port_windows_c_library_start);
-   4. runs the C++ initializers, the static constructors, that clang lists
+   4. sets a handler for the console's events (Ctrl+C and the others,
+      below), so the program ends through exit when one comes;
+   5. runs the C++ initializers, the static constructors, that clang lists
       in the .CRT$XC sections (constructors with a priority in .CRT$XCA
       and a number, the rest in .CRT$XCU), between the two markers below:
       the linker sorts the .CRT$XC sections by the text after the $;
-   5. calls main with the arguments and the environment. That is the C
+   6. calls main with the arguments and the environment. That is the C
       function main (symbol _main); a main under the plain symbol "main",
       as port/link/start.cpp names its own so that ELF builds of every
       target find it, is taken when no _main is defined (the linker's
       alternate name below);
-   6. writes out the C library's buffered streams (_flushall) and calls
+   7. writes out the C library's buffered streams (_flushall) and calls
       exit with main's result. The streams are written before exit, not
       left to it: under Wine a program whose other thread is in its last
       steps when the main thread calls exit can end there and then, before
@@ -52,6 +54,29 @@
    PORT_ON_EXIT_PLACES places, each a function registered with the C
    library's atexit, so it runs in its turn among the atexit functions, as
    on Linux, and gets the kept status (main's result when main returns).
+   Only one thread ends the program: a thread that calls exit while
+   another is already in it waits there until the process ends (the C
+   library would give the second an empty list at once, and it would end
+   the process while the first one's exit-time functions were still
+   running).
+
+   Ctrl+C. By the system's default a console program ends at once on
+   Ctrl+C, Ctrl+Break, the console window's closing, a log-off or a
+   shutdown: no exit-time function runs, so the gamepads' motors would be
+   left running (the runtime stops them at exit), the sound output's file
+   unfinished. The start-up's handler says which event came on the
+   standard error and ends the program through exit, with the status the
+   system's default gives (0xc000013a). The system calls a handler on a
+   thread it makes for the event and holds the next event back until the
+   handler returns. So for Ctrl+C and Ctrl+Break the handler starts a
+   thread of the program's own to call exit and returns at once: a second
+   press then reaches the handler again, which leaves it to the system's
+   default, and the process ends there and then (the way out when an
+   exit-time function never finishes). For the other events the system
+   ends the process as soon as the handler returns, and after a few
+   seconds whatever it does, so exit runs on the event's own thread. The
+   game's threads keep running while the exit-time functions run, as they
+   do when a thread of the game's calls exit.
 
    A timed run: with HALO2_PORT_WINDOWS_SECONDS set to a number of
    seconds, the start-up says on the standard error when it calls main,
@@ -84,6 +109,11 @@ unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int
 PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
 PORT_IMPORT void *__stdcall SetUnhandledExceptionFilter(long (__stdcall *filter)(void *information));
 PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
+PORT_IMPORT int __stdcall SetConsoleCtrlHandler(int (__stdcall *handler)(unsigned long event), int add);
+PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsigned long id);
+/* ntdll.dll's wait and close: the usual ones are names the game uses */
+PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
+PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
 
 /* the image's own first byte, its PE header behind it (the linker's) */
@@ -202,8 +232,30 @@ static long __stdcall port_crashed(void *information)
 
 static volatile int port_exit_status;
 
+/* the calling thread's id, from its thread information block (the
+   system's call for it is a name the game uses) */
+static unsigned long port_thread_id(void)
+{
+	unsigned long id;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(id));
+	return id;
+}
+
+/* the thread that is ending the program; 0 while none is */
+static volatile unsigned long port_exit_thread;
+
 void __cdecl exit(int status)
 {
+	unsigned long me = port_thread_id(), first = 0;
+	/* one thread ends the program. Another that calls exit meanwhile (the
+	   main thread returning from main while a console event's thread runs
+	   the exit-time functions, or the other way round) waits here for the
+	   process to end: the C library would hand it an empty list at once,
+	   and it would end the process under the first one's exit-time
+	   functions. An exit-time function that calls exit itself goes on */
+	if (!__atomic_compare_exchange_n(&port_exit_thread, &first, me, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) && first != me)
+		for (;;)
+			SleepEx(0xfffffffful, 0);
 	port_exit_status = status;
 	_cexit();
 	_flushall();
@@ -249,6 +301,65 @@ int __cdecl on_exit(port_on_exit_function function, void *data)
 	return atexit(port_on_exit_runners[place]) == 0 ? 0 : -1;
 }
 
+/* ---- 4. Ctrl+C and the console's other events ---- */
+
+/* the status the system's default handler ends a program with */
+#define PORT_STATUS_CONSOLE_EVENT 0xc000013aul
+
+static volatile int port_console_events;
+
+/* the thread that ends the program after Ctrl+C or Ctrl+Break. It first
+   waits, a second at most, until the event's thread is gone (the handler
+   has returned by then). Under Wine a process that exits while one of its
+   threads is in its last steps can end with status 0 in place of its own:
+   without the wait 30 of 900 such runs did, with sixteen running at once,
+   and none of 900 with it */
+static void __cdecl port_console_end(void *event_thread)
+{
+	if (event_thread)
+	{
+		long long second = -10000000; /* from now, in units of 100 ns */
+		NtWaitForSingleObject(event_thread, 0, &second);
+		NtClose(event_thread);
+	}
+	exit((int)PORT_STATUS_CONSOLE_EVENT);
+}
+
+/* The system calls this on a thread it makes for the event, with the list
+   of handlers locked: until it returns, the next event's thread waits.
+   Events: 0 Ctrl+C, 1 Ctrl+Break, 2 the console window closed, 5 the user
+   logs off, 6 the system shuts down. */
+static int __stdcall port_console_event(unsigned long event)
+{
+	char text[80], *at = text;
+	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
+		/* a second event while the first is still ending the program: the
+		   system's own handler, which ends the process there and then */
+		return 0;
+	at = port_text(at, "port windows: ");
+	at = port_text(at, event == 0 ? "Ctrl+C" : event == 1 ? "Ctrl+Break" : event == 2 ? "the console closed" :
+		"the session ends");
+	at = port_text(at, "; the program ends through exit\n");
+	*at = 0;
+	port_say(text);
+	if (event <= 1)
+	{
+		/* Ctrl+C, Ctrl+Break: a thread of the program's own ends it, and
+		   this one returns "handled", so a second press reaches the lines
+		   above. The new thread gets a handle to this one (0x100000: the
+		   right to wait for it) */
+		void *self = OpenThread(0x00100000ul, 0, port_thread_id());
+		if (_beginthread(port_console_end, 0, self) != (unsigned long)-1)
+			return 1;
+		if (self)
+			NtClose(self);
+	}
+	/* the other events: the system ends the process when the handler
+	   returns (and after a few seconds whatever it does), so the
+	   exit-time functions run here, on the event's own thread */
+	exit((int)PORT_STATUS_CONSOLE_EVENT);
+}
+
 /* ---- a timed run ---- */
 
 static void __cdecl port_watchdog(void *seconds)
@@ -283,6 +394,7 @@ void __cdecl port_windows_start(void)
 		port_say("port windows: the C library could not make the program's arguments\n");
 		ExitProcess(255);
 	}
+	SetConsoleCtrlHandler(port_console_event, 1);
 	limit = getenv("HALO2_PORT_WINDOWS_SECONDS");
 	if (limit)
 		seconds = strtol(limit, 0, 10);

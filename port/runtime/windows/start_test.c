@@ -32,7 +32,35 @@
    - "abort": the C library's abort ends the program with status 3;
    - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main sleeps 30 s; the
      start-up says it calls main, and ends the program after 1 s with
-     status 5.
+     status 5;
+   - "two-exits": a thread calls exit(11), and one of its exit-time
+     functions takes 0.3 s; the main thread calls exit(12) meanwhile. One
+     thread ends the program: the slow function finishes, the on_exit
+     function that runs after it still gets 11, and the status is 11;
+   - "exit-in-exit": an exit-time function calls exit(13) itself: the
+     program ends with 13 and does not wait for itself;
+   - "interrupt": main registers its exit-time functions, says it waits,
+     and sleeps; test.py types Ctrl+C at the program's console. The
+     start-up's handler says so on the standard error and ends the
+     program through exit: the functions run, on a thread that is neither
+     the main one nor the event's, on_exit gets the status Windows gives
+     a program ended by Ctrl+C (0xc000013a, printed as -1073741510), and
+     the program ends with it;
+   - "interrupt-hang": the same, but an exit-time function does not finish
+     (it sleeps 30 s); test.py types Ctrl+C a second time, which ends the
+     process there and then: the function's last line is never written;
+   - "interrupt-main": Ctrl+C typed while an exit-time function of the main
+     thread's own exit(14) is running (1.5 s): the handler's exit waits for
+     the first one, so the function finishes, on_exit gets 14 and the
+     status is 14;
+   - "break" and "close": a thread of the test's calls the system's own
+     routine for a console event (kernel32.dll's export, the code the
+     system's event thread runs: it calls the program's handlers) with
+     event 1, Ctrl+Break, or 2, the console window closed. The handler
+     names the event; after Ctrl+Break the exit-time functions run on
+     another thread, as after Ctrl+C; after the close they run on the
+     event's own thread, since the system ends the process when the
+     handler returns.
 
    Built a second time with PORT_TEST_PLAIN_MAIN, which gives main the
    plain symbol "main" (as port/link/start.cpp does) in place of the C
@@ -52,6 +80,8 @@ int __cdecl _flushall(void);
 int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 __declspec(dllimport) unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
+__declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
+__declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 
 static int port_failures;
 
@@ -110,6 +140,91 @@ static void __cdecl port_end(int status, void *data)
 	_exit(status);
 }
 
+/* ---- two threads in exit, and the console's events ---- */
+
+/* the calling thread's id, from its thread information block */
+static unsigned long port_thread(void)
+{
+	unsigned long id;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(id));
+	return id;
+}
+
+static unsigned long port_main_thread, port_event_thread;
+
+static void __cdecl port_where(void)
+{
+	unsigned long id = port_thread();
+	printf("exit-time thread: %s\n", id == port_main_thread ? "main" : id == port_event_thread ? "the event's" : "another");
+}
+
+static void __cdecl port_slow(void)
+{
+	printf("exit-time slow function begins\n");
+	_flushall();
+	SleepEx(300, 0);
+	printf("exit-time slow function done\n");
+	_flushall();
+}
+
+static void __cdecl port_exit_11(void *argument)
+{
+	(void)argument;
+	exit(11);
+}
+
+static void __cdecl port_exits_again(void)
+{
+	printf("exit-time function calls exit\n");
+	_flushall();
+	exit(13);
+}
+
+/* does not finish in the test's time */
+static void __cdecl port_hangs(void)
+{
+	printf("exit-time function begins and does not finish\n");
+	_flushall();
+	SleepEx(30000, 0);
+	printf("exit-time function done\n");
+	_flushall();
+}
+
+/* still running when test.py's Ctrl+C comes */
+static void __cdecl port_waits(void)
+{
+	printf("exit-time function waits for Ctrl+C\n");
+	_flushall();
+	SleepEx(1500, 0);
+	printf("exit-time function done\n");
+	_flushall();
+}
+
+/* the system's routine for a console event, called as the system's event
+   thread calls it */
+static void __cdecl port_event(void *event)
+{
+	static const char *const libraries[2] = {"kernel32.dll", "kernelbase.dll"};
+	unsigned long (__stdcall *routine)(void *event) = 0;
+	int i;
+	port_event_thread = port_thread();
+	for (i = 0; i < 2 && !routine; i++)
+	{
+		void *library = LoadLibraryA(libraries[i]);
+		if (library)
+			routine = (unsigned long (__stdcall *)(void *))GetProcAddress(library, "CtrlRoutine");
+	}
+	if (!routine)
+	{
+		printf("FAIL the system's routine for a console event was not found\n");
+		_flushall();
+		return;
+	}
+	routine(event);
+	printf("the system's routine returned\n");
+	_flushall();
+}
+
 static int port_places[5];
 
 static void __cdecl port_place(int status, void *data)
@@ -156,6 +271,43 @@ int __cdecl main(int argc, char **argv, char **environment)
 	{
 		SleepEx(30000, 0);
 		return 1;
+	}
+	port_main_thread = port_thread();
+	if (strcmp(mode, "two-exits") == 0)
+	{
+		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+		atexit(port_slow);
+		_flushall();
+		_beginthread(port_exit_11, 0, 0);
+		SleepEx(100, 0);
+		exit(12);
+	}
+	if (strcmp(mode, "exit-in-exit") == 0)
+	{
+		atexit(port_exits_again);
+		exit(1);
+	}
+	if (strcmp(mode, "interrupt") == 0 || strcmp(mode, "interrupt-hang") == 0 || strcmp(mode, "break") == 0 ||
+		strcmp(mode, "close") == 0)
+	{
+		atexit(port_before);
+		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+		atexit(strcmp(mode, "interrupt-hang") == 0 ? port_hangs : port_after);
+		atexit(port_where);
+		if (mode[0] == 'i')
+			printf("waiting for Ctrl+C\n");
+		_flushall();
+		if (mode[0] != 'i')
+			_beginthread(port_event, 0, (void *)(mode[0] == 'b' ? 1 : 2));
+		SleepEx(20000, 0);
+		printf("no event came\n");
+		return 1;
+	}
+	if (strcmp(mode, "interrupt-main") == 0)
+	{
+		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+		atexit(port_waits);
+		exit(14);
 	}
 	if (strcmp(mode, "return") == 0)
 	{

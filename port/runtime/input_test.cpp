@@ -7,8 +7,9 @@
    when asked is called just before the game reads a port, and is told to
    send the motor speeds when every motor is stopped; and when the program
    ends through exit, every motor is stopped before the exit-time functions
-   registered ahead of XInitDevices run (the test's last check, made by one
-   of them, which writes the last line). */
+   registered ahead of XInitDevices run, and stays stopped whatever the
+   game asks for after that (the test's last checks, made by one of those
+   functions, which writes the last line). */
 
 #include "test.h"
 /* the runtime's gamepad hooks, which a host input backend calls */
@@ -41,6 +42,7 @@ static void PORT_HOST_CALL backend_send_rumble(void)
    of port 3 they read */
 static int g_main_returned, g_exit_sends;
 static unsigned short g_exit_left = 0xffff, g_exit_right = 0xffff;
+static HANDLE g_exit_pad;
 
 static void PORT_HOST_CALL backend_send_at_exit(void)
 {
@@ -57,8 +59,20 @@ extern "C" int __cdecl atexit(void (__cdecl *function)(void));
    runtime's exit-time stop */
 static void __cdecl check_at_exit(void)
 {
+	XINPUT_FEEDBACK feedback;
+	unsigned short left = 0xffff, right = 0xffff;
 	TEST_CHECK("XInitDevices", "every motor is stopped when the program ends through exit, before the exit-time "
 		"functions registered ahead of it", g_exit_sends == 1 && g_exit_left == 0 && g_exit_right == 0);
+	/* the game still running on another thread while the program ends (as
+	   after Ctrl+C on Windows) asks for the motors again */
+	memset(&feedback, 0, sizeof(feedback));
+	feedback.Header.dwStatus = 99;
+	feedback.Rumble.wLeftMotorSpeed = 555;
+	feedback.Rumble.wRightMotorSpeed = 666;
+	XInputSetState(g_exit_pad, &feedback);
+	port_gamepad_rumble(3, &left, &right);
+	TEST_CHECK("XInputSetState", "after that stop the motors stay stopped, and the game is still told its speeds "
+		"were taken", g_exit_pad != NULL && left == 0 && right == 0 && feedback.Header.dwStatus == ERROR_SUCCESS);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 }
 
@@ -155,6 +169,7 @@ int main()
 	XInputSetState(pad, &feedback);
 	port_gamepad_rumble(3, &left, &right);
 	TEST_CHECK("XInputSetState", "the motors run until the program ends", pad != NULL && left == 333 && right == 444);
+	g_exit_pad = pad;
 	port_gamepad_backend_calls(NULL, backend_send_at_exit);
 	g_main_returned = 1;
 	/* "done" is written by check_at_exit */
