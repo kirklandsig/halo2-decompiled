@@ -595,6 +595,13 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // first/second local renamed the same way 25 (the homes do not follow names); the offsets written `-(centre - angle)`
 // 340 (2020 B); `fabs((double)offset)` 25 (the 25s the same code). Body unchanged; still BLOCKED-BY the link order of
 // the two hoisted constants.
+// First stick with raw x and unit y, dividing both by the edge or only y 131/131, only x 523.
+// Unit x and raw y by gain/division 520/520. Shared g_45dbc0 for positive unity with snap
+// distances at use/stored 224/247, dividing by both edges with distances at use 556.
+// Converting x into the point after edge selection with y fetched at its clamp 4, correcting x
+// in place 470, dividing x or both by the edge 497/497, x before selection 534, x by full-travel
+// division with gain first 4. NOT kept: the 4s reverse the entry loads and the first x multiplies
+// and repeat the angular absolutes. The 131s load y ahead of the x clamp.
 // M3 lane 15 r223 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; on the kept 25 body): the first
 // snap test on `fabs(first_offset)` with the absolute named inside the arm 366 (2024 B); the same for the second stick
 // 384 (2024 B); the clamp helper as plain `inline` 25 (same code); case 0 folded into the default 574 (1939 B: the
