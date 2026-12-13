@@ -2653,6 +2653,19 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // it is formed 114, and the close's argument through a const reference to the
 // handle 114. Retail needs one more scratch step with no code between the write
 // and the close. Body unchanged.
+// AC714 on the stored checksum via memcpy, with a write handle copy. A ready return,
+// loop result, first result or for-loop poll gives 114 each. First spin 212, pending
+// flag 313, copied count assigned as a comparison 107. Bytes remaining or signed
+// difference 107/108 restore the close copy and checksum at 930 bytes, but need a
+// subtract or add instead of the memory compare. Requested length reduced after
+// write 107, direct result 147, failure flag 185, remaining length as guard 105.
+// Positioned request progress assigned or copied 114/114, returning the completed
+// record in place or separately 340/357. Size output paired with the write file
+// 114, also at query in separate tasks or reusing one 6/6 (resize EAX, buffer ECX,
+// close EDX instead of ECX, EDX, ECX). Remaining bytes on the request, reducing
+// its size or using the paired output 107 each. Shortfall or equality helper on
+// both counts 163/115. NOT kept: one point and grouped inputs. The checksum copy
+// alone still gives 5, held as a patch. The one-use copy requires a match.
 // @retail 0x213970
 void function_213970(void)
 {

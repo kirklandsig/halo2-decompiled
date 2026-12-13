@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11205 retail functions now match byte for
+Decompilation is under way, and 11206 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11205 of 11326 game functions (2542726 of 2786206 bytes, 91.26%)
+matched 11206 of 11326 game functions (2543076 of 2786206 bytes, 91.27%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12674 of 17654 functions in scope (2837513 of 3904218 bytes, 72.68%)
+matched 12675 of 17654 functions in scope (2837863 of 3904218 bytes, 72.69%)
 ```
 
 Matched code so far includes:
@@ -139,6 +139,8 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
 | 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
 | 2026-12-13, after batch 612 (#2071) and #2072 (r1474) | all 1888 | yes | 17 | 11 | 14 of 2740 |
+| 2026-12-13, after batch 622 (#2085, r1485) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-13, after batch 623 (#2086, r1486) | all 1889 | yes | 17 | 8 | 14 of 2738 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -415,8 +417,10 @@ Thank you to everyone who has contributed to this project so far:
   (#2024); and retail's store and load order in three matched functions,
   0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
   globals they use sit where retail's do.
-- [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
-  0xa5a60 (#1995), the last unmatched function in its file, macOS
+- [DigitalEpidemic](https://github.com/DigitalEpidemic): the matches of
+  0xa5a60 (#1995), the last unmatched function in its file, and 0x2bcd0
+  (#2063, with 0x25dc0 moved unchanged into its own file built with `/Ob1`,
+  as retail's out-of-line calls to it show), macOS
   support (through Wine) in both Xbox SDK build launchers (#1979), and notes
   recording the trials on 0x8c5f0 (#1998).
 
