@@ -1666,6 +1666,37 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // arrays (`!session->data4f24.data`) 22 (same code); the player buffer as the setter's own block type with a typed
 // pointer into it 22 (same code); `result = true;` at the top of the state block 96 (491 B, callers 69/94). Body
 // unchanged.
+// AC717: with independent stored pointers, a guarded indexed member copy and a per-slot mask
+// copy, deriving the next bit from the incremented slot 90, ending on the bit 105. Deriving
+// the team for dispatch or also the shift 120/124, input for both uses, admission or dispatch
+// 100/93/133, output 32. Bounding by byte offset, end pointer or endpoint difference for output
+// 115/128/36, input 134/159/36. Carrying the signed test, bit limit or remaining room 36/60/139.
+// Next output before increment by index or element end 31 each, first output indexed 32,
+// direct mask 96, input local or destination copied on admission 32 each. Byte or word pointer
+// 32 each, byte or word offset 125 each. The 32 gets EBX, ESI and EDI but carries output in
+// EAX across the mask test instead of loading it from ESP+8 in the call arm.
+// Testing player availability inside the flag arm before or after binding the machine pointer
+// 5/5, binding that result 151/152, binding the player address too 36/36. Selecting machines
+// by player presence 10, testing players conditionally on machines 151. At 5 the second LEA
+// still follows the branch and takes EAX, the summary ECX. At 10 both LEAs precede the branch
+// but players come first. NOT kept: the 5s and 10 need a one-use address reference and mask copy,
+// extra count guard and jump to one exit. Held as patches.
+// AC720, indexed member copy with guard and per-slot mask copy. With two stored pointers,
+// returning one machine by object or bytes 36, taking the identity or SDK address by value
+// 132/148 (0xee0 frame), filling from the field or SDK address by value 36/148. Word then
+// dword or dword then word via scalars 133/133, via an assembled record 71/112. Slot iterator
+// over input / output / both, separate check and step 99 each, advance and test 261 each,
+// find the next assigned slot with input / both 264/253.
+// Copying the machine / player / both pointers before the stored flag 9/13/39, before the
+// state test 44/42/44. Also copying the other inside the flag 38/38 or 42/41. At 9 and 13
+// the flag uses CL and the copied address precedes the flag branch. Both callers match.
+// NOT kept: one-use pointer and mask copies, redundant guard and single-exit jump. Held as patches.
+// M3 lane 8 r315 (fast screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH unless noted; control 22),
+// `{}` scopes, which no earlier entry covers: the member count, the mask store and the copy loop in a block of their own
+// (the addresses pointer declared ahead of it) 22; the setter call alone in a block 22; the player loop and the setter in
+// a block after the clears 22 (the three the same code); on the NULL-preset pair the count block 46, the player-loop block
+// 46, both 46 (callers 69/94). Allocator view of the pair form re-read: session 95 (21 references over B1..B37) against
+// the player index 86; a block scope does not change either. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

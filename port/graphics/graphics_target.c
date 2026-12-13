@@ -325,41 +325,57 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	/* the draw stays within the viewport, as the clear does */
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
 	/* a draw whose pixels need the pixel stage (textures, the pixel
-	   program, the alpha test, the blend, the depth test) is drawn by the
-	   software path,
-	   in memory; with the drawing backend on, its image's pixels come to
-	   the memory first, as for the game's own writes, and the memory goes
-	   back to the image before the backend works on it again */
-	if (pixel_on)
+	   program, the alpha test, the blend, the depth or the stencil test),
+	   and with the drawing backend on a draw with a triangle whose corners
+	   have different w (weighed through 1/w), goes to the backend's pixel
+	   stage first (graphics_vulkan.c): every such draw, so the depths an
+	   equal-depth test compares later were written by one rasteriser. One
+	   the backend does not take is drawn by the software path, in memory:
+	   the backend's images of the target and the depth buffer come to the
+	   memory first, as for the game's own writes, and the memory goes back
+	   to them before the backend works on them again. */
 	{
-		if (port_vulkan_on())
+		int perspective = 0;
+		if (!pixel_on && port_vulkan_on())
 		{
-			/* the pixel stage's shader, made once per shape: drawing with
-			   it is next (graphics_vulkan.c) */
-			port_vulkan_pixel_shader(&pixel);
-			port_vulkan_memory_access(target.physical);
-			if (pixel.depth || pixel.stencil)
-				port_vulkan_memory_access(pixel.depth_physical);
-			port_pixel_counts.software_for_backend++;
+			unsigned i;
+			for (i = 0; i < made && !perspective; i++)
+				perspective = port_triangle_perspective(&triangles[i]);
 		}
-		port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, &pixel);
-		port_target_counts.software_draws++;
-		return;
-	}
-	if (port_vulkan_on())
-	{
-		/* the backend's pipeline weighs a colour evenly on the screen: a
-		   draw with a triangle whose corners have different w goes to the
-		   software path, which weighs through 1/w (graphics_raster.c) */
-		unsigned i;
-		for (i = 0; i < made; i++)
-			if (port_triangle_perspective(&triangles[i]))
-				break;
-		if (i < made)
+		if (pixel_on || perspective)
 		{
-			port_vulkan_memory_access(target.physical);
-			port_pixel_counts.software_for_backend++;
-			port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL);
+			if (port_vulkan_on())
+			{
+				int done = port_vulkan_pixel_draw(&target, triangles, made, x0, y0, x1, y1, mask, &pixel);
+				if (done)
+				{
+					port_target_counts.backend_draws++;
+					if (done == 1)
+						return;
+					/* 2: the check wants the same draw in memory, and the
+					   kept copies follow it */
+					port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
+						pixel_on ? &pixel : NULL);
+					port_target_counts.software_draws++;
+					port_vulkan_software_drew(&target, x0, y0, x1, y1, &pixel);
+					return;
+				}
+				/* the software path reads the textures in memory: a render
+				   target's image brings its pixels there first (a read) */
+				if (pixel_on)
+				{
+					DWORD stage;
+					for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+						if (pixel.samplers[stage].on && pixel.samplers[stage].bits)
+							port_vulkan_memory_read(pixel.samplers[stage].physical);
+				}
+				port_vulkan_memory_access(target.physical);
+				if (pixel.depth || pixel.stencil)
+					port_vulkan_memory_access(pixel.depth_physical);
+				port_pixel_counts.software_for_backend++;
+			}
+			port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
+				pixel_on ? &pixel : NULL);
 			port_target_counts.software_draws++;
 			return;
 		}
@@ -624,6 +640,16 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		port_pixel_counts.perspective);
 	fprintf(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	fprintf(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
+	fprintf(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",
+		port_pixel_counts.fog_reads);
+	fprintf(file, "vertices whose program wrote no fog output (the factor read as 1)\t%lu\n",
+		port_pixel_counts.fog_unwritten);
+	fprintf(file, "triangles that read a texture past level 0 (its mip levels)\t%lu\n",
+		port_pixel_counts.past_level0);
+	fprintf(file, "pixels read from two levels weighed (the linear mip filter, in memory)\t%lu\n",
+		port_pixel_counts.mip_weighed);
+	fprintf(file, "draws with a level bias that is no number within 16 levels (read as 0)\t%lu\n",
+		port_pixel_counts.lod_biases_unknown);
 	{
 		unsigned long shared;
 		unsigned threads;
@@ -635,6 +661,22 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		port_vulkan_shader_counts(shaders);
 		fprintf(file, "pixel stage shapes the drawing backend's host device took as shaders (refused, past its room)"
 			"\t%lu (%lu, %lu)\n", shaders[0], shaders[1], shaders[2]);
+	}
+	{
+		unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
+		port_vulkan_pixel_counts(c);
+		fprintf(file, "draws through the drawing backend's pixel stage\t%lu\n", c[0]);
+		fprintf(file, "of them left to the software path: shader refused, texture, border colour, depth buffer, "
+			"other\t%lu, %lu, %lu, %lu, %lu\n", c[1], c[2], c[3], c[4], c[5]);
+		fprintf(file, "the backend's texture images made, texture uploads, samplers\t%lu, %lu, %lu\n", c[6], c[7], c[8]);
+		fprintf(file, "the backend's pixel stage pipelines made (refused)\t%lu (%lu)\n", c[9], c[10]);
+		fprintf(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
+			c[11], c[12], c[13]);
+		fprintf(file, "frames one step apart at most in more than a few pixels (filtered and weighed colours)\t%lu\n",
+			c[14]);
+		fprintf(file, "depth buffers one depth step apart at most, the stencils the same (the depth from 1/w)\t%lu\n",
+			c[15]);
+		fprintf(file, "render targets the backend's pixel stage read as textures from their own images\t%lu\n", c[16]);
 	}
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);

@@ -1695,6 +1695,38 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // float static-friction scale 1495, without plane-projection helper 1575 (6071 B, frame 0x590), without `contact`
 // pointer 1441 (6183 B), `havok_object_get` + `component_time_step()` 1485, shared loop index 1484. Body unchanged at
 // 1291.
+// AC721, unchanged. List admission by missing-handle break, nullable list, combined bound or handle-only loop
+// guard 1363/1376/1395/1355. Coefficient choice at the root or inside the weighted product 1346/1367, direct
+// choices at all uses or with a shared mode 1346/1387, choose by speed from the three limits or from the fields
+// 1327/1647, one root for both branches 1429.
+// With shared vector routines, direct axis projection, separate friction choices, early kinetic root and inline
+// list operations, tangent starting from the normal 1454, scaled normal in the output 1468, copied normal for
+// dot and scale 1432, separate scaled normal 1467, both inputs copied with vector3f_add_scaled 1413, component
+// differences via vector3f_assign 1435. All give three index multiplies and release before search.
+// On the 1413/1432 projections, real static root or nested sqrt with scale_vector_by_double 1413/1432 and
+// 1388/1426, with vector3f_scale 1441/1440 and 1432/1441. The two-input copy with real scale restores 0x58c,
+// linear +0xb4, angular +0xc0 and component +0xcc. First difference +0x62, settings and object saves.
+// On the latter 1432, a list getter with a count accessor or direct bounds 1432/1389, keeping handle and
+// record with direct or accessor count 1449/1452, record count for the search 1473, nullable getter 1401.
+// On the original body with function_206096 or vector3f_scale, both friction roots in the scale arguments
+// 1356/1356, normalize in the friction output 1372/1443, select the factor and scale once 1371/1339.
+// M3 lane GA r132 (19 untried compiled fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, imul 0/3; body unchanged).
+// Standalone on main (10 trials): early speed-change limit ahead of `getMass()` 1313 (6238 B, masked 504), named
+// mass bounds before `PIN` 1331 (6249 B), both 1316 (masked 502), 2-use wheel steering-weight local 1375 (6238 B,
+// 1455/1455), `scale_vector_by_double` static friction 1410 (6281 B, frame 0x5d0), `impact_data_set` 1356 (6238 B),
+// in-place `field_4c` 1409 (6223 B, frame 0x5c4, masked 440), single `if/else` planar-velocity length and pointer
+// selection 1327 (6238 B), scaled `normal_part` copy in the second projection 1489 (6319 B, frame 0x5dc), outer `for`
+// impact-list count reading `local_3->unknown20` directly 1354 (6238 B). On the held plane-projection helper base
+// (`imul=3/3`, both `function_2079f0` pads, `while`-first impact loop, `local_49` in ESI, frame 0x588): base 1447
+// (6189 B, aligned 568, masked 319), + early speed-change limit and mass bounds 1393 (6205 B), + single `if/else`
+// planar-velocity selection 1443 (6189 B), + closing two-output decomposition helper 1443 (masked 317), combined with
+// `vector3f_scale` inside the plane-projection helper 1398 (6189 B), with clean `if/else` `field_82` and late kinetic
+// root 1548 (6067 B, frame 0x590, reverts to `imul=0/3`); dropping `local_46` hits exact 6238/6238 B at 1402 (frame
+// 0x588, `imul=3/3`, aligned 580, masked 300; same 1402 with float wave tree; + dropping `local_51` 1390 at 6238 B,
+// masked 308): every aggregate from `local_4` through `local_36[16]` sits in retail's exact stack order exactly 4 B
+// below retail's 0x58c frame because `local_31` shares a lower slot instead of keeping its own cell beside `local_47`
+// and `local_67`. Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

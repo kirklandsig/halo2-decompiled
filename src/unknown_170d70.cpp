@@ -1721,6 +1721,36 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // Forms: the floor `real const` 199; the angle pair brace-initialised 199 (both the same code); the second angle
 // computed ahead of the first 319 (1466 B); the vertical field of view in a named real stored to the view and halved
 // 269 (1477 B, masked 123). Body unchanged.
+// F577. The ratio store still splits the saved direction at +0x2a. The second cross ends in
+// XMM2/0/1. In rotation_from_axis_sine_cosine, scale the complement in place by k 330, continue
+// through j 318, copy before multiplying both branches 330, reuse the pair product 310.
+// Separate forward and up arguments for the transforms / first / second / both turns 366/363/374/373.
+// Include deviation with a local / saved original and pass the angle pair 374/371, two angles 374/368
+// or two scales 380/374. NOT kept: one-caller helpers, both callers lost in all ten previews.
+// Subtract forward with vector3f_add_scaled after vector3f_scale or vector3f_assign 284, aggregate
+// projection 211, saved vector scaled in place 284, nested scale into either vector 284/284.
+// Start from the negative forward via vector3f_scale 330, also via its return 330. The subtractions
+// use EAX but unity moves to XMM4 and the dot still reads through ESI.
+// M3 lane GD r72 (12 untried compiled fast trials with matched peers 0x1726d0, 0x170fd0, 0x3ea30 and 0x24590 MATCH
+// throughout, plus 0x1c3770 MATCH on T01..T03 and 0x22850 checked on all shared-header trials, 0 caveats on 0x171d90;
+// control 199 at 1468/1464 B, +0x2a, 359/359 insns; body and header unchanged): dropping `half` local (inlining
+// `view->vertical_field_of_view * 0.5f` in both angles) 326 (`1464 B, +0x1c, 357/359`); `view->ratio` moved after
+// first rotation 342 (`+0x9`), after second rotation 347 (`+0x9`), or at very end 347 (`+0x9`); `i,j,k` dot on 199
+// base 199 (`al=185`); two-step `diff -= view->forward` 303 (`1466 B`); a file-local inline cross helper with retail's
+// operand order 199 (same code); `!(limit < dot)` 199 (same code); in shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): `cosine * (1.0f - squares.*)` 199 (`0x22850` 124), `squares.* + ...` 199
+// (`0x22850` 124), `tk` declared right after `tij` 342 (`1464 B, 0x22850` 123), `real const one = 1.0f` 297 (`1482 B,
+// 0x22850` 124). Body and header unchanged at 199.
+// M3 lane GA r134 (11 untried compiled fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// throughout, plus 0x22850 checked on every shared-header trial, 0 caveats on 0x171d90; control 199 at 1468/1464 B,
+// +0x2a, frame 0x50, 0x22850 126; body and header unchanged): body-only forms: row-i-only `(u+l)+f` transform copy
+// 369 (1440 B), named scaled `i/j/k` locals before `diff` 329 (1467 B), tail `fwd` pointer for `i,j,k` `diff` only
+// 287 (1474 B), and naming `sinf(angles.x)` alone 199 (same code). Shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): passing `axis` by value 451 (1553 B, frame 0x64, `0x22850` 207) or by const
+// reference 199 (same code, `0x22850` 126); moving `up.k` after `tkj` with `forward.j`/`forward.k`/`left.k` first 305
+// (1476 B, `0x22850` 127) and with `j*t*i`/`k*t`/`j*tk` operand order 308 (1477 B, `0x22850` 145); `squares` in
+// `k,j,i` order 346 (1482 B, `0x22850` 200); `sine_axis` in `k,j,i` order 217 (1477 B, frame 0x5c, `0x22850` 178);
+// `one_minus_squares` vector 320 (1464 B, frame 0x68, `0x22850` 222). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

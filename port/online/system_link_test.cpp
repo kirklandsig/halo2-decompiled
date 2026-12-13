@@ -48,21 +48,20 @@
    the joining state's update 0x6fd10, the session join function_59e50
    0x59e50, the observer's channel and its link connection, the host's
    acceptance). A join needs what discovery does not, and the port build
-   lacks three of those pieces; join mode stands in for each, says so, and
+   lacks two of those pieces; join mode stands in for each, says so, and
    each stand-in goes when its cause is fixed (the round's report names
-   them; a fourth, for five globals retail keeps inside the network
+   them; a third, for five globals retail keeps inside the network
    configuration g_4ce040, went when the game source made them the
-   configuration's fields):
+   configuration's fields, and a fourth, eight do-nothing slots for each
+   connection's own client, went when the game source gave its class,
+   c_base_450d40, the eight slots of retail's table at 0x450d40):
    - the network's memory stage: function_81780 0x81780, the first entry
      of the stage table g_453c00 (function_18ef00 0x18ef00 runs the table
      when a map's stage changes), with stage 1: the link connections and
      their streams and the network heap;
    - network_stream_allocate 0x82150 stores retail's address of the message
      types (0x528588, g_528000 + 0x588) in each stream it hands out; every
-     frame such a stream gets the port's (g_528000.collection);
-   - each connection's own client (c_base_450d40, three slots in the
-     port) is called as a connection client (eight slots: reserve_bits is
-     the fourth); it gets eight that do nothing.
+     frame such a stream gets the port's (g_528000.collection).
    The process then ends without the game's exit-time destructors (the
    console never runs them; here they close the joined connection after
    the network is gone).
@@ -192,29 +191,10 @@ static void path(char *out, const char *directory, const char *name)
 
 static bool join_mode;
 
-/* a connection client's eight slots, each doing nothing; the fourth
-   (reserve_bits) is the first link_connection_send_packet 0x88980 calls */
-struct s_bitstream;
-class test_own_client
-{
-public:
-	virtual long v0() { return 0; }
-	virtual bool should_close(long *) { return false; }
-	virtual bool has_data(bool *) { return false; }
-	virtual long reserve_bits(long, long) { return 0; }
-	virtual bool write_packet(long, s_bitstream *, long, long) { return false; }
-	virtual long read_packet(long *, s_bitstream *) { return 0; }
-	virtual void message_delivered(long) {}
-	virtual void message_lost(long, bool) {}
-};
-static test_own_client own_client;
-
 static void stand_in_memory_stage(void)
 {
 	function_81780(1);
-	for (long i = 0; i < g_4d87d0; i++)
-		*(void **)&link_connection_get(i)->own_client = *(void **)&own_client;
-	printf("%sjoin stand-in: the memory stage function_81780(1), %ld connections with eight-slot own clients\n",
+	printf("%sjoin stand-in: the memory stage function_81780(1), %ld connections with the game's own clients\n",
 		who, g_4d87d0);
 }
 
