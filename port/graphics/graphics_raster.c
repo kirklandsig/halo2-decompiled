@@ -25,17 +25,45 @@
      differs by one (the test's frame of 300 random triangles and 21
      blended polygons: one pixel in 307,200), which the check counts apart
      from real differences.
+   - A triangle whose corners have different w (a 3D draw: the game's
+     programs leave w in the position output) has its colours and texture
+     coordinates weighed through 1/w: each corner's share of the pixel on
+     the screen times its 1/w, over the sum of the three, so a texture
+     lies still on a surface that goes into the depth. The shares come
+     from the same edge values that decide the pixel, so a pixel never
+     gets a value from outside the triangle. With one w at all three
+     corners (the text, the screen rectangles) the planes above are used,
+     as before.
    Without the pixel stage each pixel gets the colour; with it (a pixel
-   program, a blend or the alpha test set: graphics_pixel.c) the colour
-   goes through the textures and the program, then the alpha test and the
-   blend with the pixel already there. No depth test yet. Then the colour
-   word's bytes the game's write mask covers alone
+   program, a blend, the alpha test, the depth or the stencil test set:
+   graphics_pixel.c) the stencil and depth tests come first (after the
+   pixel's alpha when a failing test would change the stencil and the
+   alpha test is on), the colour goes through the textures and the
+   program, then the alpha test and the blend with the pixel already
+   there; a pixel that passes writes its depth and its stencil operation.
+   Then the colour word's bytes the game's write mask covers alone
    (D3DRS_COLORWRITEENABLE: one bit per byte of the word, 0x1010101 the
-   four, 0x10101 the three colours without the alpha at the top). */
+   four, 0x10101 the three colours without the alpha at the top).
+
+   A large draw is shared between threads by rows: bands of
+   PORT_RASTER_BAND_ROWS rows dealt round in turn, the drawing thread
+   taking the first. Each thread goes through every triangle of the draw
+   in order and works the pixels of its own rows alone, with its own copy
+   of the draw's pixel state and its own counts (added up after the draw),
+   and the drawing thread's floating-point environment; so each pixel is
+   worked exactly as by one thread, its tests, blend and writes in the
+   draw's order, and the target's bytes are the same. The threads:
+   HALO2_PORT_RASTER_THREADS (1 for none), else the host's processors, at
+   most PORT_RASTER_THREADS. */
 
 #define _GNU_SOURCE
+#include <fenv.h>
 #include <math.h>
+#include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <xmmintrin.h>
 
 #include "graphics.h"
 
@@ -265,17 +293,45 @@ static float const *port_part(struct port_triangle const *triangle, int corner, 
 	return &triangle->texture[corner][(part - 4) / 4][(part - 4) % 4];
 }
 
-unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
-	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
+int port_triangle_perspective(struct port_triangle const *triangle)
+{
+	return triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f &&
+		!(triangle->w[0] == triangle->w[1] && triangle->w[1] == triangle->w[2]);
+}
+
+/* the stencil test, then the depth test, of a pixel against the depth
+   target's word; a test that fails does its stencil operation on the word
+   (D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL); 1 when both pass */
+static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *word, DWORD depth)
+{
+	if (pixel->stencil && !port_pixel_stencil_passes(pixel, *word))
+	{
+		*word = port_pixel_stencil_word(pixel, pixel->stencil_fail, *word);
+		pixel->counts->stencil_tested_out++;
+		return 0;
+	}
+	if (pixel->depth && !port_pixel_depth_passes(pixel, depth, *word))
+	{
+		if (pixel->stencil)
+			*word = port_pixel_stencil_word(pixel, pixel->stencil_depth_fail, *word);
+		pixel->counts->depth_tested_out++;
+		return 0;
+	}
+	return 1;
+}
+
+#define PORT_RASTER_THREADS 8
+#define PORT_RASTER_BAND_ROWS 4
+/* a draw whose rectangle has fewer pixels is drawn by one thread */
+#define PORT_RASTER_SHARED_PIXELS 16384
+
+/* the draw's triangles on the rows of one band (all rows when bands is 1) */
+static unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles,
+	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel, unsigned band,
+	unsigned bands)
 {
 	unsigned long written = 0;
 	unsigned t;
-	if (x1 > target->width)
-		x1 = target->width;
-	if (y1 > target->height)
-		y1 = target->height;
-	if (!mask || x0 >= x1 || y0 >= y1)
-		return 0;
 	for (t = 0; t < count; t++)
 	{
 		struct port_triangle const *triangle = &triangles[t];
@@ -284,7 +340,8 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		long long area;
 		float fx[3], fy[3], dadx[4], dady[4], dpdx[PORT_PIXEL_PARTS], dpdy[PORT_PIXEL_PARTS];
 		float depth0 = 0.0f, dddx = 0.0f, dddy = 0.0f;
-		int ok = 1;
+		float over_w[3] = { 1.0f, 1.0f, 1.0f }, over_area = 0.0f;
+		int ok = 1, perspective = port_triangle_perspective(triangle);
 		/* with the depth test on w every corner is past the near plane
 		   (port_clip_near); a corner at or behind the eye has no place */
 		if (pixel && pixel->depth == 2 &&
@@ -302,6 +359,14 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		{
 			order[1] = 2;
 			order[2] = 1;
+		}
+		if (perspective)
+		{
+			for (i = 0; i < 3; i++)
+				over_w[i] = 1.0f / triangle->w[i];
+			over_area = 1.0f / (float)(area < 0 ? -area : area);
+			if (band == 0)
+				port_pixel_counts.perspective++;
 		}
 		/* the pixels whose centres the triangle's box holds, within the
 		   rectangle */
@@ -380,61 +445,96 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		}
 		for (row = top; row <= bottom; row++)
 		{
-			DWORD *pixels = (DWORD *)(target->bits + (size_t)row * target->pitch);
+			DWORD *pixels;
+			if (bands > 1 && ((unsigned long)row / PORT_RASTER_BAND_ROWS) % bands != band)
+				continue;
+			pixels = (DWORD *)(target->bits + (size_t)row * target->pitch);
 			long py = row * PORT_RASTER_STEP;
 			for (column = left; column <= right; column++)
 			{
 				long px = column * PORT_RASTER_STEP;
 				int inside = 1;
-				float value[4];
+				float value[4], share[3] = { 0.0f, 0.0f, 0.0f };
+				long long edge[3];
 				DWORD word;
 				for (i = 0; i < 3 && inside; i++)
 				{
 					int a = order[i], b = order[(i + 1) % 3];
 					long long e = port_edge(x[a], y[a], x[b], y[b], px, py);
 					inside = e > 0 || (e == 0 && port_top_left(x[a], y[a], x[b], y[b]));
+					edge[i] = e;
 				}
 				if (!inside)
 					continue;
-				/* the depth test, before the pixel's colour is worked out (a
-				   pixel it keeps out needs none); its write after the alpha
-				   test */
+				/* the stencil and depth tests, before the pixel's colour is
+				   worked out (a pixel they keep out needs none); the depth's
+				   write and the stencil's pass operation after the alpha test */
 				DWORD *depth_word = NULL, depth = 0;
-				if (pixel && pixel->depth && (DWORD)column < pixel->depth_width && (DWORD)row < pixel->depth_height)
+				if (pixel && (pixel->depth || pixel->stencil) && (DWORD)column < pixel->depth_width &&
+					(DWORD)row < pixel->depth_height)
 				{
-					float d = depth0 + dddx * ((float)column - fx[0]) + dddy * ((float)row - fy[0]);
-					if (pixel->depth == 2)
+					if (pixel->depth)
 					{
-						d = d > 0.0f ? 1.0f / d : 0.0f;
-						if (!(d >= pixel->depth_near && d <= pixel->depth_far))
+						float d = depth0 + dddx * ((float)column - fx[0]) + dddy * ((float)row - fy[0]);
+						if (pixel->depth == 2)
 						{
-							port_pixel_counts.depth_clipped++;
-							continue;
+							d = d > 0.0f ? 1.0f / d : 0.0f;
+							if (!(d >= pixel->depth_near && d <= pixel->depth_far))
+							{
+								pixel->counts->depth_clipped++;
+								continue;
+							}
 						}
+						depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : (DWORD)(d + 0.5f);
 					}
-					depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : (DWORD)(d + 0.5f);
 					depth_word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
-					if (!port_pixel_depth_passes(pixel, depth, *depth_word))
-					{
-						port_pixel_counts.depth_tested_out++;
+					if (!pixel->stencil_late && !port_depth_stencil_test(pixel, depth_word, depth))
 						continue;
-					}
 				}
-				for (c = 0; c < 4; c++)
-					value[c] = triangle->color[0][c] + dadx[c] * ((float)column - fx[0]) + dady[c] * ((float)row - fy[0]);
+				if (perspective)
+				{
+					/* each corner's share of the pixel on the screen (the edge
+					   opposite it over the area) times its 1/w, over the sum */
+					float sum;
+					for (i = 0; i < 3; i++)
+						share[order[(i + 2) % 3]] = (float)edge[i] * over_area * over_w[order[(i + 2) % 3]];
+					sum = share[0] + share[1] + share[2];
+					sum = sum > 0.0f ? 1.0f / sum : 0.0f;
+					for (i = 0; i < 3; i++)
+						share[i] *= sum;
+					for (c = 0; c < 4; c++)
+						value[c] = triangle->color[0][c] * share[0] + triangle->color[1][c] * share[1] +
+							triangle->color[2][c] * share[2];
+				}
+				else
+					for (c = 0; c < 4; c++)
+						value[c] = triangle->color[0][c] + dadx[c] * ((float)column - fx[0]) +
+							dady[c] * ((float)row - fy[0]);
 				if (pixel)
 				{
 					float parts[PORT_PIXEL_PARTS], texture[4][4], shaded[4];
-					for (c = 0; c < PORT_PIXEL_PARTS; c++)
-						parts[c] = *port_part(triangle, 0, c) + dpdx[c] * ((float)column - fx[0]) +
-							dpdy[c] * ((float)row - fy[0]);
+					if (perspective)
+						for (c = 0; c < PORT_PIXEL_PARTS; c++)
+							parts[c] = *port_part(triangle, 0, c) * share[0] + *port_part(triangle, 1, c) * share[1] +
+								*port_part(triangle, 2, c) * share[2];
+					else
+						for (c = 0; c < PORT_PIXEL_PARTS; c++)
+							parts[c] = *port_part(triangle, 0, c) + dpdx[c] * ((float)column - fx[0]) +
+								dpdy[c] * ((float)row - fy[0]);
 					memcpy(texture, &parts[4], sizeof(texture));
 					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, shaded);
 					if (!port_pixel_finish(pixel, shaded, pixels[column]))
 						continue;
 					memcpy(value, shaded, sizeof(value));
-					if (depth_word && pixel->writes_depth)
-						*depth_word = (depth << 8) | (*depth_word & 0xffu);
+					if (depth_word)
+					{
+						if (pixel->stencil_late && !port_depth_stencil_test(pixel, depth_word, depth))
+							continue;
+						if (pixel->depth && pixel->writes_depth)
+							*depth_word = (depth << 8) | (*depth_word & 0xffu);
+						if (pixel->stencil)
+							*depth_word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *depth_word);
+					}
 				}
 				/* the parts are red, green, blue, alpha; the word is alpha,
 				   red, green, blue from the top byte */
@@ -446,4 +546,158 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		}
 	}
 	return written;
+}
+
+/* ---- the drawing threads ---- */
+
+/* one draw shared between the threads; the band number is the thread's */
+struct port_raster_job
+{
+	struct port_target const *target;
+	struct port_triangle const *triangles;
+	unsigned count, bands;
+	DWORD x0, y0, x1, y1, mask;
+	int pixel_on;
+	/* the drawing thread's floating-point environment: the x87 one, and
+	   the SSE control word (its rounding and flush-to-zero bits, which the
+	   32-bit environment type does not hold) */
+	fenv_t environment;
+	unsigned int sse_control;
+	struct port_pixel_state states[PORT_RASTER_THREADS];
+	struct port_pixel_counts counts[PORT_RASTER_THREADS];
+	unsigned long written[PORT_RASTER_THREADS];
+};
+
+static pthread_mutex_t port_raster_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_raster_start = PTHREAD_COND_INITIALIZER, port_raster_done = PTHREAD_COND_INITIALIZER;
+static pthread_mutex_t port_raster_owner = PTHREAD_MUTEX_INITIALIZER;   /* held by the draw the threads work on */
+static struct port_raster_job port_raster_job;
+static unsigned port_raster_bands;            /* 0 not started yet; 1 when there are no other threads */
+static unsigned long port_raster_generation;  /* one more for each shared draw */
+static unsigned port_raster_left;             /* threads still on the current draw */
+static unsigned long port_raster_shared;      /* draws shared between the threads */
+
+static void port_raster_work(unsigned band)
+{
+	struct port_raster_job *job = &port_raster_job;
+	fesetenv(&job->environment);
+	_mm_setcsr(job->sse_control);
+	job->written[band] = port_raster_band(job->target, job->triangles, job->count, job->x0, job->y0, job->x1, job->y1,
+		job->mask, job->pixel_on ? &job->states[band] : NULL, band, job->bands);
+}
+
+static void *port_raster_thread(void *argument)
+{
+	unsigned band = (unsigned)(size_t)argument;
+	unsigned long seen = 0;
+	for (;;)
+	{
+		pthread_mutex_lock(&port_raster_lock);
+		while (port_raster_generation == seen)
+			pthread_cond_wait(&port_raster_start, &port_raster_lock);
+		seen = port_raster_generation;
+		pthread_mutex_unlock(&port_raster_lock);
+		port_raster_work(band);
+		pthread_mutex_lock(&port_raster_lock);
+		if (--port_raster_left == 0)
+			pthread_cond_signal(&port_raster_done);
+		pthread_mutex_unlock(&port_raster_lock);
+	}
+	return NULL;
+}
+
+/* the threads, the first time a draw could share: as many as
+   HALO2_PORT_RASTER_THREADS asks, or the host's processors, at most
+   PORT_RASTER_THREADS (the drawing thread among them) */
+static void port_raster_start_threads(void)
+{
+	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
+	long wanted = asked && *asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN);
+	unsigned made = 1;
+	if (wanted > PORT_RASTER_THREADS)
+		wanted = PORT_RASTER_THREADS;
+	while ((long)made < wanted)
+	{
+		pthread_t thread;
+		if (pthread_create(&thread, NULL, port_raster_thread, (void *)(size_t)made) != 0)
+			break;
+		pthread_detach(thread);
+		made++;
+	}
+	port_raster_bands = made;
+}
+
+unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
+{
+	struct port_raster_job *job = &port_raster_job;
+	unsigned long written = 0, *into, *from;
+	unsigned band, i;
+	if (x1 > target->width)
+		x1 = target->width;
+	if (y1 > target->height)
+		y1 = target->height;
+	if (!mask || x0 >= x1 || y0 >= y1)
+		return 0;
+	if ((unsigned long)(x1 - x0) * (y1 - y0) < PORT_RASTER_SHARED_PIXELS || y1 - y0 < 2 * PORT_RASTER_BAND_ROWS)
+		return port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, 0, 1);
+	pthread_mutex_lock(&port_raster_lock);
+	if (!port_raster_bands)
+		port_raster_start_threads();
+	pthread_mutex_unlock(&port_raster_lock);
+	/* one thread, or another draw already holds the threads (a draw from
+	   inside a draw: the check's copy): this one alone */
+	if (port_raster_bands < 2 || pthread_mutex_trylock(&port_raster_owner) != 0)
+		return port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, 0, 1);
+	job->target = target;
+	job->triangles = triangles;
+	job->count = count;
+	job->bands = port_raster_bands;
+	job->x0 = x0;
+	job->y0 = y0;
+	job->x1 = x1;
+	job->y1 = y1;
+	job->mask = mask;
+	job->pixel_on = pixel != NULL;
+	fegetenv(&job->environment);
+	job->sse_control = _mm_getcsr();
+	for (band = 0; band < job->bands; band++)
+	{
+		memset(&job->counts[band], 0, sizeof(job->counts[band]));
+		if (pixel)
+		{
+			job->states[band] = *pixel;
+			job->states[band].counts = &job->counts[band];
+		}
+		job->written[band] = 0;
+	}
+	pthread_mutex_lock(&port_raster_lock);
+	port_raster_left = job->bands - 1;
+	port_raster_generation++;
+	pthread_cond_broadcast(&port_raster_start);
+	pthread_mutex_unlock(&port_raster_lock);
+	port_raster_work(0);
+	pthread_mutex_lock(&port_raster_lock);
+	while (port_raster_left)
+		pthread_cond_wait(&port_raster_done, &port_raster_lock);
+	pthread_mutex_unlock(&port_raster_lock);
+	/* the counts and the pixels written, added up */
+	into = pixel ? (unsigned long *)pixel->counts : NULL;
+	for (band = 0; band < job->bands; band++)
+	{
+		written += job->written[band];
+		from = (unsigned long *)&job->counts[band];
+		if (into)
+			for (i = 0; i < sizeof(struct port_pixel_counts) / sizeof(unsigned long); i++)
+				into[i] += from[i];
+	}
+	port_raster_shared++;
+	pthread_mutex_unlock(&port_raster_owner);
+	return written;
+}
+
+void port_raster_thread_counts(unsigned long *shared, unsigned *threads)
+{
+	*shared = port_raster_shared;
+	*threads = port_raster_bands;
 }

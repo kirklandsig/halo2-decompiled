@@ -1060,6 +1060,11 @@ __forceinline bool function_184448(long arg_0)
 // 973 (same code); the worklist append as a store then a separate count increment 973 (same code); the start face's
 // foot point read through a pointer to the source point 978 (4590 B); the world-bounds updates through a pointer to
 // the vertex 979; the sound position through the existing real_point3d_set 973 (same code). Body unchanged.
+// M3 lane 8 r311 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d). Forms: the instance arm's surface list indexed through the instance table's own field rather
+// than the record pointer 973 (same code); the edge's far side as `field_8[0] != local_15` 987; the world-bounds
+// initialisation as six statements 976 (4590 B); the unflipped plane copied by four member statements 983 (4549 B);
+// the sound block behind an early return 973 (same code). Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

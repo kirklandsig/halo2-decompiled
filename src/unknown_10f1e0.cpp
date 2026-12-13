@@ -2795,6 +2795,25 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // from the input or xyz/zyx scalars 696/728/729, with a counted loop and separate bias 748/682/682.
 // Adding the earlier lookup, point angles, cross3f, activity and ID forms 739/635 for direct/xyz.
 // NOT kept: combined changes, 0xd0 frame for 0xd4 at 635 and four play calls for five. Control 677.
+// Control 677, 0xd4 frame. At +0x24 EDI still precedes xorps. graph_tag_get alone or with the
+// shared unit tag 677, with the shared tag first and graph_tag_get or state->graph_get 646
+// (NOT kept: order). At +0x4c the unit offset still shares ESP+0x1c because 0xcd660 stays a call.
+// Strict signed centre interval on overlay offset 690, counted 742, separate bias too 745.
+// On angles only 713, all centred tests 721, all with counted loop and separate bias 713.
+// Projection on the opening / counted loop with separate bias, accumulating by column in
+// scalars 719 / 715, from a copied input 740 / 712, walking an axis table
+// with the original products 750 / 772 or dot3f 749 / 772. Still four channel_play calls for five.
+// M3 lane GB r121 (11 untried compiled clean single-file fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410,
+// 0xb6760 and 0xcd660 all MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, al=333, mk=154, 0 fpatan;
+// body unchanged): nested `channel_play` guards on 104/108/default/10c/110, `real ratio = 0.5f; ratio += x * 0.5f;`
+// (still factored to `(x + 1.0f) * 0.5f`), nested overlay `channel_play` in `do/while`, commuted `weight *` blend
+// products, nested `channel` validity in 114 block, nested 114 weight test, and nested tail `slots[0]` test all tie 677
+// (identical code); `if (unknown7c == 0x700005c || unknown7c == 0x700005d) active &= unit_animation_state_finished(state);`
+// 597 (`3392/3403 B, al=348, mk=141`, NOT kept: emits non-retail `and byte ptr` instead of retail's `test al, al; jne;
+// mov byte ptr [esp+0x12], al` at 0x112795, worsens `al` 333->348, and moves length 11 B away from retail); De Morgan
+// `fabs >= 0.0001f` on aiming/relative centered tests 692 (`3415 B`); nested `seat_weight` local 840 (`3430 B, fr=0xd8`);
+// `if/else` for both `function_1d9240` slot updates 859 (`3362 B`). Still BLOCKED-BY overlay-loop `channel_play` inlining
+// and `/Ob1` `0xcd660`.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
