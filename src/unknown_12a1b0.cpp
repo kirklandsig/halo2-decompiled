@@ -4373,6 +4373,20 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // result;` 498 (2518 B, retail's length; lead, the count rises); that with `alternate` inside the guard 649 (2500 B);
 // `maximum` set by if / else in place of the ternary 495; `minimum` so 495; the position declared ahead of the gain
 // 495 (the 495s the same code). Body unchanged.
+// M3 lane GC r68 (23 untried compiled fast trials + 2 refs across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c; body unchanged): on clean HEAD (9), dropping `end_flags` hits retail's 2518 B (590,
+// `td=EBP`); `seed` via `if/else` flips `track` into EBP (552 at 2499 B, `td=EDI`; with no `end_flags` 608 at 2504 B,
+// `td=EBP`); a 4-float array wrapper with element `memset` clear on both `gains` and `listener_gains` 712 (2518 B);
+// hoisting `stored_source` ahead of `function_21d060` across combine and tail 497; a track-block union, a track-block
+// pointer, inline `(gains[i] * gain) * (gains[i] * gain)`, and nested `if (state == 0)` start guard all tie 495 (same
+// code). On the phase-wrapper + guard-scoped `alternate` + element-`memset` + bit-flags-struct + `(bool)` alt stack
+// (14 untried; refs 743 merged / 735 unmerged shift-test at frame 0x40, `trk=EBP, td=ESI`): dropping `end_flags`
+// restores frame 0x3c (`+0x1c`) and flips `track_definition` back above `track` into EBP (721/734 merged, 722/732
+// unmerged, confirming +/-2 stop-arm refs decide the `track`/`track_definition` boundary); `track_definition` after
+// `seed` and `seed` via `if/else` both 738; nested `start_sound_index` local, active arm without early `continue`s,
+// typed tag-reference struct in the walk, track-block pointer/union, track-alternate predicate, and inline next-sound
+// method all tie their base (735 / 721 / 734). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -7918,6 +7918,19 @@ public:
 // first-slot direct `held_weapon->definition_index` with `modes[hand] = false` tie 495 (same code); early `return
 // result` inside the pickup loop 500 (1815 B). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
 // 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GC r68 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing `unit_at_masked_index` at
+// all lookups combined with existing `function_101240` + `function_101640` (both sites) 488 (-7 under keep bar, 1785 B,
+// fr=0x40, dl/bl flags, masked 316 -> 263), with direct empty-loop count read (no `held_count`) 489 (-6, 1785 B,
+// masked 291), with existing `function_cbd50` 507 (1803 B, aligned 471 -> 424, masked 263), with `if`-form holder 507,
+// with both `function_cbd50` and no `held_count` 507; `unit_at_masked_index` on weapon/slot/held lookups only (keeping
+// `unit`/`holder` as `UNIT_GET`) 495 (1815 B); `function_cbd50` + no `held_count` (without `unit_at_masked_index`) 530;
+// bitwise OR `(state[i * 8 + 1] | state[i * 8]) == 0` in the first pass 523; unguarded `while` first pass + `while`
+// inner `m` loops 506 (1799 B); slot loop early `continue`s 495 (same code), + unguarded `while` first pass 511 (1799
+// B); combined `if (!has_rounds || !dual[hand])`, nested `if (unit->actor_index != NONE)`, and `if`-assigned
+// `dual_wieldable` all tie 495 (same code). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
+// 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9743,6 +9756,21 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // `real_bounds` interpolation (reducing `definition` refs inside shake by 1) 190/197/206 (fr=0xb4: keeps `definition`
 // uncoloured at `[esp+0x10]` with `movss xmm0, [ecx+0x58]`, yet MSVC still reuses `xmm0` across `jbe`); re-reading
 // `definition` from `g_4e3b44` at the stun guard 414. Body unchanged.
+// M3 lane GC r68 (20 untried compiled fast trials across 2 batches with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700,
+// 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at 1602/1602 B,
+// +0xc6, fr=0xb8; body unchanged): `0xc98a0` reordered `(unit_index, type, value, direction)` (matching both retail
+// callers) with named `unit_player` or both `0x15cbf0` players 56 (-6 under keep bar, 1602 B, fixes both the 0xc98a0
+// setup and the hoisted `+0x13c` load plus stun `movaps/mulss`, leaving 1 extra jump-table `nop`; both players alone
+// 62); adding a two-use `stun_rate` local (`+0x34`) to either gives 54 (-8, 1602 B, NOT kept: `stun_rate` alone ties
+// 62 and only removes the jump-table `nop` by reverting the stun-multiply fix; `stun_rate` + `0xc98a0` alone 56;
+// `stun_rate` + both players on main 60). Testing `definition` priority with direct shake reads: `stun_rate` local +
+// direct shake / pointer lerp helper / two-step out-pointer helper 392 / 392 / 385 (`+0x7`, `definition` still takes
+// EBX); nested 3-level shake guards + direct shake 383 (same on 48 lead 386); naming damage type `+0x12` only for its
+// bottom two uses (`0xca700` + `switch`) 145 alone, and with direct shake drops `definition` back off EBX to `[esp+0x14]`
+// (`222` on main; `188` at `+0x55` on the 48 lead, same with an out-pointer helper that pre-zeroes `*out`, confirming a
+// non-escaped local out-pointer still lets MSVC reuse `xmm0` across `jbe`). On the 48 lead (`50` lead + `stun_rate`):
+// direct shake / direct pointer lerp 386 / 386; pointer lerp with named `range` / direct `range` + named `minimum` +
+// fraction 102 / 102 (`1602 B, +0x478`). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

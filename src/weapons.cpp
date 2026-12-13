@@ -4909,6 +4909,17 @@ struct s_weapon_projectile_creation
 // register, the has-motion products and the damage stores. The mode read stays first: its retail rows need the `== 4`
 // test on this function's own widened local, which only a copy of 0x138880 taking the mode gives (a twin of an
 // existing function, not a form to keep). Body unchanged.
+// M3 lane 13 r232 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, MATCH each run; control 845 at 5200/5212 B, 1199/1198 instructions,
+// aligned exact / stack-masked / register-masked 561 / 237 / 113). Retail makes both argument calls of the marker
+// lookup, and of the clip, before any push, as an inline helper taking those values as arguments would. Forms: the
+// marker lookup through a file-local forceinline four-argument wrapper of 0xb8d30 (a one-caller helper, diagnostic)
+// 1113 (5197 B); the marker select as `!(... == marker_index)` 845 (same code); the has-motion projection passed
+// straight to vector3f_scale with no `along` local 835 (5212 B, but 1209 instructions and aligned 567 / 243 / 121:
+// positional only, not kept); the spread as `(high - low) * fraction + low` 845, the low and high blends as
+// `edge * (1.0f - scale) + low * scale` 845, the spread block through a file-local inline helper taking the barrel
+// fraction as a parameter (diagnostic) 845 (the same code each: the fraction load stays below the selects); the
+// synchronized point brace-initialised with three zeros 1159. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
