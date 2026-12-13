@@ -3422,6 +3422,13 @@ real function_30bf0(vector3f *vector);
 // retail's row, the block layout moves); the mobile flag declared first of all (a parameter test) 308 (1872 B); the
 // squared length named right after the length 409 (1874 B); both 431 (1876 B); the pin bounds declared at the top 234
 // (1871 B). Body unchanged.
+// M3 lane 13 r232 (H2M_FAST with 0xd37f0 501 and 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520,
+// 0x13b390, 0x146320 and 0x224550 MATCH each run; control 215). Pairs of existing-helper forms, each measured alone
+// before: the turn through rotate_vector_146320 (208 alone, re-measured) with colour2's pins through pinned_real 214
+// (1871 B), with a three-use `inverse_square` in the blend 214; pinned_real with `inverse_square` 219 (1871 B); the
+// turn through the header's function_x84d9e8 251; the angle through angle_radians_112e20 (a forceinline in another
+// file, so it stays a call) 421 (1881 B; 0x3db00 and 0x3dfe0 drop out), with rotate_vector_146320 as well 421. Body
+// unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
