@@ -4286,6 +4286,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // order), merged stop fade guard without `continue`, `scale * gain * gains[gain_index]`, `if/else`
 // `lookup_identifier`, inlined `current_alternate` before the walk, and `sound_index == NONE` first in the active arm
 // all tie 495 (same code). Body unchanged.
+// M3 lane 13 r231 (fast screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH each run; control
+// 495 at 2504/2518 B, aligned 269). Allocator reading on main: the track definition ranks 120 and the track 100 (the
+// loop-top block alone gives the definition +160 and the track +32), so a change of about 20 in either decides who
+// holds EBP. Forms: the pitch arm's two track stores in the other order 495 (same code); the impulse states built in a
+// `byte` 677 (2484 B); the fade-out arm's sound index read into a local once 495 (same code); that with `alternate`
+// inside the definition guard 656 (2488 B, first +0x1c, aligned 257); the combine block's distance, position and gains
+// declared together at its top 495 (same code). Re-measured: `alternate` inside the definition guard alone 656;
+// `created = true` ahead of the creation call 494. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
