@@ -7931,6 +7931,20 @@ public:
 // B); combined `if (!has_rounds || !dual[hand])`, nested `if (unit->actor_index != NONE)`, and `if`-assigned
 // `dual_wieldable` all tie 495 (same code). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
 // 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GD r74 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=503, mk=129; body unchanged): existing
+// `unit_at_masked_index` at all lookups with the first-pass `0x2c0` loop-bound reload or with `magazine_count` dropped
+// 488 each (-7 under keep bar, retail's 1785 B, `dl`/`bl` flags, `al=481, mk=125`); `unit_at_masked_index` with
+// existing `function_101240` alone 490 (`1785 B, mk=124`), with existing `function_101640` alone 494 (`1787 B`), with
+// existing `unit_action_pool_hand_weapon_get` or `function_cbd50` 507 each (`1803 B, al=421`), with `function_101640`
+// and `unit_action_pool_hand_weapon_get` 504, with all four plus `0x2c0` reload 492 (`al=415`), with typed weapon and
+// magazine structs plus `101240`/`101640` 498, with early `held_weapon` and definition lookup ahead of the weapon-empty
+// compare plus `101240`/`101640` 493; a three-site file-local force-inline definition-match helper alone ties 495
+// (still expanding `0x106030`), and with the unguarded `while` first pass keeps `0x106030` a call at the slot loop and
+// expanded at the held loop at 515 (`1767 B, al=421, mk=119`); `short i` in the 4-slot loop 546 (`fr=0x44`); indexed
+// `unit->weapon_object_indices[i]` local without the `slot` pointer ties 495. Still BLOCKED-BY 0x106030 and held-pair
+// escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9771,6 +9785,20 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // non-escaped local out-pointer still lets MSVC reuse `xmm0` across `jbe`). On the 48 lead (`50` lead + `stun_rate`):
 // direct shake / direct pointer lerp 386 / 386; pointer lerp with named `range` / direct `range` + named `minimum` +
 // fraction 102 / 102 (`1602 B, +0x478`). Body unchanged.
+// M3 lane GD r74 (21 compiled fast trials, 20 untried + 50-lead control, with all 9 matched peers 0xc98a0, 0xc42e0,
+// 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at
+// 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, `0xc98a0` reordered `(unit_index, type,
+// value, direction)` combined with existing `function_138860()` or `!function_138880()` 58 each (`1602 B, mk=19`, +
+// both `0x15cbf0` players named 130 at `1598 B, mk=17`), with `s_tag_array` grenade/stun-globals reads or a two-site
+// file-local inline tag getter 56 each (`1602 B, mk=21`, -6 under bar; `s_tag_array` alone ties 62); direct shake
+// through an inline const member function (computation only or test+call), commuted direct `(max - min) * fraction`,
+// direct `span` computed first, and a 12-byte shake struct const reference all propagate into `definition`, promote it
+// to `EBX`, and reuse `xmm0` across `jbe` at 383 (`1610`/`1614 B, +0x7`); named `range` with a `real_bounds const &`
+// 116 (`1602 B, mk=15`). On the held 50 lead (`50` at `1602 B, +0x478, mk=15`): inline const member function, commuted
+// direct shake, direct `span` first, direct `range` with `real const &minimum`, and 12-byte shake struct const
+// reference all give 386 (`1602 B, +0x7`); named `range` with `real_bounds const &` 111 (`1598 B, +0x417, mk=5`);
+// `!function_138880()` 124 (`1598 B, +0x247`); direct `range` with named `minimum` 102 (`1602 B, +0x478, mk=10`). Body
+// unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10955,6 +10983,22 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // k rows then load the reach first. Retail has all three aim first with the i row through EDI and the j and k rows
 // through EBX, a state no spelling here reaches. Not kept: the own-parameter read, the two statement orders and the
 // nested block are match-only forms and the best is 2, not a match. Body unchanged (127).
+// M3 lane GA r133 (39 untried compiled fast trials + 1 repro across 3 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0,
+// 0xcbd50 and 0xea090 all MATCH each run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, al=38, mk=30; body
+// unchanged): on HEAD (127), declaring the weapon-definition pointer at top scope, typing the weapon definition as a
+// struct (block- or top-scoped), and testing `unit_get_player_index(unit_index) != NONE` directly all tie 127 (`RRR`);
+// i-first ray sums 132 (`RRR`); top-scoped weapon-definition or +0x1b0 block pointer with the held layout leads 123
+// (`RRR`) / 115 (`RAA`, same with `UNIT_GET(unit_index)->current_weapon_index` into `function_cbd50`). Clean one-lookup
+// entries without volatile: non-volatile own-parameter reads (at `0xcafc0` or top), `UNIT_GET` slot + `unit_weapon_view_get`,
+// and two `unit_get_player_index` calls on `unit_weapon_in_slot` all score 527..528 (`2235 B`, `unit_index` in `EDI`,
+// `RAA`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50` (and `unit_weapon_view_get`) with layout leads gives `ps=AAA`
+// (all three ray products aim-first with `[edi]`/`[ebx+0x16c/0x170]`, 1-lookup entry without volatile) at 381 (`2219 B`,
+// `g_4e0300->data` kept in `ECX`; 543 plain layout; 540 `slot` before `definition`; 353 `weapon_index` before
+// `definition`; 522 `ARR` without block/forward pointers; `s_record_pool *` local for 3 or all lookups 515/570, breaking
+// the `0xcbd50` fold). On the held `2` lead (repro 2 inline, 432 with named ref local, 6 without block pointer or with
+// typed weapon def): i-first or aim-first ray sums 17 (`RAA`), incremental `+=` j-first 13 / i-first 8 (`RAR`),
+// top-scoped weapon def 2 (`RAA`), and `UNIT_DEFINITION_GET(unit)` collapses to the same 381 (`AAA`) / 522 (`ARR`).
+// Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
