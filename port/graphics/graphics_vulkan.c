@@ -92,6 +92,8 @@ PORT_VULKAN_SIZE(VkPipelineInputAssemblyStateCreateInfo, 20)
 PORT_VULKAN_SIZE(VkPipelineViewportStateCreateInfo, 28)
 PORT_VULKAN_SIZE(VkPipelineDynamicStateCreateInfo, 20)
 PORT_VULKAN_SIZE(VkPipelineLayoutCreateInfo, 28)
+PORT_VULKAN_SIZE(VkDescriptorSetLayoutBinding, 20)
+PORT_VULKAN_SIZE(VkDescriptorSetLayoutCreateInfo, 20)
 PORT_VULKAN_SIZE(VkViewport, 24)
 #undef PORT_VULKAN_SIZE
 
@@ -1261,13 +1263,16 @@ static int port_vk_drawing_ready(void)
 	return 1;
 }
 
-/* the pipeline that writes the colour parts the mask names (the device's
-   bits: red 1, green 2, blue 4, alpha 8) */
-static VkPipeline port_vk_pipeline(VkFlags write)
+/* a pipeline on the colour pass: the two shaders, the layout, the number
+   of four-float vectors each corner has (each an input at its own
+   location, in order), the colour parts written (the device's bits: red 1,
+   green 2, blue 4, alpha 8); 1 when the host device made it */
+static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment, VkPipelineLayout layout,
+	uint32_t vectors, VkFlags write, VkPipeline *out)
 {
 	VkPipelineShaderStageCreateInfo stages[2];
 	VkVertexInputBindingDescription binding;
-	VkVertexInputAttributeDescription attributes[2];
+	VkVertexInputAttributeDescription attributes[8];
 	VkPipelineVertexInputStateCreateInfo input;
 	VkPipelineInputAssemblyStateCreateInfo assembly;
 	VkPipelineViewportStateCreateInfo viewport;
@@ -1278,10 +1283,7 @@ static VkPipeline port_vk_pipeline(VkFlags write)
 	VkPipelineDynamicStateCreateInfo dynamic;
 	VkGraphicsPipelineCreateInfo info;
 	static uint32_t const dynamic_states[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-	int i;
-	write &= 15;
-	if (port_vk_pipelines[write])
-		return port_vk_pipelines[write];
+	uint32_t i;
 	memset(stages, 0, sizeof(stages));
 	for (i = 0; i < 2; i++)
 	{
@@ -1289,24 +1291,26 @@ static VkPipeline port_vk_pipeline(VkFlags write)
 		stages[i].pName = "main";
 	}
 	stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-	stages[0].module = port_vk_vertex_shader;
+	stages[0].module = vertex;
 	stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-	stages[1].module = port_vk_fragment_shader;
+	stages[1].module = fragment;
+	if (vectors > 8)
+		vectors = 8;
 	binding.binding = 0;
-	binding.stride = PORT_VULKAN_CORNER_FLOATS * sizeof(float);
+	binding.stride = vectors * 4 * sizeof(float);
 	binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-	for (i = 0; i < 2; i++)
+	for (i = 0; i < vectors; i++)
 	{
-		attributes[i].location = (uint32_t)i;
+		attributes[i].location = i;
 		attributes[i].binding = 0;
 		attributes[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
-		attributes[i].offset = (uint32_t)(i * 4 * sizeof(float));
+		attributes[i].offset = i * 4 * sizeof(float);
 	}
 	memset(&input, 0, sizeof(input));
 	input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
 	input.vertexBindingDescriptionCount = 1;
 	input.pVertexBindingDescriptions = &binding;
-	input.vertexAttributeDescriptionCount = 2;
+	input.vertexAttributeDescriptionCount = vectors;
 	input.pVertexAttributeDescriptions = attributes;
 	memset(&assembly, 0, sizeof(assembly));
 	assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -1325,7 +1329,7 @@ static VkPipeline port_vk_pipeline(VkFlags write)
 	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 	memset(&blend_attachment, 0, sizeof(blend_attachment));
-	blend_attachment.colorWriteMask = write;
+	blend_attachment.colorWriteMask = write & 15;
 	memset(&blend, 0, sizeof(blend));
 	blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
 	blend.logicOp = VK_LOGIC_OP_COPY;
@@ -1346,16 +1350,147 @@ static VkPipeline port_vk_pipeline(VkFlags write)
 	info.pMultisampleState = &multisample;
 	info.pColorBlendState = &blend;
 	info.pDynamicState = &dynamic;
-	info.layout = port_vk_pipeline_layout;
+	info.layout = layout;
 	info.renderPass = port_vk_render_pass;
 	info.basePipelineIndex = -1;
-	if (vkCreateGraphicsPipelines(port_vk_device, VK_NULL_HANDLE, 1, &info, NULL, &port_vk_pipelines[write]) !=
-		VK_SUCCESS)
+	if (vkCreateGraphicsPipelines(port_vk_device, VK_NULL_HANDLE, 1, &info, NULL, out) != VK_SUCCESS)
 	{
-		port_vk_pipelines[write] = VK_NULL_HANDLE;
-		port_vulkan_fail("the host device did not make the drawing pipeline");
+		*out = VK_NULL_HANDLE;
+		return 0;
 	}
+	return 1;
+}
+
+/* the pipeline that writes the colour parts the mask names (the device's
+   bits: red 1, green 2, blue 4, alpha 8) */
+static VkPipeline port_vk_pipeline(VkFlags write)
+{
+	write &= 15;
+	if (port_vk_pipelines[write])
+		return port_vk_pipelines[write];
+	if (!port_vk_make_pipeline(port_vk_vertex_shader, port_vk_fragment_shader, port_vk_pipeline_layout, 2, write,
+			&port_vk_pipelines[write]))
+		port_vulkan_fail("the host device did not make the drawing pipeline");
 	return port_vk_pipelines[write];
+}
+
+/* ---- the pixel stage's shaders (graphics_shader.c) ----
+
+   Each shape of pixel stage the game draws with (struct port_shader_key)
+   is made into a fragment shader and a pipeline once, with the vertex
+   shader that passes a corner's seven vectors on and a layout of the
+   textures (bindings 0 to 3) and the uniform buffer (binding 4): this
+   round the host device's compiler takes the shaders of the game's own
+   programs, and the draws themselves still go through the software path
+   (drawing them here needs the textures as images, the blend and the
+   depth and stencil tests as pipeline state, and the uniform buffer:
+   README.md). */
+
+#define PORT_VULKAN_SHADERS 512
+struct port_vulkan_shader
+{
+	struct port_shader_key key;
+	VkShaderModule module;
+	VkPipeline pipeline;
+	int made;
+};
+static struct port_vulkan_shader *port_vk_shaders;
+static int port_vk_shader_count;
+static unsigned long port_vk_shaders_made, port_vk_shaders_refused, port_vk_shaders_over;
+static VkShaderModule port_vk_pixel_vertex;
+static VkDescriptorSetLayout port_vk_pixel_set_layout;
+static VkPipelineLayout port_vk_pixel_layout;
+static int port_vk_pixel_ready;          /* 0 not tried yet, 1 ready, -1 failed */
+
+static int port_vk_pixel_start(void)
+{
+	VkDescriptorSetLayoutBinding bindings[PORT_TEXTURE_STAGES + 1];
+	VkDescriptorSetLayoutCreateInfo set_info;
+	VkPipelineLayoutCreateInfo layout_info;
+	uint32_t *words, i;
+	size_t count = 0;
+	int taken;
+	if (port_vk_pixel_ready)
+		return port_vk_pixel_ready > 0;
+	port_vk_pixel_ready = -1;
+	port_vk_shaders = calloc(PORT_VULKAN_SHADERS, sizeof(*port_vk_shaders));
+	words = port_shader_vertex(&count);
+	if (!port_vk_shaders || !words)
+	{
+		free(words);
+		return 0;
+	}
+	taken = port_vk_shader(words, count * sizeof(uint32_t), &port_vk_pixel_vertex);
+	free(words);
+	if (!taken)
+		return 0;
+	memset(bindings, 0, sizeof(bindings));
+	for (i = 0; i <= PORT_TEXTURE_STAGES; i++)
+	{
+		bindings[i].binding = i;
+		bindings[i].descriptorType = i < PORT_TEXTURE_STAGES ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER :
+			VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+		bindings[i].descriptorCount = 1;
+		bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+	}
+	memset(&set_info, 0, sizeof(set_info));
+	set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	set_info.bindingCount = PORT_TEXTURE_STAGES + 1;
+	set_info.pBindings = bindings;
+	if (vkCreateDescriptorSetLayout(port_vk_device, &set_info, NULL, &port_vk_pixel_set_layout) != VK_SUCCESS)
+		return 0;
+	memset(&layout_info, 0, sizeof(layout_info));
+	layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	layout_info.setLayoutCount = 1;
+	layout_info.pSetLayouts = &port_vk_pixel_set_layout;
+	if (vkCreatePipelineLayout(port_vk_device, &layout_info, NULL, &port_vk_pixel_layout) != VK_SUCCESS)
+		return 0;
+	port_vk_pixel_ready = 1;
+	return 1;
+}
+
+int port_vulkan_pixel_shader(struct port_pixel_state const *state)
+{
+	struct port_shader_key key;
+	struct port_vulkan_shader *shader = NULL;
+	int i, made = 0;
+	port_shader_key_of(state, &key);
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0 && port_vk_pixel_start())
+	{
+		for (i = 0; i < port_vk_shader_count; i++)
+			if (!memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
+			{
+				shader = &port_vk_shaders[i];
+				break;
+			}
+		if (!shader && port_vk_shader_count < PORT_VULKAN_SHADERS)
+		{
+			size_t count = 0;
+			uint32_t *words = port_shader_fragment(&key, &count);
+			shader = &port_vk_shaders[port_vk_shader_count++];
+			shader->key = key;
+			shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module) &&
+				port_vk_make_pipeline(port_vk_pixel_vertex, shader->module, port_vk_pixel_layout, 7, 15, &shader->pipeline);
+			free(words);
+			if (shader->made)
+				port_vk_shaders_made++;
+			else
+				port_vk_shaders_refused++;
+		}
+		else if (!shader)
+			port_vk_shaders_over++;
+		made = shader && shader->made;
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return made;
+}
+
+void port_vulkan_shader_counts(unsigned long counts[3])
+{
+	counts[0] = port_vk_shaders_made;
+	counts[1] = port_vk_shaders_refused;
+	counts[2] = port_vk_shaders_over;
 }
 
 /* the smallest power of two the target fits in: the viewport's half size */
@@ -1573,6 +1708,22 @@ static void port_vulkan_stop(void)
 				vkDestroyPipeline(port_vk_device, port_vk_pipelines[i], NULL);
 		if (port_vk_pipeline_layout)
 			vkDestroyPipelineLayout(port_vk_device, port_vk_pipeline_layout, NULL);
+		for (i = 0; i < port_vk_shader_count; i++)
+		{
+			if (port_vk_shaders[i].pipeline)
+				vkDestroyPipeline(port_vk_device, port_vk_shaders[i].pipeline, NULL);
+			if (port_vk_shaders[i].module)
+				vkDestroyShaderModule(port_vk_device, port_vk_shaders[i].module, NULL);
+		}
+		free(port_vk_shaders);
+		port_vk_shaders = NULL;
+		port_vk_shader_count = 0;
+		if (port_vk_pixel_layout)
+			vkDestroyPipelineLayout(port_vk_device, port_vk_pixel_layout, NULL);
+		if (port_vk_pixel_set_layout)
+			vkDestroyDescriptorSetLayout(port_vk_device, port_vk_pixel_set_layout, NULL);
+		if (port_vk_pixel_vertex)
+			vkDestroyShaderModule(port_vk_device, port_vk_pixel_vertex, NULL);
 		if (port_vk_vertex_shader)
 			vkDestroyShaderModule(port_vk_device, port_vk_vertex_shader, NULL);
 		if (port_vk_fragment_shader)

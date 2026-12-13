@@ -1699,6 +1699,14 @@ void swarm_leader_detach(long actor_index);
 // nothing below 4 (the `lea` order is a register dependency, not a priority). On the 4 form: the increment as
 // `slot_index++` 4; the loop written with the sibling functions' names 4; the slot loop as a `while` with the
 // increment at the end 4; `if (stop != NULL)` 4 (all four the same code). Body unchanged (59).
+// M3 lane 11 r238 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B). Listing as before: the slot loop's `lea` ahead of the handler
+// loads, the iterator compare's operand order, retail's stored definition bit (and the `+0x54` address row). Forms on
+// main's body: the counts record through the state type 0x295970 uses for the same global (`--counts->field06`,
+// `counts->indices[i]`, `counts->counts[i]`) 59 (same code); the slot loop's bound read once into a short before the
+// loop 298 (958 B); the slot loop as a do-while guarded by `actor->current >= 0` 274 (974 B); the iterator's actor
+// declared in the `while` condition 59 (same code); the counts loop as `for (long i = 0; i < 3; i++)` 58 (974 B).
+// Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

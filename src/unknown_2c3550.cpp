@@ -1520,6 +1520,15 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // Separate retry node alone via step index or preceding input 719/720. Separate
 // retry point alone 683/684. All four keep start in ECX. Only separating both gets
 // ESI with the EDI clears here. No gain, settings and transform helpers not kept.
+// M3 lane GB r121 (12 untried compiled clean single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and
+// 0x2c0d60 718 every run; control 625 at 2986/2986 B, +0xa, al=397, mk=182; body unchanged): trace loop `prev` pointer,
+// nested `input->type == NONE` on blocking pass, nested extra-obstacle flags, and `0.0f < distance` all tie 625
+// (identical code); retry `(entry->flags & 8)` first 625 (`al=410, mk=191`), flipped `!search->value28` arms 625
+// (`al=412, mk=199`); `step != 0` at both step tests 626; `trace.obstacle != NONE` 628; unconditional retry bit-0 clear
+// then set 684 (`2986 B`); shared `short frame` across setup and node walk 704 (`2961 B, al=371, mk=168`); cached actor
+// linked-vehicle local 774 (`2993 B, al=383, mk=167`); early passthrough `continue` on `input->type != NONE` 794
+// (`3025 B`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
