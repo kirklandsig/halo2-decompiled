@@ -12,8 +12,7 @@ timers and input, and stand-ins for Xbox Live and voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged; the port's compiler reads 1,824 of the 1,825 files, and the last
-one once the platform layer declares one more member, see "Current
+merged; the port's compiler reads all 1,825 files, see "Current
 numbers"), an
 object-code survey of the files that pass it, the port's C
 runtime with a test that runs (its own stable sort and an allocator that
@@ -149,8 +148,7 @@ ELF host (a Windows build takes them from Microsoft's library); a zero
 divisor stops the program with the host's divide error. Of the game's
 objects, `unknown_223b60.cpp` calls `_alldiv` and `unknown_0805e0.cpp`
 `_aulldiv` (at -O0 and -O1); no game file calls a remainder helper today
-(all 1,825 compiled, with the platform declaration of "Current numbers"
-added), nor do the stubs in `src/stubs/`. The runtime test
+(all 1,825 compiled), nor do the stubs in `src/stubs/`. The runtime test
 calls all four.
 
 **The allocation functions and the game's pools.** The game keeps most of
@@ -396,8 +394,7 @@ import library made (`llvm-dlltool`) from the export list of each 32-bit
 Windows C library DLL in the host's Wine installation: `msvcrt.dll`, the
 older system library, and `ucrtbase.dll`, today's. Only the export tables
 are read. The objects: all 1,825 game files compiled by the probe's msvc
-target at -O0 (COFF; with the one platform declaration of "Current
-numbers" added in a scratch copy), the runtime compiled for `i686-pc-windows-msvc` (the
+target at -O0 (COFF), the runtime compiled for `i686-pc-windows-msvc` (the
 host's C headers standing in for Windows's), and a scratch entry point. The
 link finishes with either library and no duplicate definition, and the map
 shows every name the runtime defines taken from the runtime's object:
@@ -584,59 +581,44 @@ whole game's build off with `no_game_build`.
 ## Current numbers (2026-12-12, 1,825 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
-Live, voice and networking), and, in the last column, with a scratch copy
-of it that has the one declaration it lacks today (below):
+Live, voice and networking):
 
-| Compiler | Game source files that compile | With the one declaration added |
-| --- | --- | --- |
-| GCC 13, the probe's command | 338 | 338 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,815 | 1,816 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,824, all to COFF object code | **1,825**: every file |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,824, all to object code | **1,825**: every file |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,820 | 1,821 |
+| Compiler | Game source files that compile |
+| --- | --- |
+| GCC 13, the probe's command | 338 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,816 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,825**: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,825**: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,821 |
 
-**The one file.** Since a change on main of 2026-12-12,
-`src/unknown_01cf50.cpp:8595` writes one of the graphics device's calls
-as a member of the device's class, where the file's other calls of it use
-the plain form; `platform/graphics_device.h` declares that call only in
-its plain form, so the file fails on the platform layer in every mode
-(the graphics header is the platform lane's). With that one forwarding
-member added to a scratch copy of the platform layer (`probe.py --platform
-DIR`; `port/platform` itself is not touched), every file compiles again,
-as in the last column. The file holds the game's main function, so until
-the member is declared `port/link.py`'s image lacks it and a run stops at
-its first call.
+The platform layer now declares the member form of the graphics call that
+`src/unknown_01cf50.cpp` (the file with the game's main function) uses
+since a change on main of 2026-12-12, so that file compiles again in every
+mode, with nothing added in a scratch tree, and `port/link.py`'s image has
+the game's main function.
 
 The clang rows are with the whole game's build (`GAME_BUILD=1`, the
-default); without it (`--no-game-build`, msvc-elf) the same 1,824 compile.
-The compiler layer needs nothing but the port's ordinary flags, with no
-answer for a single file (see "The two files clang used to reject"): the
-one failure is a missing platform declaration. GCC has its
-own failures: the asm blocks (1,486 files fail on them first), the
-explicit constructor calls, `wchar_t`, `ui64` and the member-pointer size
-(see the next section), and clang's linux target the member-pointer size
-(4 files).
-
-The numbers from here on are with the declaration added (1,825 objects),
-so that they compare with earlier rounds; as merged the surveys cover
-1,824 objects and miss that file's names.
+default). The compiler layer needs nothing but the port's ordinary flags,
+with no answer for a single file (see "The two files clang used to
+reject"). GCC has its own failures: the asm blocks (1,486 files fail on
+them first), the explicit constructor calls, `wchar_t`, `ui64` and the
+member-pointer size (see the next section), and clang's linux target the
+member-pointer size (4 files).
 
 The object survey (msvc-elf, -O1 and -O0) finds every name clang's code
 calls by itself in the runtime (`_chkstk`, `_alldiv`, `_aulldiv`,
 `_purecall`, Microsoft's `operator new` and `delete`), 27 runtime names
-in all (`port_qsort` is the new one), 46 names from the
-host's C library at -O1 (45 at -O0, where clang does not turn `pow(2, x)`
-into `exp2`; one fewer than before, `qsort`), 331 console library calls,
-and no console library function
-called under two conventions. Its last group, C++ names that no game
-object defines, has 120 names at -O0 and 157 at -O1: 57 that the port's
-own code defines (in `port/online`, `port/library` and `port/graphics`;
-see "Linking") and game inline functions that no object keeps a copy of (63 at
--O0 and 100 at -O1, where clang expands more calls; `port/link.py` keeps
-them through generated units). No name in it is from a file that does not
-compile. The COFF survey (msvc, -O0) finds the same
-less what a Windows build takes from Microsoft's library: `_chkstk`,
-`_alldiv`, `_aulldiv` and `_fltused` as compiler support.
+in all, 46 names from the host's C library at -O1 (45 at -O0, where clang
+does not turn `pow(2, x)` into `exp2`), 331 console library calls, and no
+console library function called under two conventions. Its last group,
+C++ names that no game object defines, has 120 names at -O0 and 157 at
+-O1: 57 that the port's own code defines (in `port/online`, `port/library`
+and `port/graphics`; see "Linking") and game inline functions that no
+object keeps a copy of (63 at -O0 and 100 at -O1, where clang expands more
+calls; `port/link.py` keeps them through generated units). The COFF survey
+(msvc, -O0) finds the same less what a Windows build takes from
+Microsoft's library: `_chkstk`, `_alldiv`, `_aulldiv` and `_fltused` as
+compiler support.
 
 The runtime test passes all its checks in every build: 98 with GCC and
 with clang for the linux target, and 103 with clang for msvc-elf with the
@@ -653,15 +635,32 @@ in each build. Built as a Windows program and run under Wine with
 message and status 3, and both print checks pass (20,000 of 20,000 each);
 with `ucrtbase.dll` it does not link (`printf`, `fscanf`, `atexit`).
 
-The Windows link (see "Linking") leaves 456 names unresolved
-with `msvcrt.dll`'s export list and 459 with `ucrtbase.dll`'s, none from a
-clash (as merged, with 1,824 objects: 542 and 545, the one file's names
-among them). `port/link.py`, with this compiler layer and the declaration
-added in a scratch tree, builds 1,825 game objects, its host link leaves
-no name undefined, and its run is still in the frame loop at the time
-limit; with the game's data on `d:` it is still running after 60 s,
-drawing the menu's screens, and the runtime's `operator delete` refused
-nothing in either run (`link/README.md` has the link's own numbers).
+The system services' own test (`runtime/test.py`) passes every check of
+the 76 calls the runtime exports. Built as a Windows program
+(`runtime/test.py --windows --wine`), the runtime gives the game its own
+version of each of the 46 console library calls whose name a Windows
+system library also exports (41 in `kernel32.dll`, 5 in `ws2_32.dll`, the
+last from the online lane's offline file): the link map shows each defined
+by the port's own object and none imported,
+and the test's 102 checks of them pass under Wine (see "On Windows: the
+runtime's own names" in [runtime/README.md](runtime/README.md)).
+
+The Windows link (see "Linking") leaves 456 names unresolved with
+`msvcrt.dll`'s export list and 459 with `ucrtbase.dll`'s, none from a
+clash (325 console library calls among them, which the platform layer's
+code is to define on Windows as on Linux). `port/link.py`, with this
+compiler layer, builds 1,825 game objects, its host link leaves no name
+undefined, and its run is still going at the time limit; with the game's
+data on `d:` and a scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`, see
+[runtime/README.md](runtime/README.md)) a run presses its way from the
+title screen through a new profile (the name keyboard), the main menu,
+the campaign menu, the level choice and the difficulty choice to the
+first level: its loading screen from about 290 s, the level's opening
+frames from about 450 s, and at about 480 s the run stops in the game's
+physics step (`function_31c100`, a write through `g_484b38`, which the
+game source never sets; `online/README.md` lists the same stop). The
+screens are from the graphics backend's frame file
+(`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
 
 ## What each compiler does with Microsoft's rules
 
@@ -725,10 +724,8 @@ console build stays the judge of what the game's source may contain.
 ## What is left outside the platform layer
 
 - Nothing in the compiler layer stops the port's compiler: clang with
-  Microsoft's layout reads every game file once the platform layer
-  declares the one member form main's game source now uses (see "Current
-  numbers"). GCC's own failures (the table above) stay; it is a measuring
-  compiler.
+  Microsoft's layout reads every game file (see "Current numbers"). GCC's
+  own failures (the table above) stay; it is a measuring compiler.
 - `src/unknown_215720.cpp` calls `memset` and includes only `<xtl.h>`: the
   platform layer's `xtl.h` includes `<string.h>` for it (as do
   `src/files.cpp` and `src/unknown_07a8a0.cpp`).
@@ -736,21 +733,22 @@ console build stays the judge of what the game's source may contain.
   functions' last bits and the x87 precision): "Host differences". The
   third, the order of equal elements in a sort, is answered: "The sort".
 - A Windows build: the compiler layer and the runtime are ready for it
-  (every file the platform layer covers compiles to COFF objects, the
-  link above finishes, and the runtime test runs as a Windows program). What it lacks is outside this
-  folder's compiler layer: a Windows platform runtime (files, with the
-  console's paths mapped through `port_host_path` as on Linux; threads,
-  timers, input, the graphics and sound devices), the C++ names that the
-  port's own Linux code defines today, the generated units that keep the
-  game's inline functions (`port/link.py` builds them for Linux), and a
-  run of the runtime test with Microsoft's own DLLs on Windows. Of the 325
-  console library calls the Windows link lacks, 41 have a namesake in
-  Windows's `kernel32.dll` export list (files, threads, waits, time,
-  memory; measured 2026-12-12), which a Windows platform runtime could
-  call where the meaning is the same (the file calls with the console's
-  paths mapped first); the other 284 (Xbox Live, the graphics and sound
-  devices, networking, input, content) need the platform layer's own
-  code there as on Linux.
+  (every file compiles to COFF objects, the link above finishes, and the
+  runtime test runs as a Windows program). The system services' files,
+  threads, timers and memory build for Windows too, from the same source
+  as on Linux, with a small host layer (`runtime/host_windows.c`) under
+  them; of the 325 console library calls the Windows link lacks, the 46
+  whose name a Windows system library also exports (41 in `kernel32.dll`,
+  5 in `ws2_32.dll`) come from the port's own objects there (the
+  runtime's, and the online lane's for the 5 network calls) and never
+  from the system library (see "On Windows: the runtime's own names" in
+  [runtime/README.md](runtime/README.md)). What it still lacks: input
+  (the event-device gamepad is Linux's; the scripted gamepad needs only a
+  thread and a file), the graphics and sound devices' host side, the C++
+  names that the port's own Linux code defines today, the generated units
+  that keep the game's inline functions (`port/link.py` builds them for
+  Linux), a Windows link of the whole game with the runtime, and a run of
+  both tests with Microsoft's own DLLs on Windows rather than Wine's.
 
 ## The sort
 

@@ -2744,6 +2744,47 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // All vector subtractions through vector3d_from_points3d 58, vertical update in a scalar 67,
 // length from the adjustment 54. On the opening branches, typed fields 410, indexed
 // candidate 507, direct / cached array at all uses 525/538, all bounds from the array 523.
+// The two projections still give 48 at 2084 B with 0x1f1460 matched. From 0x1f23e2 j/k
+// use XMM2/1 instead of XMM1/2. The reciprocal is copied twice, and six loads and products
+// differ after 0x1f290c. The 0x1f25c0-0x1f290c search and response agree throughout.
+// On 48, division / vector3f_scale 52 each, single return 77/79, original length sum 77,
+// looped division / scale 69/75, separate products 56, bool length test 73, zero first 48,
+// scaling j-i-k / k-j-i / i-k-j 48 each, saved components 75, saved squares 58, normalize3d
+// twice 83. Relative first in shape_dot / height before flag / settings first 48 each,
+// adding to the point height 50, naming it 54, settings shared with the calls 151.
+// Normalize direction / separate direction output / separate desired output 388/460/75,
+// copy before normalization 474, separate unit direction then copy to desired 459.
+// Settings for height alone 52, named rise 54, rise then add z 50, z then settings 54,
+// base point for all calls and height 77. Descent speed before / inside / across the
+// default choice 54 each, conditional weighting 48. Grounded / common step test 429/428,
+// shifted bit 115. Zero motion by dot3f / horizontal-first dot 431 each, normalize_inline
+// 81, length on success 54. Named dot terms 48 (last i product agrees, candidate k differs),
+// horizontal pair 75, i first 63. Preferred search through length 71, including the relative
+// copy 50, collecting contacts separately 589, with normalization and surface result 603.
+// Length by magnitude3d / length_sq3f 83/81, dots by reference 48, direct normal 52,
+// scaling both negative normals 77. Typed request / separate top 54 each, common step test
+// 519, shared ground query 58. On the opening branches, typed request 410, shared scales /
+// differences / both 468/468/423, positive fallback test 410.
+// On 48, vector3f_assign with the factor before j / before i,k 79 each, initializing
+// direction from the scale result / before the length return 76 each, after the zero
+// test 58, direction copies by field 452. On 423, j/k agree and there is one reciprocal
+// copy, but -1 in XMM3 shifts i to XMM4 and the length to XMM6.
+// Shared scales and differences on the two projections 34, with just step / relative
+// differences 34/75. Also scaling the unit vector 32, then cross3f / cross3f_staged 32
+// each, function_1f087b 34, single result / return on success 14/32. Named dot terms 10.
+// On 10, tangent inputs by list / contact pair / indices / array 38/14/36/14. cross3f /
+// cross3f_staged 10 each, one length return 24. With function_1f087b 8 at 2084 B, held
+// as a patch. The j and k registers and the one reciprocal copy now agree. Only the
+// cross product at 0x1f27e4, height loads at 0x1f290f and i product at 0x1f29a4 differ.
+// On 8, top inside the loop 397, shared height / settings 108/116, flags before top 12,
+// base then step then rise 8, closing dot3f / direct candidate normal 10 each, step from
+// s_shape_state / dots by reference 8 each.
+// In-place inverse with function_1f087b / contact_cross 10/12. Count after height 123,
+// typed point with the settings offset 14, then a saved count 121, also typed settings
+// 121. Base and rise as height inputs 8, contact by reference 8, nested speed limit 8,
+// height through the ground point 14, step shared with the query 111, masked step 8.
+// NOT kept: order, count dispatch, one-use step test, one-caller projections and
+// changed tangent dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

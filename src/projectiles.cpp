@@ -1476,6 +1476,15 @@ extern vector3f *g_4687ac;
 // typed field 163 (same code); the radius local as `real const` 163 (same code); the up pointer declared at
 // function scope ahead of the first query 176 (763 B). Re-measured: the `__forceinline` redeclaration 328, the
 // opposite pair after the first side query 220. Still BLOCKED-BY 0x16a040. Body unchanged.
+// M3 lane GC r58 (12 compiled untried fast trials with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xfaa60 1125 and
+// 0xf8eb0 982 except where noted; control 163 at 757/756 B, +0x2, fr 0x48, al 295, mk 109): direct typed fields dropping
+// `origin` 194 (`738 B`, raises `0xf8eb0` to `1030`); `vector3f_scale` + `vector3f_add` for both offset pairs 169
+// (`749 B`, fr 0x3c); single `vector3f_scale` offset added/subtracted 200 (`722 B`, fr 0x3c); nested radius `if` with
+// radius local inside inner `if` ahead of `side` 169 (`760 B`, mk 110); unary `-radius`, all six negative products side
+// first, all six radius first, and `side_length` local all tie 163 (same code each); direct `return` on third query 174
+// (`762 B`, al 272; with scoped side-query vectors 175 at fr 0x3c, mk 110); two side vectors with `return ... || ...` 192
+// (`743 B`, fr 0x3c, al 183); computing both start points before both end points 182 (`741 B`, fr 0x3c). Body unchanged;
+// still BLOCKED-BY 0x16a040.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -3362,6 +3371,15 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // local 982 (same code); the distance named first 1048 (4706 B); the loop written with a `for (; ...; )` header 982
 // (same code, still expanded); the end point through vector3f_add_scaled 1061 (4722 B). BLOCKED-BY 0xfaa30. Body
 // unchanged.
+// M3 lane GC r58 (12 compiled untried fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 MATCH,
+// 0xfaa60 1125 and 0xfc030 163 each run; control 982 at 4682/4682 B, +0x2): retail's speed-curve clamp as `if / else if`
+// 1014 (4682 B; with `forward` copied ahead of the clamp 1014); rotating branch updated in place without `rotated` via
+// `incoming` scalars 1125 (4574 B) or staged cross terms 1112 (4587 B; all four rotations in place with staged cross terms
+// 1104 at 4588 B); existing `include/axis_rotation.h` `function_x84d9e8` at all four sites 1136 (4561 B; at rotating branch
+// only 1039 at 4620 B) or `rotate_vector_170d70` at all four sites 1136 (4561 B); existing `cross3f_staged` at both basis
+// crosses 997 (4658 B; movement `cross3f` + `cross3f_staged` ties 982 at 4682 B); calling matched `function_b77d0` in place
+// of the velocity-update expansion 1154 (4542 B, stays a call under /Ob1); collision `if (collision_count != 10 && action != 2)`
+// on this base 1028 (4687 B). Body unchanged; still BLOCKED-BY 0xfaa30.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3784,7 +3802,9 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // so it is reverted.
 // MiniMax I (11-15): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in a register, and 0xfd7d0's register arguments still differ, which is the callee's own split.
 // MiniMax S (11-15): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in eax, and the callee 0xfd7d0 still takes its projectile index in eax and three of its six out-pointers in ecx, edx and edi; reordering that declaration trades 0xfd7d0's own score for this one's length.
-// score 1115 (was 1146): Retail owner-store order and internal flag2 update in projectile_impact_effect_parameters,
+// score 1125 (was 1168): Bounce block parallel vector and existing vector3f_scale for perpendicular and parallel
+// (plain confirmed 1125 at 4808/4828 B, aligned 920 -> 915, masked 497 -> 419; restores retail's xmm5 zero coloring).
+// Earlier 1115 (was 1146): Retail owner-store order and internal flag2 update in projectile_impact_effect_parameters,
 // two-statement scale_a clamp, settled testing response_type == 3, 2-arm bit_vector_set on object_flags bit 3,
 // basis_dot_xzy falloff, NUMBEROF loops, request.location.flags-first init, and tail case 1/6 before case 0 (plain
 // confirmed 1115 at 4828/4828 B, aligned 752 -> 716, masked 635 -> 591). Earlier 1146 (was 1160): Frame 0x21c versus
@@ -4013,6 +4033,20 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // definition lookup 1183 (4828 B); the sound loop reading the array element at both uses 1168 (same code); the effect
 // loop through a named element local 1168 (same code); the last settle test through the earlier `settled` flag 1181
 // (4784 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane GC r58 (21 compiled untried fast trials across 3 batches + 1 plain full-LTCG confirmation with all 30
+// matched peers in src/projectiles.cpp and 0x1c4590/0x24cf66 MATCH, 0xf8eb0 982; control 1168 at 4796/4828 B, al 920,
+// mk 497): kept bounce block parallel vector + existing vector3f_scale for perpendicular and parallel -> 1125 (-43,
+// 4808/4828 B, frame 0x21c, al 915, mk 419; restores retail's xmm5 zero register across the middle of the function).
+// Other trials: function_11ce20(&direction, &collision->normal) 1168 (mk 496); projectile_effect_parameters_initialize
+// without redundant flags = 0 store 1155 (4844 B, breaks 0xfcbc0=38); projectile_impact_effect_parameters calling
+// function_bc190 1250 (4716 B); tag_index first with unknown4 before unknown0 1167 (4796 B, mk 476); switch
+// (response_type) for reflect/bounce/stop 1207 (4760 B); bounce via function_11d580 1206 (4808 B); parallel 2-stage
+// natural i,j,k 1142 (4792 B), 1-stage 1169 (4792 B), vector3f_scale on parallel only 1142 (4792 B), vector3f_scale
+// with perpendicular*scale 1125 (4808 B), with vector3d_from_points3d 1142 (4792 B), with inline friction expressions
+// 1121 / 1141 (4828 B, spills parallel.k), with scales read after parallel 1140 (4828 B, frame 0x228), with
+// parallel_scale before dot and perpendicular_scale after perpendicular 1117 (4808 B, mk 399; NOT kept: statement
+// order); second damage hit_material word local 1193 (4776 B); sound request unknown02 before flags 1168; potential
+// without ternary 1204 (4792 B); falloff if/else with (1 - d/s) * unknown188 1174 (4828 B). Still BLOCKED-BY 0xfaa30.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
@@ -4263,16 +4297,20 @@ no_effects:
 		real dot = displacement->j * collision->normal.j + collision->normal.i * displacement->i +
 			displacement->k * collision->normal.k;
 		vector3f perpendicular;
+		vector3f parallel;
 		real parallel_scale = 1.0f - response->parallel_friction;
 		real perpendicular_scale = 1.0f - response->perpendicular_friction;
 		vector3f reflected;
 
-		perpendicular.i = dot * collision->normal.i;
-		perpendicular.j = dot * collision->normal.j;
-		perpendicular.k = dot * collision->normal.k;
-		reflected.i = (displacement->i - perpendicular.i) * parallel_scale - perpendicular.i * perpendicular_scale;
-		reflected.j = (displacement->j - perpendicular.j) * parallel_scale - perpendicular.j * perpendicular_scale;
-		reflected.k = (displacement->k - perpendicular.k) * parallel_scale - perpendicular.k * perpendicular_scale;
+		vector3f_scale(&collision->normal, dot, &perpendicular);
+		parallel.i = displacement->i - perpendicular.i;
+		parallel.j = displacement->j - perpendicular.j;
+		parallel.k = displacement->k - perpendicular.k;
+		vector3f_scale(&parallel, parallel_scale, &parallel);
+		vector3f_scale(&perpendicular, perpendicular_scale, &perpendicular);
+		reflected.i = parallel.i - perpendicular.i;
+		reflected.j = parallel.j - perpendicular.j;
+		reflected.k = parallel.k - perpendicular.k;
 		velocity->i = reflected.i - displacement->i + velocity->i;
 		velocity->j = reflected.j - displacement->j + velocity->j;
 		velocity->k = reflected.k - displacement->k + velocity->k;
