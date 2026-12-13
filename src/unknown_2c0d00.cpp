@@ -1861,6 +1861,16 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 0x25d810; control 718): the facing limit written constant first 718 (same code); the facing test written `limit <
 // dot` 845 (first +0x24); the other-actor inflation test on `local_4d3867` 807 (3734 B); the object count typed `long`
 // 894 (3733 B); the type-11 component test written `< 2` 718 (same code). Body unchanged.
+// Still missing the narrow flag store at 0x2c0e9a. Take the narrow default from the wide one on either path
+// when the heading is absent 865, before the heading test 722. Chained or separate defaults on each path
+// 883 in four forms, setting both bytes without an actor. Actor state, direction, both, vehicle actor and
+// owner, both paths, self unit and object fields 718 throughout. With vector3d_from_points3d on both offsets
+// 862 for object fields alone or all fields. Paired heading results from an aggregate, booleans or the dot
+// 832/912/843, separate fallbacks 1000/975. Actor-only pair 932 conditional, 967 in either transfer order.
+// Feed function_b9dd0's result to vector3d_from_points3d for the other actor 860, vehicle / both with the
+// original terms 847/746, basis_dot_xzy 867/868, dot3f 867/868. With vector3f_assign for actor, bounds or
+// sphere 863/862/716, actor and bounds, bounds and sphere, actor and sphere, all three 862/862/863/862.
+// NOT kept: sphere alone 716 gains two and changes component store order (match-only). Held as a patch.
 // M3 lane GB r128 (18 compiled untried fast trials + 1 repro across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550,
 // 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 162 and 0x2c41b0 625 unless noted; control 718 at
 // 3731/3731 B, +0x4a, fr=0x2cac, al=159, mk=86; body unchanged): on clean HEAD, a file-local inline tag-block element

@@ -524,3 +524,44 @@ void __cdecl function_2eb540(s_1c3a40 *table)
 }
 
 // @retail 0x2ebae0 destructor derived_2eb4e0
+
+#if GAME_BUILD
+// The game build's table entries for the plain bounded object that
+// function_2e9620 creates. Retail's table for it (0x412a98) holds, after the
+// destructor, 0x2eab70, 0x2ea830, 0x2ea530, 0x2ea410, 0x2e90b0, 0x2fe820 and
+// 0x2e9210; each entry here hands the call to that function.
+void bounded_2e9530::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+{
+	((class_2eab70 *)this)->function_2eab70(a, b, input, collector);
+}
+
+void bounded_2e9530::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+{
+	((class_2ea830 *)this)->function_2ea830(a, b, input, collector);
+}
+
+void bounded_2e9530::linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+{
+	((class_2ea530 *)this)->function_2ea530(a, b, input, collector, start);
+}
+
+void bounded_2e9530::process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+{
+	((class_2ea410 *)this)->function_2ea410(a, b, input, collector);
+}
+
+void bounded_2e9530::cleanup()
+{
+	function_2e90b0();
+}
+
+void bounded_2e9530::is_symmetric(bool *result)
+{
+	*result = false;
+}
+
+void bounded_2e9530::update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
+{
+	function_2e9210((typed_2e9210 **)a, (description_2e9210 const *)b, context);
+}
+#endif

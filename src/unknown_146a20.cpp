@@ -881,6 +881,22 @@ bool g_47f05b;
 // 120, 0 caveats) with zero barriers and zero volatile (NOT kept: forbidden identical-arm if/else), proving MSVC 7.1
 // intra-block DSE runs strictly before post-DSE branch tail-merging, so only a pre-DSE CFG diamond in the base/derived
 // constructor chain that collapses cleanly after DSE preserves 0x453760 without extra instructions. Body unchanged at 34.
+// M3 lane GC r65 (13 untried compiled C++ source trials with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0,
+// 0x146de0, 0x146fd0, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 all MATCH unless noted, 0x146e30 120 unless noted,
+// 0 target caveats; control 34 at 141/146 B, +0x25; header and body restored): removing c_havok_fixed_memory_base
+// (inheriting directly from c_havok_abstract_allocator) breaks 0x146b80 (score 3 at +0x53; 0x146e30 121; target 35 at
+// 140 B with a file-local 0x15010-byte storage subclass, 31 at 141 B on main), confirming the 2-level base hierarchy;
+// `memset(m_unknown08, 0, sizeof(long) * 3)` in c_havok_abstract_allocator 27 (150 B, breaks 0x146b80 38 and 0x22c3e0
+// 206, 0x146e30 129); default constructor on novtable c_havok_fixed_memory_base plus an inline buffer-init member in
+// the storage subclass 32 (140 B, al=3, mk=3, moves 0x4576a4 ahead of field stores, still drops 0x453760); array
+// placement `new (block) ...[1]` on the storage subclass 32 (146 B, ins=41, al=4, emits array cookie, still drops
+// 0x453760); storage as a second non-polymorphic base with `static_cast` 38 (144 B, al=5); non-pure virtual destructor
+// on c_havok_fixed_memory_base, calling empty virtual `method6(0)` in 2-arg or novtable 1-arg constructor, overriding
+// `method6` on the storage subclass, calling an inline stats-reset member from c_havok_abstract_allocator, and
+// `(size > 0) ? (size & 0x0ffffffc) : 0` in the novtable 1-arg base constructor all score 35 (140 B, al=1, mk=1,
+// 0x453760 still dropped); non-identical ternary `m_count = (m_unknown08[0] == 0) ? 0 : m_unknown08[0]` in the
+// novtable 1-arg base constructor 37 (149 B, 40/39 insns, mk=1, preserves BOTH 0x453760 and 0x4576a4 with zero branches,
+// leaving only one `mov ecx, [eax + 8]` load after post-DSE ternary folding). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -905,6 +905,14 @@ static inline long bungienet_user_voice_setting(short kind)
 // seeded with 1 and the payload set under the nested tests 30 (94 B); the kind read straight into the selector's
 // argument ahead of the index 30 (95 B); the controller looked up ahead of the selector 31 (95 B, first +0x4). Body
 // unchanged.
+// M3 lane 15 r225 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4). Allocator reading on
+// main: the request and the kind both total 20 in the entry block (request two uses, kind its copy and the compare,
+// five values referenced there), the request first on its stamp (8 against 6). Forms, all with the existing read: the
+// notify arm as an early `if (!changed) return true;` 4 (same code); the store ahead of the change test 28 (88 B);
+// `changed` declared between the setting and the controller lookup 4 (same code); a `long *` to the controller's voice
+// field for the read and the store 15 (90 B); the kind, index read and selector in their own block with the index and
+// setting declared above it 4 (same code). Re-measured: `long setting = 1; if (kind == 1 && available) setting =
+// payload;` 15. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

@@ -1632,6 +1632,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (`&volumes[i]`, five uses) 821; that with the scan form above 826; a `point3f const *position` for the exclusion and
 // the scan 822 (same code); the volume pointer with that position pointer 821, with the split store 821. Body
 // unchanged.
+// The state still arrives on the stack. With and without a separate sphere test, the nonnegative
+// count gives 907/886, the list helper 892/877, the list copy 1286/1281. The test alone gives
+// 875. The guarded sphere test gives 792 at 3531 bytes, still ret 8.
+// On the guarded list with float draws, vector3f_assign for both branch results keeps all three
+// products in each lifetime arm, 795 before or after the store. Retail shares only the y product.
+// One inverse 875, return by value 836 either way, vector3f_scale 871. A component jitter helper
+// stays out of line three times, 1136 to 1186. With real_point3d_set on the transform input,
+// direct, in-place, scaled-add and live tick 824, vector3f_scale 859, step then vector3f_add 809,
+// force fields 818, x and z per branch 822. A coordinate helper for the first, second or both
+// transforms gives 795/824/795, field stores 824, axis loops 929, with vector3f_scale 858,
+// force fields 815 and split products 818. NOT kept: order, repeated guard and one-caller helpers.
+// The 792 and 795 forms are held as patches. The 795 with the coordinate helper keeps EBX and
+// the call but is 64 bytes short and takes 0x36b50 from 242 to 249.
 // M3 lane GB r128 (18 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70
 // MATCH unless noted, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
 // c=2, ret 8; body unchanged): making 0x38450 a `__thiscall` method on the state struct (untyped or typed, caller
