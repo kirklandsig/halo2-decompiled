@@ -1588,6 +1588,20 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `*out_count >= 4` with `return false` on `!found` 750 (`2970 B`); `step < count && result` without failure `break`
 // 779 (`3015 B, fr=0x1f90`). (Also tried: typing `s_path_source::unknown04` as `bool` in `include/path.h`, which fails
 // to compile against `byte *` callers in `src/unknown_2c0d00.cpp`.) Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GA r133 (20 compiled untried single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 718, and 0 caveats on 0x2c41b0; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=776/775, al=384,
+// mk=169; body unchanged): nested `state->settings` flag ifs, nested `if (avoid)` with `g_46eeb8[9]` local,
+// brace-initialised `direction`, `memcpy` for `world_start` fallback, flipped retry flag polarity, nested
+// `trace.obstacle` bounds checks, and late `++inserted_count` inside the `while` node walk all tie 625 (identical
+// code); `!= 0` obstacle counts (`al=389, mk=174`), retry `step != 0` alone (`al=385, mk=170`), and 1-based copy-out
+// countdown `i > 0` (`al=387, mk=198`) tie 625; `long first_output` 628, direct `blocking.obstacles[trace.obstacle]`
+// hit without `entry` 632, `long` trace loop index 643, `long inserted_count` 707 (`2993 B`), `long ignored` 714,
+// direct indexing in retry/ignored loops 718 (`2993 B`), three-use `state->settings.unknown04` local 737 (`2961 B,
+// 775/775 insns`), pointer-walk transform loops 752 (`2993 B, fr=0x1f8c`), ternary `actor` init alone with separate
+// `if (actor && ...)` height check 769, and `if (inserted_count > 0)` guarding local copy-out count 825 (`3057 B,
+// fr=0x1f8c`: confirms retail writes back `*out_count` unconditionally after the copy-out loop). Still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
