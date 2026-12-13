@@ -2539,6 +2539,17 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `scale_particle_vector_2b` on `color1`/`color2` + `color0 *=` 195 (2189 B); reusing `primary` for `limited_lightmap`
 // with `rotate_vector_146320` 400 (`lightmap * base`, 2189 B, 566/566 insns, masked 50, matching `cross_k` and `v->j`
 // rows verbatim while shifting stack homes) / 149 (`base * lightmap`, 2189 B). Body unchanged at 501.
+// F574 on the held 72, BGR stores with lightmap or base first 418/401. Scalar input pairs 221, reused pair 190,
+// color pair 302/447. First angle named 82 (+0x301, 2189 B), second early 104, rotate_direction 88,
+// rotate_vector_146320 92, scale_particle_vector_2b 248. Scaling the fields directly 574 loses 0x3db00 and 0x3dfe0.
+// One complement after the clamps and grouped green and blue direct products recover the red load before the
+// subtract and all three sums. Flat red 284, both red terms grouped 232, each red multiply grouped 79 (2191 B).
+// Base first throughout 334, only red 408, only green and blue 409. Flat red with function_13bb40 90, named trig
+// 106, axis pointer 92, either lighting_negate 304 (36 aligned differences in the rotation and red scales).
+// Separate vector terms 267-496. Reuse first pin for lightmap or base 326/91, complement before or between pins
+// 413/378, square before negating or between or after pins 284/515/391. Turn by radians alone on main 504.
+// NOT kept: order. The 79 held as a patch still needs the guarded walk, moved inputs, pins and scales and
+// product order. Exit distance differs at +0x19, then the dot and cross loads around fsin and both red scales.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
