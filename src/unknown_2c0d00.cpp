@@ -1861,6 +1861,48 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 0x25d810; control 718): the facing limit written constant first 718 (same code); the facing test written `limit <
 // dot` 845 (first +0x24); the other-actor inflation test on `local_4d3867` 807 (3734 B); the object count typed `long`
 // 894 (3733 B); the type-11 component test written `< 2` 718 (same code). Body unchanged.
+// Still missing the narrow flag store at 0x2c0e9a. Take the narrow default from the wide one on either path
+// when the heading is absent 865, before the heading test 722. Chained or separate defaults on each path
+// 883 in four forms, setting both bytes without an actor. Actor state, direction, both, vehicle actor and
+// owner, both paths, self unit and object fields 718 throughout. With vector3d_from_points3d on both offsets
+// 862 for object fields alone or all fields. Paired heading results from an aggregate, booleans or the dot
+// 832/912/843, separate fallbacks 1000/975. Actor-only pair 932 conditional, 967 in either transfer order.
+// Feed function_b9dd0's result to vector3d_from_points3d for the other actor 860, vehicle / both with the
+// original terms 847/746, basis_dot_xzy 867/868, dot3f 867/868. With vector3f_assign for actor, bounds or
+// sphere 863/862/716, actor and bounds, bounds and sphere, actor and sphere, all three 862/862/863/862.
+// NOT kept: sphere alone 716 gains two and changes component store order (match-only). Held as a patch.
+// The no-actor jump still misses the narrow flag store at 0x2c0e9a. Separate narrow
+// result taken just after the heading test, after settings or before settings
+// 932/908/920 (previous direction in EDX, 0x29a190 loses). Returning narrow with
+// both defaults or wide with narrow preset 921/910. Unit dot when no direction
+// 918 conditional, 891 with a default in the actor block, 905 at entry.
+// Dot before actor setup 678 (3740 bytes, ret 0x2c). Held as a patch. NOT kept:
+// order, length and calling convention, 0x29a190 scores 47.
+// Marker height helper 716, facing 928 or inline 863. Inline signed inset
+// 828, with facing 856, with validity 857, shared scan 828. The 716 corrects
+// the moving sphere's i product but reverses the first marker's i product.
+// Held as a patch. NOT kept: one-caller helper, two points.
+// Shared unit clearance returned directly, through a result or by enemy status
+// 929 each, inline 629/620/844. Return classification or clearance and write
+// the other 876/916, inline 718/801. The 620 adds two xorps and still has
+// 165 differences after alignment. Held as a patch. NOT kept: one-caller helper.
+// Conditional clearance in both arms 629, held as a patch. NOT kept: two
+// extra zero stores absent in retail, 168 differences after alignment.
+// Three relationship states with a common tail 897, one clearance expression
+// 899, shared enemy test 900, separate arms 914, direct decisions 883.
+// M3 lane GB r128 (18 compiled untried fast trials + 1 repro across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 162 and 0x2c41b0 625 unless noted; control 718 at
+// 3731/3731 B, +0x4a, fr=0x2cac, al=159, mk=86; body unchanged): on clean HEAD, a file-local inline tag-block element
+// getter at both `ai_properties` and `spheres` scores 716 (`3731/3731 B, al=157, mk=84`, -2 under bar, fixes the
+// sphere velocity dot operand sides), `dword`/`word` `flags` parameters tie 718 while regressing `0x2c41b0` to
+// `701`/`708` (confirming `byte flags`), `moving |= sphere_flags | obstacle_flags` 723, a file-local inline component
+// priority helper 878 (`3697 B`), file-local inline methods on the `self_unit + 0x3dc` subobject 720, and `else if` on
+// the sphere Z-guards 718 (same code). On the held single-file match-pursuit lead (repro 205 at `3726/3731 B, 921/921
+// insns, +0x91, al=70, mk=34`): adding the inline tag-block element getter drops 205 -> 203 (`3726 B, al=68, mk=32`,
+// fixing the sphere velocity dot); `moving |= obstacle_flags | sphere_flags` 210 (`al=75, mk=38`); replacing `delta`
+// with 3-line vehicle dots (`z,x,y` / `x,z,y`) shifts both marker loops (`333`/`335`, with split `combined_flags` 328,
+// without `combined_flags` local 297 at `3731 B`, `else if` / `||` Z-guards 333 each, `(j+k)+i` sphere dot 335); keeping
+// `delta` with `(k+i)+j` 415 (`3742 B`, same with tag-block getter + `(j+k)+i` sphere dot). Body unchanged at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

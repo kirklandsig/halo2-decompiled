@@ -371,6 +371,13 @@ void function_19c6d0(s_record_pool *data, long key0)
 	}
 }
 
+// F575 lead (held, not kept): a second byte match (65 -> 0, 393/393) reads the flagged key into a local ahead of
+// the count update and writes the walk as a file-local cursor holding the pool and a signed slot, whose start and
+// advance both compare the slot with the stored pool's high_water_index (the bitmap test also through it). Read
+// through the local parameter the bound merges again. The cursor re-implements the shared record-pool walk for this
+// one site, so it is held as a per-site twin. Open test: the same cursor as the shared walk in data_array.h at every
+// walk that now re-reads the bound through a volatile read (0x123680, 0x1fb510, 0x1fb6f0, 0x6b4a0, 0x6b950,
+// 0x12ddd0); if those still match with the volatile reads gone, the walk is a real form. Body unchanged at 65.
 // AC708 lead (held, not kept): a byte match (65 -> 0, 393/393) comes from reading the flagged key before the count
 // update plus a scan whose bound is read from the field on entry and, after each free slot, through a pointer to
 // the same field captured before the loop. Reading the field directly at both points scores 51 (+0x11d); the
@@ -983,6 +990,17 @@ struct s_flagged_keys
 // search result all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `for (;;)` with inner bound break 74 (`416 B`);
 // early datum return inside the scan loop 41 (`393 B, +0x11d, al=11, mk=10`, drops `cmp eax, -1` while still hoisting
 // the bound into `edi`). Body unchanged at 65.
+// M3 lane GD r68 (14 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on
+// 65 base, a 2-caller shared inline or `__forceinline` key-append helper used by both 0x19c6d0 and 0x19c7e0 reaches 51
+// (`400 B, +0x11d`) on 0x19c7e0 but breaks 0x19c6d0 to 43 (`236/234 B`, confirming 0x19c6d0 uses `values[count++]`),
+// and used for both arrays in 0x19c7e0 gives 132 (breaks 0x19c6d0 to 43); comma-LHS index assignment, a 3-use pointer
+// to `entry->key`, and plain-inline two-step index-plus-subscript accessors all tie 65 (same code). On the match-only
+// key-before-count 51 base (`+0x11d`): iterator setup ahead of `record_pool_release_all` 69 (`393 B, +0x12`), ahead of
+// `sort_4byte` 53 (`400 B, +0x10f`), a pool pointer local across Loops 2-3, member scan and step methods on pool/iterator
+// views, and a reference-to-pool-pointer scan parameter all tie 51; assigning `iterator->index` ahead of the datum
+// address 47 (`398 B, +0x11d`, folds `add edi, [ebx+0x44]` while still hoisting `edi`); initializing `result = 0` at
+// declaration in a file-local step copy 132 (`393 B, +0x0`, and 138 with an early-return scan). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

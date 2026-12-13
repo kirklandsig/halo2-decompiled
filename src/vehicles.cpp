@@ -3985,6 +3985,10 @@ real g_47ff30 = 2.5f;
 // planar copies alone 757 (3280 B); both 748 (3271 B, frame 0x100: the mass local is the extra cell); on the 741 form
 // the transform position as three zero stores 747 (3276 B, still integer stores), that with the sine taken first 747,
 // the mass products read from the field with no mass local 745 (3276 B). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x2056e0 MATCH each run; control 672 at 3244 B, frame 0x100). Forms: dt
+// read just ahead of the climb (its first use) 760 (3207 B); the acceleration scale read just ahead of the forces 734
+// (3205 B, first +0x49); the facing pointer declared with the head's locals 730 (3228 B); the left mass computed ahead of
+// the up mass 672; the angular velocity declared ahead of the linear one 672. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5823,6 +5827,15 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // two-pi arm as `case 3` with `default: __assume(0)` 115 (same code); an `unsigned char` return 129 (791 B, caller
 // 1120); the fallback's left cross through cross3f 128 (795 B); the dot written forward first 117 (first back at
 // +0x99). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0xf4250/0x30bf0 MATCH and 0xf4800 948 each run; control 118 at 797/806 B,
+// +0x99). Operand-rank reading (final reassociation pass): loads through the facing pointer rank by offset, +0 above
+// +4 and below +8; the up loads through its pointer rank below +0 at offset 0 and above everything at +4/+8 in the dot,
+// but at the cross they are folded into the facing pointer and rank lowest. Retail's six first-cross loads and the dot's
+// i term fit one rule: up.i ranked level with forward.i. Retail also reloads the rotated up rows in the last cross where
+// ours reuses the stored registers. Forms: the up pointer as `(vector3f *)facing + 2` 118; sine declared ahead of
+// cosine 118; the last cross through `&result[0]` 118; the first cross through `&facing->up` 118 (the four the same
+// code); the up rotation through a pointer local to `result->up` 132 (794 B, the last cross still reuses the rows).
+// Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8639,6 +8652,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // 1045 (5077 B, the loop's 23 instructions then retail's); that loop with the boost flag as `bool` 1104 (5107 B, frame
 // 0xfc); that loop over a `short` counter local to it 1005. A forced-ranking search over ten of the index's live-range
 // cut points left 948 each. Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x2056e0 MATCH and 0xf44a0 118 each run; control 948 at 5094 B, frame
+// 0xf8). Forms: the point loop over its own block-scoped counter 948; `current` declared with the top matrices 948; the
+// rotation copy assigned after the declarations 948 (the three the same code); the first product and the quaternion
+// conversion as two statements on `desired` 1147 (5031 B); the maximum turn rate read ahead of the mass scale 1048
+// (5079 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
