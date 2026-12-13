@@ -3989,6 +3989,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // ties 557; direct component subtraction for pelvis offset 556 (al=119, mk=77); single-expression `local_24` in case
 // 0xc000043 615; pointer-indexed weapon request loop 612; explicit `!(local_2->flags & 1)` before
 // `unit_animation_state_finished` 638. Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
+// M3 lane GC r68 (13 untried single-file compiled fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
+// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control
+// 557 at 2573/2577 B, +0x0, fr=0x7c; body unchanged): `(channel_flags & 0x4002) == 0x4002` in channel 0 601 (2576 B);
+// pre-initialized `local_19 = *g_4687a4` without `else` 602 (2573 B); pelvis node index via top-level `local_3` 740
+// (2523 B, fr=0x16c, breaks caller 0xdd360); `else if` for `local_29`'s second compare 611 (2577 B); combined `local_30`
+// with channel-0 validity inlined (no `local_28`) 651 (2541 B, fr=0x7c); tail `if (function_10dc70(arg_0))` / `if
+// (function_10eaf0(arg_0))` 573 (2584 B); nested `if (!(local_2->flags & 1))` in channel 0, per-channel pointers in case
+// 0x700005c/0x700005d, combined `&&` `if` for `local_24` in case 0xc000043, nested `if (!(local_2->unknown6e & 1))`
+// around the ternary clear test, nested `if (local_2->graph_tag_index != NONE)` after 0x10f430, nested `if (unknown11 &
+// 0xe)` with `word flags_9c` in `channel_9c` (active check outside), and nested `if (unknown11 & 0xa)` in `channel_dc`
+// all tie 557 (2573 B). Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
