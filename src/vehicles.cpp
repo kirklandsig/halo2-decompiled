@@ -3985,6 +3985,21 @@ real g_47ff30 = 2.5f;
 // planar copies alone 757 (3280 B); both 748 (3271 B, frame 0x100: the mass local is the extra cell); on the 741 form
 // the transform position as three zero stores 747 (3276 B, still integer stores), that with the sine taken first 747,
 // the mass products read from the field with no mass local 745 (3276 B). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x2056e0 MATCH each run; control 672 at 3244 B, frame 0x100). Forms: dt
+// read just ahead of the climb (its first use) 760 (3207 B); the acceleration scale read just ahead of the forces 734
+// (3205 B, first +0x49); the facing pointer declared with the head's locals 730 (3228 B); the left mass computed ahead of
+// the up mass 672; the angular velocity declared ahead of the linear one 672. Body unchanged.
+// M3 lane GB r131 (12 untried fast trials + control with 0x30bf0, 0xba1d0, 0xd1210, 0x142a60, 0x142da0 and 0x2056e0 all
+// MATCH, 0 caveats; control 672 at 3244/3244 B, +0x2, fr=0x100, rt=ebx, 767/756 insns, al=806, mk=554; body unchanged):
+// inline ABS friction in retail's four-factor order (removing the one-caller vehicle_friction helper) flips the approach
+// rates to EDX and state to EBX (as retail) at 703 (3244 B, 764/756 insns); that + mass-field re-read + vector3f_scale
+// force/torque hits retail's exact fr=0xfc, 756/756 insns and first diff +0x66 at 697 (3224 B, al=905, mk=575); +
+// real_point3d_set for both transform positions 701 (3228 B, al=872); + bank rotation with copied axis/vector locals 700
+// (al=837, mk=569); + state->unknown6c second in torque scale 701 (same code); + normalize_inline(&up) 716 (3220 B,
+// 752/756 insns, al=767, mk=561); + dot3f projections 699 (3250 B, +0x58, mk=549); + transform field order 702 (mk=555);
+// + boost=1.0f pre-init and *g_4687a8 fallback 755 (3226 B, +0x16); vector3f masses + normalize_inline 679 (fr=0xf4,
+// 3244 B), + planar vector2f / cross_product2d 685 (fr=0xf4, 3232 B); main's body + real_point3d_set + normalize_inline
+// 700 (3227 B, 756/756 insns, best mk=543). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5823,6 +5838,35 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // two-pi arm as `case 3` with `default: __assume(0)` 115 (same code); an `unsigned char` return 129 (791 B, caller
 // 1120); the fallback's left cross through cross3f 128 (795 B); the dot written forward first 117 (first back at
 // +0x99). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0xf4250/0x30bf0 MATCH and 0xf4800 948 each run; control 118 at 797/806 B,
+// +0x99). Operand-rank reading (final reassociation pass): loads through the facing pointer rank by offset, +0 above
+// +4 and below +8; the up loads through its pointer rank below +0 at offset 0 and above everything at +4/+8 in the dot,
+// but at the cross they are folded into the facing pointer and rank lowest. Retail's six first-cross loads and the dot's
+// i term fit one rule: up.i ranked level with forward.i. Retail also reloads the rotated up rows in the last cross where
+// ours reuses the stored registers. Forms: the up pointer as `(vector3f *)facing + 2` 118; sine declared ahead of
+// cosine 118; the last cross through `&result[0]` 118; the first cross through `&facing->up` 118 (the four the same
+// code); the up rotation through a pointer local to `result->up` 132 (794 B, the last cross still reuses the rows).
+// Body unchanged.
+// M3 lane GB r131 (39 untried fast trials + control across 4 batches with 0xf4250 and 0x30bf0 MATCH and caller 0xf4800
+// at 948 throughout, 0 caveats; control 118 at 797/806 B, +0x99, 215/214 insns, al=132, mk=82; body unchanged): on the
+// (index, state, result, facing) + vector3d_from_points3d base: three sequential i, j, k up stores at rotate_up 127
+// (795 B, +0xe3, 214/214 insns; staged roll cross 127; double angle 126; bool flipping 137 at 789 B, mk=62; head param
+// order 128; (index, state, facing, result) order 127; vector3f_assign with bool flipping 126 at +0x108). Scaling
+// result->up by cosine into a local then vector3f_add_scaled in both arms with sequential forward stores (no angle local)
+// naturally emits retail's exact default-arm schedule and cross-jumps right after per-arm cosine * up.i (150 at 851 B,
+// +0x108; cos/sin before cross3f or cross3f first 150 each; cross3f_staged in roll merges cases 1/2 whole to 126 at
+// 786 B, 211/214 insns, al=73, mk=48; scaling axis by sine instead flips trig homes to retail's cosine +0x18 / sine
+// +0x1c at 143, 839 B, +0x11a, al=63, with staged roll cross 188 at 875 B, u8 flag 196; default scale-up + roll direct
+// up rows 191 at mk=46, staged roll cross 191 at mk=39, if/else 252, in-place up scale 244, head param order 196).
+// Merging cases 1/2 via long double angle + goto after the switch: scale-up in both arms 123 (787 B, +0x11a, al=84,
+// mk=56; double angle 123; direct up rows both arms 178); default scale-up + roll direct up rows pushes first diff to
+// +0x167 (matching all 102 head insns including 6/6 first-cross products at 172, 863 B; if/else ternary angle 145 at
+// 830 B; asymmetric scale-up/scale-axis splits 190/192, the former with retail's trig homes). Two file-local __forceinline
+// rotation helpers taking sine and cosine by value recover retail's trig homes (+0x18/+0x1c) and case 1/2 merge
+// (205/252/265/273/184/190/252; roll helper alone + inline default also +0x167 at 206). On main's exact parameter order,
+// a file-local a-first subtraction inline over facing->up pushes first diff to +0x108 (115 at 796 B; + cross3f roll and
+// long double angle 114 at +0x108; on merged/helper forms 127/277/190, the last +0x11a with retail's trig homes; all
+// match-only / under keep bar). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8639,6 +8683,27 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // 1045 (5077 B, the loop's 23 instructions then retail's); that loop with the boost flag as `bool` 1104 (5107 B, frame
 // 0xfc); that loop over a `short` counter local to it 1005. A forced-ranking search over ten of the index's live-range
 // cut points left 948 each. Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x2056e0 MATCH and 0xf44a0 118 each run; control 948 at 5094 B, frame
+// 0xf8). Forms: the point loop over its own block-scoped counter 948; `current` declared with the top matrices 948; the
+// rotation copy assigned after the declarations 948 (the three the same code); the first product and the quaternion
+// conversion as two statements on `desired` 1147 (5031 B); the maximum turn rate read ahead of the mass scale 1048
+// (5079 B). Body unchanged.
+// M3 lane GB r131 (14 untried compiled fast trials + 1 repro across 2 batches with 10 matched peers 0xf4360, 0xf42f0,
+// 0xf4250, 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH and 0xf44a0 118 throughout, 0
+// caveats; control 948 at 5094/5094 B, +0x2, fr=0xf8; body unchanged): on the clean `0xd8` base (block-scoped
+// `relative`, `bool boosting`, `MAX`/`MIN` lift, `normalize_inline(&desired.up)`, `normalize3d(&axis)`, `for (short)`
+// `bool`/`if` reversal: repro `1029`, `5062 B, +0x19, fr=0xd8, idx=edi, fac=0x74, def=0xb8, bst=0x67, 1179/1179`):
+// `vector3f_rotate_into_axes` + `vector3f_scale` + pointer-returning `vehicle_transpose` `1026` (`5062 B, fr=0xd8,
+// 1179/1179, mk=593` vs `646`); unscaled 3-row torque + `vector3f_scale` + returning `vehicle_transpose` `1099`
+// (`5078 B`); `0x18c250`-style `cross3f` bank + direct pair rotation `1156` (`5030 B, fr=0xd4, bst=0x63`); `0xf44a0`
+// returning `unsigned char` + `unsigned char flipping` `1029` (`0xf44a0` `130`); hoisted `bool boosting` `1127`
+// (`5049 B`); no `boosting` local (CSE spills byte to `0x67`) `1124` (`5051 B`), + `0x18c250` bank/pair + unscaled
+// torque `1139` (`5046 B, fr=0xd4`), + ternary `for (short)` reversal `1086` (`5062 B`), + late `speed` + direct
+// `vehicle->forward` + unscaled torque `976` (`5081 B, +0x19, fr=0xd8, 1179/1179`); on `HEAD`, no `boosting` local +
+// `vector3f_rotate_into_axes` + `vector3f_scale` `1105` (`5107 B, fr=0xfc`). Reusing `target` for `drift` + late
+// `force` moves `facing` to retail's exact `0x78` (`esp_base+0x70`) on `0xd8`: with `vector3f_rotate_into_axes` `1146`
+// (`5030 B, mk=599`), with two-`bool` `for (short)` reversal `1167` (`5014 B`), with late `speed` + direct forward
+// `1081` (`5030 B`), and on `HEAD` `1071` (`5062 B, fr=0xf8`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

@@ -705,6 +705,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the header read through `s_recorded_animation_object *const &` 20; the release's datum index through a `long const &`
 // bound after the step 20; the `continue` as an if/else with the restore and release in the else arm 20 (same code
 // each). Not kept: the 20 form needs the one-use `pool` copy beside direct reads of the global.
+// F576: the shared pool cursor with the current-datum setter gives 122 (frame 0x10), a separate
+// pool for the element 161, that without the barrier 137. Separate tick and cleanup tests with the
+// iterator pool 127, one saved pool for both reads 126, two pool homes 50 (with or without a null
+// check, also with aggregate initialization). At 50 the 0x14 frame agrees, but the cursor reloads the
+// bound after a free bit where retail keeps it in ESI, and the handle is in EBP instead of EDI.
+// NOT kept: the one-use pool copy and repeated unit test need a match. Held as a patch at 474/473 bytes.
 // @retail 0x1fb510
 void function_1fb510(void)
 {

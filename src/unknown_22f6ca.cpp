@@ -839,6 +839,22 @@ void function_22fba9(c_class_1473c9 *screen)
 // text element bound as an `s_text_block &` and passed by address 23 (same code); the bitmap element so 160 (429 B,
 // first +0x9); the text and model elements so 23 (same code); the bitmap, block-24, text and model elements so 159
 // (428 B); the bitmap and text elements so 160 (429 B). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B).
+// Retail's five offset resets: bitmap, block-24, block-18 and model copy the zeroed counter's register (`mov`), only the
+// text loop stores the folded constant (`and`); ours folds the model loop's instead. Forms: the text test written
+// `animating && text` 26; the animating flag typed `byte` 23; the model's definition as `pane->models + i` 23; the
+// block-18 inner counter declared in its `for` 23; the text test nested as `if (text) { if (animating) ... }` 23.
+// Body unchanged.
+// AC717: carrying the signed continuation test or refreshing the count after each iteration
+// scored 23 each for models, texts, both, grids or groups. Copying the screen at creation for
+// models or texts 23 each. Pairing owner and element inside the model, both final or all
+// loops 23/23/159, owner and ordinal for models or both 23/23.
+// Ending on a null parent, pane or table-field pointer after exhaustion for models, texts
+// or both 82/76/92, 94/100/123 or 96/105/130. Selecting the parent again for each model or
+// text 89/83. The 76 and 83 get both offset resets and the model push through ESI but use
+// EBX for the grouped resets and add a conditional move and branches to the text loop.
+// Keeping the signed decision separate and acquiring the parent on first entry for texts
+// or models 60/39, on every successful bound check 68/46. Both resets and the copy return.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

@@ -848,8 +848,88 @@ int main()
 		TEST_CHECK("pixel", "text among glyphs off the grid: a glyph on the grid keeps its exact colour", exact);
 		TEST_CHECK("pixel", "rows no glyph covers keep the clear", untouched);
 		printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
+		/* what the backend holds against the memory, through a lock: the
+		   same frame; with the check the memory is the software path's,
+		   and the two weigh the glyphs' coordinates across a triangle and
+		   the four texels the filter reads each in its own single-precision
+		   way, so a pixel can land either side of a rounding point */
+		{
+			unsigned long apart = 0;
+			int most = 0;
+			D3DLOCKED_RECT locked;
+			D3DSurface_LockRect(g_back, &locked, NULL, 0);
+			for (DWORD y = 0; y < g_height; y++)
+				for (DWORD x = 0; x < g_width; x++)
+				{
+					DWORD a = ((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x], b = ((DWORD *)g_read)[y * g_width + x];
+					if (a == b)
+						continue;
+					apart++;
+					for (int shift = 0; shift < 32; shift += 8)
+					{
+						int d = (int)((a >> shift) & 0xff) - (int)((b >> shift) & 0xff);
+						if (d < 0)
+							d = -d;
+						if (d > most)
+							most = d;
+					}
+				}
+			D3DSurface_UnlockRect(g_back);
+			printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
+			TEST_CHECK("pixel", "the back buffer's memory holds the frame the backend drew, through a lock (with the "
+				"check: the software path's frame, its filtered glyph pixels at most one step apart)",
+				checking ? most <= 1 : apart == 0);
+		}
 		D3DDevice_Swap(0);
 		g_frames++;
+	}
+
+	/* ---- before frame 6: a render target read as a texture, as the game
+	   reads its own (function_1df20 makes linear headers over them, and
+	   later passes read them as textures): a 64 x 32 linear texture whose
+	   surface is the target of two clears, then drawn on the back buffer
+	   on whole pixels, point read, through a program that gives texture
+	   0. With the backend on it reads the target's own image, with no copy
+	   to the memory. Frame 6 clears the back buffer after ---- */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
+		unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS];
+		bool read = false;
+		port_vulkan_pixel_counts(before);
+		if (level)
+		{
+			D3DDevice_SetRenderTarget(level, NULL);
+			set_viewport(0, 0, 64, 32);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff204080, 1.0f, 0);
+			set_viewport(8, 4, 16, 8);
+			D3DDevice_Clear(0, NULL, 0xf0, 0x80c0a060, 1.0f, 0);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
+			glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			read = true;
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+					if (read_pixel(200 + x, 100 + y) !=
+						((x >= 8 && x < 24 && y >= 4 && y < 12) ? 0x80c0a060u : 0xff204080u))
+						read = false;
+			D3DDevice_SetTexture(0, NULL);
+			D3DResource_Release(level);
+		}
+		if (texture)
+			D3DResource_Release(texture);
+		port_vulkan_pixel_counts(after);
+		TEST_CHECK("pixel", drawing ? "a render target read as a texture: the back buffer holds its two clears, read "
+			"from the target's own image" : "a render target read as a texture: the back buffer holds its two clears",
+			read && (drawing ? after[16] > before[16] : after[16] == 0));
 	}
 
 	/* ---- frame 6: the depth test, as the game's 3D draws set it
@@ -1385,6 +1465,274 @@ int main()
 			if (cube)
 				D3DResource_Release(cube);
 		}
+		{
+			/* the mip levels. An 8 x 8 texture of four levels, each level in
+			   one colour, across quads 32 pixels wide at one w: the texture
+			   coordinate's change gives half a texel a pixel (magnified:
+			   level 0), 2 (one level down), 4 (two), 16 (past the last: the
+			   last). function_47ea0's filters: 1, 1, 1 (the nearest level)
+			   or 2, 2, 2 (two levels weighed) */
+			static DWORD const level_colors[4] = { 0xffc02020, 0xff20c020, 0xff2020c0, 0xffc0c020 };
+			static float const texels_a_pixel[4] = { 0.5f, 2.0f, 4.0f, 16.0f };
+			D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			stencil_mode(0);
+			D3DTexture *levels = D3DDevice_CreateTexture2(8, 8, 1, 4, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+			for (UINT level = 0; level < 4; level++)
+			{
+				D3DLOCKED_RECT locked;
+				DWORD size = 8u >> level;
+				D3DTexture_LockRect(levels, level, &locked, NULL, 0);
+				for (DWORD i = 0; i < size * size; i++)
+					((DWORD *)locked.pBits)[i] = level_colors[level];
+				D3DTexture_UnlockRect(levels, level);
+			}
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)levels);
+			plain_program(1, 8);
+			sampler_states(0, 1, 1);
+			for (int i = 0; i < 4; i++)
+			{
+				long x = 40 + 40 * (long)i;
+				slanted_quad((float)x, 330, (float)x + 32, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f,
+					texels_a_pixel[i] * 4.0f);
+				expect_rectangle(x, 330, x + 32, 350, 0xffffffffu, level_colors[i]);
+			}
+			bool same = backend_holds_expected();
+			if (!same)
+				show_difference("mip levels, the nearest");
+			TEST_CHECK("pixel", "the mip levels with function_47ea0's point filters: half a texel a pixel reads level 0, "
+				"2 texels a pixel level 1, 4 level 2, 16 the last level; each level where its lock gave it", same);
+			/* the linear mip filter: 2 texels a pixel is level 1; two to the
+			   power 1.25 and 1.5 weigh levels 1 and 2 a quarter and a half */
+			sampler_states(0, 2, 1);
+			{
+				static float const rates[4] = { 0.5f, 2.0f, 2.37841423f, 2.82842712f };
+				static DWORD const colors[4] = { 0xffc02020, 0xff20c020, 0xff209848, 0xff207070 };
+				for (int i = 0; i < 4; i++)
+				{
+					long x = 220 + 40 * (long)i;
+					slanted_quad((float)x, 330, (float)x + 32, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f,
+						rates[i] * 4.0f);
+					expect_rectangle(x, 330, x + 32, 350, 0xffffffffu, colors[i]);
+				}
+			}
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("mip levels, weighed");
+			TEST_CHECK("pixel", "the linear mip filter weighs two levels: a quarter and a half of the way from level 1 "
+				"to level 2 give those mixtures of their colours", same);
+			/* no mip filter (function_21a80's 0): level 0 however small; the
+			   largest level at 2: level 2 even where magnified; the level
+			   bias, a float's bits: one level further, one level nearer */
+			sampler_states(0, 1, 1);
+			D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+			slanted_quad(400, 330, 432, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f, 16.0f);
+			expect_rectangle(400, 330, 432, 350, 0xffffffffu, level_colors[0]);
+			sampler_states(0, 1, 1);
+			D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 2);
+			slanted_quad(440, 330, 472, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f, 2.0f);
+			expect_rectangle(440, 330, 472, 350, 0xffffffffu, level_colors[2]);
+			sampler_states(0, 1, 1);
+			{
+				float bias = 1.0f;
+				DWORD word;
+				memcpy(&word, &bias, sizeof(word));
+				D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, word);
+				slanted_quad(480, 330, 512, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f, 8.0f);
+				expect_rectangle(480, 330, 512, 350, 0xffffffffu, level_colors[2]);
+				bias = -1.0f;
+				memcpy(&word, &bias, sizeof(word));
+				D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, word);
+				slanted_quad(520, 330, 552, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f, 16.0f);
+				expect_rectangle(520, 330, 552, 350, 0xffffffffu, level_colors[1]);
+			}
+			sampler_states(0, 1, 1);
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("mip filter none, largest level, level bias");
+			TEST_CHECK("pixel", "no mip filter reads level 0 however small the texture is drawn; the largest level at 2 "
+				"reads level 2 even where magnified; a level bias of 1 and of -1 moves one level", same);
+			D3DDevice_SetTexture(0, NULL);
+			D3DResource_Release(levels);
+			/* a texture the game makes itself over its map's pixel data
+			   (texture_cache_bitmap_build_texture's header words): the levels
+			   one after the other with nothing between (function_135a30) */
+			{
+				static DWORD const own_colors[4] = { 0xff804020, 0xff208040, 0xff402080, 0xff808020 };
+				DWORD *texels = (DWORD *)port_video_alloc(85 * 4, 0x1000);
+				D3DTexture made;
+				DWORD at = 0;
+				for (int level = 0; texels && level < 4; level++)
+					for (DWORD i = 0; i < (64u >> (2 * level)); i++)
+						texels[at++] = own_colors[level];
+				memset(&made, 0, sizeof(made));
+				made.Common = 0x40001;
+				made.Format = 9 | ((2 | (0x06 << 4)) << 4) | (4 << 16) | (3 << 20) | (3 << 24);
+				made.Data = texels ? port_video_physical(texels) & 0xfffffff : 0;
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)&made);
+				for (int i = 0; i < 4; i++)
+				{
+					long x = 40 + 40 * (long)i;
+					slanted_quad((float)x, 360, (float)x + 32, 380, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f,
+						texels_a_pixel[i] * 4.0f);
+					expect_rectangle(x, 360, x + 32, 380, 0xffffffffu, own_colors[i]);
+				}
+				same = texels != NULL && backend_holds_expected();
+				if (!same)
+					show_difference("mip levels of a texture the game made");
+				TEST_CHECK("pixel", "a texture header built as texture_cache_bitmap_build_texture builds it: its levels "
+					"are read one after the other in the pixel data, as function_135a30 finds them", same);
+				D3DDevice_SetTexture(0, NULL);
+			}
+			/* border colours of the stage's own. The game passes a
+			   material's border colour (unknown_020560.cpp) and sets
+			   0x46000000 itself (unknown_254200.cpp); the first level's
+			   draws read a texture with a transparent white border. A 4 x 4
+			   texture in one colour under the border address mode: the
+			   first coordinate from -1 to 1 across a quad reads the border
+			   in its left half; and a quarter of a texel into the texture
+			   under the linear filter, three quarters of the border */
+			{
+				static DWORD const borders[3] = { 0xff40c080, 0x00ffffff, 0x46000000 };
+				D3DTexture *flat = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+				D3DLOCKED_RECT locked;
+				D3DTexture_LockRect(flat, 0, &locked, NULL, 0);
+				for (DWORD i = 0; i < 16; i++)
+					((DWORD *)locked.pBits)[i] = 0xffc02020;
+				D3DTexture_UnlockRect(flat, 0);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
+				plain_program(1, 8);
+				sampler_states(0, 1, 4);
+				for (int i = 0; i < 3; i++)
+				{
+					long x = 40 + 40 * (long)i;
+					D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, borders[i]);
+					slanted_quad((float)x, 450, (float)x + 32, 470, 1000, 1000, 0xffffffff, 0xffffffff, -1.0f, 1.0f);
+					expect_rectangle(x, 450, x + 16, 470, 0xffffffffu, borders[i]);
+					expect_rectangle(x + 16, 450, x + 32, 470, 0xffffffffu, 0xffc02020);
+				}
+				sampler_states(0, 2, 4);
+				D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff404040);
+				slanted_quad(160, 450, 192, 470, 1000, 1000, 0xffffffff, 0xffffffff, -0.0625f, -0.0625f);
+				expect_rectangle(160, 450, 192, 470, 0xffffffffu, 0xff603838);
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("border colours");
+				TEST_CHECK("pixel", "a border colour of the stage's own (opaque, transparent white, unknown_254200.cpp's "
+					"0x46000000): outside the texture the border colour, inside the texel, and under the linear filter "
+					"the two weighed", same);
+				D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0);
+				sampler_states(0, 1, 1);
+				D3DDevice_SetTexture(0, NULL);
+				D3DResource_Release(flat);
+			}
+		}
+		{
+			/* fog. The game turns fog on at start-up (unknown_01cf50.cpp),
+			   sets the fog colour (unknown_03bcb0.cpp) and nothing else of
+			   it: the factor is the vertex program's fog output (output 5),
+			   which a pixel program reads as the fog register's alpha in its
+			   final combiner. The test's program with one instruction more,
+			   register 13 to the fog output; the pixel program mixes the
+			   vertex colour and the fog colour by the factor (A the fog
+			   register's alpha, B the vertex colour, C the fog colour) */
+			static DWORD fogged[1 + 9 * 4];
+			static int const registers[5] = { 8, 10, 11, 12, 13 };
+			static int const outputs[5] = { 9, 10, 11, 12, 5 };
+			static float const factors[5] = { 1.0f, 0.0f, 0.25f, 2.0f, -1.0f };
+			static DWORD const colors[5] = { 0xffffffff, 0xff2040c0, 0xff5870d0, 0xffffffff, 0xff2040c0 };
+			fogged[0] = 9u << 16;
+			for (int i = 0; i < 5; i++)
+			{
+				fogged[1 + 4 * i] = 0;
+				fogged[2 + 4 * i] = (1u << 21) | ((DWORD)registers[i] << 9) | 0x1bu;
+				fogged[3 + 4 * i] = 2u << 26;
+				fogged[4 + 4 * i] = (0xfu << 12) | (1u << 11) | ((DWORD)outputs[i] << 3);
+			}
+			own_program_tail(fogged + 21);
+			D3DDevice_LoadVertexShaderProgram(fogged, 0);
+			D3DDevice_SelectVertexShaderDirect(NULL, 0);
+			D3DDevice_SetRenderState(D3DRS_FOGENABLE, 1);
+			D3DDevice_SetRenderState(D3DRS_FOGCOLOR, 0x002040c0);
+			memset(&g_program, 0, sizeof(g_program));
+			g_program.PSCombinerCount = 0x11100;
+			g_program.PSFinalCombinerInputsABCD = (0x13u << 24) | (0x04u << 16) | (0x03u << 8);
+			g_program.PSFinalCombinerInputsEFG = 0x14u << 8;
+			D3DDevice_SetPixelShaderProgram(&g_program);
+			for (int i = 0; i < 5; i++)
+			{
+				long x = 40 + 40 * (long)i;
+				D3DDevice_SetVertexData4f(13, factors[i], 0.0f, 0.0f, 1.0f);
+				quad((float)x, 390, (float)x + 32, 410, 1000, 1000, 0xffffffff);
+				expect_rectangle(x, 390, x + 32, 410, 0xffffffffu, colors[i]);
+			}
+			bool same = backend_holds_expected();
+			if (!same)
+				show_difference("fog factors");
+			TEST_CHECK("pixel", "fog: the vertex program's fog output is the fog register's alpha; a final combiner that "
+				"mixes by it gives the pixel at 1, the fog colour at 0, a quarter of the pixel at 0.25, and keeps the "
+				"factor within 0 to 1", same);
+			/* the factor from 0 at the left edge (w 1000) to 1 at the right
+			   (w 9000) is weighed through 1/w as the colours are: a place a
+			   fraction t across is t / (9 - 8 t) along, so three quarters of
+			   the way across the factor is a quarter */
+			D3DDevice_Begin(D3DPT_QUADLIST);
+			D3DDevice_SetVertexData4f(13, 0.0f, 0.0f, 0.0f, 1.0f);
+			corner(280, 390, 1000, 0xffffffff);
+			D3DDevice_SetVertexData4f(13, 1.0f, 0.0f, 0.0f, 1.0f);
+			corner(600, 390, 9000, 0xffffffff);
+			corner(600, 410, 9000, 0xffffffff);
+			D3DDevice_SetVertexData4f(13, 0.0f, 0.0f, 0.0f, 1.0f);
+			corner(280, 410, 1000, 0xffffffff);
+			D3DDevice_End();
+			{
+				bool weighed = true;
+				unsigned bytes = g_width * g_height * 4;
+				port_backend_read_back_buffer(g_read, bytes);
+				for (long y = 390; y < 410; y++)
+					for (long x = 280; x < 600; x++)
+					{
+						float t = ((float)(x - 280) + 0.5f) / 320.0f, factor = t / (9.0f - 8.0f * t);
+						DWORD got = read_pixel(x, y);
+						long red = (long)((got >> 16) & 0xff), green = (long)((got >> 8) & 0xff), blue = (long)(got & 0xff);
+						long want_red = (long)(factor * 255.0f + (1.0f - factor) * 32.0f + 0.5f);
+						long want_green = (long)(factor * 255.0f + (1.0f - factor) * 64.0f + 0.5f);
+						long want_blue = (long)(factor * 255.0f + (1.0f - factor) * 192.0f + 0.5f);
+						if (red < want_red - 1 || red > want_red + 1 || green < want_green - 1 || green > want_green + 1 ||
+							blue < want_blue - 1 || blue > want_blue + 1 || (got >> 24) != 0xff)
+							weighed = false;
+						g_expected[y * g_width + x] = got;
+					}
+				TEST_CHECK("pixel", "the fog factor across a quad that goes into the depth is weighed through 1/w, as "
+					"the colours are: a quarter of the way to the pixel's own colour three quarters of the way across",
+					weighed);
+			}
+			/* fog off (D3DRS_FOGENABLE 0), and a vertex program that writes
+			   no fog output: the factor is 1, the pixel as it is */
+			D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
+			D3DDevice_SetVertexData4f(13, 0.0f, 0.0f, 0.0f, 1.0f);
+			quad(40, 420, 72, 440, 1000, 1000, 0xffffffff);
+			expect_rectangle(40, 420, 72, 440, 0xffffffffu, 0xffffffff);
+			D3DDevice_SetRenderState(D3DRS_FOGENABLE, 1);
+			{
+				/* the same program without the instruction that writes the
+				   fog output */
+				static DWORD unfogged[1 + 8 * 4];
+				unfogged[0] = 8u << 16;
+				memcpy(unfogged + 1, fogged + 1, 16 * sizeof(DWORD));
+				own_program_tail(unfogged + 17);
+				D3DDevice_LoadVertexShaderProgram(unfogged, 0);
+				D3DDevice_SelectVertexShaderDirect(NULL, 0);
+			}
+			quad(80, 420, 112, 440, 1000, 1000, 0xffffffff);
+			expect_rectangle(80, 420, 112, 440, 0xffffffffu, 0xffffffff);
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("fog off, no fog output");
+			TEST_CHECK("pixel", "with fog off, or under a vertex program that writes no fog output, the factor is 1: the "
+				"pixel as it is", same);
+		}
 		D3DDevice_Swap(0);
 		g_frames++;
 		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
@@ -1395,8 +1743,26 @@ int main()
 	{
 		unsigned long counts[8];
 		port_backend_counts(counts);
-		TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed",
+		TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
+			"by more than one step in a byte",
 			counts[6] == (checking ? (unsigned long)g_frames : 0) && counts[7] == 0);
+		{
+			/* the backend's pixel stage: with the backend on every draw
+			   through the pixel stage is the backend's, none left to the
+			   software path; only frame 5's off-grid glyphs one step apart */
+			unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
+			port_vulkan_pixel_counts(c);
+			TEST_CHECK("pixel", drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
+				"blends, the alpha, depth and stencil tests, 1/w), leaving none to the software path" :
+				"without the backend no draw goes through its pixel stage",
+				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 : c[0] == 0);
+			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone; "
+				"no depth buffer a depth step apart (the test's depths come out exact)",
+				c[14] == (checking ? 1u : 0u) && c[15] == 0);
+			printf("backend pixel stage: %lu draws, %lu left to the software path, %lu texture images, %lu uploads, "
+				"%lu samplers, %lu pipelines; checked pixels one step apart %lu, two to four %lu, more %lu\n", c[0],
+				c[1] + c[2] + c[3] + c[4] + c[5], c[6], c[7], c[8], c[9], c[11], c[12], c[13]);
+		}
 		{
 			/* the backend makes each shape of pixel stage drawn (the
 			   program's words, the texture modes, the alpha test, the depth

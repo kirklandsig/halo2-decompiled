@@ -3673,6 +3673,30 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // biped_tick_length() inside 0xe0d70, a file-local 1-arg 0x1c3770 wrapper, a signed char local, nested if, single-exit
 // bool, and a component member getter all tie 52 (al=4, mk=4, still borrowing EBP); plain mask clears 59 (254 B), all
 // three clears as word_flags_set 110 (276 B). Body unchanged at 63.
+// M3 lane GB r130 (55 untried compiled fast trials + 2 repros + 1 pragma diagnostic with 0x1d5120, 0x1c3770, 0xe0d70,
+// 0xe0e00, 0xe1a80 and 0xdd0d0 all MATCH every run, 0 caveats; control 63 at 245/245 B, +0x1a; body unchanged). Retail
+// survey of all 14 main-rigid-body getter sites shows every site with a free or borrowable callee-saved register
+// (including standalone 0xb67a0, which borrows ESI) loads [component+0x74] ahead of movsx; only 0x1ec690's first site
+// (where EBX/ESI/EDI/EBP are all live) and 0xe0c70 fold cmp against [component+0x74]. Repros on 0x1d5120 reordered to
+// (..., rate, value, result): header getter 52 (249 B, +0x38), reference lead 2 (245 B, +0x66, both held as patches).
+// Untried forms on that 52 base: 0xa6810-style unsigned-byte casts, raw +0x74 reads and bool valid && chains 52/52/52;
+// two-step bool valid = (index >= 0); if (valid) valid = (index < size) 60 (255 B, folds movsx edx, al; cmp edx,
+// [ecx+0x74] after setge/je, keeps setl); 0xa6810 != 0xff probe 60 (253 B, still borrows EBP); no-merge value compares
+// inside the sign test (bool valid, int, bool cast, ternary, negated fail) all collapse back to branch-and-borrow 52;
+// PRIVATE/__cdecl/__stdcall linkage, reversed BIPED_GET-first / biped->unknown3aa-at-call lookup, BIPED_DEFINITION_GET,
+// inner settled with nested if, component_time_step(), a file-local tag-array element helper, combined reversed-lookup
+// nested shape with that helper and a file-local 1-arg 0x1c3770 wrapper, !(index < 0) && !(index >= size), (long)index -
+// size < 0 (sub still borrows EBP), (long)(byte)index < size (movzx still borrows EBP), by-value size local ahead or in
+// if, inner size const reference, component_index local, outer rigid_body declaration, single-exit bool, for/goto/known-
+// condition splits, file-local (char, long, count/component) and (char, long const &, component) selection helpers, a
+// file-local (char, long) comparison helper, a wrapper struct with a char constructor, and #pragma optimize("a", on)
+// diagnostic all tie 52 (249 B, EBP borrowed); second havok_component_get for size 59 (249 B); 3-way if/else if/else and
+// switch (index < 0) 62/62 (256 B); for-header with NONE start 46 (245 B); short const & ahead 50 (247 B, still borrows
+// EBP); field ternary inside sign test 49 (245 B, loads size into EDX ahead of movsx); dead-al probe (selected = 0) 44
+// (245 B, still loads size into EDX ahead of movsx). Untried clean HEAD forms: biped_tick_length() alone 63, with
+// bit_vector_set 73 (236 B), with header getter 73 (258 B), with both 63 (250 B); with 0x1d5120 reordered +
+// biped_tick_length() + bit_vector_set 73 (236 B) or + header getter 73 (258 B); tag-array element helper, nested ifs
+// with inner settled, BIPED_DEFINITION_GET, and component_time_step() 63 each. Body unchanged at 63.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5915,6 +5939,22 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // the facing goal copied first of the four copies 412; `look` declared beside `aim` at the block top 408 (same code);
 // `overshoot` declared first in the turn block 408 (same code). Re-measured: the flight arm's branches the other way
 // round 423. Body unchanged.
+// M3 lane GD r70 (20 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100,
+// 0x1faf80 and 0x1197b0 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344,
+// mk=165; body unchanged): on HEAD, nesting `physics_mode != 6` inside `physics_mode != 3` 411 (`2723 B, mk=148`);
+// pre-check `bool special` with `changed`/`special` renamed in both alphabetical orders 405 each (`2726 B, mk=139`,
+// `changed` still `+0x12`, confirming reference-count order decides); `(j+k)+i` wall cosine 573 (`2721 B, 648/650`),
+// + inline `wall` bit-test 475 (`2732 B`); `biped_rotate` scaling `v` by `cosine` first 545 (`fr=0x7c`), via
+// `cross3f(v, axis)` + `-sine` 517 (`2726 B`), or inline `v`-first cross + `cosine * v` 507 (`2712 B`); staged pitch
+// `real` locals 570 (`2719 B, mk=143`). On the `399` + inline `wall` + `turned_j` + `clamp cross3f` + unsigned
+// `node_count` with hoisted `a`/`b` base: adding `(j+k)+i` wall cosine + renamed `threshold = 0.99f` override reaches
+// 480 (`2731 B, al=301, mk=124`, matching `special`/`wall`, `clamp turned`, all 106 `0.98f`/`node_count`/mode-6 entry
+// insns, pitch `i`/`j` and tail; keeping `dot3f` cosine raises `mk` to `162` at `538`, dropping override `633`); on
+// that base, `0x1faf80` retail param order `(object_index, settings, facing, control, threshold, turn)` keeps both
+// `0x1faf80` and `0x1197b0` MATCH and reaches `478` (`al=299, mk=122`), `overshoot` `i/j/k` reals `534` (`650/650,
+// al=295, mk=125`), `cross3f`+`(k+j)+i` `overshoot` `610` (`al=288`) / both triples `605` (`mk=129`), `wall1` `cross3f`
+// both `528` (`650/650, mk=128`) / facing-only `567`, inline `v`-first `biped_rotate` `414` (`2712/2712 B, al=306`),
+// and a file-local `(j+k)+i`-dot rotation diagnostic `450` (`2722 B, al=297`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

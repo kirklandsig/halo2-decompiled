@@ -2096,6 +2096,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (both/d1/d2) 65/62/84 (without `d1`/`d2` locals 397), inlined low-normal `vector3f_add_scaled` 65, flying+low-normal
 // `vector3f_scale`+`vector3f_add_scaled` desired 421; in-place Arm 2/3 direction + split gravity 374/343; file-local
 // 2-D rotation / speed-band interpolation / plane-projection helpers 313/250/377 (3024-3035 B). Body unchanged at 110.
+// M3 lane GD r69 (34 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at
+// 3047/3047 B, +0xd, aligned 110, masked 40; body unchanged). On HEAD (110): `function_30bf0(&desired)` in both
+// ground branches, history `offset`/`relative` before `maximum`, `cross3f` at all six crosses, and
+// `point_offset_along_vector` in Arm 1, low-normal, or both all tie 110 (same code); `point_offset_along_vector` in
+// the Arm 3 push 350 (3039 B); history `offset`/`relative` without `maximum` 422 (3050 B); dropping `limited`
+// (`direction = delta` in `else`) in Arm 3 / Arm 2 / both / with split gravity / full combo 446/446/447/447/453;
+// `(bool)((state->flags >> N) & 1)` or 1-bit `s_shape_carrier_contact` bitfields via `TEST_FIELD_BIT` for all three
+// flags 97 (3048 B, masked 32; NOT kept: length 3048 B moves away from retail 3047 B and regresses the held 23 lead
+// to 60; damping-only 511, direct-only 370). On the held 23 lead (re-measured 23 at 3047 B, +0x65, masked 13):
+// `function_30bf0(&desired)` in both ground branches, history `offset`/`relative` before `maximum` (alone or with
+// both `function_30bf0`), and `point_offset_along_vector` in Arm 1 / low-normal / both all tie 23; `(bool)` cast or
+// 1-bit bitfields on all three flags 60 (3047 B); history `offset`/`relative` without `maximum` 41 (3048 B); dropping
+// `limited` (`direction = delta` in `else`) in Arm 2 / Arm 3 / both 428/83/265; Arm 1 `scaled` before cross 205;
+// flying / low-normal `desired` via `vector3f_scale` + `vector3f_add_scaled` 438/279; `point_offset_along_vector` in
+// the Arm 3 push 312. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -2910,6 +2926,31 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // by reference 36/4/4. All 2084 bytes. The size and settings still arrive in
 // reverse order and XMM7 starts with the rise. Both loop reloads agree.
 // NOT kept: order, one-caller helpers, count dispatch and tangent dot grouping.
+// At 4, settings still precede the count and XMM7 starts with the rise. memcpy for rise /
+// z / both / settings pointer / pointer and rise 37/36/126/49/27, into z then add 36,
+// across the step bit rise / z first 125/126. A copy helper for rise / z / both / all
+// rises 33/32/118/464. At 27 the count and z come first but the rise uses a stack slot.
+// Sharing settings for height and slope / height and calls / calls and slope 113/109/115.
+// The 109 adds the memory operand to z but drops the query reload. Saving slope at height /
+// before the bit / with the calls 119/120/113. Refresh after object for both / query /
+// slope 394/384/394. Settings from flight through the surface call with a fresh read after
+// it 606, including fallback / queries 517/518, from normalization with fallback / queries
+// 654 each. Fresh settings at query and return / return alone 10 each.
+// Upward scale then vector3f_add separately / into the offset / using the returned vector
+// 103/8/103. Downward scale with vector3d_from_points3d 122/108/122. Scaling the axis in
+// place / setting it by vector3f_assign then adding into the offset 14/16.
+// On 410, vector3f_negate_ab for both normals / preferred / fallback 479/469/450.
+// vector3f_add_scaled on relative / step / both 410 each. Tangent by function_1f087b
+// alone / with function_1f1462 410/449. Tangent directly in direction by contact_cross /
+// function_1f087b / cross3f_staged 483/481/483, frame 0x58.
+// At 4, request parameter address for z / rise / step 10 each, both heights / point
+// including query / settings / last scan 12 each. In a height helper, point address with
+// rise / settings address with point / point address with settings / request address
+// 383/45/383/6. The 6 reverses the last speed product as well. NOT kept: parameter address.
+// Settings by reference on the request, height by fields / on settings / on request /
+// with a ground query method 10 each on the last scan, 12 each throughout. Held 4 and
+// 6 as patches. NOT kept: order, count dispatch, one-use step bit, one-caller helpers
+// and tangent grouping. The 6 also takes a parameter address.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
