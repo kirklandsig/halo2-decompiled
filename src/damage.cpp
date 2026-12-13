@@ -3276,6 +3276,21 @@ struct s_unit_event
 // +0x5a); the region bit parenthesised 420 (same code); the region and permutation pointers as `+` offsets 420 (same
 // code); the marker bit passed straight to the 0xd9d60 call (no named bool) 420 (same code); the damage source passed
 // straight to the 0xd9e70 call (no named byte) 459. Body unchanged.
+// M3 lane GD r62 (22 compiled untried fast trials across 2 batches with all 17 matched peers 0xd6800, 0xdaa50, 0xda860,
+// 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xa7a30, 0xb9c60, 0xe68c0, 0x138880
+// and 0x138860 MATCH unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on clean HEAD: existing
+// `function_138880`, 5-case `switch (permutation->unknown02)` in `section_index != NONE`, and both with `function_138860`
+// plus uniform `*(word *)` vehicle bits all tie `420` (same code); existing `function_b9c60(object_index, true)` in the
+// `0x80` block (alone, with `function_a7a30` + `function_138880`, or with `function_138860`) `483` (`1852 B`, folds
+// `test byte ptr [esi+4], 1` vs retail's byte copy). On the held `29` lead (`1868/1868 B, +0x76`): `function_138880` and
+// `function_138860` both tie `29`; `function_b9c60(object_index, true)` (alone, with `function_138880`, or with 5-case
+// section switch) `251` (`1868 B, al=27`), + `function_a7a30` `292`; extending `objects` to the vehicle type check `458`
+// (`1868 B`, 4 callers lost); main's two-arm destroy (alone, with `function_b9c60`, or with `function_138880`) `519`
+// (`1852 B`, snaps `0xda4df..0xda594` registers and `[ecx+edx+8]` verbatim while `accumulator` steals `ESI` from
+// `datum_offset`), + `objects` in vehicle `525` (`1884 B`), + `word *` section masks `526` (`1844 B`), both `505`
+// (`1868 B`); on `if/else if/else goto after_destroy` (`293`): `function_b9c60` + `function_138880` `293`, a file-local
+// campaign-state helper + `function_138880` `293` (`al=24, mk=4`), `objects` in vehicle + uniform `*(word *)` `369` (4
+// callers lost). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6883,6 +6898,18 @@ struct s_damage_object_creation
 // of the model block (ahead of the node-state read) 203 (777 B, first +0x37); at the top of the `section_mask_a`
 // block 223. On main: the detached mask typed `dword` 167; declared at the top of the model block 177 (799 B). Body
 // unchanged.
+// M3 lane GD r62 (18 compiled untried fast trials + 1 repro across 2 batches with all 8 matched peers 0xdb810, 0xdbb40,
+// 0xd6800, 0xd8a40, 0xa6430, 0xd5b60, 0xd5de0 and 0xba690 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0;
+// body unchanged): on clean HEAD: a `piece_node` local under `if (piece_index != NONE)`, a typed 8-byte node-record
+// struct in the node loop, and a combined `&&` node test all tie `167` (same code); `short i` in the section loop `187`
+// (`811 B`); inner `do { ... break; } while (++i < node_count)` search `223` (`793 B, fr=0x13dc`); `for` search without
+// `break` (`i < node_count && first_node == NONE`) `217` (`808 B, fr=0x13e0`, keeps `detached_nodes` in memory while
+// `node_count` takes `ESI`); `short j` `for/break` search `217` (`810 B, fr=0x13e0`, same `ESI` trade); combined `&&`
+// + `piece_node` on `for/break` `223` (`fr=0x13dc`). On rebuilt `29` lead (`808/808 B, +0x5d, al=22, mk=10`): a file-
+// local component-lookup helper, typed node-record struct, combined `&&` node test, and typed object orientation view
+// all tie `29`; `piece_node` local `53` (`809 B`); `short i` in the section loop `191` (`808 B`); non-`break` `for` or
+// `while` (`i < node_count && first_node == NONE`) `215`/`215` (`808 B, fr=0x13e0`); `for` (`&& first_node == NONE`)
+// with `break` and inner `do/while` with `break` both `248` (`776 B, fr=0x13dc`). Body unchanged at 167.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

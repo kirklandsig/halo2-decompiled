@@ -24,7 +24,11 @@
    transparent border leaving the frame alone) and prints a checksum,
    which must be the same in every run. Frame 6 is the depth test as the
    game's 3D draws set it (w in 24-bit depth units), every pixel and the
-   depth words known. */
+   depth words known. Frame 7: a texture and colours across a quad that
+   goes into the depth (weighed through 1/w), the stencil test in
+   function_15370's modes, a cube map's six faces, and the dot-product
+   texture modes (function_023540's program, and the two reflection
+   modes). */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -319,6 +323,111 @@ static DWORD swizzled(DWORD x, DWORD y, DWORD width, DWORD height)
 static DWORD clamp_byte(long value)
 {
 	return value < 0 ? 0 : value > 255 ? 255 : (DWORD)value;
+}
+
+/* the test's own vertex programs end as the game's programs do (16 words,
+   four instructions): v9 to the colour output (3); the place (v0) into
+   temporary 12; its x, y and z times constant 10 (function_12fa0's scale,
+   register -86) with the reciprocal of its w paired (so in temporary 1);
+   then times temporary 1's w plus constant 11 (the centre, register -85)
+   into the position, the last instruction */
+static void own_program_tail(DWORD *words)
+{
+	/* v9 to the colour output (3) */
+	words[0] = 0;
+	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
+	words[2] = 2u << 26;
+	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+	/* v0 to temporary 12, the position */
+	words[4] = 0;
+	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
+	words[6] = 2u << 26;
+	words[7] = (0xfu << 24) | (12u << 20);
+	/* the position's x, y and z times constant 10 (the scale); with it
+	   the reciprocal of temporary 12's w (into temporary 1) */
+	words[8] = 0;
+	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
+	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
+	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
+	/* the position times temporary 1's w, plus constant 11 (the centre);
+	   the last */
+	words[12] = 0;
+	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
+	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
+	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+}
+
+/* a corner before the division: the place that lands on x, y in the
+   window at that w */
+static void corner(float x, float y, float w, DWORD color)
+{
+	D3DDevice_SetVertexDataColor(9, color);
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, 0.0f, w);
+}
+
+/* a quad with corners in the window and a w at its left and right edges */
+static void quad(float x0, float y0, float x1, float y1, float w_left, float w_right, DWORD color)
+{
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	corner(x0, y0, w_left, color);
+	corner(x1, y0, w_right, color);
+	corner(x1, y1, w_right, color);
+	corner(x0, y1, w_left, color);
+	D3DDevice_End();
+}
+
+/* frame 7's quads: a colour and stage 0's first texture coordinate at the
+   left and at the right edge, each edge at its own w */
+static void slanted_quad(float x0, float y0, float x1, float y1, float w_left, float w_right, DWORD color_left,
+	DWORD color_right, float u_left, float u_right)
+{
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	D3DDevice_SetVertexData4f(8, u_left, 0.5f, 0.0f, 1.0f);
+	corner(x0, y0, w_left, color_left);
+	D3DDevice_SetVertexData4f(8, u_right, 0.5f, 0.0f, 1.0f);
+	corner(x1, y0, w_right, color_right);
+	corner(x1, y1, w_right, color_right);
+	D3DDevice_SetVertexData4f(8, u_left, 0.5f, 0.0f, 1.0f);
+	corner(x0, y1, w_left, color_left);
+	D3DDevice_End();
+}
+
+/* a flat quad whose four texture coordinate sets are the same at every
+   corner (registers 8, 10, 11 and 12, which frame 7's program sends to
+   the four texture outputs) */
+static void coordinate_quad(float x0, float y0, float x1, float y1, float const sets[4][4])
+{
+	static int const registers[4] = { 8, 10, 11, 12 };
+	for (int i = 0; i < 4; i++)
+		D3DDevice_SetVertexData4f(registers[i], sets[i][0], sets[i][1], sets[i][2], sets[i][3]);
+	quad(x0, y0, x1, y1, 1000.0f, 1000.0f, 0xffffffff);
+}
+
+/* function_15370's stencil modes 1 to 6, as it sets them */
+static void stencil_mode(int mode)
+{
+	if (mode == 0)
+	{
+		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
+		return;
+	}
+	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, TRUE);
+	D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+	D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+	D3DDevice_SetRenderState(D3DRS_STENCILPASS, mode == 1 || mode == 2 || mode == 5 ? D3DSTENCILOP_REPLACE :
+		D3DSTENCILOP_KEEP);
+	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, mode == 1 || mode == 2 ? D3DCMP_ALWAYS : mode == 4 ? D3DCMP_NOTEQUAL :
+		D3DCMP_EQUAL);
+	D3DDevice_SetRenderState(D3DRS_STENCILREF, mode == 2 ? 255 : mode == 5 ? 2 : 0);
+	D3DDevice_SetRenderState(D3DRS_STENCILMASK, mode == 1 || mode == 2 ? 255 : mode == 6 ? 3 : 1);
+	D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, mode == 1 || mode == 2 ? 255 : mode == 5 ? 2 : 0);
+}
+
+/* a cube map's texel as the test fills it: the face in the red, the
+   column in the green, the row in the blue */
+static DWORD cube_texel(DWORD face, DWORD x, DWORD y)
+{
+	return 0xff000000u | ((face * 40 + 20) << 16) | ((x * 60 + 10) << 8) | (y * 60 + 10);
 }
 
 int main()
@@ -759,28 +868,7 @@ int main()
 		set_text_registers(1.0f, 1.0f);
 		static DWORD own[1 + 4 * 4];
 		own[0] = 4u << 16;
-		/* 0: v9 to the colour output (3) */
-		own[1] = 0;
-		own[2] = (1u << 21) | (9u << 9) | 0x1bu;
-		own[3] = 2u << 26;
-		own[4] = (0xfu << 12) | (1u << 11) | (3u << 3);
-		/* 4: v0 to temporary 12, the position */
-		own[5] = 0;
-		own[6] = (1u << 21) | (0u << 9) | 0x1bu;
-		own[7] = 2u << 26;
-		own[8] = (0xfu << 24) | (12u << 20);
-		/* 8: the position's x, y and z times constant 10 (the scale);
-		   with it the reciprocal of temporary 12's w (into temporary 1) */
-		own[9] = 0;
-		own[10] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
-		own[11] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
-		own[12] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
-		/* 12: the position times temporary 1's w, plus constant 11 (the
-		   centre); the last */
-		own[13] = 0;
-		own[14] = (4u << 21) | (11u << 13) | 0x1bu;
-		own[15] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
-		own[16] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+		own_program_tail(own + 1);
 		D3DDevice_LoadVertexShaderProgram(own, 0);
 		D3DDevice_SelectVertexShaderDirect(NULL, 0);
 		plain_program(0, 4);
@@ -793,32 +881,11 @@ int main()
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
 		D3DDevice_SetDepthClipPlanes(100.0f, 16777215.0f, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
-		struct local
-		{
-			/* a corner before the division: the place that lands on x, y
-			   in the window at that w */
-			static void corner(float x, float y, float w, DWORD color)
-			{
-				D3DDevice_SetVertexDataColor(9, color);
-				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, 0.0f, w);
-			}
-			/* a quad with corners in the window and a w at its left and
-			   right edges */
-			static void quad(float x0, float y0, float x1, float y1, float w_left, float w_right, DWORD color)
-			{
-				D3DDevice_Begin(D3DPT_QUADLIST);
-				corner(x0, y0, w_left, color);
-				corner(x1, y0, w_right, color);
-				corner(x1, y1, w_right, color);
-				corner(x0, y1, w_left, color);
-				D3DDevice_End();
-			}
-		};
 		/* far, nearer, then farther than both: the nearer wins wherever
 		   they meet, whatever the order */
-		local::quad(40, 40, 200, 140, 4000, 4000, 0xffc02020);
-		local::quad(120, 80, 280, 180, 2000, 2000, 0xff20c020);
-		local::quad(20, 20, 300, 200, 6000, 6000, 0xff2020c0);
+		quad(40, 40, 200, 140, 4000, 4000, 0xffc02020);
+		quad(120, 80, 280, 180, 2000, 2000, 0xff20c020);
+		quad(20, 20, 300, 200, 6000, 6000, 0xff2020c0);
 		expect_rectangle(20, 20, 300, 200, 0xffffffffu, 0xff2020c0);
 		expect_rectangle(40, 40, 200, 140, 0xffffffffu, 0xffc02020);
 		expect_rectangle(120, 80, 280, 180, 0xffffffffu, 0xff20c020);
@@ -829,8 +896,8 @@ int main()
 		   the game's later passes over a surface) */
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_EQUAL);
 		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-		local::quad(120, 80, 280, 180, 2000, 2000, 0xffe0e020);
-		local::quad(20, 20, 300, 200, 5999, 5999, 0xffffffff);
+		quad(120, 80, 280, 180, 2000, 2000, 0xffe0e020);
+		quad(20, 20, 300, 200, 5999, 5999, 0xffffffff);
 		expect_rectangle(120, 80, 280, 180, 0xffffffffu, 0xffe0e020);
 		TEST_CHECK("pixel", "a second pass with the equal test over the same corners draws exactly the first pass's "
 			"visible pixels; another depth draws none", backend_holds_expected());
@@ -840,14 +907,14 @@ int main()
 		   weighed on the screen) */
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-		local::quad(100, 300, 300, 360, 3000, 3000, 0xff20c0c0);
-		local::quad(100, 300, 300, 360, 1000, 9000, 0xffc020c0);
+		quad(100, 300, 300, 360, 3000, 3000, 0xff20c0c0);
+		quad(100, 300, 300, 360, 1000, 9000, 0xffc020c0);
 		expect_rectangle(100, 300, 250, 360, 0xffffffffu, 0xffc020c0);
 		expect_rectangle(250, 300, 300, 360, 0xffffffffu, 0xff20c0c0);
 		/* beyond the far plane, wholly nearer than the near one: not
 		   drawn */
-		local::quad(400, 300, 500, 360, 20000000.0f, 20000000.0f, 0xffffffff);
-		local::quad(520, 300, 600, 360, 50, 50, 0xffffffff);
+		quad(400, 300, 500, 360, 20000000.0f, 20000000.0f, 0xffffffff);
+		quad(520, 300, 600, 360, 50, 50, 0xffffffff);
 		/* a triangle across the near plane (100): its left edge at w 2000
 		   from 300, 409.5 to 300, 430.5, its third corner behind the eye
 		   (w -100), placed so its two edges reach w 100 at 340, 400 and
@@ -912,13 +979,435 @@ int main()
 			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
 	}
 
+	/* ---- frame 7: weighing through 1/w, the stencil test, cube maps and
+	   the dot-product texture modes. The test's own program, with four
+	   instructions ahead that send registers 8, 10, 11 and 12 to the four
+	   texture outputs (9 to 12) ---- */
+	{
+		set_viewport(0, 0, g_width, g_height);
+		D3DDevice_Clear(0, NULL, 0xf0 | 1 | 2, 0xff000000, 1.0f, 0);
+		expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
+		set_text_registers(1.0f, 1.0f);
+		static DWORD own[1 + 8 * 4];
+		static int const registers[4] = { 8, 10, 11, 12 };
+		own[0] = 8u << 16;
+		for (int i = 0; i < 4; i++)
+		{
+			own[1 + 4 * i] = 0;
+			own[2 + 4 * i] = (1u << 21) | ((DWORD)registers[i] << 9) | 0x1bu;
+			own[3 + 4 * i] = 2u << 26;
+			own[4 + 4 * i] = (0xfu << 12) | (1u << 11) | ((9u + (DWORD)i) << 3);
+		}
+		own_program_tail(own + 17);
+		D3DDevice_LoadVertexShaderProgram(own, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		unsigned bytes = g_width * g_height * 4;
+		{
+			/* a texture of four texels across a quad from w 1000 at its left
+			   edge to 9000 at its right: a place a fraction t across the
+			   screen is t / (9 - 8 t) along the quad, so the texels change
+			   at 3/4, 9/10 and 27/28 of the 280 pixels (at 1/4, 1/2 and 3/4
+			   if the coordinate were weighed on the screen) */
+			static DWORD const texels[4] = { 0xffc02020, 0xff20c020, 0xff2020c0, 0xffc0c020 };
+			D3DTexture *strip = D3DDevice_CreateTexture2(4, 1, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+			D3DLOCKED_RECT locked;
+			D3DTexture_LockRect(strip, 0, &locked, NULL, 0);
+			for (DWORD x = 0; x < 4; x++)
+				((DWORD *)locked.pBits)[swizzled(x, 0, 4, 1)] = texels[x];
+			D3DTexture_UnlockRect(strip, 0);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)strip);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			slanted_quad(40, 20, 320, 60, 1000, 9000, 0xffffffff, 0xffffffff, 0.0f, 1.0f);
+			expect_rectangle(40, 20, 250, 60, 0xffffffffu, texels[0]);
+			expect_rectangle(250, 20, 292, 60, 0xffffffffu, texels[1]);
+			expect_rectangle(292, 20, 310, 60, 0xffffffffu, texels[2]);
+			expect_rectangle(310, 20, 320, 60, 0xffffffffu, texels[3]);
+			bool same = backend_holds_expected();
+			if (!same)
+				show_difference("texture through 1/w");
+			TEST_CHECK("pixel", "a texture across a quad that goes into the depth (w 1000 to 9000) is weighed through 1/w: "
+				"its first quarter covers three quarters of the quad on the screen", same);
+			/* the same quad flat (one w): the texels change at the quarters */
+			slanted_quad(340, 20, 620, 60, 3000, 3000, 0xffffffff, 0xffffffff, 0.0f, 1.0f);
+			for (int i = 0; i < 4; i++)
+				expect_rectangle(340 + 70 * i, 20, 410 + 70 * i, 60, 0xffffffffu, texels[i]);
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("texture, one w");
+			TEST_CHECK("pixel", "the same quad at one w shows the four texels a quarter each", same);
+			D3DDevice_SetTexture(0, NULL);
+			D3DResource_Release(strip);
+			/* the vertex colour from black to white across the same slant,
+			   through a pixel program (the colour register) and with none:
+			   at a pixel a fraction t across, t / (9 - 8 t) of white */
+			bool weighed = true;
+			for (int pass = 0; pass < 2; pass++)
+			{
+				long top = 70 + 40 * pass;
+				if (pass == 0)
+					plain_program(0, 4);
+				else
+					D3DDevice_SetPixelShaderProgram(NULL);
+				slanted_quad(40, (float)top, 320, (float)top + 30, 1000, 9000, 0xff000000, 0xffffffff, 0.0f, 0.0f);
+				port_backend_read_back_buffer(g_read, bytes);
+				for (long y = top; y < top + 30; y++)
+					for (long x = 40; x < 320; x++)
+					{
+						float t = ((float)(x - 40) + 0.5f) / 280.0f;
+						long want = (long)(255.0f * t / (9.0f - 8.0f * t) + 0.5f);
+						DWORD got = read_pixel(x, y);
+						for (int c = 0; c < 3; c++)
+						{
+							long have = (long)((got >> (8 * c)) & 0xff);
+							if (have < want - 1 || have > want + 1)
+								weighed = false;
+						}
+						if ((got >> 24) != 0xff)
+							weighed = false;
+						g_expected[y * g_width + x] = got;
+					}
+			}
+			/* three quarters of the way across: a quarter of white, not
+			   three quarters */
+			DWORD at = read_pixel(40 + 210, 80) & 0xff, raw = read_pixel(40 + 210, 120) & 0xff;
+			TEST_CHECK("pixel", "a colour across the same slant is weighed through 1/w, through a pixel program and with "
+				"none: a quarter of white three quarters of the way across", weighed && at >= 62 && at <= 66 && raw >= 62 &&
+				raw <= 66 && backend_holds_expected());
+		}
+		{
+			/* the stencil test in function_15370's modes, flat quads in the
+			   vertex colour. Mode 2 writes 255 wherever it draws, mode 1
+			   writes 0: the left half of a rectangle stays 255. Mode 4
+			   (not equal to 0 under mask 1) then draws only there, mode 3
+			   (equal) everywhere else; mode 5 draws where bit 0 is clear and
+			   sets bit 1 (write mask 2); mode 6 (equal to 0 under mask 3)
+			   draws where neither bit is set */
+			plain_program(0, 4);
+			stencil_mode(2);
+			quad(40, 160, 120, 220, 1000, 1000, 0xff404040);
+			stencil_mode(1);
+			quad(80, 160, 120, 220, 1000, 1000, 0xff505050);
+			expect_rectangle(40, 160, 80, 220, 0xffffffffu, 0xff404040);
+			expect_rectangle(80, 160, 120, 220, 0xffffffffu, 0xff505050);
+			stencil_mode(4);
+			quad(20, 150, 200, 240, 1000, 1000, 0xffc02020);
+			expect_rectangle(40, 160, 80, 220, 0xffffffffu, 0xffc02020);
+			bool same = backend_holds_expected();
+			if (!same)
+				show_difference("stencil, not equal");
+			TEST_CHECK("pixel", "the stencil test, function_15370's modes 2, 1 and 4: a draw that replaces the stencil with "
+				"255, one that puts 0 back over half of it, then a larger draw kept to where the stencil is not 0", same);
+			stencil_mode(3);
+			quad(20, 150, 200, 240, 1000, 1000, 0xff20c020);
+			for (long y = 150; y < 240; y++)
+				for (long x = 20; x < 200; x++)
+					if (!(x >= 40 && x < 80 && y >= 160 && y < 220))
+						expect_pixel(x, y, 0xffffffffu, 0xff20c020);
+			stencil_mode(5);
+			quad(60, 155, 160, 230, 1000, 1000, 0xff2020c0);
+			for (long y = 155; y < 230; y++)
+				for (long x = 60; x < 160; x++)
+					if (!(x >= 40 && x < 80 && y >= 160 && y < 220))
+						expect_pixel(x, y, 0xffffffffu, 0xff2020c0);
+			stencil_mode(6);
+			quad(20, 150, 200, 240, 1000, 1000, 0xffc0c020);
+			for (long y = 150; y < 240; y++)
+				for (long x = 20; x < 200; x++)
+					if (!(x >= 40 && x < 80 && y >= 160 && y < 220) && !(x >= 60 && x < 160 && y >= 155 && y < 230))
+						expect_pixel(x, y, 0xffffffffu, 0xffc0c020);
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("stencil, equal");
+			TEST_CHECK("pixel", "modes 3, 5 and 6: equal to 0 under mask 1 draws everywhere else; mode 5 draws where bit 0 "
+				"is clear and sets bit 1 alone; equal to 0 under mask 3 then leaves both out", same);
+			/* with the depth test: a draw the depth test keeps out leaves
+			   the stencil (D3DRS_STENCILZFAIL keep), a nearer one replaces it */
+			D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+			D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+			D3DDevice_SetDepthClipPlanes(100.0f, 16777215.0f, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
+			stencil_mode(0);
+			quad(220, 160, 300, 220, 5000, 5000, 0xff808080);
+			stencil_mode(2);
+			quad(220, 160, 260, 220, 6000, 6000, 0xffffffff);
+			quad(260, 160, 300, 220, 4000, 4000, 0xffe0e0e0);
+			expect_rectangle(220, 160, 260, 220, 0xffffffffu, 0xff808080);
+			expect_rectangle(260, 160, 300, 220, 0xffffffffu, 0xffe0e0e0);
+			D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+			stencil_mode(0);
+			same = backend_holds_expected();
+			unsigned char *words = (unsigned char *)malloc(bytes);
+			bool stencils = port_backend_read_depth_buffer(words, bytes) == bytes;
+			struct check { long x, y; DWORD stencil; } const checks[] = {
+				{ 10, 10, 0 }, { 50, 170, 255 }, { 100, 170, 2 }, { 150, 200, 2 }, { 30, 155, 0 }, { 190, 235, 0 },
+				{ 70, 157, 2 }, { 240, 190, 0 }, { 280, 190, 255 } };
+			for (unsigned i = 0; stencils && i < sizeof(checks) / sizeof(checks[0]); i++)
+			{
+				DWORD word = *(DWORD *)(words + ((size_t)checks[i].y * g_width + checks[i].x) * 4);
+				if ((word & 0xff) != checks[i].stencil)
+				{
+					printf("stencil at %ld %ld: %02lx, not %02lx\n", checks[i].x, checks[i].y, (unsigned long)(word & 0xff),
+						(unsigned long)checks[i].stencil);
+					stencils = false;
+				}
+			}
+			/* the depth words under the stencil: the nearer quad's w, the
+			   first quad's where the farther one was kept out */
+			if (stencils)
+				stencils = (*(DWORD *)(words + ((size_t)190 * g_width + 280) * 4) >> 8) == 4000 &&
+					(*(DWORD *)(words + ((size_t)190 * g_width + 240) * 4) >> 8) == 5000;
+			TEST_CHECK("pixel", "the stencil bytes: 255, 2 and 0 where the modes left them; a draw the depth test keeps out "
+				"leaves the stencil, a nearer one replaces it; the depth above the stencil byte is kept", same && stencils);
+
+			/* the stencil's other two operations. A farther quad the depth
+			   test keeps out, with the depth-fail operation replace and
+			   reference 7: the stencil becomes 7, the colour and the depth
+			   stay the nearer quad's. Then, with the alpha test on and the
+			   stencil test failing (equal to 5 where it is 0) with the fail
+			   operation replace: a quad whose alpha the alpha test drops
+			   changes nothing (the tests come after the alpha test when a
+			   failing one would change the stencil), one whose alpha passes
+			   gets 5 and draws nothing */
+			D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+			quad(320, 160, 380, 220, 3000, 3000, 0xff606060);
+			D3DDevice_SetRenderState(D3DRS_STENCILENABLE, TRUE);
+			D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+			D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+			D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_REPLACE);
+			D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+			D3DDevice_SetRenderState(D3DRS_STENCILREF, 7);
+			D3DDevice_SetRenderState(D3DRS_STENCILMASK, 255);
+			D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 255);
+			quad(320, 160, 380, 220, 8000, 8000, 0xffff0000);
+			expect_rectangle(320, 160, 380, 220, 0xffffffffu, 0xff606060);
+			D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
+			D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+			D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0x7f);
+			D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+			D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
+			D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+			D3DDevice_SetRenderState(D3DRS_STENCILREF, 5);
+			quad(390, 160, 440, 220, 1000, 1000, 0x40c02020);
+			quad(450, 160, 500, 220, 1000, 1000, 0xffc02020);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			stencil_mode(0);
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("stencil operations");
+			stencils = port_backend_read_depth_buffer(words, bytes) == bytes;
+			struct check const more[] = { { 350, 190, 7 }, { 415, 190, 0 }, { 475, 190, 5 }, { 385, 190, 0 } };
+			for (unsigned i = 0; stencils && i < sizeof(more) / sizeof(more[0]); i++)
+			{
+				DWORD word = *(DWORD *)(words + ((size_t)more[i].y * g_width + more[i].x) * 4);
+				if ((word & 0xff) != more[i].stencil)
+				{
+					printf("stencil at %ld %ld: %02lx, not %02lx\n", more[i].x, more[i].y, (unsigned long)(word & 0xff),
+						(unsigned long)more[i].stencil);
+					stencils = false;
+				}
+			}
+			if (stencils)
+				stencils = (*(DWORD *)(words + ((size_t)190 * g_width + 350) * 4) >> 8) == 3000;
+			TEST_CHECK("pixel", "the depth-fail operation replaces the stencil under a quad the depth test keeps out; with "
+				"the alpha test on, a pixel it drops leaves the stencil and one it keeps takes the fail operation",
+				same && stencils);
+			free(words);
+		}
+		{
+			/* a cube map as the game makes one (function_0159b0: the cube
+			   type, one size), each face locked and filled: the face in the
+			   red, the column in the green, the row in the blue. The mode 3
+			   program reads it at stage 0's coordinates as a direction; the
+			   test's own table gives the texel: the direction's largest part
+			   chooses the face, the other two over it the place */
+			D3DCubeTexture *cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x06,
+				D3DRTYPE_CUBETEXTURE);
+			TEST_CHECK("pixel", "a cube map (4 x 4, six faces) is made and its faces lock", cube != NULL);
+			for (DWORD face = 0; cube && face < 6; face++)
+			{
+				D3DLOCKED_RECT locked;
+				D3DCubeTexture_LockRect(cube, face, 0, &locked, NULL, 0);
+				for (DWORD y = 0; y < 4; y++)
+					for (DWORD x = 0; x < 4; x++)
+						((DWORD *)locked.pBits)[swizzled(x, y, 4, 4)] = cube_texel(face, x, y);
+				D3DCubeTexture_UnlockRect(cube, face, 0);
+			}
+			struct lookup { float x, y, z; DWORD face, column, row; } const lookups[] = {
+				{ 1.0f, 0.6f, 0.3f, 0, 1, 0 }, { -1.0f, 0.6f, 0.3f, 1, 2, 0 }, { 0.3f, 1.0f, 0.6f, 2, 2, 3 },
+				{ 0.3f, -1.0f, 0.6f, 3, 2, 0 }, { 0.3f, 0.6f, 1.0f, 4, 2, 0 }, { 0.3f, 0.6f, -1.0f, 5, 1, 0 },
+				{ 4.0f, 2.4f, 1.2f, 0, 1, 0 }, { -0.25f, -0.15f, 0.075f, 1, 2, 3 } };
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)cube);
+			sampler_states(0, 1);
+			plain_program(3, 8);
+			for (unsigned i = 0; i < sizeof(lookups) / sizeof(lookups[0]); i++)
+			{
+				float const sets[4][4] = { { lookups[i].x, lookups[i].y, lookups[i].z, 1.0f }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+					{ 0, 0, 0, 0 } };
+				long x = 40 + 14 * (long)i;
+				coordinate_quad((float)x, 260, (float)x + 10, 270, sets);
+				expect_rectangle(x, 260, x + 10, 270, 0xffffffffu, cube_texel(lookups[i].face, lookups[i].column,
+					lookups[i].row));
+			}
+			/* the same cube map through a header of the test's own, as the
+			   game's map bitmaps come (a header the device did not make: the
+			   faces found by their sizes, each rounded up to 128 bytes; a
+			   4 x 4 face is 64) */
+			static D3DCubeTexture own_cube;
+			if (cube)
+			{
+				memcpy(&own_cube, cube, sizeof(own_cube));
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)&own_cube);
+				for (unsigned i = 0; i < sizeof(lookups) / sizeof(lookups[0]); i++)
+				{
+					float const sets[4][4] = { { lookups[i].x, lookups[i].y, lookups[i].z, 1.0f }, { 0, 0, 0, 0 },
+						{ 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
+					long x = 40 + 14 * (long)i;
+					coordinate_quad((float)x, 300, (float)x + 10, 310, sets);
+					expect_rectangle(x, 300, x + 10, 310, 0xffffffffu, cube_texel(lookups[i].face, lookups[i].column,
+						lookups[i].row));
+				}
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)cube);
+			}
+			bool same = backend_holds_expected();
+			if (!same)
+				show_difference("cube map");
+			TEST_CHECK("pixel", "texture mode 3 reads a cube map at a direction: the largest part chooses one of the six "
+				"faces, the other two the texel on it, whatever the direction's length; through the device's header "
+				"and through one of the test's own", same);
+
+			/* the dot-product modes. function_023540's program: a flat
+			   texture on stage 0 whose texel is a vector (mapping 1: 0x8080ff
+			   is 0, 0, 1), a dot product on stage 1, and stage 2's flat
+			   texture read at stage 1's and stage 2's products (modes
+			   0x2621, mappings 0x11) */
+			static DWORD const normals[3] = { 0xffff8080, 0xff80ff80, 0xff8080ff };
+			D3DTexture *vectors[3];
+			for (int n = 0; n < 3; n++)
+			{
+				D3DLOCKED_RECT locked;
+				vectors[n] = D3DDevice_CreateTexture2(2, 2, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+				D3DTexture_LockRect(vectors[n], 0, &locked, NULL, 0);
+				for (DWORD i = 0; i < 4; i++)
+					((DWORD *)locked.pBits)[i] = normals[n];
+				D3DTexture_UnlockRect(vectors[n], 0);
+			}
+			D3DTexture *grid = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+			{
+				D3DLOCKED_RECT locked;
+				D3DTexture_LockRect(grid, 0, &locked, NULL, 0);
+				for (DWORD y = 0; y < 4; y++)
+					for (DWORD x = 0; x < 4; x++)
+						((DWORD *)locked.pBits)[swizzled(x, y, 4, 4)] = cube_texel(6, x, y);
+				D3DTexture_UnlockRect(grid, 0);
+			}
+			for (DWORD stage = 0; stage < 4; stage++)
+				sampler_states(stage, 1);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)vectors[2]);
+			D3DDevice_SetTexture(2, (D3DBaseTexture *)grid);
+			memset(&g_program, 0, sizeof(g_program));
+			g_program.PSTextureModes = 0x2621;
+			g_program.PSDotMapping = 0x11;
+			g_program.PSCombinerCount = 0x11100;
+			g_program.PSFinalCombinerInputsABCD = 0xa;
+			g_program.PSFinalCombinerInputsEFG = 0x1a00;
+			D3DDevice_SetPixelShaderProgram(&g_program);
+			{
+				/* the vector is 0, 0, 1: the products are the third
+				   coordinates, 0.375 and 0.625: the texel in column 1, row 2 */
+				float const sets[4][4] = { { 0.5f, 0.5f, 0, 1 }, { 9, 9, 0.375f, 0 }, { 9, 9, 0.625f, 0 }, { 0, 0, 0, 0 } };
+				coordinate_quad(40, 280, 50, 290, sets);
+				expect_rectangle(40, 280, 50, 290, 0xffffffffu, cube_texel(6, 1, 2));
+				/* another vector (0, 1, 0): the second coordinates count */
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)vectors[1]);
+				float const others[4][4] = { { 0.5f, 0.5f, 0, 1 }, { 9, 0.875f, 9, 0 }, { 9, 0.125f, 9, 0 }, { 0, 0, 0, 0 } };
+				coordinate_quad(54, 280, 64, 290, others);
+				expect_rectangle(54, 280, 64, 290, 0xffffffffu, cube_texel(6, 3, 0));
+			}
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("dot products, flat");
+			TEST_CHECK("pixel", "function_023540's texture modes (0x2621, mappings 0x11): stage 2's texture is read at the "
+				"two dot products of stage 1's and stage 2's coordinates with stage 0's texel as a signed vector", same);
+			/* the reflection modes: dot products on stages 1, 2 and 3 make a
+			   vector; stage 2 (mode 11) reads its cube map at it, stage 3
+			   (mode 12) at the eye's reflection about it, the eye being the
+			   three stages' fourth coordinates */
+			D3DDevice_SetTexture(2, (D3DBaseTexture *)cube);
+			D3DDevice_SetTexture(3, (D3DBaseTexture *)cube);
+			struct reflection { int vector; float rows[3][4]; DWORD at[3], mirrored[3]; } const reflections[] = {
+				/* the vector 0, 0, 1 and rows whose third parts are 1, 0.6,
+				   0.3: the direction 1, 0.6, 0.3; the eye 0, 1, 0 reflects
+				   to 0.83, -0.50, 0.25 */
+				{ 2, { { 9, 9, 1.0f, 0 }, { 9, 9, 0.6f, 1 }, { 9, 9, 0.3f, 0 } }, { 0, 1, 0 }, { 0, 1, 3 } },
+				/* the vector 1, 0, 0 and rows whose first parts are 0.3, 1,
+				   0.6: the direction 0.3, 1, 0.6; the eye 1, 0, 0 reflects
+				   to -0.88, 0.41, 0.25 */
+				{ 0, { { 0.3f, 9, 9, 1 }, { 1.0f, 9, 9, 0 }, { 0.6f, 9, 9, 0 } }, { 2, 2, 3 }, { 1, 2, 1 } } };
+			for (unsigned i = 0; i < sizeof(reflections) / sizeof(reflections[0]); i++)
+			{
+				float sets[4][4] = { { 0.5f, 0.5f, 0, 1 } };
+				for (int row = 0; row < 3; row++)
+					for (int c = 0; c < 4; c++)
+						sets[1 + row][c] = reflections[i].rows[row][c];
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)vectors[reflections[i].vector]);
+				for (int output = 0; output < 2; output++)
+				{
+					long x = 80 + 28 * (long)i + 14 * output;
+					DWORD const *texel = output ? reflections[i].mirrored : reflections[i].at;
+					memset(&g_program, 0, sizeof(g_program));
+					g_program.PSTextureModes = 1 | (17 << 5) | (11 << 10) | (12 << 15);
+					g_program.PSDotMapping = 0x111;
+					g_program.PSCombinerCount = 0x11100;
+					g_program.PSFinalCombinerInputsABCD = 0xa + (DWORD)output;
+					g_program.PSFinalCombinerInputsEFG = (0x1a + (DWORD)output) << 8;
+					D3DDevice_SetPixelShaderProgram(&g_program);
+					coordinate_quad((float)x, 280, (float)x + 10, 290, sets);
+					expect_rectangle(x, 280, x + 10, 290, 0xffffffffu, cube_texel(texel[0], texel[1], texel[2]));
+				}
+			}
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("reflection modes");
+			TEST_CHECK("pixel", "texture modes 17, 11 and 12: three dot products make a vector; stage 2 reads its cube map "
+				"at the vector, stage 3 at the eye's reflection about it (the eye in the fourth coordinates)", same);
+			for (DWORD stage = 0; stage < 4; stage++)
+				D3DDevice_SetTexture(stage, NULL);
+			for (int n = 0; n < 3; n++)
+				D3DResource_Release(vectors[n]);
+			D3DResource_Release(grid);
+			if (cube)
+				D3DResource_Release(cube);
+		}
+		D3DDevice_Swap(0);
+		g_frames++;
+		printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
+			(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+	}
+
 	/* ---- the totals ---- */
 	{
 		unsigned long counts[8];
 		port_backend_counts(counts);
 		TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed",
 			counts[6] == (checking ? (unsigned long)g_frames : 0) && counts[7] == 0);
-		(void)drawing;
+		{
+			/* the backend makes each shape of pixel stage drawn (the
+			   program's words, the texture modes, the alpha test, the depth
+			   on w) into a host shader: the host device takes them all */
+			unsigned long shaders[3];
+			port_vulkan_shader_counts(shaders);
+			TEST_CHECK("pixel", drawing ? "the host device took every pixel stage shape drawn as a shader, refusing none" :
+				"without the backend no pixel stage shape is made into a host shader",
+				drawing ? shaders[0] > 0 && shaders[1] == 0 && shaders[2] == 0 : shaders[0] == 0);
+			printf("pixel stage shapes made into host shaders: %lu (refused %lu)\n", shaders[0], shaders[1]);
+		}
 		D3DResource_Release(g_font);
 		D3DResource_Release(g_back);
 		D3DResource_Release(g_depth);

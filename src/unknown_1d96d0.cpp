@@ -663,6 +663,18 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // adds and reaches 3691 bytes but differs at +0xd9 in the speed squares, still spills the impulse
 // and compares the damage count in a register. NOT kept: order. On 0xc5c, positive active test
 // 1072, named exclusion 836, scope the active path 825, defer the exclusion return 1444.
+// M3 lane GB r121 (14 untried compiled single-file fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0,
+// 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats each
+// run; control 822 at 3659/3691 B, +0x2, fr=0xc58, al=355, mk=115, im=2; body unchanged): on 822, `object_speed <
+// other_speed`, `while` tail loops, `<` search-impulse compares, `adjusted_fixed_impulse = max_fixed_impulse +
+// unknown14`, `sqrt(dot3f)` for `other_speed`, and `damage_entries + damage_entry_count` all tie 822 (identical code);
+// `object_definition_is_damageable` with `((flags >> 5) ^ 1) & 1` 822 (`mk=117`), `!(bool)((flags >> 5) & 1)` 823
+// (`mk=119`); `speed_a` stored before `speed_b` 822 (`mk=114`); separate `adjusted_effective_impulse` assigned from
+// `effective_impulse + unknown14` 872 (`3675 B, +0x29, fr=0xc5c, mk=111`). On the held `0xc5c` declaration-order lead
+// (match-only): `^ 1` damageable 837 (`3707 B, +0x2e, al=181, mk=50`), `!(bool)` shift 836 (`3707 B, +0x2e, al=177,
+// mk=46`), `adjusted_effective_impulse` from originals 833 (`3707 B, fr=0xc60, al=176, mk=61`), and `(~(flags >> 5)) & 1`
+// with `adjusted_effective_impulse` 1008 (`3723 B, fr=0xc60`); none moves `1.0f` off `xmm3` or compares `damage_entry_count`
+// in memory.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

@@ -32,13 +32,44 @@ only, never part of this repository):
 
     HALO2_PORT_DRIVE_D=/path/to/copy python3 port/link.py --compiler clang --run 60 \
         --trace-files --stack-words 512 --port-root /scratch/root
+    HALO2_PORT_DRIVE_D=/path/to/copy python3 port/link.py --compiler clang --run 260 --frame \
+        --press start-button@8/6,a-button@50/3,start-button@100/3   # past the title screen (below)
 
 `d:` is then the user's folder, and the game's other drives go to the
 scratch root (`--port-root`): the start-up copies its fonts to `z:` and makes
 its cache partitions and saved-game buffers on `z:` and `n:` (about 1.5 GB
-nominal, sparse); delete the root's `z` and `n` folders after the run.
-`files.tsv` says which files the run opened on each drive, and none for
-writing on `d:`.
+nominal, sparse). Since round 303 link.py deletes them itself once `run.txt`
+has their numbers: every drive folder the run made (one a
+`HALO2_PORT_DRIVE_<LETTER>` folder stands in for, and one that was there
+before the run, are never touched), and the frame file; `--keep-run-files`
+keeps them. `files.tsv` says which files the run opened on each drive, and
+none for writing on `d:`; the summary gives no byte total for a drive the
+user's folder stands in for.
+
+**The scripted gamepad (`--press`).** A run has no input device (the
+runtime's search of the host's event devices finds none a user can open
+without a seat), and the title screen waits for the start button. With
+`--press BUTTON@SECONDS[/HOLD]` (repeatable, or a comma list)
+`port/link/pad.c` plugs one gamepad into the runtime's first free port at
+the start and presses each button at its time for its hold (default 0.5 s),
+through the runtime's own backend calls (`port/runtime/host_input.h`:
+`port_gamepad_claim`, `port_gamepad_set_state`), as a host input device
+would. The buttons are the game's own names (its text parser's list):
+`a-button`, `b-button`, `x-button`, `y-button`, `black-button`,
+`white-button`, `left-trigger`, `right-trigger`, `dpad-up`, `dpad-down`,
+`dpad-left`, `dpad-right`, `start-button`, `back-button`, `left-thumb`,
+`right-thumb`. The host's own gamepad search is turned off for such a run
+(`HALO2_PORT_GAMEPADS=0`) unless the environment sets it, and `run.txt`
+lists each press with its time. Without `--press` the file does nothing.
+The times are seconds from the run's start; while the pixel stage runs in
+software a menu frame takes about a second and a title frame about three,
+so leave about 20 s between presses and hold each for a few seconds.
+
+**The frame file (`--frame [N]`).** The graphics device writes presented
+frame N, or without N the newest at most once a second
+(`HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, port/graphics/README.md),
+to the run's folder; `run.txt` gives its numbers (size, pixels not black,
+distinct colours) and the file is deleted unless `--keep-run-files`.
 
 The compile command is the probe's (`port/probe.py`'s `command()`, with its
 defaults: gnu++11, the fastcall default and the whole game's build,
@@ -57,7 +88,8 @@ too; the same as `--define PORT_ONLINE_NATIVE`), `--run [SECONDS]`,
 `--run-through`, `--fake-objects`, `--port-root DIR` (below),
 `--trace-files` (the run under strace: every file it opens, by drive,
 `files.tsv`), `--stack-words N` (how many stack words a fault report lists,
-default 64), `--no-global-stand-ins`, `--no-rename` (to measure what the
+default 64), `--press` and `--frame` (above), `--keep-run-files`,
+`--no-global-stand-ins`, `--no-rename` (to measure what the
 renamed link fixes), `--no-host-link`, `--no-types`, `--reuse`. Without
 port/probe.py it uses a copy of the probe's GCC command.
 
@@ -82,7 +114,8 @@ What it writes under `build/port/<tag>/`:
 | `stand-ins.s`, `image-run.elf`, `run-link.log` | the third link (the second plus a stand-in for every missing function and global) |
 | `globals.tsv`, `globals/` | the missing globals: each one's size, how it was sized (and in which file, when the first file that uses it leaves its type incomplete), and the declaration a game file using it sees; the units that measured them |
 | `fake-objects.tsv` | with `--fake-objects`: the creating calls and where their pointer-to-pointer arguments are |
-| `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter) |
+| `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter; the drive folders the run made are deleted once `run.txt` has their numbers, unless `--keep-run-files`) |
+| `run/frame.bmp` | with `--frame`: the frame file, deleted once `run.txt` has its numbers unless `--keep-run-files` |
 | `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
 | `progress.tsv`, `progress/` | with `--run`: what the run reached, read from the port's devices while it ran: frames presented, clears, immediate primitives, draw calls (lane 4's device) and the sound mixer's frame (lane B's), a row each time one changed; and the helpers that measured the fields' offsets |
 | `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
@@ -105,7 +138,8 @@ or compiler-helper must be resolved by it and every other name must not;
 The port's own code joins every link: every `*.c` and `*.cpp` file of
 every folder of `port/` (the compiler layer, the platform layer, the
 runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
-`port/library` today, `port/online` and `port/link`), so a new folder
+`port/library` today, `port/online` and `port/link`: its start-up
+`start.cpp` and the scripted gamepad `pad.c`), so a new folder
 joins without a change to link.py (lane B's sound device and library
 calls joined this way when they reached main: 42 port files in all).
 Tests are left out: `*_test.*` and their helpers `*_test_*.*`
@@ -277,29 +311,34 @@ caller's cleared, so the test never reads the user's data and passes with
 none present), the end of a run (`start.cpp`), and the progress readout (a
 small program that counts frames and draw calls in lane 4's device record,
 built with port/graphics's command, read while it runs; and the mixer
-line's first move). It builds at -O0: with optimisation the
+line's first move), the scripted gamepad (`pad.c` with a stand-in for the
+runtime's two gamepad calls: each press at its time for its hold, in the
+order of the times, and a bad entry left out) and the clean-up after a run
+(the drive folders the run made and the frame file deleted, a folder that
+was there before and one a `HALO2_PORT_DRIVE_*` folder stands in for kept,
+and a made-up frame's numbers). Round 303: 21 checks pass with the port's
+compiler, 16 pass and 1 skips with GCC and with clang linux. It builds at -O0: with optimisation the
 compiler may defer a caller's argument pops, so the stack check would not
 show a stand-in's mistake. `--no-rename` shows the names check failing.
 
 ### Where the run stops (the port's compiler)
 
-On main as of round 302 every port lane's layer is merged, every game file
-compiles with the port's compiler, the image lacks no name, and three of
-the four layout questions round 301's data run found are answered in the
-game source (2026-12-12): the loading text's vertex format is a field of
-the shader program table (`g_4670f8` is `g_4670ec[0]`'s field, no longer a
-global of its own), the 8,000-byte block is kept in `g_51e9cc`, and the
-orientations storage is 16-byte aligned. The fourth (the Havok error
-handler released from a rebuilt pool) is not met on main: the handler is
-null until the session's Havok start makes it, so nothing older is
-released. No run needs a stand-in:
+On main as of round 303 every port lane's layer is merged, every game file
+compiles with the port's compiler, the image lacks no name, and the game
+source answers every layout question the data runs of rounds 301 and 302
+found: the loading text's vertex format, the 8,000-byte block and the
+orientations storage's alignment (round 301), and the main menu's world
+view (round 302: `g_4e9c8c` is a name for `g_4e9bd4[0].state`, and the
+observer's four limits take retail's start-up values). Round 301's fourth
+(the Havok pools) is not met on main. No run needs a stand-in:
 
 | Build | Missing functions the run goes through | Where it ends |
 | --- | --- | --- |
 | main, `--run`, no game data | 0: the host link leaves no name undefined | still going at the time limit, in the frame loop (below) |
 | main, `--run-through --fake-objects` | 0 | the same |
-| main, the game's data on `d:` | 0 | still going at 120 s: the main menu, its interface only (below) |
-| a scratch fix root with two layout answers, the data on `d:` | 0 | still going at 120 s: the main menu with its world view drawn (below, 1 and 2) |
+| main, the game's data on `d:` | 0 | still going at 120 s: the title screen, waiting for the start button (below) |
+| main, the data and the scripted gamepad (`--press`) | 0 | through the profile, the main menu and the campaign's screens into the first campaign level's load: at "LOADING 86%", 478 s, a null read in `cross3f` (stop 7, below) |
+| a scratch fix root with stop 7 answered, the data and the gamepad | 0 | the same screens and load: at 482 s a null write in the level's first physics step (stop 8, below) |
 
 **Without the game's data.** The sound start-up runs on lane B's device
 and the game reaches its frame loop: lane 4's device presents 60 frames a
@@ -309,77 +348,73 @@ present (`function_13f10`), from `function_223240`, one loop pass
 (`function_12b450`), `function_137c20`, the main loop (`function_12b690`)
 and the game's main (`function_12190`).
 
-**With the game's data (round 302).** The user's copy of the disc's maps
+**With the game's data (round 303).** The user's copy of the disc's maps
 folder on `d:` (`HALO2_PORT_DRIVE_D`, read only; nothing of it is in this
-repository). In the order the run meets them, on main:
+repository, and no map is named here). In the order the run meets them,
+on main (times from runs without the file trace; a traced run is about
+0.1 s later at the start and up to 40 s later in the menus):
 
-- 0.05 s: the font table and its fonts are read whole and
-  copied to `z:`; the movie folder, which the copy lacks, is looked for;
-  the loading screen starts, 60 frames a second, about 40 immediate
-  primitives each (its text as boxes: below).
-- 0.15 s to 2.2 s: the first map is read whole.
-- 2.27 s: the main menu's session starts: the physics world is made, a
-  second map is opened, and the structure's index is set (0, by 3 s).
-  **The first sound update**: the game's sound update drives the sound
-  device's work, and the mixer frame moves from its start-up value on,
-  48,000 frames a second.
-- 2.32 s: **the first sound the game feeds**: one stream, the main menu's
-  music through the game's WMA codec (`c_wma_codec`): 44.1 kHz stereo
-  16-bit PCM, 64 KB packets, routed to four mix bins, its volume rising from
-  -13 dB. Every byte of its packets is zero: lane B's in-memory WMA decoder
-  (`port/sound/decoder.c`) is silent by design, so the mixed output stays
-  silent through 120 s (owner: lane B). No other voice plays: 17 buffers
-  are playing, two 1,000-byte PCM buffers of zeros at -100 dB and 15
-  mix-in buffers.
-- 3 s to 6 s: black frames; from 7 s **the main menu's screen** at 30
-  frames a second, about 85 immediate primitives a frame from its bitmap
-  and text widgets (`function_23675a`, `c_text_widget_45a5e0`), written as
-  push words by `function_4b220`, the only game function that writes push
-  words. Lane 4's device draws vertex colours only (no texture, blend or
-  depth test, its README), so each frame is a full-screen flat quad with the
-  text as boxes (owner: lane 4).
-- 14.6 s: a third map is opened.
-- Every frame from the session's start: **the world view is not drawn**
-  (no draw call in 120 s). Two layout questions, both for the game source,
-  in the order the view meets them:
-  1. **The view's camera** (`function_2234e0`, `src/unknown_223240.cpp`):
-     view 0, the first local player's, takes its camera from `g_4e9c8c`
-     once a structure is loaded. Our source defines `g_4e9c8c` as an array
-     of its own (4 records of 0x358 bytes, `src/unknown_223240.cpp`, read
-     also in `src/unknown_1a58b0.cpp`) that nothing writes, so the camera
-     is all zeros, its angle 0, and `function_2b790` draws the world only
-     for an angle above 0.0001. At retail's addresses 0x4e9c8c is 0x4e9bd4 +
-     0xb8: the `state` field of the first local player's record in
-     `g_4e9bd4` (`include/globals.h`, 4 records of 0x358 bytes, `state` at
-     +0xb8), which the observer's update writes (`function_16f280`,
-     `function_170fd0`, `function_16ebf0`). One object under two names, as
-     `g_51e9cc` was.
-  2. **The observer's limits** (`src/unknown_170d70.cpp`): `g_54e854` (the
-     default field of view), `g_54e858` and `g_54e85c` (the narrowest and
-     widest), `g_54e860` (the longest distance) are zero in retail's image
-     and set at run time, but nothing in our source sets them. So the
-     observer clamps its field of view to 0 (`function_170fd0`), and the
-     camera the view reads from the player's record has angle 0 (and a NaN
-     scale): with question 1 answered alone the view is still not drawn.
-     What sets them in retail is the question.
+- 0.1 s: the font table and its fonts are read and copied to `z:`; the
+  loading screen.
+- 0.15 s to 2.2 s: the first map is read.
+- 2.3 s: the main menu's session starts (the physics world, a second map,
+  the structure's index). **The first sound update**: the mixer moves
+  from then on (2.41 s traced).
+- 3.5 s: **the first draw call. The world view draws on main**, with no
+  fix root (3.61 s traced; 14,222 draws in 120 s). From frame 136 (3.6 s)
+  **the title screen**: the logo, its "press start" line and the 3D scene
+  behind them, drawn by lane 4's pixel stage in software, so a title frame
+  takes about 3 s (180 frames in 120 s). The game waits there for the start
+  button; a run has no input device.
 
-  With both measured in a scratch fix root (main's tree with scratch copies
-  of three files: `src/unknown_223240.cpp` and `src/unknown_1a58b0.cpp`
-  with `g_4e9c8c` as a name for `&g_4e9bd4[0].state`, and
-  `src/unknown_170d70.cpp` with the four limits given arbitrary nonzero
-  values, not retail's; measurement only, the game source is never
-  changed), the world view draws from 2.34 s: about 290 draw calls a frame,
-  571,465 in 120 s, at about 16 frames a second (the software rasteriser
-  filling full-screen quads takes most of the time), the view's angle 0.76,
-  and no stop in 120 s. Lane 4's device counts those draws (vertex streams
-  and index lists) but does not draw them yet, and the interface's
-  full-screen quad covers the frame, so the pictures are the same as on
-  main.
+With the scripted gamepad (`--press start-button@8/6,a-button@50/3,
+start-button@100/3,a-button@140/3,a-button@185/3,a-button@215/3,a-button@300/3`)
+the game's own screens follow, in order (the times are the presses'; each
+screen shows 10 to 25 s after its press, up to 50 s with the file trace,
+since a menu frame takes about 1 s):
 
-  The times above are from runs without the file trace; a traced run
-  (`--trace-files`) is a little slower: its progress readout
-  (`progress.tsv`) puts the first sound update at 2.41 s and, in the fix
-  root, the first draw call at 2.51 s (572,903 in 120 s).
+1. 8 s, start: **choose profile** at about 18 s ("Create New Profile", and
+   a "Default" entry the dpad did not select).
+2. 50 s, A on "Create New Profile": **the profile name keyboard** at about
+   74 s, with the game's default name.
+3. 100 s, start ("done"; the A press at 140 s lands on the keyboard too
+   when the run is slower): the profile is written to `u:` (2 files) and
+   **the main menu** follows (campaign, Xbox Live, split screen, system
+   link, settings). In the frame file its frames alternate with frames of
+   the title scene behind it.
+4. 185 s, A on "campaign": **campaign options** (new campaign,
+   cooperative).
+5. 215 s, A on "new campaign": "saving game" (3 files on `u:`), then
+   **choose difficulty** ("normal").
+6. 300 s, A on "normal": **the first campaign level's load**: four more
+   files are opened on `d:`, the loading screen runs at 60 frames a second
+   from about 450 s (its percentage rising), and at "LOADING 86%", 478 s
+   (traced):
+7. **Stop 7** (owner: the game source): a read at address 4 in `cross3f`
+   (`include/vector_products.h`), its first operand null, called from
+   `function_32350` (`src/unknown_0350e0.cpp`, the call at `+0x505`: the
+   box's left vector, `cross3f(&up, &forward, &box.matrix.left)`).
+   `function_32350` gives the light's shape a local `byte shape[0x74]`
+   (line 8852) and passes it to `function_c1930` and `function_c1a80`
+   (`src/unknown_0bffa0.cpp`) as an `s_light_shape_ab`, which is 0x7c bytes
+   there; `function_c1a80` writes the cone's `endpoint` at +0x70 to +0x7c.
+   In the port's frame the 8 bytes after the buffer hold the reference
+   `up`, so the cross product reads through null. The file's two other
+   callers give the shape 0x7c bytes (lines 4485 and 7972), and the
+   function's own notes give its frame as 0xb34 against retail's 0xb40.
+   With the buffer at 0x7c in a scratch fix root (one line changed;
+   measurement only, the game source is never changed) the run passes this
+   point and goes on to:
+8. **Stop 8** (owner: the game source, the physics library), 482 s in the
+   fix root: a write at address 0x10 in `function_31c100`
+   (`src/unknown_31c100.cpp`, `scratch->active = 1`), from
+   `class_3193c0::integrate` (`src/lane_a_motion_leaves.cpp`),
+   `class_31ad80::integrate` (`src/unknown_31a8c0.cpp`) and
+   `simulation_316a20::function_316a20` (`src/unknown_316a20.cpp`): the
+   level's first physics step. Its scratch block `g_484b38`
+   (`src/unknown_31c100.cpp:20`) is null: nothing in our source writes
+   it. What sets it in retail (or under which name retail's writer reaches
+   it) is the question.
 
 The network page heap: the network configuration's initializer writes its
 two sizes (1 MB and 64 KB), and the network stage start takes 1 MB and
@@ -486,23 +521,26 @@ Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
 device and library calls, lane 14's networking, online and voice), and
 every game file compiles with the port's compiler. No fix root is needed
-for a run without data; with the data, two layout questions keep the main
-menu's world view from being drawn (above).
+for a run without data, and with the data the world view draws on main
+(above). Round 303 measured the rows marked (303); the others are round
+302's, and each would now count 6 more runtime names: the host C library
+calls of `port/link/pad.c` (`clock_gettime`, `nanosleep`, `pthread_detach`,
+`qsort`, `strtod`, `strtok_r`), which the host links resolve.
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) | 1,825 | 144 | 0 | 0 | 0 | 0 | 0 | 138 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| main, clang msvc-elf (the port's compiler) (303) | 1,825 | 150 | 0 | 0 | 0 | 0 | 0 | 144 | 6 | 0; 1 | the frame loop, 60 frames a second |
 | the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
 | the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
 | the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
-| main, clang linux | 1,821 | 418 | 28 | 23 | 3 | 0 | 211 | 146 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) | 338 | 445 | 249 | 4 | 0 | 2 | 48 | 133 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang linux (303) | 1,821 | 424 | 28 | 23 | 3 | 0 | 211 | 152 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) (303) | 338 | 452 | 249 | 4 | 0 | 2 | 48 | 140 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
 failures in any row), every image links (the port's compiler: a 9.3 MB run
 image, 5.4 MB at -O1), and in every run the host link agrees with the
 groups. The port's own code defines 418 names main's msvc-elf objects need.
-With the port's compiler the host link leaves no name undefined: the 144
+With the port's compiler the host link leaves no name undefined: the 150
 are the host's C and C++ library names and the compiler's helpers, which
 the host's libraries supply. The weak name a strong one overrides is the
 network page allocator's table of virtual functions (lane 14's
@@ -529,14 +567,16 @@ generated `platform-todo.tsv` is empty for it). What the platform layer
 still has to do is behaviour, not names, and with the game's own data the
 run now reaches both (above):
 
-- Drawing: lane 4's device draws immediate primitives with vertex colours
-  only (no texture, blend or depth test), so the loading screen's and the
-  main menu's text are boxes on a flat full-screen quad; the world view's
-  draws (vertex streams and index lists, about 290 a frame once it is drawn
-  in the fix root) are counted, not drawn.
-- Sound: the game's sound update drives lane B's device from 2.27 s and
-  feeds the main menu's music from 2.32 s, but lane B's in-memory WMA
-  decoder is silent by design, so every packet is zeros.
+- Drawing: since lane 4's round 336 the pixel stage draws textures, the
+  game's pixel programs, blending and the depth test, and the stream draws
+  read the game's vertex streams, so the title screen, the menus and the
+  level's loading screen are drawn from the game's own pictures; in
+  software a title frame takes about 3 s and a menu frame about 1 s.
+- Input: a run has no input device (the runtime's search finds no event
+  device a user can open without a seat); `--press` drives the runtime's
+  own gamepad calls instead (above).
+- Sound: the game's sound update drives lane B's device from the session's
+  start (2.3 s).
 
 ## Declaration questions for the game source
 
@@ -560,21 +600,20 @@ The last two bodies agree today, so a Linux link that keeps one copy
 works. (`g_45dbc0`, two definitions in round 301, has one on main.)
 
 The data runs add questions of layout, which matter to the port's compiler
-too, since its image does not place globals at retail's addresses. Three
-of round 301's are answered on main and the fourth (the Havok pools' life
-cycle) is not met there; round 302's two, in the order the main menu's
-world view meets them (each measured in a scratch fix root, above):
+too, since its image does not place globals at retail's addresses and its
+frames are not retail's. Rounds 301 and 302's are answered on main (the
+fourth of round 301, the Havok pools' life cycle, is not met there).
+Round 303's two, in the order the first campaign level's load meets them
+(above, stops 7 and 8):
 
-- `g_4e9c8c` (`src/unknown_223240.cpp`, 4 records of 0x358 bytes, read
-  also in `src/unknown_1a58b0.cpp`): an array of its own that nothing
-  writes. At retail's addresses it is 0x4e9bd4 + 0xb8, the `state` field
-  of `g_4e9bd4[0]` (`include/globals.h`), which the observer's update
-  writes: one object under two names.
-- `g_54e854`, `g_54e858`, `g_54e85c`, `g_54e860`
-  (`src/unknown_170d70.cpp`): the observer's default, narrowest and widest
-  field of view and longest distance, zero in retail's image and set at
-  run time; nothing in our source sets them, so the field of view is
-  clamped to 0.
+- `function_32350` (`src/unknown_0350e0.cpp:8852`): `byte shape[0x74]`,
+  passed as an `s_light_shape_ab` (0x7c bytes in `src/unknown_0bffa0.cpp`,
+  whose `function_c1a80` writes all of it); the file's other two callers
+  use `byte shape[0x7c]` (lines 4485 and 7972), and the function's notes
+  give its frame as 0xb34 against retail's 0xb40.
+- `g_484b38` (`src/unknown_31c100.cpp:20`): the physics solver's scratch
+  block, which nothing in our source writes; `function_31c100` writes
+  through it at the level's first physics step.
 
 ## Toolchain notes
 
@@ -613,11 +652,11 @@ world view meets them (each measured in a scratch fix root, above):
 
 In order of what each brings in (the port's compiler):
 
-1. The two layout questions the main menu's world view meets (above):
-   answered in the game source, the run with the game's own data draws the
-   world view on main (measured in the fix root: no stop in 120 s).
-2. Lane B's WMA decoder, for the first sound a run with the data plays
-   (the main menu's music), and lane 4's drawing of vertex-stream and
-   index-list draws, textures and blending, for the first frame drawn from
-   the map.
+1. The two layout questions the first campaign level's load meets (above,
+   stops 7 and 8), answered in the game source: then a run with the data
+   and the scripted gamepad goes past the level's load into its first
+   physics step and, after that, its first frames.
+2. Speed: with the pixel stage in software a run needs about 480 s to
+   reach the level's load; lane 4's Vulkan backend drawing the pixel
+   stage, or a faster software path, shortens every data run.
 3. The declaration questions (needed by any Linux-named link).

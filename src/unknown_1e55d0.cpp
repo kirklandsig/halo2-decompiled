@@ -1023,6 +1023,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // point_offset_along_vector 223 each. Late unchanged argument, final update outside, named
 // unchanged 223 each, separate bounds predicate 223. NOT kept: one-caller helper and order.
 // At 223 the first position product, reloads after 0xb87b0 and expanded 0x1c4a80 remain.
+// M3 lane 11 r238 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B). Forms on main's body: the
+// switch's default as `break` 340 (1200 B, first +0xa6: the range check comes back); the object fetch and placed flag
+// ahead of the position rows 278 (1204 B); the position rows with the input term first 262 (same code); the attachment
+// test through the object view's parent index 262 (same code); the object index read from the state at each use, no
+// local, 281 (1208 B). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
