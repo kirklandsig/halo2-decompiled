@@ -2096,6 +2096,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (both/d1/d2) 65/62/84 (without `d1`/`d2` locals 397), inlined low-normal `vector3f_add_scaled` 65, flying+low-normal
 // `vector3f_scale`+`vector3f_add_scaled` desired 421; in-place Arm 2/3 direction + split gravity 374/343; file-local
 // 2-D rotation / speed-band interpolation / plane-projection helpers 313/250/377 (3024-3035 B). Body unchanged at 110.
+// M3 lane GD r69 (34 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at
+// 3047/3047 B, +0xd, aligned 110, masked 40; body unchanged). On HEAD (110): `function_30bf0(&desired)` in both
+// ground branches, history `offset`/`relative` before `maximum`, `cross3f` at all six crosses, and
+// `point_offset_along_vector` in Arm 1, low-normal, or both all tie 110 (same code); `point_offset_along_vector` in
+// the Arm 3 push 350 (3039 B); history `offset`/`relative` without `maximum` 422 (3050 B); dropping `limited`
+// (`direction = delta` in `else`) in Arm 3 / Arm 2 / both / with split gravity / full combo 446/446/447/447/453;
+// `(bool)((state->flags >> N) & 1)` or 1-bit `s_shape_carrier_contact` bitfields via `TEST_FIELD_BIT` for all three
+// flags 97 (3048 B, masked 32; NOT kept: length 3048 B moves away from retail 3047 B and regresses the held 23 lead
+// to 60; damping-only 511, direct-only 370). On the held 23 lead (re-measured 23 at 3047 B, +0x65, masked 13):
+// `function_30bf0(&desired)` in both ground branches, history `offset`/`relative` before `maximum` (alone or with
+// both `function_30bf0`), and `point_offset_along_vector` in Arm 1 / low-normal / both all tie 23; `(bool)` cast or
+// 1-bit bitfields on all three flags 60 (3047 B); history `offset`/`relative` without `maximum` 41 (3048 B); dropping
+// `limited` (`direction = delta` in `else`) in Arm 2 / Arm 3 / both 428/83/265; Arm 1 `scaled` before cross 205;
+// flying / low-normal `desired` via `vector3f_scale` + `vector3f_add_scaled` 438/279; `point_offset_along_vector` in
+// the Arm 3 push 312. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

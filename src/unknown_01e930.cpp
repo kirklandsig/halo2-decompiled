@@ -1099,6 +1099,21 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // inlines `function_1358c0`, `0xa` stays in `esi`); two-site audio volume helper 309 (1071 B); zero-struct-copied
 // `MEMORYSTATUS` 357 (1032 B, frame 0x30). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18`
 // zero stores, and `0xa` in `ebp` with `height` in `si` at frame 0x40. Body unchanged at 274.
+// M3 lane GC r66 (15 compiled untried fast trials: 6 in-place, 9 screened in `/arch:SSE` `src/unknown_1564e0.cpp` and
+// restored; all 16 non-caveat matched peers MATCH throughout, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2,
+// fr 0x3c; body and flags unchanged): in place (6 trials), a `bool` parameter on `bink_update_memory_available`, a
+// file-local out-parameter format/copy-flags helper, a `short` bits-per-pixel local with explicit `long` casts, and a
+// single outer `if` wrapping both admission guards all tie `274` (`1101 B`, identical code); `((flags & 0x100) | 0x40)
+// << 16` + `direct_sound` local `282` (`1098 B`); typed material struct + `direct_sound` local `279` (`1098 B`).
+// Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the `fr 0x40` pair lead (`270` at `1098/1098 B, al 46, mk 23` with
+// `dword large`, `0xa` still `esi`): aggregate-zeroed texture-out struct + redundant `data = NULL` at entry keeps two
+// non-volatile `ebx` stores to the same field without DSE (`310`, `1114 B, fr 0x48`, stays live to `0x23e340`); post-
+// `memset` `dwTotalVirtual = 0; dwAvailPageFile = 0; dwTotalVirtual = 0;` keeps two post-clear `ebx` stores (`288`,
+// `1114 B, fr 0x50`); nested positive `if (g_4e9188.texture)` `294` (`1112 B`); plain `inline` bitmap-setup helper
+// `391` (`986 B`, outlines); `static const` format/copy-flags pair `274` (`1100 B`); `short` width/height/bpp tail
+// locals `272` (`1098 B`); top `texture_data = NULL` alone or with late `texture_size = 0` `292`/`299` (`fr 0x44`, 1
+// entry `ebx` store). Remaining: `/arch:SSE`, non-volatile pre-`memset` origin of the two `status+0x18` zero stores at
+// `fr 0x40`, and `0xa` in `ebp` with `height` in `si`. Body unchanged at 274.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
