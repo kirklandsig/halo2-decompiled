@@ -3349,6 +3349,20 @@ real function_30bf0(vector3f *vector);
 // reference-parameter and axis-first rotations tie !mobile at 39 (mk=8), basis_dot_xzy rotation 62, by-value rotation
 // return 272, cross3f rotation 78, k ahead of luminance 85 (inline 60), flat dest + rotate_vector_146320 86,
 // rotate_vector_170d70 91 (flat 90), renamed dest/angle 85. Body unchanged at 215.
+// M3 lane GD r66 (95 untried compiled fast trials across 7 batches with 0xd37f0 501 and all 10 matched peers MATCH
+// every run, 0 caveats; control 215 at 1870/1870 B, +0x1c, al=111, mk=61; body unchanged): on clean main, a
+// file-local axis-first rotation helper 199 at 1870/1870 B (al=101, mk=32; NOT kept: one-caller helper), in-place
+// per-channel final pins 205 (1871 B, mk=25), k/i/j dot rotation 377, vector3f blend 435. On the match-pursuit
+// split-factor blend-and-turn base (early square, mobile test-set flag, split factor across luminance, named scale0
+// and delta, per-channel final pins; held as a patch, NOT kept: match-only forms): reproducing the 16 form (1870 B,
+// +0x3dd, al=15, mk=5) via a local axis-first rotation helper, then staging the dot (k, i, j) and three component
+// sums inside the rotation helper reaches 25 at 1871/1870 B with al=9, mk=5 (484 of 493 instructions byte-identical,
+// fixing all i/j/k add-order diffs of the 16 form; only the four axis.j products keep axis.j on the LHS instead of
+// retail's RHS, with the j projection product adding 1 byte); flat without the blend-and-turn helper scores 30 (al=12,
+// mk=8) with staged rotation or 23 (1871 B, al=18, mk=16) with axis-first rotation; combining single-expression dot
+// with staged component sums 27 (al=11, mk=9), separating only `- cross * sine` 33, pre-naming projection/cosine
+// products 31 (1870 B, +0x3b3), taking angle inside rotation 27, dot3f 27, basis_dot_xzy 31/44, cross3f 55,
+// cross-before-dot 37, direct global axis 232, record-pointer rotation 48, no dest pointer 20/38. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

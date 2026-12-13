@@ -1860,6 +1860,11 @@ struct s_physical_block_iterator
 // entry/walk (`254`, 1213 B, `+0xb`), passing `&size` or `const &` to that helper shifts to `ret 8` (`335`, including
 // `do...while` and `pages++` return variants), `new_block` assigned at end `187`, `pool` local `143`, `best_offset` local
 // `76`, `busy` without `continue` `369`, and `current != NONE` first `378`. Body unchanged at 201.
+// M3 lane 6 r318 (reduced-image screen with 0x13d320/0x13d830/0x13d950, all MATCH each run; control 201 at 1214 B):
+// case 0 through a block-scoped `bool older` initialised by the test and copied to the result 286 (1182 B), with both
+// ages `MAX(x, 0)` 260 (1193 B); the default arm as `case 2:` with `default: __assume(0);` 201; `better` declared ahead
+// of the pages test 201; the default comparison written `candidate->pages * best_age < best.pages * age` 201 (the 201s
+// the same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
