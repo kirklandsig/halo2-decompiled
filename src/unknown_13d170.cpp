@@ -1821,6 +1821,45 @@ struct s_physical_block_iterator
 // `offset < pages + best.offset` 93, both tests negated under one `!( || )` 93 (all the same code).
 // A forced-ranking search of 24 single decisions on the 93 form and 16 on the 97 form found nothing lower (best 96:
 // the record base in EBX). Body unchanged.
+// M3 lane GA r125 (34 untried compiled fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B, +0x1cc;
+// body unchanged): on clean HEAD, a file-local inline clamp-minimum helper and renaming the page-count local tie 201,
+// calling record_pool_iterator_step directly 270 (1163 B), and single-if duplicated-head insertion 212 (1227 B). On the
+// held 35 lead (repro 35 at 1213 B, +0x338, aligned 29, masked 9): two-return page-count helpers (`return p + 1`,
+// increment before return, or `if/else` return) drop the page count's Pass-1 penalty and snap both the deletion bit-scan
+// (maximum EDI, bit EBX) and the entire insertion tail (result EDI, NONE EBX) to retail, scoring 306 (1213 B, +0xa,
+// shifting the size argument to EDX / `ret 8`); an in-place shifted size parameter scores 346 (`ret 8`, stays EBX/EDI).
+// Tying 35 on the lead: inline or forced-inline `>` clamp-minimum helpers, a clamp-local copy, shift/mask/remainder locals
+// or `(size, page_shift)` parameters or pointer/reference out-parameter through a local in the page-count helper, a nested
+// limit-clamp `if`, and a file-local block-lookup helper. Other forms on the 35 lead: `<` clamp-minimum helper 36, a
+// file-local entry-fill helper 37, a named admission bool 37, segment pages stored ahead of segment time 41, single-if
+// duplicated-head insertion 56 (direct pool 56, hoisted NONE 74, segment pages first 62, early previous 75, embedded
+// allocation 56, early return 349), inline page count with renamed local 95, record_pool_iterator_step 211 (1165 B).
+// Body unchanged at 201.
+// M3 lane GC r59 (27 untried compiled fast trials + 2 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B, +0x1cc;
+// body unchanged): on the held 35 lead (repro 35 at 1213/1213 B, +0x338, `scEDI=0, resEDI=0`; `do...while` 33 at +0xcc,
+// `scEDI=1, resEDI=0`): explicit `case 2:` with `default: __assume(0);` ties 35 (and 33 on `do...while`), while `case 2:`
+// with no default regresses to 205 (208 on `do...while`); `cand_cost` ahead of `best_cost`, `default` `cand_pages` local,
+// a file-local inline limit-clamp helper, outer-scope `segment_pages`/`segment_time`, `offset` updated ahead of `current`,
+// limit update through a pointer local, `bool take = true` copied from `better`, a file-local iterator-init helper, and
+// nested page compare inside the case-0 helper all tie 35. On the single-expression case-0 helper base (209 at 1243 B):
+// `case 2:` with no default 176 (1213 B), `do...while` (+ `case 2:` / direct Stage 1) 208 (`scEDI=1`), `offset` before
+// `current` 228, ternary/bool page-count add 412, and the other forms tie 209. Body unchanged at 201.
+// M3 lane GB r124 (26 untried compiled fast trials + 2 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B, +0x1cc;
+// body unchanged): on clean HEAD, a `pages` copy inside `if (have_best)` (shared by walk and `entry->pages`) and a
+// `pages` copy inside the limit-clamp `if` both tie 201 (same code), `if (busy)` without `continue` 354 (1196 B), and
+// `new_block` assigned to `result` at the end of `if (new_block != NONE)` 278 (1213 B, +0x1). On the held 35 lead
+// (repro 35 at 1213/1213 B, +0x338, al=29, mk=9): `pages` copies at the limit clamp, inside `if (have_best)` (walk+entry,
+// walk-only, entry-only, or both), at top of `if (pages < ...)`, a limit reference in the clamp, a `current` copy inside
+// `else`, and a file-local forced-inline returning switch helper all fold and tie 35; splitting the failure limit update
+// into `if (!have_best)` and `else if (type == limit_index)` regresses to 408 (1238 B). On the single-stage `tail = head
+// = 0`-after-`offset` 76 base (`+0x11`): a file-local two-return page-count helper with one read of `&size` keeps `ret
+// 0xc` and snaps both the bit-scan (`EDI`/`EBX`) and the insertion (`result=EDI`, `NONE=EBX`) to retail while shifting
+// entry/walk (`254`, 1213 B, `+0xb`), passing `&size` or `const &` to that helper shifts to `ret 8` (`335`, including
+// `do...while` and `pages++` return variants), `new_block` assigned at end `187`, `pool` local `143`, `best_offset` local
+// `76`, `busy` without `continue` `369`, and `current != NONE` first `378`. Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

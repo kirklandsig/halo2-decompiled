@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-13: 11201 functions match
+
+```
+matched 11201 of 11326 game functions (2536420 of 2786206 bytes, 91.03%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 616 (#2079): `0x200462` match.
+
+## 2026-12-13: 11200 functions match
+
+```
+matched 11200 of 11326 game functions (2535571 of 2786206 bytes, 91.00%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted), and `0x24cf66` regained:
+- @DigitalEpidemic's #2063: 0x2bcd0 matched, with 0x25dc0 moved unchanged into its own /Ob1 file (retail calls it out of line at both of its sites); 0x24cf66 regained and 0x41640 lost as accepted link-time coin flips (their source is unchanged).
+
+## 2026-12-12: 11199 functions match
+
+```
+matched 11199 of 11326 game functions (2532870 of 2786206 bytes, 90.91%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 615 (#2078): `0x245540` match.
+
+## 2026-12-12: 11198 functions match
+
+```
+matched 11198 of 11326 game functions (2532087 of 2786206 bytes, 90.88%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 614 (#2076): `0x1d69d0` match.
+
+## 2026-12-12: 11197 functions match
+
+```
+matched 11197 of 11326 game functions (2531831 of 2786206 bytes, 90.87%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 613 (#2073): `0x1608e0` match.
+
 ## 2026-12-12: 11196 functions match
 
 ```

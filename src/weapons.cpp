@@ -4829,6 +4829,29 @@ struct s_weapon_projectile_creation
 // slot 732. NOT kept: a new field pointer, 5197/5212 B and the no-driver edge still reloads the actor.
 // Tracer suppression by conjunction or default false 995/900, refining the zero test 888, reset on the other
 // arm 993, nonzero ternary 888, suppression from both arms 995.
+// M3 lane 11 r238 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212 B,
+// frame 0x1e9c). The parent walk: ours keeps the first parent field in EDX across the walk and reloads the actor from
+// its home on the no-parent path; retail keeps the parent field in ECX and the actor in EDX. A forced-ranking search
+// over the actor and first-parent decisions gives 840 at best (the actor's register choice alone). Forms: the unit
+// tag declared first in the unit block 845 (same code); the final parent test as `active_index != unit_index` 789
+// (5200 B; positional only: it emits `cmp esi, [esp+0x48]` where retail has `cmp ecx, -1`, and it reads the same
+// fact through a second path, so it is a lead, not kept); a named `gunner_index` for the walk start and the final test 845 (same code); the final test
+// through the unit fetched again from its index 1145 (5192 B); the walk as a `for` with the step on the parent field
+// 1233 (5244 B). Body unchanged.
+// M3 lane GC r59 (24 untried compiled fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH; control
+// 845 at 5200/5212 B, +0x1, frame 0x1e9c/0x1e98, al=729, mk=237; body unchanged): existing shared `vector3f_add_scaled`
+// for the actor-speed adjustment 840 (`5200 B, al=716, mk=219`, -5 under keep bar, fixes the actor-speed velocity block);
+// `byte *` current-unit walk without `parent` local 989 (`5192 B`, snaps all five walk registers EDI/ESI/EDX/EBP/EBX
+// and actor check to retail, still reloads `[esp+0x14]` on the no-parent edge; + `unit_tag` first 989, + single-if `||`
+// tracer 1132 at `0x1ea0`, + indexed `markers[marker_index]` 1097, + first-parent local 843, + 1-use gunner-slot pointer
+// 784 positional at `al=729, mk=242`, + retail spread/owner/damage/add_scaled order 813 at `al=682, mk=189`); `long *`
+// parent-slot walk (`while` or `for`) 784 (`5200 B, al=729, mk=242`, positional lockstep re-sync at tail, NOT kept: new
+// field pointer and `mk` worse; + `unit_tag` first 784, + `tracer ||` + indexed markers 1100 at `5212 B, 0x1ea0`, + all
+// retail extras 1107 at `5216 B, mk=181`, + initial-parent local 732 at `al=730, mk=238`, + clean retail extras 760 at
+// `5199 B, al=694, mk=197`); on HEAD: `damage` store order 844 (`al=711, mk=220`), `axis` before `upper` 823 (`5199 B,
+// al=718, mk=231`, NOT kept: statement order), `owner` store order 845 (`mk=235`), all retail extras combined 983. Frame
+// stays 0x1e9c (0x1ea0 on `tracer ||`) because `[esp+0x14]` keeps its no-parent reload and 17 references.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
