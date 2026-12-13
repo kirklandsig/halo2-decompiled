@@ -11,6 +11,7 @@
 #include "effects.h"
 #include "unknown_1cafc0.h"
 #include "unit_requests.h"
+#include "unknown_1e1f20.h"
 #include "object_tag_definitions.h"
 #include "bit_vector.h"
 #include "axis_rotation.h"
@@ -4009,7 +4010,7 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 845 (was 943): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
+// score 734 (was 845): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
 // earlier 1120). Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
@@ -4920,6 +4921,33 @@ struct s_weapon_projectile_creation
 // `edge * (1.0f - scale) + low * scale` 845, the spread block through a file-local inline helper taking the barrel
 // fraction as a parameter (diagnostic) 845 (the same code each: the fraction load stays below the selects); the
 // synchronized point brace-initialised with three zeros 1159. Body unchanged.
+// AC722. At 845 the frame is 0x1e9c, with the no-driver reload from +0x14 and separate dual and tracer bytes.
+// Including the original unit in the walk 1170, reading the final fields after that walk 1149. unit_get_current_weapon
+// and unit_action_pool_hand_weapon_get 845 each. With the first, driver_index by active index 1123, by value 845,
+// all selected fields by index 1043. actor_moving_get, named seat and holder fields 845 each, two object_get
+// owner reads 1110, named seat with a single rejection 843. Last driver or original unit by index or pointer 996
+// each, separate no-driver arm 1112, driver result with single tracer and rejection stores 1110.
+// unit_weapon_in_slot, weapon_get_owner_unit_index, weapon_get_102e10 or object_get for the new object 734 each.
+// NOT kept: 5197 B, further from 5212, with the same extra reload. weapon_inventory_unit_get 1159, mark player
+// via object_get 1110. With vector3f_add_scaled the owner getter gives 840, slot 980, named rejection 838 (seven points).
+// Single aim rejection 1144, excluding type one first 1032, scale result passed into vector3d_from_points3d 845.
+// Separate point sum 1095, vector sum via vector3f_add 1176 (retail's three multiplies but result at +0x1c4),
+// component loop 1140, scale_particle_vector_2b 845.
+// On the complete frame with indexed markers, early axis and named marker and clip inputs, vector3f_add_scaled
+// 787, suppression from the widened mode 914, early fraction and owner and node store order 1049, selection
+// local to the multi-marker arm 859, target first and event store order 835. On 835 the inherited dot in
+// j,k,i order gives 1107, plus basis_dot_xzy on the projection 1127. Testing the holder and advancing through
+// its link gives 701 at 5212 B (three trailing int3), first +0x170, ECX and EDX setup for 0x101b10 reversed.
+// Both 0x24c adds and the actor in EDX now agree. Selection still emits jne in place of sete, test and je.
+// On 701, owner index first on both paths and unit after geometry 702. On 702, chained factors 1048, single
+// admission expression 702, preset selection 830 (sete, test and je with the retail frame), widened slot 700
+// (5216 B, frame back to 0x1e9c and actor at +0x18). The 830 form has 1146 aligned instructions out of 1198.
+// In-place vector3f_add on 701 gives 1079, on 830 gives 778 (whole average loop agrees, 1150 aligned).
+// On 830, basis_dot_xzy on the first or both dots 1089/1088, function_x84d9e8 on both rotations 1119.
+// NOT kept: order of active index, axis, target and stores, one-use inputs, repeated indexing, local flags
+// and new field pointer are match-only. Direct mode test diagnostic only. Each lead held as a patch.
+// Kept (AC r722, machine 3 review): the primary test reads the slot through unit_weapon_view_get and
+// unit_weapon_in_slot, the shared form matched code uses, 845 -> 734 (5197 B); the 845 trials above predate it.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5048,11 +5076,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
                 if (player_index != NONE)
                 {
-                    s_weapon_unit *original_unit = WEAPON_UNIT_GET(unit_index);
-                    short primary_slot = (signed char)*((byte *)original_unit + 0x212);
-                    long primary_index = NONE;
-                    if (primary_slot != NONE) primary_index = original_unit->weapon_indices[primary_slot];
-                    bool primary = primary_index == weapon_index;
+                    bool primary = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) == weapon_index;
                     if ((WEAPON_BYTE_AT(barrel_definition, 0) & 1) && aim->object_index != NONE &&
                         WEAPON_REAL_AT(aim, 0x1c) > 0.0f)
                     {
