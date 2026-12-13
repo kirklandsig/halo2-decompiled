@@ -15,8 +15,13 @@
 
    A frame is one pass of the main loop, function_12b450 0x12b450, in its
    order, without its last but one call, function_223240 0x223240, which
-   draws the frame and waits for the vertical blank; the test paces the
-   frames itself.
+   draws the frame and waits for the vertical blank. The test waits for
+   that blank itself, by the game's own wait (main_time_wait_for_vblank
+   0x12b2e0, on the count the port's graphics device advances 60 times a
+   second), after sleeping until it is nearly due: the game asks for a
+   frame every second blank, and function_12b0e0 0x12b0e0 gives each frame
+   that long, so the game runs at its own speed (30 ticks a second; before
+   round 231 the test slept 16 ms a frame and the game ran twice as fast).
 
    "menu" is the game's own way in: the first pass asks for the main menu
    (function_18f1c0 0x18f1c0) and function_18e810 0x18e810 loads it. Since
@@ -31,14 +36,14 @@
    interface heap itself. Then both take the steps the game's own screens
    would take, by the game's own functions:
    1. the join's stand-ins, as system_link_test.cpp has them (its head
-      comment says why): the streams' message types and the own clients'
-      eight slots, checked again after each map's load (a stage that
-      builds the connections anew drops them); with PORT_TEST_GAME_OWN_CLIENTS
-      set, the connections keep the game's own clients (a tree with the
-      eight slots of retail's 0x450d40); with "direct", also the
-      network's memory stage
+      comment says why): the streams' message types, checked again after
+      each map's load (a stage that builds the connections anew drops
+      them); with "direct", also the network's memory stage
       (function_81780 0x81780; with a map, the stage table runs it) and
-      the user interface heap (function_1a474c 0x1a474c);
+      the user interface heap (function_1a474c 0x1a474c). The connections
+      keep the game's own clients: since 2026-12-12 the game source gives
+      their class (c_base_450d40) the eight slots of retail's table at
+      0x450d40, so the eight-slot stand-in of rounds 228 to 230 is gone;
    2. controller 0 signs in with a new profile, as the profile screens do
       (player_profile_initialize 0x1a07b0, player_slot_set_profile
       0x18fb34), so the session interface has a local user (function_64610
@@ -62,8 +67,17 @@
       for it) before they take both copies through the start of the game
       (start-game 0x6e500, in-game 0x6eb90, which launches the game,
       function_06ec80 0x6ec80) and the main loop loads the map
-      (function_18e810); then 10 s of frames in the map, in which the game
-      time must advance.
+      (function_18e810); then frames in the map (PORT_TEST_MAP_SECONDS,
+      10 s by default), in which the game time must advance. Each copy
+      samples every player's unit position each frame; the host walks its
+      player with port/runtime's scripted gamepad (slot 0) and checks that
+      it walks on the ground and that the players the stick does not move
+      stand, and writes its samples ("host-samples"); the client checks
+      that it has the players where the host has them, that it sees the
+      host's player walk on the ground as far as the host has it walk, and
+      that the other players stand on its ground too: the game state the
+      host sends, arriving and applied (the game runs distributed, so it
+      is not the host's inputs that arrive).
    Each copy prints the session's state, its members' map status, its own
    map status and the map copy's state (function_2141f0 0x2141f0) as it
    goes, and a "stop:" line where it stops.
@@ -95,6 +109,10 @@
 #include "player_profile_storage.h"
 #include "network_lifecycle.h"
 #include "physical_memory.h"
+#include "counters_storage.h"
+#include "player_queries.h"
+#include "data_array.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -163,7 +181,6 @@ unsigned int __attribute__((cdecl)) port_link_test_milliseconds(void);
 int __attribute__((cdecl)) port_link_test_write(const char *path, const void *data, int size);
 int __attribute__((cdecl)) port_link_test_read(const char *path, void *data, int size);
 void __attribute__((cdecl)) port_link_test_exit(int status);
-int __attribute__((cdecl)) port_link_test_has_setting(const char *name);
 void __attribute__((cdecl)) port_link_test_report_faults(void);
 }
 
@@ -212,6 +229,29 @@ static bool direct_way_in;
 /* the join's stand-ins, once on, are put back after each map's load */
 static bool stand_ins_on;
 static void stand_ins_after_load(void);
+
+/* the end of a frame, as function_223240 0x223240 ends it: the vertical
+   blank the frame asked for (function_12b0e0 0x12b0e0 keeps it, one more
+   than the wait's target, in g_4e6398); sleeps until the blank count
+   (g_485ab0, which the port's graphics device advances) is that close,
+   then waits as the game does (main_time_wait_for_vblank 0x12b2e0, which
+   spins); at most 100 ms, after which it does not wait */
+void main_time_wait_for_vblank(void);
+extern s_connection_counter g_4e6398;
+static void pace(void)
+{
+	for (int i = 0; i < 50; i++)
+	{
+		__int64 now = *(__int64 volatile *)&g_485ab0;
+		__int64 asked = *(__int64 volatile *)&g_4e6398;
+		if (now >= asked - 1)
+		{
+			main_time_wait_for_vblank();
+			return;
+		}
+		port_link_test_sleep(2);
+	}
+}
 
 /* function_12b450 0x12b450, in its order, without function_223240 */
 static void frame(void)
@@ -317,7 +357,8 @@ static void status(const char *label)
 	fflush(NULL);
 }
 
-/* frames, about 60 a second, for milliseconds, or until done() says so */
+/* frames, as many a second as the game asks for, for milliseconds, or
+   until done() says so */
 static bool frames(unsigned int milliseconds, bool (*done)(void))
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -326,7 +367,7 @@ static bool frames(unsigned int milliseconds, bool (*done)(void))
 		if (done && done())
 			return true;
 		frame();
-		port_link_test_sleep(16);
+		pace();
 		if (port_link_test_milliseconds() - last_status >= 2000)
 		{
 			last_status = port_link_test_milliseconds();
@@ -361,33 +402,12 @@ static int menu(const char *directory)
    test leaves out with the main menu) ---- */
 
 void __stdcall function_81780(long stage);
-struct s_bitstream;
-class test_own_client
-{
-public:
-	virtual long v0() { return 0; }
-	virtual bool should_close(long *) { return false; }
-	virtual bool has_data(bool *) { return false; }
-	virtual long reserve_bits(long, long) { return 0; }
-	virtual bool write_packet(long, s_bitstream *, long, long) { return false; }
-	virtual long read_packet(long *, s_bitstream *) { return 0; }
-	virtual void message_delivered(long) {}
-	virtual void message_lost(long, bool) {}
-};
-static test_own_client own_client;
-
 void __stdcall function_1a474c(long stage);
-
-/* with PORT_TEST_GAME_OWN_CLIENTS set (system_link_game_test.py
-   --game-own-clients) the connections keep the game's own clients: for a
-   tree whose c_base_450d40 has the eight slots of retail's table at
-   0x450d40 (round 230's stop B patch) */
-static bool game_own_clients;
 
 static void stand_in_memory_stage(void)
 {
 	/* with the main menu loaded, its stage has run the table (the memory
-	   stage and the interface heap): only the own clients are stood in */
+	   stage and the interface heap): only the streams are stood in */
 	if (leave_out_main_menu)
 	{
 		function_81780(1);
@@ -395,17 +415,13 @@ static void stand_in_memory_stage(void)
 		   it before the system link list; here the sign-in's dialog needs it) */
 		function_1a474c(1);
 	}
-	if (!game_own_clients)
-		for (long i = 0; i < g_4d87d0; i++)
-			*(void **)&link_connection_get(i)->own_client = *(void **)&own_client;
 	stand_ins_on = true;
-	char const *clients = game_own_clients ? "the game's own clients" : "eight-slot own clients";
 	if (leave_out_main_menu)
-		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with %s\n",
-			who, g_4d87d0, clients);
+		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with the game's own clients\n",
+			who, g_4d87d0);
 	else
-		printf("%sjoin stand-in: the main menu's stage made %ld connections, with %s\n",
-			who, g_4d87d0, clients);
+		printf("%sjoin: the main menu's stage made %ld connections, with the game's own clients\n",
+			who, g_4d87d0);
 }
 
 /* host and client, the game's own way in: the main menu first, as the menu
@@ -433,29 +449,14 @@ static void stand_in_streams(void)
 
 /* a map's load may run the stage table again (function_18ef00 0x18ef00);
    function_81780 0x81780 then builds the connections and their streams
-   anew, with the game's three-slot own clients. Once the stand-ins are on,
-   each frame checks them right after the load (function_18e810 0x18e810),
-   before the network's update calls a connection client's eighth slot,
-   and puts back any the stage dropped (from the main menu to a
-   multiplayer map none was dropped in round 229's runs) */
+   anew. Once the stand-ins are on, each frame checks the streams right
+   after the load (function_18e810 0x18e810), before the network's update
+   uses them */
 static void stand_ins_after_load(void)
 {
 	if (!stand_ins_on)
 		return;
-	long put = 0;
-	for (long i = 0; i < g_4d87d0 && !game_own_clients; i++)
-	{
-		void **table = (void **)&link_connection_get(i)->own_client;
-		if (*table != *(void **)&own_client)
-		{
-			*table = *(void **)&own_client;
-			put++;
-		}
-	}
 	stand_in_streams();
-	if (put)
-		printf("%sjoin stand-in: %ld own clients put back after the stage rebuilt the connections (%ld connections)\n",
-			who, put, g_4d87d0);
 }
 
 /* ---- the game's functions the steps call, as their files declare them ---- */
@@ -554,6 +555,463 @@ static void sign_in(void)
 	check(signed_in(), "the session interface has a local user (function_64610 0x64610)");
 }
 
+/* ---- in the map: the game time, the host's player walking, and what the
+   client sees of it ---- */
+
+/* the runtime's gamepad slots (port/runtime/host_input.h): the host plugs
+   a gamepad into the first port once its map is loaded and walks its
+   player with the left stick */
+extern "C" {
+void __attribute__((cdecl)) port_gamepad_connect(int port);
+void __attribute__((cdecl)) port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y);
+int __attribute__((cdecl)) port_link_test_setting_number(const char *name, int fallback);
+}
+
+enum
+{
+	SAMPLED_PLAYERS = 4,	/* the first four player slots */
+	MAXIMUM_SAMPLES = 8192	/* one a frame: over four minutes at 30 a second */
+};
+
+/* each frame in the map: the game time and the position of each sampled
+   player's unit */
+struct s_player_sample
+{
+	long game_time;
+	long unit_mask;		/* bit i: player i has a unit */
+	real position[SAMPLED_PLAYERS][3];
+};
+
+/* what the host hands the client after its frames in the map (the file
+   host-samples in the shared folder) */
+struct s_host_samples
+{
+	long count;
+	long walker;		/* the player whose unit the host's stick moved, or NONE */
+	long walker_on_ground;	/* how far (hundredths) it walked on the ground */
+	s_player_sample samples[MAXIMUM_SAMPLES];
+};
+
+static s_host_samples own_samples;
+static s_host_samples host_samples;
+
+/* the position of a player's unit (the object's position at 0x64, as the
+   object code reads it: unknown_0b7740.cpp); false when the player slot is
+   free or has no unit */
+static bool player_unit_position(long player_index, real *position)
+{
+	if (!g_4e8c24 || !g_4e0300)
+		return false;
+	byte *player = datum_get_absolute_inlined(g_4e8c24, player_index);
+	if (!player)
+		return false;
+	byte *header = datum_get_inlined(g_4e0300, ((s_player_datum *)player)->unit_index);
+	byte *object = header ? *(byte **)(header + 8) : NULL;
+	if (!object)
+		return false;
+	memcpy(position, object + 0x64, sizeof(real) * 3);
+	return true;
+}
+
+/* the game's collision ray (0x1697c0, as bipeds.cpp declares it); its
+   result starts with the kind of surface hit and the fraction of the ray,
+   then the point (s_biped_collision, bipeds.cpp) */
+struct s_collision_result_1697c0;
+bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
+
+/* each player's unit when last sampled, to see a new one */
+static long sampled_units[SAMPLED_PLAYERS] = {NONE, NONE, NONE, NONE};
+
+/* the ground under a player's new unit: a ray from half a unit above its
+   position to 20 below, with the flags of the biped's footstep probe
+   (0x84000d, bipeds.cpp) and, the unit left out, of its standing probe
+   (0x800001) */
+static void ground_under(long player_index, long unit_index, const real *position)
+{
+	static const long flags[2] = {0x84000d, 0x800001};
+	printf("%splayer %ld has a new unit 0x%lx at (%.3f %.3f %.3f) at game time %ld:", who, player_index,
+		(unsigned long)unit_index, position[0], position[1], position[2], g_510c54 ? g_510c54->game_time : -1L);
+	for (int k = 0; k < 2; k++)
+	{
+		point3f start;
+		vector3f down;
+		start.x = position[0];
+		start.y = position[1];
+		start.z = position[2] + 0.5f;
+		down.i = 0.0f;
+		down.j = 0.0f;
+		down.k = -20.5f;
+		union
+		{
+			byte bytes[0x100];
+			struct { long type; real t; real point[3]; } hit;
+		} result;
+		memset(&result, 0, sizeof(result));
+		bool hit = function_1697c0(flags[k], &start, &down, unit_index, NONE, (s_collision_result_1697c0 *)&result);
+		if (hit)
+			printf(" ray 0x%lx hits (kind %ld) at z %.3f, %.3f below", (unsigned long)flags[k], result.hit.type,
+				result.hit.point[2], position[2] - result.hit.point[2]);
+		else
+			printf(" ray 0x%lx hits nothing", (unsigned long)flags[k]);
+	}
+	printf("\n");
+	fflush(NULL);
+}
+
+static void sample_players(void)
+{
+	if (own_samples.count >= MAXIMUM_SAMPLES)
+		return;
+	s_player_sample *sample = &own_samples.samples[own_samples.count++];
+	memset(sample, 0, sizeof(*sample));
+	sample->game_time = g_510c54 ? g_510c54->game_time : NONE;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long unit_index = NONE;
+		if (player_unit_position(i, sample->position[i]))
+		{
+			sample->unit_mask |= 1 << i;
+			unit_index = ((s_player_datum *)datum_get_absolute_inlined(g_4e8c24, i))->unit_index;
+			if (unit_index != sampled_units[i])
+				ground_under(i, unit_index, sample->position[i]);
+		}
+		sampled_units[i] = unit_index;
+	}
+}
+
+static real separation(const real *a, const real *b)
+{
+	real dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+	return (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
+}
+
+/* how far a player's unit went across: the length of its path in x and
+   y, from sample to sample, leaving out steps of more than half a unit (a
+   new unit, a spawn somewhere else) and gaps without a unit; on the ground
+   only, it counts only the steps that rise or drop no more than they go
+   across (as a walk up or down a slope does, not a fall) */
+static real walked(const s_host_samples *samples, long player_index, bool on_ground)
+{
+	const real *last = NULL;
+	real result = 0.0f;
+	for (long i = 0; i < samples->count; i++)
+	{
+		const s_player_sample *sample = &samples->samples[i];
+		if (!(sample->unit_mask & (1 << player_index)))
+		{
+			last = NULL;
+			continue;
+		}
+		const real *here = sample->position[player_index];
+		if (last)
+		{
+			real flat_here[3] = {here[0], here[1], 0.0f}, flat_last[3] = {last[0], last[1], 0.0f};
+			real step = separation(flat_here, flat_last);
+			real rise = here[2] - last[2];
+			if (step <= 0.5f && (!on_ground || (rise < 0.0f ? -rise : rise) <= step + 0.01f))
+				result += step;
+		}
+		last = here;
+	}
+	return result;
+}
+
+/* how far a player's units fell in all (the drops in z from sample to
+   sample, under the same rule) and how many units it had (a new one after
+   a gap or a jump) */
+static real fallen(const s_host_samples *samples, long player_index, long *units)
+{
+	const real *last = NULL;
+	real result = 0.0f;
+	*units = 0;
+	for (long i = 0; i < samples->count; i++)
+	{
+		const s_player_sample *sample = &samples->samples[i];
+		if (!(sample->unit_mask & (1 << player_index)))
+		{
+			last = NULL;
+			continue;
+		}
+		const real *here = sample->position[player_index];
+		if (!last || separation(here, last) > 0.5f)
+			++*units;
+		else if (here[2] < last[2])
+			result += last[2] - here[2];
+		last = here;
+	}
+	return result;
+}
+
+/* the players the host's stick does not move: each must keep the one unit
+   it has and drop less than half a unit in all, which is a unit that
+   stands (one that falls through the ground drops until it is removed and
+   replaced by a new one); others is how many such players have a unit */
+static bool others_stand(const s_host_samples *samples, long walker, long *others)
+{
+	bool stand = true;
+	*others = 0;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long units = 0;
+		real fell = fallen(samples, i, &units);
+		if (i == walker || !units)
+			continue;
+		++*others;
+		if (units != 1 || fell >= 0.5f)
+			stand = false;
+	}
+	return stand;
+}
+
+/* where a player's unit is here and on the host: of this copy's samples in
+   which it has a unit, how many have one on the host within a quarter
+   second either side (8 ticks) and how many of those lie within 0.25 of
+   one of the host's positions in that window; the farthest such nearest
+   distance (a quarter second is 8 ticks of 1/30 s) */
+static void compare_with_host(long player_index, long *common, long *near, real *worst)
+{
+	const long window = 8;
+	*common = 0;
+	*near = 0;
+	*worst = 0.0f;
+	long first = 0;
+	for (long i = 0; i < own_samples.count; i++)
+	{
+		const s_player_sample *mine = &own_samples.samples[i];
+		if (!(mine->unit_mask & (1 << player_index)))
+			continue;
+		while (first < host_samples.count && host_samples.samples[first].game_time < mine->game_time - window)
+			first++;
+		real best = -1.0f;
+		for (long j = first; j < host_samples.count && host_samples.samples[j].game_time <= mine->game_time + window; j++)
+		{
+			const s_player_sample *theirs = &host_samples.samples[j];
+			if (!(theirs->unit_mask & (1 << player_index)))
+				continue;
+			real d = separation(mine->position[player_index], theirs->position[player_index]);
+			if (best < 0.0f || d < best)
+				best = d;
+		}
+		if (best < 0.0f)
+			continue;
+		++*common;
+		if (best <= 0.25f)
+			++*near;
+		if (best > *worst)
+			*worst = best;
+	}
+}
+
+/* the game time and the length of a tick (g_510c54), and the simulation
+   world (g_4cf77c, unknown_067e10.h): the game's mode
+   (g_4e6948, 2/3 a synchronous client/host, 4/5 a distributed
+   client/host), the world's state (function_68c00 0x68c00 maps the
+   modes to 3, 2, 5, 4) and step (4 when it runs, function_68250 0x68250),
+   the next block's number (unknown28, function_684e0 0x684e0), the blocks
+   a client has queued from the host (function_6ab90 0x6ab90), the number
+   of the last one it queued (unknown1210) and how many it has taken
+   (unknown120c, function_6ac30 0x6ac30), and each view's type, state and
+   whether it is established */
+static void world_status(const char *label)
+{
+	c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+	if (!world)
+		return;
+	printf("%s%s: game time %ld (ticks of %.4f s), mode %d, world state %ld step %ld, next block %ld, queued %ld, last queued %ld, taken %ld, views %ld",
+		who, label, g_510c54 ? g_510c54->game_time : -1L, g_510c54 ? g_510c54->rate : 0.0f,
+		g_4e6948 ? (int)g_4e6948->mode : -1,
+		world->state, world->unknown18, world->unknown28, world->block_count, world->unknown1210,
+		world->unknown120c, world->view_count);
+	for (long i = 0; i < world->view_count && i < 15; i++)
+	{
+		c_simulation_view *view = world->views[i];
+		if (view)
+			printf(" [type %d state %ld %s]", (int)view->type, view->state,
+				view->established() ? "established" : "not established");
+	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		real position[3];
+		if (player_unit_position(i, position))
+			printf("; player %ld at (%.3f %.3f %.3f)", i, position[0], position[1], position[2]);
+	}
+	printf("\n");
+	fflush(NULL);
+}
+
+/* the host's stick: still for the first second, then forward, right, back
+   and left, two seconds each, over and over */
+static void host_stick(unsigned int milliseconds)
+{
+	static const short directions[4][2] = {{0, 32767}, {32767, 0}, {0, -32767}, {-32767, 0}};
+	static const unsigned char analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	short x = 0, y = 0;
+	if (milliseconds >= 1000)
+	{
+		long phase = (long)((milliseconds - 1000) / 2000) % 4;
+		x = directions[phase][0];
+		y = directions[phase][1];
+	}
+	port_gamepad_set_state(0, 0, analog, x, y, 0, 0);
+}
+
+/* both copies, once the map is loaded: frames for the seconds asked for
+   (PORT_TEST_MAP_SECONDS, 10 by default), in which the game time must
+   advance; the host walks its player on the ground, and the client must
+   see it walk there where the host has it; the other players must stand */
+static void in_the_map(const char *directory)
+{
+	bool hosting = who[1] == 'h';
+	long seconds = port_link_test_setting_number("PORT_TEST_MAP_SECONDS", 10);
+	if (seconds < 1)
+		seconds = 1;
+	if (hosting)
+		port_gamepad_connect(0);
+	own_samples.count = 0;
+	own_samples.walker = NONE;
+	own_samples.walker_on_ground = 0;
+	long before = g_510c54 ? g_510c54->game_time : -1;
+	world_status("in the map");
+	unsigned int start = port_link_test_milliseconds(), shown = start;
+	while (port_link_test_milliseconds() - start < (unsigned int)seconds * 1000)
+	{
+		if (hosting)
+			host_stick(port_link_test_milliseconds() - start);
+		frame();
+		sample_players();
+		pace();
+		if (port_link_test_milliseconds() - shown >= 5000)
+		{
+			shown = port_link_test_milliseconds();
+			world_status("in the map");
+		}
+	}
+	if (hosting)
+		host_stick(0);
+	world_status("in the map, at the end");
+	long after = g_510c54 ? g_510c54->game_time : -1;
+	printf("%sin the map: game time %ld ticks, then %ld after %ld s of frames\n", who, before, after, seconds);
+	check(after > before, "the game runs in the map (the game time advances, g_510c54)");
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long units = 0;
+		real fell = fallen(&own_samples, i, &units);
+		if (units)
+			printf("%splayer %ld: %ld units, went %.3f across (%.3f of it on the ground), fell %.3f\n", who, i, units,
+				walked(&own_samples, i, false), walked(&own_samples, i, true), fell);
+	}
+	if (hosting)
+	{
+		/* the player the host's stick moves: the one that went farthest
+		   across, on the ground or in the air */
+		real most = 1.0f;
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		{
+			real d = walked(&own_samples, i, false);
+			if (d > most)
+			{
+				most = d;
+				own_samples.walker = i;
+			}
+		}
+		if (own_samples.walker == NONE)
+			printf("%sstop: no player moves with the host's stick (none went more than 1 across)\n", who);
+		check(own_samples.walker != NONE, "the host's player moves with its gamepad's stick (it goes more than 1 across)");
+		if (own_samples.walker != NONE)
+		{
+			long units = 0;
+			real ground = walked(&own_samples, own_samples.walker, true);
+			real fell = fallen(&own_samples, own_samples.walker, &units);
+			own_samples.walker_on_ground = (long)(ground * 100.0f);
+			if (ground <= 2.0f)
+				printf("%sstop: the host's player moves with the stick but does not walk on the ground: %.3f of its %.3f "
+					"across is on the ground, and its %ld units fell %.3f in all (they fall through the ground)\n",
+					who, ground, most, units, fell);
+			check(ground > 2.0f, "the host's player walks on the ground with its stick (more than 2 across on steps that do not fall)");
+			long others = 0;
+			bool stand = others_stand(&own_samples, own_samples.walker, &others);
+			if (!others)
+				printf("%sno other player has a unit, so none is checked for standing\n", who);
+			else if (!stand)
+				printf("%sstop: a player the stick does not move does not stand on the ground (it drops half a unit or more, or its unit is replaced)\n", who);
+			check(stand, "the players the host's stick does not move stand on the ground (each keeps its one unit and drops less than 0.5)");
+		}
+		char file[1024];
+		path(file, directory, "host-samples");
+		int size = (int)(sizeof(own_samples) - sizeof(own_samples.samples) +
+			own_samples.count * sizeof(own_samples.samples[0]));
+		check(port_link_test_write(file, &own_samples, size) == 0, "the host's samples are written for the client");
+		return;
+	}
+	/* the client: the host's samples, written once its frames in the map
+	   are done (30 s at most) */
+	unsigned int wait = port_link_test_milliseconds();
+	while (!file_there(directory, "host-samples") && port_link_test_milliseconds() - wait < 30000)
+		frames(200, NULL);
+	char file[1024];
+	path(file, directory, "host-samples");
+	int size = port_link_test_read(file, &host_samples, sizeof(host_samples));
+	bool have = size >= (int)(sizeof(host_samples) - sizeof(host_samples.samples)) &&
+		host_samples.count >= 0 && host_samples.count <= MAXIMUM_SAMPLES &&
+		size >= (int)(sizeof(host_samples) - sizeof(host_samples.samples) +
+			host_samples.count * sizeof(host_samples.samples[0]));
+	check(have, "the host's samples arrive (host-samples)");
+	if (!have)
+		return;
+	/* the game state the host sends: every player's unit where the host
+	   has it */
+	long all_common = 0, all_near = 0;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long common = 0, near = 0;
+		real worst = 0.0f;
+		compare_with_host(i, &common, &near, &worst);
+		if (common)
+			printf("%splayer %ld against the host: %ld samples with a unit on both, %ld within 0.25 of the host's path, the farthest %.3f\n",
+				who, i, common, near, worst);
+		all_common += common;
+		all_near += near;
+	}
+	check(all_common > 0, "the players' units are here as on the host (samples with a unit on both)");
+	check(all_near * 10 >= all_common * 9,
+		"the client has the players where the host has them (within 0.25 of the host's path, a quarter second either side, at nine in ten samples)");
+	long walker = host_samples.walker;
+	if (walker == NONE)
+	{
+		printf("%sstop: the host's player did not move (the host says why), so the client cannot see it move\n", who);
+		check(false, "the client sees the host's player move with the stick");
+		return;
+	}
+	real seen = walked(&own_samples, walker, false);
+	printf("%sthe host's player %ld went %.3f across on the host and %.3f here (%.2f and %.3f of it on the ground)\n",
+		who, walker, walked(&host_samples, walker, false), seen, host_samples.walker_on_ground / 100.0f,
+		walked(&own_samples, walker, true));
+	check(seen > 1.0f, "the client sees the host's player move with the stick (more than 1 across here too)");
+	/* and walk: on the ground here as on the host, and as far */
+	real seen_ground = walked(&own_samples, walker, true);
+	real host_ground = host_samples.walker_on_ground / 100.0f;
+	if (seen_ground <= 2.0f)
+	{
+		long units = 0;
+		real fell = fallen(&own_samples, walker, &units);
+		printf("%sstop: the client sees the host's player move but not walk on the ground: %.3f of its %.3f across "
+			"is on the ground here (%.2f on the host), and its %ld units fell %.3f in all\n",
+			who, seen_ground, seen, host_ground, units, fell);
+	}
+	check(seen_ground > 2.0f, "the client sees the host's player walk on the ground (more than 2 across on steps that do not fall, here too)");
+	check(host_ground > 2.0f && seen_ground * 4.0f >= host_ground * 3.0f,
+		"the client has the walk the host made (on the ground here, at least three quarters of the host's)");
+	long others = 0;
+	bool stand = others_stand(&own_samples, walker, &others);
+	if (!others)
+		printf("%sno other player has a unit here, so none is checked for standing\n", who);
+	else if (!stand)
+		printf("%sstop: a player the host's stick does not move does not stand on the client's ground (it drops half a unit or more, or its unit is replaced)\n", who);
+	check(stand, "the players the host's stick does not move stand on the client's ground too (each keeps its one unit and drops less than 0.5)");
+}
+
 /* both copies: from the start of the countdown to the map, as far as the
    game goes */
 static void to_the_map(const char *directory, unsigned int limit)
@@ -564,7 +1022,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 	{
 		frame();
 		stand_in_streams();
-		port_link_test_sleep(16);
+		pace();
 		c_class_58d20 *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner ||
 			port_link_test_milliseconds() - shown >= 5000))
@@ -581,13 +1039,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 		{
 			step("the map is loaded");
 			tell(directory, who[1] == 'h' ? "host-loaded" : "client-loaded");
-			/* the game in the map: its clock (g_510c54) runs with the
-			   frames */
-			long before = g_510c54 ? g_510c54->game_time : -1;
-			frames(10000, NULL);
-			long after = g_510c54 ? g_510c54->game_time : -1;
-			printf("%sin the map: game time %ld ticks, then %ld after 10 s of frames\n", who, before, after);
-			check(after > before, "the game runs in the map (the game time advances, g_510c54)");
+			in_the_map(directory);
 			break;
 		}
 	}
@@ -629,7 +1081,7 @@ static int host(const char *directory, long map_id)
 	for (int i = 0; i < 120 && !network_session_manager_get_hosted_session(&hosted); i++)
 	{
 		frame();
-		port_link_test_sleep(16);
+		pace();
 	}
 	check(hosted != NULL, "the session is hosted (0x59840)");
 	if (!hosted)
@@ -642,7 +1094,7 @@ static int host(const char *directory, long map_id)
 	{
 		frame();
 		stand_in_streams();
-		port_link_test_sleep(16);
+		pace();
 	}
 	check(hosted->member_count == 2, "the client joins: two members");
 	session_status("joined");
@@ -712,7 +1164,7 @@ static int client(const char *directory)
 	while (index == NONE && port_link_test_milliseconds() - start < 10000)
 	{
 		frame();
-		port_link_test_sleep(16);
+		pace();
 		index = function_199b6a(NONE);
 	}
 	check(index != NONE, "the host's session is on the system link list within 10 s");
@@ -727,7 +1179,7 @@ static int client(const char *directory)
 	{
 		frame();
 		stand_in_streams();
-		port_link_test_sleep(16);
+		pace();
 	}
 	printf("%sthe join ended with %ld\n", who, joining->unknown104);
 	check(joining->unknown104 == 2, "the join succeeds (2)");
@@ -749,7 +1201,6 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		return 2;
 	}
 	port_link_test_report_faults();
-	game_own_clients = port_link_test_has_setting("PORT_TEST_GAME_OWN_CLIENTS") != 0;
 	if (strcmp(argv[1], "menu") == 0)
 		menu(argv[2]);
 	else if (strcmp(argv[1], "host") == 0 && argc > 4)

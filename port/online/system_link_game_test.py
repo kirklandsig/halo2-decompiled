@@ -16,6 +16,16 @@ of the port's start-up. Then:
    PORT_ONLINE_LINK_BASES, so broadcasts go to 127.255.255.255 and nothing
    leaves this machine. --mode menu runs the first, --mode game the pair.
 
+5. Once the map is loaded, the host and the client run --map-seconds of
+   frames in it (10 by default), in which the game time must advance. The
+   host plugs a gamepad into its first port (the runtime's slot calls; no
+   input device is searched) and walks its player with the left stick; it
+   checks that the player walks on the ground and that the other players
+   stand, and writes every frame's player positions to the shared folder
+   (host-samples); the client checks its own against them: every player's
+   unit where the host has it, the host's player walking on the ground as
+   far as the host has it walk, and the other players standing.
+
 Every copy reads the game's maps from the folder given by --drive-d (or
 HALO2_PORT_DRIVE_D): the user's own copy, read only. A copy's writable
 drives (its cache partitions, saves, preferences and fonts) are under its
@@ -26,7 +36,7 @@ Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
     python3 port/online/system_link_game_test.py --drive-d DIR --mode game     # the pair only
-    python3 port/online/system_link_game_test.py --drive-d DIR --game-own-clients  # no own-client stand-in
+    python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
 
 Output: build/port/TAG/system-link-game/ (the program, build.log, each
 copy's output.txt). The exit status is 0 when every step builds and every
@@ -45,6 +55,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RUN_SECONDS = 150
+MAP_SECONDS = 10
 
 
 def load(name, path):
@@ -112,14 +123,18 @@ def main():
                     "to look its path up as the lobby does (default: the first multiplayer map in DIR/maps)")
     ap.add_argument("--drive-d", default=os.environ.get("HALO2_PORT_DRIVE_D"),
                     help="the folder with the game's own files (maps/...): the user's copy, read only")
-    ap.add_argument("--seconds", type=int, default=RUN_SECONDS,
-                    help="how long the copies may run (default: %d)" % RUN_SECONDS)
+    ap.add_argument("--map-seconds", type=int, default=MAP_SECONDS,
+                    help="how long the host and the client run in the map (default: %d)" % MAP_SECONDS)
+    ap.add_argument("--seconds", type=int, default=None,
+                    help="how long the copies may run (default: %d, plus the map seconds past %d)"
+                    % (RUN_SECONDS, MAP_SECONDS))
     ap.add_argument("--keep-drives", action="store_true",
                     help="keep each copy's writable drives (deleted by default)")
-    ap.add_argument("--game-own-clients", action="store_true",
-                    help="leave the own clients' stand-in out: the connections keep the game's own "
-                    "clients (for a tree whose c_base_450d40 has retail's eight slots)")
     args = ap.parse_args()
+    if args.map_seconds < 1:
+        sys.exit("--map-seconds must be 1 or more")
+    if args.seconds is None:
+        args.seconds = RUN_SECONDS + max(0, args.map_seconds - MAP_SECONDS)
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
     if args.map is None:
@@ -169,9 +184,11 @@ def main():
                        HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d))
         run_env.pop("PORT_ONLINE_BROADCAST", None)
         run_env.pop("PORT_ONLINE_LINK_BASES", None)
-        run_env.pop("PORT_TEST_GAME_OWN_CLIENTS", None)
-        if args.game_own_clients:
-            run_env["PORT_TEST_GAME_OWN_CLIENTS"] = "1"
+        # the host's gamepad is the test's own (plugged in once its map is
+        # loaded): the runtime searches no input device and runs no script
+        run_env["HALO2_PORT_GAMEPADS"] = "0"
+        run_env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
+        run_env["PORT_TEST_MAP_SECONDS"] = str(args.map_seconds)
         if others:
             run_env["PORT_ONLINE_LINK_BASES"] = others
         output = open(os.path.join(folder, "output.txt"), "w")
