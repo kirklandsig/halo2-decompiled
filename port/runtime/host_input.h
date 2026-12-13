@@ -1,8 +1,8 @@
 /* port/runtime/host_input.h: the runtime's gamepad slots as plain C calls,
    for host input code: what an input backend calls to plug a gamepad into
    one of the game's four ports, give its state and read the rumble the game
-   asked for, and the Linux event-device backend's own entry point
-   (gamepad_evdev.c). C calling convention on both sides, no platform types
+   asked for, the Linux event-device backend's own entry point
+   (gamepad_evdev.c), and the scripted gamepad's check (gamepad_script.c). C calling convention on both sides, no platform types
    (the game's WORD and BYTE are 16 and 8 bits), so host code and a game
    object (Microsoft ABI, fast call by default) can both include it. */
 #ifndef PORT_HOST_INPUT_H
@@ -43,6 +43,16 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
    when it ends, and the gamepad is taken out. HALO2_PORT_GAMEPAD_SWAP_XY=1
    when a gamepad is attached swaps its BTN_X and BTN_Y. */
 int PORT_HOST_CALL port_evdev_attach(int fd);
+
+/* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
+   naming a plain-text file of timed button presses and stick positions,
+   the game's XInitDevices plugs a gamepad into the first port and replays
+   the file into it, in place of the event-device search (the file's form
+   is in gamepad_script.c and the README). port_gamepad_script_check reads
+   a script without running it and reports each line it cannot read on the
+   standard error: the number of steps it would make (a press is two, its
+   down and its up), or -1 when the file cannot be read. */
+int PORT_HOST_CALL port_gamepad_script_check(const char *path);
 
 #ifdef __cplusplus
 }

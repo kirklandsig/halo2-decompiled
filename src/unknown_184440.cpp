@@ -1053,6 +1053,18 @@ __forceinline bool function_184448(long arg_0)
 // direct normal output 976, normal input 979, both inputs 1020. real_point3d_set on output from the scaled
 // copy, a scale-or-copy choice or three results 1014/1005/1014, with direct normal output 977/985/977. Direct normal
 // output and point input 1028. NOT kept: larger frame, shorter body or combined changes.
+// M3 lane 6 r317 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d). Head reading: retail loads the start face into EDI before the first test, stores the NULL
+// instance straight to its home (+0x98) in the NONE arm, keeps the list in ECX and forms the start face's address
+// with an unfolded `lea` before its group read. Forms: the worklist membership search as a for loop with a break
+// 973 (same code); the worklist append as a store then a separate count increment 973 (same code); the start face's
+// foot point read through a pointer to the source point 978 (4590 B); the world-bounds updates through a pointer to
+// the vertex 979; the sound position through the existing real_point3d_set 973 (same code). Body unchanged.
+// M3 lane 8 r311 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d). Forms: the instance arm's surface list indexed through the instance table's own field rather
+// than the record pointer 973 (same code); the edge's far side as `field_8[0] != local_15` 987; the world-bounds
+// initialisation as six statements 976 (4590 B); the unflipped plane copied by four member statements 983 (4549 B);
+// the sound block behind an early return 973 (same code). Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

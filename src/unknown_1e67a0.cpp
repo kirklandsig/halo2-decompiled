@@ -1824,6 +1824,15 @@ struct s_physics_initial_state
 // (1385 B: every rotation product changes, none to retail's sides). Forms: the side-dot product with its two dots in
 // the other order 75; the moved-away dot with its vectors swapped 75; the sine and cosine named ahead of the rotation
 // 75 (the same code each); the turn test as `turning && c` 77. Body unchanged.
+// F561 (75). Still loads the axis first in four j/k products at the rotation.
+// Retain the memcpy destination from the initial up, forward or velocity store
+// 203/144/205, forward and up 202, all three 141. Forward restores both old-cross
+// products with forward.i. Up gives eight axis memory multiplies where retail has four.
+// has_graph, animation_id.valid or both 75 each, first channel pointer 133.
+// Stored animation at each use with fields or both methods 118/118, read once before
+// the guard with direct channel or pointer 129/137. Existing function_293133 with
+// local angle, product at call, sample scaled in place or direct axis 185/194/194/178.
+// NOT kept: destination pointers and alternate rotation.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

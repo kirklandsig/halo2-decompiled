@@ -23,6 +23,9 @@
    (host_paths.h): the compiler layer's fopen maps the game's C-library
    file names with it ("d:\launch.txt" in game_loop.cpp). */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -32,6 +35,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#endif
 
 #include "runtime.h"
 
@@ -47,12 +51,31 @@ static int port_drive_folder(char letter, char *folder, size_t size)
 		length = snprintf(folder, size, "%s", value);
 	else if ((value = getenv("HALO2_PORT_ROOT")) != NULL && *value)
 		length = snprintf(folder, size, "%s/%c", value, letter);
+#ifdef _WIN32
+	/* the user's local application data, as Windows programs keep theirs */
+	else if ((value = getenv("LOCALAPPDATA")) != NULL && *value)
+		length = snprintf(folder, size, "%s/halo2-port/%c", value, letter);
+	else
+		length = snprintf(folder, size, "halo2-port/%c", letter);
+#else
 	else if ((value = getenv("XDG_DATA_HOME")) != NULL && *value)
 		length = snprintf(folder, size, "%s/halo2-port/%c", value, letter);
 	else
 		length = snprintf(folder, size, "%s/.local/share/halo2-port/%c", getenv("HOME") ? getenv("HOME") : ".", letter);
+#endif
 	if (length < 0 || (size_t)length >= size)
 		return -1;
+#ifdef _WIN32
+	{
+		/* a folder named with backslashes takes slashes, which every
+		   Windows call reads alike, so the rest of the mapping has one
+		   separator */
+		int i;
+		for (i = 0; i < length; i++)
+			if (folder[i] == '\\')
+				folder[i] = '/';
+	}
+#endif
 	while (length > 1 && folder[length - 1] == '/')
 		folder[--length] = 0;
 	return 0;

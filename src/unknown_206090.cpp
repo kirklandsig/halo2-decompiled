@@ -1591,6 +1591,37 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // contact at each use (no normal pointer) 1383; the duplicate scan with a `found` flag set at the match (match-only:
 // a flag set inside a test) 1289, which gives retail's scan shape (the hit jumps straight past the append); the
 // append test as `local_75 == local_33` 1354. Body unchanged.
+// M3 lane 5 r322 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B, frame 0x5cc). Forms: the planar-velocity magnitude taken from `&local_58` itself in its arm 1327; the
+// velocity pointer chosen inside one `if (use_planar_velocity)` that also takes the magnitude 1357 (6249 B); the
+// tangent's dot written normal first 1291 (same code); the second projection's dot taken ahead of the `local_58` copy
+// 1392 (6239 B); the first projection's dot read from the contact field ahead of the `local_56` copy 1339 (6265 B).
+// Body unchanged.
+// M3 lane GB r120 (31 untried compiled fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, 1452/1455 insns, aligned 1364, masked
+// 963, imul 0/3; body unchanged): final-loop layout breakthrough (`while` release loop scheduled ahead of the `local_86`
+// search loop, matching retail's CFG): using two file-local inline impact-list count/element accessors in both the
+// `local_79` and `local_87` loops paired with `if (local_85) { impact_set_contact_from_component(...); continue; }`
+// ahead of the `while` release loop flips the final loop to retail's `while`-first order on every tested base -- on
+// main 1416 (6263 B, 1457/1455, aligned 1292, masked 881 [-82]; without `if (local_85) ... continue` 1368; replacing
+// the accessors with inline expressions 1430 / with direct return 1435, caching `local_80`/`local_81` in the inner
+// loop 1388 or 1414, or late `local_81` with found-first `else` 1407 all revert to search-first). Other forms on main:
+// `vector3f_add` with `&local_4` first at both velocity sums 1291 (same code); sharing one loop counter across the
+// wheel and contact loops 1291 (aligned 1360); a file-local two-output vector decomposition helper at the closing
+// steering projection 1354 (6249 B) and at all four projection sites 1384 (6198 B, masked 941). On the held real-forms
+// `imul=3/3` base (shared helpers replacing `function_206093..206096`, `contact` pointer, `use_planar_velocity` ahead
+// of three `field_82` ternaries, early kinetic `sqrt`, in-place normal copy, direct return; 1438 at 6186 B, frame
+// 0x590, masked 551; without typed point / `steer_weight` 1578 at frame 0x598, with the two-output decomposition helper
+// at all four sites 1679 at frame 0x588, with the two impact-list accessors 1511, with shared loop counter 1593):
+// adding the `while`-first impact-list accessors gives 1398 (-40 on that base, 6209 B, 1456/1455, frame 0x590, masked
+// 512, `imul=3/3`, `0x227990`/`0x2294a0` at retail's exact rows 1331/1365); with `vector3f_scale`+`vector3f_add` on
+// `local_60`, `(real)sqrt` static friction and `&shape_key` 1363 (6145 B, frame 0x598, aligned 1012, masked 493,
+// `while`-first); adding `normalize3d(&local_48) == g_45dbd8`, early `local_48`, a `found` flag on the duplicate scan
+// and direct `local_56` without the initial copy reaches masked 432 at 1439 (6193 B, frame 0x590, aligned 1005,
+// `imul=3/3`, `while`-first). Search-first variants on the `1438` base (inline accessors 1386, inner `local_80` 1437 /
+// 1396, clean `if/else` + late `sqrt` 1507 at `imul=0`, duplicate `found` flag 1387 at 6238 B, shared loop counter
+// 1418, `local_50` first + `havok_component_rigid_body_get` 1418, combined 1437, `local_60` scale+add 1405, direct
+// `local_56` 1445, `normalize3d(&local_48)` 1408, + early `local_48`/`found` 1428) stay search-first. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
