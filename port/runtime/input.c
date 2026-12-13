@@ -4,7 +4,9 @@
    input backend fills (port_gamepad_* below, declared in host_input.h).
    The runtime's own backend reads Linux event devices (gamepad_evdev.c)
    and starts with XInitDevices; with no gamepad found the runtime reports
-   none, which is how the game starts with none plugged in.
+   none, which is how the game starts with none plugged in. A run with no
+   input device can replay a script into the first port instead
+   (gamepad_script.c, HALO2_PORT_GAMEPAD_SCRIPT).
 
    What the callers rely on (unknown_1248b0.cpp):
    - XGetDeviceChanges returns nonzero when gamepads came or went since the
@@ -136,13 +138,16 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
 /* the game asks for four gamepads and voice devices at startup
    (function_1248b0); the slots are fixed, so nothing is set aside. The
    event-device backend starts here, so gamepads already plugged in show as
-   insertions at the game's first XGetDeviceChanges after it finds them. */
+   insertions at the game's first XGetDeviceChanges after it finds them;
+   with HALO2_PORT_GAMEPAD_SCRIPT set, the scripted gamepad starts instead
+   (gamepad_script.c), in the first port. */
 PORT_EXPORT(XInitDevices, "_XInitDevices@8");
 void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 {
 	(void)count;
 	(void)types;
-	port_evdev_start();
+	if (!port_gamepad_script_start())
+		port_evdev_start();
 }
 
 PORT_EXPORT(XGetDeviceChanges, "_XGetDeviceChanges@12");

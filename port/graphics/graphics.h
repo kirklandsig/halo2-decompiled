@@ -341,15 +341,25 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
    before it dropped, those across it cut into one or two, into out (room
    for twice count); how many are left */
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
+/* whether a triangle's colours and texture coordinates are weighed through
+   1/w: every corner before the eye and the three w not all the same */
+int port_triangle_perspective(struct port_triangle const *triangle);
+
+/* the draws shared between the drawing threads so far, and the threads
+   (0 before the first large draw; graphics_raster.c) */
+void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
 
 /* ---- the pixel stage (graphics_pixel.c) ---- */
 
-/* a stage's texture as the pixel stage reads it: level 0 */
+/* a stage's texture as the pixel stage reads it: level 0 (of each face,
+   for a cube map) */
 struct port_sampler
 {
 	int on;
 	int kind;                    /* how a texel is read (graphics_pixel.c) */
 	BYTE const *bits;            /* level 0, at the cached view */
+	int cube;                    /* a cube map: six faces, face_bytes apart */
+	DWORD face_bytes;
 	DWORD format, width, height, pitch, bytes;
 	int linear;                  /* coordinates in texels (else in fractions of the size) */
 	int swizzled;                /* texels in function_358d0's order */
@@ -368,6 +378,11 @@ struct port_pixel_state
 	D3DPIXELSHADERDEF definition;
 	DWORD final_constants[2];
 	DWORD texture_modes[PORT_TEXTURE_STAGES];
+	/* the dot-product modes: how each stage maps the texel it reads to a
+	   vector (PSDotMapping), and which earlier stage's texel it reads
+	   (PSInputTexture) */
+	DWORD dot_mappings[PORT_TEXTURE_STAGES];
+	DWORD input_textures[PORT_TEXTURE_STAGES];
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
 	int magnified[PORT_TEXTURE_STAGES];
 	int blend;
@@ -383,6 +398,19 @@ struct port_pixel_state
 	BYTE *depth_bits;
 	DWORD depth_physical, depth_pitch, depth_width, depth_height;
 	float depth_near, depth_far;
+	/* the stencil test (D3DRS_STENCILENABLE): the compare function, the
+	   reference and the mask both sides go through, the mask of the bits
+	   written, and the operations when the stencil test fails, when it
+	   passes and the depth test fails, and when both pass; on the depth
+	   target's low byte (depth_bits and its size above). late: the alpha
+	   test is on and a failing test changes the stencil, so the pixel's
+	   alpha is worked out before the tests */
+	int stencil, stencil_late;
+	DWORD stencil_function, stencil_reference, stencil_mask, stencil_write_mask;
+	DWORD stencil_fail, stencil_depth_fail, stencil_pass;
+	/* where the per-pixel counts go: port_pixel_counts, or a drawing
+	   thread's own (graphics_raster.c adds them up after the draw) */
+	struct port_pixel_counts *counts;
 };
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
@@ -400,7 +428,15 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 /* the depth test of a pixel at a depth (24 bits) against the depth
    target's word there: 1 when it passes */
 int port_pixel_depth_passes(struct port_pixel_state const *state, DWORD depth, DWORD word);
+/* the stencil test against the depth target's word there (its low byte):
+   1 when it passes */
+int port_pixel_stencil_passes(struct port_pixel_state const *state, DWORD word);
+/* the word after a stencil operation (D3DRS_STENCILFAIL, ZFAIL or PASS's
+   value) on its low byte, the bits the write mask covers alone */
+DWORD port_pixel_stencil_word(struct port_pixel_state const *state, DWORD operation, DWORD word);
 
+/* every member an unsigned long (graphics_raster.c adds two up member by
+   member) */
 struct port_pixel_counts
 {
 	unsigned long shaded;               /* pixels through a pixel program */
@@ -408,13 +444,17 @@ struct port_pixel_counts
 	unsigned long alpha_tested_out;     /* pixels the alpha test kept out */
 	unsigned long culled;               /* triangles the cull mode dropped */
 	unsigned long formats_unknown;      /* draws with a texture of a format the stage does not read */
-	unsigned long textures_unknown;     /* draws with a cube or volume texture */
+	unsigned long textures_unknown;     /* draws with a volume texture, or a cube map where a flat one is read */
 	unsigned long texture_modes_unknown;/* draws with a stage in a texture mode the stage does not run */
 	unsigned long software_for_backend; /* draws the drawing backend handed to this path */
 	unsigned long depth_tested_out;     /* pixels the depth test kept out */
 	unsigned long depth_clipped;        /* pixels outside the depth clip planes */
 	unsigned long near_cut;             /* triangles the near plane cut (the depth test on w) */
-	unsigned long stencil_unrun;        /* draws with the stencil test on (not run yet) */
+	unsigned long stencil_draws;        /* draws with the stencil test on */
+	unsigned long stencil_tested_out;   /* pixels the stencil test kept out */
+	unsigned long perspective;          /* triangles whose colours and texture coordinates were weighed through 1/w */
+	unsigned long cube_lookups;         /* pixels read from a cube map */
+	unsigned long dot_lookups;          /* pixels read through a dot-product texture mode */
 };
 extern struct port_pixel_counts port_pixel_counts;
 /* a triangle's corner to the fixed-point step both rasterisers work in:
@@ -576,6 +616,40 @@ int port_vulkan_read(struct port_target const *target, unsigned char *pixels);
 /* drops the image over this physical address, or every image */
 void port_vulkan_forget(DWORD physical);
 void port_vulkan_forget_all(void);
+
+/* ---- the drawing backend's shaders (graphics_shader.c) ---- */
+
+/* a draw's pixel stage by its shape alone (its constants and references
+   are a uniform buffer's, filled per draw): the texture modes and the
+   stages with a texture to read (a bit each, stage 0 the lowest; a stage
+   without one reads zero), the pixel program's combiner words, the alpha
+   test's compare function (0 none) and the depth mode (2 on w) */
+struct port_shader_key
+{
+	int program;
+	int depth;
+	DWORD alpha_function;
+	DWORD modes[PORT_TEXTURE_STAGES];
+	DWORD reads;
+	DWORD dot_mappings[PORT_TEXTURE_STAGES];
+	DWORD input_textures[PORT_TEXTURE_STAGES];
+	DWORD combiners;
+	DWORD stage_rgb_in[8], stage_rgb_out[8], stage_alpha_in[8], stage_alpha_out[8];
+	DWORD final_abcd, final_efg;
+};
+void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
+/* the SPIR-V words (count of them in count), from malloc; NULL when out
+   of memory. The vertex shader passes seven vectors on (the place, then
+   six to the fragment shader at locations 0 to 5: the colour, the
+   specular colour, the four texture coordinates). */
+uint32_t *port_shader_vertex(size_t *count);
+uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
+/* makes the draw's pixel stage into a host shader and pipeline once per
+   shape (graphics_vulkan.c); 1 when the host device took it */
+int port_vulkan_pixel_shader(struct port_pixel_state const *state);
+/* the shapes the host device took, refused, and those past the backend's
+   room for them */
+void port_vulkan_shader_counts(unsigned long counts[3]);
 
 /* a log line on the host's standard error, at most once per message */
 void port_graphics_note(char const *message);
