@@ -2371,6 +2371,19 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // forward_maximum = radius * 1.3f all tie 125 (mk=46), fraction = 1.0f with <= 223, function_2994a1 type 0 and 1 244
 // (mk=42), planar_normalize on direction and desired 220. Still BLOCKED-BY 0x210690/0x210770 call summaries. Body
 // unchanged at 198.
+// M3 lane GD r66 (16 untried compiled fast trials with 0x29a190, 0x1f9580, 0x1f9e70, 0x210690, 0x210770, 0x26ccb0,
+// 0x1e5450, 0x2b400, 0x1fa7f0 and 0x210d10 all MATCH every run, 0 target caveats; control 198 at 1173/1173 B, +0x4f,
+// al=207, mk=80; body and 0x210690 unchanged): on clean main, a by-value planar add-scaled helper on type 1 261 (1189 B,
+// mk=49) and on all three arms 414, named negated radius with in-place difference scaling 244 (1181 B, mk=55), vector2f
+// union copy plus negated radius on type 1 261 (mk=49), a file-local trace forwarding helper with location ahead of
+// obstacles 264 (1192 B, mk=56: reproduces the stack trace-radius slot without a one-use local), by-value vector2f side
+// scale 467, waypoint copied from center plus vector2d_from_points2d 269, normalize2d-style movement_normalize2d 238,
+// and combined by-value type 1 + trace forwarding + waypoint 284. On restored inline 0x210690 + trace forwarding
+// diagnostic: by-value type 1 237 (1184 B, +0xc2, mk=33), in-place negated difference scaling 133 (1173/1173 B, +0xc2,
+// al=105), vector2f union copy 237 (mk=33), in-place side add-scaled + by-value type 1 249 (1184 B, mk=14: recovers
+// symmetric type-0 left tail-merge and !left y-first automatically, +4 dword copy insns) / with left y-first 249
+// (mk=16), normalize2d-style + function_2994a1 222, by-value side scale + function_2994a1 465. Still BLOCKED-BY
+// 0x210690/0x210770 call summaries. Body unchanged at 198.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
