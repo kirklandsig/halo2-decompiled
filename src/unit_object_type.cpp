@@ -8200,6 +8200,18 @@ public:
 // 491 (al=304, -4 under bar); forming `held_weapon` and `held_def` before the weapon-empty compare with no `held_count`
 // local 533 (1820 B, mk=169); dropping both count locals plus `function_101240` 494 (1785 B, al=407, 0x106030 still
 // expanded at both loops). Still BLOCKED-BY 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GB r123 (12 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing `unit_at_masked_index` at
+// the unit lookups 490 (-5 under keep bar, retail's 1785 B, dl/bl flags, fr=0x40); direct indexing in the first pass
+// inside `if (magazine_count > 0)` 508 (1799 B, dl/bl flags) and unshifted base pointers 509 (1799 B), plain `for` with
+// direct indexing and no count guard (with or without `magazine_count`) 597 (1879 B); `if (bit3) ... else { char state
+// = ...; }` in the hand loop 526 (1751 B, fr=0x38, loads state after bit 3); re-looking up the held weapon inside the
+// weapon-empty magazine loop 549 (1829 B, +0x1e, recovers retail's 0x3c frame); direct `held[hand]` assignment in the
+// hand loop (ternary / `if` without `held_index`) 495 / 515 (1815 / 1799 B); slot loop early-continue flattening and
+// first-slot direct `held_weapon->definition_index` with `modes[hand] = false` tie 495 (same code); early `return
+// result` inside the pickup loop 500 (1815 B). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
+// 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -11141,6 +11153,18 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // pointer), i-first 132, aim-first 153; / 2.0f, 0.5f *, if/else if scale clamp on hit.unknown14, and explicit default
 // melee = 0 in the name switch all 127 (same code). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body
 // unchanged.
+// M3 lane GB r123 (12 untried single-file compiled fast trials with all 14 peers 0xcfc90, 0xcf040, 0x24f590, 0xcbd50,
+// 0xea090, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and 0x153d10 MATCH each run, 0
+// caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): reading `definition` from `unit`
+// while keeping `function_cbd50(unit_index, unit->current_weapon_index)`, or using existing `unit_at_masked_index` on
+// entry `unit`/`definition` or on all unit lookups, each fold `0xcbd50`'s lookup onto `EBX` and score 390 (2217 B,
+// +0x6, same code: `ECX` then holds `g_4e0300->data` into both arms instead of reloading `[edi+0x44]`); declaring
+// `normal` uninitialized at its current spot and assigning `*g_4687b0` after the NONE locals 127 (2229 B, moves the
+// last two `normal` stores behind the NONE defaults like retail); default-constructed `material_index` with `.m_index`
+// set, `vector3f_assign` for `ray` or `damage.direction`, and `ray.n[0..2]` all tie 127 (same code); 3-component `ray`
+// loop 526 (2213 B); `damage.position` ahead of `damage.origin` with inline `0.0f -` 131 (2229 B); memberwise `origin`/
+// `position` copies 571 (2277 B); capturing the multi-use pointer returned by `function_11d000` 534 (2242 B, fr=0x180).
+// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool-data carry. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
