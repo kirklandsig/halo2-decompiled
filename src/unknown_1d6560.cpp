@@ -1430,6 +1430,14 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `long` + `result = 2` + `if (type == 1)` `108 [0]` (`240 B, +0xe`). On HEAD: single-exit `result = 2` without
 // `__assume(0)` `165 [194]` (`308 B`); typed object-flags pointer member inside `s_physics_object_header` `96 [0]` (`268
 // B, al=35, mk=22`). Body unchanged at 96.
+// AC r700, long / byte type with case 0 through flag2, 0x1d5bf0 matched except in brackets. Body and
+// type together by constructor, member or pointer output 89/24 each, returned 89/143, direct initializer
+// 97/88, member initializers 141 [213]/136 [213]. Type kept with handle or component 108/101 each. Header base
+// kept with handle or component, type after body 102/68 or 98 [171]/99 [13], type first 105/88 or
+// 102 [160]/101 [2]. The 68 starts with the table but shares one mask. Whole header local or returned,
+// case 0 via component 159/159 or via header 101 [213]/109 [213]. Header passed to type read 159/159.
+// The 24s keep the body in ECX, headers in ESI and handle in EDX, widening AL
+// after the kind test. NOT kept: grouped locals, one-use reads and one-caller helpers.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
