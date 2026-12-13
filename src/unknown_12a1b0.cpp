@@ -4341,6 +4341,24 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // + start-arm `fade_in` local 719; + stop-arm `track_definition` 719 at mk=97; + `track` first 739 at 2475 B, +0x1c,
 // al=236, mk=89: places BOTH `track` in EBP and `state` in EBX simultaneously, leaving only `track_definition` in ESI
 // instead of spilled to `[esp+0x54]`). Body unchanged at 495.
+// M3 lane GD r67 (32 untried compiled fast trials + 3 repros across 4 batches with 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c; body unchanged). On HEAD (495): `seed` as a ternary flips `track` into retail's EBP
+// without a phase wrapper (552 at 2499 B, frame 0x3c, `track_definition` in EDI; with nested creation guard 765);
+// eliminating the `track_definition` local (`definition->tracks[i]` everywhere) gives 773 (2617 B, `track` in EBP,
+// with typed `tracks[3]` array 773, with inline `current_alternate` 779); a file-local track-alternate predicate 616
+// (2518 B); nested creation guard inside `else` (no outer `index != NONE` re-test) 746 (2501 B); a file-local inline
+// old-end fade helper outlines under `/Ob1` (792 at 2391 B, frame 0x38); typed `tracks[3]` member in `s_type_5ef569`,
+// `distance` declared before `maximum`, `const` `track_definition`, and file-local inline helpers for next-sound
+// lookup, maximum distance, update phase and listener address all tie 495 (same code). On the held 1-byte phase +
+// guard-scoped `alternate` + element `memset` loop + local bit-flags struct + `(bool)` alternate-compare stack
+// (re-measured 717 def-first / 739 track-first at frame 0x3c, +0x1c, prologue lines 1-68 exact, `track` in EBP,
+// `track_definition` in ESI): `seed` ternary 715 def-first / 739 track-first; nested creation guard 717 (2523 B, with
+// `seed` ternary 717); eliminating `track_definition` 825 (2611 B, with inline `current_alternate` or typed `tracks[3]`
+// 825), re-indexing only after the walk 704 (2518 B, spills `track_definition`) or only in the stop arm 743 (2482 B);
+// inline `current_alternate`, member flag-test helper, named start-sound local, `distance` before `maximum` and inline
+// max-distance helper tie 717/739; walk-loop cached sound-definition local 773 (2452 B, frame 0x38); file-local
+// old-end fade helper outlines (839 at 2388 B). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
