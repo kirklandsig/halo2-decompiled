@@ -6,6 +6,9 @@
 #include "unknown_1428b0.h"
 #include <math.h>
 #include "vector_products.h"
+#include "normalize3d.h"
+#include "vector2f_products.h"
+#include "vector2f_normalize.h"
 // @flags /O2 /arch:SSE /Gr
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
@@ -95,13 +98,18 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  local_0.i = arg_0->x - arg_1->x;
  local_0.j = arg_0->y - arg_1->y;
  local_0.k = arg_0->z - arg_1->z;
- real local_1 = function_1d24a6(&local_0, arg_2);
- arg_3->i = local_0.i - arg_2->i * local_1;
- arg_3->j = local_0.j - arg_2->j * local_1;
- arg_3->k = local_0.k - arg_2->k * local_1;
+ real local_1 = dot_product2d((vector2f const *)&local_0, (vector2f const *)arg_2);
+ local_1 += local_0.k * arg_2->k;
+ vector3f projection;
+ vector3f_scale(arg_2, local_1, &projection);
+ vector3d_from_points3d((point3f const *)&projection, (point3f const *)&local_0, arg_3);
  return function_30bf0(arg_3);
 }
-// score 626 (was 636; M3 lane GD r42: all six tick-rate reads through shared component_time_step in
+// score 510 (was 626): 4256/4259 B, frame 0x1d4. Exit displacement +0x14, first changed load
+// at +0x197 puts the option word in ECX instead of EAX and reloads the component early. The
+// second flag pair, marker setup, type byte, first wide dot and the last two scales still differ.
+// The displacement and both velocity dots now add j,i,k as in retail. F584 below.
+// Earlier 626 (was 636; M3 lane GD r42: all six tick-rate reads through shared component_time_step in
 // include/unknown_1cec30.h and both gravity reads through existing physics_gravity_get; earlier 636 (was 642; w5i:
 // the double dot helper summed i, j, k, block 1's call taking the direction first; earlier 642 (was 705))): m3 lane 7
 // r270 kept the swap-remove as a remove_at member of the contact list (used here and by 0x1d2070), the loop head
@@ -1403,11 +1411,105 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // pair of option bits (bits 25 and 26) declared right after the first pair 654 (4249 B); local_20 tested `local_1 ||`
 // first 635; the first option-bit pair declared after the activity `continue` 679 (4253 B); the second pair so 668
 // (4247 B). Body unchanged.
+// F581 (626, 4250/4259 B, frame 0x1d4). Exit displacement +0x14, flags in ECX vs EAX at +0x197,
+// then marker setup, type load, projections and the second limit. Updating activity in place 626,
+// promoting on the second query 898, starting from entry activity 872, separate owner test 650.
+// Measuring displacement at the caller and projecting separately 636, in place 626, with shared
+// scale and difference or field expressions. Shared parallel projection for displacement and velocity
+// into the result 633, scratch 628, in place 633, chained 633. Marker fallback on the record 909,
+// through the component 626, named success 631. Separate scaled velocity for any or all residuals 631.
+// Two transverse projections with successive outputs or reused scratch 626, distinct or chained 631.
+// On 227 the type widened for two shifts gives 365, with a four-argument marker helper 221 (4260 B,
+// 982 instructions). The fallback and movzx agree. Apart from jump distances the first change is
+// the radial fld at +0x3f8. Held as a patch, NOT kept: bit order, one-use owner and planar copies,
+// marker and angular helpers, regrouped projection and repeated shift.
+// On 221, radial fallback or displacement copied by fields 542/814. Dropping both planar copies
+// restores the first wide dot at 561. Planar scale at the second, third or both sites 525/247/521.
+// Free mass lookups 454 restore the stack add at +0xaaa. The tick still loads before the multiply.
+// Naming all three wide products in either order 639, the first pair 682 (frame 0x1dc).
+// The forward pair with direct planar velocity 234, a full forward initializer 264. Direct planar
+// velocity with the free mass calls 451 at 4259 B, first +0x346. Held as a patch, same restrictions
+// as 221. The multiply at +0x432 uses ESP+0x80 vs ESP+0x7c (+3 B). The second velocity projection
+// and final stack add agree, the tick still costs four bytes and the third scale saves seven.
+// Rotation marker ID read once 631. On 221, that ID, refreshing the owner in the branch or calling
+// function_b8d30 directly for the second marker all give 221.
+// Returning the wide linear sums as double and narrowing at assignment 626. On 451, narrowing
+// all three sums at assignment 451, just the linear sums 451. Body unchanged at 626.
+// M3 lane GB r132 (24 untried compiled fast trials + 2 repros across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 626 at 4250/4259 B,
+// +0x14; `fabsf(arg_1)` + member `rigid_body_mass_get` repro 619 at 4254 B; body unchanged): a file-local 4-arg
+// inline wrapper around `function_b8d30(..., false)` snaps all 11 differing instructions of the `function_ba160`
+// fallback (`mov ecx, [esp+0x1e8]; lea eax, [esp+0x144]; push eax; mov eax, [ecx+8]`) and the `*g_4687a4` copy
+// (`j, i, k` stores) verbatim: 614 on clean 626 (`4250 B, al=282, mk=127`), 607 on 619 (`4254 B, al=296, mk=137`,
+// same with `__forceinline` or at the first marker call alone), 604 at exact `4259 B` with a file-local `(i+k)+j`
+// angular dot helper, and **216** on the held 227 lead (repro 227 at `4259 B, +0x261, al=275, mk=114` -> 216 at
+// `4259/4259 B, 982/982 insns, +0x2a7` — first 187 instructions verbatim to the `movzx ecx` type load, `al=265,
+// mk=110`; NOT kept: one-caller helper + match-only forms on 216, held as a patch; on the 506/495 `vel_xy`-first
+// variant it also drops 506 -> 495, or 516 without the owner local). Other untried trials on 619: a file-local
+// tick-rounding helper, separate Block-4 `function_142eb0`, typed `model_tag_index`/`havok_component_index`, a
+// file-local `short` object-type getter, and a file-local `k,j,i` projection helper all tie 619; `local_38 < local_39`
+// gravity clamp 621; tail `if` clamps 621 (`4252 B`); Block-1 `vector3f_add_scaled` 774; merging the duplicated
+// `vector3d_from_points3d` out of `if/else` in Blocks 1-2 799 (805 on 626); `local_10->field_1` at mass calls 859;
+// file-local center-of-mass helper 894 (bundle with ticks + marker + typed fields 880); `if`-form simulation flags
+// 903; plain `>= 0 && <= size` range check 914. Body unchanged at 626.
+// F584 (626 at 4250/4259 B, +0x14, frame 0x1d4). The small previews below understate the
+// frame with a double accumulator. Larger and plain checks follow. Planar displacement and
+// height with planar_scale or 3D scale gave 626. Velocity alone, both, or all three dots 649/642.
+// Horizontal direction, velocity, both or neither in the planar residual 598/650/599/649,
+// with separate projection 598/650/602/649. Horizontal and vertical axis reused for dot and
+// residual 571, both inputs 578, full difference 566, planar scale in place 571, axis copy 569.
+// With displacement held in the output 561/559/556/561/556. Using the split axis for displacement
+// with separate height, displacement or projection in the output 626/625/626, both sites 564/553/561.
+// In-place displacement through vector3d_from_points3d, dot3f and vector3f_scale before subtracting
+// 614, chained too. With fabsf, mass members or both 612/617/615. Signed vector3f_add_scaled 425,
+// both sites 469 in place or separate, with fabsf, mass or both on 425 421/462/462. Negative unit
+// scale on dot, parallel vector, dot with separate scaled vector, correction or axis 411/624/416/640/652.
+// Signed projections held as patches, NOT kept: ADDSS changes the sign of some zero components.
+// Velocity dot at scale, private, shared or chained 626 each, with displacement in place 614 each.
+// Wide angular accumulator i,k,j in the body 616, first pair together 617, named wide result 618.
+// With displacement in place 607/608/609. Accumulating with split axis and full difference, both
+// inputs split or axis alone 559/571/564, with displacement in place 549/552/554. On 552, mass
+// members 527, fabsf 546, both 519. Mass members without accumulation, both inputs or axis with
+// full difference 543/535, with displacement in place 533/526.
+// Third planar scale 624, with mass members 548, with fabsf too 544. With accumulator 624, all
+// three 554, displacement in place too 615. On 519 the third planar scale gives 364 with either
+// velocity dot, scaled add 525 either way. With accumulation, mass and fabsf 474, displacement
+// in place 620, split axis with full difference 520/503, both inputs split 529/519.
+// On 364, free mass calls 542, fabs 372, neither change nor angular accumulator 554, mass only
+// 528, accumulator only 548. Original displacement 353. With axis alone and a 3D residual 340
+// on original displacement, 365 with displacement in place. On 353 reading both planar inputs
+// directly with both vertical locals 630, full dot with planar scale and 3D difference 627,
+// planar dot with the same scale and difference 628, planar difference with either dot 644,
+// changing just the second dot on the third-scale form 622.
+// On 353 adding height to the planar dot at the velocity, in the common float dot, or both
+// 355/356/354, stepwise planar helper or component accumulator 359/359.
+// The two planar scales with the horizontal and vertical axis used in both dot and scale 561.
+// Adding fabsf and direct mass calls 522, accumulating the angular dot in the body too 340.
+// Without fabsf 348, without the mass members 546. Each axis value is used twice.
+// On 340, adding height separately in all three real dots 343, stepwise planar dot 349,
+// component accumulation 348. Displacement dot alone with planar sum then k 345, stepwise
+// 344, one expression 340. Shared vector3f_scale and final difference 327 with the original dot,
+// 328 with the planar sum then k. Sharing the initial difference too 365/358.
+// Direct private or shared dot in the scale 351/351, planar contributions at all dots with
+// ordinary or stepwise planar dot 332/338. Both differences shared with direct dot or all
+// planar contributions 365/363. Two forms held as patches at 327, NOT kept: one-use scalar
+// with the original dot, or a one-point operand order change with dot_product2d_stepwise.
+// A larger preview and plain check both give 683 for the small preview's 328, first +0x9,
+// frame 0x1dc, 4275 B. The larger preview on 340 gives 691 with the same frame. NOT kept:
+// the wide accumulator adds eight bytes. With the original angular expression 522, with both
+// velocity inputs split 530. On 522 the displacement planar dot then k, vector3f_scale and
+// final shared difference give 510, sharing the first difference too 514. On 510, both angular
+// scales planar with a full or planar difference 511, both through vector3f_scale 510, chained too.
+// Splitting both velocity inputs too 520, separate height addition 518, same with a planar
+// third dot. On 510 the third dot split 510, adding the vertical speed term separately 508
+// with either third dot. Held as a patch, NOT kept: only the third rate product swaps operands.
+// Kept the two planar scales, two-use axis, displacement projection, fabsf and mass members.
+// The first wide dot emits k,i,j rather than k,j,i with the original expression unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
  if (!(arg_0->unknown04 & 0x104000)) return;
- bool local_0 = !(fabs(arg_1) < 0.0001f);
+ bool local_0 = !(fabsf(arg_1) < 0.0001f);
  bool local_1 = local_0 && !(bool)((arg_0->unknown04 >> 13) & 1);
  bool local_2 = false;
  real local_3 = 0.0f;
@@ -1465,7 +1567,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (local_32 == 0.0f) local_31 = *g_4687b0;
       real local_33 = function_1d24a1(&local_31, &local_30);
       real local_34;
-      real local_35 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
+      real local_35 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_15),
        local_32, arg_1 * local_12->field_20, local_33, local_12->field_24, local_12->field_1c,
        local_12->field_18, local_22, &local_34);
       real local_36 = component_time_step() * local_12->field_20;
@@ -1506,16 +1608,19 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (local_46 != 0.0f)
       {
        real local_47 = function_1d24a1(&local_43, &local_30);
-       real local_49 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
+       real local_49 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_15),
         local_46, local_12->field_28 * arg_1, local_47, local_12->field_2c, local_12->field_1c,
         local_12->field_18, local_22, &response_fraction);
        vector3f local_50;
        function_1d24a2(&local_43, local_49, &local_50);
        if (local_46 - local_12->field_1c >= 0.0f)
        {
-        real local_51 = function_1d24a6(&local_30, &local_24.matrix.forward);
+        vector2f horizontal = { local_24.matrix.forward.i, local_24.matrix.forward.j };
+        real vertical = local_24.matrix.forward.k;
+        real local_51 = dot_product2d((vector2f const *)&local_30, &horizontal) + local_30.k * vertical;
         vector3f local_52;
-        function_1d24a2(&local_24.matrix.forward, local_51, &local_52);
+        planar_scale(&horizontal, local_51, (vector2f *)&local_52);
+        local_52.k = vertical * local_51;
         vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
         vector3f local_53;
         function_1d24a2(&local_43, local_47, &local_53);
@@ -1541,11 +1646,12 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      if (local_12->field_30 != 0.0f && local_12->field_34 != 0.0f)
      {
       real local_56;
-      real local_57 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
+      real local_57 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_15),
        10000.0f, local_12->field_30 * arg_1, function_1d24a6(&local_30, &local_24.matrix.forward),
        local_12->field_34, local_12->field_1c, local_12->field_18, local_22, &local_56);
       vector3f local_58;
-      function_1d24a2(&local_24.matrix.forward, local_57, &local_58);
+      planar_scale((vector2f const *)&local_24.matrix.forward, local_57, (vector2f *)&local_58);
+      local_58.k = local_24.matrix.forward.k * local_57;
       function_1d24a3(&local_25, &local_58);
       if (!(local_3 > local_56)) local_3 = local_56;
       local_2 = true;
@@ -1571,7 +1677,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        function_11d790(&local_62, &local_64, &local_63);
        /* retail 0x1d31a6-0x1d31f2 adds this x87 dot product as (i + k) + j (the other two: (k + j) + i) */
        real local_65 = (real)(((double)local_63.i * local_29.i + (double)local_63.k * local_29.k) + (double)local_63.j * local_29.j);
-       real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
+       real local_67 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_10->field_1),
         local_64, local_12->field_58 * arg_1, local_65, local_12->field_5c, 0.0f,
         local_12->field_54, local_23, &angular_fraction);
        function_1d24a2(&local_63, local_67, &local_59);

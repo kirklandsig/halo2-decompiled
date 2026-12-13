@@ -1662,6 +1662,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // them) 670 (2766 B); the depth stored after the matrix scale, ahead of the projections 437; the bounds call given the
 // constant 4 with the point count stored after it 600 (2777 B). The entry pointer declared ahead of the bounds copy
 // re-measured 288. Body unchanged.
+// M3 lane 11 r240 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290):
+// the arm test as a switch on the kind with the cone arm as its default 612 (2828 B); light_projection_point_ab
+// returning the point by value, assigned at its five calls, 707 (2982 B: the returned point goes through the frame);
+// the loop counter as `dword` 290; the counter declared ahead of the count store 290 (same code each); round 84's
+// three pieces re-measured 288, with the counter declared first 288. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
