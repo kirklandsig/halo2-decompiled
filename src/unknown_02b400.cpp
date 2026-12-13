@@ -1659,6 +1659,25 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // clamp, preloaded jitter, and bounds-pointer spawn 814 (`3451 B, +0x26, al=307, mk=229`; plain `inline`
 // `random_real_range_28580` breaks 0x28580 at 193 and ties 814). Still blocked by `0x38390` inlining on `for` and
 // lifetime-arm tail-merging. Body unchanged at 822.
+// M3 lane GD r69 (24 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH
+// except the `0x38390` compare probe, 0x36b50 242 throughout, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
+// c=2, ret 8; body unchanged): standalone on main (`c=2, ret 8`): `long end = start + count; for (long j = start; j <
+// end; ++j)` 831 (3483 B); `vector3f_assign` acceleration + `vector3f_add_scaled` velocity 826 (3483 B); explicit
+// `((r + r) - 1.0f)` via `random_real_28580()` emits retail's unfolded `fadd st(0), st(0)` at all 3 jitter draws 857
+// (3499 B) and all 9 `[-1, 1]` draws 875 (3511 B, masked 421 -> 398); typed definition view +
+// `point_offset_along_vector` 822 (3483 B, same code); asymmetric `x, z, y` lifetime arms (`inv * vz` vs `vz * inv`,
+// `inv` before `particle->lifetime = life`) 848 (3499 B); `vector3f` force/accel split (`i, k, j` vs `vector3f_assign`)
+// 895 (3531 B); `vector3d_from_points3d` + `length_sq3f` in both volume loop and exclusion 840 (3483 B); `point3f
+// const *` camera pointer 847 (3499 B); `0x38390` inline-cost probes: `vector3d_from_points3d` inside `0x38390` keeps
+// `0x38390` MATCH and ties 822 (`c=2`), swapped radius compare breaks `0x38390` while tying 822 (`c=2`). On the
+// `if (volume_count > 0)` (`c=3, ret 8, fr=0xcc`) and guard-free `while (i < volume_count)` (`c=3, ret 8, fr=0xcc`)
+// retail-shaped bases: `if (volume_count > 0)` base 854 (`nearby_count` beside `nearby[32]` 847); `vector3f_assign`
+// symmetric/asymmetric lifetime arms 880/880 (873 late `nearby_count`), `x, z, y` asymmetric 845, Arm-1 `/` vs Arm-2
+// `vector3f_assign` 873, and explicit `vy = inv * vy` at the join 874 all still tail-merge `vx * inv` and `vz * inv`;
+// only splitting Arm 1 `accel.i/k/j` against Arm 2 `vector3f_assign` stops tail-merging without moving
+// `particle->lifetime = life` after gravity (846 / 839 at exact 3483 B, keeping all three products in both arms);
+// `(r + r) - 1.0f` on all 9 draws emits all 9 `fadd st(0), st(0)` at 890 (3435 B); guard-free `while` with asymmetric
+// `vector3f_assign` / `x, z, y` 887 / 869. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
