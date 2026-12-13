@@ -2250,6 +2250,12 @@ struct s_actor_looking_structure_view
 // both hit tests so 14; the entry test as `object_index == NONE && !(unknown229 || direction_locked)` 4 (same code); the
 // facing copied once into a `vector3f const` local beside the array and copied from it in the loop 223 (940 B). Body
 // unchanged.
+// M3 lane 1 r244 (fast screen with 0x296e60 and 0x146320, MATCH each run unless noted; control 4). Pass-2 operand
+// ranks re-read, unchanged: v.i 0x18008 over axis j 0x14008 (cross k), v.k tying axis j (cross i, axis first from the
+// first sort). In the shared rotation helper: the versine declared ahead of the dot 4; each row written projection
+// term first 4 (both the same code); the three rows computed into named reals and stored after 155 (928 B; 0x296e60
+// 265, 0x146320 63); each row's projection and cross terms grouped in parentheses 67 (0x296e60 332, 0x146320 67); the
+// cross terms declared k, i, j 20 (0x296e60 32, 0x146320 18). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
