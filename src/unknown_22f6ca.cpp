@@ -839,6 +839,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // text element bound as an `s_text_block &` and passed by address 23 (same code); the bitmap element so 160 (429 B,
 // first +0x9); the text and model elements so 23 (same code); the bitmap, block-24, text and model elements so 159
 // (428 B); the bitmap and text elements so 160 (429 B). Body unchanged.
+// M3 lane 8 r314 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B).
+// Retail's five offset resets: bitmap, block-24, block-18 and model copy the zeroed counter's register (`mov`), only the
+// text loop stores the folded constant (`and`); ours folds the model loop's instead. Forms: the text test written
+// `animating && text` 26; the animating flag typed `byte` 23; the model's definition as `pane->models + i` 23; the
+// block-18 inner counter declared in its `for` 23; the text test nested as `if (text) { if (animating) ... }` 23.
+// Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
