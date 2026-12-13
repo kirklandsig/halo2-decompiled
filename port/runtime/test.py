@@ -40,9 +40,11 @@ FAMILIES = [
     ("console", "console_test.cpp"),
     ("input", "input_test.cpp"),
     ("gamepads (Linux event devices)", "gamepad_test.cpp"),
+    ("the scripted gamepad", "gamepad_script_test.cpp"),
     ("the game's file layer", "game_files_test.cpp"),
     ("the game's input layer", "game_input_test.cpp"),
     ("the game's task queue and file tasks", "game_async_test.cpp"),
+    ("the names Windows's system libraries also export", "namesakes_test.cpp"),
 ]
 
 # game sources a test links with (compiled as the game's objects are); such
@@ -57,6 +59,9 @@ GAME_SOURCES = {
     "game_async_test.cpp": [("src/async.cpp", ["function_120ba0", "function_120d50"]),
                             "src/unknown_1a08d0.cpp", "src/string_append.cpp", "src/file_reference_path.cpp",
                             "src/unknown_136770.cpp"],
+    # the five socket calls of the namesakes come from the online lane's
+    # offline file (built as a game object, as port/link.py builds it)
+    "namesakes_test.cpp": ["port/online/online_offline.cpp"],
 }
 
 # the platform names the port's first link lacks, ranked by how many
@@ -75,8 +80,8 @@ RANKED = [
 # plain C calls the runtime gives the port's other host code (no game
 # name, the C calling convention on both sides): the console-path mapping
 # the compiler layer's fopen uses (host_paths.h), and the gamepad
-# backend's stream attach (host_input.h)
-HOST_CALLS = ["port_host_path", "port_evdev_attach"]
+# backend's stream attach and the scripted gamepad's check (host_input.h)
+HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -118,14 +123,7 @@ def game_cxx():
     it, and the tests use nothing from it."""
     global _GAME_CXX
     if _GAME_CXX is None:
-        sys.dont_write_bytecode = True
-        spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
-        probe = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(probe)
-        settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target="msvc-elf",
-                                      compat=COMPAT, platform="port/platform", host_dirs=[],
-                                      game_build=True)
-        cmd = probe.command(settings, "-", OUT)
+        cmd = game_command("msvc-elf")
         _GAME_CXX = [c for c in cmd[:-1] if c != "-fsyntax-only"] + [GAME_OPT]
         if not (ROOT / COMPAT / "string.h").exists():
             stand_in = OUT / "stand-in"
@@ -136,6 +134,27 @@ def game_cxx():
 
 
 _GAME_CXX = None
+_PROBE = None
+
+
+def load_probe():
+    """port/probe.py as a module (its command() and its Windows helpers)"""
+    global _PROBE
+    if _PROBE is None:
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
+        _PROBE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_PROBE)
+    return _PROBE
+
+
+def game_command(target):
+    """the probe's command for a game object for a clang target ("msvc-elf"
+    for the host, "msvc" for Windows), without its file"""
+    settings = argparse.Namespace(compiler="clang", cc="fastcall", std=GAME_STD, target=target,
+                                  compat=COMPAT, platform="port/platform", host_dirs=[],
+                                  game_build=True)
+    return load_probe().command(settings, "-", OUT)
 
 
 def nm_tool():
@@ -279,6 +298,7 @@ def run_family(name, test, objs, log):
     (data / "input").mkdir()
     env = dict(os.environ, HALO2_PORT_ROOT=str(data), HALO2_PORT_INPUT_DIR=str(data / "input"), LC_ALL="C")
     env.pop("HALO2_PORT_GAMEPAD_SWAP_XY", None)
+    env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
     try:
         p = run([str(exe)], log, env=env, timeout=600)
         output, status = p.stdout, p.returncode
@@ -293,14 +313,287 @@ def run_family(name, test, objs, log):
     return {"built": True, "calls": calls, "status": status, "done": "\ndone " in "\n" + output}
 
 
+# ---------------------------------------------------------------------------
+# --windows: the runtime's own versions of the calls a Windows system
+# library also exports, in a Windows program.
+
+# the runtime's files the namesakes need, built for i686-pc-windows-msvc with
+# host_windows.h in place of POSIX (only the compiler's own headers)
+WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "times.c", "memory.c",
+                   "host_windows.c"]
+WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-Wall", "-Wextra",
+              "-Wno-unused-parameter", "-Iport/platform"]
+WINDOWS_TEST = "namesakes_test.cpp"
+# the system libraries: kernel32 and ws2_32 hold the game's namesakes,
+# ntdll the counter and the compiler's helpers; msvcrt is the C library
+WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32")
+
+
+def coff_exports(probe, tools, dll):
+    p = subprocess.run([tools["readobj"], "--coff-exports", dll], capture_output=True, text=True)
+    return re.findall(r"^\s*Name: (\S+)$", p.stdout, re.M)
+
+
+def import_library(tools, dll_dir, name, decorated, out, log):
+    """an import library for a DLL in dll_dir, made from its export list, in
+    which the names in decorated carry their argument bytes as Microsoft's
+    import libraries give them (_Sleep@4 for the stub, __imp__Sleep@4 for
+    the pointer; the DLL's own name stays Sleep): what a Windows SDK's
+    kernel32.lib holds. Returns the library and the decorated names."""
+    probe = load_probe()
+    dll = os.path.join(dll_dir, name + ".dll")
+    exports = coff_exports(probe, tools, dll)
+    lines = [("%s@%d" % (e, decorated[e])) if e in decorated else e for e in exports]
+    definition = out / (name + ".def")
+    definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(lines)))
+    lib = out / (name + ".lib")
+    p = run([tools["dlltool"], "-m", "i386", "-k", "-d", str(definition), "-l", str(lib), "-D", name + ".dll"], log)
+    return (lib if p.returncode == 0 else None), set(exports)
+
+
+def coff_symbols(obj, defined):
+    """an object's defined (T) or undefined (U) names"""
+    p = subprocess.run([nm_tool(), obj], capture_output=True, text=True)
+    names = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if defined and len(parts) == 3 and parts[1] in "TDBR":
+            names.append(parts[2])
+        elif not defined and len(parts) == 2 and parts[0] == "U":
+            names.append(parts[1])
+    return names
+
+
+def run_windows(args):
+    """--windows [--wine]: builds the runtime's files for Windows
+    (WINDOWS_RUNTIME), namesakes_test.cpp and the online lane's offline file
+    as game objects for the msvc target, and links them with lld-link
+    against import libraries made from Wine's DLLs' export lists, with the
+    game's 46 namesakes decorated in kernel32's and ws2_32's as Microsoft's
+    are, so the system library offers every one of them. The runtime's
+    objects come first on the link line. Checks:
+    - the link map: each namesake is defined by the runtime's (or the online
+      file's) object, and none is imported (no __imp__ name for it);
+    - the guard: a host object that imports one of them (Sleep) makes the
+      link fail with "duplicate symbol", so a wrong binding cannot pass
+      silently;
+    - the control: a program without the runtime takes Windows's stub for
+      Sleep, which the test's address check sees (run under Wine);
+    - with --wine, the test program under Wine: every check passes.
+    Prints the summary; returns the exit status."""
+    probe = load_probe()
+    log = []
+    out = OUT / "windows"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    report = []
+
+    def done(status):
+        (out / "windows.log").write_text("\n".join(log))
+        (out / "summary.txt").write_text("\n".join(report) + "\n")
+        print("\n".join(report))
+        return status
+
+    tools = probe.windows_tools()
+    dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=args.windows_dlls))
+    if not tools or not dll_dir:
+        report.append("windows: needs lld-link, llvm-readobj, llvm-dlltool, llvm-nm and a folder of 32-bit "
+                      "Windows DLLs (--windows-dlls)")
+        return done(2)
+
+    # the runtime's files
+    runtime = []
+    for name in WINDOWS_RUNTIME:
+        obj = out / (pathlib.Path(name).stem + ".obj")
+        p = run(WINDOWS_CC + ["-c", "port/runtime/" + name, "-o", str(obj)], log)
+        if p.returncode != 0 or p.stderr.strip():
+            report.append("windows: port/runtime/%s: %s" % (name, "does not compile" if p.returncode else "warnings"))
+            report.append(p.stderr.strip()[-3000:])
+            if p.returncode:
+                return done(1)
+        runtime.append(obj)
+    # the game objects: the test and the online lane's offline calls
+    game = [c for c in game_command("msvc")[:-1] if c != "-fsyntax-only" and not c.startswith("-ferror-limit")]
+    game += [GAME_OPT]
+    test_obj, online_obj = out / "namesakes_test.obj", out / "online_offline.obj"
+    for src, obj in (("port/runtime/" + WINDOWS_TEST, test_obj), ("port/online/online_offline.cpp", online_obj)):
+        p = run(game + ["-c", src, "-o", str(obj)], log)
+        if p.returncode != 0:
+            report.append("windows: %s does not compile as a game object for the msvc target" % src)
+            report.append(p.stderr.strip()[-3000:])
+            return done(1)
+    start_src, start = out / "start.c", out / "start.obj"
+    start_src.write_text(probe.WINDOWS_TEST_START.lstrip())
+    if run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(start_src), "-o", str(start)], log).returncode:
+        report.append("windows: the start-up does not compile")
+        return done(1)
+
+    # the namesakes and their argument bytes: what the runtime and the
+    # online file define for the game (_Name@N)
+    own = {}
+    owner = {}
+    for obj in runtime + [online_obj]:
+        for s in coff_symbols(str(obj), True):
+            m = re.match(r"^_(\w+)@(\d+)$", s)
+            if m:
+                own[m.group(1)] = int(m.group(2))
+                owner[s] = obj.name
+    # the host calls the runtime's files import (__imp__Name@N)
+    imported = {}
+    for obj in runtime:
+        for s in coff_symbols(str(obj), False):
+            m = re.match(r"^__imp__(\w+)@(\d+)$", s)
+            if m:
+                imported[m.group(1)] = int(m.group(2))
+    libraries, namesakes = [], {}
+    msvcrt, _ = import_library(tools, dll_dir, "msvcrt", {}, out, log)
+    for name in WINDOWS_SYSTEM:
+        exports = set(coff_exports(probe, tools, os.path.join(dll_dir, name + ".dll")))
+        decorated = dict((n, b) for n, b in list(own.items()) + list(imported.items()) if n in exports)
+        lib, _ = import_library(tools, dll_dir, name, decorated, out, log)
+        if not lib:
+            report.append("windows: no import library for %s.dll" % name)
+            return done(1)
+        libraries.append(lib)
+        for n in own:
+            if n in exports:
+                namesakes[n] = name
+    clash = sorted(n for n in imported if n in own)
+    report.append("windows: the game's names a Windows system library also exports: %d (%s); the runtime's files "
+                  "import %d host calls, %s of them a game name"
+                  % (len(namesakes), ", ".join("%d in %s" % (sum(1 for v in namesakes.values() if v == lib_name),
+                                                                   lib_name)
+                                                for lib_name in WINDOWS_SYSTEM
+                                                if any(v == lib_name for v in namesakes.values())),
+                     len(imported), ", ".join(clash) if clash else "none"))
+
+    def link(objects, image, extra=()):
+        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:port_windows_main",
+                 "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:" + str(image.with_suffix(".map")),
+                 "/OUT:" + str(image)] + list(extra) + [str(o) for o in objects] + [str(msvcrt)] +
+                [str(l) for l in libraries], log)
+        return p
+
+    status = 0
+    image = out / "namesakes_test.exe"
+    p = link([test_obj, online_obj] + runtime + [start], image)
+    if p.returncode != 0 or not image.exists():
+        report.append("windows: the test does not link:")
+        report.append((p.stdout + p.stderr).strip()[-3000:])
+        return done(1)
+    # the map: who defines each namesake, and whether any is imported
+    defined_by, imported_in_map = {}, set()
+    for line in image.with_suffix(".map").read_text(errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", parts[0]):
+            defined_by.setdefault(parts[1], parts[-1])
+            if parts[1].startswith("__imp__"):
+                imported_in_map.add(parts[1])
+    wrong = sorted(n for n in namesakes if defined_by.get("_%s@%d" % (n, own[n])) != owner.get("_%s@%d" % (n, own[n])))
+    pulled = sorted(n for n in namesakes if "__imp__%s@%d" % (n, own[n]) in imported_in_map)
+    report.append("windows link (lld-link; runtime first, then msvcrt, %s): %d of %d namesakes defined by the "
+                  "port's objects%s; imported: %s"
+                  % (", ".join(WINDOWS_SYSTEM), len(namesakes) - len(wrong), len(namesakes),
+                     " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"))
+    status = status or (1 if wrong or pulled else 0)
+
+    # the guard: a host object that imports a namesake
+    guard_src, guard_obj = out / "guard.c", out / "guard.obj"
+    guard_src.write_text("/* a host file that calls Windows's own Sleep (dllimport) */\n"
+                         "__declspec(dllimport) void __stdcall Sleep(unsigned long milliseconds);\n"
+                         "void port_guard_sleep(void) { Sleep(1); }\n")
+    run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(guard_src), "-o", str(guard_obj)], log)
+    g = link([test_obj, online_obj] + runtime + [start, guard_obj], out / "guard.exe", ["/INCLUDE:_port_guard_sleep"])
+    text = g.stdout + g.stderr
+    guarded = g.returncode != 0 and "duplicate symbol: _Sleep@4" in text
+    report.append("guard: a host object importing Sleep %s"
+                  % ("stops the link (duplicate symbol: _Sleep@4)" if guarded else
+                     "does NOT stop the link (exit %d)" % g.returncode))
+    status = status or (0 if guarded else 1)
+
+    # the control: no runtime, so Sleep is Windows's stub
+    control_src, control_obj = out / "control.c", out / "control.obj"
+    control_src.write_text("/* without the runtime the game's Sleep is the import library's stub: exit 0 when the\n"
+                           "   address check sees the stub (FF 25), 1 when it does not */\n"
+                           "void __stdcall Sleep(unsigned long milliseconds);\n"
+                           "int __cdecl main(void)\n{\n"
+                           "\tconst unsigned char *code = (const unsigned char *)&Sleep;\n"
+                           "\treturn code[0] == 0xFF && code[1] == 0x25 ? 0 : 1;\n}\n")
+    run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(control_src), "-o", str(control_obj)], log)
+    control = out / "control.exe"
+    c = link([control_obj, start], control)
+    wine, why_not = probe.wine_ready() if args.wine else (None, "give --wine to run them")
+    if not wine:
+        report.append("control and test: built, not run (%s)" % why_not)
+        return done(status)
+    wine_env = dict(os.environ, WINEDEBUG="-all", LC_ALL="C")
+    if c.returncode == 0 and control.exists():
+        q = run([wine, str(control)], log, env=wine_env)
+        report.append("control under Wine: without the runtime the game's Sleep is %s"
+                      % ("Windows's import stub, and the address check sees it" if q.returncode == 0 else
+                         "not a stub the check sees (exit %d)" % q.returncode))
+        status = status or (0 if q.returncode == 0 else 1)
+    else:
+        report.append("control: does not link")
+        status = 1
+
+    # the test under Wine, its drives under a fresh root (a Windows path:
+    # Wine's Z: is the host's /)
+    root = out / "root"
+    root.mkdir()
+    env = dict(wine_env, HALO2_PORT_ROOT="Z:" + str(root))
+    for name in list(env):
+        if name.startswith("HALO2_PORT_DRIVE_") or name == "HALO2_PORT_GAMEPAD_SCRIPT":
+            env.pop(name)
+    try:
+        q = run([wine, str(image)], log, env=env, timeout=600)
+        output, code = q.stdout.replace("\r", ""), q.returncode
+    except subprocess.TimeoutExpired:
+        output, code = "", "timeout"
+    (out / "namesakes_test.out").write_text(output)
+    calls = {}
+    for line in output.splitlines():
+        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
+        if m:
+            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    good = sorted(n for n, checks in calls.items() if all(s == "PASS" for s, _ in checks))
+    bad = sorted(n for n, checks in calls.items() if any(s == "FAIL" for s, _ in checks))
+    checks = sum(len(v) for v in calls.values())
+    passed = sum(1 for v in calls.values() for s, _ in v if s == "PASS")
+    report.append("namesakes test under Wine (exit %s): %d of %d checks pass; %d of %d calls pass all theirs%s"
+                  % (code, passed, checks, len(good), len(namesakes),
+                     "" if not bad else "; failing: " + ", ".join(bad)))
+    for n in bad:
+        for s, what in calls[n]:
+            if s == "FAIL":
+                report.append("  FAIL %s: %s" % (n, what))
+    missing = sorted(n for n in namesakes if n not in calls)
+    if missing:
+        report.append("  not checked: " + ", ".join(missing))
+    status = status or (1 if bad or missing or code != 0 or "\ndone ok" not in "\n" + output else 0)
+    if root.exists():
+        shutil.rmtree(root)
+    return done(status)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--family", help="run only this family's test (its name or file)")
     ap.add_argument("--compat", default="port/compat",
                     help="the compiler layer's folder, relative to the root (default port/compat)")
+    ap.add_argument("--windows", action="store_true",
+                    help="build the runtime's own versions of the calls a Windows system library also exports, "
+                         "and their test (namesakes_test.cpp), as a Windows program; check the link")
+    ap.add_argument("--wine", action="store_true", help="with --windows: run the program under Wine")
+    ap.add_argument("--windows-dlls", help="with --windows: the folder of 32-bit Windows DLLs whose export lists "
+                                           "make the import libraries (default: Wine's)")
     args = ap.parse_args()
     global COMPAT
     COMPAT = args.compat.rstrip("/")
+    if args.windows:
+        OUT.mkdir(parents=True, exist_ok=True)
+        return run_windows(args)
     OUT.mkdir(parents=True, exist_ok=True)
     log = []
     ok, objs = build_runtime(log)

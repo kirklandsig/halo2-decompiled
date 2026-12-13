@@ -374,13 +374,17 @@ def run_frame_tests(objs, log, report, require_vulkan):
         files = {}
         drawn = {}
         apart = {}
-        for mode in ("headless", "vulkan", "vulkan-check", "headless-newest", "vulkan-refused"):
+        for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "headless-newest", "vulkan-refused"):
             frame_file = OUT / ("%s-%s.bmp" % (stem, mode))
             if frame_file.exists():
                 frame_file.unlink()
             env = dict(os.environ, HALO2_PORT_FRAME_FILE=str(frame_file))
             for name in ("HALO2_PORT_GRAPHICS", "HALO2_PORT_GRAPHICS_CHECK", "HALO2_PORT_FRAME_NUMBER"):
                 env.pop(name, None)
+            # the software rasteriser's drawing threads: four (shared draws
+            # whatever the host's processors), or the drawing thread alone,
+            # whose frame must be the same bytes
+            env["HALO2_PORT_RASTER_THREADS"] = "1" if mode == "headless-one-thread" else "4"
             if mode != "headless-newest":
                 env["HALO2_PORT_FRAME_NUMBER"] = str(FRAME_FILE_NUMBER)
             if mode.startswith("vulkan"):
@@ -414,6 +418,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 continue
             if mode.startswith("vulkan") and not backend.startswith("vulkan"):
                 note = next((line for line in result["output"].splitlines() if line.startswith("stderr: graphics:")), "")
+                if result["status"] != 0 or not result["done"]:
+                    # no backend line because the test stopped (its own
+                    # output lost with it), not because the host has no
+                    # Vulkan device: a failure
+                    report.append("frame (%s, %s): FAILS: stopped early or failed (exit %s; %s)" % (
+                        test, mode, result["status"], note[8:] or "no note"))
+                    status = 1
+                    continue
                 report.append("frame (%s): NOT RUN on the Vulkan backend: this host gave none (%s)" % (
                     test, note[8:] or "no note"))
                 if require_vulkan:
@@ -448,7 +460,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 checksum(picture[2]) == wanted[2]
             report.append("frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', "
                           "%d the pixel stage's), %d fail; frame file: frame %d %s" % (
-                test, backend, good, sum(1 for state, _ in depth_checks if state == "PASS"),
+                test, backend + (", one drawing thread" if mode == "headless-one-thread" else ""), good, sum(1 for state, _ in depth_checks if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("draw", []) if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("pixel", []) if state == "PASS"), len(checks) - good,
                 FRAME_FILE_NUMBER,
@@ -464,29 +476,58 @@ def run_frame_tests(objs, log, report, require_vulkan):
         if len(files) > 1:
             a = files["headless"].read_bytes()
             same = all(path.read_bytes() == a for path in files.values())
-            report.append("frame files (%s): the headless device's and the Vulkan backend's (%s) are %s (%d bytes)" % (
-                test, " and ".join("with the check" if mode == "vulkan-check" else "plain"
-                                    for mode in files if mode != "headless"),
+            report.append("frame files (%s): the headless device's and %s are %s (%d bytes)" % (
+                test, run_names([mode for mode in files if mode != "headless"]),
                 "byte-identical" if same else "DIFFERENT", len(a)))
             if not same:
+                status = 1
+        if "headless" in files and "headless-one-thread" in files:
+            # the frame's notes (its counts) with four drawing threads and
+            # with one: the same lines but the threads' own
+            def counted(path):
+                notes = pathlib.Path(str(path) + ".txt")
+                return [line for line in notes.read_text().splitlines()
+                        if not line.startswith("draws shared between the drawing threads")] if notes.exists() else None
+            threaded, alone = counted(files["headless"]), counted(files["headless-one-thread"])
+            agree = threaded is not None and threaded == alone
+            report.append("frame notes (%s): with four drawing threads and with one, %s" % (
+                test, "the same counts (%d lines)" % len(threaded) if agree else "DIFFERENT counts"))
+            if not agree:
                 status = 1
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
-            others = [mode for mode in drawn if mode not in ("headless", "headless-newest") and mode in files]
+            others = [mode for mode in drawn if mode.startswith("vulkan") and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
             # with the check has counted the pixels apart (its own checks)
-            report.append("drawn frames (%s): the headless device's checksum%s %s the Vulkan backend's (%s): %s%s" % (
+            report.append("drawn frames (%s): the headless device's checksum%s %s %s: %s%s" % (
                 test, "s" if len(first) > 1 else "",
                 ("equal" if same else "differ from") if len(first) > 1 else ("equals" if same else "differs from"),
-                " and ".join("with the check" if mode == "vulkan-check" else "plain" for mode in others) or "not run",
+                run_names(others) or "no other run's",
                 "; ".join(line[6:] for line in first) or "none printed",
                 "" if same else " (pixels apart, with the check: %s)" % "; ".join(
                     line[6:] for line in apart.get("vulkan-check", [])) or "?"))
             if not first:
                 status = 1
+            if "headless-one-thread" in files:
+                one = drawn.get("headless-one-thread", [])
+                report.append("drawn frames (%s): with one drawing thread the headless device's checksum%s %s" % (
+                    test, "s" if len(first) > 1 else "", ("are" if len(first) > 1 else "is") + " the same" if one == first
+                    else "DIFFER: %s" % (
+                        "; ".join(line[6:] for line in one) or "none printed")))
+                if one != first:
+                    status = 1
     return status
+
+
+def run_names(modes):
+    """The other runs a frame is compared with, in words."""
+    vulkan = ["with the check" if mode == "vulkan-check" else "plain" for mode in modes if mode.startswith("vulkan")]
+    names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
+    if "headless-one-thread" in modes:
+        names.append("the headless device's with one drawing thread")
+    return " and ".join(names)
 
 
 def main():

@@ -1759,6 +1759,17 @@ struct s_item_flags_view_10b850
 // byte 850/900, TEST_FIELD_BIT 881/884, flow after classification 882/885, separate slow tests 900/820,
 // shared world contact 881/900, world contact with permission and both slow tests 919/859.
 // The byte mask reaches DL with AND. Retail tests DL twice. Entry flag stores still differ.
+// M3 lane GA r125 (14 fast trials with 0x10d5f0, 0x10b190, 0x10b360, 0x10ca80, 0x10d710, 0x10b4d0, 0x109a00, 0x170d70
+// and 0x10c880, all MATCH each run; control 813 at 4096/4096 B, +0x2, fr=0x154, ins=869, al=927, mk=763). Forms on
+// main: outer `(byte)` cast on the value_13a clamp ternary, `if (count > 254) count = 254;`, and no-`count`-local
+// clamp all 888 (4067 B, ins=863, al=883..907, mk=719..729: removes the extra movzx and duplicate store); flow type
+// test before flag bit 859 (4096 B, ins=866); negated if/else bounce correction 909 (4148 B, fr=0x158); plain shift
+// mask on bit 14 and with a named ticks local both 842 (4120 B, folds back to test ah, 0x40); plain shift masks on
+// both bit 14 and flags_12c bit 4 839 (4078 B, both fold back to test); direct settle node read without node local 846
+// (4122 B); swapped settle flag5/flag6 order and dropping the case-4 header local both 813 (4096 B, same code); inline
+// i,j,k flow dots only 867 (4103 B); existing rotate_vector_170d70 + cross3f_staged + outer `(byte)` clamp + both
+// shift masks 859 (4096/4096 B, ins=870, al=656, mk=561; with direct settle node and i,j,k flow dots 859 at 4101 B,
+// mk=549). Body unchanged; still BLOCKED-BY 0x16a040 (0x1c8df0), entry dead-byte stores and double gravity reload.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

@@ -10,8 +10,12 @@
    routine. unknown_01cf50.cpp also closes four handles at shutdown that no
    game code sets (NULL): CloseHandle fails on them, as on any bad handle. */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #include <pthread.h>
 #include <stdint.h>
+#endif
 
 #include "runtime.h"
 

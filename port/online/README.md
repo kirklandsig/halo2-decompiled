@@ -180,49 +180,62 @@ objects but that function.
 the game's maps on its `d:` drive, its own port base and its own drive
 folders (deleted after the run). All three take the game's own way in:
 the main menu is loaded first (`--way-in direct` leaves it out, as round
-228 had to). Where they stop, in order (round 229):
+228 had to). Each copy runs 10 s of frames in the map, in which its game
+time must advance. Where they stop, in order (round 230; the game source
+has had round 229's first stop, `c_interface_450c94`'s slots 7 and 8,
+since 2026-12-12, and lane 4's graphics device member is on main):
 
-1. **The link.** `src/unknown_01cf50.cpp` calls a static member that the
-   graphics device structure in `port/platform/graphics_device.h` does not
-   declare yet (lane 4's header), so the file does not build, the image
-   lacks `function_12000` and `function_12420` (the rasterizer's
-   start-up), and the test does not run. The rest was seen only in a
-   scratch copy that adds that one member.
-2. **The main menu loads** (the first copy: 3 of 3 checks), and the
-   physics start-up passes for the main menu and again for the
-   multiplayer map after it.
-3. **The way to the game works**, on the host and the client: the whole
-   start-up, the main menu, whose network stage makes the connections (no
-   memory-stage stand-in needed), a new profile signed in on controller
-   0, the host's session, the client's search and join (result 2, two
-   members, two players), the level tables filled from the main menu (the
-   host names the first multiplayer map in them, or `--map`), a default
-   variant, the map copied into each machine's cache (status 3, 100%),
-   the countdown, the in-game state (3), and the chosen map loaded on
-   both. The join's stand-ins for the own clients' eight slots and the
-   message types address are still needed.
-4. **The first frames in the map** (the game source,
-   `include/unknown_08b110.h`). `c_interface_450c94` declares `v7` and
-   `v8` with no arguments, but its callers pass one and two (the matched
-   0x97f30 calls `v8` with two); the callee removes its arguments, so
-   each call leaves the stack 8 bytes off, and a connection update
-   returns to a wrong address on both copies. Its subclass's overrides,
-   which take the arguments, become new slots instead (11 against
-   retail's 9).
-5. **The host's connections** (the game source,
-   `include/unknown_08ad30.h`; seen with 4 fixed in the scratch copy).
+1. **The main menu loads** (the first copy: 3 of 3 checks), and **the way
+   to the game works** on the host and the client: the whole start-up,
+   the main menu (its network stage makes the connections), a new
+   profile on controller 0, the host's session, the client's search and
+   join (two members, two players), the level tables, the map and a
+   default variant, the map copied into each machine's cache, the
+   countdown, the in-game state, and the map loaded on both. The client
+   runs 10 s in the map (11 of 12 checks), but its game time stays at 0
+   while the host is down.
+2. **The host's connections** (the game source, `include/unknown_08ad30.h`).
    The matched 0x96ed0 calls slots 3, 8 and 9 of its owner, a
    `c_entry_table`, whose class puts five virtual functions (`slot0` to
-   `slot4`) in front of the ones those slots should reach, so the calls
-   reach functions with other argument counts and the stack drifts 20
-   bytes a call. The client runs 10 s in the map without a fault, but its game
-   time stays at 0 while the host is down.
-6. **The physics and animation steps in the map** (the game source; seen
-   with 4 and 5 fixed in the scratch copy). The host's physics step
-   (`function_31c100`) writes through `g_484b38`, which the game source
-   never sets (null). The client's animation pass (`function_288bd0`)
-   reads `g_502430` with aligned SSE loads; retail has it at an address
-   that is a multiple of 16, the port's image does not align it.
+   `slot4`) in front of the ones those slots should reach; the stack
+   drifts, and the host jumps to a data address in its first frames in
+   the map. Retail's table for the class (0x450d60) has 16 slots: the
+   five entries ahead of it are slots 3 to 7 of the link connection's own
+   client (`c_base_450d40`, 0x450d40), and the three after it are the
+   world watcher's slots 0 to 2 (0x450da0). The header change that puts
+   them there waits for the game source's owners; with it the game's own
+   clients have the eight slots, and the test's own-client stand-in can
+   go (`--game-own-clients` leaves it out).
+3. **The host's player motion** (the game source, the physics library's
+   capsule). The capsule that 0x2de0a0 builds (`c_z_capsule_temp`,
+   `include/unknown_0a9f20.h`) declares 5 virtual slots, but retail's
+   table for it (0x455458) has the 16 of `c_part_c`
+   (`include/physics_part_tables.h`); the placed shape's constructor
+   (0x312800) calls slot 5, the shape's type, and the host calls address
+   0 (every run).
+4. **The client's animation pass** (the game source,
+   `src/unknown_279d80.cpp`). `function_288bd0` reads `g_502430` with
+   aligned SSE loads; retail has it at 0x502430, a multiple of 16, and the
+   port's image does not align it (every run).
+5. **The physics library's contact listener** (the game source,
+   `src/unknown_2da9f0.cpp`). `interface_b_2da9f0::slot_1` takes no
+   argument, but retail's entry (0x412278) is 0x72c70, which removes one,
+   and the world's contact events (0x3183b0) pass one; each call leaves
+   the stack 4 bytes off and the caller returns to a stack address (both
+   copies, in some runs: whenever a contact goes away).
+6. **The physics solver's scratch area** (the game source, the host
+   seen): `function_31c100` writes through `g_484b38`, which retail's
+   start-up makes through a registration (record 0x466dd8, create
+   function 0x3724b0) that the source does not have, nor the two after it
+   (0x466de4, 0x466df0); in some runs.
+7. **The physics solver's licence check** (a decision for the
+   maintainers): the solver (0x31c940) checks it once, and
+   `function_31c7d0` reads the licence data the source leaves out on
+   purpose (null); both copies stop there in some runs.
+
+In a scratch copy with all of these answered, every run passed (11 of
+11, three of them with the game's own clients): both copies' game time
+advances in the map (590 to 598 ticks in 10 s).
 
 ## Settings
 
@@ -288,6 +301,7 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/online_service_test.py --reuse   # on the same link as the system link test
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse   # a system link game (the maps in DIR/maps)
     python3 port/online/system_link_game_test.py --drive-d DIR --way-in direct   # without the main menu (round 228's way)
+    python3 port/online/system_link_game_test.py --drive-d DIR --game-own-clients   # no own-client stand-in (stop 2 fixed)
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
