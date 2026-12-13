@@ -1337,6 +1337,54 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // including feeding the returned scales to the adds or point differences, ties both 626 and 619.
 // Reading that second word alone on 626/619 gives 631/622, naming the owner alone 620/611.
 // On 245 the second word read once 245. Body unchanged.
+// F571 (fast, 626 at 4250/4259 B, +0x14, frame 0x1d4). The 619 fabsf and member mass form still
+// misses the keep threshold. On the held 245 the first 170 instructions agree. Retail reloads the
+// component in ECX and forms the matrix address in EAX before reading the owner in the fallback,
+// then takes the type with movzx ecx. Ours uses EAX for both reads, EDX for the address and mov cl.
+// Naming the fallback matrix or index, both, refreshing the owner or naming the count 245. Matrix
+// pointer before/after the query 601, with the count 602. Selecting the returned matrix 849, updating
+// the pointer from it 876 or 866 with the count. Type widened for both shifts 383 (movzx, retains EDI,
+// 4260 B), for one stored shift 245, short 399, both predicates 816. Header type from object_header_get
+// 251, with the index 245, two widened shifts 389 or 383 with the index.
+// On 245, velocity first in either or both wide dots 245. In the displacement dot, one or two planar
+// copies, dot_product2d or dot_product2d_stepwise plus k 245, adding height in place 247, height
+// first 248. Naming the planar and height terms or accumulating j,i,k 244, i,j,k or three scalar
+// products 245, aggregate or vector3f_assign 564/563. With vector3f_scale between the two point
+// differences, j,i,k restores all three forward loads but loses two instructions later, 474 at 4251 B,
+// with a planar dot 477, both planar pairs 479. On 244, bit_vector_test on bit 13 911, all remaining
+// real dots stepwise or with a planar sum 245. Scaling the second bound in place or naming the
+// time-scaled limit 244, shared tick 509, limit field once 280. Naming the excess in both limits
+// 244, its fraction 248, forming it in place 246, naming both scales 663.
+// Nonnegative magnitude named 244, reversed on a failed test 732, bound chosen by branch 244.
+// Shared vector3f_add either way 244, separate component adds for the second response 669. The
+// third response through vector3f_add_scaled 250, passing the scale result to vector3f_add 244.
+// Both planar copies again, either, neither, axis pointer or named speed 244, axis value 608,
+// stepwise horizontal dot or staged j,i,k 245.
+// On 626/619 independently, object_get with or without object_header_get and the Havok component
+// field 626/619. Horizontal contribution then k for all real sums 631/620. Time-scaled bound in
+// place 626/619, one tick for both uses 644/637. Named planar and height terms with shared scale
+// and differences 626/619. On 619, record bits via bit_vector_test 619, j,i,k accumulation 620.
+// On 245, the forward components before or after subtraction as an initializer, fields, scalars,
+// vector3f_assign or planar and height 245, whole vector copy 665, staged dot with the components
+// 244. At the caller, initializer 265, vector3f_assign 530, vector copy 665. Header array and two
+// wide shifts 383 with the array or slot first, or the array taken before the response, one mask
+// 245, byte type 371, type at each use 373, both booleans 816.
+// Staging the j,i,k dot or naming its planar and height terms, vector3f_scale and just one shared
+// difference give 227 at 4259 B, +0x261. The forward loads agree, seven instructions still differ in
+// the dot and projection. Same with vector3f_assign after the scale or scaled components before the
+// final difference. Both differences shared with the scale chained, in place or separate 474.
+// On 227, taking the time pointer, step or angular limit before or between rotation scales, or
+// forming the bound in place, 227.
+// Wide angular dot with the first pair named 227, accumulated 232, opposite factor first 228,
+// three products 230. The wide linear dots k,j,i with the pair named 497, accumulated either way
+// 511, three products 419.
+// The shared scale with either difference on 626, with the original dot, staged j,i,k, named
+// contributions or planar dot 626. On 619, sharing the final difference 619, sharing the first
+// 629 except with j,i,k or vector3f_assign for the result, 619.
+// The 227 is held as a patch, NOT kept: bit declaration order, one-use owner index and planar
+// copies, a private angular sum and dot grouping. Retail folds the step into mulss at 0x1d2e63
+// and adds from the stack at 0x1d2f4a. Here both use extra loads before the third response.
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
