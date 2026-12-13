@@ -1671,6 +1671,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // 295 (`1473 B`), `fwd` pointer from copy through Rot-2 only 370 (`1481 B`, breaks 0x1726d0 1 and 0x170fd0 442), `up`
 // pointer for `cross3f` and Rot-2 only 307 (`1466 B`), `fwd` pointer for `k,j,i` `diff` only 289 (`1474 B`), zero-
 // initialised `m = { 0 }` 281 (`1471 B`), zero-initialised `diff = { 0, 0, 0 }` 199 (same code). Body unchanged at 199.
+// F569: frame 0x50 agrees. At +0x2a the ratio store still splits the saved forward copy.
+// In-place cross3f_staged from up/forward copies 367/381, transform results 367/378,
+// vector3f_assign 368/311, transforming into the axis first 391/420. The up setter and both
+// axis outputs lost both callers. In rotation_from_axis_sine_cosine, vector3f_assign for
+// squares, sine vector or both 202/354/364. Symmetric terms in a vector as each pair is used
+// 202, before all pairs 350, via vector3f_assign 342, all three vectors that way 353,
+// aggregate 300. The last four raise 0x22850. The second cross still forwards up.k.
+// Dot and difference via the n array, with individual differences or a loop going up/down:
+// member 332/332/274, transform result 336/260/258, pointer to the member 336/262/259.
+// Read the default angle, aspect, both divisors or horizontal angle and aspect before the
+// copy 326/326/319/361. Divide the ratio in place 313. An inline for the vertical angle 326,
+// updating both fields 199, also returning the half angle 199.
 // M3 lane 3 r383 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 126 each
 // run; control 199 at 1468/1464 B, aligned 176). The closing dot as dot3f(&view->forward, &original) 302 (1464 B, aligned
 // 251: the tail then reads the forward components through EAX as retail, but the helper renumbers the first rotation);
