@@ -2890,6 +2890,13 @@ struct s_actor_looking_turn_request
 // target-point block ahead of the attention flag 466 (2008 B); the override arm's flag as `forced = valid != 0` 551
 // (1992 B, +0x7, aligned 315, masked 161); the target point stored before its 0x8000 flag 457 (2008 B).
 // Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 11 r240 (H2M_FAST with 0x1fdd90, 0x2973f0, 0x2967b0, 0x2982f0 and 0x2980d0, all MATCH each run; control 442).
+// Retail shares the two unused idle cosines with the direction's slots and first/second with the turn vectors'; this
+// build already shares by lifetime (the unused looking cosine with direction.i, the idle looking cosine with `valid`),
+// so scopes do not move them: the query in a `__forceinline` helper holding the idle cosines 442; the side lookup in a
+// `__forceinline` helper holding first and second 442; both 442; the query in a block of its own with its result in a
+// bool 442; the idle cosines renamed to sort after the kept pair 442 (same code each). Still BLOCKED-BY 0x1fdd90.
+// Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

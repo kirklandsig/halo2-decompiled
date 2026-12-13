@@ -897,6 +897,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // byte-stride pointer arithmetic 77 (identical) and a file-local inline spatial-update helper 72 (217/217 B, al=92,
 // mk=62, -5 under bar and one-caller helper, not kept). 0x11bed0 stayed expanded in all twelve. Body unchanged; still
 // BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 11 r240 (H2M_FAST with 0x11bed0, 0x16bc00, 0x125920 and 0x21dde0, all MATCH each run; control 77). Single
+// levels measured one at a time before, combined: on round 88's datum walk the type test held in a named bool 148
+// (271 B); that walk as a `for` with the named bool and `continue` ahead of the call 148; with an early return on an
+// empty pool as well as the named bool 148 (same code each); main's walk with the named bool 77 (same code); a `for`
+// through next_sound_datum at both sites with the named bool 86 (231 B). 0x11bed0 stays expanded in all of them: the
+// combined levels fold before the link's decision as the single ones do. Body unchanged; still BLOCKED-BY 0x11bed0's
+// inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
