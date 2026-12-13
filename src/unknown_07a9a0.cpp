@@ -2630,6 +2630,20 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // 0x193250. The 832 has the other six retail calls but still expands 0x193250. Both held as
 // patches. NOT kept: extra index test, changed test order and array scope, reversed mask
 // arms on the 832. The original frame and lookup differences remain.
+// M3 lane GB r131 (12 untried compiled fast trials with all 17 matched peers 0x73530, 0x63220, 0x631f0, 0x192e60,
+// 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0,
+// 0x91e30 and 0x91f00 MATCH throughout, 0 caveats; control 855 at 2796/2828 B, +0x2, fr=0xd0, 835/798 insns, al=1386,
+// mk=1142; body unchanged): five separate opening `if (...) { result = false; return result; }` guards 869 (`2780 B`),
+// + pointer `machine_users` loop + `if (!balance_teams_by_count)` + early excess return 875 (`2784 B, al=1224`), +
+// scoped `machine_ids[16]` + `long histogram[16] = {0}` 910 (`2744 B, fr=0xb0, mk=1123`), + file-local `inline`
+// adjusted-rating helper calling `0x192e60` 1034 (`2588 B, fr=0xac, c=7, mk=867`, helper stays out of line) or
+// `__forceinline` 1022 (`2600 B, +0x8, exact fr=0xb4, 802/798 insns, mk=961`, top `0x192e60` still expands); chained
+// `NONE` init + zero-rated fallback 855 (same code, also 855 reusing `rating` for `adjusted`); `if (!balance)` +
+// three explicit tail `return result;` epilogues 861 (`2800 B`); three tail epilogues alone 858 (`2796 B`, same 858
+// with 5-case `switch` minimum); scoped `machine_ids[16]` + `memset` `long histogram[16]` + five opening `if`s + three
+// epilogues 941 (`2712 B, fr=0xb0, al=1212`); shared `group_count` local across both `long histogram[16]` passes 904
+// (`2744 B, fr=0xb0`). Still BLOCKED on the link's cross-TU inline split (`0x192e60` expanded at top while `0x193300`
+// and `0x631f0` stay out of line). Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
