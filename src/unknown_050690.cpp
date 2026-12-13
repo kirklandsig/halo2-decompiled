@@ -432,6 +432,17 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // `pack_color4f` after width/amount 747 (3642 B); dropping `effect_tag` local 764; `*up = *first` hoisted above flag
 // test 803 (3630 B); `function_507e0` inside draw `else` 843; `if (copies > 8)` clamp 902; fade `range` local 939
 // (3678 B). Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r71 (17 untried compiled single-file fast trials across 2 batches with 0x50690, 0x507e0, 0x516d0,
+// 0x131bb0, 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4,
+// 24/25 calls, al=144, mk=118; body unchanged): all 17 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls).
+// Cone `-(real)(sin(angle) * radius)` scores 499 at 3694 B (NOT kept: positional only, al=144, mk=118 unchanged;
+// fuses `fmul st(1)` + `fstp st(0)` into `fmulp st(1)` where retail keeps both). Other trials: `m`/`k` as `while`,
+// cone cos/sin locals, cone temporary point, sibling 0x4f010 fade spelling, and `n` as `do`/`while` all tie 560
+// (same code); kind-1 distance via `vector3d_from_points3d` + xzy `sqrt` 558 (-2); `bases[0].position` before `scale`
+// 562; `k`-loop amount before width 562; `alpha` op order + double-cast facing on `payload->first` 600; `k`-loop width
+// before colour before amount 634 (3684 B); `bases[0].scale` after flag test 646; zero-initialized scoped
+// `sound_position` 690; `j`/`m`/`k` as `while` 727 (3683 B); no `first` pointer on 560 738; `switch (definition->kind)`
+// 774; `i`/`j`/`m`/`k` as `while` 956 (3703 B). Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

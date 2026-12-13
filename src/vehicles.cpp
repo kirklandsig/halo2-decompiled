@@ -4025,6 +4025,29 @@ real g_47ff30 = 2.5f;
 // + boost=1.0f pre-init and *g_4687a8 fallback 755 (3226 B, +0x16); vector3f masses + normalize_inline 679 (fr=0xf4,
 // 3244 B), + planar vector2f / cross_product2d 685 (fr=0xf4, 3232 B); main's body + real_point3d_set + normalize_inline
 // 700 (3227 B, 756/756 insns, best mk=543). Body unchanged.
+// M3 lane GC r71 (36 compiled untried fast trials across 3 batches with 0x30bf0, 0xba1d0, 0xd1210, 0x142a60, 0x142da0,
+// 0x2056e0 and 0x2053c0 all MATCH every run, 0 caveats; control 672 at 3244/3244 B, +0x2, fr=0x100, 767/756 insns,
+// al=784, mk=477; body unchanged): on HEAD, byte shift on flags348 766 (same with flags_134 shift), inline
+// linear-interpolation boost helper 716 (3228 B, flips maximum_speed, speed and force operand order to retail's
+// field-first phase), PIN(...)/maximum_speed alone 704 (3217 B, 756/756 insns; + flags348 shift 764; + direct mass +
+// vector3f_scale end 704 at fr=0xfc, +0x66; + vector3f masses before up + real_point3d_set 723 at fr=0xf8, mk=413).
+// Inline magnitude-macro friction + PIN(...)/maximum_speed + vector3f_scale end + real_point3d_set: direct mass 712
+// (fr=0xfc, rt=edx, st=ebx, mk=333), vector3f masses before up 705 (fr=0xf8, mk=325), + planar vector2f /
+// cross_product2d 670 (3251 B, +0x58, fr=0xfc, mk=323; + perpendicular-vector rotation helper 689 at 756/756 insns,
+// mk=318; + flags348 shift and named rates pointer 731). Combining with the inline linear-interpolation boost helper
+// (held as a patch, NOT kept: one-caller helper and +18..+33 B off retail length): alone 678/684 (3245/3244 B,
+// mk=289/291), + vector3f_scale(&masses, vehicle->unknown25c, &masses) 675 (fr=0xf4; up before masses 670 at fr=0xfc;
+// + transform up after cross3f and late scale 654 at 3244 B, 756/756 insns, mk=277, same with inline torque scale;
+// inline rotation 696; cross-scaled rotation 685; vehicle_magnitude friction 729; normalize3d 639), + dot3f (with or
+// without normalize3d) 625 (3262 B, +0x66, fr=0xfc, 1.0f=XMM7, rt=edx, st=ebx, field-first max, al=721, mk=277), +
+// memcpy planar copies 631 (mk=261; + transform up after cross3f 643, + retail friction order 626, same with k,j,i up
+// normalize, swapped dot3f or inline rotation; + up before masses 695 at mk=225), + scale-first transform order and
+// retail friction order 623 (3277 B, +0x66, fr=0xfc, 760/756 insns, al=688, mk=257: matches retail's exact stack
+// offsets for angular_velocity, force, up, rotation, transform, desired and relative, with only zero/elevation swapped
+// in XMM3/XMM4 and linear_velocity/torque 8 B high). Zero-helper clean stack (magnitude-macro friction + PIN/max +
+// vector3f_scale masses/end + dot3f + normalize3d + memcpy planar + cross_product2d + real_point3d_set) 662 (3280 B,
+// +0x66, fr=0xfc, 1.0f=XMM7, rt=edx, st=ebx, al=664, mk=235; + transform up after cross3f 675 at mk=222; + rotation
+// helper 661; with vehicle_magnitude friction 776 at fr=0x104, rt=ebx, st=edx). Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5908,6 +5931,25 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // a file-local a-first subtraction inline over facing->up pushes first diff to +0x108 (115 at 796 B; + cross3f roll and
 // long double angle 114 at +0x108; on merged/helper forms 127/277/190, the last +0x11a with retail's trig homes; all
 // match-only / under keep bar). Body unchanged.
+// M3 lane GC r71 (38 compiled untried fast trials across 3 batches with 0xf4250 and 0x30bf0 MATCH and caller 0xf4800
+// unchanged at 948 every run, 0 caveats; control 118 at 797/806 B, +0x99, 215/214 insns, al=132, mk=106, sin=0x18,
+// setne; body unchanged): 3-arm switch (no angle local, no goto) with bool flipping + vector3d_from_points3d +
+// vector3f_scale(&result->up, cosine) + vector3f_add_scaled + cross3f_staged roll scores 110 on both (index, state,
+// result, facing) and main's parameter order (813/806 B, +0x108, 215/214 insns, al=100, mk=54, mov al, dl; without
+// vector3d_from_points3d 156 at 851 B; held as a patch, NOT kept: duplicated arm code and parts regress alone); on the
+// 3-arm bool base: vector3f_negate_ab + vector3f_scale/add_scaled forward 266 (cross3f roll 295), direct up rows 145,
+// scale-axis + add_scaled up 242 (cross3f roll 164 at al=81, mk=44, sin=0x1c), in-place scale-up 156 (cross3f roll
+// 142, sin=0x1c). Merging case 1/2 via long double angle with default jumping after its own up rotation (no goto
+// rotate_up): shared locals scale-up 129 (both cross3f/cross3f_staged and main's parameter order, 787 B, al=86, mk=42),
+// direct up rows 130 (784 B, al=80, mk=40), forward vector3f_scale/add_scaled 240, scale-axis + add_scaled 129 (788 B,
+// +0x108, 211/214 insns, al=59, mk=37, sin=0x1c, mov al, dl). Separate default/roll locals on that merged switch:
+// scale-axis + add_scaled in both arms hits al=49 and mk=25 (131 at 788/806 B, 211/214 insns, sin=0x1c, mov al, dl,
+// matching all 6 roll cross3f products, all 6 final cross3f_staged products and both epilogues verbatim, identical on
+// main's parameter order; without vector3d_from_points3d 141 at al=63, mk=34; if/else 206); scale-up both 130 (double
+// 130, cos-first 130), i-flipped direct both 130 (staged 128, cos-first 136), mixed default/roll up splits 153..195;
+// two file-local inline rotation helpers merged 167/183/193 and 3-arm 230/390. Remaining gap on the mk=25 form:
+// high-level CFG merges default's up update into roll before scheduling instead of post-scheduling cross-jumping after
+// up.i * cosine, plus 4 head dot/first-cross operand flips. Body unchanged at 118.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
