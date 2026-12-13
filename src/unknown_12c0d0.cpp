@@ -1917,6 +1917,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `0x200` single-exit alone `205` (`679 B`); `priority = 2` before `level` `232` (`679 B`). On the held `65` lead:
 // `(wait, request)`, `if (!candidate) continue;` with loop priority 2, and `long const &` in `0x12c990`'s `else if` all
 // tie `65` (`656 B`); `priority = 2` before `level` `111` (`665 B`). Body unchanged at 188.
+// M3 lane 11 r239 (fast screen with the nine matched peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820,
+// 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0, all MATCH every run; control 188 at 651 B): retail keeps the bitmap in
+// EBP and the result in ESI from the entry block, with a zero in EBX after the load call; ours colours the bitmap
+// into ESI. `request` and `unscaled` declared `bool const` 188 (same code); the result's declaration and NULL moved
+// after the scale block, beside the restricted flag, 196 (653 B); `failed` declared beside `waited`, just ahead of
+// the load call, 203; that with `waited` initialised false 203; `waited` and `failed` declared ahead of the priority
+// chain 206. Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
