@@ -835,6 +835,13 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (77); the two arms as a `switch` on the NULL test 99 (77); the store through `memcpy` 99 (77). The palette
 // creation stays out of line in every straight-line form; still BLOCKED by the link-wide inlining threshold. Body
 // unchanged at 99.
+// M3 lane 6 r319 (reduced-image screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five matched
+// peers MATCH every run; control 99 (0x1d3f0 77)): the SDK's status-returning creation with the flag preset false and
+// set by one `if` on success with a non-NULL palette, then one store, 88 at 41 B (77); the store, then the success and
+// non-NULL tests returned 78 at 51 B (96: the status code's padding, as r242's 78); the failure test with the flag
+// taken from the NULL test in the else arm 88 at 41 B (77); an `__assume` of the index range ahead of the plain body
+// 99 (77); the 78 form with the noinline declaration dropped 78 at 51 B (0x1d3f0 96 at 148 B). The SDK call stays out
+// of line in each: still BLOCKED by the link-wide threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
