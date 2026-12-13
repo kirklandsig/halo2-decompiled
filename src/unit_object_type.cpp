@@ -10040,6 +10040,21 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // function_138860(), ternary controller and long stun ticks 124 (1598 B, +0x247); + named shake span and no
 // attacker_index 50 (+0x478, aligned 50, masked 9: first 331 insns exact and entire stun/death tail zero masked diffs,
 // leaving only the 10-insn shake body and the 1-step ECX/EDX/EAX rotation after it). Body unchanged.
+// M3 lane GD r66 (21 compiled untried fast trials across 2 batches with all 9 matched peers 0xc98a0, 0xc42e0, 0xca700,
+// 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at 1602/1602 B,
+// +0xc6, fr=0xb8, al=55, mk=23; body unchanged): on clean main, `unknown44 + unknown48` in the 0x15cbf0 guard, ternary
+// shield max, a seconds-to-ticks inline helper at all 4 sites, and a full shake helper with range/minimum locals all
+// tie 62 (same code; `unknown44 + unknown48` + both 0x15cbf0 players named 62, al=52, mk=19); `cap > 1.0f` and `< 0.0f`
+// clamps 63; single-expression `total` 142 (1598 B); a `real_bounds const *` linear interpolation helper with named
+// `range` 125 (1598 B, al=51, mk=11: drops `minimum` local so `subss`/`addss` read `[+0x5c]` directly); same with
+// direct `range` 383 (1614 B); by-value `real_bounds` interpolation 200 (1614 B, fr=0xb4). On the 50 lead (with both
+// 0x15cbf0 players named, 50 at +0x478, al=45, mk=15): full shake helper with locals 50 (direct fields 386); direct
+// `range` with named `minimum` and fraction 102 (1602 B, +0x478, al=41, mk=13: puts range in xmm0 and `divss [ecx+0x58]`
+// without colouring `definition`); `real_bounds const *` interpolation helper with named `range` 137 (1594 B, mk=6;
+// expression inlined into call 111, 1598 B, +0x417, al=42, mk=5); direct `range` + pointer interpolation 386; by-value
+// `real_bounds` interpolation (reducing `definition` refs inside shake by 1) 190/197/206 (fr=0xb4: keeps `definition`
+// uncoloured at `[esp+0x10]` with `movss xmm0, [ecx+0x58]`, yet MSVC still reuses `xmm0` across `jbe`); re-reading
+// `definition` from `g_4e3b44` at the stun guard 414. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

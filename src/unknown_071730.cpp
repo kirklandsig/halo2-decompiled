@@ -1045,6 +1045,19 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // retail the reverse): the owner read at each use 463 (1610 B); the two session locals declared the other way round
 // 319; the owner local outside the opening block 317 (same code); the owner local ahead of the result flag 317 (same
 // code); the owner's +0x3c pointer read at the top with the sessions 448 (1592 B). Body unchanged.
+// M3 lane GB r126 (14 compiled untried clean single-file fast trials with all 12 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=185, mk=99): file-local `__forceinline` summary-player
+// loop helper, file-local inline kind-4 setter, and file-local inline identity-team loop helper all tie 317 (identical
+// code, 53 calls); inlined `local_27` + file-local inline kind-4 setter 314 (`1597 B, al=182, mk=96`, -3 under bar);
+// dropping `goto local_31` with `if (!transition)` around the timeout block 367 (`1612 B, 53 calls`, + inlined
+// `local_27` 368); `long remaining = local_21 - local_17` reused for the compare and division 413 (`1589/1589 B,
+// 53 calls`); flat opening with early returns on `type != 11` and both `function_058d20` guards 461 (`1571 B, 53
+// calls`), + `if (!transition)` timeout 440 (`1589/1589 B, 53 calls`); file-local `static inline` helpers staying out
+// of line under `/Ob1`: summary-player loop 497 (`1513 B`), state-0 timeout 482 (`1540 B`), host-id ensure 468
+// (`1552 B`), player-count high-water update 448 (`1553 B, +0x27`, recovering `arg_0` in `EBP` and `owner` in `EBX`),
+// and timeout block 451 (`1511 B`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
