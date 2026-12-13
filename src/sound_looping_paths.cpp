@@ -1853,6 +1853,24 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // the bit-9 set alone 307; the iterator form with the target loop's decibel change named ahead of its approach 302
 // (73/41, the same code: a named change does not give the helper's sum order). The two scans share one iterator, so
 // either scan alone does not compile. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged.
+// M3 lane GB r128 (19 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6,
+// fr=0x4e0, al=103, mk=79; body unchanged): on HEAD 302, an inline append method on s_loop_path_existing, explicit pointer
+// OR-assign on `used[j >> 5]`, `loop_path_start` storing `gain` ahead of `flags |= 1`, and `word_flags_set` bit 0 in
+// `loop_path_start` all tie 302 (same code); `word_flags_set` bit 1 at both stop sites 305; direct `range` (no `range`
+// local) 718 (+0x27); direct detail slot (no `index` local) 416 (al=99, mk=75); `if/else if` fraction pin with
+// `sq`/`(fraction * sq) * 2.0f` and direct `choice->portal` 371 (+0x27); inline 0x12aff0 + smoothstep helpers with
+// `level` and direct `choice->portal` 371 (+0x27); direct `PIN_126660` at the two decibel approaches only 821 (3498 B,
+// fr=0x4e4); `loop_path_decibels` assigning `g_44a0b4` directly 583 (3307 B), or `s_decibels(g_44a0b4)` with
+// `s_decibels(0xc2800000ul)` at new-target init 645 (3305 B; keeps XMM4 floor reloads and emits immediate 0xc2800000);
+// dropping the final `loop_path_decibels` clamp inside `loop_path_logarithmic` 823 (3171 B, fr=0x4dc, proving retail
+// clamps twice); plain-real clamp inside `loop_path_linear` 609 (3312 B, fr=0x4e8); clean `data_datum_iterator_next_inlined`
+// with post-increment `existing` append (no match-only orders) + `word_flags_set` bit 9 at both sites 527 (reused or
+// separate iterator, 3305 B, al=76, mk=54, NONE in EBX), with outer datum pointers 527, with direct `used[j >> 5] |=`
+// 530. Diagnostic on the match-only datum-iterator composite with `s_decibels(0xc2800000ul)` init: 527 (3247 B, +0x259,
+// al=75, mk=33; + inline 0x12aff0 and `sq` 516, al=57, mk=20), showing that on HEAD's `s_decibel_constant` g_44a0b4,
+// replacing the new-target `= g_44a0b4` assignment removes the sole `const &` use of g_44a0b4 and collapses its 14 XMM4
+// reloads to 5 in XMM5. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

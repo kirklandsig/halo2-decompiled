@@ -695,6 +695,26 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `type == 0` early-return test 947 (`3659 B`); `havok_rigid_body_clamped_mass` via single-call `real mass` local
 // (`mass > 1.0f` or `1.0f > mass`) 1485 (`3275 B`, confirming retail uses the double-call `MAX` macro). Body unchanged
 // at 822.
+// M3 lane GA r129 (26 compiled single-file fast trials across 2 batches, 21 untried, with all 12 matched peers
+// 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and
+// 0xbc5e0 MATCH and 0 caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=419,
+// mk=135; body unchanged): on 822, a file-local inline bonus getter on the left of `+` at all 6 sites, a 2-return
+// `object_definition_is_damageable` with `(~flags >> 5) & 1` (`mk=137`), a 2-return 1-bit bitfield view for
+// `definition->flags` bit 5, a file-local inline byte object-type getter, separate `havok_component_rigid_body_get`
+// calls for `m_fixed` and `kind_code() == 6`, splitting `if` around `function_1da550` or all three damage-append
+// checks, a file-local inline damage-append helper taking `long &`, and explicit `sqrt(i*i + j*j + k*k)` for
+// `other_speed` all tie 822 (`3659 B, im=2`); file-local inline contact-field getters 823; a file-local force-inline
+// inner-search helper 828 (`3659 B, im=2, al=443, mk=160`); plain `word` bit-2 mask in place of `TEST_FIELD_BIT` at
+// `0x10a` 849 (`3659 B, ins=1070/1073`, confirming retail uses the bitfield read); a separate adjusted effective
+// impulse declared and updated ahead of `adjusted_fixed_impulse` 872 (`3675 B, +0x29, fr=0xc5c, ins=1073/1073`);
+// 2-return `(~(flags >> 5)) & 1` without byte cast 906 (`3659 B`); 1-return 1-bit bitfield view 954 (`3675 B,
+// fr=0xc64, im=0`). On the held `0xc5c` declaration-order lead (`825`, `3707/3691 B, +0x2e, fr=0xc5c, al=266, mk=61`,
+// match-only): 2-return 1-bit bitfield view and file-local inline `long &` damage-append helper both tie 825 (still
+// loading `eax` before `cmp`); file-local force-inline inner-search helper 836 (`3675 B, fr=0xc58`); 1-return
+// `(~(flags >> 5)) & 1` 913 (`3723 B, fr=0xc68, im=0`); 2-return `(~(flags >> 5)) & 1` without byte cast 1054
+// (`3723 B`, emits `xor eax, eax; shr eax, 5`; + split damage `if` 1054, + explicit `other_speed` `sqrt` 1054, + two
+// `havok_component_rigid_body_get` calls 1047, + adjusted effective impulse first and struct-layout `force_entries`
+// stores 1008). Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
