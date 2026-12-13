@@ -819,6 +819,14 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // `palette == NULL ? false : true` with a conditional store 93 (96), the status test and pointer test into one flag
 // with one store 85 at 44 B (77), the size through a const reference to its table element 99 (77). Still BLOCKED by the
 // link-wide inlining threshold. Body unchanged.
+// M3 lane GC r61 (10 compiled untried straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280,
+// 0x122c0, 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B,
+// 0x1d3f0 77; body unchanged): wrapping the palette creation call in `if (true)`, `switch (1)`, or after a
+// forward `goto`, calling it through a union member method, a class-template functor, or a file-local void
+// pointer-reference helper, testing a wrapper struct via `operator!` or `operator==`, and committing through an
+// `operator<<` sink all stay 99 (30/95 B, 0x1d3f0 77); a CRTP base-template creator gives 93 (36/95 B, 0x1d3f0
+// 97: wrapper-object padding, call still out of line, NOT kept). The palette creation stays out of line in every
+// non-loop form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

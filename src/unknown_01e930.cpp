@@ -1060,6 +1060,24 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // instead of interleaved element stores 294 (aligned 20); one `large` bool for the size and the movie open 280 (1098
 // B, aligned 73); the sound object read at each use 275 (1098 B, aligned 83); the texture outputs declared after the
 // movie checks 294 (same code). Body unchanged.
+// M3 lane GD r65 (28 compiled untried fast trials + 2 repros across 2 batches with all 13 peers MATCH throughout;
+// in-place control 274 at 1101/1098 B, +0x2, fr 0x3c, al 111, mk 95, 0 caveats; body and file unchanged): in place
+// (6 trials), `g_55ece8` height/width in size 274, local `short` width/height 273 (1100 B, -1 under bar), format/
+// copy-flags pair + `g_55ece8` height/width 274, interleaved surround + `g_55ece8` height/width 274, `texture` before
+// `unknown4c` + `g_55ece8` height/width 274, `short` height local + `g_55ece8.width` 274. Screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` (22 untried trials + 2 repros, restored; move kept only on a match): on the `function_80e14`
+// `fr 0x40` base with `XPhysicalProtect` reading `size` (repro 298 at 1080 B, al 97, mk 42), `g_55ece8` height/width
+// 298 (+ format arg 298, + `const` config table 298 at mk 35, + `width * height` order 298), `height`-first locals 299
+// (1079 B), reused movie width/height 296 (1083 B), top `start = 0` with `time_stamp_counter_read` 278 (1073 B, +
+// `g_55ece8` height/width 278, + `function_80e13` elapsed 278), entry `__int64` with `function_80e14` 298 (DSE'd), top
+// zeroed texture outputs / ctor wrapper 262 (1098 B, fr 0x48). On the `fr 0x40` `mov edx, 3` inline-pair base (repro
+// 296 at 1085 B, al 18, mk 11, `0xa` in `esi`, `height` in `di`): out-parameter format helper 296 (`0xa` folds, `height`
+// takes `si`), `{ short format; dword copy_flags; }` and reversed 288 (1098 B), scalar format live across `direct_sound`
+// 223 (1103 B, fr 0x40) / before surround 247 (1102 B, fr 0x40), `g_55ece8` height/width with pair format 296, pre-
+// `memset` width/height locals 296 (1084 B, `height` in `bp`), top zeroed texture outputs 94 (1098 B, fr 0x48, al 22,
+// mk 21; NOT kept: `/arch:SSE` move without byte match, frame 0x48 vs 0x40), entry union / seed `MEMORYSTATUS` 296/296
+// (DSE'd). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`
+// with `height` in `si` at `fr 0x40`.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
