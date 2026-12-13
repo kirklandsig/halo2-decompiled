@@ -1009,6 +1009,20 @@ struct s_flagged_keys
 // 0x123680, 0x1fb6f0 and 0x12ddd0 matched without their volatile limit reads. The full check loses
 // 0x41640 (4), 0x54590 (2) and 0x24cf66 (2 at +0x3bd, EDI and ECX loads reversed), and raises
 // 0x22850 from 124 to 126. Held as a patch. Body unchanged at 65.
+// M3 lane GB r133 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on clean 65 base, `unsigned long` flagged count, `const` key field, `const` table/entry locals,
+// `s_entry_c const &` ref, `memcpy` of the flagged key, and non-inline two-step slot-allocate + pointer/reference
+// accessors defined after the function all tie 65 (same code); `unsigned long` count with post-inc 153 (`370 B`).
+// On the one-use key-before-count 51 base (`+0x11d`): direct `do-while` on `iterator.index` 145 (`382 B`), plain
+// inline start/advance helpers on `s_record_pool_iterator *` 82 (`368 B`, outlined), `__forceinline` or out-of-line
+// start/advance helpers mutating `iterator->index` directly 49 (`393/393 B, +0x115`: re-reads both `[ebx+0x38]`
+// bounds but uses `inc edi; js`), and `__forceinline` start/advance helpers on a local `s_record_pool_iterator` copy
+// (no new cursor struct) reach 0 (`MATCH 393/393 B`; 14 at `+0x91` without the one-use key; held as a patch, NOT
+// kept: per-site twin + one-use key), whereas inlining that same local copy without the separate start/advance calls
+// hoists the bound back into `edi` at 51. Moving that start/advance scan into the existing shared
+// `data_next_absolute_index_inlined` in `include/data_array.h` matches 0x19c7e0 and keeps 0x123970 matched, but
+// breaks 0x293830 to 29 (restored). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
