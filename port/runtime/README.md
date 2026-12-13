@@ -20,6 +20,7 @@ lanes), nor is the C runtime (`port/compat/msvc_runtime.c`).
     python3 port/runtime/test.py                 # every family
     python3 port/runtime/test.py --family files  # one family
     python3 port/runtime/test.py --compat DIR    # with another compiler layer
+    python3 port/runtime/test.py --windows --wine   # the Windows build (below)
 
 `test.py` (Python 3, standard library only, run from the worktree root):
 
@@ -69,6 +70,12 @@ lane 7's link does for the whole game.
 test.py runs every test with `HALO2_PORT_INPUT_DIR` set to an empty folder,
 so the gamepad backend never picks up a gamepad of the machine's own.
 
+`namesakes_test.cpp` checks the 46 calls whose names a Windows system
+library also exports (below, "On Windows"); it links the online lane's
+`port/online/online_offline.cpp` as a game object for the five socket
+calls, and runs on Linux with the other families and as a Windows program
+with `--windows`.
+
 When `port/compat/msvc.h` is the compiler layer's own (it has a clang part),
 the tests include it as game files do. The seed copy maps the calling
 conventions away for GCC, so it is left out then, and an empty stand-in
@@ -115,6 +122,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
+| `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 
 For the compiler layer, `fopen` becomes:
 
@@ -132,6 +140,83 @@ strips itself (`strpbrk(name, "\r\n\t")`).
 The game's code keeps the stack 4-byte aligned, as Microsoft's ABI does, and
 the host's code may assume 16 bytes, so the runtime is built with
 `-mstackrealign`: each runtime function realigns the stack on entry.
+
+## On Windows: the runtime's own names
+
+41 calls the runtime gives the game (files, folders, searches,
+`CloseHandle`, threads, mutexes, semaphores, waits, `Sleep`, the tick
+count and the counter, times, the last error, `VirtualAlloc`,
+`VirtualFree`, `GlobalMemoryStatus`) are also exported by Windows's
+`kernel32.dll` under the same names, and 5 the online lane gives
+(`WSAStartup`, `WSACleanup`, `WSAGetLastError`, `closesocket`,
+`ioctlsocket`) by `ws2_32.dll`. Windows's versions behave otherwise: they
+would open a real drive for `d:\`, need `FindClose` for a search, count
+ticks from the machine's start, start the network. The game's objects
+reference each as `_Name@N`, the same symbol a Windows SDK's import
+library defines (its stub jumps through `__imp__Name@N`). How a Windows
+build gets the port's own:
+
+1. **Link order.** The runtime's objects (and the online lane's) go on the
+   link line as objects, before any import library. A linker takes an
+   import library's member only for a name still undefined; the runtime's
+   object has defined `_Name@N` already, so kernel32's member for it is
+   never loaded. (lld-link also reads objects in order: an import library
+   placed before them, with a game object between, loads the member first,
+   and the link stops with "duplicate symbol".)
+2. **Nothing imports a namesake.** If any object in the program imports
+   one (`__imp__Sleep@4`, the form a Windows header's declaration makes),
+   the import library's member is loaded, its stub `_Sleep@4` clashes with
+   the runtime's, and lld-link stops with "duplicate symbol: _Sleep@4". So a
+   wrong binding cannot pass silently. The runtime itself reaches the host
+   only through other names: `host_windows.h` gives its files the POSIX
+   calls they use (`open`, `read`, `stat`, `opendir`, the pthread mutexes
+   and conditions, `clock_gettime`, `nanosleep`) over the C library's
+   underscore calls (`_open`, `_read`, `_lseeki64`, `_stat64`,
+   `_findfirst64`, `_beginthread`) and Windows calls the game does not use
+   (`SleepEx`, slim locks and condition variables, `GetThreadId`,
+   `NtQueryPerformanceCounter`, `VirtualAllocEx`, `VirtualFreeEx`,
+   `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `TlsAlloc`). Port code
+   for Windows outside the runtime (graphics, sound, online backends) must
+   follow the same rule, or call through `GetProcAddress`.
+3. **The platform layer never marks these `dllimport`.** A game object
+   would then import the name itself.
+
+The same source files serve both hosts: on Linux they include the POSIX
+headers, on Windows (`_WIN32`) `host_windows.h`; only a few lines differ
+(the debug text's stream, the thread id, the last error's per-thread
+slot, the local time's offset, and memory.c's page calls, which go
+through small helpers: a Windows reservation starts at a 64 KB boundary,
+and committing inside it or decommitting back replaces Linux's
+`MAP_FIXED` over the reservation). Only the compiler's own headers are
+needed; no Windows header (they would clash with the platform layer's
+console types).
+
+`python3 port/runtime/test.py --windows --wine`:
+
+- builds `clock_threads.c`, `errors.c`, `handles.c`, `files.c`,
+  `paths.c`, `times.c`, `memory.c` and `host_windows.c` for
+  `i686-pc-windows-msvc` (no warnings), `namesakes_test.cpp` and
+  `port/online/online_offline.cpp` as game objects for the msvc target;
+- makes import libraries from the export lists of Wine's `msvcrt.dll`,
+  `kernel32.dll`, `ntdll.dll` and `ws2_32.dll`, with the 46 names
+  decorated as a Windows SDK's are (`_Sleep@4`), so the system libraries
+  do offer every one;
+- links (runtime first) and reads the map: each of the 46 must be defined
+  by the port's object, and none imported;
+- the guard: a host object that imports `Sleep` must stop the link;
+- the control: a program without the runtime gets Windows's stub for
+  `Sleep`, which the test's address check must see (under Wine);
+- runs the test under Wine (`--wine`; only in a prefix that needs no
+  update, as port/probe.py does), with `HALO2_PORT_ROOT` set to a fresh
+  `Z:` folder under `build/port/runtime/windows/`.
+
+The test checks, for each of the 46, that the address the game's
+declaration resolves to is inside the program's image and is not an
+import stub (`FF 25`), and the console's behaviour where Windows's
+differs (console paths under `HALO2_PORT_ROOT`, a search closed by
+`CloseHandle`, ticks from the runtime's start, the counter at 1 GHz, the
+offline socket start-up): 102 checks, which pass on Linux (where the
+address check reads the ELF image's range) and under Wine (2026-12-12).
 
 ## Handles
 
@@ -184,6 +269,8 @@ the C library's file calls through `port_host_path` (above).
 | console | console.c | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XFindFirstContent, XFindNextContent, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | input.c | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
 | gamepads | gamepad_evdev.c | the host's event devices behind the input calls (no game name of its own) |
+| scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port (`HALO2_PORT_GAMEPAD_SCRIPT`; no game name of its own) |
+| Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 
 ## Gamepads
 
@@ -216,7 +303,54 @@ confirm; a stick's y is positive up.
 
 A report (`SYN_REPORT`) hands the state over; after `SYN_DROPPED` the
 events up to the next report are skipped and the device's keys and axes
-are read again. The X and Y choice follows the Xbox pads' driver, which
+are read again.
+
+### A scripted gamepad
+
+For a run with no input device (headless, a test), set
+`HALO2_PORT_GAMEPAD_SCRIPT` to a plain-text file of timed presses and stick
+positions. The game's `XInitDevices` then plugs a gamepad into the first
+port at once and replays the file into it (`gamepad_script.c`), and the
+event devices are not searched. One step per line, `#` starts a comment:
+
+    # seconds after the game's input start-up
+    8     press start-button 6     # down at 8 s, up 6 s later (default 0.5)
+    50    press a-button 3
+    +40   press a-button           # 40 s after the line before
+    100   down left-trigger 0.5    # held from 100 s, half down (default 1)
+    105   up left-trigger
+    120   stick left 0 1           # x and y from -1 to 1, right and up positive
+    121   stick left 0 0
+    130   release                  # every button up, the sticks centred
+    140   unplug                   # a removal; plug puts it back
+
+Buttons are the game's own names (its text parser's list): `a-button`,
+`b-button`, `x-button`, `y-button`, `black-button`, `white-button`,
+`left-trigger`, `right-trigger`, `dpad-up`, `dpad-down`, `dpad-left`,
+`dpad-right`, `start-button`, `back-button`, `left-thumb`, `right-thumb`.
+Steps run in time order (a press's release is a step of its own, so
+presses overlap freely); steps at one time reach the game as one state.
+Each step is written to the standard error as it is made (`port runtime:
+gamepad script: 8.00 s (line 2): start-button down`); a line the script
+cannot read is reported with its number and left out. After the last step
+the gamepad stays plugged in with its last state. A file that cannot be
+read is reported and no gamepad is plugged in.
+`port_gamepad_script_check(path)` (host_input.h) reads a script without
+running it: its number of steps, or -1. The same lines a person would
+press on lane 7's `port/link.py --press` timeline work here, with no extra
+host file.
+
+With the game's data on `d:` the menus answer at the software pixel
+stage's pace (under one frame a second in a headless run; the frame is
+the menu's world view and its windows), and a press that comes
+while a screen changes is lost, so a fixed timeline that works in one run
+can fall a screen behind in the next. What reached the first level
+(2026-12-12): `start-button` at 8 s (held 6 s), `a-button` at 50 s (a new
+profile), `start-button` at 100 s and 120 s (the name keyboard's focus to
+done), then `a-button` every 30 s from 140 s (held 3 s): in these menus
+each press only moves forward, and the level was loading by 300 s.
+
+The X and Y choice follows the Xbox pads' driver, which
 reports the console-style X as `BTN_X`; drivers that name the face buttons
 by position need the swap.
 
@@ -269,7 +403,8 @@ by position need the swap.
   content_find_first takes as "no content".
 - **Signatures:** SHA-1 of a fixed prefix, the non-roamable flag and the data.
 - **Input:** no gamepads until the event-device backend finds one (or
-  another backend calls `port_gamepad_connect`); memory units: none.
+  another backend calls `port_gamepad_connect`, or a script plugs one in);
+  memory units: none.
   XInputGetState fails with E_FAIL, the one failure function_124c00's
   SUCCEEDED test sees.
 
