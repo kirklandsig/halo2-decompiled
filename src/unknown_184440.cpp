@@ -1275,6 +1275,50 @@ __forceinline bool function_184448(long arg_0)
 // ceiling replaced on the upper path 551, shared result 975.
 // The 6 is held as a patch. NOT kept: the one-caller axis helper, worklist and
 // setup order, rotation sums and tests require a match. The reloads still differ.
+// F578. Reconstructed walk with scalar rotation and typed material 675. Unordered length on the scale
+// path 650, vertex end pointer 703, remaining vertices 650. Both normalize3d calls 49. Clearing the
+// rectangle in edge order 45 with normalize3d, native squares or dot3f. Paired draws 45, centers 743.
+// Shared material entry or typed index 45, single material load 153, retained face 641, short 728,
+// typed vertex and material 45. Event ray, caller's vector pair or point and vector views 45.
+// Ray pointer for walk or face 553/551, value copy 1062/880. Both copies get the six reloads in
+// order but grow the frame to 0x11f4. Origin alone per face 827 (right order, 0x11dc), direction
+// alone 807 (wrong order). Separate components per face 889. Per sample, ray, fields or components
+// 669/764/939. Separate projection and motion with the ray by pointer or value 1499/1445.
+// Low endpoints first 45, center point 511, complete sound initializer 45. Intervals for world or
+// both boxes 53, axis loops 53, common interval update 560.
+// Contact setter in the projected point or separate 663/661, first vector copied or staged 826/663,
+// separate perpendicular displacement on captured or direct input 678/658.
+// The 45 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order, rotation sums,
+// tests and marking a duplicate NONE require a match. The x product, spacing and power reloads, second
+// force and padding still differ. Both the 45 and the earlier 6 restore k, j, i before distance.
+// F579. On the held 45, scalar x, y, z before the conditional scale in function_184445 give 10.
+// The x product, second force and padding agree, 4590 bytes, 994 instructions, frame 0x11cc.
+// normalize3d twice and direct function_259d0 draws tie 10. At +0xc10 and +0x10aa zero
+// still precedes spacing. At +0xf81 k, j, i, distance, one, zero for distance, k, one, zero, j, i.
+// Spacing from the field or a helper 591/543, clearing corners in pairs or separately 539/545.
+// Scaled and unscaled point setters 751, scale read once 152, result setter 45, result
+// aggregate 829. Returning axis or sign 539/61. Three axis branches 10, function_120850 1018.
+// Scalar draws 800, adding indices in place 43, both scaled steps in place 74. Row outside
+// the column loop 541, inside 543. Separate indices 88, point pair 713, jittering it in place 662.
+// Direct pins for grid, weights or both 37/79/54. Rotation through matrix member 18, staged
+// scalars 45. subtract_points3f chained or separate and square_root 10, distance3d 910/909.
+// Typed force pair 10, common force helper 636, named speed 194, record method 103.
+// World coordinates once 557, before projection 588, vertex copy 762, conditional bounds 10.
+// Old endpoint pairs 623, upper first 53, minima together 43. World and plane initializers 10.
+// Spacing with rectangle 218, four independent edges 866, integer cell pair 863.
+// Plane from axis by value with d from input or copy 695/18, both planes together 729/63.
+// Axis and computed d passed separately 813. Both spacing pairs agree, distance and k come
+// first, but the normal copies change and nine instructions disappear (4542 bytes).
+// Offset on a value axis 687, paired offsets 819, origin via vector3f_assign 557 or 832
+// with both input axes. Point setter for jitter 821/820, cell indices 441/431, offsets 126.
+// planar_scale in place 135, separate result 606. particle_object_for_tag 54, separate
+// result 18. TAG_GROUP, TAG_GET and DATUM 10. On the opening body those accessors 973,
+// particle_object_for_tag 996, subtract_points3f at both sites or vector3f_scale 973,
+// point2f_set on the two cached coordinates 974.
+// Sampling helper with real or short indices 1187/1260, offsets or displaced coordinates
+// 10/54, copying the origin 1174, returning a point 1157, including projection 1245.
+// The 10 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

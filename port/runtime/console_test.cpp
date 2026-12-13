@@ -10,7 +10,7 @@
 
 #include "test.h"
 
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
+/* setenv is test.h's */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 
 /* the game declares this itself (unknown_249fa3.cpp) */
