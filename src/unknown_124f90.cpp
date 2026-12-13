@@ -4420,6 +4420,18 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // pointer's constant takes EBX) 526 (2300 B, aligned 295); the five frame values declared at the top of the listener
 // loop body 336 (same code). Re-measured: the environment loop's counter as `short` 509. Body unchanged; still
 // BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane GD r66 (13 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, al=209, mk=105; body unchanged): reading velocity into three scalar locals before the scale test (0x1427f0's
+// scalar pattern, either multiply order) 447 (2300 B, fr=0xec, al=134, mk=91; + real_point3d_set zeroing 454, al=131,
+// mk=89, same with retail tail store order 454); two-step `+=` sum in `function_1275d8` alone 486 (2326 B, fr=0xec,
+// al=100, mk=64: matches both quaternion rotations and dual 2*w spills, + scalar velocity 452, al=120); `function_1275d8`
+// via `dot3f` + `cross3f` 531 (fr=0x100), via `basis_dot_xzy` 498 (al=170), via `(w * w) * 2.0f - 1.0f` 473; 0x1420f0's
+// staged `left` local + scalar velocity 515 (fr=0xe8); `long local_4` 487 (fr=0xe8); `local_4` tested between parent and
+// seat 530 (fr=0xe8); file-local inline copies of 0x1420f0 and 0x1427f0 384 (2288/2290 B, fr=0xe8, al=151, mk=102:
+// snaps forward/up/position to +0x10/+0x1c/+0x28, drops the 3 velocity write-backs, and matches all three velocity dot
+// rows; NOT kept: local copies of existing helpers). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0,
+// 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

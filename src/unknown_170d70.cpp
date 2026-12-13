@@ -1689,6 +1689,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // with the arguments swapped 302 (same code); either one with the differences written k, j, i 302 (aligned 253); the
 // clamp's `limit` declared at the top, after the forward copy or ahead of the cross product 199 each (same code). Body
 // unchanged.
+// AC707. The ratio store still splits the forward copy at +0x2a. Using the first matrix's up row
+// for the cross in place, cross3f / cross3f_staged 205/211. With separate matrices and the cross
+// in the first one's up, left or forward row 211/222, 212/223, 210/204. Pairing the two k products
+// in rotation_from_axis_sine_cosine at use / together / scaled in place / planar_scale to another
+// point 204/305/323/350, beside the i-j product 364/365/395/376. Only 204 kept 0x22850 at 124.
+// The two up.k reads can agree while the cross still ends in XMM2/0/1 instead of XMM0/1/2.
+// Ratio / vertical / both outputs by pointer 217/361/368, memcpy 360/380/362, reference 344/337/324.
+// Projection pair 324, half angle from the pair 309. With the ratio pointer, angle before / after
+// the direction copy 370/371, tangent input only 282/281, angle and aspect 374/375, tangent / slope 342/301.
+// Binding forward / up / both addresses from the first turn 364/361/363 or the cross 344/341/332.
+// For dot / differences / both, binding the field address 333/338/330 or transform result 335/338/335.
+// NOT kept: no gain. Both closing bindings recover the EAX reads but disturb the rotation.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

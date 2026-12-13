@@ -4109,6 +4109,14 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // retail tail-merges the two `*velocity = *g_4687a4` copies (the stop arm's and the final else's) into one block at
 // 0xfb6af; ours loads g_4687a4 ahead of the chain's first test, so the copies take other registers and stay apart.
 // Body unchanged; still BLOCKED-BY 0xfaa30.
+// M3 lane 16 r268 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200 MATCH, 0xf8eb0 982; control
+// 1125 at 4808/4828 B, aligned 705, masked 318). Retail's one remaining call to 0xfaa30 is the settled block's (after
+// the 0xb9b90 call); the speed test's and the tail switch's three are expanded. Diagnostic, restored: 0xfaa30 marked
+// `inline` 1172 at 4864 B (all four expand; aligned 686, masked 306). Forms: the effect array declared ahead of the
+// sound array 1125 (same code); the zero-speed fallback ahead of the array stores 1125 (aligned 711); the velocity
+// noise as `length += ...` 1125 (same code); the material read after the direction copy 1133; the noise scaling
+// through vector3f_scale 1125 (same code); the speed square through dot3f 1125 (same code). BLOCKED-BY 0xfaa30.
+// Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
