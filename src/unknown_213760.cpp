@@ -1167,13 +1167,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
     data[0x198] = 0;
     data[0x1bc] = 0;
 }
-// score 7 (was 33; w3a, fast, see the w3a paragraph above the marker):
-// The 0x1144 frame, query size and write count now agree. At +0x1e1 the write flags take EAX
-// before the handle load. The checksum loads into EDX instead of EAX.
-// Earlier, m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144 and extent agree. Query size and write count exchange stack
-// slots at +0x24/+0x28. The write argument setup, checksum register and header joins still differ.
-// score 7 (was 33; w3a, fast, see the w3a paragraph above the marker): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144, extent and count slots agree.
-// The write loads its handle after zeroing EAX. Retail loads it first and zeroes ECX. The checksum uses EDX where retail uses EAX.
+// score 7 (was 33): The 0x1144 frame, extent, query size and write count agree.
+// At +0x1e1 the write zeroes EAX for flags before loading the file. Retail loads
+// the handle first and zeroes ECX. The checksum uses EDX where retail uses EAX.
+// See w3a below. Previously the query and write counts occupied opposite slots at
+// +0x24 and +0x28, and the header joins differed. M3 lane 16 r179 and lane 5
+// r233 recorded those differences.
 // MiniMax I (11-20): no new form, no lower score (33): the write block's close test written as one shared condition (the count test or the not-resized path with the handle test inside) measures 157, and the close duplicated in both arms measures 179 (994 bytes against retail's 930), so the body stands; what still differs is retail's single close block reached from the resized and the not-resized path, which needs a goto (kept only with a byte match), the swapped pair of homes (ours the query size at [esp+0x28] against retail's [esp+0x24] and the write count at [esp+0x24] against retail's [esp+0x28]), the write call's flags zero built in EAX where retail builds it in ECX, and the checksum compare taking EDX where retail takes EAX.
 // MiniMax B (11-19): no new form, no lower score (33): the frame and extent agree, the query-size and write-count
 // homes stay four bytes off, and the only lower form found so far is the goto that lane 11-16 used here, which is not
@@ -2620,6 +2619,30 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // saved write handle. Checking the written end against the header end directly,
 // with a cursor or through a range write 117/113 (live/saved handle). Comparing
 // lengths 5/114. NOT kept: two-point gain. The 114s lose the close copy.
+// AC709 copied the stored checksum from the byte buffer. Pairing the file
+// and options with or without an offset 114, raw file constructor 118, including
+// the header 108 or 94. Carrying the file out of both failure arms 116. File
+// inequality by value, reference or native handle 5, or 114 with a saved write
+// handle. A close task 141/136. Empty string, memset or memcpy for the four
+// initial characters 5/114, chained clears 13/118. One task union for resize
+// and write with or without a size query 6, including close 118, write and
+// close alone 114.
+// The slot's handle base for all four calls, write only or write and close
+// 118/114/114. Slot conversions by value from the member or raw handle
+// 122/118/118, by member reference 5/5/5.
+// Returning a file and options 114, adding the offset via constructor or
+// aggregate 114/34. The 34 clears two registers and still skips the close
+// copy. Returning the buffer, range and options 99, full write task 316.
+// Conditional length 135/135, buffer 143/101, file or slot 133/132.
+// With the file separate, returning the range, queue settings or both
+// with options 132/132/139. Local or shared settings 5.
+// The permuter on the empty string form found none below 5 in 67 tries.
+// With the original checksum test, capturing the close file in the failure
+// guard by record or native handle, sharing the write local or not, gives
+// 114 throughout. Write and checksum agree, but the close loses its ECX copy
+// and two loop pads (917 bytes).
+// The 5 still has the file load after the flags push. Held as a patch.
+// NOT kept: one-use checksum copy and two-point gain.
 // M3 lane 11 r239 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0,
 // all MATCH every run; control 7 at 930 B): a named copy of the write's handle
 // with all five waits through the existing wait helper (0x120d50, idle false)
