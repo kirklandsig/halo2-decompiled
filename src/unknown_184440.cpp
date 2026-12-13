@@ -1196,6 +1196,25 @@ __forceinline bool function_184448(long arg_0)
 // velocity setup, rotation sums, clamp and normalize tests, mixed material reads and
 // duplicate marked NONE. After the first power retail reloads distance, k, one, zero, j, i.
 // This form reloads k, j, i, distance, one, zero.
+// On the held 14, dot3f with the point first and the normal second for the origin gives
+// 6 in both checks (4590 bytes, 994 instructions, 0x11cc). The x product at 0x184a08 and
+// all padding agree. Only the six reloads at +0xf81 differ, in the order above.
+// Held as a patch. NOT kept: the one-caller axis helper, worklist and setup order, rotation
+// sums and tests still require a match. The full image also loses 0x185be0 (2 at +0x21c,
+// xorps xmm6 before loading 1.0f into xmm4). No other score changed.
+// Other trials on 14: both normals before either distance, declaring each at its copy,
+// dot3f in both bounds, point first in both plane dots and memcpy for both copies all 14.
+// Separate distances 67, first plane before cross 716, aggregate normals 604, plane array
+// 693. Common origin pointer, named distances and paired distances before stores all 614.
+// Paired coordinates with point2f_set 616, both planes in one helper 41, with edge and cross
+// 1270. Naming the origin dot or the signed shift 564/614, d minus dot 606, normal pointer
+// 564, contact reference and plane distance 579. Helpers choosing the origin, projecting
+// from the event or returning a signed offset 104/77/76. Named plane distance with normal
+// pointer 625, contact pointer with plane_distance_to_point 194, contact reference with
+// dot3f and shift 570. Origin via vector3f_add_scaled 14, real_point3d_set 313, first vertex
+// arm first 78, seed comparison 561. Named x product 543, x scaled after y and z 57, saved
+// components 76, scaled separately 543, running sum 541, basis_dot_xzy 16, point first
+// on the x term alone 14.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
