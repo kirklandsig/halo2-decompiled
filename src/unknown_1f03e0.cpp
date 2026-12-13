@@ -2951,6 +2951,33 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // with a ground query method 10 each on the last scan, 12 each throughout. Held 4 and
 // 6 as patches. NOT kept: order, count dispatch, one-use step bit, one-caller helpers
 // and tangent grouping. The 6 also takes a parameter address.
+// On 410, dot_product2d / dot_product2d_stepwise for desired length 416/414,
+// candidate 410/410, both 416/414, tangent 425/425, all three 431/429,
+// zero motion 421/418, all four 413/413. Zero still starts in XMM0.
+// planar_scale for normalization 410, tangent 439, scaled normal with
+// vector2d_from_points2d separately / in direction 416/416, with tangent
+// 432/432. Negative normals 423, planar step / relative / both 410 each,
+// all scales 432, scales and differences 434 with zero in XMM7.
+// s_shape_state point and normal by fields, vector3d_from_points3d on
+// relative / correction / both, axis loops or vector3f_add_scaled 410 each.
+// On the held 4, double base / rise / both / accumulation narrowed to real
+// 26/26/29/30. Double total / accumulation through test 430 each. Vertical
+// distance from negative offset by local / direct / compound subtraction
+// 25/19/19. From lower point by initializer / setter / setter result
+// 21/29/29. The 19 loads z first but uses two subtractions.
+// Live size refreshed after each contact, initialized before the step bit /
+// between bit and height / after height / in the loop initializer 10 each.
+// While with the index stepped at use 388 (caller 103), size / array
+// reference 10/12. Scalar SSE add from memory / values 562 each (caller
+// 191, 0x1f2a80 294 and 0x1f2e60 115). Step and height together by
+// initializer / request / point or z with bit and rise, by fields or
+// point test 431 each. All eight grow the frame to 0x68.
+// Replacing the three-term sum on 4 with dot_product2d / dot_product2d_stepwise
+// plus k in a common operation 36/51, directly 185/112, with a horizontal
+// subtotal 10/51. Just the motion test 427/427. The 10 still reads settings
+// before size and adds z to rise. Lower scores held as patches. NOT kept:
+// one-caller projections and speed, order, count dispatch, one-use step bit,
+// grouping and precision changes. The 4 remains closer.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
