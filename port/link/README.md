@@ -165,7 +165,10 @@ too; the same as `--define PORT_ONLINE_NATIVE`), `--run [SECONDS]`,
 `--trace-files` (the run under strace: every file it opens, by drive,
 `files.tsv`), `--stack-words N` (how many stack words a fault report lists,
 default 64), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (above),
-`--keep-run-files`,
+`--keep-run-files`, `--port-opt LEVEL` (the port's own C files, the
+graphics device's software pixel stage among them, at `-O<LEVEL>` in place
+of the `-O1` their folders' commands name; the game's files keep the
+probe's command; for long data runs, below),
 `--no-global-stand-ins`, `--no-rename` (to measure what the
 renamed link fixes), `--no-host-link`, `--no-types`, `--reuse`. Without
 port/probe.py it uses a copy of the probe's GCC command.
@@ -265,8 +268,13 @@ registers an exit-time function of its own that ends the process at once
 with the exit status. Exit-time functions run in the reverse order of their
 registration, so the port's own ones, registered later (the sound device's
 output, the push buffer recorder), still run first, and the game's
-destructors never run. `link_test.py`'s exit check shows both, with a plain
-`main` as the control.
+destructors never run. Before it ends the process, that function writes
+out the C library's streams and stops every gamepad motor
+(`port_gamepad_stop_rumble`, the runtime's `port/runtime/host_input.h`):
+a host may leave a gamepad's motors at the last speed the game set once
+the program that set it has ended. `link_test.py`'s exit check shows all
+of it (the motors stopped after the game's later exit-time function,
+through a stand-in that says so), with a plain `main` as the control.
 
 `--run` links a third image, `image-run.elf`: the host link plus
 `stand-ins.s`, generated assembly with one stand-in for each missing
@@ -469,6 +477,8 @@ light shape is 0x7c bytes). No run needs a stand-in:
 | the same with the floor change (round 306: slot 15 of the physics library's convex shape and the pair's two corner limits as `signed char`, the coordinator's commit on machine 3's branch, applied in the scratch root only) | 0 | the player's unit stands on the floor from tick 9 and the restart cycle is gone: **the first level's opening plays to its end** (game time 5,732 at 566.8 s); then **stop 11**: the old map's disposal never ends (below) |
 | the same with stop 11 answered (measurement only) | 0 | the map changes and **the second level starts** (551.5 s); its player's unit stands too; from 747.6 s (tick 912) to the time limit (1,200 s, tick 3,026) the picture does not change and one script thread tests a condition each tick: the player's look, input the console would wait for too (below) |
 | the same with a `--pad-script` that looks and walks (round 306) | 0 | the look tests and the walk test pass and the tutorial goes on; at 1,047.4 s (game time 2,781), as the player's unit walks up to the level's other biped, **stop 12**: a return 12 bytes low in the physics library's bounding-volume agent, a jump into the heap (below) |
+| main since 2026-12-13 (the floor change, stop 11 and the four pair agents' tables, commit 389edf997, all in the game source), a scratch root with stops 8 and 9 answered and the same `--pad-script` (round 307) | 0 | the second level from 570.9 s; the walk test passes and, at 1,176 s (game time 2,539), with the player's unit about 0.8 from where round 306 found the level's other biped, the bounding-volume agent makes its child agent: `create[22][23]`, `function_2ed8b0`, a `pair_2ed810` with its table's seven slots; **no stop 12**: still going at the time limit (1,300 s, game time 2,989), the tutorial's script polling its next test every tick (function 259 of an object against 1.0; item 14) |
+| the same with the Vulkan backend (`HALO2_PORT_GRAPHICS=vulkan`), `--port-opt 3` and the menu presses 25 s apart (round 307, seven runs) | 0 | the second level from about 363 to 377 s, at 21 to 28 ticks a second; in six runs no fault to the time limit (420 to 1,000 s), in one **stop 13** (item 15): at the first level's last tick (5,732), a null read in a draw (`function_16b90`); the tutorial's look tests lead to the walk test in some runs and to a look-at-a-marker test in others (item 13) |
 
 **Without the game's data.** The sound start-up runs on lane B's device
 and the game reaches its frame loop: lane 4's device presents 60 frames a
@@ -729,6 +739,51 @@ since a menu frame takes about 1 s):
     the table holds for the pair and which table of virtual functions the
     object it returns has.
 
+    **Named and answered (round 307).** A print in a scratch root's copy
+    of the agent (once a pair of shape types, in its constructor, when the
+    two bodies first meet, and at each child agent it makes) gives one pair
+    in the whole run: the bounding volume is shape type 8, the shape inside
+    it type 22, the other body's shape type 23 (the bounding volume's own
+    agent comes from `create[8][23]`, `function_2dae40`). The child agent
+    comes from `create[22][23]`: `function_2ed8b0` (retail 0x2ed8b0,
+    `src/unknown_2ed770.cpp`, which `function_2ed9b0` registers for type 22
+    against any type, both ways round), and it returns a `pair_2ed810`.
+    Retail's table for that class (0x412be4, as the source records it) has,
+    after the destructor, seven slots; its slot 4 is 0x2ed7f0, an empty
+    function of four arguments (matched, 3 bytes: `ret 0x10`), so slot 4
+    really takes the four arguments `process_collision` passes. In round
+    306's image the class's table held its destructor alone, so slot 4 was
+    read from the table after it: the list agent's deleting destructor
+    (`list_2eda30`, one argument, `ret 4`), 12 bytes short. Main's commit
+    389edf997 (2026-12-13, found by lane 14's system link test; after round
+    306's last run) gives this class and three more pair agents
+    (`bounded_2e9530`, `indexed_2f28b0`, `bounded_2fb0f0`, the other three
+    one-slot tables of round 306's image) retail's seven slots in the game
+    build. With it the run makes the same child agent at 1,176 s (game time
+    2,539), as the player's unit walks up to the other biped, and goes on
+    to its time limit (1,300 s) with no fault. In this round's image every
+    object a registered create function returns, and the dispatcher's
+    default, has a table whose slot 4 pops 16 bytes (each create
+    function's constructor read from the image's code, its table's slots
+    and the bytes each slot's function pops).
+15. **Stop 13** (intermittent; owner not yet known): in one of seven runs
+    with the Vulkan backend, `--port-opt 3` and the 25-s presses (round
+    307), at the first level's last tick (game time 5,732, 372 s), a read
+    at address 0 in `function_16b90`+0x37 (`src/unknown_0167a0.cpp`,
+    matched): `*(long const *)parameters` with `material_parameters(tag)`
+    null (the tag table `g_4e3b44`'s word at +0x24 of the tag's entry, or
+    `function_137bd0(tag)`'s object's). The draw that called it is
+    `function_4d0b0` -> `function_4d9c0` -> `function_1bbf0` ->
+    `function_1c8c0` (all matched); a second before, the main thread was
+    already in the map switch (`function_18e810` -> `function_18e8b0` ->
+    `function_18eb80` -> `function_137d00`), and the stack's older words
+    hold the async file copy (`async_copy_file`, `function_120ba0`). The
+    other six fast runs and every software run that reached the switch
+    passed the same tick, so it looks like timing between the switch's
+    file copy and a draw. A scratch print of the tag and its table entry
+    when the pointer is null did not fire in three more runs; the next
+    step is more runs with it.
+
 At the time limit the snapshot says where the time goes: the main thread
 waits in the host C library's condition wait under the graphics device's
 raster (`port_raster`, from `port_target_draw`), and the raster threads
@@ -877,12 +932,13 @@ lane 4's system services, graphics device and runtime, lane B's sound
 device and library calls, lane 14's networking, online and voice), and
 every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
-reaches the first level's first physics step on main (above). Round 306
-measured the rows marked (306) at its start and its end, the same counts as
-round 305's (which were round 304's with main's one more game file built in
-each); the others are round 302's, and each would
-now count 12 more runtime names, all host C library calls the host links
-resolve: since round 303 those of `port/link/pad.c` (`clock_gettime`,
+reaches the first level's first physics step on main and, with stops 8
+and 9 answered in a scratch root, the second level (above). Round 307 measured the rows
+marked (307) at its start and its end: round 306's counts with one more
+runtime name in each, `fputc`, which main's Vulkan backend
+(`port/graphics/graphics_vulkan.c`) calls. The others are round 302's, and
+each would now count 13 more runtime names, all host C library calls the
+host links resolve: `fputc`, and since round 303 those of `port/link/pad.c` (`clock_gettime`,
 `nanosleep`, `pthread_detach`, `qsort`, `strtod`, `strtok_r`), and since
 round 304 those of main's drawing threads (`port/graphics/graphics_raster.c`:
 `fegetenv`, `fesetenv`, `pthread_cond_signal`, and `strtol` under the C
@@ -891,19 +947,19 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) (306) | 1,826 | 156 | 0 | 0 | 0 | 0 | 0 | 150 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| main, clang msvc-elf (the port's compiler) (307) | 1,826 | 157 | 0 | 0 | 0 | 0 | 0 | 151 | 6 | 0; 1 | the frame loop, 60 frames a second |
 | the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
 | the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
 | the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
-| main, clang linux (306) | 1,822 | 430 | 28 | 23 | 3 | 0 | 211 | 158 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) (306) | 338 | 459 | 249 | 4 | 0 | 2 | 48 | 147 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang linux (307) | 1,822 | 431 | 28 | 23 | 3 | 0 | 211 | 159 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) (307) | 338 | 460 | 249 | 4 | 0 | 2 | 48 | 148 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
 failures in any row), every image links (the port's compiler: a 9.6 MB run
 image, 5.4 MB at -O1 in round 302), and in every run the host link agrees
 with the groups. The port's own code defines 419 names main's msvc-elf
 objects need. With the port's compiler the host link leaves no name
-undefined: the 156
+undefined: the 157
 are the host's C and C++ library names and the compiler's helpers, which
 the host's libraries supply. The weak name a strong one overrides is the
 network page allocator's table of virtual functions (lane 14's
@@ -1043,20 +1099,38 @@ In order of what each brings in (the port's compiler):
 
 1. Stops 8 and 9 (above), answered in the game source (stop 8) and by the
    maintainers (stop 9). With both answered by stand-ins in a scratch fix
-   root the run goes past the load into the first level.
-2. The floor change (item 11; on machine 3's branch, to land in a batch)
-   and stop 11 (item 12; a declaration question for the game source).
-   With both in the scratch root the first level plays to its end and
-   the second level starts, its unit standing.
-3. The second level's input (item 13): the level waits for the player's
+   root the run goes past the load into the first level. They are the
+   only stand-ins a run to the second level still needs: the floor change
+   (item 11), stop 11 (item 12) and stop 12 (item 14: the four pair
+   agents' tables) are in the game source since 2026-12-13.
+2. The second level's input (item 13): the level waits for the player's
    look and walk, as the console would; a `--pad-script` that looks and
-   walks takes the run through the tutorial's tests to stop 12 (item 14:
-   the bounding-volume agent's child agent, a question for the game
-   source). Each new place a run stops past that is listed with its owner
-   as before.
-4. Speed: with the pixel stage in software a run needs about 390 s to
-   reach the level's load and draws the level at about 6 frames a
-   second; the raster threads spend their time in the pixel stage and in
-   the host's `floorf` (above). Lane 4's Vulkan backend drawing the pixel
-   stage, or a faster software path, shortens every data run.
-5. The declaration questions (needed by any Linux-named link).
+   walks takes the run through the tutorial's tests, past the place of
+   stop 12, to the time limit (1,300 s in round 307). The look tests do
+   not always lead to the walk test: in some runs (round 307, at the fast
+   settings) the next test is the view on a marker (a cond of function 112
+   tests, object 9 first), so a script in fixed seconds follows one branch
+   only; steps keyed to the waiting test scripts.tsv names would follow
+   both. Stop 13 (item 15) comes before the level, at the switch, in some
+   fast runs. Each new place a run stops past that is listed with its
+   owner as before.
+3. Speed. With round 304's presses and the software pixel stage a run
+   reaches the second level at 570.9 s (round 307: the menus to 367.6 s,
+   the first level's opening at real time, 5,732 ticks in 203 s) and
+   plays it at about 4.1 ticks a second; the main thread spends about 99%
+   of its samples in the port's graphics (the software pixel stage:
+   `port_sample`, `port_raster`, `port_pixel_shade`, the combiner), under
+   1% in the game's own code, so building the game's files optimised
+   would not help. Measured in round 307 (one run at a time; other lanes'
+   runs share the machine): the title screen draws in 90 s 229 frames and
+   25,383 draws as built now, 258 and 34,284 with `--port-opt 3`, 329 and
+   43,199 with the Vulkan backend (`HALO2_PORT_GRAPHICS=vulkan`, the
+   host's software Vulkan device), 384 and 56,529 with both. Each menu
+   screen shows 5 to 15 s after its press, so the seven presses can come
+   25 s apart (start@8, A@33, start@58, A@83, A@108, A@133, A@158, the
+   same buttons in the same order). With both and those presses **the
+   second level starts at 375.7 s** (the menus end at 184.3 s; the
+   opening still plays at real time, 5,715 ticks in 191 s) and plays at
+   about 21 ticks a second (5,862 ticks in 274 s). A press during the
+   opening (A) does not shorten it.
+4. The declaration questions (needed by any Linux-named link).

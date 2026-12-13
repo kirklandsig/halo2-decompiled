@@ -67,9 +67,13 @@ call, and links it with port/link.py's generated stand-ins three times:
            opens for writing (skipped without strace)
   exit     port/link/start.cpp's end of a run: the game's main exits with a
            status after registering an exit-time function; the status
-           stays, that function runs, and a static object's destructor
-           (which the console never runs) does not; with a plain main it
-           does (the control)
+           stays, that function runs, then every gamepad motor is stopped
+           (the runtime's port_gamepad_stop_rumble, a stand-in here that
+           says so), and a static object's destructor (which the console
+           never runs) does not; with a plain main it does (the control)
+  portopt  --port-opt: the port's C command with its optimisation level
+           replaced (one -O flag, the rest kept in order), and the software
+           pixel stage's file compiles with its folder's command at -O3
   progress what a run reached (--run's progress.tsv): a program that
            counts frames and draw calls in the graphics device's own state
            record, built with port/graphics's C command, is read while it
@@ -376,6 +380,12 @@ static void __cdecl port_test_later(void)
 {
 	write(2, "port test: later ran\n", 21);
 }
+// a stand-in for the runtime's call that stops every gamepad motor
+// (port/runtime/host_input.h), which port/link/start.cpp's end makes
+extern "C" void __cdecl port_gamepad_stop_rumble(void)
+{
+	write(2, "port test: rumble stopped\n", 26);
+}
 void function_12190()
 {
 	atexit(port_test_later);
@@ -548,19 +558,25 @@ def check_exit(link, compile_cmd, out, drv, rename):
             return 1
         r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
         err = r.stderr.decode("latin-1")
-        got[mode] = (r.returncode, "later ran" in err, "destructor ran" in err)
+        # the motors are stopped last: after the exit-time functions the
+        # game registered (which may still set a speed), before the end
+        stopped = "rumble stopped" in err and err.find("rumble stopped") > err.find("later ran")
+        got[mode] = (r.returncode, "later ran" in err, "destructor ran" in err, stopped)
     if got["plain"][2] is not True:
         print("FAIL exit: the control (a plain main) ran no static destructor %s, so the check shows nothing" % (
             got["plain"],))
         return 1
-    if got["start"] != (EXIT_STATUS, True, False):
+    if got["start"] != (EXIT_STATUS, True, False, True):
         print("FAIL exit: with port/link/start.cpp: exit %s, the later exit-time function %s, the static "
-              "destructor %s (expected exit %d, ran, did not run)" % (
+              "destructor %s, the gamepad motors %s (expected exit %d, ran, did not run, stopped after the "
+              "exit-time function)" % (
                   got["start"][0], "ran" if got["start"][1] else "did not run",
-                  "ran" if got["start"][2] else "did not run", EXIT_STATUS))
+                  "ran" if got["start"][2] else "did not run",
+                  "stopped" if got["start"][3] else "not stopped (or stopped first)", EXIT_STATUS))
         return 1
     print("ok   exit: with port/link/start.cpp the run ends with exit %d, the exit-time function registered "
-          "after main started runs and the static object's destructor does not (a plain main runs it)" % EXIT_STATUS)
+          "after main started runs, then the gamepad motors are stopped, and the static object's destructor "
+          "does not run (a plain main runs it)" % EXIT_STATUS)
     return 0
 
 
@@ -784,6 +800,29 @@ def check_cleanup(link, out):
         return 1
     link.shutil.rmtree(root)
     print("ok   cleanup: %s; a made-up frame: %d x %d, %d pixels not black, %d colours" % ((note,) + numbers))
+    return 0
+
+
+def check_portopt(link, out):
+    """--port-opt: with_port_opt leaves a port C command as it is without a
+    level, and with one gives the command with one -O flag (the level
+    asked), every other flag in its order; the software pixel stage's file
+    (port/graphics/graphics_pixel.c) compiles with its folder's command at
+    -O3. The number of failures (0 or 1)."""
+    base = link.folder_c_command("port/graphics") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    made = link.with_port_opt(base, "3")
+    rest = [f for f in base if not re.fullmatch(r"-O[0-3sz]?", f)]
+    levels = [f for f in made if re.fullmatch(r"-O[0-3sz]?", f)]
+    if link.with_port_opt(base, None) != base or levels != ["-O3"] or made[:-1] != rest:
+        print("FAIL portopt: the command at -O3 is %s (from %s)" % (made, base))
+        return 1
+    obj = out / "portopt-pixel.o"
+    q = link.run(made + ["-c", "-o", os.path.relpath(obj, ROOT), "port/graphics/graphics_pixel.c"])
+    if q.returncode != 0 or not obj.exists():
+        print("FAIL portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
+        return 1
+    print("ok   portopt: the port's C command at -O3 has one -O flag and keeps the rest in order (%d flags); "
+          "the software pixel stage compiles at -O3" % len(rest))
     return 0
 
 
@@ -1204,6 +1243,8 @@ def main():
     failures += check_progress(link, out)
     # pad: the scripted gamepad (--press)
     failures += check_pad(link, out)
+    # portopt: the port's own C files at another optimisation level (--port-opt)
+    failures += check_portopt(link, out)
     # output: a long standard output kept whole beside run.log
     failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers

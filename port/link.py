@@ -372,6 +372,15 @@ def folder_c_command(folder):
     return None
 
 
+def with_port_opt(cmd, level):
+    """A port C command with its optimisation level replaced by -O<level>
+    (--port-opt): every -O flag it names left out, the rest in order, the
+    new level last. With no level, the command as it is."""
+    if not level:
+        return list(cmd)
+    return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
+
+
 def build_port_sources(args, compile_cmd, objdir):
     """The port's own code (its C runtime, the platform layer's
     implementations, the start-up), compiled into objects that join the
@@ -399,7 +408,11 @@ def build_port_sources(args, compile_cmd, objdir):
                 c_flags[folder] = folder_c_command(folder) or (
                     (["gcc", "-m32"] if args.compiler == "gcc" else
                      ["clang", "--target=i686-linux-gnu"]) + PORT_C_FLAGS)
-            cmd = list(c_flags[folder])
+            # --port-opt: every port C file at one optimisation level in
+            # place of the one its command names (the pixel stage takes
+            # nearly all of a data run's time; the game's files keep the
+            # probe's command)
+            cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
         else:
             cmd = list(compile_cmd)
         if src.endswith(".c"):
@@ -2169,7 +2182,21 @@ def dynamic_symbols(path):
                 except ValueError:
                     pass
         _DYNAMIC_SYMBOLS[path] = rows
+        _DYNAMIC_OFFSETS[path] = [a for a, _ in rows]
     return _DYNAMIC_SYMBOLS[path]
+
+
+_DYNAMIC_OFFSETS = {}
+
+
+def dynamic_symbol_index(path, rel):
+    """The index in dynamic_symbols(path) of the last exported function at
+    or before the offset rel, or -1. The offsets are kept with the names,
+    so a lookup is a search, not a new list: a large host library (a
+    software Vulkan device's compiler exports some 56,000 names) is looked
+    up once for each word of every thread's stack."""
+    dynamic_symbols(path)
+    return bisect.bisect_right(_DYNAMIC_OFFSETS[path], rel) - 1
 
 
 def host_place(maps, addr, image=None):
@@ -2197,7 +2224,7 @@ def host_place(maps, addr, image=None):
         what = "the host library %s+0x%x" % (os.path.basename(path), rel)
         if "x" in perms:
             syms = dynamic_symbols(path)
-            i = bisect.bisect_right([a for a, _ in syms], rel) - 1
+            i = dynamic_symbol_index(path, rel)
             if i >= 0 and rel - syms[i][0] < 0x10000:
                 what += " (after its exported %s+0x%x)" % (syms[i][1], rel - syms[i][0])
         return what
@@ -2225,7 +2252,7 @@ def data_symbols(image):
 
 def data_at(dsyms, addr):
     """(name, offset) of the data symbol that holds addr, or (None, 0)."""
-    i = bisect.bisect_right([a for a, _, _ in dsyms], addr) - 1
+    i = bisect.bisect_right(sorted_keys(dsyms), addr) - 1
     for j in range(i, max(-1, i - 8), -1):
         a, size, name = dsyms[j]
         if a <= addr < a + max(size, 1):
@@ -3595,8 +3622,24 @@ def text_symbols(image):
     return out
 
 
+_SORTED_KEYS = {}
+
+
+def sorted_keys(rows):
+    """The first items of a list of rows sorted by them (symbols by
+    address), made once for each list and kept with it: a run's thread
+    snapshots and samples look up every word of every thread's stack, and a
+    new list for each lookup made a run with many threads (a software
+    Vulkan device's) take minutes to read."""
+    hit = _SORTED_KEYS.get(id(rows))
+    if hit is None or hit[0] is not rows or hit[1] != len(rows):
+        hit = (rows, len(rows), [r[0] for r in rows])
+        _SORTED_KEYS[id(rows)] = hit
+    return hit[2]
+
+
 def symbol_at(syms, addr):
-    i = bisect.bisect_right([a for a, _ in syms], addr) - 1
+    i = bisect.bisect_right(sorted_keys(syms), addr) - 1
     return (syms[i][1], addr - syms[i][0]) if i >= 0 else (None, 0)
 
 
@@ -4349,6 +4392,11 @@ def main():
     ap.add_argument("--flag", action="append", default=[], metavar="FLAG",
                     help="a compiler flag added to the probe's command, to measure a "
                          "proposed one (repeatable; write --flag=-fno-rtti)")
+    ap.add_argument("--port-opt", choices=["0", "1", "2", "3", "s"], metavar="LEVEL",
+                    help="build the port's own C files (the runtime, the graphics device and its "
+                         "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
+                         "folder's command names (-O1): a long data run spends nearly all its time "
+                         "in the pixel stage. The game's files keep the probe's command")
     ap.add_argument("--ms-native", action="store_true",
                     help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
                          "clang reads Microsoft's keywords itself and every name carries its "
@@ -4571,8 +4619,9 @@ def main():
         if built and is_elf(ROOT / built[0]["object"]) else []
     port_built = [r for r in port_results if r["status"] == "built"]
     if port_results:
-        say("port sources: %d built of %d (%s)" % (len(port_built), len(port_results),
-                                                 ", ".join(r["file"] for r in port_results)))
+        say("port sources: %d built of %d%s (%s)" % (len(port_built), len(port_results),
+                                                   ", C files at -O" + args.port_opt if args.port_opt else "",
+                                                   ", ".join(r["file"] for r in port_results)))
 
     # out-of-line copies of the inline functions other files call: their
     # files compiled through generated units (keep_inline)
@@ -5631,8 +5680,10 @@ def main():
             if k not in KINDS:
                 lines.append("  %-30s %d" % (k, v))
     if port_results:
-        lines.append("port sources: %d built of %d (%s); they define %d names game objects need "
-                     "(port-resolved.tsv)" % (len(port_built), len(port_results), ", ".join(
+        lines.append("port sources: %d built of %d%s (%s); they define %d names game objects need "
+                     "(port-resolved.tsv)" % (len(port_built), len(port_results),
+                                              ", C files at -O" + args.port_opt if getattr(args, "port_opt", None) else "",
+                                              ", ".join(
                          r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"])
                          for r in port_results), len(port_resolved)))
     lines.append("link: %s" % link_note)

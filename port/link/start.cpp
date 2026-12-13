@@ -20,7 +20,11 @@
    once with the exit status. The C library calls exit-time functions in
    the reverse order of their registration: the port's own ones, registered
    later (the sound device's output, the push buffer recorder), still run
-   first; the game's destructors, registered earlier, never run.
+   first; the game's destructors, registered earlier, never run. Before it
+   ends the process, port_link_end writes out the C library's streams and
+   stops every gamepad motor (port_gamepad_stop_rumble, the runtime's
+   host_input.h): a host may leave a gamepad's motors at the last speed
+   the game set after the program that set them has ended.
 
    Built as a game file is (port/link.py builds port/link/*.cpp with the
    game's own command), so the declarations below take the game's calling
@@ -30,6 +34,7 @@
    host's start-up code calls. */
 
 #include <stdio.h>
+#include "../runtime/host_input.h" /* port_gamepad_stop_rumble, a C call */
 
 void function_12190();
 
@@ -44,6 +49,7 @@ static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;
 	fflush(0);
+	port_gamepad_stop_rumble();
 	_exit(status);
 }
 
