@@ -7304,7 +7304,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00200240,343,game,speed,a16 pad,,,000badc0 000baf80,src/unknown_2003a0.cpp,matched
 002003a0,60,game,speed,a16 pad,,,,src/unknown_2003a0.cpp,matched
 002003dc,134,game,size,packed,,,001469f0,src/unknown_139296.cpp,matched
-00200462,849,game,size,ebp packed,,,0013927e 001396c7 00200891 002008fc 0022a664,src/unknown_200462.cpp,todo
+00200462,849,game,size,ebp packed,,,0013927e 001396c7 00200891 002008fc 0022a664,src/unknown_200462.cpp,matched
 002007b3,222,game,size,ebp packed,,,001469f0 001896c0,src/unknown_2007b3.cpp,matched
 00200891,107,game,size,ebp packed,,,,src/unknown_139296.cpp,matched
 002008fc,38,game,size,ebp packed,,,00200891,src/unknown_139296.cpp,matched
