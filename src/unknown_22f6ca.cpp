@@ -795,6 +795,17 @@ void function_22fba9(c_class_1473c9 *screen)
 // flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
 // model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
 // (421 B). Body unchanged.
+// AC699 tested a memcpy template for animation (models, texts, both, first three
+// lists, indexed lists, all) 31/55/63/149/157/164. Copying count or table for
+// models 174/41, texts 73/59, both 191/68, grids 102/93, all 248/203. The 174
+// and 191 push through ESI but spill the model index and add calls.
+// Copying the grid byte, both grid bounds or all six bounds 99/120/265.
+// Direct memcpy for the model or text animation type 23 each (same code).
+// A long count copy, a combined copy and test, or a test selecting the count
+// by data member for models, the final two or all outer loops 23/23/140 each.
+// Publishing the index at scope exit after a successful creation, on leaving
+// the iteration, with the index reserved before creation or with the factory
+// result captured directly, for models, grids or all indexed lists 23 each.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
