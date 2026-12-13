@@ -1167,7 +1167,10 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
     data[0x198] = 0;
     data[0x1bc] = 0;
 }
-// score 7 (was 33; w3a, fast, see the w3a paragraph above the marker): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144 and extent agree. Query size and write count exchange stack
+// score 7 (was 33; w3a, fast, see the w3a paragraph above the marker):
+// The 0x1144 frame, query size and write count now agree. At +0x1e1 the write flags take EAX
+// before the handle load. The checksum loads into EDX instead of EAX.
+// Earlier, m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144 and extent agree. Query size and write count exchange stack
 // slots at +0x24/+0x28. The write argument setup, checksum register and header joins still differ.
 // MiniMax I (11-20): no new form, no lower score (33): the write block's close test written as one shared condition (the count test or the not-resized path with the handle test inside) measures 157, and the close duplicated in both arms measures 179 (994 bytes against retail's 930), so the body stands; what still differs is retail's single close block reached from the resized and the not-resized path, which needs a goto (kept only with a byte match), the swapped pair of homes (ours the query size at [esp+0x28] against retail's [esp+0x24] and the write count at [esp+0x24] against retail's [esp+0x28]), the write call's flags zero built in EAX where retail builds it in ECX, and the checksum compare taking EDX where retail takes EAX.
 // MiniMax B (11-19): no new form, no lower score (33): the frame and extent agree, the query-size and write-count
@@ -2598,6 +2601,15 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // (946 B), with the query or resize copy as well 170; one copy shared by the query and the write 154 (917 B), by the
 // query, the resize and the write 170 (914 B). A forced-ranking search on the 6 form (30 decisions) found nothing
 // lower: the three registers left are picked after colouring. Body unchanged.
+// F569: with the four-byte checksum copy and a named write handle, copying the returned count 114,
+// comparing count and size with memcmp in either order 139. Compare the file with an invalid record
+// and use that record for reset 56 (930 B, close copy in EDX), invalid first 106, local file 151.
+// With the checksum copy, aggregate positioned write with implicit tail zeros 135, memset then assign
+// file or member 154, clear the task union 197, receive the count in the record 199, live file 160.
+// Explicit progress and flags fields with file or member 114, also submitting the complete request
+// by value or const reference and returning the count 114 each. The 114s lose the close copy (917 B).
+// The four-byte checksum copy alone scores 5, held as a patch. NOT kept: one-use copy,
+// two-point gain. The one-caller helpers also missed.
 // @retail 0x213970
 void function_213970(void)
 {
