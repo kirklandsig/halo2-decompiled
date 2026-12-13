@@ -2947,6 +2947,15 @@ static __forceinline long player_round_ticks(real value)
 // 663, TEST_FLAG activity bits 759, both 692, then separate action guards and direct candidates 670, then
 // split button tests and victim under progress 566. NOT kept: 648 gains one. The 566 needs order and conditional flags and is
 // 19 B long at 2759 B (0x74 frame, +0x5a, flags address in place of the record add). Held as a patch.
+// M3 lane 2 r227 (reduced-image screen with 0x14e970, 0xccd20, 0x151b80, 0x151aa0 and 0xcbd50, MATCH each run; control
+// 649 at 2740 B, 696 instructions against retail's 714). The call sequence is now retail's (33 calls, 0xccd20 out of
+// line). Retail pushes all four saved registers on entry and keeps the unit's pool offset (index times 12) in EBX from
+// the entry block (stored, then reloaded at the later unit lookups), 0xfffd in ESI and the candidate formed at each
+// call; ours keeps the candidate in ESI, the offset in EAX and pushes EBX late for 0xfffd. Forms on main: the unit
+// looked up ahead of the player 658 (2735 B); the action, button and candidate references declared ahead of the two
+// lookups 649; the player and unit initialised at their declarations 649; the three 0xfffd masks written `&= ~2` 649
+// (the three the same code); the candidate written `input + 0x28` at each of the four calls, re-measured on today's
+// body, 656. Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

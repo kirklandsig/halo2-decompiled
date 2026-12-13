@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* UNKNOWN_08AD30.CPP: the simulation entity table (1024 entries of 0x20
    bytes, each owned by one of the entity definitions) and its interface to
-   the replication code, the vtable at 0x450d4c */
+   the replication code, the vtable at 0x450d60 (16 slots); also the link
+   connection's own client's two packet slots (0x89340, 0x89390) and the
+   world watcher's third slot (0x843e0), which sit in the tables on either
+   side of it */
 
 #include "unknown_11c920.h"
 #include "globals.h"
@@ -9,6 +12,8 @@
 #include "unknown_096ed0.h"
 #include "unknown_067e10.h"
 #include "unknown_08ad30.h"
+#include "unknown_08b110.h"
+#include "network_lifecycle.h"
 #include <string.h>
 #include <xtl.h>
 
@@ -60,7 +65,7 @@ void entry_table_flush_updates(c_entry_table *table)
 }
 
 // @retail 0x843e0
-bool c_entry_table::function_0843e0(long a, long b)
+bool c_lifecycle_watcher::slot2(long a, long b)
 {
 	return false;
 }
@@ -286,18 +291,29 @@ struct s_creation_weight_view
 	byte update[0x3c];
 };
 
-// @retail 0x89340
-bool c_entry_table::write_busy(long a, s_bitstream *stream, long c, long d)
+/* a link connection's own client as its two packet slots see it: the
+   connection's two flags follow it (s_link_connection::own_client at +0x18,
+   sent_to_all_clients at +0x1c, read_by_all_clients at +0x1d,
+   include/unknown_0820f0.h) */
+struct s_own_client_view
 {
-	stream_write_bit(stream, initialized);
+	void *vtable;
+	bool sent_to_all_clients;
+	bool read_by_all_clients;
+};
+
+// @retail 0x89340
+bool c_base_450d40::v4(long a, s_bitstream *stream, long c, long d)
+{
+	stream_write_bit(stream, ((s_own_client_view const *)this)->sent_to_all_clients);
 	return false;
 }
 
 // @retail 0x89390
-long c_entry_table::read_busy(long a, s_bitstream *stream)
+long c_base_450d40::v5(dword *sequence, s_request *request)
 {
 	long result = 0;
-	if (function_1957d0(stream) != busy)
+	if (function_1957d0((s_bitstream *)request) != ((s_own_client_view const *)this)->read_by_all_clients)
 		result = 1;
 	return result;
 }

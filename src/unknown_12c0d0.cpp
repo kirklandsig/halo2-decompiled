@@ -1870,6 +1870,25 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // nested ifs 220 (same code); the load's miss arm written first 222 (672 B); that body with main's priority chain
 // 232 (679 B); without the getter order 191 (664 B). On main: the loop's calls passing priority 2 188 (same code);
 // `waited` initialised with the flags 188 (same code). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990 and 0x12c820, all MATCH each run; control 188 at
+// 651/658 B, +0x16). Reading on main: the result's entry NULL sits in EBP and also serves as the zero for the inlined
+// getter's three tests (`cmp eax, ebp`, `cmp [esi + 0x64], ebp`), so the getter's own NULL merges with it; the
+// result's piece from the getter to the load call is never coloured (its cost is not above zero) and the bitmap,
+// coloured late, takes ESI, the only register left (it is also the build call's argument register). Retail clobbers
+// ESI inside the getter (the lock count load and that argument), keeps the getter's NULL in EDI and colours the result
+// in ESI only after it; its zero register (EBX) starts after the load call, where ours tests the memory flags through
+// AL and switches with `sub eax, 0`. Forms: the restricted arm's two stores swapped 188; the cached flag tested as
+// `!((bitmap->flags >> 7) & 1)` 188; the early-return test as `!((bitmap->flags >> 9) & 1)` 188, both 188; the
+// priority chain's flag tests as `(flags >> 3) & 1` and `(flags >> 4) & 1` 188; the level as
+// `!unscaled ? texture_cache_bitmap_level(bitmap, scale) : 0` 188; the fallback loop's two stores swapped 188 (all the
+// same code). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990 and 0x12c820, all MATCH each run; control 188 at
+// 651/658 B, +0x16). Reading on main: retail's frame keeps the result's NULL in the dword cell at +0xc and the
+// restricted flag at +0x8, ours the other way round, and ours holds that NULL in EBP where retail holds it in ESI
+// from the entry block. Forms: the scale as one sum (`level_bias * 0.01f + bias + g_4e647c`) 190; the fallback
+// loop's two stores swapped (`wait` cleared first) 188; the load test as `loaded != NULL` and `unscaled == false`
+// 188; the fallback test as `result == NULL` 188; the final flag store in braces 188 (all the same code). Body
+// unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

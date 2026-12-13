@@ -1647,6 +1647,30 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // after the two angles 200; the vertical field of view, the ratio, then the copy 200; the vertical field of view,
 // the copy, then the ratio 200 (all six the same opening rows as main, the ratio store still ahead of the copy's
 // first store); the ratio assigned last, after the angles 199 (same code as main). Body unchanged.
+// M3 lane 16 r267 (H2M_FAST with 0x1726d0, 0x170fd0 and 0x22850, the first two MATCH each run, 0x22850 124 unless
+// named; control 199 at 1468/1464 B, +0x2a). Reading from the allocator's priority ledger: the second axis's three
+// components rank j (12 refs) > k (11) > i (10), so they colour xmm0, xmm1, xmm2 as j, k, i, and the up.k reuse follows
+// from i not taking xmm0. The extra refs come from the rotation helper's tail: `tk = t * k` is formed in k's register
+// with t folded from its home, and `tkj` in j's register; retail reloads t into a register for tk, forms tki from a
+// copy and tkj in tk's own register, which leaves i = j > k and, by creation order, retail's i, j, k. Retail also
+// multiplies tij as t * j, then i. Forms in the shared helper: `axis->k * t`, `axis->j * tk` or both 199 (the same
+// code: the operands are put in order by the compiler); tij as `(t * axis->j) * axis->i` 208 (1469 B, 0x22850 142;
+// retail's arithmetic there, the colours unchanged); tki and tkj each from `t * axis->k` without the tk local
+// (diagnostic) 333 (1436 B, 0x22850 142), with that tij 333; t computed ahead of the squares 329 (1466 B, first +0x2,
+// 0x22850 149), with that tij 331; tij, tk, tki and tkj computed ahead of the matrix stores 351 (0x22850 218). Body
+// unchanged.
+// M3 lane GC r57 (15 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// unless noted, plus 0x22850 checked on every shared header trial; control 199 at 1468/1464 B, +0x2a, fr=0x50; body
+// and header unchanged): shared `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): dropping
+// named `real t` while keeping `tk` forms `tk` in `t`'s register instead of folding `[esp+8]` into `axis.k`, but keeps
+// `t` live in `xmm4` and spills `forward.i` to `[esp+0x30]` (and raises `0x22850` `126 -> 144`): `j*i`/`i*j`/`i*j`-
+// first `tij` with `tki`/`tkj` 321/321/321 (`1472 B`), without `tki`/`tkj` 333 (`1464 B`), with retail Rot-2 store
+// order 353 (`1483 B`), without `tij` 351 (`1456 B`); compound `tk = t; tk *= axis->k;` 339 (`1443 B`, `0x22850` 126)
+// and compound `tij`/`tk`/`tki`/`tkj` 280 (`1466 B`, `0x22850` 144) still fold `[esp+8]` into `axis.k`; scalar
+// `sine_axis` 335 (`1471 B, fr=0x58, 0x22850` 126). Body-only forms on 199: `atan2(..., 1.0)` for `angles.x`/`angles.y`
+// 295 (`1473 B`), `fwd` pointer from copy through Rot-2 only 370 (`1481 B`, breaks 0x1726d0 1 and 0x170fd0 442), `up`
+// pointer for `cross3f` and Rot-2 only 307 (`1466 B`), `fwd` pointer for `k,j,i` `diff` only 289 (`1474 B`), zero-
+// initialised `m = { 0 }` 281 (`1471 B`), zero-initialised `diff = { 0, 0, 0 }` 199 (same code). Body unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

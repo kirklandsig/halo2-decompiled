@@ -657,6 +657,12 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // Adjust in place 899/884, select both speeds 913/815, search on the stored target 898/838, fill all
 // but position 905/861. Keep recency through the scan and select the speeds with one branch
 // 916/871 or two conditionals 920/888. NOT kept: 815 still has a 0xc58 frame and needs order.
+// Original / 0xc5c setup, share the impulse or contact index across outer walks or the candidate
+// across searches 822/825 each, share the strongest pair 825/833. In the damageability test,
+// complement before shifting 906/1051 or after shifting 896/810. The latter folds all four +0x14
+// adds and reaches 3691 bytes but differs at +0xd9 in the speed squares, still spills the impulse
+// and compares the damage count in a register. NOT kept: order. On 0xc5c, positive active test
+// 1072, named exclusion 836, scope the active path 825, defer the exclusion return 1444.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
