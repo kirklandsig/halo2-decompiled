@@ -1123,6 +1123,17 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // locals `272` (`1098 B`); top `texture_data = NULL` alone or with late `texture_size = 0` `292`/`299` (`fr 0x44`, 1
 // entry `ebx` store). Remaining: `/arch:SSE`, non-volatile pre-`memset` origin of the two `status+0x18` zero stores at
 // `fr 0x40`, and `0xa` in `ebp` with `height` in `si`. Body unchanged at 274.
+// AC720. Path and options together, size from options / choose with size / fill at open /
+// select a pair at open 283/278/275/289, with function_80e14, one sound read and positive
+// texture arm 298/321/309/286. At 286 the frame and allocation call agree, entry stores differ.
+// With SSE (retail FCOMPI and MOVSS), retry helper and format pair, protect both regions by
+// address and size in either order, bare / zero / length / address / constructor 293/284/287/
+// 287/284. Zeros land in texture setup. Retail writes twice at status +0x18.
+// Returning dimensions together for bitmap / size only / bitmap with size method / texture
+// and bitmap / both with size method, shorts 294/294/293/294/293, longs 300/291/304/304/305.
+// Copying a local short pair as a block / by field / into scalars, size from the copy or the
+// published fields, all 294. At 1087 bytes format stays in ESI and height in DI. Entry
+// stores and retry padding still missing. NOT kept: flag, grouped locals and one-caller helpers.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
