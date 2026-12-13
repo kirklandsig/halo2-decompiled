@@ -3194,6 +3194,12 @@ void function_1f86a0(long actor_index);
 // far) 2; the default arm's seat store ahead of the near radius 2; the waiting arm's rider object named and read
 // through a `*const &` in its own block 2; the rider index passed through a `long const &` 2; the default arm's object
 // index named and stored through a `long const &` 2 (all the lead's code). Body unchanged.
+// M3 lane 15 r225 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the
+// release-result lead rebuilt at 2). Scratch reading on main unchanged: the seat block's temporaries end at ECX and the
+// default arm's object-index load is the next one, at EDX. Forms: the iterator's three stores in reverse order 5 (+0x5a);
+// the three 0x1fb7e0 calls as one call with the type picked by a nested conditional in a named local 30 (+0x51); on the
+// lead, the default arm's near radius stored ahead of the object index 6 (+0x1ca), the far radius stored second and the
+// near radius fourth 4, the slot byte tested as `!= 0` on a byte read 2 (same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

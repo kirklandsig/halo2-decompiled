@@ -1058,6 +1058,18 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (`1552 B`), player-count high-water update 448 (`1553 B, +0x27`, recovering `arg_0` in `EBP` and `owner` in `EBX`),
 // and timeout block 451 (`1511 B`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // Body unchanged.
+// M3 lane GC r64 (14 compiled untried single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=165, mk=96; body unchanged): dropping `local_25` with `goto` to
+// `function_71ff0` after both `balance_teams` calls, `dword` loop counters in the identity or player-scan loops,
+// summary pointer at `local_2 + 0x4c`, and `if/else if/else` early exits keeping `goto local_30` (without `goto
+// local_28`) all tie 317 (identical code, 53 calls); inlined `local_27` with parenthesized `(local_8+0x59c +
+// (arg_0+0x974 - local_17))` or `((local_8+0x59c - local_17) + arg_0+0x974)` or with `balance_teams` `goto` all 314
+// (`1597 B, al=162, mk=94`, -3 under keep bar); pointer-stepped player scan reading count live from `local_9 + 0x184`
+// 326 (`1601 B, +0x32, al=140, mk=82`: recovers `arg_0=EBP`, `owner=EBX` and the verbatim `mov ebx, 1` tail, shifted
+// by the identity-loop alignment pad); early `return true` in `if (transition)` or in both tail ifs 492/413 (`fr=0x3e0,
+// 54 calls`); positive nested early exits keeping `goto local_30` 418 (`1582 B, +0x32`); fall-through label right after
+// the kind-4 clear 422 (`1581 B`); leaf-set `transition = true` without repeated clears 495 (`1529 B, fr=0x3e0`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

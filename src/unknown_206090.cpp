@@ -1655,6 +1655,30 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // limit/`local_48`/`local_19.field_c` 1359 at 6238 B, masked 443; + direct `local_56` and `havok_component_rigid_body_get`
 // 1415 at masked 424; + `havok_component_rigid_body_get` alone 1364; + the four-site decomposition helper 1445 at frame
 // 0x5c0). Body unchanged at 1291.
+// M3 lane GD r67 (30 compiled untried fast trials + 1 repro across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0,
+// 0x207ab0 and 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, 1452/1455
+// insns, imul 0/3, wf 0; body unchanged): standalone on main: `local_20` inside `if (local_7[0x81])` 1426 (6249 B),
+// `havok_object_get` + `component_time_step()` 1359 (6249 B, masked 843), dropping `local_51` for
+// `havok_component_rigid_body_get` 1291 (same code), `local_25` as `if/else` with `local_98` inside `||` 1446 (6281 B,
+// masked 829), `vector3f_add_scaled` in the `local_41` arm 1380 (6249 B), dropping `local_46` 1383 (6238 B); pure
+// real-forms rebuild (`if/else` `field_82`, late kinetic root, no one-caller helpers, paired `function_2079f0`,
+// `havok_object_get`, `component_time_step()`, direct `local_56`, no `local_51`, `local_25` `if/else`) 1542 (6140 B,
+// frame 0x598, imul 0/3). On the held `wf=1` + `imul=3/3` + paired `function_2079f0` base (plain-inline impact-list
+// count/element accessors using `if (index == NONE) return 0;` give `wf=1` on every variant): dropping `local_51` +
+// early speed limit 1407 (frame 0x590, masked 371), + direct `local_56` + early `local_48` + `local_19.field_c` first +
+// `local_20` in `if` 1388 (6238 B, masked 372), with file-local inline rigid-body checks 1404, + `local_25` `if/else` +
+// `vector3f_add_scaled` `local_41` + `bool result` epilogue 1393 (same with `if (local_84[0xe])` `if/else`, without
+// steering weight 1395), + `havok_object_get`/`component_time_step()`/free velocity change 1418 (masked 368). Frame
+// breakthrough: inline `normal_copy` without writeback keeps frame 0x590 with `local_49` spilled (1375 at 6238 B; +
+// `local_25` `if/else` 1408; + `havok_object_get`/`component_time_step()`/free velocity change 1359; copy before dot
+// 1375; `vector3f_add_scaled` 1427; dropping `local_45` 1402; dropping `local_46` 1302 at 6260 B, aligned 936, masked
+// 347, `imul=3/3`, `wf=1`, held as a patch), whereas dropping `normal_copy` or using `vector3f_scale` without copying
+// flips `local_49` into `ESI` (26 consecutive retail instructions exact) at frame 0x580 (1408/1429/1406, masked 363),
+// and wrapping the `local_58` projection in a file-local inline plane-projection helper (taking the normal by value or
+// copying `*local_46` inside it) keeps `local_49` in `ESI`, `imul=3/3`, `wf=1`, both pads AND puts `local_3` and all
+// ten large aggregates in retail's exact stack order at frame 0x588 (-4 B vs retail 0x58c, 16 vs 17 scalar cells below
+// `local_4`): 1392/1390/1405 (6217 B), dropping `local_46` 1382/1370 (6238 B), + `local_25` `if/else` and `bool result`
+// 1440 (held as a patch). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
