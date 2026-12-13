@@ -4453,6 +4453,18 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `local_2` ahead of `dot * 2.0f` + `v * local_0` 477 (`2307 B, fr=0xec`), with two-step `+=` 489 (`2324 B, fr=0xec,
 // al=146`); pointer-stepped environment loop 424 (`2305 B`); combined direct lerp + rotate + `sound_system` local 466
 // (`2319 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane GC r69 (12 compiled untried single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, ins=538/538, al=368, mk=105; body unchanged): `word local_4 = (word)function_155760(local_0)`, right-hand
+// `* 2.0f` on all three scalars in `function_1275d8`, and a 2-site file-local inline object-pointer getter all tie
+// 336 (identical code); scaling `local_10` through a pointer local 486 (`2330 B, fr=0xec, al=312, mk=86`), zeroing
+// `local_23->position` through a pointer local 487 (`2331 B, fr=0xec, al=313, mk=88`), and naming `reverb_index` in
+// the environment loop 487 (`2331 B, fr=0xec, al=313, mk=89`) keep the `scale != 1.0f` test but leave `local_4`
+// spilled; a file-local early-return unit-lookup helper 493 (`2305 B, fr=0xec`); a file-local point-lerp helper 499
+// (`2310 B, fr=0xec`); pre-initializing `local_1->leaf_index`/`cluster_index` to NONE ahead of `if (function_14ddc0)`
+// 523 (`2298 B, fr=0xe8`, + two-step `+=` rotate 563 at `2327 B, fr=0xec, al=281, mk=74`, still spilled); passing
+// `vector3f` by value to `function_1275d8` 668 (`2448 B, fr=0x108`), returning `vector3f` by value 1000 (`1818 B`,
+// stays out of line). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
