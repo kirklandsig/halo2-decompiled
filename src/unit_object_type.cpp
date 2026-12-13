@@ -10955,6 +10955,22 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // k rows then load the reach first. Retail has all three aim first with the i row through EDI and the j and k rows
 // through EBX, a state no spelling here reaches. Not kept: the own-parameter read, the two statement orders and the
 // nested block are match-only forms and the best is 2, not a match. Body unchanged (127).
+// M3 lane GA r133 (39 untried compiled fast trials + 1 repro across 3 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0,
+// 0xcbd50 and 0xea090 all MATCH each run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, al=38, mk=30; body
+// unchanged): on HEAD (127), declaring the weapon-definition pointer at top scope, typing the weapon definition as a
+// struct (block- or top-scoped), and testing `unit_get_player_index(unit_index) != NONE` directly all tie 127 (`RRR`);
+// i-first ray sums 132 (`RRR`); top-scoped weapon-definition or +0x1b0 block pointer with the held layout leads 123
+// (`RRR`) / 115 (`RAA`, same with `UNIT_GET(unit_index)->current_weapon_index` into `function_cbd50`). Clean one-lookup
+// entries without volatile: non-volatile own-parameter reads (at `0xcafc0` or top), `UNIT_GET` slot + `unit_weapon_view_get`,
+// and two `unit_get_player_index` calls on `unit_weapon_in_slot` all score 527..528 (`2235 B`, `unit_index` in `EDI`,
+// `RAA`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50` (and `unit_weapon_view_get`) with layout leads gives `ps=AAA`
+// (all three ray products aim-first with `[edi]`/`[ebx+0x16c/0x170]`, 1-lookup entry without volatile) at 381 (`2219 B`,
+// `g_4e0300->data` kept in `ECX`; 543 plain layout; 540 `slot` before `definition`; 353 `weapon_index` before
+// `definition`; 522 `ARR` without block/forward pointers; `s_record_pool *` local for 3 or all lookups 515/570, breaking
+// the `0xcbd50` fold). On the held `2` lead (repro 2 inline, 432 with named ref local, 6 without block pointer or with
+// typed weapon def): i-first or aim-first ray sums 17 (`RAA`), incremental `+=` j-first 13 / i-first 8 (`RAR`),
+// top-scoped weapon def 2 (`RAA`), and `UNIT_DEFINITION_GET(unit)` collapses to the same 381 (`AAA`) / 522 (`ARR`).
+// Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
