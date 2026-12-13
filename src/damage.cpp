@@ -3305,6 +3305,19 @@ struct s_unit_event
 // (`1868 B`, `accumulator` still takes `ESI`). On the rebuilt `29` lead (`1868/1868 B, +0x76`): `function_a7a30` alone
 // `79` (`1868 B, +0x5a`); ternary `switch` destroy `289` (`1884 B`, triggers `mov esi, 1` and `cmp [eax+8], esi` with
 // `flags & 1` first, adding `shr/and/dec/dec`). Body unchanged at 420.
+// M3 lane GA r128 (16 valid compiled untried fast trials + 2 repros across 2 batches with all 17 matched peers 0xd6800,
+// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880, 0x138860,
+// 0xa7a30, 0xb9c60 and 0xe68c0 MATCH unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on clean HEAD
+// (`&region_index` kept): `s_tag_array const *seats` (alone or paired with `s_tag_array const *sections`) `447` (`1868 B`),
+// ternary destroy `523` (`1900 B`), `bit_vector_test` on `permutation->flags` `544` (`1884 B`), and direct `DAMAGE_OBJECT`
+// in vehicle and `0x80` blocks `599` (`1948 B`). On main's two-arm destroy over the `29` base (repro `519` at `1852 B`,
+// where duplicated `accumulator->flags |= 1` lets `accumulator` steal `ESI` from `datum_offset`): raising `datum_offset`
+// references via direct `DAMAGE_OBJECT` for notifications `523` (`1852 B`, same without `objects`), notifications + `0x80`
+// `518` (`1884 B`), vehicle `494` (`1916 B`), or all three `581` (`1948 B`), and `unit_action_pool_hand_weapon_get`
+// `519` (`1852 B`) all still let `accumulator` take `ESI`. On the rebuilt `29` lead (`1868/1868 B, +0x76`): `s_tag_array
+// const *seats` `35` (`1868 B`), `goto` to a single `accumulator->flags |= 1` `113` (`1868 B, 554/554`, clears the 4
+// `0x60`/`0x300` SIB swaps vs earlier `117`, still no `mov esi, 1`), `goto` into arm 2 `317` (`1884 B`), `goto` into
+// arm 1 `635` (`1704 B`, 4 callers lost), and ternary destroy `332` (`1900 B`). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4667,6 +4680,19 @@ enum
 // `friendly`, `body_children`, `shield_children` 237 (`+0x1c`, al 43, mk 17). All four remaining allocator choices
 // (`lea` def head, count `EDI`/`lea`, inlined `0xd5b60`/def scratch swap, and kill-block `EBX` vs `ESI`) stay
 // unchanged. Body unchanged at 309.
+// M3 lane GA r128 (20 compiled untried fast trials + 1 repro with all 11 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210 and 0xdc230 MATCH throughout, 0 caveats on target;
+// control 309 at 1885/1880 B, +0x21, al=92, mk=21; body unchanged): on clean HEAD (11 trials): `bit_vector_test` on
+// `info->flags` 350 (`1896 B`), `bit_vector_test` on `data->flags` 389 (`1896 B`), `datum_get_inlined` at the two type
+// checks 538 (`1945 B`), top-scope `s_damage_owner const *owner = &data->owner` across all owner uses 412 (`1897 B`),
+// owner store orders `player, object, team` and `team, player, object` 313 / 313 (`1885 B`), `kill` initialized after
+// the team check 402 (`1888 B`), `objects[]` + `object_count` declared at function top 316 (`1885 B`), while ternary
+// `kill`, `long raw_info = function_d5b60(...)` at both lookups, and a named `parent` pointer with split
+// `object_count++` in the walk all tie 309 (same code). On the rebuilt 229 held lead (`1881/1880 B, +0x32, 534/533
+// insns, al=36, mk=9`; 9 trials): `datum_get_inlined` 571 (`1944 B`), `bit_vector_test` on `info->flags` 274 (`1892
+// B`), top-scope `owner` 349 (`1891 B`), owner store orders `player, object, team` and `team, player, object` 233 /
+// 233, `kill` after team check 350 (`1887 B`), `objects[]` + `object_count` at top 238, and nested `victim_player` /
+// `attacker_player` locals in the event block both tie 229 (same code). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6953,6 +6979,18 @@ struct s_damage_object_creation
 // `up`/`forward` copies `219` (`819 B, fr=0x13dc`); match-only `first_mask` + `piece` + `for/break` + a two-use crate
 // pointer ahead of the guard `149` (`808 B, fr=0x13e0`, adds a search count guard, NOT kept). On the rebuilt `29` lead:
 // `creation.unknownb8 = true` ahead of `unknownc0`/`unknownbc` `30` (`808 B`). Body unchanged at 167.
+// M3 lane GA r128 (19 compiled untried fast trials + 1 repro `29` with all 8 matched peers 0xdb810, 0xdbb40, 0xd6800,
+// 0xd8a40, 0xa6430, 0xd5b60, 0xd5de0 and 0xba690 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0; body
+// unchanged): passing a non-NULL 4th out-pointer to `function_ba690` grows the frame to `0x13ec` (`250` on HEAD, `244`
+// on `for/break`, `255` on `29`, `243` on `29` + `for/break`), confirming retail passes `NULL`. On clean HEAD: `((1u <<
+// i) & (word)mask) != 0` and `s_tag_array const *sections` tie `167` (`795 B`, same code); `(word)(1 << i)` `225` (`779
+// B`); `dword node_bit` in node loop `169` (`799 B`); `datum_get_inlined` `444` (`974 B`); `creation` at top `161` (`795
+// B`, `al` rises `42 -> 57`, declaration move under bar); hand-inverted `do/while` section loop `163` (`811 B`, `al=59`)
+// and node loop `157` (`808 B`, `al=123, mk=62`, swaps `EDI`/`EBX` and adds search count guard, NOT kept). On `for/break`
+// (`223, fr=0x13dc`): typed 8-byte indexed `records[i]`, `creation` at top, and search `bit` local all tie `223`
+// (`fr=0x13dc`); `unknownc0` first + two-use `piece` `224` (`792 B, fr=0x13dc`); `dword node_bit` `233` (`784 B,
+// fr=0x13dc`); `datum_get_inlined` `441` (`972 B`); hand-inverted `do/while` node loop `157` (`808 B, fr=0x13e0, al=90,
+// mk=38`, swaps `EDI`/`EBX` and adds search count guard, NOT kept). Body unchanged at 167.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

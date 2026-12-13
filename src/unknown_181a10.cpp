@@ -1782,6 +1782,13 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // ternary directly to retail's bound-first `cmp ecx, eax; jg; ...; cmp ecx, eax; jl; mov ecx, eax; cmp ecx, eax; je`
 // pattern (with `/Os` constant encodings), pointing to a size-optimized helper TU inlined into `/O2` `collect`. Body
 // unchanged at 238.
+// M3 lane 11 r239 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670 and 0x182b90, all MATCH every run;
+// control 238): the classifier helper reshaped for both call sites. The data word passed by value with the
+// conditional clamp 320 (1243 B); by value with each bound preset in the result (`limited = 1; if (!(limited >
+// value)) { limited = 16; ... }`) 326 (1243 B: the bounds sit in ECX as retail, but the word is loaded once and
+// compared `cmp eax, ecx`, where retail reloads it into EDX for each bound); the shape pointer kept, with that
+// preset reading the word at each use, 321; by value with `limited <= value` / `limited >= value` 326; the shape
+// pointer with the preset on a named value and the result compared with a re-read word 320. Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
