@@ -2733,6 +2733,13 @@ void function_27dd10(void)
 // node index with the shared index set to the group end after it 391 / 394 (1735 B, every walk user regresses); the
 // destination mask read once into a local at the helper's top 414 / 403 (1745 B, every walk user regresses). Body
 // unchanged.
+// M3 lane 11 r239 (fast screen with 0x27dff0, 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH every run; control 2 / 2): the split numbering re-read: the count is
+// piece #24 (of #16) and pass 0's flags piece #52 (of #29), handed out in the 11th split pass from the free list 25,
+// 24, 17, 55, 52, 44, 42, 15, 12. Named copies no earlier note covers: node_destination_get's destination count read
+// into a local at its top 2 / 2; the same local declared in the map arm just ahead of the range test 2 / 2;
+// node_flags_test's bit `1 << (index & 31)` named 2 / 2; node_destination_get's map bit named ahead of its test
+// 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3454,6 +3461,13 @@ void function_2818e0(void)
 // node index with the shared index set to the group end after it 391 / 394 (1735 B, every walk user regresses); the
 // destination mask read once into a local at the helper's top 414 / 403 (1745 B, every walk user regresses). Body
 // unchanged.
+// M3 lane 11 r239 (fast screen with 0x27dff0, 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH every run; control 2 / 2): the split numbering re-read: the count is
+// piece #24 (of #16) and pass 0's flags piece #52 (of #29), handed out in the 11th split pass from the free list 25,
+// 24, 17, 55, 52, 44, 42, 15, 12. Named copies no earlier note covers: node_destination_get's destination count read
+// into a local at its top 2 / 2; the same local declared in the map arm just ahead of the range test 2 / 2;
+// node_flags_test's bit `1 << (index & 31)` named 2 / 2; node_destination_get's map bit named ahead of its test
+// 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
