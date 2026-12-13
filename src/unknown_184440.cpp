@@ -1254,6 +1254,27 @@ __forceinline bool function_184448(long arg_0)
 // original body function_11f771 alone 979, function_11f5f0 alone 982, both 976.
 // The 6 is held as a patch. NOT kept: one-caller axis helper, worklist and
 // setup order, rotation sums and tests still require a match.
+// AC714 on the held 6. Unit divided in place for length or spacing, or a common
+// reciprocal helper, all 6. Deducting the fraction, dividing first, reusing the
+// initial weight for the clamp, naming the fraction or three updates 238/538/25/609/543.
+// Direction returned from points, displacement or scaled displacement 913/891/728,
+// separate scale output 618. Length output used for scale 52, assigned in each arm
+// 546. Sample or origin copied for subtraction 634/768.
+// Matrix axes for the two planes 827, using the axes for distances 551, steps 931,
+// both 985. Projected origin on the up axis before or after cross 972/951. Transform
+// with origin 880. Matrix output or return 945/1143. Two tangents in an array
+// 691, distances 875, steps 861, both 956. Both copies first or aggregate planes
+// 875, separate normalized edge 807, tangent helper 864.
+// The 551 restores the six loads in sequence but shifts four slots by eight bytes.
+// Separate axes for both distances with the point-first origin restore the slots
+// and order at 812 (either dot order or both normals first), 4542 bytes, nine fewer
+// instructions. Distances before assembly as scalars or point2f 810/808. First plane
+// then cross3f_staged in place 847 using axes (4590 bytes, 0x11c4), 766 using normals.
+// Common clamp with early returns, input updated, result defaulting to input or
+// lower return and upper conditional 513/934/962/513. Independent limits 934,
+// ceiling replaced on the upper path 551, shared result 975.
+// The 6 is held as a patch. NOT kept: the one-caller axis helper, worklist and
+// setup order, rotation sums and tests require a match. The reloads still differ.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
