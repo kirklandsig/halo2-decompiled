@@ -11,11 +11,19 @@
    On a 32-bit host a handle the loader dispatches on (an instance, a
    device, a queue, a command buffer) is a pointer, and every other handle
    is a 64-bit number; a device size is 64 bits. Calls use the C calling
-   convention. */
+   convention, except on 32-bit Windows, where the specification's
+   platform rules make every call standard-call (PORT_VKAPI). */
 #ifndef PORT_GRAPHICS_VULKAN_API_H
 #define PORT_GRAPHICS_VULKAN_API_H
 
 #include <stdint.h>
+
+/* the calls' convention: standard-call on Windows, the C one elsewhere */
+#if defined(_WIN32)
+#define PORT_VKAPI __stdcall
+#else
+#define PORT_VKAPI
+#endif
 
 /* ---- handles ---- */
 
@@ -265,7 +273,7 @@ typedef struct VkDeviceCreateInfo
 	const char *const *ppEnabledLayerNames;
 	uint32_t enabledExtensionCount;
 	const char *const *ppEnabledExtensionNames;
-	const void *pEnabledFeatures;      /* no optional feature is asked for */
+	const void *pEnabledFeatures;      /* port_vk_physical_device_features (below), or none */
 } VkDeviceCreateInfo;
 
 /* ---- commands ---- */
@@ -918,6 +926,43 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 #define VK_DYNAMIC_STATE_STENCIL_WRITE_MASK 7
 #define VK_DYNAMIC_STATE_STENCIL_REFERENCE 8
 
+/* ---- the visibility tests' pixel count: occlusion queries ----
+
+   A query counts the samples of the draws between its begin and its end
+   that pass the depth and stencil tests (the fragments a shader discards,
+   the alpha test's, do not); with the precise bit, the exact number (the
+   device's occlusionQueryPrecise feature, asked for at the device's
+   creation where the host has it), else any number above 0 for a draw
+   with one. Each query is reset before it begins, outside a render pass,
+   and begun and ended inside one. */
+typedef uint64_t VkQueryPool;
+
+#define VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO 11
+#define VK_QUERY_TYPE_OCCLUSION 0
+#define VK_QUERY_CONTROL_PRECISE_BIT 0x1
+#define VK_QUERY_RESULT_64_BIT 0x1
+#define VK_QUERY_RESULT_WAIT_BIT 0x2
+
+typedef struct VkQueryPoolCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t queryType;
+	uint32_t queryCount;
+	VkFlags pipelineStatistics;
+} VkQueryPoolCreateInfo;
+
+/* the device's optional features: 55 yes-or-no words in the
+   specification's order (version 1.0); the occlusion queries' precise
+   count is the 24th */
+#define PORT_VK_FEATURE_WORDS 55
+#define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
+typedef struct port_vk_physical_device_features
+{
+	VkBool32 words[PORT_VK_FEATURE_WORDS];
+} port_vk_physical_device_features;
+
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
@@ -928,6 +973,7 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 	X(vkGetPhysicalDeviceQueueFamilyProperties, void, (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *)) \
 	X(vkGetPhysicalDeviceMemoryProperties, void, (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *)) \
 	X(vkGetPhysicalDeviceFormatProperties, void, (VkPhysicalDevice, uint32_t, VkFormatProperties *)) \
+	X(vkGetPhysicalDeviceFeatures, void, (VkPhysicalDevice, port_vk_physical_device_features *)) \
 	X(vkCreateDevice, VkResult, (VkPhysicalDevice, const VkDeviceCreateInfo *, const void *, VkDevice *)) \
 	X(vkDestroyDevice, void, (VkDevice, const void *)) \
 	X(vkGetDeviceQueue, void, (VkDevice, uint32_t, uint32_t, VkQueue *)) \
@@ -992,6 +1038,13 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 	X(vkCmdSetBlendConstants, void, (VkCommandBuffer, const float *)) \
 	X(vkCmdSetStencilCompareMask, void, (VkCommandBuffer, VkFlags, uint32_t)) \
 	X(vkCmdSetStencilWriteMask, void, (VkCommandBuffer, VkFlags, uint32_t)) \
-	X(vkCmdSetStencilReference, void, (VkCommandBuffer, VkFlags, uint32_t))
+	X(vkCmdSetStencilReference, void, (VkCommandBuffer, VkFlags, uint32_t)) \
+	X(vkCreateQueryPool, VkResult, (VkDevice, const VkQueryPoolCreateInfo *, const void *, VkQueryPool *)) \
+	X(vkDestroyQueryPool, void, (VkDevice, VkQueryPool, const void *)) \
+	X(vkCmdResetQueryPool, void, (VkCommandBuffer, VkQueryPool, uint32_t, uint32_t)) \
+	X(vkCmdBeginQuery, void, (VkCommandBuffer, VkQueryPool, uint32_t, VkFlags)) \
+	X(vkCmdEndQuery, void, (VkCommandBuffer, VkQueryPool, uint32_t)) \
+	X(vkGetQueryPoolResults, VkResult, (VkDevice, VkQueryPool, uint32_t, uint32_t, size_t, void *, VkDeviceSize, \
+		VkFlags))
 
 #endif

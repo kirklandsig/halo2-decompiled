@@ -102,5 +102,10 @@ extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
    pixels and frames by how far apart (graphics.h; the same count) */
 #define PORT_VULKAN_PIXEL_COUNTS 17
 extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
+/* the visibility tests: ended, read, read with the check's two counts
+   apart, the largest difference, the backend's queries made, read and
+   lost, ended with no clear before (graphics.h; the same count) */
+#define PORT_VISIBILITY_COUNTS 8
+extern "C" void __cdecl port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 #endif

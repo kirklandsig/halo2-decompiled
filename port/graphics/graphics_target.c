@@ -250,6 +250,18 @@ static DWORD port_write_mask(void)
 	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & 0x01010101u) * 0xffu;
 }
 
+/* the software rasteriser drew a draw: its pixels (those that passed the
+   draw's tests) are counted, and go to a visibility test that counts
+   (graphics_visibility.c): as the test's answer when the software path
+   alone drew the draw, as the check's twin when the backend drew it too */
+static void port_target_drawn(unsigned long pixels, int answer)
+{
+	if (answer)
+		port_visibility_draw(2, 0);
+	port_target_counts.pixels += pixels;
+	port_visibility_software(pixels, answer);
+}
+
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
 {
 	static struct port_triangle *triangles;
@@ -259,6 +271,7 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	DWORD x0, y0, x1, y1, mask = port_write_mask();
 	unsigned made;
 	int pixel_on;
+	port_visibility_draw(0, 0);
 	if (!count || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
 	{
 		port_target_counts.undrawn++;
@@ -319,6 +332,7 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
 	}
 	made = port_cull(triangles, made, D3D__RenderState[D3DRS_CULLMODE]);
+	port_visibility_draw(1, made);
 	if (!made)
 		return;
 	port_target_counts.triangles += made;
@@ -350,12 +364,13 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 				if (done)
 				{
 					port_target_counts.backend_draws++;
+					port_visibility_draw(2, 0);
 					if (done == 1)
 						return;
 					/* 2: the check wants the same draw in memory, and the
 					   kept copies follow it */
-					port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
-						pixel_on ? &pixel : NULL);
+					port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
+						pixel_on ? &pixel : NULL), 0);
 					port_target_counts.software_draws++;
 					port_vulkan_software_drew(&target, x0, y0, x1, y1, &pixel);
 					return;
@@ -374,23 +389,25 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 					port_vulkan_memory_access(pixel.depth_physical);
 				port_pixel_counts.software_for_backend++;
 			}
-			port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
-				pixel_on ? &pixel : NULL);
+			port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
+				pixel_on ? &pixel : NULL), 1);
 			port_target_counts.software_draws++;
 			return;
 		}
 	}
-	if (port_vulkan_on())
 	{
-		int done = port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask);
+		int done = port_vulkan_on() ? port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask) : 0;
 		if (done)
+		{
 			port_target_counts.backend_draws++;
+			port_visibility_draw(2, 0);
+		}
 		if (done == 1)
 			return;
 		/* 2: the check draws in the memory as well */
+		port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL), done == 0);
+		port_target_counts.software_draws++;
 	}
-	port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL);
-	port_target_counts.software_draws++;
 }
 
 /* ---- the game's own reads and writes ---- */
@@ -646,6 +663,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		port_pixel_counts.fog_unwritten);
 	fprintf(file, "triangles that read a texture past level 0 (its mip levels)\t%lu\n",
 		port_pixel_counts.past_level0);
+	fprintf(file, "triangles with the level of detail worked out at each pixel (weighed through 1/w, in memory)\t%lu\n",
+		port_pixel_counts.lod_per_pixel);
 	fprintf(file, "pixels read from two levels weighed (the linear mip filter, in memory)\t%lu\n",
 		port_pixel_counts.mip_weighed);
 	fprintf(file, "draws with a level bias that is no number within 16 levels (read as 0)\t%lu\n",
@@ -677,6 +696,17 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		fprintf(file, "depth buffers one depth step apart at most, the stencils the same (the depth from 1/w)\t%lu\n",
 			c[15]);
 		fprintf(file, "render targets the backend's pixel stage read as textures from their own images\t%lu\n", c[16]);
+	}
+	{
+		/* the visibility tests (graphics_visibility.c) */
+		unsigned long v[PORT_VISIBILITY_COUNTS];
+		port_visibility_counts(v);
+		fprintf(file, "visibility tests ended, results read, ended with no clear before\t%lu, %lu, %lu\n", v[0], v[1],
+			v[7]);
+		fprintf(file, "visibility results whose backend and software counts differed (the check), the largest "
+			"difference\t%lu, %lu\n", v[2], v[3]);
+		fprintf(file, "the backend's pixel count queries made, read, lost (precise)\t%lu, %lu, %lu (%s)\n", v[4], v[5],
+			v[6], port_vulkan_queries_precise() ? "yes" : "no");
 	}
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);

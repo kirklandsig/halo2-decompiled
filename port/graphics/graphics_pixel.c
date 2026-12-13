@@ -1291,6 +1291,40 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
    for the linear mip filter (two levels weighed), to the nearest level
    for the point one; level 0 under the minifying filter is 0.25, which
    both of them read as level 0 alone. 1 when a stage reads past level 0. */
+void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
+{
+	int mip_reads = s->on && s->mip_reads;
+	float last = (float)(s->mip_levels - 1);
+	numbers[0] = s->linear ? 1.0f : (float)s->width;
+	numbers[1] = s->linear ? 1.0f : (float)s->height;
+	numbers[2] = s->on ? s->lod_bias : 0.0f;
+	numbers[3] = last;
+	numbers[4] = s->max_level < s->mip_levels ? (float)s->max_level : last;
+	numbers[5] = mip_reads ? 1.0f : 0.0f;
+	numbers[6] = mip_reads && s->max_level > 0 ? 1.0f : 0.0f;
+	numbers[7] = s->mip_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+}
+
+/* a stage whose largest level is past level 0 reads no level before it:
+   under the minifying filter always (numbers[6]) */
+float port_stage_lod(float rho, float half_log, float const numbers[8])
+{
+	float exact = half_log + numbers[2], nearest;
+	int minified = numbers[6] > 0.5f || (numbers[2] != 0.0f ? exact > 0.0f : rho > 1.0f);
+	if (!minified)
+		return 0.0f;
+	if (!(numbers[5] > 0.5f))
+		return 0.25f;
+	if (!(exact < numbers[3]))
+		exact = numbers[3];
+	if (exact < numbers[4])
+		exact = numbers[4];
+	if (numbers[7] > 0.5f)
+		return exact;
+	nearest = floorf(exact + 0.5f);
+	return nearest >= 1.0f ? nearest : 0.25f;
+}
+
 int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {
@@ -1298,40 +1332,78 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	int past = 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		struct port_sampler const *s = &state->samplers[stage];
-		float sx = s->linear ? 1.0f : (float)s->width, sy = s->linear ? 1.0f : (float)s->height;
-		float ux = dtdx[stage][0] * sx, vx = dtdx[stage][1] * sy, uy = dtdy[stage][0] * sx, vy = dtdy[stage][1] * sy;
-		float rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
-		float lod = 0.0f;
-		/* a stage whose largest level is past level 0 reads no level
-		   before it: under the minifying filter always */
-		int held = s->on && s->mip_reads && s->max_level > 0;
-		if (held || (s->on && s->lod_bias != 0.0f ? 0.5f * log2f(rho) + s->lod_bias > 0.0f : rho > 1.0f))
-		{
-			lod = 0.25f;
-			if (s->on && s->mip_reads)
-			{
-				float last = (float)(s->mip_levels - 1), exact = 0.5f * log2f(rho) + s->lod_bias;
-				float largest = s->max_level < s->mip_levels ? (float)s->max_level : last;
-				if (!(exact < last))
-					exact = last;
-				if (exact < largest)
-					exact = largest;
-				if (s->mip_filter == D3DTEXF_LINEAR)
-					lod = exact;
-				else
-				{
-					float nearest = floorf(exact + 0.5f);
-					lod = nearest >= 1.0f ? nearest : 0.25f;
-				}
-				if (lod > 0.25f)
-					past = 1;
-			}
-		}
-		lods[stage] = lod;
+		float numbers[8], ux, vx, uy, vy, rho;
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		ux = dtdx[stage][0] * numbers[0];
+		vx = dtdx[stage][1] * numbers[1];
+		uy = dtdy[stage][0] * numbers[0];
+		vy = dtdy[stage][1] * numbers[1];
+		rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
+		lods[stage] = port_stage_lod(rho, 0.5f * log2f(rho), numbers);
+		if (lods[stage] > 0.25f)
+			past = 1;
 	}
 	return past;
 }
+
+/* the steps are kept as written: no multiply joined with an add (the
+   shader's NoContraction decoration is the same rule) */
+#pragma STDC FP_CONTRACT OFF
+
+float port_log2(float x)
+{
+	uint32_t bits, mantissa_bits;
+	float exponent, m, s, s2, p;
+	memcpy(&bits, &x, sizeof(bits));
+	exponent = (float)((int32_t)((bits >> 23) & 0xffu) - 127);
+	mantissa_bits = (bits & 0x7fffffu) | 0x3f800000u;
+	memcpy(&m, &mantissa_bits, sizeof(m));
+	/* log2(m) for m in [1, 2): 2 / ln 2 times atanh(s), s = (m - 1) / (m +
+	   1), whose series is s + s^3 / 3 + s^5 / 5 + ...; s is below 1/3, so
+	   five terms leave less than 2e-6 */
+	s = (m - 1.0f) / (m + 1.0f);
+	s2 = s * s;
+	p = PORT_LOG2_C9;
+	p = p * s2 + PORT_LOG2_C7;
+	p = p * s2 + PORT_LOG2_C5;
+	p = p * s2 + PORT_LOG2_C3;
+	p = p * s2 + 1.0f;
+	return exponent + (s * p) * PORT_LOG2_SCALE;
+}
+
+void port_pixel_lods_at(struct port_pixel_state const *state, struct port_lod_planes const *planes, float column,
+	float row, float lods[PORT_TEXTURE_STAGES])
+{
+	float across = column - planes->q[3], down = row - planes->q[4];
+	float q = (planes->q[0] + planes->q[1] * across) + planes->q[2] * down;
+	DWORD stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float numbers[8], change[2][2], ux, vx, uy, vy, a, b, rho;
+		int k;
+		if (!(planes->stages & (1u << stage)))
+			continue;
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		for (k = 0; k < 2; k++)
+		{
+			float const *plane = planes->p[stage][k];
+			float p = (plane[0] + plane[1] * across) + plane[2] * down;
+			float t = p / q;
+			change[k][0] = (plane[1] - t * planes->q[1]) / q;
+			change[k][1] = (plane[2] - t * planes->q[2]) / q;
+		}
+		ux = change[0][0] * numbers[0];
+		vx = change[1][0] * numbers[1];
+		uy = change[0][1] * numbers[0];
+		vy = change[1][1] * numbers[1];
+		a = ux * ux + vx * vx;
+		b = uy * uy + vy * vy;
+		rho = a > b ? a : b;
+		lods[stage] = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
+	}
+}
+
+#pragma STDC FP_CONTRACT DEFAULT
 
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4])
 {

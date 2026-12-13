@@ -398,11 +398,31 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 # the switch on and no host device to be had: one note, and
                 # the headless device's own paths go on
                 env["HALO2_PORT_VULKAN_DEVICE"] = "no such device"
+            # the visibility tests' log (HALO2_PORT_VISIBILITY_LOG): a line
+            # for each test ended and each result read
+            visibility_log = OUT / ("%s-%s-visibility.txt" % (stem, mode))
+            if visibility_log.exists():
+                visibility_log.unlink()
+            if stem == "pixel_test":
+                env["HALO2_PORT_VISIBILITY_LOG"] = str(visibility_log)
             result = run_test(test, objs, log, env=env, tag=mode)
             if result is None:
                 report.append("%s (%s): did not build" % (test, mode))
                 return 1
             backend = next((line[8:] for line in result["output"].splitlines() if line.startswith("backend ")), "?")
+            if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check") and \
+                    (mode == "headless" or backend.startswith("vulkan")):
+                # pixel_test.cpp's two tests: ended, then read in the other
+                # order, 2,800 and 60,800 pixels, none waiting for a query
+                rows = [line.split("\t") for line in visibility_log.read_text().splitlines()[1:]] \
+                    if visibility_log.exists() else []
+                ends = [row for row in rows if row[0] == "end"]
+                reads = [(int(row[2]), int(row[4]), int(row[6])) for row in rows if row[0] == "read"]
+                fine = len(ends) == 2 and reads == [(23, 2800, 0), (13, 60800, 0)]
+                report.append("visibility log (%s, %s): %s" % (test, mode,
+                    "2 tests ended, read as 2,800 and 60,800 pixels" if fine else "FAILS (%r)" % rows))
+                if not fine:
+                    status = 1
             if mode == "vulkan-refused":
                 checks = result["calls"].get("frame", []) + result["calls"].get("depth", []) + \
                     result["calls"].get("draw", []) + result["calls"].get("pixel", [])

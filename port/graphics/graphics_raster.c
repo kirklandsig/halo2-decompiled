@@ -351,6 +351,47 @@ void port_triangle_depth_plane(struct port_triangle const *triangle, float plane
 	}
 }
 
+/* the planes of u/w and v/w on each stage that is on, with the plane
+   arithmetic above, and the plane of 1/w (port_triangle_depth_plane) */
+int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
+	struct port_lod_planes *planes)
+{
+	float fx[3], fy[3], d[3];
+	DWORD stage;
+	int i, k;
+	planes->stages = 0;
+	if (!port_triangle_perspective(triangle))
+		return 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (state->samplers[stage].on)
+			planes->stages |= 1u << stage;
+	if (!planes->stages)
+		return 0;
+	port_triangle_depth_plane(triangle, planes->q);
+	for (i = 0; i < 3; i++)
+	{
+		fx[i] = triangle->x[i] - 0.5f;
+		fy[i] = triangle->y[i] - 0.5f;
+		d[i] = 1.0f / triangle->w[i];
+	}
+	{
+		float dx01 = fx[0] - fx[1], dy01 = fy[0] - fy[1], dx20 = fx[2] - fx[0], dy20 = fy[2] - fy[0];
+		float twice = dx01 * dy20 - dx20 * dy01;
+		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			for (k = 0; k < 2; k++)
+			{
+				float p0 = triangle->texture[0][stage][k] * d[0], p1 = triangle->texture[1][stage][k] * d[1];
+				float p2 = triangle->texture[2][stage][k] * d[2];
+				float da01 = p0 - p1, da20 = p2 - p0;
+				planes->p[stage][k][0] = p0;
+				planes->p[stage][k][1] = (da01 * dy20 - dy01 * da20) * inverse;
+				planes->p[stage][k][2] = (da20 * dx01 - dx20 * da01) * inverse;
+			}
+	}
+	return 1;
+}
+
 int port_triangle_perspective(struct port_triangle const *triangle)
 {
 	return triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f &&
@@ -400,6 +441,9 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		float depth0 = 0.0f, dddx = 0.0f, dddy = 0.0f;
 		float over_w[3] = { 1.0f, 1.0f, 1.0f }, over_area = 0.0f;
 		int ok = 1, perspective = port_triangle_perspective(triangle);
+		/* weighed through 1/w: the level of detail at each pixel */
+		struct port_lod_planes lod_planes;
+		int lod_per_pixel = 0;
 		/* with the depth test on w every corner is past the near plane
 		   (port_clip_near); a corner at or behind the eye has no place */
 		if (pixel && pixel->depth == 2 &&
@@ -486,6 +530,9 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				memcpy(dtdy, &dpdy[4], sizeof(dtdy));
 				if (port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy) && band == 0)
 					port_pixel_counts.past_level0++;
+				lod_per_pixel = port_triangle_lod_planes(triangle, pixel, &lod_planes);
+				if (lod_per_pixel && band == 0)
+					port_pixel_counts.lod_per_pixel++;
 				/* the depth's plane: the window z (weighed on the screen as
 				   the colours), or one over w, which is what the screen
 				   weighs evenly for w */
@@ -581,6 +628,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 							parts[c] = *port_part(triangle, 0, c) + dpdx[c] * ((float)column - fx[0]) +
 								dpdy[c] * ((float)row - fy[0]);
 					memcpy(texture, &parts[4], sizeof(texture));
+					if (lod_per_pixel)
+						port_pixel_lods_at(pixel, &lod_planes, (float)column, (float)row, pixel->lods);
 					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, parts[PORT_PIXEL_FOG_PART], shaded);
 					if (!port_pixel_finish(pixel, shaded, pixels[column]))
 						continue;
@@ -696,7 +745,11 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		x1 = target->width;
 	if (y1 > target->height)
 		y1 = target->height;
-	if (!mask || x0 >= x1 || y0 >= y1)
+	/* a draw that writes no colour still runs its depth and stencil
+	   tests and writes (a depth or stencil pass; function_3bf20's stencil
+	   replace), and while a visibility test counts its pixels are counted;
+	   with none of these it changes nothing */
+	if ((!mask && !pixel && !port_visibility_serial()) || x0 >= x1 || y0 >= y1)
 		return 0;
 	if ((unsigned long)(x1 - x0) * (y1 - y0) < PORT_RASTER_SHARED_PIXELS || y1 - y0 < 2 * PORT_RASTER_BAND_ROWS)
 		return port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, 0, 1);

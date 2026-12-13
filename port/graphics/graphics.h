@@ -476,6 +476,57 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	float lods[PORT_TEXTURE_STAGES]);
 /* the same, kept in the state for the triangle's pixels */
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
+
+/* ---- the level of detail per pixel (since round 340) ----
+
+   A triangle weighed through 1/w (port_triangle_perspective) changes its
+   texture coordinates by a different amount across each pixel, so its
+   level of detail is worked out at each pixel of each stage that is on,
+   in both paths with the same single-precision steps from the same
+   numbers: the triangle's plane of 1/w (port_triangle_depth_plane's five)
+   and its planes of u/w and v/w on each stage, three numbers each (at the
+   first corner, the change across one pixel in x and in y), both in the
+   rasteriser's arithmetic. At a pixel, q = 1/w and p = u/w from their
+   planes (summed as the depth is), u = p / q, and u's change across the
+   pixel is (p's change - u * q's change) / q, in x and in y; the same for
+   v. The stage's texel scale, level bias and levels then give the level of
+   detail as for a triangle, through port_log2. */
+struct port_lod_planes
+{
+	float q[5];                                   /* port_triangle_depth_plane's */
+	float p[PORT_TEXTURE_STAGES][2][3];           /* u/w and v/w: at the first corner, across x, across y */
+	DWORD stages;                                 /* a bit per stage worked out per pixel */
+};
+/* the planes of a triangle weighed through 1/w, for the stages that are
+   on; 0 (no stage per pixel) for any other triangle */
+int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
+	struct port_lod_planes *planes);
+/* a stage's eight numbers for its level of detail: the texel scale in u
+   and v (the size, or 1 for a linear texture), the level bias (0 for a
+   stage that is off), the last level, the largest level read, and three
+   switches as 1 or 0: the stage reads its levels, it holds the largest
+   level past 0, the mip filter weighs two levels. The backend hands the
+   same eight numbers to its shader. */
+void port_stage_lod_numbers(struct port_sampler const *sampler, float numbers[8]);
+/* a stage's level of detail from rho (the larger of the squared texture
+   coordinate changes across a pixel in x and in y, in texels of level 0),
+   half its base 2 logarithm, and the stage's eight numbers */
+float port_stage_lod(float rho, float half_log, float const numbers[8]);
+/* the base 2 logarithm in fixed single-precision steps the drawing
+   backend's shader takes too (its exponent from the bits, the rest from
+   five terms of a series), so both paths get the same number; within
+   about 2e-6 of the true one for a normal number */
+float port_log2(float x);
+/* its series' numbers (single precision; the shader takes the same bits) */
+#define PORT_LOG2_C3 (1.0f / 3.0f)
+#define PORT_LOG2_C5 (1.0f / 5.0f)
+#define PORT_LOG2_C7 (1.0f / 7.0f)
+#define PORT_LOG2_C9 (1.0f / 9.0f)
+#define PORT_LOG2_SCALE 2.8853900817779268f   /* 2 / ln 2 */
+/* the level of detail at a pixel (its column and row) on the stages the
+   planes name; the others keep theirs */
+void port_pixel_lods_at(struct port_pixel_state const *state, struct port_lod_planes const *planes, float column,
+	float row, float lods[PORT_TEXTURE_STAGES]);
 /* a pixel's colour (red, green, blue, alpha) from its colours, texture
    coordinates and fog factor: the textures and the pixel program */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
@@ -516,6 +567,7 @@ struct port_pixel_counts
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
 	unsigned long fog_unwritten;        /* vertices whose program wrote no fog output (the factor read as 1) */
 	unsigned long past_level0;          /* triangles that read a texture past level 0 (its mip levels) */
+	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* draws with a level bias that is no number within 16 levels (read as 0) */
 	unsigned long mip_weighed;          /* pixels read from two levels weighed (the linear mip filter) */
 };
@@ -707,11 +759,12 @@ struct port_shader_key
 };
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
-   of memory. The vertex shader passes eleven vectors on (the place, then
-   ten to the fragment shader at locations 0 to 9: the colour, the
-   specular colour, the four texture coordinates; flat, the triangle's
-   four levels of detail and its depth plane in two vectors; and the fog
-   factor in the last one's first part). */
+   of memory. The vertex shader passes seventeen vectors on (the place,
+   then sixteen to the fragment shader at locations 0 to 15: the colour,
+   the specular colour, the four texture coordinates; flat, the
+   triangle's four levels of detail and its depth plane or plane of 1/w
+   in two vectors; the fog factor in the next one's first part; and flat,
+   the planes of u/w and v/w on the four stages in six). */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
 /* makes the draw's pixel stage into a host shader and pipeline once per
@@ -749,6 +802,52 @@ void port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the shapes the host device took, refused, and those past the backend's
    room for them */
 void port_vulkan_shader_counts(unsigned long counts[3]);
+
+/* ---- the visibility tests (graphics_visibility.c) ----
+
+   The game begins a test with push words of its own (function_20bb0,
+   unknown_020560.cpp: method 0x17c8 with two words, 1 and 1): the first
+   clears the pixel count, the second (0x17cc) turns counting on. Its draw
+   follows, then D3DDevice_EndVisibilityTest(index), and a frame or two
+   later D3DDevice_GetVisibilityTestResult(index) gives the pixels that
+   passed. Every draw while counting is on adds the pixels that pass its
+   tests (stencil, depth, alpha; written or not, as the colour write mask
+   says): the software path's at once, the backend's through a host
+   occlusion query read when the host device has finished it. */
+#define PORT_PUSH_REPORT_CLEAR 0x17c8   /* 1: the pixel count goes back to 0 */
+#define PORT_PUSH_PIXEL_COUNT 0x17cc    /* not 0: draws count their pixels */
+/* the push words' two methods (graphics_draw.c's reader) */
+void port_visibility_clear(DWORD value);
+void port_visibility_enable(DWORD value);
+/* the test the draws count for now: a number that is one more at each
+   clear, 0 while counting is off */
+unsigned long port_visibility_serial(void);
+/* the software path drew a draw while counting was on: the pixels that
+   passed; answer 1 when they are the test's (the draw was the software
+   path's alone), 0 when the backend drew it too and they are the check's
+   twin of the backend's count */
+void port_visibility_software(unsigned long pixels, int answer);
+/* the target layer's draws while a test counts, for the log: what 0 a
+   draw given to it, 1 its triangles past the cull (triangles), 2 a draw
+   either path drew */
+void port_visibility_draw(int what, unsigned long triangles);
+/* the backend made a query for the test with this serial, and later read
+   its result */
+void port_visibility_query_made(unsigned long serial);
+void port_visibility_query_read(unsigned long serial, unsigned long pixels);
+/* the backend reads every query it has made, waiting for the host device
+   (graphics_vulkan.c; nothing when it is off or has none) */
+void port_vulkan_queries_settle(void);
+/* whether the backend counts its draws' pixels exactly (the host device's
+   precise occlusion queries; without them a query may give any number
+   above 0 for a draw with a pixel that passed), for the notes */
+int port_vulkan_queries_precise(void);
+/* for the notes: tests ended, results read, results read with the check
+   whose two counts differed, the largest difference, the backend's
+   queries made, read, and lost (their test's entry went to a later test
+   before they were read), tests ended with no clear before them */
+#define PORT_VISIBILITY_COUNTS 8
+void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 /* a log line on the host's standard error, at most once per message */
 void port_graphics_note(char const *message);

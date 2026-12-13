@@ -24,11 +24,14 @@
    transparent border leaving the frame alone) and prints a checksum,
    which must be the same in every run. Frame 6 is the depth test as the
    game's 3D draws set it (w in 24-bit depth units), every pixel and the
-   depth words known. Frame 7: a texture and colours across a quad that
+   depth words known, then two visibility tests over it as function_20bb0
+   makes them (its push words, the draw, the end call, the result: the
+   pixels the draw passed the depth test with). Frame 7: a texture and colours across a quad that
    goes into the depth (weighed through 1/w), the stencil test in
-   function_15370's modes, a cube map's six faces, and the dot-product
+   function_15370's modes, a cube map's six faces, the dot-product
    texture modes (function_023540's program, and the two reflection
-   modes). */
+   modes), and the mip levels (at each pixel where a quad goes into the
+   depth). */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -1052,6 +1055,98 @@ int main()
 		}
 		TEST_CHECK("pixel", "the depth words hold w (24 bits above the stencil byte) where the test wrote it, the clear "
 			"elsewhere", depth_ok);
+		/* the visibility tests over this depth buffer, as function_20bb0
+		   makes them: its two push words (0x17c8: 1 clears the pixel
+		   count, 0x17cc: 1 counts), the slot's draw, the end call with
+		   index slot * 3 + set, the result read later. The first draw is
+		   function_2e540's (no colour or depth write, w less or equal, no
+		   cull, no blend, no alpha test): a square at w 3000 over 0, 0 to
+		   320, 240, which every depth there passes but the w 2000 quad's
+		   (160 x 100): 76,800 - 16,000 = 60,800 pixels. The second as
+		   function_3bf20 adds the stencil (always, replace with 0): 100, 60
+		   to 200, 120 at w 3500 lies on the w 4000 quad but where the w 2000
+		   one covers 120, 80 to 200, 120: 6,000 - 3,200 = 2,800. Neither
+		   changes a pixel or a depth word. */
+		{
+			struct visibility_test { DWORD index; long x0, y0, x1, y1; float w; bool stencil; UINT expected; };
+			visibility_test const tests[] = {
+				{ 4 * 3 + 1, 0, 0, 320, 240, 3000.0f, false, 60800 },
+				{ 7 * 3 + 2, 100, 60, 200, 120, 3500.0f, true, 2800 } };
+			unsigned long before[PORT_VISIBILITY_COUNTS];
+			port_visibility_counts(before);
+			unsigned char *depth_before = (unsigned char *)malloc(bytes);
+			bool depth_kept = port_backend_read_depth_buffer(depth_before, bytes) == bytes;
+			bool ended = true;
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+			for (unsigned t = 0; t < 2; t++)
+			{
+				if (tests[t].stencil)
+				{
+					D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
+					D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+					D3DDevice_SetRenderState(D3DRS_STENCILREF, 0);
+					D3DDevice_SetRenderState(D3DRS_STENCILMASK, 0xffffffff);
+					D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
+					D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+					D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
+					D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+				}
+				DWORD **device = (DWORD **)D3D__pDevice;
+				DWORD volatile *push = device[0];
+				if (push >= device[1])
+				{
+					DWORD full_size = D3D::CDevice::m_PushSegmentSize;
+					push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
+				}
+				push[0] = 0x817c8;
+				push[1] = 1;
+				push[2] = 1;
+				device[0] = (DWORD *)(push + 3);
+				quad((float)tests[t].x0, (float)tests[t].y0, (float)tests[t].x1, (float)tests[t].y1, tests[t].w,
+					tests[t].w, 0xffffffff);
+				ended = D3DDevice_EndVisibilityTest(tests[t].index) == S_OK && ended;
+				if (tests[t].stencil)
+					D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+			}
+			/* a draw after the end counts for no test */
+			quad(0, 0, 320, 240, 3000.0f, 3000.0f, 0xffffffff);
+			TEST_CHECK("pixel", "the visibility tests end with S_OK", ended);
+			bool counted = true;
+			for (int t = 1; t >= 0; t--)
+			{
+				UINT pixels = 0;
+				ULONGLONG timestamp = 0;
+				HRESULT status = D3DDevice_GetVisibilityTestResult(tests[t].index, &pixels, &timestamp);
+				if (status != S_OK || pixels != tests[t].expected)
+				{
+					printf("visibility test %lu: %08lx, %u pixels, not %u\n", (unsigned long)tests[t].index,
+						(unsigned long)status, pixels, tests[t].expected);
+					counted = false;
+				}
+			}
+			TEST_CHECK("pixel", "each visibility test's result is the pixels its draw passed the depth test with (60,800 "
+				"and, with the stencil on, 2,800), read in either order; a draw after the end adds none", counted);
+			unsigned char *depth_after = (unsigned char *)malloc(bytes);
+			depth_kept = depth_kept && port_backend_read_depth_buffer(depth_after, bytes) == bytes &&
+				memcmp(depth_before, depth_after, bytes) == 0;
+			TEST_CHECK("pixel", "the visibility tests' draws (no colour, no depth write) leave every pixel and depth word "
+				"as it was", depth_kept && backend_holds_expected());
+			unsigned long after[PORT_VISIBILITY_COUNTS];
+			port_visibility_counts(after);
+			/* the backend counted the tests' draws itself (one query a pass,
+			   each read); with the check, the software path's counts the
+			   same */
+			bool backend_counted = drawing ? after[4] - before[4] >= 2 && after[5] - before[5] == after[4] - before[4] &&
+				after[6] == before[6] : after[4] == before[4];
+			TEST_CHECK("pixel", drawing ? "the backend counted the tests' pixels with host queries, every one read and none "
+				"lost; with the check the two paths' counts are the same" : "without the backend no query is made",
+				backend_counted && after[2] == before[2] && after[0] - before[0] == 2 && after[1] - before[1] == 2);
+			printf("visibility tests: %lu ended, %lu read, %lu different (largest %lu), queries %lu made %lu read %lu "
+				"lost\n", after[0], after[1], after[2], after[3], after[4], after[5], after[6]);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+		}
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 		D3DDevice_Swap(0);
 		g_frames++;
@@ -1553,6 +1648,26 @@ int main()
 				show_difference("mip filter none, largest level, level bias");
 			TEST_CHECK("pixel", "no mip filter reads level 0 however small the texture is drawn; the largest level at 2 "
 				"reads level 2 even where magnified; a level bias of 1 and of -1 moves one level", same);
+			/* the level at each pixel where the quad goes into the depth: w
+			   from 1000 at the left edge to 4000 at the right, 320 pixels,
+			   the first coordinate from 0 to 80 (the texture 8 texels
+			   across): the texels a pixel at a fraction t across are
+			   8e6 / (4000 - 3000 t)^2, from a half to 8, and the nearest
+			   level changes where that passes 2^0.5, 2^1.5 and 2^2.5 (t at
+			   0.5405, 0.7727 and 0.9369; the pixels' middles past 412.97,
+			   487.28 and 539.82). Worked out once for the triangle, the
+			   level would be one level for each of the quad's halves */
+			slanted_quad(240, 360, 560, 380, 1000, 4000, 0xffffffff, 0xffffffff, 0.0f, 80.0f);
+			expect_rectangle(240, 360, 413, 380, 0xffffffffu, level_colors[0]);
+			expect_rectangle(413, 360, 487, 380, 0xffffffffu, level_colors[1]);
+			expect_rectangle(487, 360, 540, 380, 0xffffffffu, level_colors[2]);
+			expect_rectangle(540, 360, 560, 380, 0xffffffffu, level_colors[3]);
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("mip levels at each pixel");
+			TEST_CHECK("pixel", "where the texture coordinate is weighed through 1/w the mip level is worked out at "
+				"each pixel: four levels across one quad, each changing where the texels a pixel pass its bound",
+				same);
 			D3DDevice_SetTexture(0, NULL);
 			D3DResource_Release(levels);
 			/* a texture the game makes itself over its map's pixel data
