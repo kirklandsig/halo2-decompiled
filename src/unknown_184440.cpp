@@ -1060,6 +1060,48 @@ __forceinline bool function_184448(long arg_0)
 // 973 (same code); the worklist append as a store then a separate count increment 973 (same code); the start face's
 // foot point read through a pointer to the source point 978 (4590 B); the world-bounds updates through a pointer to
 // the vertex 979; the sound position through the existing real_point3d_set 973 (same code). Body unchanged.
+// M3 lane 8 r311 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x48e70 and 0x48ee0, all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d). Forms: the instance arm's surface list indexed through the instance table's own field rather
+// than the record pointer 973 (same code); the edge's far side as `field_8[0] != local_15` 987; the world-bounds
+// initialisation as six statements 976 (4590 B); the unflipped plane copied by four member statements 983 (4549 B);
+// the sound block behind an early return 973 (same code). Body unchanged.
+// Shared rotation and dot 1006, with bsp3d_get_plane 993 (0x11c4). Two projection planes and the shared
+// origin and cross 979 (0x11d4). All plane distances 1006, with cross and origin 1007. Direct axis
+// reads on that 1018, with boxes and grid 1005. Boxes and grid alone 1033, point steps 979, velocity
+// sums 977, range draws and both operations 1008. All shared geometry and sample operations with the
+// original setup 1046, plus shared material and particle lookup 1047. The lookups alone 976 and 996.
+// A 16-byte vertex record 973, with the shape constructor's edge and count types 994. On the geometry
+// form with the typed walk and Boolean side 1037, seeded do/while 1015, both lookups 1017. The face
+// reaches EDI and the instance +0x98, but EBX holds the instance through the material count test.
+// particle_direction_squared_2b with the exact root 978, with scale_particle_vector_2b too 978,
+// either scale helper alone 973, normalize3d 1018. On the full walk, particle math 943 (4613 B),
+// normalize3d 953 (0x11c4). Unscaled point draws 990, with particle math 988 or normalize3d 989.
+// decal_project_point_17d9a0 at both sites 996, full walk 985, with particle math 983 or normalize3d
+// 994. With the earlier 424 form 845, restoring the setup and clear order and clamp 1013. NOT kept:
+// the 424 form held as a patch moves the bounds, neighbour, velocity and effect setup, flips a clamp,
+// changes the normalization and switches the tag tests. The shared draws alone give 968 at 4590 B,
+// under the keep threshold. Separate grid rectangle 1038, face box 973, world box 976, side bit 989.
+// bsp3d_get_plane alone 984, range draws with the two point offsets 975.
+// M3 lane GB r122 (60 compiled untried fast trials across 6 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300,
+// 0x48e70, 0x48ee0, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d, al=791, mk=399): reached 424 (-549 pts; full plain check 12665 matched, 0 lost, 0 other functions changed,
+// exact 4590/4590 B, frame 0x11cc, +0x23, al=263, mk=85), HELD, body unchanged here: replaced hand-written plane
+// transform/dot/cross/offset/force/random math with existing shared helpers (matrix_transform_vector, dot3f,
+// bsp3d_get_plane, plane_distance_to_point, point_offset_along_vector, cross3f, vector3f_add_scaled symmetrically on
+// both forces, function_259d0), real box3f/box2f/plane3f/short_rectangle2d/point2f types, bool positive dropping the
+// cached short axes, do-while worklist, tag-group switch in function_184448, arg_1 > arg_0 PIN test, and early
+// velocity/effect setup matching retail 0x185270..0x1852a0. Other trials on this base: 3-scalar plane transform with +=
+// split 425 (4590 B, mk=97; with 3-scalar point transform 425, with HEAD real_point3d_set 427); single-expr 3-scalar
+// plane transform 843 (4590 B, al=260, loop pad shifts tail by 1 insn); symmetric local_53 *= + vector3f_add_scaled
+// 567 (4569 B); raw *= force updates 597; plane_distance_to_point origin 854/843; original cross 829; word edge
+// cursors 469; original if/ternary function_184448 747; original vector3f-copy function_184446 990 (frame 0x11d4);
+// late velocity/effect setup 470 (4593 B); box2f initialized after planes 927; transform4x3f_apply_point 1236 (4318 B,
+// out-of-line); normalize_inline 911 (frame 0x11d4); while worklist 857 (4568 B); cross3f_staged 844; asymmetric
+// force/surface-pointer trial 312 (4590 B, al=202, mk=84; NOT kept: hand-reload mix and asymmetric forces).
+// Held because the 424 form mixes real forms (the shared helpers, types and widths) with match-only ones (the early
+// velocity/effect setup moved ahead, the clamp test written arg_1 > arg_0, the normalize test flipped with its arms
+// swapped), which are kept only inside a byte match. Next: the same form without those three, kept if it scores
+// below 973.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
