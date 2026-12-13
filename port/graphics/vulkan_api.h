@@ -731,6 +731,7 @@ typedef uint64_t VkDescriptorSet;
 #define VK_FILTER_NEAREST 0
 #define VK_FILTER_LINEAR 1
 #define VK_SAMPLER_MIPMAP_MODE_NEAREST 0
+#define VK_SAMPLER_MIPMAP_MODE_LINEAR 1
 #define VK_SAMPLER_ADDRESS_MODE_REPEAT 0
 #define VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT 1
 #define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE 2
@@ -738,6 +739,38 @@ typedef uint64_t VkDescriptorSet;
 #define VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK 0
 #define VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK 2
 #define VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE 4
+
+/* a border colour of the sampler's own, for the colours Vulkan has no
+   fixed one for: the public extension VK_EXT_custom_border_color, which
+   needs the instance extension VK_KHR_get_physical_device_properties2.
+   The backend asks for both where the host names them and goes without
+   where it does not. */
+#define VK_BORDER_COLOR_FLOAT_CUSTOM_EXT 1000287003
+#define VK_STRUCTURE_TYPE_SAMPLER_CUSTOM_BORDER_COLOR_CREATE_INFO_EXT 1000287000
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT 1000287002
+
+typedef struct VkSamplerCustomBorderColorCreateInfoEXT
+{
+	uint32_t sType;
+	const void *pNext;
+	VkClearColorValue customBorderColor;
+	uint32_t format;                   /* the format of the view the sampler reads */
+} VkSamplerCustomBorderColorCreateInfoEXT;
+
+typedef struct VkPhysicalDeviceCustomBorderColorFeaturesEXT
+{
+	uint32_t sType;
+	void *pNext;
+	VkBool32 customBorderColors;
+	VkBool32 customBorderColorWithoutFormat;
+} VkPhysicalDeviceCustomBorderColorFeaturesEXT;
+
+/* an extension the host names */
+typedef struct VkExtensionProperties
+{
+	char extensionName[256];
+	uint32_t specVersion;
+} VkExtensionProperties;
 
 typedef struct VkSamplerCreateInfo
 {
@@ -889,6 +922,8 @@ typedef struct VkPipelineDepthStencilStateCreateInfo
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
 	X(vkEnumeratePhysicalDevices, VkResult, (VkInstance, uint32_t *, VkPhysicalDevice *)) \
+	X(vkEnumerateInstanceExtensionProperties, VkResult, (const char *, uint32_t *, VkExtensionProperties *)) \
+	X(vkEnumerateDeviceExtensionProperties, VkResult, (VkPhysicalDevice, const char *, uint32_t *, VkExtensionProperties *)) \
 	X(vkGetPhysicalDeviceProperties, void, (VkPhysicalDevice, port_vk_physical_device_properties *)) \
 	X(vkGetPhysicalDeviceQueueFamilyProperties, void, (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *)) \
 	X(vkGetPhysicalDeviceMemoryProperties, void, (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *)) \

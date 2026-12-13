@@ -640,10 +640,16 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		port_pixel_counts.perspective);
 	fprintf(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	fprintf(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
-	fprintf(file, "draws with fog on whose pixel program reads the fog register (its factor read as 1)\t%lu\n",
+	fprintf(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",
 		port_pixel_counts.fog_reads);
-	fprintf(file, "triangles minifying a texture with more levels past level 0 (level 0 read alone)\t%lu\n",
+	fprintf(file, "vertices whose program wrote no fog output (the factor read as 1)\t%lu\n",
+		port_pixel_counts.fog_unwritten);
+	fprintf(file, "triangles that read a texture past level 0 (its mip levels)\t%lu\n",
 		port_pixel_counts.past_level0);
+	fprintf(file, "pixels read from two levels weighed (the linear mip filter, in memory)\t%lu\n",
+		port_pixel_counts.mip_weighed);
+	fprintf(file, "draws with a level bias that is no number within 16 levels (read as 0)\t%lu\n",
+		port_pixel_counts.lod_biases_unknown);
 	{
 		unsigned long shared;
 		unsigned threads;

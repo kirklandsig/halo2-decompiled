@@ -286,13 +286,16 @@ void port_vblank_stop(void);
 
 /* a vertex as the vertex program leaves it: its position output (x and y
    in the window, z in 24-bit depth steps, w), its two colour outputs
-   (each part kept within 0 to 1) and its four texture coordinate outputs */
+   (each part kept within 0 to 1), its four texture coordinate outputs and
+   its fog output's first part (the fog factor: 1 leaves the pixel as it
+   is; 1 too when the program wrote none) */
 struct port_vertex_out
 {
 	float x, y, z, w;
 	float color[4];
 	float specular[4];
 	float texture[4][4];
+	float fog;
 };
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
@@ -320,6 +323,7 @@ struct port_triangle
 	float color[3][4];
 	float specular[3][4];
 	float texture[3][4][4];
+	float fog[3];                /* the fog output's first part */
 };
 /* the triangles of a primitive's vertices (a list, a strip, a fan, a list
    of quads; the other kinds make none), at most room of them */
@@ -351,8 +355,17 @@ void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
 
 /* ---- the pixel stage (graphics_pixel.c) ---- */
 
+/* one level of a flat texture as the pixel stage reads it: where it starts
+   after level 0's first byte, and its shape */
+#define PORT_SAMPLER_LEVELS 16
+struct port_sampler_level
+{
+	DWORD offset, width, height, pitch, size;
+};
+
 /* a stage's texture as the pixel stage reads it: level 0 (of each face,
-   for a cube map) */
+   for a cube map) and, for a flat texture, the levels after it. The level
+   table is the last member: a copy up to it reads one level. */
 struct port_sampler
 {
 	int on;
@@ -362,7 +375,7 @@ struct port_sampler
 	DWORD face_bytes;
 	DWORD format, width, height, pitch, bytes;
 	DWORD size;                  /* level 0's bytes (of one face) */
-	DWORD levels;                /* the texture's levels (level 0 alone is read) */
+	DWORD levels;                /* the levels the texture's format word gives */
 	DWORD physical;              /* level 0's physical address (a render target's image is found by it) */
 	int linear;                  /* coordinates in texels (else in fractions of the size) */
 	int swizzled;                /* texels in function_358d0's order */
@@ -370,6 +383,18 @@ struct port_sampler
 	DWORD mag_filter, min_filter;
 	DWORD border;                /* D3DTSS_BORDERCOLOR */
 	DWORD const *palette;        /* the stage's palette, for the palette format */
+	/* the mip levels: D3DTSS_MIPFILTER (0 level 0 alone, 1 the nearest
+	   level, 2 two levels weighed: function_47ea0 sets 1 or 2, function_21a80
+	   0), D3DTSS_MIPMAPLODBIAS and D3DTSS_MAXMIPLEVEL (0 wherever the game's
+	   code gives a value; function_189a0 passes a material's own); whether
+	   the stage reads past level 0 at all (a flat texture read at its own
+	   coordinates, with more than one level and a mip filter); and the
+	   levels found in the memory (1 for a cube map or a linear texture) */
+	DWORD mip_filter, max_level;
+	float lod_bias;
+	int mip_reads;
+	DWORD mip_levels;
+	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
 
 /* what a draw's pixels go through, taken from the device's state when the
@@ -387,7 +412,12 @@ struct port_pixel_state
 	DWORD dot_mappings[PORT_TEXTURE_STAGES];
 	DWORD input_textures[PORT_TEXTURE_STAGES];
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
-	int magnified[PORT_TEXTURE_STAGES];
+	/* the triangle's level of detail on each stage (port_pixel_lods) */
+	float lods[PORT_TEXTURE_STAGES];
+	/* fog: D3DRS_FOGENABLE is on and the program reads the fog register,
+	   whose alpha is then the vertex program's fog output weighed across
+	   the triangle (else 1) */
+	int fog;
 	int blend;
 	DWORD source_factor, destination_factor, operation, blend_color;
 	int alpha_test;
@@ -418,19 +448,38 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
-/* level 0 of a sampler's texture (one face of a cube map) as the pixel
-   stage reads its texels: four floats a texel (red, green, blue, alpha),
-   width a row, rows from the top (the drawing backend's copy of it) */
-void port_sampler_decode(struct port_sampler const *sampler, DWORD face, float *out);
-/* a triangle's texture coordinate change across one pixel (x, then y):
-   chooses the magnifying or the minifying filter per stage; 1 when a
-   stage reads a texture with more levels so far minified that a device
-   reading the levels would read past level 0 (counted: mip levels) */
+/* one level of a sampler's texture (level 0 of one face of a cube map) as
+   the pixel stage reads its texels: four floats a texel (red, green, blue,
+   alpha), the level's width a row, rows from the top (the drawing
+   backend's copy of it) */
+void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD face, float *out);
+/* a triangle's texture coordinate planes on the screen: each stage's four
+   coordinates' change across one pixel (x, then y), taken through the
+   three corners as the rasteriser takes its planes (graphics_raster.c) */
+void port_triangle_texture_planes(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4]);
+/* a triangle's depth plane with the depth on w, as the rasteriser takes
+   it: one over w at the first corner, its change across one pixel (x,
+   then y), and the first corner's place less a half (x, y). One over w at
+   the pixel in a column and a row is
+   plane[0] + plane[1] * (column - plane[3]) + plane[2] * (row - plane[4]),
+   in single precision and in that order; the drawing backend's fragment
+   shader works the same sum from the same five numbers. */
+void port_triangle_depth_plane(struct port_triangle const *triangle, float plane[5]);
+/* a triangle's level of detail on each stage, from those planes: 0 where
+   the texture changes by at most one texel a pixel (the magnifying filter,
+   level 0); above 0 where it is minified (the minifying filter): 0.25 for
+   level 0 alone, a whole number for one later level (the nearest, the mip
+   filter 1), or the place between two levels (the mip filter 2), never
+   past the last level. The software path and the drawing backend both
+   read a triangle at this one number. 1 when a stage reads past level 0. */
+int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	float lods[PORT_TEXTURE_STAGES]);
+/* the same, kept in the state for the triangle's pixels */
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
-/* a pixel's colour (red, green, blue, alpha) from its colours and texture
-   coordinates: the textures and the pixel program */
+/* a pixel's colour (red, green, blue, alpha) from its colours, texture
+   coordinates and fog factor: the textures and the pixel program */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
-	float const texture[4][4], float out[4]);
+	float const texture[4][4], float fog, float out[4]);
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
@@ -465,7 +514,10 @@ struct port_pixel_counts
 	unsigned long cube_lookups;         /* pixels read from a cube map */
 	unsigned long dot_lookups;          /* pixels read through a dot-product texture mode */
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
-	unsigned long past_level0;          /* triangles minifying a texture with more levels past level 0 */
+	unsigned long fog_unwritten;        /* vertices whose program wrote no fog output (the factor read as 1) */
+	unsigned long past_level0;          /* triangles that read a texture past level 0 (its mip levels) */
+	unsigned long lod_biases_unknown;   /* draws with a level bias that is no number within 16 levels (read as 0) */
+	unsigned long mip_weighed;          /* pixels read from two levels weighed (the linear mip filter) */
 };
 extern struct port_pixel_counts port_pixel_counts;
 /* a triangle's corner to the fixed-point step both rasterisers work in:
@@ -642,6 +694,7 @@ void port_vulkan_forget_all(void);
 struct port_shader_key
 {
 	int program;
+	int fog;                     /* the fog register's alpha is the fog factor weighed across the triangle */
 	int depth;
 	DWORD alpha_function;
 	DWORD modes[PORT_TEXTURE_STAGES];
@@ -654,9 +707,11 @@ struct port_shader_key
 };
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
-   of memory. The vertex shader passes seven vectors on (the place, then
-   six to the fragment shader at locations 0 to 5: the colour, the
-   specular colour, the four texture coordinates). */
+   of memory. The vertex shader passes eleven vectors on (the place, then
+   ten to the fragment shader at locations 0 to 9: the colour, the
+   specular colour, the four texture coordinates; flat, the triangle's
+   four levels of detail and its depth plane in two vectors; and the fog
+   factor in the last one's first part). */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
 /* makes the draw's pixel stage into a host shader and pipeline once per
