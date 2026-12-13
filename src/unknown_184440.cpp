@@ -1065,6 +1065,23 @@ __forceinline bool function_184448(long arg_0)
 // than the record pointer 973 (same code); the edge's far side as `field_8[0] != local_15` 987; the world-bounds
 // initialisation as six statements 976 (4590 B); the unflipped plane copied by four member statements 983 (4549 B);
 // the sound block behind an early return 973 (same code). Body unchanged.
+// Shared rotation and dot 1006, with bsp3d_get_plane 993 (0x11c4). Two projection planes and the shared
+// origin and cross 979 (0x11d4). All plane distances 1006, with cross and origin 1007. Direct axis
+// reads on that 1018, with boxes and grid 1005. Boxes and grid alone 1033, point steps 979, velocity
+// sums 977, range draws and both operations 1008. All shared geometry and sample operations with the
+// original setup 1046, plus shared material and particle lookup 1047. The lookups alone 976 and 996.
+// A 16-byte vertex record 973, with the shape constructor's edge and count types 994. On the geometry
+// form with the typed walk and Boolean side 1037, seeded do/while 1015, both lookups 1017. The face
+// reaches EDI and the instance +0x98, but EBX holds the instance through the material count test.
+// particle_direction_squared_2b with the exact root 978, with scale_particle_vector_2b too 978,
+// either scale helper alone 973, normalize3d 1018. On the full walk, particle math 943 (4613 B),
+// normalize3d 953 (0x11c4). Unscaled point draws 990, with particle math 988 or normalize3d 989.
+// decal_project_point_17d9a0 at both sites 996, full walk 985, with particle math 983 or normalize3d
+// 994. With the earlier 424 form 845, restoring the setup and clear order and clamp 1013. NOT kept:
+// the 424 form held as a patch moves the bounds, neighbour, velocity and effect setup, flips a clamp,
+// changes the normalization and switches the tag tests. The shared draws alone give 968 at 4590 B,
+// under the keep threshold. Separate grid rectangle 1038, face box 973, world box 976, side bit 989.
+// bsp3d_get_plane alone 984, range draws with the two point offsets 975.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

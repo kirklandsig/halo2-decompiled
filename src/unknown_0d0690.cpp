@@ -2464,6 +2464,27 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // Accumulating in color2 on current / 288 square-sum order, vector3f_add_scaled 514/537, adding
 // the primary directly or after scaling 574/555 or 579/551, adding to the primary in color2
 // 583/564 or 580/576. All ten grow the frame to 0x2c, 0x3db00 8, 0x3dfe0 14, 0xd4080 486.
+// The scan still tests EBX before EAX. A row or flag reference or a flag pointer 523, a block
+// subscript 501, either reference through it 523, either direct reference with a mask local 525.
+// fog_color_add_scaled from color2, base, lightmap or a separate product 514/530/530/529, with
+// two vector3f_scale calls 635/549/549/530. Both color2 forms lose 0x3db00 and 0x3dfe0.
+// real_pin on curve samples 501, scalar clamps 509, RGB pins 568, all 559. The RGB versions
+// lose the same callers. scale_particle_vector_2b in lighting_normalize_ordered 501 or 288 on
+// the earlier square-sum order. function_13bb40 on all four curve results 523. On the 288 /
+// 138 orders 299/379, with lightmap times base 224/373. NOT kept: the 224 form held as a patch
+// moves the lightmap and bias, square, pins and scales and reverses the product. 2193 B, 566
+// instructions. The lightmap spills and call positions agree, but base red uses XMM3 for XMM1.
+// Returning the doubled RGB product to vector3f_add_scaled or vector3f_add 517/520, nesting
+// both scales 549/552. On the square-sum order with lightmap first 417/446 and 534/504.
+// On 224, guarded cursor with row reference 540, plain guarded cursor 430, countdown with row
+// reference 587, advancing subscript 633. The 430 gets TEST EAX,EBX but outlines normalize3d.
+// With function_13bb40 / original conversion the plain guarded walk is 430/426. Keeping direction0
+// inline with lighting_normalize_ordered gives 180/176, with length_sq3f 136/126. NOT kept: 126
+// held as a patch needs the inverted scan, moved setup, pin and scale order and swapped product.
+// 2191 B, 566 instructions, no padding. Branch displacement at +0x19, then base red XMM3 for XMM1,
+// blend scheduling, axis and direction loads in the rotation and first scale products differ.
+// Both shared square sums alone 526. On 126, color1 pointer throughout 359, named complementary
+// weight after or before the clamps 287/356, primary term first or its weight first 126 each.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
