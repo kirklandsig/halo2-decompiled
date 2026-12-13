@@ -744,6 +744,21 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // fr=0xc5c, al=257, mk=41`); three helpers + direct bounds + branchless damageable 904 (`3723 B, fr=0xc68, im=0`,
 // both memory compares; same 904 with single-return byte complement and reordered `0x1da6d0`, `mk=96`); two-return byte
 // complement 1054 (`3723 B, fr=0xc5c, mk=68`). Body unchanged at 822.
+// M3 lane GC r69 (14 compiled single-file fast trials, 13 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH every
+// clean run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=100, im=2; body unchanged): on 822,
+// passing `(component, rigid_body_index)` to `havok_rigid_body_clamped_mass`, dropping `contact_effective_impulse`
+// while keeping the raw-impulse local inline at all three sites, a 7-site file-local inline contact-element getter,
+// two-return `((flags >> 5) & 1) == 0` in `object_definition_is_damageable`, and a named `best_object` pointer local
+// all tie 822 (identical code); dropping `contact_effective_impulse` with direct `contact->impulse` 881 (`3675 B,
+// fr=0xc54, al=729, mk=136`); passing `object_index` instead of `component->object_index` to `0x1da550`/`0x1da6d0`/
+// `0x1da9e0` 823 (`ins=1070, mk=104`); commuting `0.35f * field_2_3` and dropping `game_time` in
+// `collision_damage_recent_inlined` 841 (and breaks matched `0x1da9e0` to 110). On the held `0xc5c` declaration-order
+// lead (`825`, `3707 B, +0x2e, fr=0xc5c, al=367, mk=28`, match-only): dropping `contact_effective_impulse` with direct
+// `contact->impulse` 765 (`3691 B, fr=0xc58, al=675, mk=86`, positional only); the 7-site contact-element getter,
+// two-return `((flags >> 5) & 1) == 0`, renaming the five 4-byte locals to retail's slot order (proving those homes
+// do not sort by name), and byte-offset object-type addressing (diagnostic: bonus adds stay field-first) all tie 825
+// (`mk=28`). Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

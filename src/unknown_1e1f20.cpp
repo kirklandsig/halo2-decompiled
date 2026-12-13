@@ -1774,6 +1774,16 @@ void swarm_leader_detach(long actor_index);
 // `result` with a `salt` local, `while`-loop bit scan, or a file-local iterator init helper, plus a typed prop-owner
 // struct, inlined `g_4f55d0->active` init, `object_get` typed `unit->type == 0`, `s_slot_header` cast, and `for`-loop
 // prop scan all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GC r69 (14 compiled untried single-file fast trials with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0,
+// 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40; body
+// unchanged): on the 4-form, mismatched `((short *)((byte *)actor + 0x90))[slot_index * 32]` slot-type addressing
+// ties 4 (`980 B, +0x40`, same code), while an indirect handler-table pointer `s_slot_handler **entry` flips to 296
+// (`996 B, fr=0x24`). On handler-named H (12 trials): combining a participant pointer local in the memory walk with
+// `prop_node_get` inside the view-release `if` scores 263 (`980 B, fr=0x24`, keeping `actor_index` in `EDI` across
+// the slot loop); declaring `bool counted = false` at function top, existing `element_502424_get` in the memory walk,
+// a `short` `do...while` memory walk, naming the squad/firing/unit locals, a typed counts struct, early `continue`
+// guards in the slot, memory, prop-scan, or all four loops, a file-local forced-inline counts-release helper, and
+// existing `s_clump_node` in the prop walk all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
