@@ -842,6 +842,16 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // taken from the NULL test in the else arm 88 at 41 B (77); an `__assume` of the index range ahead of the plain body
 // 99 (77); the 78 form with the noinline declaration dropped 78 at 51 B (0x1d3f0 96 at 148 B). The SDK call stays out
 // of line in each: still BLOCKED by the link-wide threshold. Body unchanged.
+// M3 lane GD r72 (10 untried compiled fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats on 0x15b10; control 99 at 30/95 B,
+// 0x1d3f0 77; body unchanged): `D3DDevice_CreatePalette` with `FAILED(hr) || palette == NULL` 2-arm tail 83 (`46 B`),
+// directly into `out` with `FAILED(hr) || *out == NULL` early return or 2-arm tail 83/83 (`46 B`), `FAILED(hr)` alone
+// 2-arm tail via `D3DDevice_CreatePalette` or `IDirect3DDevice8_CreatePalette` 87/87 (`42 B`, all status-code padding
+// with creation still out of line, NOT kept); pre-clearing `*out = NULL` ahead of `D3DDevice_CreatePalette2` with
+// early return 99 (`30 B`) or preset locals 93 (`36 B`, branch padding, NOT kept); `memset(out, 0, sizeof(*out))` ahead
+// of the call 99 (`30 B`); ignoring the `HRESULT` of `IDirect3DDevice8_CreatePalette` or `D3DDevice_CreatePalette`
+// with the 2-arm NULL tail 99/99 (`30 B`, all `0x1d3f0` 77). Still BLOCKED by the link-wide inlining threshold. Body
+// unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

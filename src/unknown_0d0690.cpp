@@ -2550,6 +2550,21 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 413/378, square before negating or between or after pins 284/515/391. Turn by radians alone on main 504.
 // NOT kept: order. The 79 held as a patch still needs the guarded walk, moved inputs, pins and scales and
 // product order. Exit distance differs at +0x19, then the dot and cross loads around fsin and both red scales.
+// Entry predicate taking type, mask or bit 523 each. Block predicate by type or mask 528, local
+// flags 529. Last matching row from the block 527, skipping empty blocks or enclosing the mask
+// 592 each (0xd4080 397). The single indexed searches still test EBX before EAX.
+// Through the second turn in one helper, starting at the pins or first turn 505 each. On the
+// guarded walk with flat products 87 from the square or 83 from the first turn (2189 B, +0x301).
+// With the shared weight and grouped red products, direction only 363, from limited colors 471,
+// from the pins or square 84, from the first turn 301. The 84 reaches the rotation with just exit
+// distances differing, then starts the dot at i instead of k.
+// On this body / grouped blend, shape_dot_reverse or dot_11ea30 on the copied normal 528/245,
+// shape_dot 501/238. For the two length scales or all colors, direction_scale or shape_scale3d
+// 501/79 each. Both red channels still load before multiplying by the factor.
+// On the first luminance and mapped samples, pin_unit, clamp_2e9e0 and clamp_11ea30
+// 523/79, 505/302, 501/79. NOT kept: order. The 79 held as a patch still needs the guarded
+// countdown, moved input, pin and scale setup, and different product order and grouping. The
+// 83 also needs a one-caller helper. Neither improves the earlier 72.
 // M3 lane 5 r324 (reduced-image screen with 0xd4080, 0x3db00 and 0x3dfe0, the last two MATCH each run; control 501 at
 // +0x2b). On main: the first rotation's angle named like the second 504 (+0x19); the scan entry named (three uses) 523
 // (2193 B); a named `1.0f - square` for the three color2 rows 505; a color2 pointer for the three rows 523 (2193 B); the
@@ -3422,6 +3437,13 @@ real function_30bf0(vector3f *vector);
 // retail's row, the block layout moves); the mobile flag declared first of all (a parameter test) 308 (1872 B); the
 // squared length named right after the length 409 (1874 B); both 431 (1876 B); the pin bounds declared at the top 234
 // (1871 B). Body unchanged.
+// M3 lane 13 r232 (H2M_FAST with 0xd37f0 501 and 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520,
+// 0x13b390, 0x146320 and 0x224550 MATCH each run; control 215). Pairs of existing-helper forms, each measured alone
+// before: the turn through rotate_vector_146320 (208 alone, re-measured) with colour2's pins through pinned_real 214
+// (1871 B), with a three-use `inverse_square` in the blend 214; pinned_real with `inverse_square` 219 (1871 B); the
+// turn through the header's function_x84d9e8 251; the angle through angle_radians_112e20 (a forceinline in another
+// file, so it stays a call) 421 (1881 B; 0x3db00 and 0x3dfe0 drop out), with rotate_vector_146320 as well 421. Body
+// unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

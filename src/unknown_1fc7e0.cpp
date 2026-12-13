@@ -596,6 +596,20 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `dy*dy + dz*dz + dx*dx`, `sqrtf(distance_squared)`, and nested `else` arms in the tail firing logic all tie 1101
 // (`5112 B, fr=0xac, al=364, mk=190`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body
 // unchanged at 1101.
+// M3 lane GC r69 (14 compiled single-file fast trials, 10 untried, with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac,
+// ins=1277/1284, al=866, mk=181; body unchanged): clamping `actor->blend` in place without `factor` 1094 (`5112 B,
+// al=792, mk=177`, -7 under keep bar and replaces retail's `factor` register clamp); delayed `fire`/`second_barrel`/
+// `scale` declarations with `scale = 1.0f` in each fire arm re-measured 1092 (`5128/5128 B, al=815, mk=153`: matches
+// the entire 60-insn tail fire/scale block verbatim, NOT kept: declaration move and moved statement); `!(1.0f > x) ||
+// x > 0.0f` at both follow/lead guards 1102 (`5120 B, al=866, mk=175`, same as `(1.0f > x ? x : 1.0f) > 0.0f`
+// re-measured 1102, matching retail's `movss [1.0f]; comiss; jbe`); combining that guard with `vector3f_add` on
+// `aim_offset` (step first) and `aim_point` 1117 (`5104 B, al=836, mk=147`, matching retail's 13-insn `aim_point`
+// addition verbatim); `shot_delay` `if (ticks < 2)` clamp 1120 (`5096 B`); `special_mode` case 1 `allowed =
+// barrel_count > 0` 1129 (`5100 B`); direct prop velocity without local, existing `prop_node_get` at both sites,
+// nested `type == 1`/`2` changed checks, split reset guards, and split proximity barrel guards all tie 1101 (re-measured
+// step-first `aim_offset` and ternary blend clamp also tie 1101). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
