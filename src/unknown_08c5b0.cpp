@@ -918,6 +918,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // `const &` 4; the header kind as an implicit truth test 4; the change, store and notify as a file-local inline setter
 // (index, setting) 4 (the 4s the same code); that setter shared by the reset and this handler, the index and the
 // selector's result passed straight 23. Body unchanged.
+// M3 lane 8 r315 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), with the existing kind read: the
+// controller index `long const` 4; the request parameter `*const` 4; `changed` declared first, ahead of the kind read, 33
+// (94 B); the old setting read in the compare with no local 4; the old setting `long const` 4 (the 4s the same code).
+// Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

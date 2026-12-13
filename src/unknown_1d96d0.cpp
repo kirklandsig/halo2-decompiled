@@ -744,6 +744,38 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // fr=0xc5c, al=257, mk=41`); three helpers + direct bounds + branchless damageable 904 (`3723 B, fr=0xc68, im=0`,
 // both memory compares; same 904 with single-return byte complement and reordered `0x1da6d0`, `mk=96`); two-return byte
 // complement 1054 (`3723 B, fr=0xc5c, mk=68`). Body unchanged at 822.
+// M3 lane GC r69 (14 compiled single-file fast trials, 13 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH every
+// clean run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=100, im=2; body unchanged): on 822,
+// passing `(component, rigid_body_index)` to `havok_rigid_body_clamped_mass`, dropping `contact_effective_impulse`
+// while keeping the raw-impulse local inline at all three sites, a 7-site file-local inline contact-element getter,
+// two-return `((flags >> 5) & 1) == 0` in `object_definition_is_damageable`, and a named `best_object` pointer local
+// all tie 822 (identical code); dropping `contact_effective_impulse` with direct `contact->impulse` 881 (`3675 B,
+// fr=0xc54, al=729, mk=136`); passing `object_index` instead of `component->object_index` to `0x1da550`/`0x1da6d0`/
+// `0x1da9e0` 823 (`ins=1070, mk=104`); commuting `0.35f * field_2_3` and dropping `game_time` in
+// `collision_damage_recent_inlined` 841 (and breaks matched `0x1da9e0` to 110). On the held `0xc5c` declaration-order
+// lead (`825`, `3707 B, +0x2e, fr=0xc5c, al=367, mk=28`, match-only): dropping `contact_effective_impulse` with direct
+// `contact->impulse` 765 (`3691 B, fr=0xc58, al=675, mk=86`, positional only); the 7-site contact-element getter,
+// two-return `((flags >> 5) & 1) == 0`, renaming the five 4-byte locals to retail's slot order (proving those homes
+// do not sort by name), and byte-offset object-type addressing (diagnostic: bonus adds stay field-first) all tie 825
+// (`mk=28`). Body unchanged at 822.
+// M3 lane GD r74 (19 compiled fast trials across 2 batches, 18 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0
+// caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=105, im=2; body unchanged):
+// on clean 822, two-return `((byte)~(byte)flags >> 5) & 1` and `(byte)~((byte)(flags >> 5)) & 1` in
+// `object_definition_is_damageable` both fold all four `+0x14` bonus adds cleanly into `[reg + 0x14]` without a dead
+// clear at 896 (`3643 B, mk=101/99`), while `~((byte)flags >> 5) & 1` and byte-pointer shift-then-not score 906 (`3659
+// B`, no fold); reordering existing `function_1da6d0` to `(object_index, impulse, position, speed_b, speed_a,
+// other_object_index)` keeps `0x1da6d0` MATCH and fixes the `xmm0`/`xmm1` call setup at 820 (-2 under bar, `al=544`);
+// a two-site file-local inline velocity-address helper, explicit byte-offset component/object lookups, dropping the
+// `object_headers` local, and struct-order `force_entries` stores all tie 822. On the held `0xc5c` declaration-order
+// and immovable-branch lead (`825`, `3707 B, +0x2e, fr=0xc5c, al=367, mk=34`, match-only): `((byte)~(byte)flags >> 5)
+// & 1` folds all four `+0x14` bonus adds and reaches retail's exact `3691/3691 B` at 800 (`+0xf0`, first 68 insns exact,
+// `ins=1074/1073, mk=30`), and with reordered `function_1da6d0` reaches 799 (`3691 B, +0xf0, mk=30`, held as a patch;
+// match-only parts: the `0xc5c` declaration order and immovable branch); `(byte)~((byte)(flags >> 5)) & 1` gets
+// retail's exact `shr al, 5; not al` order and folds all four `+0x14` adds at 810 (`3691 B, +0xd9, mk=36`, flipping
+// `object_speed`'s x87 sum order); `~((byte)flags >> 5) & 1` / byte-pointer shift-not 1054; reordered `0x1da6d0` alone,
+// explicit top byte offsets, and `j*j + k*k + i*i` for `other_speed` tie 825. Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
