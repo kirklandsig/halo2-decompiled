@@ -2265,6 +2265,17 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // 2094 B): scan 2 skipping the nearest with `continue` 418; scan 2's dot as `dot3f(&offset, &delta)` 418; scan 2's
 // distance as `dot3f(&offset, &offset)` 646 (2039 B), with the swapped dot 646; the offset declared at the top of the
 // scan-2 body 418 (the 418s the same code). Body unchanged.
+// M3 lane GB r128 (20 compiled untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 all MATCH unless noted, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=266, mk=233; body
+// unchanged): reordering parameters to `(position, source, red, green, blue, order, direction)` with the caller
+// declaration and both calls updated together ties 418 on HEAD (same code, 0x23690 MATCH) and 635 on `source->entries`
+// with k,j,i dot and squared length (`2051 B, fr=0x20, mk=167`, same as `while` scan 2 635); an inline structure
+// getter + component-wise fallback ties 418 on HEAD; a pointer local to `offset` with k,j,i dot and squared length on
+// `source->entries` gives 546 (`2122/2122 B, fr=0x1c, mk=168`); a file-local value-returning point difference helper (or
+// `point3f` `operator-`) emits struct-copy temporaries (687/712 on HEAD at `2335/2370 B, fr=0x30/0x24`; 845/879/883 on
+// `source->entries` at `2362..2398 B, fr=0x28..0x34`; 1115/1201 with value vector arguments, the HEAD form moving
+// 0x23690 to 220); three-iteration component loops disable scan-2 unrolling (1168/1178 on HEAD, 1194..1227 on
+// `source->entries` at `1427..1483 B, fr=0x10..0x14`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

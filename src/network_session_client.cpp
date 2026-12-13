@@ -1658,6 +1658,14 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // agree, but the controller and input pointers spill and the frame grows to 0xec0.
 // Advancing at capture 139/158, two input cursors 117/124. NOT kept: the 10s need a
 // one-use pointer reference and mask copy, a count guard and result order. Held as patches.
+// M3 lane 8 r314 (fast screen with 0x6e500/0x72700, both MATCH unless noted; control 22). The scratch section of the
+// allocator view agrees with lane 11 r185: the two opening leas and the summary lea take EAX, ECX, EDX in turn, so
+// retail's EAX for the summary needs the opening addresses to be candidates (defined in the entry block, which also
+// explains retail's second lea ahead of the first je). Forms: the two addresses named as const pointers at the top of
+// the state block 22, at the function top 22 (both propagated back, same code); the address tests on the decayed
+// arrays (`!session->data4f24.data`) 22 (same code); the player buffer as the setter's own block type with a typed
+// pointer into it 22 (same code); `result = true;` at the top of the state block 96 (491 B, callers 69/94). Body
+// unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

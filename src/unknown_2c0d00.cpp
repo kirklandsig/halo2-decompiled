@@ -1890,6 +1890,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // extra zero stores absent in retail, 168 differences after alignment.
 // Three relationship states with a common tail 897, one clearance expression
 // 899, shared enemy test 900, separate arms 914, direct decisions 883.
+// M3 lane GB r128 (18 compiled untried fast trials + 1 repro across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 162 and 0x2c41b0 625 unless noted; control 718 at
+// 3731/3731 B, +0x4a, fr=0x2cac, al=159, mk=86; body unchanged): on clean HEAD, a file-local inline tag-block element
+// getter at both `ai_properties` and `spheres` scores 716 (`3731/3731 B, al=157, mk=84`, -2 under bar, fixes the
+// sphere velocity dot operand sides), `dword`/`word` `flags` parameters tie 718 while regressing `0x2c41b0` to
+// `701`/`708` (confirming `byte flags`), `moving |= sphere_flags | obstacle_flags` 723, a file-local inline component
+// priority helper 878 (`3697 B`), file-local inline methods on the `self_unit + 0x3dc` subobject 720, and `else if` on
+// the sphere Z-guards 718 (same code). On the held single-file match-pursuit lead (repro 205 at `3726/3731 B, 921/921
+// insns, +0x91, al=70, mk=34`): adding the inline tag-block element getter drops 205 -> 203 (`3726 B, al=68, mk=32`,
+// fixing the sphere velocity dot); `moving |= obstacle_flags | sphere_flags` 210 (`al=75, mk=38`); replacing `delta`
+// with 3-line vehicle dots (`z,x,y` / `x,z,y`) shifts both marker loops (`333`/`335`, with split `combined_flags` 328,
+// without `combined_flags` local 297 at `3731 B`, `else if` / `||` Z-guards 333 each, `(j+k)+i` sphere dot 335); keeping
+// `delta` with `(k+i)+j` 415 (`3742 B`, same with tag-block getter + `(j+k)+i` sphere dot). Body unchanged at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

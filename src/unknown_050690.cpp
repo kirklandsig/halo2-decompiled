@@ -395,6 +395,21 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // shared 12-byte cell in both) last, just below the transforms; ours puts that cell first (13 references, density
 // above the 4-reference homes), so retail's count for that cell is at most 12. Body unchanged; still BLOCKED-BY
 // 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r64 (13 untried compiled fast trials + 1 restored diagnostic with 0x50690, 0x507e0, 0x516d0, 0x131bb0,
+// 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls):
+// scoping `ray` alone inside `else if (arc->flags & 4)` drops `to_camera`/`ray` to retail's `[esp+0x48]` and snaps
+// every 4-byte stack slot below `0xc8` verbatim, reaching 520 (3694 B, al=133, mk=89; same 520 when also scoping
+// `collision`/`values`/`sound_position` or `bases`/`points`; NOT kept: declaration moved later into a branch is
+// match-only, held as a patch). Other forms on main (all keep 0x131bb0 expanded, 24/25 calls): direct component-wise
+// subtraction for `to_camera` and `ray` 609 (with scoped ray/collision 578); kind-1 distance via `sqrt(dx*dx + dz*dz +
+// dy*dy)` or `sqrt(j*j + (i*i + k*k))` 558 each (-2, under bar); facing dot with `(double)first->i` or all-double
+// operands 560 each; `b->i * a->j` inline cross 560; cone passing `&payload->first` 770; cone written as combined or
+// 3-step `scale * vector` sums 750 / 782. Restored diagnostic (NOT kept: flag + match-only scoped `ray`/order): `/Ob1`
+// on 0x131bb0's file (all 6 functions there + 0x4f010 MATCH, 0x4f7e0 unchanged at 317) + scoped `ray` + `long`
+// sequence param on 0x4f7e0 + material/effect order hits 176 at exact 3578/3578 B, first diff +0x1df (al=59, mk=45,
+// 25/25 calls: every stack slot in the 0x19a4 frame including `sound_position` `[esp+0xd0]` and the entire tail from
+// the `n` loop to `ret 4` match retail verbatim except the 2-insn `facing` dot load order). Body unchanged; still
+// BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

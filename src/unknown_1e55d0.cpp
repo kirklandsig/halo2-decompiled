@@ -1065,6 +1065,11 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `if/else` tie `4` (still `xmm3`/`xmm0` swapped after `0xb87b0`); value-arg bounds helper 182 (`1180 B`); split `bool
 // ok` bounds 139 (`1168 B`); dropping the address-taken physics ref 36 (`1164 B, +0x175`). Still BLOCKED-BY 0xb7430.
 // Body unchanged at 262.
+// M3 lane GD r68 (Machine 3 review): reached a byte match (1164/1164 B), held as a patch, not kept. It needs three
+// reverted forms: an address-taken pointer temporary for the physics parameter, a one-bit bitfield view of the input
+// flags read through TEST_FIELD_BIT, and a file-local inline copy of 0xb7430's body. With the temporary dropped: 32
+// (+0x175); with the bitfield dropped: 204; with both dropped: 204 (all 1164 B). Body unchanged at 262. Still
+// BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
