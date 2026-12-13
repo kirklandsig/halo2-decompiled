@@ -1485,6 +1485,14 @@ extern vector3f *g_4687ac;
 // (`762 B`, al 272; with scoped side-query vectors 175 at fr 0x3c, mk 110); two side vectors with `return ... || ...` 192
 // (`743 B`, fr 0x3c, al 183); computing both start points before both end points 182 (`741 B`, fr 0x3c). Body unchanged;
 // still BLOCKED-BY 0x16a040.
+// M3 lane 8 r313 (reduced-image screen with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 982; control 163).
+// On lane 3's block form (each query vector in a block of its own, 166, frame 0x30): the first side query's vector
+// formed right after its two points, ahead of the opposite pair, 186 (740 B); the side's delta written k, j, i 169; the
+// side through cross3f(up, &delta, &side) with the normalize test written `0.0f == ...` 170 (756 B, retail's length,
+// frame 0x30, the collision pointer still in EBP); that with the radius read from the field in the test and into a
+// local after the normalize 192 (738 B, the definition then spilled); that cross through cross3f_staged 170. This file
+// is /Ob1, so retail's three expansions of 0x16a040 here need an `inline` declaration of it. Still BLOCKED-BY 0x16a040.
+// Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2742,7 +2750,7 @@ real game_time_get_seconds(void);
 // `mk=38`), `cross3f_staged` `287`, target pointer + direct position `303` (`291` with `to_target` pointer), post-clamp `long`/
 // `short` salt (or swapped params) `404`/`405` (`0xf8eb0 982`), and by-value `direction_from_angles` + 2-stmt drift `PIN`
 // `231` (`1468 B, +0x20d, fr=0x30`). Body unchanged.
-// score 332 (was 332): M3 lane 15 r224 (H2M_FAST with 0xf8eb0, 982 throughout). Retail takes the index on the stack
+// M3 lane 15 r224 (reduced-image screen with 0xf8eb0, 982 throughout). Retail takes the index on the stack
 // and the aim point in EBX; ours takes the index in EAX with the salt in ESI from the top. The drift rotation through
 // the bipeds rotate helper with point_offset_along_vector 348 (a listed form); three exits (point setters on the aim
 // point in the drift and wander arms, a copy in the last) with a `short` salt at the top 363 (1474 B, convention
@@ -2756,6 +2764,16 @@ real game_time_get_seconds(void);
 // direction declared ahead of the aim-point record 106 (same code); the cross given the up global directly 109; the up
 // pointer declared after the axis 106 (same code); the up pointer at function scope after the distance 336 (1472 B);
 // the lead time pinned in one statement 154 (first +0xf4). Body unchanged.
+// M3 lane 8 r313 (reduced-image screen with 0xf86f0 MATCH and 0xf8eb0 each run; control 332, 0xf8eb0 982). Lane 4
+// r318's lead rebuilt at 106 (1463 B, +0x20d; 0xf8eb0 1025 at 4694 B). On the lead: the drift rotation through
+// function_x84d9e8 106 (same code); the drift axis through cross3f_staged 104; the drift cross written out in retail's
+// component and operand order 346 (1484 B, the convention lost at +0x51); cross3f_staged with the drift amount pinned in
+// one statement at its definition 236 (1470 B: the clamp is then retail's eight instructions, the cross 19 against
+// retail's 17, retail multiplying by up.j and up.i in place where ours loads all six up components); cross3f_staged with
+// sine and cosine passed straight to the rotation 261 (1467 B); the one-statement clamp with the direction handed to
+// cross3f through a pointer local 225 (1465 B: only to.k * up.i still loads up.i), with cross3f_staged 224 (the same
+// cross). A forced-ranking search on the cross3f_staged lead found nothing closer than 107 (the rotation's first XMM
+// pick). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3404,6 +3422,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // stores a temporary and copies it with integer moves. With the expanded 0xfaa30 copies holding the table offset in
 // ESI, retail reloads the target index after 0xbadc0 where ours keeps it in EDI. Body unchanged; still BLOCKED-BY
 // 0xfaa30.
+// M3 lane 8 r313 (reduced-image screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330 MATCH,
+// 0xfaa60 1125; control 982 at 4682 B). In the turn axis retail multiplies `to_aim.k * current->i` and
+// `to_aim.j * current->i` with the to_aim component copied and the velocity component as a memory operand, where ours
+// loads current->i and leads with it; the guidance turn's dot is summed k first here, i first in retail. Forms: the
+// guidance block's locals declared with `current` first 982, as current, axis, to_aim, aim_point 982, with `current`
+// between aim_point and to_aim 982, as axis, to_aim, aim_point, current 982 (all the same code); the turn axis through
+// cross3f_staged(current, &to_aim, &axis) 1050 (4718 B); the guidance turn's incoming components named k, j, i 981
+// (register colouring only). BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
