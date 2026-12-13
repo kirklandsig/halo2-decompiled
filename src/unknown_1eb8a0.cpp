@@ -1255,6 +1255,15 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // 715/695/785. Carrying the heading through the angle limit from refresh / activation 693/787,
 // storing it in the two angle branches 735/807. At 755/785/787/807 the sample takes EBX with
 // the zero-tick cmove. The direction displaces the clock from EDI. The frame stays 0x24.
+// At +0x9 EBX still holds the direction. Sharing the bounded distance 679, subtracting the
+// halves from each bound 720, both 687, carrying the raw length 679 or the length and bound 668.
+// With mode before the product, live limit, scaled impulse and sample pointer selection the
+// first three give 736/708/714. The sample then takes EBX with cmove. point_offset_along_vector
+// for the live steps 659, for all three 688, paired with vector3d_from_points3d 564 (2883 bytes,
+// NOT kept: three points). On the paired form, basis_dot_xzy for both lengths 731, scaling the
+// move and impulse 684, adding the impulse in place 648, both 682, with basis_dot_xzy 745
+// or with scale and addition through the output 712. Mode first on the paired form 725,
+// with basis_dot_xzy 690, splitting the half ramps too 656 (+0x1d, mode stays in CL).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

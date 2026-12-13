@@ -1811,6 +1811,16 @@ struct s_physical_block_iterator
 // declared bare and assigned just ahead of the walk 185 (first +0x1d); the busy and oldest tests reading the block's
 // time through the segment time just set from it 301 (1196 B); the oldest test with the time comparison first 39
 // (first +0x17e). Body unchanged.
+// M3 lane 13 r230 (H2M_FAST with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). Lane 7
+// r278's out-parameter page-count lead rebuilt 97 (1213 B, first +0x356: only the deletion walk differs, where retail
+// sums `pages + best.offset` into the pages register, keeps the best offset in EDI and compares a copy of it in EDX,
+// and holds the record base in EBX). On it the walk's first test as main's `offset < best.offset + pages` 93 (first
+// +0x338: the sum goes into the best offset's register, the second test reads the best offset from memory and the
+// insertion tail sets up NONE in EDI ahead of the allocation test again). On that 93 form: the second test as `best.offset
+// < offset + pages` 93, as `pages + offset > best.offset` 93, the first test as `best.offset + pages > offset` 93, as
+// `offset < pages + best.offset` 93, both tests negated under one `!( || )` 93 (all the same code).
+// A forced-ranking search of 24 single decisions on the 93 form and 16 on the 97 form found nothing lower (best 96:
+// the record base in EBX). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
