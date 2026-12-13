@@ -371,6 +371,13 @@ void function_19c6d0(s_record_pool *data, long key0)
 	}
 }
 
+// F575 lead (held, not kept): a second byte match (65 -> 0, 393/393) reads the flagged key into a local ahead of
+// the count update and writes the walk as a file-local cursor holding the pool and a signed slot, whose start and
+// advance both compare the slot with the stored pool's high_water_index (the bitmap test also through it). Read
+// through the local parameter the bound merges again. The cursor re-implements the shared record-pool walk for this
+// one site, so it is held as a per-site twin. Open test: the same cursor as the shared walk in data_array.h at every
+// walk that now re-reads the bound through a volatile read (0x123680, 0x1fb510, 0x1fb6f0, 0x6b4a0, 0x6b950,
+// 0x12ddd0); if those still match with the volatile reads gone, the walk is a real form. Body unchanged at 65.
 // AC708 lead (held, not kept): a byte match (65 -> 0, 393/393) comes from reading the flagged key before the count
 // update plus a scan whose bound is read from the field on entry and, after each free slot, through a pointer to
 // the same field captured before the loop. Reading the field directly at both points scores 51 (+0x11d); the
