@@ -1942,6 +1942,19 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // result before build) + `!((flags & 16) != 0) + 1` 226 (breaks `0x12c450` 15). On rebuilt `65` lead (`656/658 B,
 // +0x38, 223/223`): renaming `result`/`restricted` in either alphabetical order ties 65 (same code, confirming the
 // slot swap is not name-ordered); `!((flags & 16) != 0) + 1` 164 (breaks `0x12c450` 15). Body unchanged at 188.
+// M3 lane GB r134 (20 compiled untried fast trials + 1 repro across 2 batches with all 9 matched peers 0x12c960,
+// 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats on
+// 0x12ce00; control 188 at 651/658 B, +0x16; body unchanged): on HEAD 188: `bool throttle`, `case 2`/`default:
+// __assume(0)` switch, and `unsigned long i` loop tie `188` (same code); `case 2`/`__assume(0)` + `failed = true`
+// `198`; `if (shared) result = shared` `192`; 4th `high_priority` bool `209`; early-return `0x12c960` `188` (breaks
+// `0x12c960` 26). On single-assignment `E1` + `priority = 2` + `failed = true` base: early-return `0x12c960` snaps
+// `bitmap = EBP`, `result = ESI`, and `+0x38` without duplicating `result = shared` (`124`, `656/658 B`, NOT kept:
+// breaks `0x12c960` 26); `bool throttle` and `case 2`/`__assume(0)` `220`; `if (shared) result = shared` `221`; nested
+// `g_4e6470 > 0` `224`; uninit `result` with `if (unscaled) result = NULL` `232`; uninit `0x12c960` with `else result
+// = NULL` (plain or with `shared` local) `230` (breaks `0x12c960` 30). On both-arm `result = shared` lead (`151` at
+// `661 B` without nested `g_4e6470`): direct `bitmap->hardware_common` in `0x12c960`, `unsigned long i` + `case 2`/
+// `__assume(0)`, `s_record_pool *blocks` local in `0x12c990`, and `long now = g_4e6464->time` in `0x12c990` all tie
+// `151` (all 9 peers MATCH); early-return `0x12c960` `184` (breaks `0x12c960` 26). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

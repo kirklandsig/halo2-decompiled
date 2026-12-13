@@ -816,6 +816,19 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `if (override_axis >= 0 && override_axis <= 3)` + nested `if/else` pending jump 1622 (7188 B, 1699/1698 insns,
 // 77/77 calls, masked 201), with 3-arg `point2f const *` jump helper 1737 (6972 B, 79/77 calls, aligned 376). Body
 // unchanged at 1509.
+// M3 lane GA r134 (14 untried compiled fast trials with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x137fe0,
+// 0x1f8660, 0x1f50e0 and 0x146650 all MATCH throughout, 0 caveats; control 1509 at 7132/7132 B, +0x2, frame 0x1ac,
+// 79/77 calls, aligned 567, masked 354; body unchanged): on main: single-exit pending jump (`if (!unknown264 &&
+// unknown26c == NONE) ... else unknown622 = false`) and `? 1 : 0` ternaries at `*reached` and `unknown6d1` both tie
+// 1509 (same code); single-exit pending jump + dropping `jumped` + `unknown622 = true` ahead of 16-byte struct copy
+// 1598 (7112 B, + `handled` reuse 1597, + per-case `facing.k` + int ternaries 1725 at 6996 B, + no `armed` + inline
+// `lined_up` 1713 at 7008 B); per-case `facing.k` (keeping the range guard) 1711 (7008 B, aligned 551, masked 335;
+// with `vector3f_assign` 1711, aligned 546, masked 341); dropping `armed` via nested `if/else` 1591 (7120 B); inline
+// `lined_up` ternary in case 1/6 1510 (7132 B, masked 337); dropping `forward` pointer while keeping per-case
+// `direction.k` 1597 (7112 B, aligned 561); 3-arg `point2f const *` `__forceinline` jump helper reaches 77/77 calls
+// at 1491 (7192 B, aligned 798, masked 337; + single-exit no-`jumped` pending jump + `handled` reuse 1488 at 7188 B,
+// aligned 753, masked 347; NOT kept: grows +56..+60 B away from retail's 7132 B, raises aligned diffs, and force-
+// inlines a one-caller helper; + staged weave 1608 at 7112 B, frame 0x1b4, masked 334). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
