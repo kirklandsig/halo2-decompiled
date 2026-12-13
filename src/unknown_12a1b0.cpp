@@ -886,6 +886,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // (same code), `datum_get_inlined(data, data_datum_index(data, index))` 234 (331 B), and an `audible != 1` split-latch
 // `continue` 198 (312 B). 0x11bed0 stayed expanded in all twelve. Body unchanged; still BLOCKED-BY 0x11bed0's inline
 // decision.
+// M3 lane GC r65 (12 untried compiled fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run and 0 caveats on 0x21a100; control 77
+// at 217/217 B, +0x1, al=79, mk=52; body unchanged): on round 88's datum walk (148, 271 B, 0x11bed0 expanded), a
+// file-local unchecked inline element getter, a file-local inline per-index update helper, a file-local inline
+// datum-latch helper, byte-stride pointer arithmetic, a file-local inline audible predicate, and direct
+// `data_datum_index(data, function_16bc00(data, 0))` entry all score 148 (271 B, al=53, mk=34); outer `if (data !=
+// NULL)` 151 (271 B), and with a file-local inline spatial-update helper 144 (268 B, mk=28); shared `word` slot for
+// element lookup and latch start 139 (265 B); explicit `short *` salt lookup in the latch 132 (259 B). On HEAD 77:
+// byte-stride pointer arithmetic 77 (identical) and a file-local inline spatial-update helper 72 (217/217 B, al=92,
+// mk=62, -5 under bar and one-caller helper, not kept). 0x11bed0 stayed expanded in all twelve. Body unchanged; still
+// BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4330,6 +4341,31 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // + start-arm `fade_in` local 719; + stop-arm `track_definition` 719 at mk=97; + `track` first 739 at 2475 B, +0x1c,
 // al=236, mk=89: places BOTH `track` in EBP and `state` in EBX simultaneously, leaving only `track_definition` in ESI
 // instead of spilled to `[esp+0x54]`). Body unchanged at 495.
+// M3 lane GD r67 (32 untried compiled fast trials + 3 repros across 4 batches with 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c; body unchanged). On HEAD (495): `seed` as a ternary flips `track` into retail's EBP
+// without a phase wrapper (552 at 2499 B, frame 0x3c, `track_definition` in EDI; with nested creation guard 765);
+// eliminating the `track_definition` local (`definition->tracks[i]` everywhere) gives 773 (2617 B, `track` in EBP,
+// with typed `tracks[3]` array 773, with inline `current_alternate` 779); a file-local track-alternate predicate 616
+// (2518 B); nested creation guard inside `else` (no outer `index != NONE` re-test) 746 (2501 B); a file-local inline
+// old-end fade helper outlines under `/Ob1` (792 at 2391 B, frame 0x38); typed `tracks[3]` member in `s_type_5ef569`,
+// `distance` declared before `maximum`, `const` `track_definition`, and file-local inline helpers for next-sound
+// lookup, maximum distance, update phase and listener address all tie 495 (same code). On the held 1-byte phase +
+// guard-scoped `alternate` + element `memset` loop + local bit-flags struct + `(bool)` alternate-compare stack
+// (re-measured 717 def-first / 739 track-first at frame 0x3c, +0x1c, prologue lines 1-68 exact, `track` in EBP,
+// `track_definition` in ESI): `seed` ternary 715 def-first / 739 track-first; nested creation guard 717 (2523 B, with
+// `seed` ternary 717); eliminating `track_definition` 825 (2611 B, with inline `current_alternate` or typed `tracks[3]`
+// 825), re-indexing only after the walk 704 (2518 B, spills `track_definition`) or only in the stop arm 743 (2482 B);
+// inline `current_alternate`, member flag-test helper, named start-sound local, `distance` before `maximum` and inline
+// max-distance helper tie 717/739; walk-loop cached sound-definition local 773 (2452 B, frame 0x38); file-local
+// old-end fade helper outlines (839 at 2388 B). Body unchanged at 495.
+// M3 lane 3 r384 (H2M_FAST with 0x21aeb0, 0x21b070, 0x21cf80, 0x21b940, 0x21bd00 and 0x21be20, all MATCH each run;
+// control 495 at 2504 B). Allocator reading: the flags byte (four reads) takes EBX on main; retail's EBX is the constant
+// 1. Re-measured: `alternate` declared inside the definition guard 656 (2488 B; the entry is then retail's to +0x68, EBX
+// = 1, and the energy loop loses its jump over the padding). Forms: the lookup-miss arm's `goto done` as `return
+// result;` 498 (2518 B, retail's length; lead, the count rises); that with `alternate` inside the guard 649 (2500 B);
+// `maximum` set by if / else in place of the ternary 495; `minimum` so 495; the position declared ahead of the gain
+// 495 (the 495s the same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

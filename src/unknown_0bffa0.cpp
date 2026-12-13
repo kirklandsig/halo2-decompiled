@@ -1656,6 +1656,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // to the left axis for the first cross, the normalize and the second cross 632 (2791 B); the sphere arm's two flags
 // stored ahead of its depth 352; the sphere test held in a named bool for the count and the arm test 640 (2824 B); the
 // direction table declared ahead of the face table re-measured 322. Body unchanged.
+// M3 lane 8 r313 (reduced-image screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0 MATCH; control 290). In
+// the sphere arm: `up` and `left` pointers to the matrix axes for the negate, both crosses and the normalize 607 (2818 B,
+// first difference +0x2), with `left` declared first 625 (2801 B); the two flag clears dropped (the memset has zeroed
+// them) 670 (2766 B); the depth stored after the matrix scale, ahead of the projections 437; the bounds call given the
+// constant 4 with the point count stored after it 600 (2777 B). The entry pointer declared ahead of the bounds copy
+// re-measured 288. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
