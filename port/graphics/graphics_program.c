@@ -153,7 +153,7 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	float outputs[16][4];
 	float address = 0.0f;
 	DWORD pc = port_program_start, steps = 0;
-	int i;
+	int i, fog_written = 0;
 	memset(temporaries, 0, sizeof(temporaries));
 	for (i = 0; i < 16; i++)
 	{
@@ -274,7 +274,12 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 		{
 			float const *value = output_from_scalar ? scalar : vector;
 			if (output_is_register)
+			{
 				port_write(outputs[output_address & 15], value, output_mask);
+				/* output 5 is the fog output */
+				if ((output_address & 15) == 5)
+					fog_written = 1;
+			}
 			else if (output_address < PORT_VERTEX_CONSTANTS)
 				port_write(port_graphics.vertex_constants[output_address], value, output_mask);
 		}
@@ -297,5 +302,13 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	/* the texture coordinates: outputs 9 to 12 for stages 0 to 3 */
 	for (i = 0; i < 16; i++)
 		out->texture[i / 4][i % 4] = outputs[9 + i / 4][i % 4];
+	/* the fog factor: output 5's first part (the outputs in the order the
+	   game's programs and the public descriptions of the vertex programs
+	   give: the position 0, the two colours 3 and 4, the fog 5, the
+	   texture coordinates 9 to 12). A program that wrote none leaves the
+	   pixel as it is: a factor of 1 (the port's choice), counted */
+	out->fog = fog_written ? outputs[5][0] : 1.0f;
+	if (!fog_written)
+		port_pixel_counts.fog_unwritten++;
 	return 1;
 }
