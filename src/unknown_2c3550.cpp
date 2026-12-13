@@ -1562,6 +1562,32 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // three-use `state->source.unknown04` local 726 (`2993 B, fr=0x1f8c`); standalone `for` copy-out with local output
 // index written back after the loop 797 (`3029 B, al=363, mk=160`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the
 // non-folded result byte. Body unchanged at 625.
+// M3 lane GC r65 (14 compiled untried single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 718, and
+// 0 caveats every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=383, mk=245; body unchanged):
+// `while (--inserted_count >= 0)` copy-out, `for` node walk with `++inserted_count`, `radius < state->source.radius`,
+// and `word hit_flags` local in the trace chain all tie 625 (identical code); reading `node->parent` before the
+// trailing entry stores 625 (`2986 B, al=344, mk=228`); `short last_step = count - 1` 646 (`2986 B, mk=239`); manual
+// `dx`/`dy` in trace loop 683 (`2986 B, al=364`); `break` at `*out_count >= 4` alone 696 (`2970 B, fr=0x1f8c, ins=773,
+// al=372, mk=237`); passthrough copying `previous_point`/`previous_node` from `input` 696 (`2986 B`); combined `break`
+// + early `node->parent` + passthrough from `input` 707 (`2970 B, fr=0x1f8c, al=341, mk=227`); calling existing
+// `obstacle_list_add` directly for the extra obstacle 745 (`3009 B, fr=0x1f8c, al=374, mk=238`); `long` transform-loop
+// counters 756 (`2945 B, fr=0x1f8c`); `if (!actor) flags = 0; else` 767 (`2986 B`); `while (--inserted_count >= 0)`
+// with local `output_count` written back after the loop 797 (`3029 B, al=350, mk=228`).
+// M3 lane GC r67 (13 compiled untried single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 718,
+// and 0 caveats every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=383, mk=245; body unchanged):
+// `goto done` at all three exits (`*out_count >= 4`, `!found`, `truncated`) and nesting `!found` inside the retry
+// `if (!found)` plus `break` at `*out_count >= 4` both reproduce retail's non-folded `[esp+0x13]` `result` byte across
+// all three epilogues (`mov byte [esp+0x13], 1` at entry, `[esp+0x13]` reloaded at loop end/truncation and `*out_count
+// >= 4`, `xor al, al` on `!found`) at 696 (`2970 B, fr=0x1f8c, ins=773, al=372, mk=237`), clearing the non-folded
+// `result` mystery; `return true` at `*out_count >= 4`, nested cache checks, nested `!found` alone, positive blocking
+// guards without `continue`, and post-increment on all loops all tie 625 (identical code); `output_frame` local ahead
+// of the node walk (alone or with nested `!found` + positive blocking) 712 (`2986 B`); `memset` obstacle-list clears
+// 736 (`2945 B, fr=0x1f88, mk=211`); three-use `settings_bits` local 737 (`2961 B, ins=775/775`); `break` at
+// `*out_count >= 4` with `return false` on `!found` 750 (`2970 B`); `step < count && result` without failure `break`
+// 779 (`3015 B, fr=0x1f90`). (Also tried: typing `s_path_source::unknown04` as `bool` in `include/path.h`, which fails
+// to compile against `byte *` callers in `src/unknown_2c0d00.cpp`.) Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

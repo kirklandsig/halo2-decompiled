@@ -1778,6 +1778,30 @@ struct s_item_flags_view_10b850
 // 886/895/888/896/896 (four extra calls). One non-template predicate 911/891/898/905/905.
 // Plain tests with the update by handle or in the active check without / with 0x10b360 902/901/901.
 // The separate update reloads the flags but still sets bit 29 through a register. Body unchanged.
+// Return the carrier test with the incoming velocity sample, also the outgoing linear or both outgoing
+// vectors at the original setup / with early collision and settled state: 813/813, 875/875, 996/996.
+// The wider forms leave a separate call. Including gravity through fields, getters or a shared step
+// with the typed item flag 993 each. Requiring expansion of the two wider samples, then of those three
+// gravity forms 813/813, 813/855/855. Frame still 0x154. NOT kept: one-caller helpers.
+// With an s_item_impact prefix through the position write, integration and ray scoped together,
+// early collision and settled state, both slow alternatives, one count store, word_flags_set,
+// cross3f / dot3f for flow, ordered magnitude and rotate_vector_170d70 / cross3f_staged:
+// the short carrier operation / typed item flag 901/901. Frame 0x130, carrier at esp+0x37
+// instead of esp+0x10. Active result in the outer if, negative results in all three conditions
+// or separate positive test scopes 904/909/920. A predicate for the four entry and gravity tests
+// returning a named bit, direct shift, if/else assignment, initially clear result or two returns
+// 890/913/922/905/904. None stores all three entry bytes.
+// On 890, limit the count in the slow arm with initial zero, explicit else zero, reset first,
+// clamp after selection or select at the store 875/856/888/890/904. The 856 gets the bounce
+// dot before settling and increment after it, 4096 bytes with four bytes of padding.
+// On 890, bit_vector_set or second test / update by index 905/905/913. The setter updates
+// memory directly but both tests still share one flags read. Gravity via both getters,
+// getter then field or one pointer 915/887/890. The 887 loads twice but before either product.
+// On 856, declare the carrier result early, both flags early, separate gravity, then start the
+// position decision before integration 856/856/856/856. Separate update flag before integration
+// or on contact return 856/884. Settled before sentinel, dot3f for normal projections,
+// point_offset_along_vector for both offsets 856/856/859. Both getters or getter then field
+// 896/865. NOT kept: order, one-caller helper and changed lifetimes. Body unchanged.
 // M3 lane GC r63 (18 untried clean fast trials + 23 diagnostic probes across 5 batches with 0x10b190, 0x10b360,
 // 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0, 0x10d710, 0x10c880, 0x170d70 and 0x1ecf50 all MATCH each run, 0 caveats;
 // control 813 at 4096/4096 B, +0x2, fr=0x154, al=773, mk=307; body and headers unchanged): defining physics_gravity_get()
@@ -1800,6 +1824,10 @@ struct s_item_flags_view_10b850
 // with a normal reference or 712 at 4076 B (ins=872/877, al=229, mk=133) with exact stack offsets; a 4-argument inline
 // spin helper scores 708..747 (or outlines at 1225). Still BLOCKED-BY noinline 0x16a040 (0x1c8df0), switch #2 unreachable
 // default, and rotate_direction axis hoisting in the spin tail.
+// M3 lane 5 r324 (reduced-image screen with 0x10b360, 0x10d5f0, 0x10ca80 and 0x109a00, all MATCH; control 813): the flow
+// amount from the tick-length local 901 (4137 B); the lift as a ternary 813 (same code); the entry's early return as one
+// enclosing `if` 813 (same code); the clamp's cast outside the ternary 888 (4067 B); `slow` declared ahead of `floor`
+// 858. Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

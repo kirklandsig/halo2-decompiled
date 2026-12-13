@@ -345,6 +345,7 @@ typedef struct VkImageCreateInfo
 } VkImageCreateInfo;
 
 typedef struct VkComponentMapping { uint32_t r, g, b, a; } VkComponentMapping;   /* 0: each as it is */
+#define VK_COMPONENT_SWIZZLE_ONE 2
 
 typedef struct VkImageSubresourceRange
 {
@@ -702,10 +703,227 @@ typedef struct VkPipelineLayoutCreateInfo
 	const void *pPushConstantRanges;
 } VkPipelineLayoutCreateInfo;
 
+/* ---- the pixel stage's draws: textures and their samplers, the
+   descriptor sets that hand them and the uniform buffer to a draw, the
+   blend, depth and stencil state ---- */
+
+typedef uint64_t VkSampler;
+typedef uint64_t VkDescriptorPool;
+typedef uint64_t VkDescriptorSet;
+
+#define VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO 25
+#define VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO 31
+#define VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO 33
+#define VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO 34
+#define VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET 35
+
+#define VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT 0x10
+#define VK_IMAGE_VIEW_TYPE_CUBE 3
+#define VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL 5
+#define VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT 0x10
+#define VK_ACCESS_UNIFORM_READ_BIT 0x8
+#define VK_ACCESS_SHADER_READ_BIT 0x20
+#define VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT 0x80
+#define VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT 0x1
+#define VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT 0x1000
+
+/* samplers */
+#define VK_FILTER_NEAREST 0
+#define VK_FILTER_LINEAR 1
+#define VK_SAMPLER_MIPMAP_MODE_NEAREST 0
+#define VK_SAMPLER_MIPMAP_MODE_LINEAR 1
+#define VK_SAMPLER_ADDRESS_MODE_REPEAT 0
+#define VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT 1
+#define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE 2
+#define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER 3
+#define VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK 0
+#define VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK 2
+#define VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE 4
+
+/* a border colour of the sampler's own, for the colours Vulkan has no
+   fixed one for: the public extension VK_EXT_custom_border_color, which
+   needs the instance extension VK_KHR_get_physical_device_properties2.
+   The backend asks for both where the host names them and goes without
+   where it does not. */
+#define VK_BORDER_COLOR_FLOAT_CUSTOM_EXT 1000287003
+#define VK_STRUCTURE_TYPE_SAMPLER_CUSTOM_BORDER_COLOR_CREATE_INFO_EXT 1000287000
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT 1000287002
+
+typedef struct VkSamplerCustomBorderColorCreateInfoEXT
+{
+	uint32_t sType;
+	const void *pNext;
+	VkClearColorValue customBorderColor;
+	uint32_t format;                   /* the format of the view the sampler reads */
+} VkSamplerCustomBorderColorCreateInfoEXT;
+
+typedef struct VkPhysicalDeviceCustomBorderColorFeaturesEXT
+{
+	uint32_t sType;
+	void *pNext;
+	VkBool32 customBorderColors;
+	VkBool32 customBorderColorWithoutFormat;
+} VkPhysicalDeviceCustomBorderColorFeaturesEXT;
+
+/* an extension the host names */
+typedef struct VkExtensionProperties
+{
+	char extensionName[256];
+	uint32_t specVersion;
+} VkExtensionProperties;
+
+typedef struct VkSamplerCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t magFilter;
+	uint32_t minFilter;
+	uint32_t mipmapMode;
+	uint32_t addressModeU;
+	uint32_t addressModeV;
+	uint32_t addressModeW;
+	float mipLodBias;
+	VkBool32 anisotropyEnable;
+	float maxAnisotropy;
+	VkBool32 compareEnable;
+	uint32_t compareOp;
+	float minLod;
+	float maxLod;
+	uint32_t borderColor;
+	VkBool32 unnormalizedCoordinates;
+} VkSamplerCreateInfo;
+
+/* descriptor pools and sets */
+typedef struct VkDescriptorPoolSize
+{
+	uint32_t type;
+	uint32_t descriptorCount;
+} VkDescriptorPoolSize;
+
+typedef struct VkDescriptorPoolCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t maxSets;
+	uint32_t poolSizeCount;
+	const VkDescriptorPoolSize *pPoolSizes;
+} VkDescriptorPoolCreateInfo;
+
+typedef struct VkDescriptorSetAllocateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkDescriptorPool descriptorPool;
+	uint32_t descriptorSetCount;
+	const VkDescriptorSetLayout *pSetLayouts;
+} VkDescriptorSetAllocateInfo;
+
+typedef struct VkDescriptorImageInfo
+{
+	VkSampler sampler;
+	VkImageView imageView;
+	uint32_t imageLayout;
+} VkDescriptorImageInfo;
+
+typedef struct VkDescriptorBufferInfo
+{
+	VkBuffer buffer;
+	VkDeviceSize offset;
+	VkDeviceSize range;
+} VkDescriptorBufferInfo;
+
+typedef struct VkWriteDescriptorSet
+{
+	uint32_t sType;
+	const void *pNext;
+	VkDescriptorSet dstSet;
+	uint32_t dstBinding;
+	uint32_t dstArrayElement;
+	uint32_t descriptorCount;
+	uint32_t descriptorType;
+	const VkDescriptorImageInfo *pImageInfo;
+	const VkDescriptorBufferInfo *pBufferInfo;
+	const void *pTexelBufferView;
+} VkWriteDescriptorSet;
+
+/* the depth and stencil tests; the compare operations in the order the
+   game's compare functions have (never, less, equal, less or equal,
+   greater, not equal, greater or equal, always) */
+#define VK_COMPARE_OP_NEVER 0
+#define VK_COMPARE_OP_ALWAYS 7
+#define VK_STENCIL_OP_KEEP 0
+#define VK_STENCIL_OP_ZERO 1
+#define VK_STENCIL_OP_REPLACE 2
+#define VK_STENCIL_OP_INCREMENT_AND_CLAMP 3
+#define VK_STENCIL_OP_DECREMENT_AND_CLAMP 4
+#define VK_STENCIL_OP_INVERT 5
+#define VK_STENCIL_OP_INCREMENT_AND_WRAP 6
+#define VK_STENCIL_OP_DECREMENT_AND_WRAP 7
+#define VK_STENCIL_FACE_FRONT_AND_BACK 3
+
+typedef struct VkStencilOpState
+{
+	uint32_t failOp;
+	uint32_t passOp;
+	uint32_t depthFailOp;
+	uint32_t compareOp;
+	uint32_t compareMask;
+	uint32_t writeMask;
+	uint32_t reference;
+} VkStencilOpState;
+
+typedef struct VkPipelineDepthStencilStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	VkBool32 depthTestEnable;
+	VkBool32 depthWriteEnable;
+	uint32_t depthCompareOp;
+	VkBool32 depthBoundsTestEnable;
+	VkBool32 stencilTestEnable;
+	VkStencilOpState front;
+	VkStencilOpState back;
+	float minDepthBounds;
+	float maxDepthBounds;
+} VkPipelineDepthStencilStateCreateInfo;
+
+/* the blend */
+#define VK_BLEND_FACTOR_ZERO 0
+#define VK_BLEND_FACTOR_ONE 1
+#define VK_BLEND_FACTOR_SRC_COLOR 2
+#define VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR 3
+#define VK_BLEND_FACTOR_DST_COLOR 4
+#define VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR 5
+#define VK_BLEND_FACTOR_SRC_ALPHA 6
+#define VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA 7
+#define VK_BLEND_FACTOR_DST_ALPHA 8
+#define VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA 9
+#define VK_BLEND_FACTOR_CONSTANT_COLOR 10
+#define VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR 11
+#define VK_BLEND_FACTOR_CONSTANT_ALPHA 12
+#define VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA 13
+#define VK_BLEND_FACTOR_SRC_ALPHA_SATURATE 14
+#define VK_BLEND_OP_ADD 0
+#define VK_BLEND_OP_SUBTRACT 1
+#define VK_BLEND_OP_REVERSE_SUBTRACT 2
+#define VK_BLEND_OP_MIN 3
+#define VK_BLEND_OP_MAX 4
+
+/* the state set while commands are recorded */
+#define VK_DYNAMIC_STATE_BLEND_CONSTANTS 4
+#define VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK 6
+#define VK_DYNAMIC_STATE_STENCIL_WRITE_MASK 7
+#define VK_DYNAMIC_STATE_STENCIL_REFERENCE 8
+
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
 	X(vkEnumeratePhysicalDevices, VkResult, (VkInstance, uint32_t *, VkPhysicalDevice *)) \
+	X(vkEnumerateInstanceExtensionProperties, VkResult, (const char *, uint32_t *, VkExtensionProperties *)) \
+	X(vkEnumerateDeviceExtensionProperties, VkResult, (VkPhysicalDevice, const char *, uint32_t *, VkExtensionProperties *)) \
 	X(vkGetPhysicalDeviceProperties, void, (VkPhysicalDevice, port_vk_physical_device_properties *)) \
 	X(vkGetPhysicalDeviceQueueFamilyProperties, void, (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *)) \
 	X(vkGetPhysicalDeviceMemoryProperties, void, (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *)) \
@@ -760,6 +978,20 @@ typedef struct VkPipelineLayoutCreateInfo
 	X(vkCmdBindVertexBuffers, void, (VkCommandBuffer, uint32_t, uint32_t, const VkBuffer *, const VkDeviceSize *)) \
 	X(vkCmdSetViewport, void, (VkCommandBuffer, uint32_t, uint32_t, const VkViewport *)) \
 	X(vkCmdSetScissor, void, (VkCommandBuffer, uint32_t, uint32_t, const VkRect2D *)) \
-	X(vkCmdDraw, void, (VkCommandBuffer, uint32_t, uint32_t, uint32_t, uint32_t))
+	X(vkCmdDraw, void, (VkCommandBuffer, uint32_t, uint32_t, uint32_t, uint32_t)) \
+	X(vkCreateSampler, VkResult, (VkDevice, const VkSamplerCreateInfo *, const void *, VkSampler *)) \
+	X(vkDestroySampler, void, (VkDevice, VkSampler, const void *)) \
+	X(vkCreateDescriptorPool, VkResult, (VkDevice, const VkDescriptorPoolCreateInfo *, const void *, \
+		VkDescriptorPool *)) \
+	X(vkDestroyDescriptorPool, void, (VkDevice, VkDescriptorPool, const void *)) \
+	X(vkResetDescriptorPool, VkResult, (VkDevice, VkDescriptorPool, VkFlags)) \
+	X(vkAllocateDescriptorSets, VkResult, (VkDevice, const VkDescriptorSetAllocateInfo *, VkDescriptorSet *)) \
+	X(vkUpdateDescriptorSets, void, (VkDevice, uint32_t, const VkWriteDescriptorSet *, uint32_t, const void *)) \
+	X(vkCmdBindDescriptorSets, void, (VkCommandBuffer, uint32_t, VkPipelineLayout, uint32_t, uint32_t, \
+		const VkDescriptorSet *, uint32_t, const uint32_t *)) \
+	X(vkCmdSetBlendConstants, void, (VkCommandBuffer, const float *)) \
+	X(vkCmdSetStencilCompareMask, void, (VkCommandBuffer, VkFlags, uint32_t)) \
+	X(vkCmdSetStencilWriteMask, void, (VkCommandBuffer, VkFlags, uint32_t)) \
+	X(vkCmdSetStencilReference, void, (VkCommandBuffer, VkFlags, uint32_t))
 
 #endif

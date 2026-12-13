@@ -4432,6 +4432,27 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // snaps forward/up/position to +0x10/+0x1c/+0x28, drops the 3 velocity write-backs, and matches all three velocity dot
 // rows; NOT kept: local copies of existing helpers). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0,
 // 0x1420f0 and 0x1427f0.
+// M3 lane GC r64 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, al=209, mk=105; body unchanged): 2-site `__forceinline` fallback state-copy helper ties 336 (identical code;
+// plain `static inline` stays out of line, 589 at `2164 B`); `local_29`/`local_32` at function scope 376 (`2297 B,
+// fr=0xe8`); explicit `(j+k)+i` matrix-first velocity rows 428 (`2314 B, fr=0xe8, al=190, mk=92`); two-step `+=` in
+// `function_1275d8` starting with `(cross) * local_2` (direct or via three scalar locals) 431 (`2312 B, fr=0xe8, al=181`),
+// starting with `local_0 * v + q * local_1` 526 (`fr=0xec`); `__forceinline` second-`0x14ddc0` unit lookup 438 (`2303 B,
+// fr=0xec`), explicit `if (function_14ddc0(local_0))` for `local_3` 562 (`2316 B`); separate velocity-output vector copy
+// 456 (`fr=0xf8`); 3-site `static inline` or `__forceinline` scalar lerp helper 463 (`2311 B, fr=0xec`); boolean fallback flag 466 (`2314
+// B, fr=0xec, al=163, mk=90`); `long local_4 = (short)function_155760(local_0)` 529 (`2309 B`).
+// M3 lane GC r67 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, ins=538/538, al=217, mk=153; body unchanged): dropping `local_19` 475 (`2298 B`), using `local_19` in all
+// three lerp lines and `function_11d950` 493 (`2314 B`), dropping `local_26_x/y/z` 506 (`2318 B, fr=0xec`), dropping
+// both 405 (`2297 B, fr=0xe8, al=193`); indexing `SOUND_SYSTEM->listeners[local_0]` directly without `local_1` 457
+// (`2286 B`), sharing a `sound_system` local across both loops 490 (`2330 B, fr=0xec`); forward ternary or explicit
+// `if/else` for `local_6` in the `if`-arm only both 556 (`2350 B, fr=0xe8`, 1 `cmovne`); nesting `local_4 != 0` 591
+// (`2420 B`), nesting the outer player `if` 645 (`2453 B, fr=0xec`); in `function_1275d8`, `(w * w) * 2.0f - 1.0f` +
+// `local_2` ahead of `dot * 2.0f` + `v * local_0` 477 (`2307 B, fr=0xec`), with two-step `+=` 489 (`2324 B, fr=0xec,
+// al=146`); pointer-stepped environment loop 424 (`2305 B`); combined direct lerp + rotate + `sound_system` local 466
+// (`2319 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

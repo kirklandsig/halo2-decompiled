@@ -1493,6 +1493,19 @@ extern vector3f *g_4687ac;
 // local after the normalize 192 (738 B, the definition then spilled); that cross through cross3f_staged 170. This file
 // is /Ob1, so retail's three expansions of 0x16a040 here need an `inline` declaration of it. Still BLOCKED-BY 0x16a040.
 // Body unchanged.
+// M3 lane GA r131 (84 untried fast trials across 6 batches with 0xf8eb0 982 and 0x16a040, 0x1c8df0, 0x1697c0, 0x30bf0,
+// 0xcf040 and 0x24da18 all MATCH each run; control 163 at 757/756 B, +0x2, fr 0x48): on the clean 163 base, typing the
+// radius field at offset 0xc8 tied 163; block-scoped query vectors with field-at-use radius and g_4687b0 direct hit fr
+// 0x34 and 756/756 B at 162 (al 75, mk 47; -1 under bar). Match-pursuit lead (held as a patch; NOT kept: match-only
+// file-local inline two-point ray helper copying 0x16a040's body, up pointer local and `if (q1) return true; else { ... }`
+// layout): typing the 0xc8 radius field read at each use + cross3f_staged (or cross3f with plain-inline manual subtraction
+// in the ray helper) + point_offset_along_vector + passing `&projectile->position` directly reached score 25 (756/756 B,
+// 183/183 insns, +0xa0, fr 0x34, al 11, mk 10, `return true` at 0xfc0b4, all 117 insns after the cross byte-exact; only
+// `delta.k/j` load order and `up->k * delta.{j,i}` operand order remain). Also tried on that lead: g_4687b0 direct 139
+// (184/183 insns, puts both up->k and up->j on the left), `return q2 || q3` 92 (with origin) / 124 (without), `if/if`
+// without `else` 142/147, C89 top-of-function declarations 118 (fr 0x30), `up` after subtraction 25, `bool` first-query
+// local 25, inner `origin` pointer 111/120, k/j/i manual subtraction 28 (up) / 59 (g_4687b0, +0xb9), delta pointer local
+// 136. Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2774,6 +2787,21 @@ real game_time_get_seconds(void);
 // cross3f through a pointer local 225 (1465 B: only to.k * up.i still loads up.i), with cross3f_staged 224 (the same
 // cross). A forced-ranking search on the cross3f_staged lead found nothing closer than 107 (the rotation's first XMM
 // pick). Body unchanged.
+// M3 lane GA r131 (96+ untried fast trials across 8 batches with 0xf8eb0 and 8 matched peers 0xf86f0, 0xf8db0, 0xfa580,
+// 0xfbd40, 0x146630, 0x30bf0, 0xba1d0, 0x17c900 all MATCH; control 332 at 1463/1463 B, +0x4, 0xf8eb0 982): on clean 332
+// (0xf8eb0 982), function_146650(), typed center/lead fields, target pointer + magnitude3d + point_offset_along_vector,
+// and an inline distance/tick helper all tied 332; dot3f+cross3f rotation 372 (fr 0x34); /Ob2 diagnostic kept 0xf87f0 332.
+// Match-pursuit lead on the 3-exit `(projectile_index >> 16)` base (held as a patch; NOT kept: match-only file-local
+// inline clamp helper, file-local pointer-passed angle-pair direction helper, direction pointer local and 3-exit layout
+// that raises 0xf8eb0 to 1025): magnitude3d (or sqrt(length_sq3f)) + point_offset_along_vector at lead +
+// vector3d_from_points3d at wander + a file-local inline clamp helper at 3 sites (PIN macro at first lead clamp) +
+// cross3f (or 4 inline clamp calls + cross3f_staged) reached al 6, mk 5 (230 at 1467 B, 367/366 insns, fr 0x30: both
+// R[0..137] and R[148..365] including the full 68-insn drift rotation and 118-insn wander/else arms 100% byte-exact, only
+// `up->i * to.k` vs `to.k * up->i` left). Diagnostic initialized-value shift before `to_target` confirmed exact 0-diff
+// match (1463/1463 B, 366/366 insns; 4-pin reached score 4, mk 0 at +0x301), while clean zero-dummy variants (C89
+// uninitialized top declarations 230, up at top 385 fr 0x2c, normalize_inline 341, separate lead locals 306 fr 0x38,
+// inline subtraction 348, vector3f_add_scaled 306, distance3d 313, direction_from_angles 233, inline clamp with if/else
+// 320 fr 0x34) did not cross that single operand-ranking boundary. Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3430,6 +3458,16 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // between aim_point and to_aim 982, as axis, to_aim, aim_point, current 982 (all the same code); the turn axis through
 // cross3f_staged(current, &to_aim, &axis) 1050 (4718 B); the guidance turn's incoming components named k, j, i 981
 // (register colouring only). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane GA r131 (26 untried fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
+// 0xfc330, 0xf86f0, 0xf8db0 all MATCH, 0 caveats; control 982 at 4682/4682 B, +0x2, fr 0x114, 40/39 calls, mk 447):
+// `while (remaining > 0.0f) { if (...) break; }` (single, split and De Morgan), calling matched function_b9c60 in case 2,
+// case 2 bitfield, inline angle/gravity, range-step local, full velocity pointer, bit_vector_set on collision flags, and
+// end-point order all tied 982; rotate_vector_170d70 at guidance+roll dropped mk 447 -> 337 (1072, 4627 B; guidance only
+// 1025, function_x84d9e8 1025, basis_dot_xzy+cross3f 1047, basis_dot_xzy at both 1008); file-local inline clamp helper
+// on speed-curve PIN dropped mk 447 -> 357 (1014, 4682 B, 1055/1055 insns); per-arm 0xfaa30 1032 (4665 B); partial
+// velocity pointer 1048; contrail `> 0` 983. /Ob2 diagnostics automatically expanded 0xfaa30 at sites 1 and 5 and recovered
+// the entry through O[0..76] while keeping all 30 matched file peers MATCH, but also expanded site 4 and 0x24590 (1074 at
+// 37/39 calls; with full inline depth 1121 at 33/39 calls, 4536 B). BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -4117,6 +4155,44 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // noise as `length += ...` 1125 (same code); the material read after the direction copy 1133; the noise scaling
 // through vector3f_scale 1125 (same code); the speed square through dot3f 1125 (same code). BLOCKED-BY 0xfaa30.
 // Body unchanged.
+// M3 lane GB r129 (54 compiled fast trials + 1 diagnostic across 8 batches + plain full-LTCG confirmation, all matched
+// peers and 0x185be0/0x1c4590/0x24cf66 MATCH, 0xf8eb0 982; control 1125 at 4808/4828 B, aligned 595, masked 498): held as a patch, not kept (the moved velocity copy and the inlined one-use friction
+// locals count only inside a byte match): decoupled response_type == 2 / bounce / else-if-not-2 sharing the single `*velocity = *g_4687a4` copy (kills hoisted
+// g_4687a4 load and matches retail's direct jumps from response_type = 3/0 to the shared copy) + existing bit_vector_set
+// for the stop arm's three flag sets (retail's exact 3-store sequence) + direct 1.0f - parallel/perpendicular_friction in
+// vector3f_scale + existing vector3f_scale(velocity, 1.0f - response->initial_friction, velocity) (retail's exact 10-insn
+// initial-friction sequence) -> 1066 (-59, retail's exact 4828/4828 B, frame 0x21c, aligned 479, masked 398). Other /Ob1
+// trials: initial friction vector3f_scale alone 1170 (4792 B); potential if/and without ternary 1182; response_flags
+// bitfield view 1125 (al 584); impact_cosine + velocity_noise order 1125 (al 584); function_11ce20(&direction,
+// &collision->normal) 1125 (fixes ecx/edx; on kept form 1066, al 478, mk 397); tag_index first with owner4 before owner0
+// 1127; projectile_object_predicted result bool 1165 (0xf8eb0 999); named falloff + else 1204; damage_definition_index
+// direct 1206, with drift bit_vector_set 1178 (4828 B, al 569, mk 471: unlocks EDI=definition through damage 1); bounce
+// friction inline alone 1121 (4828 B, al 546); decoupled alone 1143 (al 532), with stop bit_vector_set 1105 (4808 B,
+// al 522), with bounce friction inline 1135 (al 488), with both 1067 (4828 B, al 479, mk 399), plus split `if
+// (response_type == 5) projectile->unknown188 = 0.0f;` ahead of the bounce test 1130 (4860 B, al 458, mk 378: reproduces
+// retail's exact out-of-line 0xfb6a5 cmp ax,4 + `*velocity = *g_4687a4` placement); on kept form: potential if/and 1108
+// (al 465), velocity_noise vector3f_scale 1066 (same code), word vitality flags 1181 (al 463), more bit_vector_set 1064
+// (pad shift only, mk 399), vector3d_from_points3d falloff 1064 (pad shift only, mk 399), 1-call water bit_vector_set
+// 1131; switch(response_type) 2/5/4/default 1180 / 1109 (emits sub eax, 2, not retail's cmp ax, 2). Diagnostic /Ob2 lead
+// (NOT kept: flag, scope block, and parameter-init flags store, held as a patch): dropping /Ob1 to /O2 /arch:SSE /Gr
+// keeps all 30 matched functions in this file MATCH and auto-inlines 0xfaa30 at retail's exact 3 of 4 sites (0xfb61c,
+// 0xfbc36, 0xfbc6c) while calling it at retail's 1 site (0xfb6fb) (0xfaa60 1168 alone, al 551, mk 444; 0xf8eb0 1074);
+// combining /Ob2 with scoping markers/parameters to the effect section, dropping the trailing `parameters->flags = 0`
+// store (which retail omits and which only exists in projectile_effect_parameters_initialize because matched 0xfcbc0 uses
+// `|=` instead of `= 4`), damage_definition_index direct + drift bit_vector_set, both-arms falloff, split
+// response_type == 5, a single-return xzy normaliser with scales ahead, projectile_object_predicted result bool, and
+// tag_index ahead of the lookup in projectile_impact_effect_parameters recovers retail's exact 0x218 frame, +0x81 first
+// diff (first 34 insns exact), and 200 consecutive exact insns across 0xfb50b..0xfb820 -> 1040 (al 271, mk 212; 911 at
+// 4796 B with zero-spill bounce; keeping `parameters->flags = 0` regresses frame back to 0x214 and al 477). Remaining
+// blockers to a byte match: /Ob1 blocking selective 0xfaa30 inlining and projectile_effect_parameters_initialize's
+// trailing flags = 0 store kept for 0xfcbc0.
+// Machine 3 review: the real forms alone (vector3f_scale on the initial friction, bit_vector_set on the stop arm's
+// three flags, the arms and locals as they are) give 1138, above 1125, so the body stays.
+// M3 lane 6 r319 (reduced-image screen with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200 MATCH, 0xf8eb0 982 every run;
+// control 1125 at 4808/4828 B): the effect and sound arrays cleared by one chained assignment each 1125 (same code);
+// the response flags local typed `dword` 1193; the response selection as one conditional expression initialising the
+// type 1125 (same code); the game mode local typed `char` (the field's type) 1169 (4792 B); the direction declared
+// bare and assigned from the velocity 1125 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
