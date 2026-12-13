@@ -48,7 +48,9 @@ class interface_b_2da9f0
 public:
 	// a contact between two bodies
 	virtual void contact_2daae0(void *contact) {}
-	virtual void slot_1() {}
+	// retail's slot (0x412278) is 0x72c70, `ret 4`: the world's contact-removed
+	// event (0x3183b0) passes one argument
+	virtual void slot_1(void *) {}
 	// Trivial folded default; canonical 0x72c70 is marked in src/unknown_072c70.cpp.
 	virtual void slot_2(void *) {}
 };
