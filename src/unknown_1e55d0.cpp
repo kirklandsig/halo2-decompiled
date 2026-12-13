@@ -1041,6 +1041,17 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // (`1176 B, al=269, mk=315`, NOT kept: retail calls `v5()` three separate times at 0x1e5934, 0x1e5a06 and 0x1e5a1a);
 // preset `radius <= reduced` + negated velocity dot 267 (`1196 B`); typed rigid-body shape-view struct 267 (`1196 B`);
 // `component_index` and `parent_index` locals 262 (same code). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r125 (12 compiled untried clean single-file fast trials with all 12 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH every
+// run; control 262 at 1192/1164 B, +0xbb, al=308, mk=292; body unchanged): `havok_component_rigid_body_matrix_get`,
+// typed `hkRigidBody *body`, `0.0001f < dot3f`, `position.n[0..2]` axis indexing, and `if (!same)` all tie 262 (same
+// code); `0.5f * margin` with preset capsule radius 262 (`al=299, mk=292`); `shape` local for null/compares with
+// `switch (INPUT_SHAPE(input)->v5())` 266 (`1192 B`); retail `if (v5() == 0x17)` compound check with `switch` 256
+// (`1204 B, al=136, mk=97`, NOT kept: under bar, longer than retail 1164 B, and retail calls `v5()` three times), with
+// `if (!same)` 280 (`1224 B, al=85, mk=55`); nested `if/else` for `v5() == 0x15` 277 (`1200 B`); positive early return
+// inside `capsule_update_1e55d0` 288 (`1212 B`); `for (axis = 0; axis < 3)` world-bounds loop 254 (`1184 B, +0x5b`, NOT
+// kept: non-retail loop replacing six straight `comiss`/`jb` compares and regressing first diff). Still BLOCKED-BY
+// 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
