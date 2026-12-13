@@ -156,9 +156,11 @@ public:
 class c_lifecycle_watcher
 {
 public:
-	virtual bool slot0(long) { return false; }
-	virtual bool slot1(long) { return false; }
-	virtual bool slot2(long, long) { return false; }
+	// 0x450da0 and 0x450da4: 0xa45d0, folded (`mov al, 1; ret 4`)
+	virtual bool slot0(long) { return true; }
+	virtual bool slot1(long) { return true; }
+	// 0x450da8: 0x843e0 (src/unknown_08ad30.cpp)
+	virtual bool slot2(long a, long b);
 	virtual void slot3(long, long, long) {}
 	virtual void slot4(long) {}
 	virtual long slot5(long) { return NONE; }

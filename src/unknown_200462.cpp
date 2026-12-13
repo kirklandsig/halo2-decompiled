@@ -856,6 +856,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // stored first 60. Falling phase at colour or pulse 214/235, combined fade at colour 208.
 // Double phase or gain 16/42. Double final interval product or half-second division 69/69 (step in XMM3
 // but 841 B), clock 75, enabled pulse 120, spacing 139, pixel extents 125. NOT kept: types, two-point gain.
+// M3 lane 2 r227 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14, first +0x1cb). Forms on main:
+// the rectangle declared at function scope and set member by member in the loop 14 (same code); the y step ahead of the
+// x step before the draw loop 21 (first +0x114); both half extents computed ahead of the pulse call 55; the pulse call
+// ahead of the bitmap record pointer 83 (850 B); the closing x step moved ahead of the draw call 97 (843 B, frame
+// 0x4c), ahead of the draw state stores 98 (843 B: the stepped x then lives through the calls in a register and the
+// product's home goes). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

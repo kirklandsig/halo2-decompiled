@@ -1293,6 +1293,14 @@ extern point2f *g_468778;
 // for each pair: copy on success 384/372/384/372, select by length 361/314/361/316, only select
 // inside the first limit 380/322/380/324, start facing and replace on success 356/408/356/408.
 // The 314 has the 0x40 frame and EBX prop but loses 34 bytes. The 372 has a 0x44 frame.
+// The prop still spills to ESP+0x58. With the unit read once / per call with dot3f,
+// planar_scale and vector3f_scale for reversal both give 280 / 411. One vector2f view for
+// reversal, angle and request 386 / 373. Coordinate array copies on the dot form 414.
+// Fallback only inside the first limit with conditional length 385 / 316 or guarded
+// normalization 390 / 314. The latter dot forms recover EBX and EDI but cut 41 / 40 bytes.
+// dot_product2d_stepwise alone 278 (NOT kept: two points), on the 373 form 373, with
+// shared point and vector helpers 370. Per-arm unit locals on 373 give 357, with the
+// conditional length and fallback at acceptance 299 (0x40 frame, 1513 bytes).
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
