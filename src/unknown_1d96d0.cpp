@@ -729,7 +729,21 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // retail's `max_fixed_impulse > effective_impulse` and worsens `al`/`mk`). On the held `0xc5c` declaration-order lead
 // (match-only): direct early `component->object_index` 844 (`3707 B, +0x2e, fr=0xc5c, al=277, mk=63`, bonus adds still
 // load field first); `MAX(getMass(), 1.0f)` 1000 (`3627 B`); all three (`t01 + t05 + t06`) 866 (`3643 B, fr=0xc60`).
-// Body unchanged at 822.
+// M3 lane GC r67 (14 compiled untried fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0, 0x184060,
+// 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats every run;
+// control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=382, mk=118; body unchanged): reordering existing
+// `function_1da6d0` to `(object_index, impulse, position, other_object_index, speed_b, speed_a)` fixes the `xmm0`/`xmm1`
+// setup order at both call sites while keeping `0x1da6d0` MATCH 820 (`3659 B, al=380, mk=114`, -2 under keep bar; same
+// 820 with an unused `vector3f const *` direction parameter); three file-local inline contact-flag and rigid-body-state
+// helpers with direct unsigned `< 16` bounds and branchless `(flags & 0x20) == 0` reproduces retail's memory compare
+// `cmp [esp+...], 0x10; jae` at both sites but re-enables main-loop strength reduction 953 (`3675 B, fr=0xc64, im=0`;
+// same 953 with single-return `(~(byte)(flags >> 5)) & 1`); keeping `object_definition_is_damageable` with those three
+// helpers, nesting the damage bound, five nested force-guard `if`s, and interleaved Loop-3 declarations all tie 822
+// (identical code); two-return `(~(byte)(flags >> 5)) & 1` 906 (`3659 B`); guarded `> 0` tail loops 823 (`al=386,
+// mk=121`). On the held `0xc5c` declaration-order lead (match-only): five nested force-guard `if`s 825 (`3707 B, +0x2e,
+// fr=0xc5c, al=257, mk=41`); three helpers + direct bounds + branchless damageable 904 (`3723 B, fr=0xc68, im=0`,
+// both memory compares; same 904 with single-return byte complement and reordered `0x1da6d0`, `mk=96`); two-return byte
+// complement 1054 (`3723 B, fr=0xc5c, mk=68`). Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
