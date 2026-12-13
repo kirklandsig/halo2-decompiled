@@ -547,6 +547,17 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // the first branch, aligned 566 as control; not kept); the unit pointer cleared in an else arm 1264; the 0x720 clear
 // ahead of the 0x714 store 1101; the blend record declared first, and aim_position ahead of origin, 1101 each (same
 // code); `long old_type` 1122 (5120 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane GB r125 (12 compiled untried clean single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220,
+// 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=364, mk=185;
+// body unchanged): `adjust * direction.{i,j,k}`, `vector3f_assign` for `lead`, flipped `<` blend clamp, `next_state`
+// `case 3:` before `case 2:`, and State 2 `s_prop_datum *datum` local all tie 1101 (identical code); first
+// `switch (entry->special_mode)` as `if/else if` 1102 (`al=385, mk=204`); `vector3d_from_points3d` + `length_sq3f`
+// for `distance_squared` 1108 (`5104 B, al=352, mk=173`); `vector3f_add_scaled` on `min_range` adjust 1113 (`5100 B,
+// al=360, mk=181`); `real_point3d_set` for `aim_point` 1127 (`5092 B, al=356, mk=175`); `type == 2` ahead of `type == 1`
+// in target update 1135 (`al=404, mk=215`); `else if (actor->target_type == 2)` 1078 (`5128 B, al=367, mk=190`, NOT
+// kept: retail at 0x1fcfe9 is a plain `else` with no `cmp 2`, positional length-shift only and worsens `al`/`mk`);
+// flipped `!function_1c8d20` arms 1093 (`5128 B, al=455, mk=269`, NOT kept: swapped `if/else` and worsens `al`/`mk`).
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
