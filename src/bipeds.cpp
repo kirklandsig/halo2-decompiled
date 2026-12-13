@@ -3657,6 +3657,10 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // as a value folds the size after the `jl`, where a branch compare on an extension made in its own block loads the
 // size first; a spelling that keeps the value compare's code and branches on it directly is the open piece. Body
 // unchanged.
+// M3 lane 15 r224 (H2M_FAST with 0xe01d0; control 63). The success path's first clear as `&= 0x9fff` 63, as `&=
+// ~0x6000u` 63, and the two success clears as `&= 0x9fff` and `&= ~0x6000u` 63 (same code each: the masks fold to one
+// constant and 0x9fff stays hoisted into EDI); the bound test written size first 64; the rigid-body index as a char
+// local 67 (248 B). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5870,6 +5874,16 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // file-local two-vector pitch helper (`inline` calls out-of-line at `584`/`571`; forced-inline inlines at `565` HEAD
 // `2712 B` / `556` `395` `2713 B, al=379`, flipping pitch rows to `axis` first); pitch `cosine` before `sine` `471`.
 // Body unchanged at 408.
+// M3 lane 15 r224 (H2M_FAST with 0xe0c70; control 408). The planar cosine i term first, the planar sine facing first,
+// the planar overshoot facing first and the 0.98 test's sum i term first 408 each (same code); the planar fallback
+// setting `turned` before the up reset 407 (2722 B, one point). Screened without 0xe0c70 the reduced image differs
+// (786). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH
+// each run; control 408 at 2722/2712 B, +0x4e). Forms: the flying arm's goal through a named pointer 573 (2717 B); the
+// two transform pointers declared ahead of the node-count test 404 (2722 B; a moved declaration, match-only); `left =
+// 0.f < sine` 408 (same code); the mode-6 test nested under the mode-3 test that sets `changed` 411 (2723 B); the
+// pointers ahead of the test with `long node_count = size / 0x20u` tested `> 0` 572 (2716 B: the node block is then
+// retail's instruction for instruction, one row early). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8645,6 +8659,17 @@ void __stdcall function_b8600(long object_index, long unknown);
 // before `current` `473` (`2253 B`); same code (`474`) for nested `move.placed` `if`, `field_bit_test` on all shifted tests
 // (or all except `flags_134`), early-return lean arms (`if` or `else if`), direct `push` arg, `point_offset_along_vector`
 // in place, case 6 without `break`, `unknown3aa <= 0`, and `sync_index` local. Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 2 r228 (H2M_FAST with 0xdd300, 0xdd7d0, 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0,
+// 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0, all MATCH each run; control 474 at 2254 B, aligned 149,
+// registers and slots masked 84). Forms: s_biped's +0x10a flags typed `word` (retail reads it as matched 0xed710
+// does, `mov al; shr al, 2; test al, 1`) 577 (2259 B); that with the three bit-23 tests of flags_134 through
+// bit_vector_test 473 (2247 B, registers and slots masked 74); the idle counter and the +0x3a9 byte through the typed
+// unknown3a8 array 474 (same code), with the word type 577; the word type, bit_vector_test and the physics mode read
+// once into a `long const` for the 4/5 test 472 (2250 B, two points, under the bar); the word type and
+// bit_vector_test with the settle bits 13/14 through word_flags_set 572, with the `long const` mode as well 571; the
+// word type and bit_vector_test with animation_id declared with the lookup as its initialiser (match-only,
+// diagnostic) 546 (2235 B, aligned 98), with all of the above 553. Body unchanged; the 55-byte surplus is still the
+// expanded 0x1c4a80 in the hand-written unparented update, still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

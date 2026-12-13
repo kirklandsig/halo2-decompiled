@@ -1595,6 +1595,36 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // 3-iteration `accel.n[axis]` loop re-inlines `0x38390` (`930`, `3643 B, c=2, ret 8`); post-gravity / post-velocity
 // `particle->lifetime = life` on the fixed base `790` (`3467 B, 853/856, mk=54`) / `804` (`3453 B, mk=59`). Still
 // BLOCKED-BY `0x38390` inlining and lifetime-arm tail-merging. Body unchanged at 822.
+// M3 lane 1 r242 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// +0x17; 0x38390 still expanded in every form). Forms: the player count read through a file inline getter at each of
+// the clamp's three uses 822 (aligned 730 against 741: only the inverse transform's rows move); the gather's deltas
+// declared z, y, x 830; the exclusion radius read ahead of the `inside` clear 822 (same code); the exclusion deltas
+// declared z, y, x 822 (retail's z-first schedule there, nothing else moves); the structure pointer read ahead of the
+// culling radius 822. Body unchanged.
+// M3 lane GC r61 (32 compiled untried fast trials + 1 repro across 3 batches with 0x38390, 0x391f0, 0x28580 and
+// 0x12de70 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4 / 269 on __cdecl; control 822 at 3483/3483 B,
+// +0x17, fr=0xd0, c=2, ret 8, al 741, mk 374; body unchanged): on HEAD: tag-block count reload and direct
+// `g_4e0348` reload in `for` 872 each (`3499 B, c=2`), `nearby_count < 32` cap 883 (`3515 B, c=2`), `__cdecl`
+// (with caller declaration) 824 (`ret`, `0x36b50` 269), `__fastcall` (with caller declaration) 822 (same code),
+// direct `g_4e0348` reload + `for/break` exclusion 881 (`c=2`), `long divisor` + `<` volume/exclusion compares 843
+// (`3483 B, al 668, mk 341, c=2`), and `while` reloading `g_4e0348` count 1015 (`3318 B, fr=0xcc, c=3, ret 8`:
+// keeps `0x38390` out of line without an `if (volume_count > 0)` guard). On `while (i < volume_count)` with real
+// retail forms (`long divisor`, `<` volume/exclusion compares, float random draws, direct speed limit,
+// `point_offset_along_vector`, `for/break` exclusion, `!wrapped` alpha-first): clean zero-helper form 829
+// (`3421 B, fr=0xd0, c=3, ret 4, al 252, mk 131`), with one-if lifetime 840 (`3405 B`), with file-local three-pointer
+// jitter 822 (`al 242, mk 122`) or + bounds-pointer spawn 820 (`al 276, mk 161`), and with post-gravity lifetime
+// store 804 (`3437 B, 851/856, al 243, mk 128`, match-only swapped arms/moved store, not kept). On the
+// `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0`): `z,y,x` base 877 (`3392 B`, same with
+// tag-block count reload), + file-local `transform4x3f` helper 851 (`+0x52, al 357`), + `!wrapped` alpha-first 867
+// (`mk 207`), + single `if/else` exclusion 979 (re-inlines `0x38390`, `c=2, fr=0xd8`), + post-gravity store 853;
+// adding `long divisor` + `<` compares 868 (`al 329, mk 199`), + `!wrapped` 858 (`al 267, mk 160`, same with
+// exclusion `<` at `al 257, mk 158` and `vector3f` force/accel scale helper), + `transform4x3f` helper 841
+// (`3424 B, +0x52, al 242, mk 137`), + post-gravity store 825 (`3439 B, mk 150`), + inner `volumes` local 860;
+// with `x,y,z` order + `point_offset_along_vector` + direct speed limit + `random_real_range_28580` spawn 845
+// (`al 223, mk 120`, same with fwd-first T1; zero-helper jitter 840 `mk 118`; temp-`r` spawn velocities 845
+// `al 217, mk 114`; post-gravity store 824 `mk 110`; wrapping the body in `if (function_12de70(...))` 833 at
+// `3433 B, 849/856, al 219, mk 116`, recovering the second `ret 4` epilogue). Still blocked by lifetime-arm
+// tail-merging and `0x38390` inlining on `for`. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

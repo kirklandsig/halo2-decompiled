@@ -2788,6 +2788,106 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // height through the ground point 14, step shared with the query 111, masked step 8.
 // NOT kept: order, count dispatch, one-use step test, one-caller projections and
 // changed tangent dot grouping.
+// On the staged 8, two normal pointers / contact pointers / index locals 20/10/10,
+// two normal copies 591 (frame 0x84). Cross / normalized axis before projection 14 each,
+// element lookup for pair / all 8/32, normal lookup for pair / all 8 each. Tangent in
+// direction / scaled in place then copied / named distance 462/475/8.
+// Closing point copy / raised copy / copy for queries too 401/401/134. Both heights
+// named 12, point and settings pointers 10. Settings / rise / z / point before the
+// step test 12/14/14/383. Closing array / count pointer / indexed while 14/12/8.
+// Closing normal / point and normal pointers 12/10, signed relative dot 14, copied
+// normal / both fields 109/147, negated relative dot3f 10. Separate signed speed from
+// the contact and relative vector 6 at 2084 B (the last i product now agrees), with
+// the maximum update 30. Plane / tangent / both directly in the cases 36/12/34.
+// Pair / plane tested first 483/545, collected count 209, contact in case 1 445,
+// count after both outputs 10.
+// On 6, height from point and settings / rise address / scalars / common point lookup
+// 6 each, from request 8. Shared rise / settings lookup 36/12. Base after relative
+// motion / adjustment 349/12. Second normal address first 8, contacts / normal
+// references 14/6. Component with indices / two slots 8/14, array with indices 12,
+// list with indices / two slots 14 each, list then normal pointers 22.
+// Separate last scan taking both limits / step / height / rise 14/14/14/16, including
+// the final test with either local or passed limits 14 each. Step and height together
+// returning either 6 each. Original relative adjustment / negative scaled add /
+// separate adjustment / history fields 6/10/6/12.
+// Plane by contact / returned scale / output scratch / seeded direction / negative
+// scaled add 32/6/8/409/461. Held as a patch at 6. At 0x1f27e4 retail starts the
+// second j term from the first normal's i. At 0x1f290f it loads the count ahead of
+// settings and adds the rise to the point's z. NOT kept: order, count dispatch,
+// single-caller projections and speed, one-use step test and tangent dot grouping.
+// From the 6 held as a patch, separate unit axis / returning length / returning
+// projected amount / inside the projection 12/12/8/6. Returning the amount gets the
+// first five products but reverses the last at 0x1f27fa and the speed term.
+// Latest slot / contact / normal first 12/12/8, both contacts / indices latest first 10/10.
+// Size query at last scan / every use / on the array 8/14/14, upper-bound test on
+// component / array 30/30. Base by value / z and settings 401/6, returning a lifted
+// copy / upper point / set point / interval 439/440/440/583.
+// Response on component / array / reloaded list 30/38/391, including the append /
+// surface store / selection lookup 99/111/97. Second normal by selected index /
+// last slot / last two slots 306/28/14. Step count after writing / reserve slot first 6/135.
+// Adding saved z and rise at the test with the flag after / before / between 89/89/89.
+// Rise then flag then z 87 loads count before settings at 0x1f290f but spills z.
+// Sum before call / on acceptance / on step 87/87/87, eligibility by contact / point / z 89/89/89.
+// Finishing that sum before the loop 12, into z / rise 14/14, both inputs before /
+// after the flag or sum before it 12/12/12. Point / settings / both pointers 12/12/10.
+// Top by point_offset_along_vector / vector3f_add / real_point3d_set / coordinates /
+// interval 8/99/10/12/103. Walk taking z / both heights / z and settings / settings
+// 12/12/12/10, point and settings / point and rise / live array 383/383/12.
+// Dot with 0x1f19c0's accumulation / three in-place products 34/10, horizontal
+// subtotal after / before k 8/8, running sum / plane sum 36/12. Product vector by
+// setter / initializer 381/378, separate horizontal dot / component products 10/381.
+// Vertical offset by setter / in-place sum / both 103/16/10, before the flag in place /
+// by setter 16/103, vector3f_add_scaled 8. The component product
+// got all six cross loads but added 16 bytes to the length calculation.
+// Separate horizontal-first sum of direct / named terms 10/4, scalar outputs /
+// vector sum / indexed products 34/379/392. Separate length by original sum /
+// squares / accumulation 25/51/27. The three named terms passed to the
+// sum give 4 at 2084 bytes, held as a patch. The cross and speed now agree.
+// On 4, summing named elevations / rise first / fields / rise alone / z alone
+// 12/12/10/12/12, into base / output 12/12, both reads in sum / point
+// and rise / in place 8/12/12. Only 0x1f290f-0x1f291d remain on 4. Retail
+// reads the count before settings, then adds the rise to the point z.
+// NOT kept: one-caller sum, projections and speed, order, dispatch and dot grouping.
+// On 410, tangent grouping alone / with separate signed speed 471/471. Signed speed from
+// the normal field alone / with that grouping 410/471. Three horizontal-first dots
+// with inline / separate / normal-field speed 422/438/422, speed alone 415. With vector
+// scales, step and plane differences and staged cross 427 with either speed form.
+// On the 4 held as a patch, step test on flags / request at the calls and snapshot
+// 4 each, throughout 508 each. Bitfield / member query 12 each, throughout 508.
+// Address of z at entry / before selection / via common point 36/36/345, typed
+// early / late 32/12, paired with settings / rise address / rise 12 each.
+// Shift across height / z / rise 10/12/12, mask across height 10, masked shift /
+// mask equality / byte / word across height 4/103/4/10. Last index before / after
+// step bit 115/4, live size / array addresses 10/12, range query / size query /
+// size on left 4/6/6. Returning height or step from elevations / point and rise /
+// point and settings / request and rise / request and settings 8/8/6/8/6 each.
+// Typed base for z alone 4, shared with calls / flags / last scan 12 each.
+// Settings fields for rise / both bounds / all reads / with point 4 each.
+// Point setter / coordinates then raise z 16/12, before step bit 16/12, rise first
+// 16/30. Vertical offset after rise / in place on set point / coordinates 10/10/12.
+// Live settings member or address for last scan / all 12 each. Elevation references
+// together / z / rise / split by step 16/12/12/16. Tolerance in sum / after /
+// before step bit / rise first 114/116/114/120, in request or point calculation
+// 114 each (2073 bytes), at iteration / acceptance / step 12 each.
+// Input copy / count first 357/6, component index / lookup / array 10/4/239,
+// settings per preferred contact / through flying test 383/337. Input first and
+// per-contact settings cost 0x1f19c0. Object type by field / object_header_get,
+// nested validity and either continuation 4 each. Ground calls from settings /
+// rise / base / request and settings / step bit 8 each, request alone 36.
+// Upper limit for steps only / conditional increment / raised or base / optional
+// rise / zero otherwise / translate rise on step 104/106/106/106/106/106.
+// Conditional increment loads z into XMM7 first but adds it to rise in XMM0
+// after the branch. At 4 the 0x1f2a29 reload agrees, but 0x1f290f still reads
+// settings before size and adds z to rise. NOT kept: order, count dispatch,
+// one-use step flag, one-caller helpers and changed tangent grouping.
+// On the held 4 with separate projection sums, rise first after / before the step
+// test 4/4, adding into z 6, rise then point member 4. Reading z inside the point
+// sum / accumulation / request sum 4/8/4, both fields inside the request sum 6.
+// Rise from the preferred query onward, top on the settings record 4, with a
+// shared record lookup / lookup alone 8/8. Height by value / address in the sum /
+// by reference 36/4/4. All 2084 bytes. The size and settings still arrive in
+// reverse order and XMM7 starts with the rise. Both loop reloads agree.
+// NOT kept: order, one-caller helpers, count dispatch and tangent dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

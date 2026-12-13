@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11197 retail functions now match byte for
+Decompilation is under way, and 11201 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11197 of 11326 game functions (2531831 of 2786206 bytes, 90.87%)
+matched 11201 of 11326 game functions (2536420 of 2786206 bytes, 91.03%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12666 of 17654 functions in scope (2826618 of 3904218 bytes, 72.40%)
+matched 12670 of 17654 functions in scope (2831207 of 3904218 bytes, 72.52%)
 ```
 
 Matched code so far includes:
@@ -358,7 +358,10 @@ Thank you to everyone who has contributed to this project so far:
   retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
   (#2015), and the draft 0x1fbac0, which now builds in every configuration
   with retail's signature (#2022), and of 0x10c880, the tag instances read
-  through one global at both lookups (#2028).
+  through one global at both lookups (#2028); and measured rules of the
+  compiler's operand order, register ties and stack frame slots, with the
+  open functions each one compiler decision from a match
+  (`docs/C2_ORDER_RULES.md`, #2075).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
