@@ -2974,6 +2974,13 @@ static __forceinline long player_round_ticks(real value)
 // 699 typed-weapon form 614 at +0x5a (2787 B, fr=0x74, al=165, mk=95: three simultaneously live idle temps force 0x74
 // out of dead arg homes), with `function_cbd50` 621 at +0x5a (2723 B, fr=0x74, al=263, mk=154). Body unchanged; still
 // BLOCKED-BY 0xccd20 (contributor) and 0xe68c0's file flags.
+// M3 lane 16 r268 (H2M_FAST with 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20 and
+// 0xcbd50, all MATCH each run; control 649 at 2740 B, aligned 584, register-masked 210). Forms: the first melee arm's
+// slot compare ahead of the cooldown test 649 (masked 216); the distance terms declared x, y, z 649 (aligned 586); the
+// seat's accept flag set true in the mode-4 arm in place of its initialiser 649 (same code); the seat test with the
+// seat index first 649 (masked 214); the second melee arm's `allowed` assigned from its two tests, as the first arm's
+// is, 658 (2742 B, aligned 499, masked 198: a positional loss). Body unchanged; still BLOCKED-BY 0xccd20 and 0xe68c0's
+// file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

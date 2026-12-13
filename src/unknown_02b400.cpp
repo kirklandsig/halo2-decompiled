@@ -1625,6 +1625,13 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `al 217, mk 114`; post-gravity store 824 `mk 110`; wrapping the body in `if (function_12de70(...))` 833 at
 // `3433 B, 849/856, al 219, mk 116`, recovering the second `ret 4` epilogue). Still blocked by lifetime-arm
 // tail-merging and `0x38390` inlining on `for`. Body unchanged at 822.
+// M3 lane 6 r318 (reduced-image screen with 0x38390/0x391f0/0x28580, all MATCH each run; control 822): a scan of the
+// image finds one call to 0x38390 (at 0x38ec8) and no stored address, so retail keeps a one-caller function out of
+// line. Forms: the nearby scan as `for (k ...) if (function_38390(...)) { inside = true; break; }` 827 (3491 B); the
+// gather's hit stored and then counted in two statements 822 (same code); the gather through a named volume pointer
+// (`&volumes[i]`, five uses) 821; that with the scan form above 826; a `point3f const *position` for the exclusion and
+// the scan 822 (same code); the volume pointer with that position pointer 821, with the split store 821. Body
+// unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
