@@ -1857,6 +1857,10 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // vehicle dot `812` `al=139, mk=51`); inline `actor_get` inside the vehicle `||` scores `863` (`3713 B`; on the gated
 // model-pointer base `856`). Diagnostic with `else straight = true;` on the `mk=41` base reaches `509` (`3731 B,
 // 921 insns, +0x91, al=114, mk=35`, held as a patch). Body unchanged at 718.
+// M3 lane 6 r318 (reduced-image screen with the three callers, 0x2c0d00, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): the facing limit written constant first 718 (same code); the facing test written `limit <
+// dot` 845 (first +0x24); the other-actor inflation test on `local_4d3867` 807 (3734 B); the object count typed `long`
+// 894 (3733 B); the type-11 component test written `< 2` 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

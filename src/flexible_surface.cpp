@@ -1535,6 +1535,20 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // + `vector3f_scale` all tie 113 (881 B, +0x35, fr=0x20, al=68, mk=38); inlining `dot3f` into `projected` 150 (880 B,
 // fr=0x1c), + `double angle` 154 (880 B, +0x35, fr=0x20); split no-rate head 160 (880 B, fr=0x1c), split `long rate`
 // head 142 (885 B, +0x2a, fr=0x20), inline getters time-first 155 (886 B, +0x2a, fr=0x20). Body unchanged at 114.
+// M3 lane GA r128 (33 compiled untried fast trials + 1 repro across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x1eb640 MATCH throughout; control 114 at 884/880 B, +0x2, fr=0x1c; body unchanged): on clean 114: direct
+// tag/pool definition lookup, `const` definition pointer, two separate clamp `if`s, `fabsf`, and `0.1f * 0.8f` tie 114
+// (same code); `double oscillation` with `(real)(... * 0.15f)` 115, `double len = fabs(...)` 120, `vector3f_assign` wind
+// output 123, RHS-parenthesised `strength` 127, local `gust` clamp 139, `(long)g_4ba034 - g_55e710 > 0` 156, named
+// `real len` 162 (`863 B, fr=0x18`), `wind->n[0..2]` 164 (`863 B, fr=0x18`), and no-rate/no-fraction inline draw 191
+// (`880 B`). On a file-local rotation helper copying `vector->j` (repro after `dot3f` 113 at `881 B, +0x35, fr=0x20,
+// 209/209`): copying `vector->j` after `projected` gives 112 (`881 B, +0x35, fr=0x20`) and after `cross_i` gives 111
+// (`883 B, +0x35, fr=0x20, 209/209, al=64`; same 111 with `k,j,i`/`j,k,i` dot, retail operand order, plain `inline`, or
+// `const &` axis; 118 at `+0x2a` with `long`/`short` rate + time-first; 143 at `fr=0x1c` without `dot` local; NOT kept:
+// one-caller helper and -3 under keep bar); after `cross_j` 115 (`885 B, fr=0x20`), after `cross_k` 119 (`887 B,
+// fr=0x1c`), `vector->j` and `vector->i` after `dot3f` 159 (`880 B, fr=0x1c`), `vector3f_assign` output 172 (`903 B,
+// fr=0x20`), no-rate/no-fraction draw 209 (`864 B, fr=0x1c`); on `vector->j` at top (`880 B, fr=0x20`): two-step `cross_k`
+// and retail operand order tie 118 (`880 B`), dropping `dot` local 149 (`fr=0x1c`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

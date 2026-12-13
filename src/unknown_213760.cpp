@@ -2620,6 +2620,16 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // saved write handle. Checking the written end against the header end directly,
 // with a cursor or through a range write 117/113 (live/saved handle). Comparing
 // lengths 5/114. NOT kept: two-point gain. The 114s lose the close copy.
+// M3 lane 11 r239 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0,
+// all MATCH every run; control 7 at 930 B): a named copy of the write's handle
+// with all five waits through the existing wait helper (0x120d50, idle false)
+// 114 (917 B); that plus the stored checksum read through a reference-bound
+// local 114 (917 B: the write block and the checksum register as retail, only
+// the close's copy of the handle into ECX is lost); with that pair, the read
+// header declared ahead of `valid = true` 114, the validation path named where
+// it is formed 114, and the close's argument through a const reference to the
+// handle 114. Retail needs one more scratch step with no code between the write
+// and the close. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
