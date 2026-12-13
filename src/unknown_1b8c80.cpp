@@ -1469,6 +1469,11 @@ extern "C" void _ReadWriteBarrier(void);
 // same routine with the barrier at its own head and none in this function 6; the state as a pointer reference bound
 // to the slot parameter, with the barrier, 6 (the 6s the same code); the flags test inverted with the 0x86 and 0x50c
 // arms nested in its then-arm and the flags arm in the else 38 (209 B). Body unchanged.
+// M3 lane 6 r318 (reduced-image screen with 0x1ba3f0/0x1ba5c0/0x1f8640, all MATCH each run; control 6): the state
+// initialised NULL and assigned from the slot after the lookup, without/with the barrier after it, 44 (208 B)/6 (same
+// code); the 0x50c arm through function_1f8640(actor_index) with a file-scope `__forceinline` declaration, with the
+// barrier 48 (209 B: the call stays out of line, so that declaration in the calling file does not expand a function
+// defined in another file), without it 52 (212 B), that with the NULL-initialised state 52. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
