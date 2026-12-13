@@ -1712,6 +1712,15 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // t*i or t*j 199/208. Only t*i ties. Starting with t*j raises 0x22850 to 142.
 // real_point3d_set before or inside vector3d_from_points3d / distance3d
 // 326/334 with the direct dot, 319/335 with dot3f. No gain.
+// M3 lane 1 r243 (fast screens with 0x1726d0 and 0x170fd0, MATCH each run, and 0x22850 124 each run; control 199 at
+// 1468/1464 B, +0x2a, aligned 176, masked 141). The second axis's components still rank j 840, k 770, i 700 in the
+// float class. A forced-ranking search: i raised to the top 190, k above j 196, j below k 196, i lowered 205 to 244;
+// 99 single decisions in all (ranks, register picks, cut points) give 190 at best, so no one decision reaches retail
+// from this body. Symbol-count diagnostic on this base (1 to 8 dead initialised longs at the top, restored):
+// 206/282/274/319/313/310/221/200 (3 and 6 give retail's 1464 B but more rows differ; 8 is the control's state again).
+// Forms: the floor `real const` 199; the angle pair brace-initialised 199 (both the same code); the second angle
+// computed ahead of the first 319 (1466 B); the vertical field of view in a named real stored to the view and halved
+// 269 (1477 B, masked 123). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

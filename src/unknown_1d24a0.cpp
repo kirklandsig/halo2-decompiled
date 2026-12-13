@@ -1385,6 +1385,19 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // copies, a private angular sum and dot grouping. Retail folds the step into mulss at 0x1d2e63
 // and adds from the stack at 0x1d2f4a. Here both use extra loads before the third response.
 // Body unchanged.
+// M3 lane GD r68 (14 compiled untried clean fast trials + 1 repro with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 626 at 4250/4259 B, +0x14;
+// `fabsf(arg_1)` + member `local_14->rigid_body_mass_get` repro 619 at 4254 B; body unchanged): on the clean 619
+// base, existing `vector3f_add(&local_50, &local_25, &local_25)` in Block 2 (alone or at all five adds), replacing
+// `function_1d24a2`/`a3`/`a6` with existing `vector3f_scale`/`vector3f_add`/`dot3f`, `local_12->field_20 * arg_1`,
+// and `component_time_step()` first in Block 2 all tie 619 (same code); existing `point_offset_along_vector` in
+// Block 3 (alone or with Block 2 reversed `vector3f_add`) 622 (`4251 B`); inlining `function_1d24a7` with existing
+// `vector3d_from_points3d`/`dot3f`/`vector3f_scale` 633 (`4251 B`), and with `point_offset_along_vector` 470 (`4261 B`,
+// NOT kept: positional only, emits `xorps`/`subss`/`addss` instead of retail's `subss`); existing `object_header_get`
+// with `long` type shifted in both tests 683 (`4253 B`); reusing `local_15` in Block 4 917 (`4240 B`); `local_3 <= x`
+// at all four response-fraction updates 664 (`4238 B`); double-precision `function_1d24a1` in Block 3 462 (`4250 B`,
+// NOT kept: positional only, retail Block 3 dot is SSE); dropping `local_75` in Block 1 843 (`4212 B, +0x9`). Body
+// unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

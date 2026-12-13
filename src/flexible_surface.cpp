@@ -1549,6 +1549,15 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // fr=0x1c`), `vector->j` and `vector->i` after `dot3f` 159 (`880 B, fr=0x1c`), `vector3f_assign` output 172 (`903 B,
 // fr=0x20`), no-rate/no-fraction draw 209 (`864 B, fr=0x1c`); on `vector->j` at top (`880 B, fr=0x20`): two-step `cross_k`
 // and retail operand order tie 118 (`880 B`), dropping `dot` local 149 (`fr=0x1c`). Body unchanged at 114.
+// M3 lane 1 r243 (fast screens with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH each run;
+// control 114 at 884/880 B, +0x2, aligned 86, masked 43; without the last five the reduced image calls the turn out
+// of line and reads 414 at 615 B). Forms: the rate read after the fraction's draw 185 (881 B: the `movsx` load is
+// then retail's, but the whole seed step runs ahead of the clock's loads and the time keeps its `fst`); the same with
+// no rate local (the field in the product) 163 (881 B, aligned 79); the rate `short const` 114; the time `real const`
+// 114; the time's product under an explicit `(real)` cast 114 (the three 114s the same code); the oscillation's
+// argument in a named real 119 (887 B, aligned 70, masked 38: the head is main's, so the rise is not kept).
+// Re-measured, already listed: the gust clamped in a local 146 (896 B); the tick count in a named real ahead of the
+// draw 190 (894 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
