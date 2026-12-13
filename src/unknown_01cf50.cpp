@@ -1876,7 +1876,6 @@ void function_13cd0(void)
 }
 
 #include "timed_effect.h"
-extern dword g_4b5690;
 extern long g_4858b8;
 s_timed_effect_globals *function_01fd20(s_timed_effect_globals *result);
 bool function_1dc40(long index, long width, long height);
@@ -1894,7 +1893,7 @@ void function_13b90(void)
     {
         if (state->unknowna0)
         {
-            if ((g_4b5690 || function_1dc40(18, 640, 480)) && function_01de20(18))
+            if ((g_4b4b58[18].data || function_1dc40(18, 640, 480)) && function_01de20(18))
             {
                 function_351a0(g_4858b8, 18);
                 function_01fd00();
@@ -9165,7 +9164,6 @@ void function_226c0()
 
 
 
-extern byte g_4b569d;
 void function_014a60();
 void function_01d2a0();
 struct s_type_7ba8e9;
@@ -9179,7 +9177,7 @@ void function_141c0()
     if (g_5093e0)
     {
         memset(g_5093e0, 0, 0x3fc);
-        if (g_4b5690 && !g_4b569d) g_4b569d = 1;
+        if (g_4b4b58[18].data && !g_4b4b58[18].flag95) g_4b4b58[18].flag95 = 1;
     }
     function_14980();
     function_014a60();
