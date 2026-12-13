@@ -1124,7 +1124,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-// score 501 (was 529): frame 0x28 and entry/scan (0..28, +0x2b) recovered at 2189/2189 B (aligned 527 -> 305, masked 338 -> 250) with retail parameter order (type, query, block, ...), single-loop scan, false-initialized result flag, aggregate lightmap copy + bias, existing rotate_vector_170d70, vector3f_negate_ab, vector3f_scale and two-return lighting_function; body block order, normalize x87 order and blend registers remain.
+// score 450 (was 501): 2189/2189 B, frame 0x28. TEST operands at +0x2b, lightmap vs normal
+// loads at +0x49, length slot, pins, rotation and scale scheduling differ. A square-weighted
+// reflected color doubled in place by vector3f_scale restores the RGB store order.
+// Earlier work recovered the 0x28 frame and entry/scan (0..28, +0x2b) at 2189/2189 B (aligned 527 ->
+// 305, masked 338 -> 250) with retail parameter order (type, query, block, ...), single-loop scan,
+// false-initialized result flag, aggregate lightmap copy + bias, existing rotate_vector_170d70,
+// vector3f_negate_ab, vector3f_scale and two-return lighting_function. Body block order, normalize
+// x87 order and blend registers remain.
 // MiniMax A (11-19): no new form, no lower score (529 plain, 602 on the reduced image): retail takes the block in
 // EAX, the type in ECX and the query in EDX, and this build takes the block in EDX and the query in EAX, so the
 // entry's register roles, the frame (0x2c against retail's 0x28) and every later register differ; the parameter
@@ -2569,6 +2576,25 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // +0x2b). On main: the first rotation's angle named like the second 504 (+0x19); the scan entry named (three uses) 523
 // (2193 B); a named `1.0f - square` for the three color2 rows 505; a color2 pointer for the three rows 523 (2193 B); the
 // adjusted colour brace-initialised from the lightmap plus the bias 573 (2152 B). Body unchanged.
+// AC723. vector3f_assign on normal / final sums 521/503. Direct vector3f_scale alone / with
+// final setter 535/445. NOT kept: combination held as a patch, both parts regress alone.
+// Setter on base times lightmap / weighted / doubled 519/537/472, then vector3f_add_scaled 528.
+// Full reflection as color3f initializer / fields 472/472. Weighted color doubled at uses /
+// in place 537/450. Scale both factors / square only 540/518. Finish with vector3f_add_scaled /
+// fog_color_add_scaled / pass scale result directly 514/514/514. Shared complement on in-place /
+// full initializer 522/531, whole normal copy 440/543. NOT kept: copy raises caller to 413.
+// On the guarded scan with reordered inputs, pins and scales and regrouped blend, descending
+// dot with cross_out_11ea30 / cross3f_staged / vector_basis_cross / cross3f 558/558/558/558.
+// Scale cosine / axis or add projection 358/550/317. Direction pointer at turn / copy or both
+// pointers 329/425/329. Rotation helper taking trig pair / angle 250/250. With cross3f_staged,
+// split dot 252, stepwise k to i with trig pair / angle 84/84, scale after cross / share
+// axis k / step each row 325/307/165, cross_k_split_23de50 302. The 84 starts at k but
+// forwards the stored component into the dot. Retail reads it back after loading the axis.
+// First turn and negate helper 303. Second turn on vectors in degrees / radians from
+// copy 442/394, negate 437/399, rotation 102/74, both turns in degrees 431.
+// NOT kept: order, guarded countdown, grouping, field pointers or one-caller helpers.
+// The 74 starts the dot on j instead of k and still differs on the normal and two red scales.
+// The 74, 84 and 440 are held as patches.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2602,9 +2628,16 @@ bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_par
 		lighting_pin_color(base, &parameters->lower_base, &parameters->upper_base, &limited_base);
 		lighting_pin_color(&adjusted, &parameters->lower2, &parameters->upper2, &limited_lightmap);
 		real square = length * length;
-		record->color2.red = ((limited_base.red * limited_lightmap.red) * square) * 2.0f + record->color1.red * (1.0f - square);
-		record->color2.green = ((limited_base.green * limited_lightmap.green) * square) * 2.0f + record->color1.green * (1.0f - square);
-		record->color2.blue = ((limited_base.blue * limited_lightmap.blue) * square) * 2.0f + record->color1.blue * (1.0f - square);
+		color3f reflected =
+		{
+			(limited_base.red * limited_lightmap.red) * square,
+			(limited_base.green * limited_lightmap.green) * square,
+			(limited_base.blue * limited_lightmap.blue) * square
+		};
+		vector3f_scale((vector3f *)&reflected, 2.0f, (vector3f *)&reflected);
+		record->color2.red = reflected.red + record->color1.red * (1.0f - square);
+		record->color2.green = reflected.green + record->color1.green * (1.0f - square);
+		record->color2.blue = reflected.blue + record->color1.blue * (1.0f - square);
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
 		real angle = parameters->angle2 * 0.01745329238474369f;

@@ -610,6 +610,18 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // nested `type == 1`/`2` changed checks, split reset guards, and split proximity barrel guards all tie 1101 (re-measured
 // step-first `aim_offset` and ternary blend clamp also tie 1101). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
 // /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r74 (13 untried compiled single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110, 0x1fe0e0,
+// 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=866,
+// mk=185; body unchanged): existing `prop_ref_get` at both `target_type == 1` sites, typed `s_unit_definition` seat
+// lookup, existing `basis_dot_xzy` facing dot (either argument order, `mk=187`), existing `point_offset_along_vector`
+// on follow and lead, scoped `old_type` inside `else if (actor->state != 2)` (`al=864, mk=183`), and `word flags16c`
+// shift-and-test all tie 1101 (`5112 B, fr=0xac`); existing `distance_sq3f` for min-range 1112 (`5100 B, mk=183`);
+// `state == 0` in blend failure 1112 (`5108 B`); `factor = actor->blend` before clamp 1113 (`5100 B`); step-first
+// `vector3f_add` `aim_offset` + `vector3f_add` `aim_point` 1117 (`5096 B, al=836, mk=157`); direct `actor->state = 0;
+// goto transition;` on countdown 1254 (`5132 B, fr=0xb0, al=813, mk=178`); direct inline follow difference-scale
+// dropping `delta` 1089 (`5132 B, al=833, mk=204`, NOT kept: writes out `vector3d_from_points3d` + `vector3f_add_scaled`
+// by hand, drops retail's `[edi+4]/[edi+8]` addressing, and worsens `mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
