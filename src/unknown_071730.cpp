@@ -1039,6 +1039,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // pointers roster first, both description first, either missing or a pending mode gave 470/470/471/471/460
 // with that chain and 452/452/450/450/442 with separate exits. Still missing the call to 0x5b080 after
 // 0x192e60. State and owner still trade registers at +0x7 on the original.
+// M3 lane 3 r383 (H2M_FAST with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, MATCH each run; control 317 at
+// 1597/1589 B). Retail calls 0x5b080 right after 0x192e60, where this source has it, so the expansion here is the
+// inliner's calibration, not a spelling. Forms on the opening registers (the parameter in EBX and the owner in EBP,
+// retail the reverse): the owner read at each use 463 (1610 B); the two session locals declared the other way round
+// 319; the owner local outside the opening block 317 (same code); the owner local ahead of the result flag 317 (same
+// code); the owner's +0x3c pointer read at the top with the sessions 448 (1592 B). Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

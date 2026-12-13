@@ -899,6 +899,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // case 6) 33 (100 B); the nested availability with one `else if (kind == 6)` arm 4 (r104's single extra compare,
 // re-measured with 6). The matching chain's last two arms are identical, so it falls under the 2026-12-10 ruling
 // above: not kept, held as a patch for the maintainer (it would also retire the volatile read). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4; main's body with a
+// plain kind read 32 at 95 B). Forms, all with plain reads: the selection in the handler as `if (kind == 1 &&
+// available) payload; else 1;` 32 (95 B); both fields read through a `const &` to the request 32 (95 B); the selector
+// seeded with 1 and the payload set under the nested tests 30 (94 B); the kind read straight into the selector's
+// argument ahead of the index 30 (95 B); the controller looked up ahead of the selector 31 (95 B, first +0x4). Body
+// unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
