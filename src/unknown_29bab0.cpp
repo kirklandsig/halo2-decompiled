@@ -1598,6 +1598,26 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // are one shared tail, as if both coordinates were written in each arm, y first. On that reading: the two
 // coordinates as scalar locals set in each arm, y first, with no named point 732 (3515 B, frame 0x8c); the same with
 // the named point built from them after the test 753 (3537 B). Body unchanged.
+// F570 (fast, control 456 at 3504/3499 B, +0x100). On the held 16, summing the closing dot k then j then i in a
+// separate inline 10 (also starting with the k/j pair or including the threshold), then halving local_18 in place
+// with *= 0.5 fixes the fstp/movaps pair for 8 at 3499 B, 844 instructions, +0x324. Held as a patch, NOT kept:
+// match-only repeated side-point arms, byte flip, statement and operand orders and one-caller closing sum.
+// Both ja reach 0x29beca instead of 0x29bee5. The two cross products using the up axis's j load forward.k and
+// forward.i first. The rest agrees. On 8, selecting the range test by radius then refining the result for a
+// nonpositive forward dot fixes both jumps but changes jbe/mov/jmp to mov/ja, 580 (select or if/else), separate
+// eligibility 687, selected guards 697, nested 685. Actor heading by field 329, with a velocity pointer 19,
+// both axes by field 329, up by field with velocity pointer 261, object frame inline 245. On 10, nested range
+// or in-place projected scale 10, merged rejections 601, response read once or reciprocal first 317.
+// On 16, point results for the radius, projection or both with x square first 28, distance inline 340-343,
+// shared range flag 629 or predicate 711, first projection before cross 331, up first 305, both first 304.
+// On 456 alone, the closing sum 463, the response read once 648, vector3f_scale and vector3d_from_points3d
+// for the velocity error 697, named up field 456, point difference 663, planar perpendicular 659,
+// speed ceiling in the scale 662, shared range predicate or flag 705/698. Body unchanged.
+// Setting eligibility by radius, then assigning the forward dot test back to the result and doing the side test
+// only on failure 18 (611 exact instructions to +0x9a4, five cross operand pairs and three root products left).
+// Held as a patch, same match-only forms and a result flag retest. With dot_product2d_stepwise there 12,
+// short-range rejection 21, selected sign 573, PIN_126660 clamps 327, cross3f 54, actor heading by field and
+// object velocity pointer 264, projected scale 18.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
