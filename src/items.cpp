@@ -936,6 +936,7 @@ bool function_181db0(long, vector3f *);
 void function_b7740(long, vector3f const *, vector3f const *, bool);
 void function_1c4b00(long, void *, void *, bool);
 transform4x3f *function_b8bd0(long, short);
+void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine);
 
 static __forceinline real item_dot(vector3f const &a, vector3f const &b)
 {
@@ -950,22 +951,6 @@ static __forceinline void item_add_scaled(vector3f *a, vector3f const &b, real s
 {
     a->i += b.i*scale; a->j += b.j*scale; a->k += b.k*scale;
 }
-static __forceinline void item_spin_vector(vector3f *vector, s_item const *item)
-{
-    real i = vector->i;
-    real j = vector->j;
-    real k = vector->k;
-    real projection = (i*item->spin_axis.i + j*item->spin_axis.j + k*item->spin_axis.k) * (1.0f-item->spin_cosine);
-    real cross_i = j*item->spin_axis.k - k*item->spin_axis.j;
-    real cross_j = k*item->spin_axis.i - i*item->spin_axis.k;
-    real cross_k = i*item->spin_axis.j - j*item->spin_axis.i;
-    real direct_i = i*item->spin_cosine;
-    vector->i = direct_i + projection*item->spin_axis.i - cross_i*item->spin_sine;
-    real direct_j = j*item->spin_cosine;
-    vector->j = direct_j + projection*item->spin_axis.j - cross_j*item->spin_sine;
-    real direct_k = k*item->spin_cosine;
-    vector->k = direct_k + projection*item->spin_axis.k - cross_k*item->spin_sine;
-}
 
 struct s_item_flags_view_10b850
 {
@@ -979,7 +964,7 @@ struct s_item_flags_view_10b850
     byte flag6 : 1;
     byte flag7 : 1;
 };
-// score 813 (was 824): Frame 0x154 versus 0x12c, entry Boolean byte stores and settle/bounce order still differ. GA16 (18 fast trials, control 813 at 4096/4096 B, al=807, mk=589, body unchanged): settle-first `((surface && floor && slow) || (slow && item->value_13a >= 4)) && !(collision.value_58 & 0x20)` reproduces retail's exact 0x10bb6f..0x10bc2f split bounce-header/settle CFG (alone 929, +if/else correction 913 mk=530, +single-store value_13a 919 mk=524, +cross3f & SSE ternary abs 882 fr=0x13c); rotate_direction-shape `item_spin_vector` (dot3f + unhoisted 1-cos) 841 (al=763, mk=552; direct ijk 883; by-val axis/sin/cos 821 al=752 mk=553, +cross3f_staged 823 mk=527; +settle_cond 897 al=683, +cross3f_staged 884 ins=877/877 al=644, +ifelse 912 mk=498); full clean combo (settle_cond + ifelse_corr + single_13a + spin_rot_dir + cross3f_staged + cross3f/SSE-abs + early settled/collision.unknown24 + TEST_FIELD_BIT flag4 + vector3f_add_scaled/vector3d_from_points3d) 888 (4061 B, fr=0x13c, al=567, mk=399), +word_flags_set+surface_early+bit14 877 (4073 B, mk=378; no vecray 871; no sse_flow 894 fr=0x14c; by-val spin 881 mk=364); diagnostic match-only fr=0x12c combo (1-caller 2-def flag helper + scoped ray) 814/808 (exact 4096/4096 B, +0x3e, fr=0x12c, al=469, mk=343, all 24 call sites within 0-1 insn of retail, NOT kept: blocked on 0x16a040 noinline and multi-caller flag helper). GB20 (24 fast trials, 8 peers MATCH, 0x10b4d0 140, body unchanged at 813): typed s_collision_result_1697c0 dropping byte* hit/normal/point refs 877 (fr=0x144, exact retail slow-dot registers); + cross3f/SSE ternary abs 955 (fr=0x13c, mk 430; + dot3f 955); + settle-first/if-else count/if-else correction 887 (mk 374); + word_flags_set/early settled+unknown24+surface/TEST_FIELD_BIT bit14+flag4 875 (mk 384; + vector3f_add_scaled/vector3d_from_points3d/vector3f_scale 875 mk 378); + by-val spin + cross3f_staged 843 (4096/4096 B, mk 308); + unhoisted item spin + cross3f_staged 869 (mk 362; + existing function_16a040 931 fr=0x130 al=761 mk=340); + existing include/axis_rotation.h function_x84d9e8 + cross3f_staged 879 (fr=0x13c, 870/877 insns, mk 276 vs baseline 513 — only the 5 entry dead-byte-store and 2 gravity-reload insns remain; + function_16a040 928 fr=0x130 al=653 mk=283); on 813 base: normalize3d.h vector3f_scale angular 822 (inline dot 822), cross3f orient 813, s_item_definition + TEST_FIELD_BIT 842, spin jki unhoist 823, spin cross3f+dot3f 1047, unhoist spin 829 (+ cross3f_staged 826), function_x84d9e8 + cross3f_staged 846, single-exit outer if 813, no-ternary single_13a 891, typed+SSE+wflags+spin+cstage without settle-first 906. GB22 (15 fast trials, 7 peers MATCH, 0x10b4d0 140, body unchanged at 813): on 813 base, 1-def field_bit_test 898 (+ typed s_collision_result_1697c0 859 at 4096 B), physics_gravity_get swapped 865, vector3f_add carrier 813, 1-bit s_item/s_item_definition bitfields + TEST_FIELD_BIT 813, separate update_position + vector3f_add 858; on GB20 clean stack (874, fr=0x13c), 1-def field_bit_test 856, separate update_position 878, vector3f_add 874, item_apply_gravity 878 (still folds gravity); match-pursuit probe combining typed collision + GB20 clean stack + 2-def flag helper + scoped ray reaches 771 (4101 B, +0x3e, fr=0x12c, al 807->361, mk 589->367, marker spin/tail byte-exact; + vector3f_add 771, + item_apply_gravity 773, without settle-first 836; NOT kept: 1-caller flag helper and scoped ray duplicating noinline 0x16a040).
+// score 779 (was 813): Frame 0x154 versus 0x12c, entry Boolean byte stores and settle/bounce order still differ. GA16 (18 fast trials, control 813 at 4096/4096 B, al=807, mk=589, body unchanged): settle-first `((surface && floor && slow) || (slow && item->value_13a >= 4)) && !(collision.value_58 & 0x20)` reproduces retail's exact 0x10bb6f..0x10bc2f split bounce-header/settle CFG (alone 929, +if/else correction 913 mk=530, +single-store value_13a 919 mk=524, +cross3f & SSE ternary abs 882 fr=0x13c); rotate_direction-shape `item_spin_vector` (dot3f + unhoisted 1-cos) 841 (al=763, mk=552; direct ijk 883; by-val axis/sin/cos 821 al=752 mk=553, +cross3f_staged 823 mk=527; +settle_cond 897 al=683, +cross3f_staged 884 ins=877/877 al=644, +ifelse 912 mk=498); full clean combo (settle_cond + ifelse_corr + single_13a + spin_rot_dir + cross3f_staged + cross3f/SSE-abs + early settled/collision.unknown24 + TEST_FIELD_BIT flag4 + vector3f_add_scaled/vector3d_from_points3d) 888 (4061 B, fr=0x13c, al=567, mk=399), +word_flags_set+surface_early+bit14 877 (4073 B, mk=378; no vecray 871; no sse_flow 894 fr=0x14c; by-val spin 881 mk=364); diagnostic match-only fr=0x12c combo (1-caller 2-def flag helper + scoped ray) 814/808 (exact 4096/4096 B, +0x3e, fr=0x12c, al=469, mk=343, all 24 call sites within 0-1 insn of retail, NOT kept: blocked on 0x16a040 noinline and multi-caller flag helper). GB20 (24 fast trials, 8 peers MATCH, 0x10b4d0 140, body unchanged at 813): typed s_collision_result_1697c0 dropping byte* hit/normal/point refs 877 (fr=0x144, exact retail slow-dot registers); + cross3f/SSE ternary abs 955 (fr=0x13c, mk 430; + dot3f 955); + settle-first/if-else count/if-else correction 887 (mk 374); + word_flags_set/early settled+unknown24+surface/TEST_FIELD_BIT bit14+flag4 875 (mk 384; + vector3f_add_scaled/vector3d_from_points3d/vector3f_scale 875 mk 378); + by-val spin + cross3f_staged 843 (4096/4096 B, mk 308); + unhoisted item spin + cross3f_staged 869 (mk 362; + existing function_16a040 931 fr=0x130 al=761 mk=340); + existing include/axis_rotation.h function_x84d9e8 + cross3f_staged 879 (fr=0x13c, 870/877 insns, mk 276 vs baseline 513 — only the 5 entry dead-byte-store and 2 gravity-reload insns remain; + function_16a040 928 fr=0x130 al=653 mk=283); on 813 base: normalize3d.h vector3f_scale angular 822 (inline dot 822), cross3f orient 813, s_item_definition + TEST_FIELD_BIT 842, spin jki unhoist 823, spin cross3f+dot3f 1047, unhoist spin 829 (+ cross3f_staged 826), function_x84d9e8 + cross3f_staged 846, single-exit outer if 813, no-ternary single_13a 891, typed+SSE+wflags+spin+cstage without settle-first 906. GB22 (15 fast trials, 7 peers MATCH, 0x10b4d0 140, body unchanged at 813): on 813 base, 1-def field_bit_test 898 (+ typed s_collision_result_1697c0 859 at 4096 B), physics_gravity_get swapped 865, vector3f_add carrier 813, 1-bit s_item/s_item_definition bitfields + TEST_FIELD_BIT 813, separate update_position + vector3f_add 858; on GB20 clean stack (874, fr=0x13c), 1-def field_bit_test 856, separate update_position 878, vector3f_add 874, item_apply_gravity 878 (still folds gravity); match-pursuit probe combining typed collision + GB20 clean stack + 2-def flag helper + scoped ray reaches 771 (4101 B, +0x3e, fr=0x12c, al 807->361, mk 589->367, marker spin/tail byte-exact; + vector3f_add 771, + item_apply_gravity 773, without settle-first 836; NOT kept: 1-caller flag helper and scoped ray duplicating noinline 0x16a040).
 // GA10 (17 fast trials, baseline 813 at 4096/4096 B, body unchanged): byte_flags_set 871 (fr=0x148); spin no-hoist / direct-mem +
 // cross3f_staged 858/880 (mk 763->718/697); item_dot i+j+k 813; vector3f_add_scaled + vector3d_from_points3d 890 (fr=0x148, exact
 // [edi]/[edi+4]/[edi+8] integration/ray); SSE >=0 flow abs 907 (fr=0x13c); TEST_FIELD_BIT flag14/flag4 + tail cross3f_staged 841;
@@ -1828,6 +1813,18 @@ struct s_item_flags_view_10b850
 // amount from the tick-length local 901 (4137 B); the lift as a ternary 813 (same code); the entry's early return as one
 // enclosing `if` 813 (same code); the clamp's cast outside the ternary 888 (4067 B); `slow` declared ahead of `floor`
 // 858. Body unchanged; still BLOCKED-BY 0x16a040.
+// AC725 tried rotate_vector_146320 alone 845, with cross3f_staged on both bases 836. With TEST_FIELD_BIT
+// for bits 14 and 4, 798 and 779 respectively. Kept all three. Both shifts are present, cosine stays in
+// XMM2 across the copy and the last three stores are consecutive. 4111/4096 bytes. The marker calls at
+// 0x10c52e..0x10c554 are one row early and the call at 0x10c7a7 one late.
+// On the opening body, collision_test_points alone or with point_offset_along_vector 896/896.
+// vector_basis_cross for flow or orientation 935/818, matrix_cross 818. Both point helpers with
+// vector_basis_cross for flow 919, ordered absolute value 912, also dot3f 912. Ray and flow share
+// esp+0xb8 in a 0x130 frame but the carrier stays at esp+0x37. Adding test_bit at entry and gravity,
+// physics_gravity_get twice or word_flags_set on contact 862/892/949.
+// test_bit on object reads, entry and gravity, or object reads plus function_0bfe20 862/838/860.
+// Setter alone 897, all item and tag tests 855, late tests 950. game_seconds_to_ticks_round 813.
+// Surface material field 813, full collision index 842, both 842, direct material argument 842.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
@@ -1972,30 +1969,30 @@ void __stdcall function_10b850(long object_index)
         function_b7740(object_index, &velocity, &angular, false);
         function_1c4b00(object_index, &velocity, &angular, 1);
         if (settled) function_10d5f0(object_index);
-        if (item->object_flags & (1 << 14)) function_bb950(object_index, true, real_to_long((real)g_510c54->field_2_3 * 15.0f));
+        if (TEST_FIELD_BIT((item->object_flags >> 14) & 1)) function_bb950(object_index, true, real_to_long((real)g_510c54->field_2_3 * 15.0f));
     }
-    if (item->flag4)
+    if (TEST_FIELD_BIT(item->flag4))
     {
         s_object_marker marker;
         if ((item->flags_c1 & 1) && function_b8d30(object_index, 0xc0000c1, &marker, 1, false))
         {
             transform4x3f matrix = marker.matrix;
-            item_spin_vector(&matrix.forward, item);
-            item_spin_vector(&matrix.up, item);
-            item_cross_product(&matrix.up, &matrix.forward, &matrix.left);
-            item_cross_product(&matrix.left, &matrix.up, &matrix.forward);
+            rotate_vector_146320(&matrix.forward, &item->spin_axis, item->spin_sine, item->spin_cosine);
+            rotate_vector_146320(&matrix.up, &item->spin_axis, item->spin_sine, item->spin_cosine);
+            cross3f_staged(&matrix.up, &matrix.forward, &matrix.left);
+            cross3f_staged(&matrix.left, &matrix.up, &matrix.forward);
             function_30bf0(&matrix.forward); function_30bf0(&matrix.left); function_30bf0(&matrix.up);
             function_b92d0(object_index, &marker, &matrix);
         }
         else
         {
-            item_spin_vector(&item->forward, item);
-            item_spin_vector(&item->up, item);
+            rotate_vector_146320(&item->forward, &item->spin_axis, item->spin_sine, item->spin_cosine);
+            rotate_vector_146320(&item->up, &item->spin_axis, item->spin_sine, item->spin_cosine);
         }
         function_30bf0(&item->up);
         vector3f side;
-        item_cross_product(&item->up, &item->forward, &side);
-        item_cross_product(&side, &item->up, &item->forward);
+        cross3f_staged(&item->up, &item->forward, &side);
+        cross3f_staged(&side, &item->up, &item->forward);
         function_30bf0(&item->forward);
     }
 }
