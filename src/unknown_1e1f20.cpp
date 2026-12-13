@@ -1750,6 +1750,30 @@ void swarm_leader_detach(long actor_index);
 // `unknown00a`/`unknown007`/`unknown009`, existing `actor_query_object` in unit detach, one-call `for` and in-condition
 // `prop`/`other` declarations, `s_slot_memory_entry &` reference in memory body, and file-local force-inline prop-release
 // helper taking one or two pool pointers all tie 297 (996 B, fr=0x24). Body unchanged at 59.
+// M3 lane GD r68 (17 compiled untried fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on
+// main, a 1-bit bitfield struct view with `TEST_FIELD_BIT` on bit 3 scores 54 (`976 B, 283/283 insns`, -5 under bar,
+// emits `shr`/`test` without the dead-slot byte store). On the 4-form, `s_slot_handler const &handler` with a `stop`
+// local ties 4 (`980 B`, same code). On handler-named H (15 trials): outer `node` assigned from `function_26be30`,
+// 3-use `prop_index` and 2-use `g_502418` pool locals in the prop walk, 2-use `owner_ref` pointer in the prop scan,
+// `unsigned short memory_index`, `s_slot *slots` for both slot accesses, `s_slot_handler const &handler`, combined
+// walk/scan locals with a `for` counts loop, peeled `function_1e46c0` actor walk, a file-local step using existing
+// `data_find_index` (without `result = 0`), `slot_index <= 3`, `(long)slot_index < 4`, and `memory_index <= 3` all
+// tie 297 (`996 B, fr=0x24`); dropping `owner` in the memory loop (`memory->type = NONE`) 304 (`998 B, fr=0x28`);
+// direct `data_next_absolute_index_inlined` scan loop 400 (`1060 B, fr=0x28`). Body unchanged at 59.
+// M3 lane GD r70 (16 compiled untried fast trials + 2 repros with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0,
+// 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40; 4-form
+// rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the 4-form (3), a `handlers`
+// table pointer with direct `handlers[...]->stop` (no `stop` local), `g_46eeb8[...][0].stop` directly, and
+// `((long)slot_index << 6)` byte-offset type and call arg all tie 4 (`980 B, +0x40`, same code). On handler-named H
+// (13): `value != false` at `0x203ed0` 298 (`996 B, fr=0x24`); a file-local iterator step with `byte *result = 0;` and
+// no `result = 0;` in `else` flips back to retail's `fr=0x20` layout and places `lea` after `test ecx, ecx` (`196`,
+// `964/980 B, +0x19a`, matching all 111 prefix and 138 suffix insns while reloading `g_50241c` inside the scan);
+// file-local iterator steps using `bit_vector_test`, early-return `index < 0` or found index, `iterator->index` before
+// `result` with a `salt` local, `while`-loop bit scan, or a file-local iterator init helper, plus a typed prop-owner
+// struct, inlined `g_4f55d0->active` init, `object_get` typed `unit->type == 0`, `s_slot_header` cast, and `for`-loop
+// prop scan all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

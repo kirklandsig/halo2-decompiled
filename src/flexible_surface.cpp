@@ -1549,6 +1549,30 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // fr=0x1c`), `vector->j` and `vector->i` after `dot3f` 159 (`880 B, fr=0x1c`), `vector3f_assign` output 172 (`903 B,
 // fr=0x20`), no-rate/no-fraction draw 209 (`864 B, fr=0x1c`); on `vector->j` at top (`880 B, fr=0x20`): two-step `cross_k`
 // and retail operand order tie 118 (`880 B`), dropping `dot` local 149 (`fr=0x1c`). Body unchanged at 114.
+// M3 lane 1 r243 (fast screens with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH each run;
+// control 114 at 884/880 B, +0x2, aligned 86, masked 43; without the last five the reduced image calls the turn out
+// of line and reads 414 at 615 B). Forms: the rate read after the fraction's draw 185 (881 B: the `movsx` load is
+// then retail's, but the whole seed step runs ahead of the clock's loads and the time keeps its `fst`); the same with
+// no rate local (the field in the product) 163 (881 B, aligned 79); the rate `short const` 114; the time `real const`
+// 114; the time's product under an explicit `(real)` cast 114 (the three 114s the same code); the oscillation's
+// argument in a named real 119 (887 B, aligned 70, masked 38: the head is main's, so the rise is not kept).
+// Re-measured, already listed: the gust clamped in a local 146 (896 B); the tick count in a named real ahead of the
+// draw 190 (894 B). Body unchanged.
+// M3 lane GB r131 (20 untried compiled fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x1eb640 all MATCH throughout, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c, 209/209 insns,
+// al=146, mk=59; body unchanged): head forms on 114: `(long)g_510c54->field_2_3` cast after `fraction` 163 (`881 B`);
+// `(real)game_time * (real)(long)field_2_3` with `oscillation` before inline draw 191 (`880 B`, same 191 with `long
+// rate` or `oscillation * oscillation * draw`); `(real)(long)field_2_3 * (real)game_time` before `fraction` 147 (`884
+// B`, recovers `fstp/fld [esp+8]`, late `esi`); first draw via `random_unit_vector` 119 (`887 B, al=128`). Rotation
+// forms: inline `0x177d10` pattern (`s`/`c` locals, `g_4417f0` axis, `axis_k`, `cross_j/k/i`) 82 (`880/880 B, fr=0x1c,
+// 209/209, al=130, mk=68`, NOT kept: expands existing `rotate_direction` by hand and worsens masked diff 68 vs 59;
+// with `j,k,i` dot or `random_unit_vector` 159 at `864 B`, + `vj` 151 at `880 B`); file-local helpers with `axis_k`
+// `cross_j/k/i` 155 (`880 B, fr=0x18`), `(1-c)*dot` `j,k,i` `cross_j/k/i` 140 (`884 B`), `vj` + `j,k,i` + inline
+// `cross_i` 144 (`883 B, +0x35, fr=0x20`), `vj` + `j,k,i` + `cross_j/k/i` 112 (`881 B, +0x35, fr=0x20, 209/209, NOT
+// kept: 1-caller helper and -2`), `vj` after `cross_j` 115 (`885 B, fr=0x20`), `vj` + `vk` 160 (`894 B, fr=0x24`),
+// combined time-first + `random_unit_vector` + `vj` helper 197 (`880 B, +0x2a, fr=0x20`); `s`/`c` locals before
+// `random_unit_vector` with `rotate_direction` 162 (`863 B`) or `function_x84d9e8` 145 (`880 B`); direct `g_4417f0`
+// axis with `rotate_direction` 164 (`864 B`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

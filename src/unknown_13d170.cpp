@@ -1865,6 +1865,34 @@ struct s_physical_block_iterator
 // ages `MAX(x, 0)` 260 (1193 B); the default arm as `case 2:` with `default: __assume(0);` 201; `better` declared ahead
 // of the pages test 201; the default comparison written `candidate->pages * best_age < best.pages * age` 201 (the 201s
 // the same code). Body unchanged.
+// M3 lane GB r128 (15 compiled untried fast trials + 1 repro with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc, fr=0x1054, al=121, mk=93; body unchanged): dropping `s_physical_block_iterator` for plain
+// `s_record_pool_iterator` shrinks the frame to `0x1050` (`+0x1`; 212 on HEAD, 82 on the 68 lead), confirming the
+// wrapper struct is retail's `0x1054` frame. On clean HEAD: sibling `function_13d8b1`, `pages + best.offset`, and a
+// shared `limit` pointer across entry and closing clamp all tie 201 (same code); reordering cases to `default, 1, 0`
+// without the case-0 helper gives 204 (`al=119, mk=84`). On the `blocks`-local two-stage lead (68 at `1213/1213 B,
+// +0x338, al=64, mk=48`): `function_13d8b1`, `pages + best.offset`, both together, shared `limit` pointer, `long const
+// &size` in the page-count helper, and pointer out-parameter page-count helper all fold to 68 (`scEDI=0, resEDI=0`);
+// hoisting `entry->previous = NONE` above the head `if/else` gives 67 (`al=56, mk=31`, still `scEDI=0, resEDI=0`). Body
+// unchanged at 201.
+// M3 lane GC r66 (28 untried compiled fast trials + 1 repro + 1 pragma diagnostic across 2 batches with 0x13d320 and
+// all 6 file peers 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at
+// 1214/1213 B, +0x1cc; body unchanged): on clean HEAD, `s_data_datum_iterator` and `#pragma inline_depth(1)` tie 201,
+// swapped admission/scan compares give 204, and single-`if` duplicated-head insertion with fresh predecessor reload
+// gives 212 (1227 B). On the held 35 lead (repro 35 at 1213/1213 B, +0x338, `al=95, mk=9, scEDI=0, resEDI=0`): folding
+// `pages`'s loop-depth-1 walk reference into memory (`offset - best.offset < pages`) drops `pages`'s Pass-1 penalty
+// while keeping `ret 0xc`, matching all 307 prefix instructions (including `maximum`/`bit` EDI/EBX) and all 72
+// insertion-tail instructions (including `result`/`NONE` EDI/EBX) verbatim and differing only on the 17-insn overlap
+// check (97 at 1213 B, +0x356, `mk=12, scEDI=1, resEDI=1`); splitting the shifted base into a single-return `if/else`
+// (`base + 1` vs `base`) inside the page-count helper or inline also snaps both pairs (`scEDI=1, resEDI=1`) but shifts
+// `size` to EDX / `ret 8` (369 / 306; stays 369 / `ret 8` even with callers 0x12de70 and 0x218850 linked); `base + 1`
+// without `else` keeps `ret 0xc` at 383 (helper) / 347 (inline, `scEDI=0`), `(size + mask) >> shift` 406 (`ret 8`),
+// bool-add page count 384 (`ret 0xc`), single-`if` duplicated-head insertion (pooled or direct) 56, swapped walk `&&`
+// 66, swapped admission/scan compares 39, `pages < limit` / `>=` clamp 37 / 36; while `base` + `count++`, `(size,
+// physical)` helper order, `const` physical pointer, `s_data_datum_iterator`, nested `!busy` oldest test,
+// `block->offset + block->pages`, unsigned mask + `+= 1`, mask-before-shift, direct `data_next_absolute_index_inlined`
+// loop, all-site block-lookup helper, and `memcpy` for `best` all tie 35. Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

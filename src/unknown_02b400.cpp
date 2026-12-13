@@ -1632,6 +1632,67 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (`&volumes[i]`, five uses) 821; that with the scan form above 826; a `point3f const *position` for the exclusion and
 // the scan 822 (same code); the volume pointer with that position pointer 821, with the split store 821. Body
 // unchanged.
+// The state still arrives on the stack. With and without a separate sphere test, the nonnegative
+// count gives 907/886, the list helper 892/877, the list copy 1286/1281. The test alone gives
+// 875. The guarded sphere test gives 792 at 3531 bytes, still ret 8.
+// On the guarded list with float draws, vector3f_assign for both branch results keeps all three
+// products in each lifetime arm, 795 before or after the store. Retail shares only the y product.
+// One inverse 875, return by value 836 either way, vector3f_scale 871. A component jitter helper
+// stays out of line three times, 1136 to 1186. With real_point3d_set on the transform input,
+// direct, in-place, scaled-add and live tick 824, vector3f_scale 859, step then vector3f_add 809,
+// force fields 818, x and z per branch 822. A coordinate helper for the first, second or both
+// transforms gives 795/824/795, field stores 824, axis loops 929, with vector3f_scale 858,
+// force fields 815 and split products 818. NOT kept: order, repeated guard and one-caller helpers.
+// The 792 and 795 forms are held as patches. The 795 with the coordinate helper keeps EBX and
+// the call but is 64 bytes short and takes 0x36b50 from 242 to 249.
+// M3 lane GB r128 (18 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70
+// MATCH unless noted, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
+// c=2, ret 8; body unchanged): making 0x38450 a `__thiscall` method on the state struct (untyped or typed, caller
+// updated together) ties 822 on HEAD (`c=2, ret 8`), 893 on the `if (volume_count > 0)` bundle (`al=259, mk=198, c=3,
+// ret 4`, same as `__stdcall` 893 at `al=257, mk=196`), and 967 without the volume guard (`c=2, ret 8`); making
+// 0x38390 a `__thiscall` method regresses 0x38390 to 2 while tying 822 on HEAD (alone or with `__thiscall` 0x38450),
+// 977 without the volume guard (`c=2, ret 8`), and 814 with `if (volume_count > 0)` (`c=3, ret 4`). On HEAD (`c=2`):
+// `PIN` on an inline player-count getter 822, pre-gravity lifetime store inside `else` 848 (`al=813, mk=640`), a
+// forced-inline four-argument jitter helper 857, and an inline structure getter 871. On `if (volume_count > 0)`
+// (`c=3, ret 4, fr=0xd0`, match-only): mid-arm lifetime store and a vector-scale helper tie 893, a forced-inline
+// point-transform helper 863 (`+0x52, al=257, mk=188`), and `transform4x3f const &` references with `short` player
+// clamp, preloaded jitter, and bounds-pointer spawn 814 (`3451 B, +0x26, al=307, mk=229`; plain `inline`
+// `random_real_range_28580` breaks 0x28580 at 193 and ties 814). Still blocked by `0x38390` inlining on `for` and
+// lifetime-arm tail-merging. Body unchanged at 822.
+// The definition still comes from ESP+0xd8 instead of +0xd4. Signed positive count before
+// list access with i != count / unsigned index / inclusive last index / unsigned size
+// 1280/845/868/845. On the separate volume call with float draws and vector3f_assign
+// 1282/795/735/795. Lifetime from a sampler / conditional update / early return / field
+// 871/854/871/880, returned reciprocal 875, sampled scale through vector3f_scale 854.
+// Dividing the setter inputs by the field or a local 854 each, right multiplier on all
+// or k only 795 each, force copy 799, per-input reciprocal 872. Gravity in the k argument
+// before or after moving the lifetime store past the divide 778 each. Both divisions use
+// XMM0 but each branch now subtracts gravity. Rotation by function_2477b1 on the first /
+// second / both / both in place 821/819/846/1066, with the volume call 815/815/820/939.
+// On the vertical argument form, gravity read once / subtracted after the setter 805/782,
+// divided inputs / force fields 855/855, combined scale and gravity helper 870, gravity
+// read once with left multiplier 805. Held 735 and 778 as patches. NOT kept: order, changed
+// arms, one-caller helper and the repeated guard on 778. Both shorten the body and raise
+// 0x36b50 from 242 to 249.
+// M3 lane GD r69 (24 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH
+// except the `0x38390` compare probe, 0x36b50 242 throughout, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
+// c=2, ret 8; body unchanged): standalone on main (`c=2, ret 8`): `long end = start + count; for (long j = start; j <
+// end; ++j)` 831 (3483 B); `vector3f_assign` acceleration + `vector3f_add_scaled` velocity 826 (3483 B); explicit
+// `((r + r) - 1.0f)` via `random_real_28580()` emits retail's unfolded `fadd st(0), st(0)` at all 3 jitter draws 857
+// (3499 B) and all 9 `[-1, 1]` draws 875 (3511 B, masked 421 -> 398); typed definition view +
+// `point_offset_along_vector` 822 (3483 B, same code); asymmetric `x, z, y` lifetime arms (`inv * vz` vs `vz * inv`,
+// `inv` before `particle->lifetime = life`) 848 (3499 B); `vector3f` force/accel split (`i, k, j` vs `vector3f_assign`)
+// 895 (3531 B); `vector3d_from_points3d` + `length_sq3f` in both volume loop and exclusion 840 (3483 B); `point3f
+// const *` camera pointer 847 (3499 B); `0x38390` inline-cost probes: `vector3d_from_points3d` inside `0x38390` keeps
+// `0x38390` MATCH and ties 822 (`c=2`), swapped radius compare breaks `0x38390` while tying 822 (`c=2`). On the
+// `if (volume_count > 0)` (`c=3, ret 8, fr=0xcc`) and guard-free `while (i < volume_count)` (`c=3, ret 8, fr=0xcc`)
+// retail-shaped bases: `if (volume_count > 0)` base 854 (`nearby_count` beside `nearby[32]` 847); `vector3f_assign`
+// symmetric/asymmetric lifetime arms 880/880 (873 late `nearby_count`), `x, z, y` asymmetric 845, Arm-1 `/` vs Arm-2
+// `vector3f_assign` 873, and explicit `vy = inv * vy` at the join 874 all still tail-merge `vx * inv` and `vz * inv`;
+// only splitting Arm 1 `accel.i/k/j` against Arm 2 `vector3f_assign` stops tail-merging without moving
+// `particle->lifetime = life` after gravity (846 / 839 at exact 3483 B, keeping all three products in both arms);
+// `(r + r) - 1.0f` on all 9 draws emits all 9 `fadd st(0), st(0)` at 890 (3435 B); guard-free `while` with asymmetric
+// `vector3f_assign` / `x, z, y` 887 / 869. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
