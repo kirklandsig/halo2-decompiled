@@ -1407,6 +1407,16 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // from the body array 28 [0]; the rigid body pointer `* const` 28 [0]; the body array assigned, then `+=
 // rigid_body_index` 28 [0] (the three the same code); the index parameter `dword` 101 [189]; the kind-7 route as
 // `return type == 1 ? 0xc : 1;` 94 [0]. Body unchanged.
+// AC r698, long / byte type, case 0 through the object bit. Typed body output, body output paired with
+// the returned type or type output after the body lookup 89/24 each, all 256 bytes, caller matched.
+// Returning the body with the type as output 122/111, handle and type together 116/93 (caller 194/9).
+// Header array with absolute slot output 97/88. Returning model storage and byte displacement together,
+// selecting before headers, after headers or after type 115/120 each. Displacement into a model lookup
+// in the same three places 115/120, 115/121, 117/121 (all displacement forms cost 0x1d5bf0 194).
+// Using the graph model and body of 0x1d6630 directly or with a body output 89/24, selecting at both
+// flag reads or in the predicate 100/113 (caller 14).
+// Graph lookup on the general route 127/116 (caller 153/194), direct type first 109/100 (caller
+// 154/168). The 24s still scale ECX in place. NOT kept: order, one-use locals and one-caller helpers.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

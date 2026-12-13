@@ -915,6 +915,18 @@ struct s_flagged_keys
 // 0x19c190 lost at 6); the flagged key taken from `keys[count - 1]` 134 (first +0x12); the key count bumped after the
 // flagged arm instead of in the store 87 (first +0x35); the sorter declared at function scope 65 (the same code).
 // Body unchanged.
+// AC r698, key read before the flagged append, pool / remembering iterators. Returning the updated cursor
+// by value with data_next_absolute_index_inlined or data_find_index gives the memory compare and latch
+// reload but saves the old handle, frame 0x1a8, 142 each. A fresh cursor from the previous one, its two
+// fields or a const pointer also reloads, 121 each (frame 0x1b8). From pool and slot 223. Clearing the handle,
+// whole position or returning an empty cursor on exhaustion 165/172/172, returning the remembering step 151.
+// Slot in and out 64/64, by-value input and cursor output 132/139, commit on success 123/139, cursor result
+// with datum output 283/290. Slot result with either scan 137 (0x19c190 at 6), slot updated only on success
+// 139/64 or after the flag store 145/145. The short slot forms keep the bound in a register.
+// Taking only the datum from the returned cursor and saving the slot in the step 229, on success 217.
+// Consuming its slot before or after the flag update 223/208. NOT kept: one-use key, larger frames.
+// Returning just the slot and datum or writing them together keeps 0x198 but hoists the bound
+// into EDI. Pool step 67/67, remembering step 143/143, either index scan with the setter 138/138.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
