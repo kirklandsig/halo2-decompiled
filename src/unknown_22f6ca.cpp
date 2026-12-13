@@ -791,6 +791,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // both together 168/181/168. Applying saved activity with the live screen
 // for all passes, the last two or models 56/23/23, with its animation
 // record 56/23/23.
+// M3 lane 15 r223 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
+// model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
+// (421 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
