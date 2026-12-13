@@ -7931,6 +7931,20 @@ public:
 // B); combined `if (!has_rounds || !dual[hand])`, nested `if (unit->actor_index != NONE)`, and `if`-assigned
 // `dual_wieldable` all tie 495 (same code). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
 // 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GD r74 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=503, mk=129; body unchanged): existing
+// `unit_at_masked_index` at all lookups with the first-pass `0x2c0` loop-bound reload or with `magazine_count` dropped
+// 488 each (-7 under keep bar, retail's 1785 B, `dl`/`bl` flags, `al=481, mk=125`); `unit_at_masked_index` with
+// existing `function_101240` alone 490 (`1785 B, mk=124`), with existing `function_101640` alone 494 (`1787 B`), with
+// existing `unit_action_pool_hand_weapon_get` or `function_cbd50` 507 each (`1803 B, al=421`), with `function_101640`
+// and `unit_action_pool_hand_weapon_get` 504, with all four plus `0x2c0` reload 492 (`al=415`), with typed weapon and
+// magazine structs plus `101240`/`101640` 498, with early `held_weapon` and definition lookup ahead of the weapon-empty
+// compare plus `101240`/`101640` 493; a three-site file-local force-inline definition-match helper alone ties 495
+// (still expanding `0x106030`), and with the unguarded `while` first pass keeps `0x106030` a call at the slot loop and
+// expanded at the held loop at 515 (`1767 B, al=421, mk=119`); `short i` in the 4-slot loop 546 (`fr=0x44`); indexed
+// `unit->weapon_object_indices[i]` local without the `slot` pointer ties 495. Still BLOCKED-BY 0x106030 and held-pair
+// escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9771,6 +9785,20 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // non-escaped local out-pointer still lets MSVC reuse `xmm0` across `jbe`). On the 48 lead (`50` lead + `stun_rate`):
 // direct shake / direct pointer lerp 386 / 386; pointer lerp with named `range` / direct `range` + named `minimum` +
 // fraction 102 / 102 (`1602 B, +0x478`). Body unchanged.
+// M3 lane GD r74 (21 compiled fast trials, 20 untried + 50-lead control, with all 9 matched peers 0xc98a0, 0xc42e0,
+// 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0 MATCH and 0 caveats every run; control 62 at
+// 1602/1602 B, +0xc6, fr=0xb8, al=141, mk=23; body unchanged): on clean main, `0xc98a0` reordered `(unit_index, type,
+// value, direction)` combined with existing `function_138860()` or `!function_138880()` 58 each (`1602 B, mk=19`, +
+// both `0x15cbf0` players named 130 at `1598 B, mk=17`), with `s_tag_array` grenade/stun-globals reads or a two-site
+// file-local inline tag getter 56 each (`1602 B, mk=21`, -6 under bar; `s_tag_array` alone ties 62); direct shake
+// through an inline const member function (computation only or test+call), commuted direct `(max - min) * fraction`,
+// direct `span` computed first, and a 12-byte shake struct const reference all propagate into `definition`, promote it
+// to `EBX`, and reuse `xmm0` across `jbe` at 383 (`1610`/`1614 B, +0x7`); named `range` with a `real_bounds const &`
+// 116 (`1602 B, mk=15`). On the held 50 lead (`50` at `1602 B, +0x478, mk=15`): inline const member function, commuted
+// direct shake, direct `span` first, direct `range` with `real const &minimum`, and 12-byte shake struct const
+// reference all give 386 (`1602 B, +0x7`); named `range` with `real_bounds const &` 111 (`1598 B, +0x417, mk=5`);
+// `!function_138880()` 124 (`1598 B, +0x247`); direct `range` with named `minimum` 102 (`1602 B, +0x478, mk=10`). Body
+// unchanged at 62.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
