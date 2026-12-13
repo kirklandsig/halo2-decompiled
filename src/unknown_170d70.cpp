@@ -1683,6 +1683,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // Read the default angle, aspect, both divisors or horizontal angle and aspect before the
 // copy 326/326/319/361. Divide the ratio in place 313. An inline for the vertical angle 326,
 // updating both fields 199, also returning the half angle 199.
+// M3 lane 3 r383 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 126 each
+// run; control 199 at 1468/1464 B, aligned 176). The closing dot as dot3f(&view->forward, &original) 302 (1464 B, aligned
+// 251: the tail then reads the forward components through EAX as retail, but the helper renumbers the first rotation);
+// with the arguments swapped 302 (same code); either one with the differences written k, j, i 302 (aligned 253); the
+// clamp's `limit` declared at the top, after the forward copy or ahead of the cross product 199 each (same code). Body
+// unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

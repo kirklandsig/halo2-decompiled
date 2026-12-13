@@ -809,6 +809,16 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // bool() const` stays `99` (`30/95 B`, `0x1d3f0` `68`); a force-inline function-pointer getter `98` (`31/95 B`, `77`);
 // a member-initializer list computing all three fields `101` (`28/95 B`, `96`). The palette creation stays out of line
 // in every straight-line form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane 1 r242 (H2M_FAST with 0x1d3f0, 0x158f0, 0x159b0 and 0x15a60; control 99 at 30 B, 0x1d3f0 77; the three
+// texture siblings read 3 each on the reduced image as before): the result and flag as two conditional expressions on
+// the pointer 103 at 26 B (96); the creation through the device's status-returning inline entry into a local pointer,
+// a success-and-pointer test storing the pointer and returning true, else storing it and returning false, 87 at 42 B (77;
+// status-code padding); diagnostics re-measured after the program's growth (the inlining limit rises with program
+// size): a constant palette size 104 at 25 B (88), the one-pass loop around the call still the only form that expands
+// it, 3 at 95 B (65; held, a dead loop). Repeats of listed forms, measured before the note was checked: the flag as
+// `palette == NULL ? false : true` with a conditional store 93 (96), the status test and pointer test into one flag
+// with one store 85 at 44 B (77), the size through a const reference to its table element 99 (77). Still BLOCKED by the
+// link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

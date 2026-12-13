@@ -1172,6 +1172,8 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // before the handle load. The checksum loads into EDX instead of EAX.
 // Earlier, m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144 and extent agree. Query size and write count exchange stack
 // slots at +0x24/+0x28. The write argument setup, checksum register and header joins still differ.
+// score 7 (was 33; w3a, fast, see the w3a paragraph above the marker): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144, extent and count slots agree.
+// The write loads its handle after zeroing EAX. Retail loads it first and zeroes ECX. The checksum uses EDX where retail uses EAX.
 // MiniMax I (11-20): no new form, no lower score (33): the write block's close test written as one shared condition (the count test or the not-resized path with the handle test inside) measures 157, and the close duplicated in both arms measures 179 (994 bytes against retail's 930), so the body stands; what still differs is retail's single close block reached from the resized and the not-resized path, which needs a goto (kept only with a byte match), the swapped pair of homes (ours the query size at [esp+0x28] against retail's [esp+0x24] and the write count at [esp+0x24] against retail's [esp+0x28]), the write call's flags zero built in EAX where retail builds it in ECX, and the checksum compare taking EDX where retail takes EAX.
 // MiniMax B (11-19): no new form, no lower score (33): the frame and extent agree, the query-size and write-count
 // homes stay four bytes off, and the only lower form found so far is the goto that lane 11-16 used here, which is not
@@ -2610,6 +2612,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // by value or const reference and returning the count 114 each. The 114s lose the close copy (917 B).
 // The four-byte checksum copy alone scores 5, held as a patch. NOT kept: one-use copy,
 // two-point gain. The one-caller helpers also missed.
+// AC699 tested a stored checksum copy with memcpy. For a file owning its completion
+// byte, waiting on scope exit for the write, resize and write, all repairs or all
+// requests scored 295 each (0x1150 frame). Cleanup before/after resize 319/305,
+// cleanup with a wait 305. With a separate completion byte, waiting at write,
+// repair or every scope and cleanup before/after resize all 5, or 114 with a
+// saved write handle. Checking the written end against the header end directly,
+// with a cursor or through a range write 117/113 (live/saved handle). Comparing
+// lengths 5/114. NOT kept: two-point gain. The 114s lose the close copy.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -947,6 +947,12 @@ struct s_flagged_keys
 // On 65, a write cursor for the flagged subset / both outputs with count from
 // the end at collection 97/138, separate arrays 83/141, count at sort 141/140.
 // NOT kept: one-use key and one-caller helpers. The guard and latch still share a load.
+// AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
+// reference, replacing both, replacing on success or changing only the slot with the existing datum setter
+// 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
+// replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
+// The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
+// loop, even the 393-byte slot updates. Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
