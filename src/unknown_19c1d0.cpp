@@ -953,6 +953,15 @@ struct s_flagged_keys
 // On 65, a write cursor for the flagged subset / both outputs with count from
 // the end at collection 97/138, separate arrays 83/141, count at sort 141/140.
 // NOT kept: one-use key and one-caller helpers. The guard and latch still share a load.
+// AC706, key read in the flagged arm before the count. Passing and returning the remembering iterator
+// with fieldwise copy construction / assignment / both / direct construction then assignment scored
+// 106/137/180/158 with the scan and setter, 107/172/99/99 with the remembering step and null owner at end.
+// The 106 has both bound reads and the 0x198 frame, but carries the salted handle and takes 423 bytes.
+// Clearing the handle / ending at capacity / resetting / returning an empty or detached iterator gave
+// 116/114/103/124/131. Copying only owner, slot and typed datum, retaining / resetting / detaching at end
+// gave 108/88/74. Testing for end, vacancy or occupancy per bit with the count by value / reference /
+// pointer gave 56 each (403 bytes, bound in EDI). Searching that bitmap view by for or while 123/125/125
+// each (0x19c190 at 6). NOT kept: one-use key, one-caller helpers and no improvement over the key alone.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
