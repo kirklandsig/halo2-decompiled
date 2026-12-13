@@ -1631,6 +1631,30 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1409; both arrays declared after the two velocity outputs 1457 (6249 B); the query results declared ahead of the
 // dedup list 1291 (same code); the magnitude copy declared and then assigned 1291 (same code); the ray record and its
 // test in a block of their own 1292 (each frame 0x5cc). Body unchanged.
+// M3 lane GD r65 (20 compiled untried fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, 1452/1455 insns, aligned 1455, masked
+// 858, imul 0/3; body unchanged): standalone on main: paired `function_2079f0(..., false)` and `function_2079f0(...,
+// true)` in both inactive contact arms 1722 (6534 B, frame 0x5c4, imul 3/3); moving-surface subtraction through
+// `vector3d_from_points3d` 1356 (6238 B, masked 824); `havok_component_rigid_body_get` at both sites with
+// `havok_component_rigid_body_linear_velocity_change` 1354 (6238 B); `vector3f_add_scaled` on `local_56` and `local_58`
+// 1294 (6238 B) and on `local_56` alone 1368 (6217 B); existing `s_impact_object_view` lookup 1291 (same code). On the
+// pure real-forms base (shared helpers replacing `function_206093..206096`, `if/else` for `field_82`, late kinetic root,
+// zero match-only parts) adding paired `function_2079f0(..., true)` still keeps strength reduction (`imul 0/3`): 1462
+// (6140 B, frame 0x598, masked 535; without 2-use steering weight 1457; with two file-local inline impact-list
+// count/element accessors 1499; with a file-local two-output vector decomposition helper at all four sites 1450 at frame
+// 0x5c8). On the held `1266` real-forms base (`use_planar_velocity` before three `field_82` ternaries, early kinetic
+// root, frame 0x590, `imul 3/3`), combining paired `function_2079f0(..., true)` with two plain-inline impact-list
+// count/element accessors reading `local_3->unknown20` directly plus `if (local_85) { ...; continue; }` ahead of the
+// release loop reproduces all four retail hallmarks simultaneously (`imul 3/3`, both non-loop 16-byte pads after
+// `function_2079f0`, `while`-first release loop ahead of the search loop with calls at rows 1333/1367/1422 vs retail
+// 1331/1365/1426, frame 0x590): 1385 (6240/6238 B, 1454/1455 insns, aligned 830, masked 364, held as a patch); adding
+// direct `local_56`, early speed limit before `getMass()`, early `local_48` and `local_19.field_c` before `field_0`
+// reaches masked 313 (1451, 6192 B, aligned 799, `imul 3/3`, both pads, `while`-first, held as a patch). Force-inline
+// accessors caching `local_80` keep `impact_set_contact_from_component` ahead of release: with paired `function_2079f0`
+// 1364 (without `scale_vector_by_double` 1339 at 6242 B with both pads; without accessors 1380/1361; + early speed
+// limit/`local_48`/`local_19.field_c` 1359 at 6238 B, masked 443; + direct `local_56` and `havok_component_rigid_body_get`
+// 1415 at masked 424; + `havok_component_rigid_body_get` alone 1364; + the four-site decomposition helper 1445 at frame
+// 0x5c0). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
