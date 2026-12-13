@@ -8,6 +8,7 @@
 #include "unknown_0259d0.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "axis_rotation.h"
 #include "data_array.h"
 #include <math.h>
 #include "object_list.h"
@@ -466,477 +467,50 @@ PRIVATE __forceinline byte function_1f1462(dword arg_0)
 
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 
-// score 232 (was 235; w4d: rotation dot through dot3f, rows stored i, j, k; earlier 163; 163 at r76; 162 with the one-use settings copy dropped, not kept): 1242 bytes (retail 1229), frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
-// MiniMax H (11-11): no new form, no lower score (163); the state dot still takes its registers from XMM4-6 where retail uses
-// XMM5-7, and the rotation block still schedules its products differently.
-// Earlier 163 (was 163; 162 with the one-use settings copy dropped, not kept): 1229 bytes, frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
-// MiniMax R (11-06): no new form, no lower score (163); a compile-only probe of the same three-term float sum
-// gives retail's (k + j) + i order when the three products have fresh component nodes, so the
-// state dot's shared ground-normal loads cannot reach that order from the forms the note below records.
-// MiniMax R (11-06): the state dot written i, j, k reaches 162 (the products pair old_up->x with up->x as retail's
-// do); the parenthesized (k + j) + i form of the same dot 176, the parenthesized rotation dot 235, the parenthesized
-// final test dot 235; the one point is below this round's eight-point bar, so the original body was restored.
-// Round 219 (lane 3, fast, 0x1e5af0 listed; the arm-order and staged-cross levers that took 0x1f2a80 to 43): `if (!(dot > 0.0f)) axis = *old_up;
-// else rotate = false;` 163; the same as `dot <= 0.0f` 164; fallback stores forward first 186 (1230); up result stored first 196; inactive
-// arm's up store first 183 (1230); all five crosses through cross3f_staged or cross3f, the first only, the two rotation crosses only, the
-// four final ones only 163 each; the outer test inverted with the inactive arm first 302 (0x1e5af0 36).
-// Lane 9 r89: named old-up pointer with the parameters as retail's call sets them (forward at entry, up pushed, ground last) and state last 163 with 0x1e5af0 still matched;
-// that pointer with state first in six orders 196 (0x1e5af0 20-22), other orders 163 (g,f,s,u; g,f,u,s; f,s,g,u; f,g,s,u; f,g,u,s) with 0x1e5af0 2 for u,g,f,s; u,f,s,g; u,f,g,s; f,s,u,g; f,u,s,g; f,u,g,s.
-// On it: state dot written i + j + k 162 (retail's instruction order; one point, not kept), other term orders 163-165, through dot3f 253 (1242); rotation rows and dot orders, 18 forms, 228-248 [73-103];
-// rotation cross components and rows, 36 orders, 162-250 [76-]; identity locals 1-7 163/302/173/162/162/162/162; no angle local 175; settings alias removed 162, old-forward alias removed 163, both 162;
-// old-forward pointer beside old-up 310, in the other arm 217 (0x1e5af0 20); named axis length 176.
-// Earlier: retail keeps the state in EDI and the two result pointers in EBP and EBX and never saves EBX, ours keeps the state in EBX and the results in EDI and EBP, so the prologue and every stack-relative access differ; a named pointer to the state+0x100 vector reproduces the length (1229) and the retail addressing but moves the state to EBX (196) and was dropped.
-// frame 0x28 and state/output registers agree; the initial state-dot
-// displacement bytes (retail reads the old up through the ESI address it keeps, ours folds
-// [EDI+0x108]/[EDI+0x104]: the six extra bytes) and the rotation SSE schedule remain.
-// Tried: the state dot through dot3f 262 / through a branch-local pointer 206 (both break caller
-// 0x1e5af0); the rotation dot through shape_dot 182 (same code), through dot3f 248; the plain mode
-// bit test for the one-caller bit helper 299 (breaks 0x1e5af0); the file's contact_cross for the
-// duplicate cross helper 182 (same code; kept, the duplicate removed); repeated up-field reads 182;
-// native old-up 325; function-scope workspaces 195; vector names 195; shared dot helper 248; plain
-// parameters 182; branch-local up pointer 195; cross before trig 247; late limited snapshot 190;
-// cosine first 183; shared cosine scale 241; native settings mask 303; initial-phase up pointer 309;
-// between-trig snapshot 190; early alignment 192; rotation-only snapshot crosses 182; native j/k
-// rotation loop 240; frame pointer 312; depth zero 654; global optimization off 623; trig scalar
-// names 182; shared final normalization length 180 (two-point gain rejected); scaled cross 264;
-// scaled limited input 241; scaled axis projection 267; full component rotation 239; accumulated
-// alignment 245; normalization decision 183; scaled-cross scalars 186; projected-plus-cosine sums
-// 186; ground memcpy 182; limited memcpy 182; separate real components 182; cosine complement 180;
-// separate cross workspaces 182; cosine/complement before sine 181; explicit alignment with
-// complement 182; initial j/k/i products 179/180/179; first-plane subtotal 180; rotation k/j/i
-// products 242/183/237; turn alignment 180; paired jk/ki/ji/all initial products 186/186/187/186;
-// word/long rotation decision 182/182; shared entry cross 182; all shared crosses 182; vector home
-// names on recovered state base 182; rotation publication ijk/ikj/jik/jki/kji 242/241/244/247/244;
-// cross between trig 247; accepted-up library copy 182; deferred k/i results 247; native
-// state/workspace/both array views 182/182/182; native dot/up/orientation/full input fields
-// 182/182/182/182; test-produced rotation 183; inactive/active/both forward output library copies
-// 182/182/182; initial/all snapshot-safe crosses 182/182; ordinary cross inlining 182; both one-use
-// aliases removed 180; fallback axis/default library copies 182/182; initial snapshot with aliases
-// removed 182; all snapshots with fallback copies 182; settings-only/forward-only alias removal
-// 291/291; up-field reference on combined alias removal 195; complementary skip decision
-// bool/byte/short/long 182 each, each with consistent old-up field pointer 309 (losing the caller
-// match); shared initial/rotation alignment workspace 288, with cosine complement, both one-use
-// input aliases removed, or both 183/183/180; common normalization result alone, with complement,
-// with alias removal, or all 183/180/180/288; consistent repeated original-up field
-// pointer/reference before or after settings 309/309 each; active-entry or after ground-up
-// initialization 196/196 each at retail length (the pointer takes a fourth register: state moves
-// to EBX); existing flag predicate forced bool shift/mask, ordinary byte, ordinary bool
-// shift/mask, forced word/long/signed byte 182/182/182/182/182/182/299/182; whole-dot
-// multiplication operands commuted at initial, rotation and limit sites independently, in pairs,
-// all three, then with every rotation product 182/183/182/183/182/183/183/183; the state dot
-// through the file's shape_dot (state vector first or up first) 262/262 (1244 bytes: ESI loads as
-// retail, but j*j comes before k*k and the forward result leaves EBX); the rotation dot as
-// i + j + k with limited first 259 (1249 bytes), with axis first 261 (limited first in each
-// product and k + j + i as retail, but k is computed before j).
-// frame 0x28 agrees; initial state-dot displacement bytes and rotation registers differ.
-// Round 90: the state dot through dot3f 262 / through a branch-local pointer 206 (both break caller 0x1e5af0);
-// the rotation dot through shape_dot 182 (same code), through dot3f 248; the plain mode bit test for the
-// one-caller bit helper 299 (breaks 0x1e5af0); the file's contact_cross for the duplicate cross helper 182
-// (same code; kept, the duplicate removed).
-// Earlier 182 (was 195): state/forward registers agree; rotation scheduling differs.
-// Repeated up-field reads 182; native old-up 325; function-scope workspaces 195;
-// vector names 195; shared dot helper 248; plain parameters 182; branch-local up pointer 195.
-// Direct state dot loads still cost six bytes; cross before trig 247; late limited snapshot 190;
-// cosine first 183; shared cosine scale 241; native settings mask 303.
-// Initial-phase up pointer 309; between-trig snapshot 190; early alignment 192;
-// rotation-only snapshot crosses 182; native j/k rotation loop 240.
-// Frame pointer 312; depth zero 654; global optimization off 623; trig scalar names 182; shared final normalization length 180 (two-point gain rejected).
-// Earlier 182 (was 182): direct-dot displacement bytes and rotation scalar lifetimes remain;
-// scaled cross 264; scaled limited input 241; scaled axis projection 267;
-// full component rotation 239; accumulated alignment 245; normalization decision 183;
-// scaled-cross scalars 186; projected-plus-cosine sums 186.
-// Frame 0x28 and state/output registers agree; six direct-dot displacement
-// bytes and rotation scheduling remain. Ground memcpy 182; limited memcpy 182; separate real
-// components 182; cosine complement 180 (two-point gain dropped); separate cross workspaces 182;
-// cosine/complement before sine 181; explicit alignment with complement 182 (fast).
-// direct state dot loads and rotation carriers remain;
-// initial j/k/i products 179/180/179; first-plane subtotal 180; rotation
-// k/j/i products 242/183/237; turn alignment 180; paired jk/ki/ji/all
-// initial products 186/186/187/186. Three-point best rejected.
-// Frame 0x28 and state/output registers agree; direct dot displacement bytes
-// and rotation scheduling differ. Word rotation decision 182; long rotation decision 182; shared
-// entry cross 182; all shared crosses 182; vector home names on recovered state base 182.
-// Frame 0x28 and state/output homes agree; state-dot displacement and rotation schedule remain.
-// Rotation publication ijk/ikj/jik/jki/kji 242/241/244/247/244; cross between trig 247;
-// accepted-up library copy 182; deferred k/i results 247; native state/workspace/both
-// array views 182/182/182. Original scalar expressions, shared helpers and outputs restored.
-// Native dot/up/orientation/full input fields 182/182/182/182; test-produced rotation 183;
-// inactive forward/active forward/both active output library copies 182/182/182.
-// Initial/all snapshot-safe crosses 182/182; ordinary cross inlining 182; both one-use aliases removed 180;
-// fallback axis/default library copies 182/182; initial snapshot with aliases removed 182;
-// all snapshots with fallback copies 182; settings-only/forward-only alias removal 291/291;
-// up-field reference on combined alias removal 195. Two-point gain rejected; original body/helper restored.
-// Round 183 complementary skip decision bool/byte/short/long 182 each; each with consistent
-// old-up field pointer 309 (fast), losing the caller match. All restored; initial dot
-// displacement bytes and rotation schedule remain with EDI state/EBX forward preserved.
-// Round 245 (fast): Shared initial/rotation alignment workspace 288; with cosine complement,
-// both one-use input aliases removed, or both 183/183/180; common normalization result alone,
-// with complement, with alias removal, or all 183/180/180/288. Two-point best rejected;
-// matched caller preserved. Direct-dot displacement bytes and rotation SIMD lifetimes remain.
-// Round 204: Consistent repeated original-up field pointer/reference before settings
-// or after settings 309/309 each; active-entry or after ground-up initialization 196/196 each
-// at retail length. Original field reads restored; direct-dot displacement and SIMD schedule remain.
-// Round 155: Existing flag predicate: forced bool shift/mask, ordinary byte, ordinary bool
-// shift/mask, forced word/long/signed byte: 182/182/182/182/182/182/299/182. Original byte predicate and complete vector body restored.
-// Round 257: Complete rotation/limit/both projection products and each with complete initial
-// products 186 each; all three with their native first subtotal 239; all three native subtotals
-// alone 245. Original expressions restored; matched caller preserved in every preview.
-// Round 158: Whole-dot multiplication operands commuted at initial, rotation and limit sites independently,
-// in pairs, all three, then with every rotation product. Scores [182, 183, 182, 183, 182, 183, 183, 183].
-// Original executable body restored.
-// Round 178: complete accepted-up conditional 287; immutable ground-normal input
-// 311; active-entry forward workspace 182; conditional plus ground input 334;
-// conditional plus forward 287; ground input plus forward 311; all three 334;
-// all with forward declared first 334. Input-split forms lose the matched caller;
-// original body and its 182 score retained.
-// Round 170: complete three-row axial/retained/swept product groups in three schedules
-// 180/180/180; row schedule 181; coordinate schedule 180; complete initial products 180;
-// cosine complement 183; both 182. Two-point gains rejected; original full body restored.
-// Round 188: Branch-owned original-up/input-setter/output-setter subsets 1-7 score 296/297/306/362/384/352/365; all with named cosine complement 362. Every form loses the matched caller in the reduced image and is rejected; original whole body restored.
-// Round 229: completed normalized/fallback axis handed to native mutable/const rotation input,
-// geometry-join/rotation-owned lifetime and original/staged initial cross: 355/355/279/279/355/355/279/279.
-// Original axis ownership, helpers and full body restored.
-// Round 174: the rotation through existing helpers with the same formula: rotate_direction (forced
-// inline, sine/cosine arguments) 308 (1277 bytes: it re-reads the vector after each store),
-// rotate_vector_170d70 441, weapon_emission_rotate with the angle 495 (both out of line); `axis`
-// declared before `up` 182, `rotate` declared first 182 (same code). 0x1e5af0 matched in each.
-// Round 48 (lane 9): contact_cross as a function-like macro 342; the state dot through dot3f, either argument
-// order, 262/262 (ESI loads and up in XMM5/6/7 as retail, but state moves from EDI to EBX and caller 0x1e5af0
-// drops to 20); the state dot accumulated j, k, i 185; as k + (j + i) 184.
-// Round 462: One complete original-up value for all active consumers, native/library copies
-// after/before ground normal, original/removed one-use aliases: 314/314/325/325/314/314/325/325.
-// Frames 0x38 or 0x34 versus 0x28; original observations, aliases, helper graph and full body
-// restored.
-// Round 481: Complete fallback plane/forward candidate with publication after normalization,
-// eight independent fallback/forward-phase/active-entry declaration pairs 247 each (1243 bytes).
-// Original in-place fallback and full body restored.
-// Round 191 (lane 3, fast): `vector3f up;` then `up = ground->normal;` 182 (same code); up copied
-// component by component 293 (breaks 0x1e5af0); the old-forward pointer declared before `up` 297 (1229
-// bytes: the first cross then reads the old up through ESI with up as the destination, the state dot
-// keeps [edi+0x104/0x108]), declared after `up` 297 (1229), declared at function scope 288 (breaks
-// 0x1e5af0). Retail keeps up in XMM5-7 through the state dot and the forward cross and multiplies the
-// forward from memory into its own registers; ours keeps up in XMM4-6 as the destinations.
-// Round 232: Angle initialized before limited copy, declared before up/beside axis/
-// at entry 190/182/182/182; those four with named cosine complement 188/180/180/180.
-// Two-count best rejected; original angle lifetime, expressions and complete body restored.
-// Round 235: shared initial dot with settings/forward/both receiver removal, then
-// each cosine-complement interaction and two dot declaration-scope combinations:
-// 262/262/266/262/262/262/266/262. All lose the caller match; original dot,
-// receivers, scalar graph, helper declaration state and complete body restored.
-// Round 481: Complete fallback plane/forward candidate with publication after normalization,
-// eight independent fallback/forward-phase/active-entry declaration pairs 247 each (1243 bytes).
-// Original in-place fallback and full body restored.
-// M3 lane 8 r135 (fast; aligned in brackets, base 182 [214]): diagnostic tuple phases 183/186/186 [200/207/207]; rotation rows
-// and cross components written out, 108 orders compile-only, best real rows j,k,i with cross j,i,k 242 [184], cross k,i,j 260
-// [192]. The first cross's `state + 0x100` temp is retail's ESI; retail keeps it across the first call for the state dot,
-// but every form that does (dot3f in both argument orders 262 [196], a named pointer at each use 265 [203], each with the
-// phases 264-268 [188-203]) colours the state EBX and the forward result EDI (retail EDI/EBX) and drops 0x1e5af0 to 20. On
-// dot3f: settings or old-forward alias removed, result stores swapped in either arm, all 16 subsets 260-267, caller still 20.
-// Lane 9 r98 (fast, 0x1e5af0 matched in each): the state dot with `up` first in each product 163 (same code); the rotation dot
-// with axis first in each product 164; the rotation test dot through dot3f(&cross, &axis) 163; the rotation rows written cosine
-// term first (`limited.k * cosine + axis.k * dot - ...`) 163; the final crosses' workspace renamed `side` 163. Body restored.
-// Lane 1 r83 (fast, 0x1e5af0 matched in each; al = aligned lines left / the same with registers masked, control 163, al 134/55): sinf and
-// cosf for the rotation, either or both 176 (1233 bytes, al 131/49); the three dots parenthesized (k + j) + i, state/rotation/final-test
-// subsets 1-7 176/236/236/176/176/236/236 (al 131-133/48-50; the state dot's loads still start at j; the three single ones re-measure
-// the 11-06 forms at 176/235/235, the pairs and the triple are new). Retail's forward cross and its
-// fallback cross both multiply in the helper's written order (first argument's component first: memory times up's register in the first,
-// up's register times memory in the second); ours has the second argument's component first in both. contact_cross with its parameters
-// as (out, a, b), (b, a, out), (out, b, a), (a, out, b), (b, out, a) 163 each (identical code, diagnostic through a macro); every
-// product commuted in the helper 163 (identical code, 0x1f2a80 43); the helper staged through three locals 163 (0x1f2a80 47, 0x1f0870
-// 562, 0x1f2250 418); the helper reading through two references 174 (1231, al 133/52). Body unchanged.
-// Round 226 (lane 3, fast, 0x1e5af0 matched in each): `up` renamed ground_up, new_up or normal, `limited` renamed rotated, `axis`
-// renamed rotation_axis: 163 each, identical code (names do not move up from XMM4-6 to retail's XMM5-7).
-// Lane 10 r91 (fast, plain for the kept form; masked = aligned lines with registers masked, control 163 [85]): the one-use
-// `settings` copy of the state's settings pointer dropped (read in the bit test) 162 [82], plain-confirmed, 0x1e5af0 matched; not kept (1 point, under the keep bar).
-// Before that, on 163: the rotation dot named as `projection` and scaled by `1.0f - cosine` after the angle or after the sine
-// 184/184 (1232 B), after the cosine 163 [82]; on that, the state dot written i + j + k 162 [79] (retail's instruction order; up
-// then sits in XMM6/5/4 for k/j/i where retail has XMM7/6/5, so something else holds XMM7 across that block), with the projection
-// written i + j + k 232, with the rotation's cross reading old_up for the still-equal `limited` 247, with the settings copy dropped
-// 162, the old-forward pointer dropped 173, both 162.
-// R229 (lane 3, fast, 0x1e5af0 matched unless noted): re-measure of lane 9 r89's state dot written
-// `old_up->i * up.i + old_up->j * up.j + old_up->k * up.k` on the current body 162 (that block is then retail's instruction
-// for instruction, loads k, j, i and (k + j) + i; only up's XMM4-6 against XMM5-7 is left there; one point, not kept); on
-// it the rotation dot written i + j + k 248 (1243 bytes: (k + j) + i as retail but limited.i folded from memory; aligned
-// 212 -> 194, register-masked 82 -> 71), the rotation test dot written i + j + k 162 (same code), both dots 248, and
-// (re-measure of round 232's angle before the limited copy, 190 then) `angle` declared before `limited` 172. On the
-// original body: the double fallback writing both outputs and returning 271 (1254 bytes, 0x1e5af0 20); the forward cross
-// computed straight into `forward_result` (no `forward` local) 315 (0x1e5af0 20). Diagnostic, removed: 1-16 unused locals
-// before `old_forward`'s initialisation change the code only at 3 and 11 (174) and never turn the forward cross's folded
-// [edi+0xf4..0xfc] operands into retail's separate loads.
-// Lane 4 r186 (fast, 0x1e5af0 matched in each; control 163 [134/55]): `double angle` 163 (the rotation schedule moves, same count); the
-// rotation dot scaled in a second statement `dot *= 1.0f - cosine` 176 (1233 B); the rotation cross computed before the rotation dot 237
-// (1239 B); the rotation as axis x vector added (`contact_cross(&axis, &limited, &cross)`, `+ cross * sine`) 234 (1233 B); the acceptance
-// test as `contact_cross(&up, &limited, &cross)` with `< 0.0f` 231. Same code: the angle as `5.235987663269043f * rate`; the rotation dot as
-// `(1.0f - cosine) * (...)`.
-// M3 lane 15 r76 (fast, 0x1e5af0 listed; aligned/masked in brackets, control 163 [222/85]): the state dot reading ground->normal
-// directly instead of the up copy 304 (1236 bytes, 0x1e5af0 36); the rotation angle computed at the top of the active arm 314 (1249,
-// 0x1e5af0 36); the rotation written from old_up into an uninitialised `limited` (dot, cross and rows read old_up) 250;
-// `rotate = !(dot > 0.0f); if (rotate) axis = *old_up;` 163 and `bool rotate = true;` before the axis cross 163 (both the same
-// code). Re-measured: `angle` declared before `limited` 173. Also: the inactive arm's forward built in a local and stored once
-// with the up store after it 311 (1242 bytes, 0x1e5af0 43); the state test as `0.0f < dot` 163 (same code).
-// b8G (11-17) walk against retail, fast build on r836: every block agrees with retail (flag test 0x1f146b-0x1f1476,
-// first cross, the == 0 test 0x1f151e, the > 0 state test and axis = old up fallback 0x1f1557-0x1f156f, sin/cos of
-// the unrounded angle 0x1f157b-0x1f15f3, rotation rows, acceptance test 0x1f16f7 with jbe so NaN skips, forward
-// crosses, both == 0 tests, the g_4687b0/g_4687a8 fallbacks, result store order 0x1f18a7-0x1f18bb, flag-clear arm
-// 0x1f18c5-0x1f1925) except the sum order of three dots. Retail sums each (k + j) + i: state dot 0x1f1544/0x1f1550,
-// rotation dot 0x1f15ce/0x1f15d9, acceptance dot 0x1f16ef/0x1f16f3. The old source compiled the state dot (i + k) + j
-// and the other two (i + j) + k, so the last bit could differ and flip the dot > 0 or the acceptance test. Retail's
-// evaluation order, now kept: state dot written i, j, k (retail's tree, 162 alone), rotation and acceptance dots
-// parenthesized (k + j) + i: 235 with all three (1242 B; 0x1e5af0 and 0x30bf0 MATCH), +72 points and 13 bytes, the
-// rotation dot's limited.i folds from memory. With the state fix: rotation only 235, acceptance only 175; axis-first
-// products 236, dot scaled in a second statement 235, (1.0f - cosine) first 235. Left: up in XMM4-6, retail XMM5-7.
-// Round 140 (m3 lane 12, fast, 0x1e5af0 and 0x30bf0 MATCH in each; control 235): in the rotation dot retail copies the
-// `limited` components and multiplies by axis, ours copies axis (the copied operand ranks later). The axis fallback
-// written per component (axis named before limited) 307 (1270 B); `limited` declared, then assigned 235; the rotation's
-// cross declared at the top of its block 235; the outer cross declared ahead of the old-forward pointer 235 (all three the
-// same code); the rotation dot through the file's `shape_dot(limited, axis)` (forward-declared) 239 (1243 B).
-// M3 lane 16 r144 (fast, 0x1e5af0 matched in each): `state` typed as the file's carrier-contact record (0x1e67a0's
-// caller hands the same record to 0x1f0450 under that type and reads +0xf4/+0x100 there; the +0xf4 vector named
-// `forward`) 235 (same code; kept). Unused initialised locals at the top (diagnostic only) 1-7: 236/285 (1229 B: the
-// rotation dot's fold goes, the first cross recolours)/232 (1240 B)/235/235/235/235. The settings alias dropped 235;
-// the old-forward alias dropped 235; both 235; the rotation and acceptance dots unparenthesized i, j, k 248 (1243 B).
-// M3 lane 16 r146 (fast, 0x1e5af0 and 0x30bf0 matched in each): `limited` declared ahead of `axis` and assigned in the
-// rotation block 235; `limited` copied from `state->up` 235; `axis` declared ahead of `up` 235; one cross vector for the
-// rotation block and the outer crosses 235; `limited` ahead of `axis` with the shared cross 235 (all the same code).
-// Diagnostic, unused initialised locals at the top, K = 0-3 and 8-16: 235/236/285 (1229 B)/232 (1240 B), then
-// 235/236/285/232/235/235/235/235/235: the pattern repeats every eight, so no symbol count reaches below 232.
-// M3 lane 1 r140 (fast, 0x1e5af0 and 0x30bf0 matched in each; control 235, aligned 209 lines, 62 with registers and offsets masked).
-// Reading: retail multiplies every cross with the first argument's component as the destination (axis and forward cross: the
-// pointer's component loaded, times up's register; fallback cross: up's register copied, times the old up from memory); ours agrees
-// where the first argument is the pointer and commutes the fallback cross (old up loaded, times up's register). In the second
-// forward cross retail overwrites up's k and j registers for the two products with the first cross's i and copies the cross's j and
-// k for the others, so it needs XMM0-4 as temporaries and up sits in XMM5-7; ours copies the cross's i instead, needs four
-// temporaries and a late XMM7, and up sits in XMM4-6: the first difference follows from that cross. Tried: unused initialised locals
-// 1-3 (diagnostic) 236/285/232 with masked aligned counts 65/74/67 (no phase is nearer); the three dots through dot3f in every
-// combination of argument orders, 26 forms: acceptance alone 235 (same code), rotation alone 236 (1239 B), state alone 247 (1249 B,
-// 0x1e5af0 still matched), the rest 239-252; the four final crosses through cross3f, cross3f_staged or 0x1f087b (second crosses
-// only, fallback crosses only, all four), the fallback cross reading `&state->up`, no old-forward pointer: 235 each (same code).
-// Diagnostics: the fallback without its second cross 226 (1229 B), its second cross on the old up 258, its first cross into
-// `forward` and the second back 265: the fallback cross loads the old up first in all three; up handed to the four final crosses
-// through a pointer local or a reference local 235 (same code).
-// M3 lane 3 r297 (H2M fast with 0x1e5af0, MATCH each run; control 235, aligned [exact, stack masked, registers masked]
-// 209/186/62; body unchanged). Reading: up's XMM5-7 at the join are the three registers the rotation block frees last
-// (retail computes the rows i, j, k and stores k, i, j, so cosine, sine and limited.k die last and up.k, up.j, up.i take
-// their XMM7, XMM6, XMM5); ours computes k, i, j, so cosine is still live when up.k is loaded and up lands in XMM4-6.
-// Retail's two second forward crosses also hold all three results to the end (one store group after the `lea`) and
-// multiply up.k and up.j in place by the first cross's i. Forms: the rotation through include/axis_rotation.h's helper
-// 301 (1275 B); the cross terms named j, k with i at its row and rows i, j, k 237 (1240 B), named k, j 235, all three
-// named 232 (1238 B), the j, k form with the shared helper's `v * cosine + dot * axis` row order 237; the new i and j held
-// in locals with k stored first 235 (same code as the body), with the cross call ahead of the dot 239, with every cross
-// term written at its row 239 [214/220/117: the rows then run i, j, k with stores k, i, j as retail, up in XMM4/7/5]; on
-// that, the dot through shape_dot 232 (1238 B) [215/174/79], through dot3f 238, written i, j, k 234 (1239 B), axis first
-// 239; rows i, j, k after the cross call 233 (1239 B), with the cross call first 238. Both forward pairs computed in
-// place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`) 235 [207/186/59: the
-// second cross's stores then sit after the `lea` as retail, up still XMM4-6], through this file's 0x1f087b 235
-// [202/183/70], the fallback pair only 236. Diagnostics, removed: 1-8 unused initialised longs after the axis
-// declaration, ahead of `limited`, or ahead of the old-forward pointer 235 each, 232 at three (no state at any anchor);
-// a one-caller inline rotation taking (vector, axis, sine, cosine), 21 bodies (dot through dot3f either way, written
-// i, j, k or k, j, i, or grouped; cross through contact_cross, named, or at each row; rows direct or with i and j held)
-// 249-301 (1242-1288 B: the dot then copies the vector's components as retail does, but the vector and axis homes swap).
-// M3 lane 4 r247 (fast, 0x1e5af0 matched in each): the rotation written into a new `rotated` vector 239 (frame grows),
-// with rows i, j, k 238; the old-up pointer dropped (state->up at each use) 246, with the old-forward pointer dropped too
-// 294; the rotation rows in i, j, k order 233 (1239 B: limited.i then loads into a register as retail), orders ikj 233,
-// jki 236, kji 236, jik 238 (row spellings commuted change nothing); on rows i, j, k: the rotation dot through the existing
-// dot3f(&limited, &axis) or (&axis, &limited) 232 (1234 B, same (k + j) + i tree, limited's components copied as retail,
-// sine and cosine slots swap), with `(1.0f - cosine)` first 232, the acceptance dot through dot3f either order 234,
-// cosine before sine 234; `limited` copied right after old_up 290. Three points at best: body unchanged.
-// M3 lane 12 r177 (H2M_FAST with 0x1e5af0/0x30bf0, both MATCH; control 235): kept, the acceptance dot through the file's
-// shape_dot(cross, axis) (declared ahead of this function; the dot was that helper's body written out) 235 (the same code,
-// all 303 instructions). On it: the rotation dot through shape_dot(limited, axis) too 239 (1243 B), with every rotation
-// row written `axis.x * dot` first 239; on the body, the rows written `axis.x * dot` alone 235, the old up bound as a
-// `vector3f const &` instead of a pointer 235 (both the same code). Body otherwise unchanged.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the limit rotation through include/axis_rotation.h's helper 301 (1275 B). Restored.
-// M3 lane 12 r179 (H2M_FAST with 0x1e5af0/0x30bf0, both MATCH; control 235): the acceptance dot as shape_dot(axis, cross)
-// 235 (same code); the rotation dot as `shape_dot(axis, limited) * (1.0f - cosine)` 239 (1243 B) and as `(1.0f - cosine) *
-// shape_dot(limited, axis)` 239 (1243 B); the zero-axis dot through shape_dot(*old_up, up) 244 (1249 B) and shape_dot(up,
-// *old_up) 244 (1249 B). The fallback cross still loads the old up first where retail copies up's register and multiplies
-// from memory (one byte longer per product).
-// M3 lane 2 r143 (h2m fast with 0x1e5af0/0x30bf0, both MATCH; control 235): zero compares written zero-first:
-// `0.0f == function_30bf0(&axis)` 236; the acceptance test as `0.0f < shape_dot(cross, axis)` 235 (same code); both
-// forward tests as `0.0f == function_30bf0(&forward)` 238 (1240 B); all four 239 (1240 B); the inactive arm's `0.0f ==
-// function_30bf0(forward_result)` 235 (1241 B). Body unchanged.
-// M3 lane 2 r145 (H2M_FAST with 0x1e5af0/0x30bf0, both MATCH in every run; control 235, aligned 132, 38 with registers
-// masked; body unchanged). Retail's rotation block read instruction by instruction: it forms the cross's j and k terms
-// right after the dot, then row i with the cross's i term computed inside it (limited.j loaded again, times axis.k from
-// memory), then rows j and k, and stores k, i, j; row i's first product copies the dot and multiplies by axis.i, row j
-// multiplies axis.j in place by the dot and row k loads axis.k again. LEAD, not kept (the cross helper's j and k terms
-// written out as two named reals with the i term in its row; build/r145/lead-1f1460-inplace-170.patch): with the dot as
-// the bare sum `axis.i * limited.i + axis.j * limited.j + axis.k * limited.k` (the compiler reverses it to retail's
-// (k + j) + i and copies limited's components as retail does) 170 at 1235 B (aligned 122, masked 28), sine and cosine in
-// retail's cells, the dot's three products and rows j and k retail's instructions; with rows j and k grouped
-// `(axis.j * dot + limited.j * cosine) - cross_j * sine` 166 at 1231 B (lead-1f1460-inplace-166.patch). On that form:
-// the dot limited-first 175, through dot3f either way 175, through shape_dot either way 173, parenthesized (k + j) + i
-// limited-first 237 or axis-first 237, bare k, j, i 239; row i's products spelled either way (four forms) the same
-// code; row i's terms reordered 170 (same code) or 237/239 (three orders); rows j and k's terms reordered 229, 285, 281,
-// 227, or all three rows `limited * cosine` first 281; the two cross terms declared ahead of the dot 238; the factor
-// `1.0f - cosine` in a named real 170 (same code); row i's result in a named real stored after rows j and k 235; one
-// `dot` real declared ahead of axis for both dots 282 (1259 B), the rotation's alone 170 (same code); `limited`
-// declared ahead of axis 175/170 (same code as its base); the block as a file-local inline taking (vector, axis, sine,
-// cosine) with three dot spellings 271 each (1250 B). With the cross helper kept: rows i, j, k 233, with dot3f 232, the
-// axis-first grouped dot 232, shape_dot(axis, limited) 234, the bare axis-first dot 234, bare limited-first 232; main's
-// rows with the bare axis-first dot 253 (1248 B). Diagnostics on the lead, removed (unused initialised longs: at the
-// function top 1-7 give 171, 294 at retail's 1229 B, 167, 170, 170, 234, 235; ahead of `limited` or ahead of axis 1-4
-// give 170, 167, 167, 170; redundant parentheses around the angle product 1-3 give 171, 167 at 1231 B, 171; a 64-form
-// grid of four dot forms by those two paddings, best 167): no phase matches. Left on the lead: row i still multiplies
-// axis.i in place by the dot where retail copies the dot, the row-i cross term loads axis.k and multiplies by limited.j
-// from memory where retail loads limited.j, and the allocator still ranks the row-i result first (it takes XMM0 where
-// retail has the row-k result, the dot in XMM1 and the row-i result in XMM4), so up stays in XMM4-6.
-// M3 lane 15 r148 (h2m fast with 0x30bf0 and 0x1e5af0, both MATCH; control 235). Reading: up's three components (live
-// from the copy to the forward crosses) colour after every rotation-block value and take XMM4-6 from the free list. The
-// rotation dot unparenthesized: i, j, k 251 (1247 B); k, j, i 175 (1233 B, but it compiles to (i + j) + k, not retail's
-// (k + j) + i, so the parenthesized form stays for the sum order); axis-first i, j, k 253 (1248 B). `angle` declared
-// ahead of `limited` 245; the rows stored i, j, k 233 (1239 B, under the bar). Lane 2 r145's 166 lead (cross terms in
-// the rows) re-measured 166 at 1231 B. Body unchanged.
-// M3 lane 5 r260 (reduced-image screen with 0x1e5af0 and 0x30bf0, both MATCH; control 235). Byte walk against retail: the 13
-// extra bytes come from the final crosses (each second cross stores one component early and copies it, 13 B twice)
-// and the fallback cross loading the old up where retail copies up's register and multiplies from memory. A
-// forced-ranking search (40 single decisions) finds none that lowers the count. Forms: `axis` declared ahead of `up`
-// 235; the zero-axis dot tested in place without its named real 235; the rotation's cross declared ahead of its dot
-// 235 (all the same code); the angle computed ahead of the `limited` copy 245; the double fallback storing forward
-// before up 236 (1243 B).
-// M3 lane 7 r247 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235, aligned 209). The CC0 Halo CE text
-// of the engine's routine that turns a vector about a unit axis (projection = dot(axis, vector) * (1 - cosine); three
-// named cross terms `n.k * v.j - v.k * n.j`, ...; rows i, j, k written `cosine * v + projection * n - sine * cross`): as a
-// forceinline file-local helper called (&limited, &axis, sine, cosine) with the projection through dot3f(n, v),
-// dot3f(v, n), shape_dot(*n, *v) or shape_dot(*v, *n) 271 each (1250 B, the same code); its statements written in place
-// with the projection through dot3f(&axis, &limited) 237 (1243 B, aligned 186), through shape_dot either way 234 (1243 B,
-// aligned 187). Body unchanged.
-// M3 lane 16 r213 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 209). Allocator reading:
-// up's three components are one candidate each, live from the copy to the forward crosses, and colour after every value of
-// the rotation block (priority 152 against 264-440 there); when they colour, XMM0-3 are held by values that overlap them
-// and XMM4 is not, so up takes XMM4-6 (retail XMM5-7). Forms: the rotation's cross through the existing cross3f_staged 235
-// (same code); that with the rows written i, j, k 233 (1239 B); through cross3f with rows i, j, k 233 (1239 B); the
-// staged rotation cross with the first forward pair's second cross through cross3f_staged 235 (same code); rows i, j, k
-// with that forward cross 233 (1239 B). Body unchanged.
-// M3 lane 6 r275 (h2m fast with 0x1e5af0, 0x30bf0, 0x146320 and 0x1f19c0 MATCH; control 235 at 1242 B). The limit
-// rotation through the existing rotate_vector_146320 (declared here as 0x296e60's file does) with the sine and cosine
-// locals 271 (1250 B), with the trig passed straight 233 (1240 B: up then takes XMM4, XMM7, XMM6; two points, under the
-// bar); the three rows computed into named values i, j, k and stored k, i, j 232 (1240 B), stored i, j, k 229 (1237 B,
-// lead: named one-use parts, match-only), on that the trig ahead of the `limited` copy 238, the rotation dot through
-// dot3f(&limited, &axis) 230 (1232 B). Body unchanged.
-// M3 lane 5 r291 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 132/122/38 exact,
-// stack-masked, fully masked). The rotation rows through the existing helpers with the same arithmetic
-// (`vector3f_scale(&limited, cosine, &limited); vector3f_add_scaled(&limited, &axis, dot, &limited);
-// vector3f_add_scaled(&limited, &cross, -sine, &limited);`) 252 at 1233 B (first difference +0x2: the entry's
-// registers change); the same summed into a new vector from `axis * dot` 276 (1251 B); the first with both forward
-// pairs computed in place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`,
-// the fallback pair likewise) 252; the in-place forward pairs alone 235 (re-measure of lane 3 r297's form, same
-// count); those with the rows held in three named reals stored i, j, k 232 (1237 B; named one-use parts, match-only).
-// M3 lane 13 r197 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235 at 1242 B; body unchanged).
-// Operand-order reading: the rotation dot's six members are sorted by the order they are first read in the dot, so
-// main's limited-first k, j, i spelling copies axis in each product and adds the j product first. Spelled
-// `(axis.j * limited.j + axis.k * limited.k) + axis.i * limited.i` (the same (k + j) + i value) it copies limited
-// and adds k first as retail, but 239 (1243 B: limited.i then folds from memory and the cross terms take the other
-// operand sides). Retail's cross and row sides need both i components sorted below the dot and the j and k
-// components above it, which no in-place spelling of the dot gives. Forms: that dot 239; with the rows i, j, k 243
-// (1248 B); with the rotation cross through cross3f_staged 239 (same code); with `(1.0f - cosine)` as the first
-// factor 239 (same code); the dot as `axis.i * limited.i + (axis.j * limited.j + axis.k * limited.k)` 253 (1248 B).
-// M3 lane 13 r203 (H2M_FAST with 0x1e5af0 and 0x30bf0; control 235, aligned 122). `up` is still the ground normal until
-// the acceptance store, so its rotation-block references were moved to the ground normal: the acceptance cross reading
-// `&ground->normal` 344 (1265 B, 0x1e5af0 42), the axis cross reading it 297 (1229 B, 0x1e5af0 36), both 292 (1240 B,
-// 0x1e5af0 42); lane 2 r145's 166 lead re-measured 166 (1231 B), with the acceptance cross so 333, with both 294 (each
-// 0x1e5af0 42). A forced-ranking search on the 166 lead (30 single decisions) is best at 148 (an XMM pick for the row-i
-// result). Body unchanged.
-// w4d r1322 (fast with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B): adopted rows i, j, k with the dot through
-// the file's dot3f(&limited, &axis) 232 (1234 B; dot3f compiles retail's (k + j) + i, so the hand-parenthesized sum is gone).
-// Lane 2 r145's 166 lead (1231 B) rebuilt 166, but all of its gain is the rotation cross written out in place (j and k
-// terms as named reals, the i term in row i): a hand-expanded contact_cross, "not kept". Its other parts do not help on
-// the helper form: the bare dot sum 251 (rows k, i, j), the rows' grouping is already how `a + b - c` parses.
-// M3 lane 13 r216 (H2M_FAST with 0x1e5af0 and 0x30bf0; control 232 at 1234 B; 0x1e5af0 reads 41 in this reduced
-// image unless 0x1faa20's file is in it). Allocator reading: up's three components (rank 152, B2..B6) colour after
-// every rotation value above them; one with 144 that takes XMM5 later would need to colour first for up to land in
-// XMM5-7. A forced-ranking search (20 single decisions) is best at 193-195 with the instruction distance unchanged.
-// Forms: `up` copied ahead of the settings test 260; the old-up pointer ahead of the settings test 300 (1229 B); the
-// rotation's cross ahead of its dot 238 (1241 B); `forward` declared ahead of the outer cross 232 (same code); the
-// rotation dot as dot3f(&axis, &limited) 232 (same code). Body unchanged.
-// M3 lane 6 r306 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B, aligned 140). Frame
-// reading: retail stores the sine at the frame's lowest cell and the cosine in the up-result argument's dead home; ours
-// the reverse. The packer gives the argument home to the 4-byte value with more references: ours has the sine at 4
-// (its three row products read it from memory) and the cosine at 3 (one load serves the rows), retail the cosine at 4
-// (1 - cosine and one row from memory, one load) and the sine at 3, so the homes follow the rotation's schedule. Forms:
-// the sine and cosine as `long double` 313 (1177 B); the settings pointer dropped (read at the test) 232 (same code);
-// the sine and cosine declared `const` 232 (same code); both declared bare at the top of the arm and assigned at the
-// trig 232 (same code); the angle computed ahead of the `limited` copy 242. Body unchanged.
-// M3 lane 7 r291 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). The
-// rotation through the existing in-place helpers with the sine and cosine as arguments, on this body: function_x84d9e8
-// (include/axis_rotation.h) 233 (1240 B), rotate_vector_170d70 233 (1240 B), the cross-file rotate_direction 233 (1240 B,
-// the same code all three); function_x84d9e8 with the sine and cosine named first 271 (1250 B). Allocator reading: up's
-// three components (priority 152) colour after thirteen rotation-block values (176-440) and take XMM4-6; the forward
-// crosses then multiply up's registers by the forward fields from memory where retail loads the forward fields and
-// multiplies by up. Diagnostic (restored): the settings test inverted with the plain-copy arm first 299 (1229 B,
-// 0x1e5af0 36). Body unchanged.
-// M3 lane 12 r249 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B):
-// `up` copied after the axis cross, the cross reading the ground normal 313 (1216 B, 0x1e5af0 36); the acceptance test
-// through dot3f 234 (1238 B); the state dot through the file's shape_dot(*old_up, up) 244 (1244 B); the forward cross
-// built straight into the forward result, no forward local 310 (1229 B, 0x1e5af0 20); the axis length named for its
-// zero test 234 (1238 B). Body unchanged.
-// M3 lane 3 r374 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). Rank
-// reading of the forward crosses: retail multiplies the old-forward fields from memory by up's registers and up's
-// registers by the old-up fields, so it ranks the old-forward loads above up and the old-up loads below it; ours ranks
-// the old-up loads highest, then old forward's i, then up, then old forward's j and k. 1-8 unused initialised locals
-// at the top (diagnostic) 233/294 (1229 B)/230/228/232/232/232/232, the forward crosses unchanged in each, so it is not
-// a symbol-count phase. Forms: the forward pair as the negated pair (`contact_cross(&up, old_forward, &cross);
-// contact_cross(&cross, &up, &forward);`, the same values) 232; the fallback pair negated likewise 233; both 233; the
-// old forward as a const reference to the state's field 232 (same code); as a value copy, const or not, 314 (1237 B,
-// 0x1e5af0 43). Body unchanged.
-// M3 lane 16 r258 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B). The pre-r837 dot
-// spellings re-measured on the typed state: the state dot written j, k, i with the rotation and acceptance dots inline
-// k, j, i and the k row first 163 (1229 B), and with the state dot as now 162 (1229 B, first +0xc8); not kept: the
-// listing shows the rotation dot summed (i + j) + k there (and the j, k, i state dot (i + k) + j) where retail sums
-// (k + j) + i, so those forms change the rounding. Faithful forms: the k row first with the rotation dot through dot3f
-// 236 (1239 B); the acceptance dot inline k, j, i 234 (1238 B); the rotation dot parenthesised ((k + j) + i) 233 (1239
-// B); the acceptance dot parenthesised 232 (same code). Body unchanged.
-// M3 lane 15 r217 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH each run, 0x1f2250 at 413 each; control
-// 232 at 1234 B). Forms: the rotation's cross taken as limited x axis and added (the same values) 173 (1231 B; NOT
-// kept: an equivalent negate-and-swap chosen by score, where retail computes the cross in main's orientation and
-// subtracts it, as the code base's rotation helpers do, and the rotation rows still differ throughout); the rows
-// written with the cosine term first 230 (under the bar, order); no angle local (the product in both trig calls)
-// 234 (1238 B); the limited copy taken from the state's field instead of through the old-up pointer 234 (1238 B); the
-// rows as cosine term, minus sine term, plus the dot term 308 (1279 B). Body unchanged.
-// M3 lane 6 r313 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B). Forms: the old
-// forward pointer declared beside the old up pointer at the arm's top 246 (1215 B; the forward crosses still multiply
-// up's copies by the forward fields from memory); the outputs stored up first 231 (statement order, under the bar);
-// the acceptance test as one triple-product expression (no cross local) 231 (1239 B); the rotation through
-// function_x84d9e8 with the sine and cosine calls as its arguments 233 (1240 B); `rotate = !(dot > 0.0f)` re-measured
-// 232. Body unchanged.
-// M3 lane 8 r307 (reduced-image screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH each run; control 232 at 1234 B,
-// aligned 236, 106 with registers masked). The rate read through the existing component_time_step() 234 (1238 B). Lead
-// (not kept, one point over the base): the limit rotation through include/axis_rotation.h's helper with the trig
-// passed straight, `function_x84d9e8(&limited, &axis, (real)sin(angle), (real)cos(angle));`, 233 (1240 B) but aligned
-// 188 and 82 masked: the sine and cosine then take retail's cells (0xc and 0x38) and both forward crosses load the old
-// forward's fields and multiply them by up's registers as retail does; left are the rotation block's schedule (ours
-// forms the k product of the dot first and both terms of the cross's j before the trig is stored, retail the j product
-// first and only the second product of the cross's j and k) and up in XMM4, XMM7, XMM6 for retail's XMM5-7. On that
-// lead: the rate through component_time_step() 233 (same code); the angle ahead of the `limited` copy 243; the
-// acceptance dot through dot3f 233; the state dot through dot3f 242 (1245 B, aligned 177); the outputs stored up first
-// 232 (1240 B, aligned 218); `limited` copied from the state's field 233; no old-forward pointer 233; the acceptance
-// cross into its own `side` vector 233; no settings local 233 (the 233s the lead's code). Body unchanged.
-// F543 (fast 232, 1234/1229 B). With function_x84d9e8 and direct trig / original rotation, in-place
-// forward projections through cross3f_staged 233, normalizing the last cross in one operation 233/232,
-// also the axis 237/232, both in place 233/233, also the staged axis 237/233, both crosses plus normalizing
-// in one operation 233/232 or in place 233/233. The shared rotation puts sine and cosine at +0xc and +0x38
-// and recovers the forward loads, but leaves up in XMM4,7,6 instead of XMM5,6,7 and grows to 1240 B.
-// All three rows through vector3f_assign 231 (1235 B). With vector3f_scale and vector3f_add_scaled,
-// subtract by setter / index from the projection 373/304, from the cosine-scaled vector 366/265,
-// with two scales and vector3f_add 399/276. Scaling the cross before the setter 252, with projection
-// sum 381, scaling all three and subtracting in a loop 276.
-// Setting the axial and cosine sum, then subtracting by setter, scaled cross or index 238 each (1233 B),
-// with negative sine through vector3f_add_scaled 297. Staged cross with one or both setters 231/238.
-// Return the turn decision from the axis calculation 235, with function_x84d9e8 144 (1241 B). The turn
-// matches there but the state dot adds k and i first and the fallback still loads old up in registers.
-// NOT kept: one-caller helper and rounding, held as a patch. Rotation and acceptance in one operation
-// returning success or updating up 281/278, with the separate axis decision 232/232.
-// On 144, state decision by shape_dot 138 or dot3f 147, early return on a usable axis 144 or with
-// shape_dot 138. On 138 up takes XMM5-7. One acceptance product at 0x1f16c9 and the two projections
-// still differ. NOT kept: one-caller helper and 12 extra bytes, held as a patch. On 144 direct up,
-// both fields or direct forward 232/243/144, in-place projections 152, normalizing second cross 144
-// or staged 152, joint projection 151 or staged 151.
-// On 138, cross3f_staged, function_1f087b or cross3f for each second cross, all four forward crosses,
-// acceptance or all five 138 each. Both projections in place 146. With shape_dot and function_x84d9e8
-// in the caller, rotate initially true, set from normalization or from the state dot 241 each.
-// On 138, rotate_vector_170d70 144, acceptance via dot3f or state passed to the axis step 138 each.
-// Fallback with its own side or in place 138 each, first projection in place 146, separate scopes 138,
-// shared length test with common or separate sides 138 each.
+PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f const *normal,
+    vector3f *up, vector3f *axis)
+{
+    *up = *normal;
+    contact_cross(old_up, up, axis);
+    if (function_30bf0(axis) == 0.0f)
+    {
+        if (shape_dot(*old_up, *up) > 0.0f)
+            return false;
+        *axis = *old_up;
+    }
+    return true;
+}
+
+PRIVATE __forceinline bool contact_project_forward(s_shape_carrier_contact const *state,
+    vector3f const *normal, vector3f *forward)
+{
+    vector3f side;
+    contact_cross(&state->forward, normal, &side);
+    contact_cross(normal, &side, forward);
+    if (function_30bf0(forward) != 0.0f)
+        return true;
+    contact_cross(normal, &state->up, &side);
+    contact_cross(normal, &side, forward);
+    return function_30bf0(forward) != 0.0f;
+}
+
+PRIVATE __forceinline void contact_limit_up(s_shape_carrier_contact const *state, vector3f const *normal,
+    vector3f *up)
+{
+    vector3f const *old_up = &state->up;
+    vector3f axis;
+    if (contact_prepare_turn(old_up, normal, up, &axis))
+    {
+        vector3f limited = *old_up;
+        real angle = g_510c54->rate * 5.235987663269043f;
+        function_x84d9e8(&limited, &axis, (real)sin(angle), (real)cos(angle));
+        vector3f cross;
+        contact_cross(&limited, up, &cross);
+        if (dot3f(&cross, &axis) > 0.0f)
+            *up = limited;
+    }
+}
+
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -944,52 +518,13 @@ void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f 
     byte *settings = state->settings;
     if (function_1f1462(*(dword *)settings))
     {
-        vector3f const *old_up = &state->up;
-        vector3f up = ground->normal;
-        vector3f axis;
-        contact_cross(old_up, &up, &axis);
-        bool rotate = true;
-        if (function_30bf0(&axis) == 0.0f)
-        {
-            // retail sums this dot (k + j) + i (0x1f1544, 0x1f1550); written i, j, k it compiles to that tree
-            real dot = old_up->i * up.i +
-                old_up->j * up.j +
-                old_up->k * up.k;
-            if (dot > 0.0f)
-                rotate = false;
-            else
-                axis = *old_up;
-        }
-        if (rotate)
-        {
-            vector3f limited = *old_up;
-            real angle = g_510c54->rate * 5.235987663269043f;
-            real sine = (real)sin(angle);
-            real cosine = (real)cos(angle);
-            real dot = dot3f(&limited, &axis) * (1.0f - cosine);
-            vector3f cross;
-            contact_cross(&limited, &axis, &cross);
-            limited.i = dot * axis.i + limited.i * cosine - cross.i * sine;
-            limited.j = axis.j * dot + limited.j * cosine - cross.j * sine;
-            limited.k = axis.k * dot + limited.k * cosine - cross.k * sine;
-            contact_cross(&limited, &up, &cross);
-            if (shape_dot(cross, axis) > 0.0f)
-                up = limited;
-        }
-        vector3f const *old_forward = &state->forward;
-        vector3f cross;
-        contact_cross(old_forward, &up, &cross);
+        vector3f up;
+        contact_limit_up(state, &ground->normal, &up);
         vector3f forward;
-        contact_cross(&up, &cross, &forward);
-        if (function_30bf0(&forward) == 0.0f)
+        if (!contact_project_forward(state, &up, &forward))
         {
-            contact_cross(&up, old_up, &cross);
-            contact_cross(&up, &cross, &forward);
-            if (function_30bf0(&forward) == 0.0f)
-            {
-                up = *g_4687b0;
-                forward = *g_4687a8;
-            }
+            up = *g_4687b0;
+            forward = *g_4687a8;
         }
         *forward_result = forward;
         *up_result = up;
@@ -3193,6 +2728,63 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // and saving desired from it 419 gets the inner dot's register order but k at +0x40 instead of +0x64.
 // With desired / direction normalized, a projection input copy 517/514, a separate projected result
 // 522/528, stopping on the third hit 470/454, projecting a fresh copy on the first two hits 444/423.
+// The shared (j + i) + k dot for length and candidate 410, also for tangent 422, stepwise
+// 424 (zero in XMM6), with the scaled normal and fallback 436 (direction in XMM6/7).
+// On the 279 dispatch, three stepwise dots 363, typed contacts 363, indexed candidates 472,
+// selecting the element before the output stores 72, both normals by index 81 (grouped 75).
+// Separate plane / tangent / both projections 60/235/54, separating the search too 633.
+// Reading every bound from the array with both projections 48 at 2084 B, held as a patch.
+// The loop through the two projections agrees. At 0x1f23e2 desired.j/k swap XMM1/2, then
+// an extra reciprocal copy, the height loads and the final i product differ. NOT kept: order,
+// count dispatch, one-use step test, one-caller helpers and changed float grouping.
+// On 48, step differences through vector3d_from_points3d 58, negative scales 77, closing
+// dot3f 50, normalization by setter / input copy / components 79/469/54. Separate preferred
+// search / adjustment / both 52/48/79. Last bound before height 163, base point 437,
+// height on acceptance 362, stepwise speed 50, separate final scan 233, state normal 48.
+// All vector subtractions through vector3d_from_points3d 58, vertical update in a scalar 67,
+// length from the adjustment 54. On the opening branches, typed fields 410, indexed
+// candidate 507, direct / cached array at all uses 525/538, all bounds from the array 523.
+// The two projections still give 48 at 2084 B with 0x1f1460 matched. From 0x1f23e2 j/k
+// use XMM2/1 instead of XMM1/2. The reciprocal is copied twice, and six loads and products
+// differ after 0x1f290c. The 0x1f25c0-0x1f290c search and response agree throughout.
+// On 48, division / vector3f_scale 52 each, single return 77/79, original length sum 77,
+// looped division / scale 69/75, separate products 56, bool length test 73, zero first 48,
+// scaling j-i-k / k-j-i / i-k-j 48 each, saved components 75, saved squares 58, normalize3d
+// twice 83. Relative first in shape_dot / height before flag / settings first 48 each,
+// adding to the point height 50, naming it 54, settings shared with the calls 151.
+// Normalize direction / separate direction output / separate desired output 388/460/75,
+// copy before normalization 474, separate unit direction then copy to desired 459.
+// Settings for height alone 52, named rise 54, rise then add z 50, z then settings 54,
+// base point for all calls and height 77. Descent speed before / inside / across the
+// default choice 54 each, conditional weighting 48. Grounded / common step test 429/428,
+// shifted bit 115. Zero motion by dot3f / horizontal-first dot 431 each, normalize_inline
+// 81, length on success 54. Named dot terms 48 (last i product agrees, candidate k differs),
+// horizontal pair 75, i first 63. Preferred search through length 71, including the relative
+// copy 50, collecting contacts separately 589, with normalization and surface result 603.
+// Length by magnitude3d / length_sq3f 83/81, dots by reference 48, direct normal 52,
+// scaling both negative normals 77. Typed request / separate top 54 each, common step test
+// 519, shared ground query 58. On the opening branches, typed request 410, shared scales /
+// differences / both 468/468/423, positive fallback test 410.
+// On 48, vector3f_assign with the factor before j / before i,k 79 each, initializing
+// direction from the scale result / before the length return 76 each, after the zero
+// test 58, direction copies by field 452. On 423, j/k agree and there is one reciprocal
+// copy, but -1 in XMM3 shifts i to XMM4 and the length to XMM6.
+// Shared scales and differences on the two projections 34, with just step / relative
+// differences 34/75. Also scaling the unit vector 32, then cross3f / cross3f_staged 32
+// each, function_1f087b 34, single result / return on success 14/32. Named dot terms 10.
+// On 10, tangent inputs by list / contact pair / indices / array 38/14/36/14. cross3f /
+// cross3f_staged 10 each, one length return 24. With function_1f087b 8 at 2084 B, held
+// as a patch. The j and k registers and the one reciprocal copy now agree. Only the
+// cross product at 0x1f27e4, height loads at 0x1f290f and i product at 0x1f29a4 differ.
+// On 8, top inside the loop 397, shared height / settings 108/116, flags before top 12,
+// base then step then rise 8, closing dot3f / direct candidate normal 10 each, step from
+// s_shape_state / dots by reference 8 each.
+// In-place inverse with function_1f087b / contact_cross 10/12. Count after height 123,
+// typed point with the settings offset 14, then a saved count 121, also typed settings
+// 121. Base and rise as height inputs 8, contact by reference 8, nested speed limit 8,
+// height through the ground point 14, step shared with the query 111, masked step 8.
+// NOT kept: order, count dispatch, one-use step test, one-caller projections and
+// changed tangent dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
