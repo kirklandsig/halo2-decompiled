@@ -25,28 +25,32 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-13)
 
-`python tools/game_build.py` on `main` at `d1332deba` (batch r1474, batch 612,
-#2071, and the port merge #2072). The 2026-12-13 column is this measurement.
-Every number is the same as on 2026-12-12 at `fcf58e61f` (batch r1464, batch
-602, #2057): the batches since then change function bodies and notes, and
-#2072 changes only `port/`. On 2026-12-12, since batch r1446 (batch
-587, #2036), one more object compiles, six more functions with source are
-reachable (retail method tables from Codex lane B round 628 and the batches
-since give them a place in the build), and the globals change as
-[The globals](#the-globals) says. After batch r1446 the column read 1887
-objects, 17 unreachable functions, 3 of 2741 globals that differ and 7 of 2741
-zero ones; there the named globals went from 2732 to 2741 because Codex lane
-P's rounds 738 to 740 give shared strings and tables their own named globals
-at retail's addresses:
+`python tools/game_build.py` on `main` at `737bc253b` (batch r1485, batch
+622, #2085). The 2026-12-13 column is this measurement. Since batch r1474
+(batch 612, #2071, and the port merge #2072) one more object compiles:
+#2063 by DigitalEpidemic moves 0x25dc0 unchanged into its own file, built
+with `/Ob1` as retail's two out-of-line calls to it show. Three more
+functions with source are reachable: batch 620 (#2083) gives the game build
+retail's slot tables for the capsule and four pair agents. And batch 622
+reads two separate globals as the fields of the texture table entry they
+are, so there are two named globals fewer (see the port's stops below). On
+2026-12-12, since batch r1446 (batch 587, #2036), one more object compiles,
+six more functions with source are reachable (retail method tables from
+Codex lane B round 628 and the batches since give them a place in the
+build), and the globals change as [The globals](#the-globals) says. After
+batch r1446 the column read 1887 objects, 17 unreachable functions, 3 of
+2741 globals that differ and 7 of 2741 zero ones; there the named globals
+went from 2732 to 2741 because Codex lane P's rounds 738 to 740 give shared
+strings and tables their own named globals at retail's addresses:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1888 objects compile |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile |
 | Link with the stub files | links | links | links | links | links | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 11 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2740 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2740 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -68,14 +72,14 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 11 unreachable functions
+### The 8 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 6 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 |
 | called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 |
 | inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 |
 | referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -83,10 +87,12 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2740 named `g_` globals in the game image, 2637 hold retail's starting
+Of the 2738 named `g_` globals in the game image, 2635 hold retail's starting
 value, 89 match except for a pointer value that is not verified yet, 7
-differ, and 7 are zero where retail's value is not (2026-12-13, batch r1474;
-the same as at batch r1464).
+differ, and 7 are zero where retail's value is not (2026-12-13, batch r1485).
+The two named globals fewer than at batch r1474 (2740, 2637 at retail's
+value) are the texture table entry's two fields that batch 622 (#2085) reads
+through the table.
 Batch 599 (#2054) answers two of the port's stops in the game source.
 `g_4e9c8c` becomes the local players' view state inside `g_4e9bd4`, where
 retail keeps it, so there is one named global fewer. The four view limits
@@ -719,3 +725,12 @@ are in the game source, in run order: a light shape record passed with the
 wrong size, then the physics step's scratch block, which nothing in the
 source writes yet. The runtime's files, threads, timers
 and memory also build for Windows now, from the same source.
+
+Batch 622 (#2085, 2026-12-13) fixes one more game-source stop that Claude
+lane 7's whole-game run found. The timed effect's target is entry 18 of the
+texture table at 0x4b4b58 (0x98-byte entries), and retail reads that
+entry's data pointer and flag at 0x4b5690 and 0x4b569d. The source declared
+them as two separate globals, so in the game build the loop that releases
+the table's textures never saw the entry emptied and kept waiting. The four
+functions that read them (0x13b90, 0x141c0, 0x1fcd0 and 0x2ab370) now read
+the entry's fields and still match.
