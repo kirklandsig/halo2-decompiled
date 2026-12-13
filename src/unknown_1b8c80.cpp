@@ -1474,6 +1474,13 @@ extern "C" void _ReadWriteBarrier(void);
 // code); the 0x50c arm through function_1f8640(actor_index) with a file-scope `__forceinline` declaration, with the
 // barrier 48 (209 B: the call stays out of line, so that declaration in the calling file does not expand a function
 // defined in another file), without it 52 (212 B), that with the NULL-initialised state 52. Body unchanged.
+// M3 lane 8 r314 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Allocator view: the slot is
+// candidate #1 over the NONE block and the flags arm only (ECX, priority 10), so its load sits at its first use; the
+// no-barrier code (44, diagnostic) folds the 0x26c load into the address and takes ECX for it, which is free only
+// because the slot is not yet live. Forms, with the barrier: the point copied member by member 33; the state declared
+// at the head of the NONE block 6 (same code); `(void)list;` after the barrier 6 (same code); a second barrier ahead of
+// the point copy 10; the flags arm's 0x41c store ahead of the 0x420 store (the order every other writer of the pair
+// uses) 6. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
