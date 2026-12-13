@@ -943,6 +943,16 @@ struct s_flagged_keys
 // replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
 // The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
 // loop, even the 393-byte slot updates. Body unchanged.
+// With the flagged key read before the count, constructing each occupied position
+// from the last slot with the pool step / remembering step / either index scan
+// gives 145 each. From the previous iterator 73/136/86/86, frame 0x1a8 with
+// the salted handle still live. In-place increment / returning the datum / assigning
+// the found slot through data_datum_iterator_set_current 51 each with either scan.
+// Typed pool cursor at the pool stride 47 with either scan (398 bytes, datum base
+// folded into the add). All eight in-place walks still save the bound in EDI.
+// On 65, a write cursor for the flagged subset / both outputs with count from
+// the end at collection 97/138, separate arrays 83/141, count at sort 141/140.
+// NOT kept: one-use key and one-caller helpers. The guard and latch still share a load.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

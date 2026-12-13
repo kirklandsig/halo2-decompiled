@@ -1614,6 +1614,14 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // Clearing the view on failure 153, choosing between two views 39. NOT kept: 8
 // and 11 copy the mask for one use. The 36s fix the branch order but move the
 // session to ESI (callers 69/94).
+// AC702 used the stored pair, indexed machine copy and per-slot roster copy. Advancing
+// on slot capture, bit test, output or input selection scored 138/152/134/130. Inlining
+// slot emission from the membership or controller check with the variant index read
+// inside or passed in scored 36 each. Taking the roster, index or both addresses for
+// copies at use scored 36/41/41 from either the summary or the player pass. Low five
+// bits or slot modulo 32 scored 56/106 with the field/copy. The default team byte
+// for both the shift and call scored 108/33. At 33 the input cursor is EDI, but the
+// shift uses BL and the session stays in ESI. Both callers scored 69/94 throughout.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
