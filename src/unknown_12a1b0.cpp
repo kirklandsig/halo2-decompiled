@@ -904,6 +904,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // through next_sound_datum at both sites with the named bool 86 (231 B). 0x11bed0 stays expanded in all of them: the
 // combined levels fold before the link's decision as the single ones do. Body unchanged; still BLOCKED-BY 0x11bed0's
 // inline decision.
+// M3 lane GA r133 (18 untried compiled fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on 0x21a100; control 77 at
+// 217/217 B, +0x1, al=73, mk=46; body unchanged): on round 88's datum walk (11), raw byte-mask test `(&source)[3] & 0xf
+// == 1`, reading `LOOPING_SOUNDS` directly without `data`, guarded `if (index != NONE) do ... while`, and separate
+// `s_location *`/`point3f const *` pointers all score 148 (`271 B`); `for` dropping the ternary in the latch 121
+// (`249 B`); `if (index != NONE) start = ...` latch 145 (`269 B`); no `sound` local 150 (`281 B`); 3-case `switch`
+// (`0/1/2/default`) and `audible >= 1 && audible <= 1` both 161 (`281 B`); nested `if (audible != 0) if (audible == 1)`
+// 162 (`282 B`); pre-advance `index` + `audible != 1` `continue` 167 (`286 B`). On HEAD 77 (7): direct `LOOPING_SOUNDS`,
+// `if` + `do-while`, and raw byte-mask test tie 77 (identical code); 3-case `switch` and `>= 1 && <= 1` 81 (`222 B`);
+// no `sound` local 86 (`207 B`); pre-advance + `continue` 92 (`232 B`). `0x11bed0` stayed expanded (`c=2`) in all
+// eighteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
