@@ -2,7 +2,7 @@
 #define MOTION_DESCRIPTION_3115A0_H
 // Havok (third-party physics library): an object built on 0x30bd90's that
 // also keeps a motion (its position, rotation and velocities as vectors, an
-// inverse mass in the last lane of one, two counters and a yes-or-no query
+// inverse mass in the last lane of one, two counters and the motion's kind
 // through its own table) copies all of it into a description (0x3115a0) and
 // back (0x312260).
 #include "description_312430.h"
@@ -19,7 +19,7 @@ public:
 	virtual void slot_3() = 0;
 	virtual void slot_4() = 0;
 	virtual void slot_5() = 0;
-	virtual bool slot_6() = 0;
+	virtual char slot_6() = 0;   // the motion's kind (4 to 7), not a truth value
 	virtual void slot_7() = 0;
 	virtual void slot_8() = 0;
 	virtual void slot_9(void *out) = 0;
