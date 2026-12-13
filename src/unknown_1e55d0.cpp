@@ -1052,6 +1052,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // inside `capsule_update_1e55d0` 288 (`1212 B`); `for (axis = 0; axis < 3)` world-bounds loop 254 (`1184 B, +0x5b`, NOT
 // kept: non-retail loop replacing six straight `comiss`/`jb` compares and regressing first diff). Still BLOCKED-BY
 // 0xb7430. Body unchanged at 262.
+// M3 lane GA r129 (16 untried compiled single-file fast trials + 1 repro with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370
+// MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged): on HEAD (10), `c_311ba0`
+// typed shape read and 0xb7430-exact `if/else` bounds with `bool ok` tie 262 (same code); double-eval `MAX` capsule
+// radius macro, reversed `MAX`, and `MAX` with reversed z-offset add all 267 (`1196 B, al=234, mk=217`); shared `bool`
+// in the non-capsule else arm 275 (`1200 B`); bit-5 bitfield `TEST_FIELD_BIT` 277 (`1204 B`); `c_311ba0` + retail
+// `if (v5() == 0x17)` compound check, a 3-arg `(component, 0, shape)` inline helper, and its 2-return form all 280
+// (`1224 B, al=87, mk=63`). On the rebuilt held 1164 B patch (`4` at `+0x29c, 341/341` insns with `>=` clamp; 6
+// untried): double-eval `MAX` macro hits `2` (`1164/1164 B, +0x29c, 341/341` insns, `al=4, mk=4`, matching the capsule
+// clamp verbatim without a `reduced` local or preset); a pointer-arg bounds helper and 0xb7430-exact `bool result`
+// `if/else` tie `4` (still `xmm3`/`xmm0` swapped after `0xb87b0`); value-arg bounds helper 182 (`1180 B`); split `bool
+// ok` bounds 139 (`1168 B`); dropping the address-taken physics ref 36 (`1164 B, +0x175`). Still BLOCKED-BY 0xb7430.
+// Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
