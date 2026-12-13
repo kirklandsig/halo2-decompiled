@@ -41,11 +41,29 @@
      specification's numbers for those factors and operations, which the
      graphics unit takes as they are.
 
+   - The texture modes: function_023540's own program (PSTextureModes
+     0x2621, PSDotMapping 0x11) reads a flat texture on stage 0, takes a
+     dot product on stage 1 (mode 17) and reads stage 2 at two dot
+     products (mode 9), both mapping the texel as signed values (mapping
+     1: the flat normal the game clears a normal map's target to,
+     0x8080ff, is then 0, 0, 1). So the modes are 5 bits a stage and the
+     mappings 4 bits a stage from stage 1. The game's map programs use
+     the cube map mode (3) and the reflection modes (11 and 12) with it.
+   - A cube map's header has bit 2 of the format word set
+     (texture_cache_bitmap_build_texture: 0xd for bitmap type 2); the
+     game makes its own cube maps with function_0159b0 and locks a face
+     and a level (function_1d7d0).
+   - The stencil test: function_15370's modes (always or equal or not
+     equal to a reference through a mask, keep or replace, a write mask)
+     and unknown_03bcb0.cpp's (always, replace).
+
    The meaning of the format codes (which channels a texel holds), the
-   pixel program's words (inputs, mappings, outputs, the final combiner)
-   and the register combiners' arithmetic follow the public, open-source
-   descriptions of the graphics unit and the public register combiner
-   specification, said here in the port's own words; every value above
+   pixel program's words (inputs, mappings, outputs, the final combiner,
+   the texture modes and dot mappings), the register combiners'
+   arithmetic, a cube map's faces and the reflection modes' arithmetic
+   follow the public, open-source descriptions of the graphics unit and
+   the public register combiner, texture shader and cube map
+   specifications, said here in the port's own words; every value above
    agrees with them. */
 
 #define _GNU_SOURCE
@@ -349,13 +367,34 @@ static void port_sample(struct port_sampler const *s, float u, float v, int line
 	}
 }
 
+/* from one face of a cube map to the next. A cube map the device made
+   has the device's own layout (graphics_memory.c). One the game made over
+   its map's pixel data (texture_cache_bitmap_build_texture) has the
+   graphics unit's, as the public descriptions of it give it: a face's
+   levels one after the other with nothing between, the face rounded up
+   to 128 bytes. */
+static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
+{
+	struct port_level level;
+	DWORD levels = (texture->Format >> 16) & 0xf, bytes = 0, i;
+	if (port_resource_lookup(texture))
+		return port_container_level(texture, 1, 0, &level) ? level.offset : 0;
+	if (levels == 0)
+		levels = 1;
+	for (i = 0; i < levels; i++)
+		if (port_container_level(texture, 0, i, &level))
+			bytes += level.size;
+	return (bytes + 127u) & ~127u;
+}
+
 /* the sampler of a stage: the texture set on it, its level 0, the
-   stage's address modes and filters */
-static void port_sampler_setup(DWORD stage, struct port_sampler *s)
+   stage's address modes and filters; cube: the mode reads a cube map
+   (else a flat texture) */
+static void port_sampler_setup(DWORD stage, struct port_sampler *s, int cube)
 {
 	struct D3DPixelContainer const *texture = (struct D3DPixelContainer const *)port_graphics.textures[stage];
 	struct port_level level;
-	DWORD format;
+	DWORD format, faces = cube ? 6 : 1;
 	memset(s, 0, sizeof(*s));
 	if (!texture || !texture->Data)
 		return;
@@ -367,18 +406,33 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s)
 		port_graphics_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
 		return;
 	}
-	if ((texture->Format & PORT_FORMAT_CUBEMAP) || ((texture->Format >> 4) & 0xf) == 3)
+	if (((texture->Format & PORT_FORMAT_CUBEMAP) != 0) != (cube != 0) || ((texture->Format >> 4) & 0xf) == 3)
 	{
 		port_pixel_counts.textures_unknown++;
-		port_graphics_note("graphics: a cube or volume texture: not read yet, counted");
+		port_graphics_note("graphics: a volume texture, or a cube map where the mode reads a flat texture (or the "
+			"reverse): not read, counted");
 		return;
 	}
 	if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
 		return;
+	if (cube)
+	{
+		s->cube = 1;
+		s->face_bytes = port_face_bytes(texture);
+		if (s->face_bytes < level.size)
+			return;
+	}
 	/* the data word is a physical address: the device's own memory or
-	   the game's (0x61000 up, function_12b400), both read at | 0x80000000 */
-	if (texture->Data < 0x61000u || texture->Data + level.offset + level.size > PORT_VIDEO_PHYSICAL_END)
+	   the game's (0x61000 up, function_12b400), both read at | 0x80000000
+	   (the end worked out in 64 bits, so a stray word cannot wrap round) */
+	if (texture->Data < 0x61000u || (unsigned long long)texture->Data + level.offset +
+		(unsigned long long)(faces - 1) * s->face_bytes + level.size > PORT_VIDEO_PHYSICAL_END)
 		return;
+	/* a texture the device draws into as well (a render target the game
+	   reads back as a texture): with the drawing backend on, what its
+	   image holds comes to the memory first */
+	if (port_vulkan_on())
+		port_vulkan_memory_access(texture->Data);
 	s->bits = (BYTE const *)port_video_pointer(texture->Data + level.offset);
 	s->format = format;
 	s->width = level.width;
@@ -395,7 +449,7 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s)
 	if (s->kind == PORT_TEXEL_P8)
 	{
 		struct D3DPalette const *palette = port_graphics.palettes[stage];
-		if (palette && palette->Data >= 0x61000u && palette->Data + 1024 <= PORT_VIDEO_PHYSICAL_END)
+		if (palette && palette->Data >= 0x61000u && (unsigned long long)palette->Data + 1024 <= PORT_VIDEO_PHYSICAL_END)
 			s->palette = (DWORD const *)port_video_pointer(palette->Data);
 	}
 	s->on = 1;
@@ -407,6 +461,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 {
 	DWORD stage;
 	memset(state, 0, sizeof(*state));
+	state->counts = &port_pixel_counts;
 	state->blend = D3D__RenderState[D3DRS_ALPHABLENDENABLE] != 0;
 	state->source_factor = D3D__RenderState[D3DRS_SRCBLEND];
 	state->destination_factor = D3D__RenderState[D3DRS_DESTBLEND];
@@ -424,15 +479,71 @@ int port_pixel_begin(struct port_pixel_state *state)
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		{
 			DWORD mode = (state->definition.PSTextureModes >> (5 * stage)) & 31;
+			int known = 1;
 			state->texture_modes[stage] = mode;
-			if (mode == 1)
-				port_sampler_setup(stage, &state->samplers[stage]);
-			else if (mode != 0 && mode != 4)
+			/* the mapping of the texel a dot-product mode reads: 4 bits a
+			   stage from stage 1 (function_023540's 0x11: stages 1 and 2);
+			   the stage it reads: stage 2's choice in bits 16 to 19 and
+			   stage 3's in bits 20 to 23 of PSInputTexture, stage 1 always
+			   stage 0 */
+			state->dot_mappings[stage] = stage ? (state->definition.PSDotMapping >> (4 * (stage - 1))) & 7 : 0;
+			state->input_textures[stage] = stage == 2 ? (state->definition.PSInputTexture >> 16) & 15 :
+				stage == 3 ? (state->definition.PSInputTexture >> 20) & 15 : 0;
+			if (state->input_textures[stage] >= stage)
+				state->input_textures[stage] = 0;
+			switch (mode)
 			{
+			case 0: case 4:
+				break;
+			case 1:
+				port_sampler_setup(stage, &state->samplers[stage], 0);
+				break;
+			case 3:
+				port_sampler_setup(stage, &state->samplers[stage], 1);
+				break;
+			case 17:
+				/* a dot product alone: stages 1 and 2 */
+				known = stage == 1 || stage == 2;
+				break;
+			case 9:
+				/* a flat texture at two dot products: stage 2 after a dot
+				   product on stage 1 (function_023540's 0x2621) */
+				known = stage == 2 && state->texture_modes[1] == 17;
+				if (known)
+					port_sampler_setup(stage, &state->samplers[stage], 0);
+				break;
+			case 11:
+				/* a cube map at three dot products: stage 2, between a dot
+				   product on stage 1 and stage 3's */
+				known = stage == 2 && state->texture_modes[1] == 17;
+				if (known)
+					port_sampler_setup(stage, &state->samplers[stage], 1);
+				break;
+			case 12:
+				/* a cube map at the reflection of the eye: stage 3 after
+				   dot products on stages 1 and 2 */
+				known = stage == 3 && state->texture_modes[1] == 17 &&
+					(state->texture_modes[2] == 17 || state->texture_modes[2] == 11);
+				if (known)
+					port_sampler_setup(stage, &state->samplers[stage], 1);
+				break;
+			default:
+				known = 0;
+				break;
+			}
+			if (!known)
+			{
+				state->texture_modes[stage] = 0;
 				port_pixel_counts.texture_modes_unknown++;
 				port_graphics_note("graphics: a pixel program's texture mode the pixel stage does not run yet: "
 					"counted, read as 0");
 			}
+		}
+		/* stage 2's cube map at three dot products needs stage 3's */
+		if (state->texture_modes[2] == 11 && state->texture_modes[3] != 12 && state->texture_modes[3] != 17)
+		{
+			state->texture_modes[2] = 0;
+			port_pixel_counts.texture_modes_unknown++;
 		}
 	}
 	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
@@ -445,43 +556,61 @@ int port_pixel_begin(struct port_pixel_state *state)
 	   16777215 and the near one to near over far times 16777215, so w at
 	   the far plane is the largest depth word; the word holds w as it is.
 	   On a depth target the device can read (the 0x2a format, 24 bits of
-	   depth above the stencil byte); the stencil test is counted, not
-	   run */
-	if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == 2)
+	   depth above the stencil byte). The stencil test works on that byte:
+	   the reference and the byte go through D3DRS_STENCILMASK and are
+	   compared (the reference on the left: function_15370's modes 3 and 4
+	   ask for a byte equal or not equal to 0 under the mask), and one of
+	   three operations follows (function_15370: keep, or replace with the
+	   reference), within D3DRS_STENCILWRITEMASK */
+	if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == 2 ||
+		D3D__RenderState[D3DRS_STENCILENABLE])
 	{
 		struct port_target depth;
 		if (port_graphics.depth_target &&
 			port_depth_describe((struct D3DPixelContainer const *)port_graphics.depth_target, &depth))
 		{
-			state->depth = (int)D3D__RenderState[D3DRS_ZENABLE];
-			state->depth_function = D3D__RenderState[D3DRS_ZFUNC];
-			state->writes_depth = D3D__RenderState[D3DRS_ZWRITEENABLE] != 0;
 			state->depth_bits = depth.bits;
 			state->depth_physical = depth.physical;
 			state->depth_pitch = depth.pitch;
 			state->depth_width = depth.width;
 			state->depth_height = depth.height;
-			state->depth_near = 0.0f;
-			state->depth_far = 16777215.0f;
-			if (port_graphics.device)
+			if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == 2)
 			{
-				float near_plane, far_plane;
-				memcpy(&near_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_NEAR, sizeof(float));
-				memcpy(&far_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_FAR, sizeof(float));
-				if (far_plane > near_plane && near_plane >= 0.0f)
+				state->depth = (int)D3D__RenderState[D3DRS_ZENABLE];
+				state->depth_function = D3D__RenderState[D3DRS_ZFUNC];
+				state->writes_depth = D3D__RenderState[D3DRS_ZWRITEENABLE] != 0;
+				state->depth_near = 0.0f;
+				state->depth_far = 16777215.0f;
+				if (port_graphics.device)
 				{
-					state->depth_near = near_plane;
-					state->depth_far = far_plane;
+					float near_plane, far_plane;
+					memcpy(&near_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_NEAR,
+						sizeof(float));
+					memcpy(&far_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_FAR, sizeof(float));
+					if (far_plane > near_plane && near_plane >= 0.0f)
+					{
+						state->depth_near = near_plane;
+						state->depth_far = far_plane;
+					}
 				}
+			}
+			if (D3D__RenderState[D3DRS_STENCILENABLE])
+			{
+				state->stencil = 1;
+				state->stencil_function = D3D__RenderState[D3DRS_STENCILFUNC];
+				state->stencil_reference = D3D__RenderState[D3DRS_STENCILREF] & 0xff;
+				state->stencil_mask = D3D__RenderState[D3DRS_STENCILMASK] & 0xff;
+				state->stencil_write_mask = D3D__RenderState[D3DRS_STENCILWRITEMASK] & 0xff;
+				state->stencil_fail = D3D__RenderState[D3DRS_STENCILFAIL];
+				state->stencil_depth_fail = D3D__RenderState[D3DRS_STENCILZFAIL];
+				state->stencil_pass = D3D__RenderState[D3DRS_STENCILPASS];
+				state->stencil_late = state->alpha_test && (state->stencil_fail != D3DSTENCILOP_KEEP ||
+					state->stencil_depth_fail != D3DSTENCILOP_KEEP);
+				port_pixel_counts.stencil_draws++;
 			}
 		}
 	}
-	if (D3D__RenderState[D3DRS_STENCILENABLE])
-	{
-		port_pixel_counts.stencil_unrun++;
-		port_graphics_note("graphics: the stencil test is not run yet: counted, its pixels drawn");
-	}
-	state->on = state->program || state->blend || state->alpha_test || state->depth;
+	state->on = state->program || state->blend || state->alpha_test || state->depth || state->stencil;
 	return state->on;
 }
 
@@ -685,10 +814,129 @@ static void port_combine(struct port_pixel_state const *state, float registers[1
 	out[3] = port_clamp(g[0], 0.0f, 1.0f);
 }
 
+/* ---- the texture stages ---- */
+
+/* a flat texture at u, v: in texels for a linear texture and in fractions
+   of the size otherwise; the stage's magnifying or minifying filter */
+static void port_sample_flat(struct port_pixel_state const *state, DWORD stage, float u, float v, float out[4])
+{
+	struct port_sampler const *s = &state->samplers[stage];
+	int linear = (state->magnified[stage] ? s->mag_filter : s->min_filter) == D3DTEXF_LINEAR;
+	if (!s->linear)
+	{
+		u *= (float)s->width;
+		v *= (float)s->height;
+	}
+	port_sample(s, u, v, linear, out);
+}
+
+/* a cube map at a direction, as the public cube map rules give it: the
+   face is the direction's largest part and its sign (the faces in the
+   order +x, -x, +y, -y, +z, -z, D3DCUBEMAP_FACES' numbers 0 to 5:
+   function_1d7d0's face loop locks them in that order); the other two
+   parts over the largest give the place on the face, from -1 to 1, which
+   becomes 0 to 1 across the face. Within a face the texels are read as a
+   flat texture's with the edges clamped (the magnifying filter). */
+static void port_sample_cube(struct port_pixel_state const *state, DWORD stage, float const direction[3], float out[4])
+{
+	struct port_sampler face = state->samplers[stage];
+	float x = direction[0], y = direction[1], z = direction[2];
+	float ax = fabsf(x), ay = fabsf(y), az = fabsf(z), major, sc, tc;
+	DWORD index;
+	if (ax >= ay && ax >= az)
+	{
+		index = x >= 0.0f ? 0 : 1;
+		major = ax;
+		sc = x >= 0.0f ? -z : z;
+		tc = -y;
+	}
+	else if (ay >= az)
+	{
+		index = y >= 0.0f ? 2 : 3;
+		major = ay;
+		sc = x;
+		tc = y >= 0.0f ? z : -z;
+	}
+	else
+	{
+		index = z >= 0.0f ? 4 : 5;
+		major = az;
+		sc = z >= 0.0f ? x : -x;
+		tc = -y;
+	}
+	if (!(major > 0.0f))
+	{
+		out[0] = out[1] = out[2] = out[3] = 0.0f;
+		return;
+	}
+	face.bits += (size_t)index * face.face_bytes;
+	face.address_u = face.address_v = D3DTADDRESS_CLAMP;
+	port_sample(&face, (sc / major + 1.0f) * 0.5f * (float)face.width, (tc / major + 1.0f) * 0.5f * (float)face.height,
+		face.mag_filter == D3DTEXF_LINEAR, out);
+	state->counts->cube_lookups++;
+}
+
+/* the vector a dot-product mode makes of the texel it reads (red, green,
+   blue as x, y, z), by the stage's mapping: 0 the parts as they are (0 to
+   1); 1 each byte as a signed value about 128 (128 is 0, 255 is 1: the
+   mapping function_023540's program asks for, under which the flat normal
+   0x8080ff is 0, 0, 1); 2 and 3 the byte as a two's complement number,
+   over 127.5 with a half added, or over 127; 4 two 16-bit values (alpha
+   above red, green above blue) as fractions with a third part of 1; 5 to
+   7 the same two as signed values with the third part making the length
+   1 */
+static float port_signed_byte(float value, DWORD mapping)
+{
+	float byte = floorf(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+	switch (mapping)
+	{
+	case 1: return (byte - 128.0f) / 127.0f;
+	case 2: return byte >= 128.0f ? (byte - 255.5f) / 127.5f : (byte + 0.5f) / 127.5f;
+	default: return byte >= 128.0f ? (byte - 256.0f) / 127.0f : byte / 127.0f;
+	}
+}
+
+static void port_dot_vector(float const texel[4], DWORD mapping, float out[3])
+{
+	int c;
+	if (mapping == 0)
+	{
+		for (c = 0; c < 3; c++)
+			out[c] = texel[c];
+		return;
+	}
+	if (mapping < 4)
+	{
+		for (c = 0; c < 3; c++)
+			out[c] = port_signed_byte(texel[c], mapping);
+		return;
+	}
+	{
+		float high = floorf(port_clamp(texel[3], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
+			floorf(port_clamp(texel[0], 0.0f, 1.0f) * 255.0f + 0.5f);
+		float low = floorf(port_clamp(texel[1], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
+			floorf(port_clamp(texel[2], 0.0f, 1.0f) * 255.0f + 0.5f);
+		if (mapping == 4)
+		{
+			out[0] = high / 65535.0f;
+			out[1] = low / 65535.0f;
+			out[2] = 1.0f;
+			return;
+		}
+		/* signed 16-bit values, the third part completing the length */
+		out[0] = (high >= 32768.0f ? high - 65536.0f : high) / 32767.0f;
+		out[1] = (low >= 32768.0f ? low - 65536.0f : low) / 32767.0f;
+		{
+			float rest = 1.0f - out[0] * out[0] - out[1] * out[1];
+			out[2] = rest > 0.0f ? sqrtf(rest) : 0.0f;
+		}
+	}
+}
+
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float out[4])
 {
-	float registers[16][4];
+	float registers[16][4], dots[PORT_TEXTURE_STAGES] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	DWORD stage;
 	int c;
 	if (!state->program)
@@ -709,30 +957,74 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	{
 		float *t = registers[PORT_REG_T0 + stage];
 		struct port_sampler const *s = &state->samplers[stage];
-		switch (state->texture_modes[stage])
+		DWORD mode = state->texture_modes[stage];
+		switch (mode)
 		{
 		case 1:
 			if (s->on)
 			{
-				/* a 2D texture: the coordinates over q, in texels for a
-				   linear texture and in fractions of the size otherwise */
+				/* a 2D texture: the coordinates over q */
 				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
-				float u = texture[stage][0] / q, v = texture[stage][1] / q;
-				int linear;
-				if (!s->linear)
-				{
-					u *= (float)s->width;
-					v *= (float)s->height;
-				}
-				linear = (state->magnified[stage] ? s->mag_filter : s->min_filter) == D3DTEXF_LINEAR;
-				port_sample(s, u, v, linear, t);
+				port_sample_flat(state, stage, texture[stage][0] / q, texture[stage][1] / q, t);
 			}
+			break;
+		case 3:
+			/* a cube map at the direction the coordinates give */
+			if (s->on)
+				port_sample_cube(state, stage, texture[stage], t);
 			break;
 		case 4:
 			/* the coordinates themselves, as a colour */
 			for (c = 0; c < 4; c++)
 				t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
 			break;
+		case 17: case 9: case 11: case 12:
+		{
+			/* the dot-product modes: the stage's first three coordinates
+			   times the vector an earlier stage's texel maps to. Mode 17
+			   keeps the product for the stages after it and gives no colour
+			   (the register stays 0); mode 9 reads a flat texture at stage
+			   1's and its own product; mode 11 reads a cube map at the
+			   three products of stages 1, 2 and 3; mode 12 reads one at the
+			   eye's reflection about that vector, the eye being the fourth
+			   coordinates of the three stages: twice the vector times its
+			   product with the eye over its own length squared, less the
+			   eye */
+			float vector[3];
+			port_dot_vector(registers[PORT_REG_T0 + state->input_textures[stage]], state->dot_mappings[stage], vector);
+			dots[stage] = texture[stage][0] * vector[0] + texture[stage][1] * vector[1] + texture[stage][2] * vector[2];
+			if (mode == 9 && s->on)
+				port_sample_flat(state, stage, dots[1], dots[2], t);
+			else if (mode == 11 && s->on)
+			{
+				/* stage 3's product ahead of its turn */
+				float normal[3];
+				port_dot_vector(registers[PORT_REG_T0 + state->input_textures[3]], state->dot_mappings[3], vector);
+				normal[0] = dots[1];
+				normal[1] = dots[2];
+				normal[2] = texture[3][0] * vector[0] + texture[3][1] * vector[1] + texture[3][2] * vector[2];
+				port_sample_cube(state, stage, normal, t);
+			}
+			else if (mode == 12 && s->on)
+			{
+				float normal[3], eye[3], reflection[3], length, along;
+				normal[0] = dots[1];
+				normal[1] = dots[2];
+				normal[2] = dots[3];
+				eye[0] = texture[1][3];
+				eye[1] = texture[2][3];
+				eye[2] = texture[3][3];
+				length = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
+				along = normal[0] * eye[0] + normal[1] * eye[1] + normal[2] * eye[2];
+				along = length > 0.0f ? 2.0f * along / length : 0.0f;
+				for (c = 0; c < 3; c++)
+					reflection[c] = normal[c] * along - eye[c];
+				port_sample_cube(state, stage, reflection, t);
+			}
+			if (mode != 17)
+				state->counts->dot_lookups++;
+			break;
+		}
 		default:
 			break;
 		}
@@ -740,7 +1032,7 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	/* R0 starts with stage 0's alpha */
 	registers[PORT_REG_R0][3] = registers[PORT_REG_T0][3];
 	port_combine(state, registers, out);
-	port_pixel_counts.shaded++;
+	state->counts->shaded++;
 	return 1;
 }
 
@@ -799,7 +1091,7 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 		DWORD alpha = (DWORD)lrintf(port_clamp(color[3], 0.0f, 1.0f) * 255.0f);
 		if (!port_compare(state->alpha_function, alpha, state->alpha_reference))
 		{
-			port_pixel_counts.alpha_tested_out++;
+			state->counts->alpha_tested_out++;
 			return 0;
 		}
 	}
@@ -824,7 +1116,7 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 			}
 			color[c] = port_clamp(v, 0.0f, 1.0f);
 		}
-		port_pixel_counts.blended++;
+		state->counts->blended++;
 	}
 	return 1;
 }
@@ -849,4 +1141,33 @@ void port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4],
 int port_pixel_depth_passes(struct port_pixel_state const *state, DWORD depth, DWORD word)
 {
 	return port_compare(state->depth_function, depth, word >> 8);
+}
+
+/* the stencil test: the reference against the word's low byte, both
+   through the mask, the reference on the compare's left */
+int port_pixel_stencil_passes(struct port_pixel_state const *state, DWORD word)
+{
+	return port_compare(state->stencil_function, state->stencil_reference & state->stencil_mask,
+		word & state->stencil_mask);
+}
+
+/* a stencil operation: the game's two (function_15370: keep, 0x1e00, and
+   replace with the reference, 0x1e01) and the others of the public OpenGL
+   numbers the graphics unit takes as they are (zero; one more or less,
+   stopping at the ends or going round; every bit turned) */
+DWORD port_pixel_stencil_word(struct port_pixel_state const *state, DWORD operation, DWORD word)
+{
+	DWORD old = word & 0xff, value;
+	switch (operation)
+	{
+	case D3DSTENCILOP_REPLACE: value = state->stencil_reference; break;
+	case 0: value = 0; break;
+	case 0x1e02: value = old < 255 ? old + 1 : 255; break;
+	case 0x1e03: value = old > 0 ? old - 1 : 0; break;
+	case 0x150a: value = ~old; break;
+	case 0x8507: value = old + 1; break;
+	case 0x8508: value = old - 1; break;
+	default: return word;                       /* keep (D3DSTENCILOP_KEEP), and any other */
+	}
+	return (word & ~state->stencil_write_mask) | (value & state->stencil_write_mask);
 }

@@ -33,7 +33,9 @@
    1. the join's stand-ins, as system_link_test.cpp has them (its head
       comment says why): the streams' message types and the own clients'
       eight slots, checked again after each map's load (a stage that
-      builds the connections anew drops them); with "direct", also the
+      builds the connections anew drops them); with PORT_TEST_GAME_OWN_CLIENTS
+      set, the connections keep the game's own clients (a tree with the
+      eight slots of retail's 0x450d40); with "direct", also the
       network's memory stage
       (function_81780 0x81780; with a map, the stage table runs it) and
       the user interface heap (function_1a474c 0x1a474c);
@@ -161,6 +163,7 @@ unsigned int __attribute__((cdecl)) port_link_test_milliseconds(void);
 int __attribute__((cdecl)) port_link_test_write(const char *path, const void *data, int size);
 int __attribute__((cdecl)) port_link_test_read(const char *path, void *data, int size);
 void __attribute__((cdecl)) port_link_test_exit(int status);
+int __attribute__((cdecl)) port_link_test_has_setting(const char *name);
 void __attribute__((cdecl)) port_link_test_report_faults(void);
 }
 
@@ -375,6 +378,12 @@ static test_own_client own_client;
 
 void __stdcall function_1a474c(long stage);
 
+/* with PORT_TEST_GAME_OWN_CLIENTS set (system_link_game_test.py
+   --game-own-clients) the connections keep the game's own clients: for a
+   tree whose c_base_450d40 has the eight slots of retail's table at
+   0x450d40 (round 230's stop B patch) */
+static bool game_own_clients;
+
 static void stand_in_memory_stage(void)
 {
 	/* with the main menu loaded, its stage has run the table (the memory
@@ -386,15 +395,17 @@ static void stand_in_memory_stage(void)
 		   it before the system link list; here the sign-in's dialog needs it) */
 		function_1a474c(1);
 	}
-	for (long i = 0; i < g_4d87d0; i++)
-		*(void **)&link_connection_get(i)->own_client = *(void **)&own_client;
+	if (!game_own_clients)
+		for (long i = 0; i < g_4d87d0; i++)
+			*(void **)&link_connection_get(i)->own_client = *(void **)&own_client;
 	stand_ins_on = true;
+	char const *clients = game_own_clients ? "the game's own clients" : "eight-slot own clients";
 	if (leave_out_main_menu)
-		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with eight-slot own clients\n",
-			who, g_4d87d0);
+		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with %s\n",
+			who, g_4d87d0, clients);
 	else
-		printf("%sjoin stand-in: the main menu's stage made %ld connections; each gets an eight-slot own client\n",
-			who, g_4d87d0);
+		printf("%sjoin stand-in: the main menu's stage made %ld connections, with %s\n",
+			who, g_4d87d0, clients);
 }
 
 /* host and client, the game's own way in: the main menu first, as the menu
@@ -432,7 +443,7 @@ static void stand_ins_after_load(void)
 	if (!stand_ins_on)
 		return;
 	long put = 0;
-	for (long i = 0; i < g_4d87d0; i++)
+	for (long i = 0; i < g_4d87d0 && !game_own_clients; i++)
 	{
 		void **table = (void **)&link_connection_get(i)->own_client;
 		if (*table != *(void **)&own_client)
@@ -738,6 +749,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		return 2;
 	}
 	port_link_test_report_faults();
+	game_own_clients = port_link_test_has_setting("PORT_TEST_GAME_OWN_CLIENTS") != 0;
 	if (strcmp(argv[1], "menu") == 0)
 		menu(argv[2]);
 	else if (strcmp(argv[1], "host") == 0 && argc > 4)

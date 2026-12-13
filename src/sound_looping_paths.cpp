@@ -1795,6 +1795,28 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `-64.0f` 595, as `s_decibels(-64.0f)` 592, into its value as `-64.0f` 541, as the floor's value 508. The references
 // are steering locals (match-only), so none is kept; still needed: a natural form that takes the floor's address,
 // plus a constant store that is not hoisted. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 639 at 3218/3327 B, +0x259). Reading: all 34 of retail's references to the floor's word are memory operands
+// (14 in this body), none an immediate address, and the word sits in read-only data like the 1.0f this body loads
+// for unity, so whatever took the floor's address in retail was inlined away. At +0x259 this build holds the floor
+// in XMM5 from the fraction loop on, and unity moves from retail's XMM5 to XMM6 and the fraction from XMM0 to XMM2.
+// Forms: the log helper's gain clamp through the file's loop_path_pin 639 (same code); the decibel pin as one
+// conditional expression 769 (3391 B, first +0x2); the inside gain as one conditional return 790; the decibel pin
+// taking its level by const reference with a return per arm 728 (3247 B, first +0x2e); the linear helper without its
+// pinned local 639 (same code). Body unchanged.
+// M3 lane 8 r311 (reduced-image screen with 0x18bb80, 0x2197b0, 0x2195f0 and 0x2197f0, all MATCH each run; control 639 at
+// 3218/3327 B, +0x259). Retail's 14 floor loads follow one pattern: the floor is held in XMM4 from +0x4be and loaded
+// again right after every store through the sound pool, as for a global whose address has been taken; ours holds it in
+// XMM5 from the top, which is also what moves unity to XMM6 and the fraction to XMM2 at +0x259. In retail's read-only
+// data each of the three -64 copies (0x44a0b4, 0x44a23c and 0x44f710) sits in its own run of constants
+// (ln 10, 0, -64, ln 2), like a header's named constants copied per file. Forms: the log helper's raw clamp written
+// through the file's loop_path_pin, `loop_path_pin(raw, floor, 0.0f)`, 639 (same code); that with loop_path_pin's
+// parameters `real const &` 518 (3304 B, first +0x2a6: the floor is then reloaded after each pool store as retail, the
+// early rows agree up to the fraction's register, but the -64 bits are hoisted into EBP in the target loop where retail
+// holds 0xfdff there); only the bounds by const reference 518 (same code); with the gain clamp through it as well 520
+// (3305 B); the first with the new target's level stored from the floor 361 (3327 B, first +0x2, lane 13 r229's
+// lead). Not kept: the reference parameters are a type picked by score and only take the floor's address (a lead for
+// whoever finds the code that took it in retail). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

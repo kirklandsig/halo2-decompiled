@@ -663,6 +663,19 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // Separate weighted forward and steering outputs 770, copy on the planar arm 763, accumulate in the
 // wander result 762, reuse the scale result at both sums 486. Using the existing flock_add_direction
 // throughout gives 164 on the original body, 411 with the earlier centroid and store changes.
+// Positive path query and weighted add with the strength and direction returned to the caller.
+// With flock_add_direction / function_294240, original stores 190/190, ordered stores 182/182,
+// also vector3f_add for the centre and reciprocal in the scale 61/5. The latter differs only
+// in the post-walk i reload and steering k after function_b75a0. NOT kept: one-caller helper
+// and order. function_294240 alone 212. Typed swarm request on the original / closest form 164/5.
+// On 5, scale_vector_by_double for forward, centre or both 804/408/675 (both cost 0x293b30).
+// Wander through function_294b56 465, copy forward and scale in place with scale_particle_vector_2b
+// 773 or vector3f_scale 774. Declare steering with speed or accumulators, group vector declarations
+// or group strengths 5 each. One forward pointer 631, initialize from the scale result 751.
+// Split steering from weighted forward after walk, wander call or wander sum 766/765/772.
+// Set total from wander length, use a separate wander output or flock_boundary_clip 590/765/5.
+// Start from zero and accumulate forward with function_294240, flock_add_direction or
+// vector3f_add_scaled (aggregate / vector3f_assign) 490/61/465/61/490/5.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
