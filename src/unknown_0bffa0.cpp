@@ -1645,6 +1645,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // projection or both 290 each, pointers to it 584/472/581. Separate sphere or cone rotations 665/655,
 // both 637 with either row view. Perspective via either planar_scale on the first two components
 // or in place 315, independent numerator pair and depth 533, pair after the three rows 483.
+// The length sum reaches i,k,j but the first cross still loads up.j separately and holds left.i.
+// In the sphere block, magnitude3d or basis_dot_xzy with vector3f_scale 541/522. Complete the
+// two perpendicular axes together with normalize3d or those lengths 484/523/517 (523 at 2840 B,
+// first +0x7b). Build all three axes or the full transform out of line 989/1007 each, expanded
+// 582/399/571 and 522/584/605. With magnitude3d, scale_particle_vector_2b in the sphere block
+// or the two-axis operation 543/474.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

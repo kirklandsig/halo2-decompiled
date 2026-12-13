@@ -142,7 +142,14 @@ time limit run.txt lists every thread: what it was waiting in and the
 image's code on its stack, read from /proc before the signal. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
-run.txt ends with what the run left in each drive.
+run.txt ends with what the run left in each drive, and then the drive
+folders the run made (its cache partitions, saved games and preferences,
+about 1.5 GB nominal) and the frame file are deleted, unless
+--keep-run-files. --press plugs in a scripted gamepad (port/link/pad.c,
+through the runtime's own gamepad calls) that presses the game's buttons at
+the times given, so a run goes past a screen that waits for one (the title
+screen's start button); --frame has the graphics device write a presented
+frame, whose numbers run.txt gives.
 """
 
 import argparse
@@ -2206,7 +2213,9 @@ def traced_files(trace, proot):
 def files_summary(rows):
     """One line for run.txt from traced_files's rows: by drive, the files
     opened (and their bytes), the ones that failed to open, the ones opened
-    for writing."""
+    for writing. A drive the user's own folder stands in for
+    (HALO2_PORT_DRIVE_<LETTER>: the game's data) gets no byte total, so no
+    summary or report quotes the sizes of the game's files."""
     by = collections.OrderedDict()
     for drive, rel, opens, failed, writes, why, size, kind in rows:
         b = by.setdefault(drive, [0, 0, 0, 0, 0])
@@ -2221,10 +2230,11 @@ def files_summary(rows):
             b[3] += 1
     parts = []
     for drive, (n, size, failed, writes, folders) in by.items():
-        parts.append("%s: %d file%s opened (%s)%s%s%s" % (
+        parts.append("%s: %d file%s opened%s%s%s%s" % (
             drive, n, "" if n == 1 else "s",
-            "%.1f KB" % (size / 1e3) if size < 1e6 else "%.1f MB" % (size / 1e6) if size < 1e9
-            else "%.2f GB" % (size / 1e9),
+            "" if os.environ.get("HALO2_PORT_DRIVE_" + drive.upper()) else
+            " (%.1f KB)" % (size / 1e3) if size < 1e6 else " (%.1f MB)" % (size / 1e6) if size < 1e9
+            else " (%.2f GB)" % (size / 1e9),
             ", %d folder%s listed" % (folders, "" if folders == 1 else "s") if folders else "",
             ", %d not found or refused" % failed if failed else "",
             ", %d for writing" % writes if writes else ""))
@@ -2257,6 +2267,73 @@ def drive_summary(proot):
         parts.append("%s: %s" % (letter, "empty" if not count else "%d file%s, %s nominal" % (
             count, "" if count == 1 else "s", "%.1f MB" % (size / 1e6) if size < 1e9 else "%.2f GB" % (size / 1e9))))
     return ", ".join(parts)
+
+
+def run_made_folders(proot, before):
+    """The console drives' folders under a run's root that the run made
+    (one letter, not there before it started, and not stood in for by a
+    HALO2_PORT_DRIVE_<LETTER> folder): what --keep-run-files keeps and a
+    run otherwise deletes once run.txt has their numbers. A folder that was
+    there before (a --port-root the user named) is never touched."""
+    try:
+        now = sorted(e.name for e in os.scandir(proot) if e.is_dir() and len(e.name) == 1)
+    except OSError:
+        return []
+    return [n for n in now if n not in before and not os.environ.get("HALO2_PORT_DRIVE_" + n.upper())]
+
+
+def remove_run_files(proot, before, extra=()):
+    """Deletes what run_made_folders names and the files in extra (the
+    frame file): the cache partitions, saved games and preferences a run's
+    start-up makes are about 1.5 GB nominal each run. Returns a note."""
+    gone = []
+    for n in run_made_folders(proot, before):
+        shutil.rmtree(os.path.join(proot, n), ignore_errors=True)
+        gone.append(n + ":")
+    files = 0
+    for p in extra:
+        try:
+            os.unlink(p)
+            files += 1
+        except OSError:
+            pass
+    if not gone and not files:
+        return ""
+    return "deleted after reading: %s%s" % (
+        "the drive folder%s %s" % ("" if len(gone) == 1 else "s", ", ".join(gone)) if gone else "",
+        "%sthe frame file" % (" and " if gone else "") if files else "")
+
+
+PAD_LINE_RE = re.compile(r"^port link: pad: (.*)$", re.M)
+
+
+def pad_script(presses):
+    """--press values (each BUTTON@SECONDS[/HOLD], or a comma list of them)
+    as the scripted gamepad's script (port/link/pad.c reads it from
+    HALO2_PORT_LINK_PAD)."""
+    return ",".join(p.strip() for v in presses for p in v.split(",") if p.strip())
+
+
+def frame_numbers(path):
+    """A frame file's numbers (the graphics device's 32-bit bitmap: a
+    54-byte header, then the rows from the bottom up, four bytes a pixel in
+    the frame buffer's order): (width, height, pixels not black, distinct
+    colours), or None when there is no such picture."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    if len(data) < 54 or data[:2] != b"BM":
+        return None
+    off, width, height, bits = struct.unpack_from("<I", data, 10)[0], struct.unpack_from(
+        "<i", data, 18)[0], struct.unpack_from("<i", data, 22)[0], struct.unpack_from("<H", data, 28)[0]
+    height = abs(height)
+    if bits != 32 or width <= 0 or len(data) < off + width * height * 4:
+        return None
+    px = struct.unpack_from("<%dI" % (width * height), data, off)
+    colours = set(p & 0xffffff for p in px)
+    lit = sum(1 for p in px if p & 0xffffff)
+    return width, height, lit, len(colours)
 
 
 def asm_string(s):
@@ -3241,6 +3318,22 @@ def main():
     ap.add_argument("--no-global-stand-ins", action="store_true",
                     help="leave the missing globals at address 0 in the run image (by default each "
                          "gets a zero-filled stand-in sized from its declaration: globals.tsv)")
+    ap.add_argument("--press", action="append", default=[], metavar="BUTTON@SECONDS[/HOLD]",
+                    help="with --run: a scripted gamepad (port/link/pad.c) is plugged in at the start "
+                         "and presses BUTTON (the game's own names: start-button, a-button, dpad-down, "
+                         "...) SECONDS after the run starts, for HOLD seconds (default 0.5); "
+                         "repeatable, or a comma list. The host's gamepad search is turned off "
+                         "(HALO2_PORT_GAMEPADS=0) unless the environment sets it; run.txt lists each "
+                         "press")
+    ap.add_argument("--frame", nargs="?", type=int, const=0, default=None, metavar="N",
+                    help="with --run: the graphics device writes presented frame N (without N: the "
+                         "newest, at most once a second) to the run's folder; run.txt gives the "
+                         "picture's numbers (size, pixels not black, distinct colours), and the file "
+                         "is deleted unless --keep-run-files")
+    ap.add_argument("--keep-run-files", action="store_true",
+                    help="with --run: keep what the run wrote (by default the console drives' "
+                         "folders the run made, its cache partitions, saved games and preferences, "
+                         "and the frame file are deleted once run.txt has their numbers)")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -3934,6 +4027,21 @@ def main():
             # preferences there (about 1.5 GB nominal, sparse)
             proot = Path(args.port_root).resolve() if args.port_root else rdir / "root"
             proot.mkdir(parents=True, exist_ok=True)
+            proot_before = set(os.listdir(proot))
+            renv = {"HALO2_PORT_ROOT": str(proot)}
+            script = pad_script(args.press)
+            if script:
+                # the scripted gamepad (port/link/pad.c); the host's own
+                # gamepads stay out of a scripted run unless asked for
+                renv["HALO2_PORT_LINK_PAD"] = script
+                if "HALO2_PORT_GAMEPADS" not in os.environ:
+                    renv["HALO2_PORT_GAMEPADS"] = "0"
+            frame_file = None
+            if args.frame is not None:
+                frame_file = rdir / "frame.bmp"
+                renv["HALO2_PORT_FRAME_FILE"] = str(frame_file)
+                if args.frame > 0:
+                    renv["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
             t_run = time.time()
             snaps = []
             trace = None
@@ -3946,7 +4054,7 @@ def main():
                     say("--trace-files: strace is not installed; the run goes without the file trace")
             pfields, pnote = progress_fields(rimage, out)
             prows = []
-            status, outs, errs = run_image(rimage, rdir, args.run, env={"HALO2_PORT_ROOT": str(proot)},
+            status, outs, errs = run_image(rimage, rdir, args.run, env=renv,
                                            threads=snaps, trace=trace, progress=(pfields, prows))
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             (out / "run.log").write_text("%s (in %s, drives in %s), %.1f s, exit %s\n# standard output\n%s\n"
@@ -4070,10 +4178,35 @@ def main():
                 run_lines.append(("progress", "", psum, "progress.tsv", pnote))
             elif pnote:
                 run_lines.append(("progress", "", "", "", pnote))
+            if script:
+                # the scripted gamepad's presses, as port/link/pad.c wrote them
+                pads = PAD_LINE_RE.findall(errs)
+                downs = [x for x in pads if " down at " in x]
+                run_note += "; the scripted gamepad (%s): %s" % (script, "; ".join(
+                    [pads[0]] + downs + [x for x in pads if x.startswith("entry left out")]) if pads
+                    else "it never started")
+                for x in pads:
+                    run_lines.append(("pad", "", x, "", ""))
+            if frame_file is not None:
+                fn = frame_numbers(frame_file)
+                fdesc = "frame %d" % args.frame if args.frame else "the newest frame"
+                if fn:
+                    fnote = "%s: %d x %d, %d pixels not black (%.1f%%), %d distinct colours" % (
+                        fdesc, fn[0], fn[1], fn[2], 100.0 * fn[2] / (fn[0] * fn[1]), fn[3])
+                else:
+                    fnote = "%s: none written" % fdesc
+                run_note += "; the frame file: " + fnote
+                run_lines.append(("frame", "", fnote, "run/frame.bmp" if fn else "", ""))
             drives = drive_summary(proot)
             if drives:
                 run_note += "; the drives after the run (%s): %s" % (proot_show, drives)
                 run_lines.append(("drives", "", drives, proot_show, ""))
+            if not args.keep_run_files:
+                # the run's generated files go once their numbers are read
+                gone = remove_run_files(proot, proot_before, [frame_file] if frame_file else [])
+                if gone:
+                    run_note += "; " + gone + " (--keep-run-files keeps them)"
+                    run_lines.append(("deleted", "", gone, proot_show, ""))
             with open(out / "run.txt", "w") as fo:
                 fo.write(run_note + "\n")
                 for r in run_lines:
