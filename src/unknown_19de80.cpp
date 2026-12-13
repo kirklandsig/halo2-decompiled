@@ -593,9 +593,7 @@ inline void s_event_name_buffer::function_19eae0(long team)
 	team_names = universal->team_names;
 	if (team_names != NONE)
 	{
-		if (team == NONE)
-			team = 8;
-		function_1a0180(team_names, function_19fd00(team), text);
+		function_1a0180(team_names, function_19fd00(team == NONE ? 8 : team), text);
 	}
 }
 
