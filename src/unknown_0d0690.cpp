@@ -2550,6 +2550,21 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 413/378, square before negating or between or after pins 284/515/391. Turn by radians alone on main 504.
 // NOT kept: order. The 79 held as a patch still needs the guarded walk, moved inputs, pins and scales and
 // product order. Exit distance differs at +0x19, then the dot and cross loads around fsin and both red scales.
+// Entry predicate taking type, mask or bit 523 each. Block predicate by type or mask 528, local
+// flags 529. Last matching row from the block 527, skipping empty blocks or enclosing the mask
+// 592 each (0xd4080 397). The single indexed searches still test EBX before EAX.
+// Through the second turn in one helper, starting at the pins or first turn 505 each. On the
+// guarded walk with flat products 87 from the square or 83 from the first turn (2189 B, +0x301).
+// With the shared weight and grouped red products, direction only 363, from limited colors 471,
+// from the pins or square 84, from the first turn 301. The 84 reaches the rotation with just exit
+// distances differing, then starts the dot at i instead of k.
+// On this body / grouped blend, shape_dot_reverse or dot_11ea30 on the copied normal 528/245,
+// shape_dot 501/238. For the two length scales or all colors, direction_scale or shape_scale3d
+// 501/79 each. Both red channels still load before multiplying by the factor.
+// On the first luminance and mapped samples, pin_unit, clamp_2e9e0 and clamp_11ea30
+// 523/79, 505/302, 501/79. NOT kept: order. The 79 held as a patch still needs the guarded
+// countdown, moved input, pin and scale setup, and different product order and grouping. The
+// 83 also needs a one-caller helper. Neither improves the earlier 72.
 // M3 lane 5 r324 (reduced-image screen with 0xd4080, 0x3db00 and 0x3dfe0, the last two MATCH each run; control 501 at
 // +0x2b). On main: the first rotation's angle named like the second 504 (+0x19); the scan entry named (three uses) 523
 // (2193 B); a named `1.0f - square` for the three color2 rows 505; a color2 pointer for the three rows 523 (2193 B); the
