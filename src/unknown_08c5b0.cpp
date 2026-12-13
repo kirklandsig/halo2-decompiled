@@ -913,6 +913,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // field for the read and the store 15 (90 B); the kind, index read and selector in their own block with the index and
 // setting declared above it 4 (same code). Re-measured: `long setting = 1; if (kind == 1 && available) setting =
 // payload;` 15. Body unchanged.
+// M3 lane 5 r324 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing
+// read: the availability helper testing the flags bit before the header kind 7; the helper taking the pending header by
+// `const &` 4; the header kind as an implicit truth test 4; the change, store and notify as a file-local inline setter
+// (index, setting) 4 (the 4s the same code); that setter shared by the reset and this handler, the index and the
+// selector's result passed straight 23. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
