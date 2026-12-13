@@ -2845,6 +2845,38 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // and rise / in place 8/12/12. Only 0x1f290f-0x1f291d remain on 4. Retail
 // reads the count before settings, then adds the rise to the point z.
 // NOT kept: one-caller sum, projections and speed, order, dispatch and dot grouping.
+// On 410, tangent grouping alone / with separate signed speed 471/471. Signed speed from
+// the normal field alone / with that grouping 410/471. Three horizontal-first dots
+// with inline / separate / normal-field speed 422/438/422, speed alone 415. With vector
+// scales, step and plane differences and staged cross 427 with either speed form.
+// On the 4 held as a patch, step test on flags / request at the calls and snapshot
+// 4 each, throughout 508 each. Bitfield / member query 12 each, throughout 508.
+// Address of z at entry / before selection / via common point 36/36/345, typed
+// early / late 32/12, paired with settings / rise address / rise 12 each.
+// Shift across height / z / rise 10/12/12, mask across height 10, masked shift /
+// mask equality / byte / word across height 4/103/4/10. Last index before / after
+// step bit 115/4, live size / array addresses 10/12, range query / size query /
+// size on left 4/6/6. Returning height or step from elevations / point and rise /
+// point and settings / request and rise / request and settings 8/8/6/8/6 each.
+// Typed base for z alone 4, shared with calls / flags / last scan 12 each.
+// Settings fields for rise / both bounds / all reads / with point 4 each.
+// Point setter / coordinates then raise z 16/12, before step bit 16/12, rise first
+// 16/30. Vertical offset after rise / in place on set point / coordinates 10/10/12.
+// Live settings member or address for last scan / all 12 each. Elevation references
+// together / z / rise / split by step 16/12/12/16. Tolerance in sum / after /
+// before step bit / rise first 114/116/114/120, in request or point calculation
+// 114 each (2073 bytes), at iteration / acceptance / step 12 each.
+// Input copy / count first 357/6, component index / lookup / array 10/4/239,
+// settings per preferred contact / through flying test 383/337. Input first and
+// per-contact settings cost 0x1f19c0. Object type by field / object_header_get,
+// nested validity and either continuation 4 each. Ground calls from settings /
+// rise / base / request and settings / step bit 8 each, request alone 36.
+// Upper limit for steps only / conditional increment / raised or base / optional
+// rise / zero otherwise / translate rise on step 104/106/106/106/106/106.
+// Conditional increment loads z into XMM7 first but adds it to rise in XMM0
+// after the branch. At 4 the 0x1f2a29 reload agrees, but 0x1f290f still reads
+// settings before size and adds z to rise. NOT kept: order, count dispatch,
+// one-use step flag, one-caller helpers and changed tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
