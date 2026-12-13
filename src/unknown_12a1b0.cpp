@@ -870,6 +870,10 @@ void function_11bed0(s_location *location, point3f const *point);
 // round 88's walk, the sound pointer ahead of the audible test 161 (281 B: the test is emitted), the local copy 170
 // (287 B), and `index != NONE` after the audible test 161 (281 B, emitted). 0x11bed0 stays expanded in all five.
 // Body unchanged; still BLOCKED-BY 0x11bed0's inline decision (calibration).
+// M3 lane 3 r383 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1e1500, MATCH each run; control 77
+// at 217 B): the first sound as a conditional expression, the first sound set by if/else, the latch's sound set by
+// if/else, both by if/else, and a `for` with the sound update in its header 77 each (same code). Body unchanged; still
+// BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
