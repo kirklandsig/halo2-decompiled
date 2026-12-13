@@ -781,10 +781,44 @@ void function_22fba9(c_class_1473c9 *screen)
 // through) and is left uncoloured, so the loop pushes through a copy of ESI. The flag typed `byte` 23; the text
 // definition named in the text loop for its call 23; the text loop, the model loop and the block-18 inner loop each
 // written as a `while` with the step at the end 23 (all the same code). Body unchanged.
+// AC697: the text and model resets still trade MOV and AND. The last
+// animation push still copies ESI to EAX. Saving idle state 193. For
+// text/model/both, selecting the recipient 36/31/41, testing child
+// then activity 23/23/23, activity then child 26/32/35. Selecting the
+// recipient or testing eligibility for all indexed children 149/23.
+// Querying pane and activity together, starting the index at the test,
+// at entry or on success: pane result 149/25/66, success result 154/25/66,
+// both together 168/181/168. Applying saved activity with the live screen
+// for all passes, the last two or models 56/23/23, with its animation
+// record 56/23/23.
 // M3 lane 15 r223 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
 // flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
 // model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
 // (421 B). Body unchanged.
+// AC699 tested a memcpy template for animation (models, texts, both, first three
+// lists, indexed lists, all) 31/55/63/149/157/164. Copying count or table for
+// models 174/41, texts 73/59, both 191/68, grids 102/93, all 248/203. The 174
+// and 191 push through ESI but spill the model index and add calls.
+// Copying the grid byte, both grid bounds or all six bounds 99/120/265.
+// Direct memcpy for the model or text animation type 23 each (same code).
+// A long count copy, a combined copy and test, or a test selecting the count
+// by data member for models, the final two or all outer loops 23/23/140 each.
+// Publishing the index at scope exit after a successful creation, on leaving
+// the iteration, with the index reserved before creation or with the factory
+// result captured directly, for models, grids or all indexed lists 23 each.
+// AC701: advancing the grid cell at the call or on return 36 each. Taking the current
+// index and advancing before the lookup for grids, groups, bitmaps, models, texts or
+// both final lists 91/119/171/41/59/70. Advancing on return for texts, models, both,
+// groups or bitmaps 33/36/46/116/167. Checking the live bound and returning the
+// child through an output for models, texts, both, grid cells, groups or all four
+// 35/27/46/69/98/113. Returning the comparison for models, texts, both or cells
+// 18/58/54/84. Positive branch for models or both 35/46. NOT kept: one-caller helper.
+// The 18 uses SETL and TEST at the loop top and loses the signed back edge. Both
+// resets still differ and the model animation still copies ESI to EAX.
+// Keeping the pane and index together from lookup or after it 143 each, adding
+// the parent 144, activity or a member walk 146 each, unchanged with separate
+// final passes. A local index with the parent, activity or member walk, all lists
+// together / final passes separate 24/24, 54/54, 54/54. NOT kept: grouped state.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

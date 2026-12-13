@@ -1498,6 +1498,27 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // definition 141 (same code), declared after the time 166 (884 B); the one-statement time with a rate local 141 and
 // 166 for the same two places; the fraction first with the seed local ahead of the definition, one-statement time
 // 158 (881 B), two-statement time 158. Body unchanged.
+// M3 lane GC r57 (16 compiled untried fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640
+// MATCH throughout, plus 0xd0080, 0x1faa20, 0x28dbd0 and 0xe3910 on shared rotate_direction trials and 0x293130 on
+// its trial; control 114 at 884/880 B, +0x2, fr=0x1c; body and rotate_direction unchanged): head forms: `real rate`
+// converted before `fraction` 133 (`889 B`, SSE `cvtsi2ss`), two-statement `time = (real)field_2_3; time *= game_time;`
+// before `fraction` 147 (`884 B`) or split across `fraction` 161 (`889 B`), `short rate` or `long rate` with
+// `function_146650()` before `fraction` 126/126 (`887 B`, late `mov esi`), and file-local inline tick-rate and seed
+// getters with `function_146650()` 126 (`887 B`); axis/call forms on 114: zero-initialised `axis = { 0, 0, 0 }` 155
+// (`880 B`, with `long rate` time-first 162 at `880 B`), `axis = *g_4687a4` 114 (same code), axis-first pointer locals
+// for `axis` and `g_55ecd4` 147 (`880 B`, `fr=0x18`), cross-TU `function_293133` 156 (`880 B`). Shared `rotate_direction`
+// (restored): axis-first pointer copies 153 (`889 B`, breaks 4 callers), `cross_k, cross_j, cross_i` order 147 (`880 B`,
+// breaks all 5 callers), inline `cross_i` + retail operand order + `dot3f(axis, vector)` 140 (`884 B`, breaks 0xe3910
+// 141), inline `cross_i` + `cross_k` first 149 (`880 B`, breaks all 5), inline `cross_i` + axis-first pointers 153
+// (`889 B`, breaks 4); all keep `fr=0x1c` on 0x117dd0. Body unchanged at 114.
+// M3 lane 3 r383 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B, aligned 86, masked 43). Reading: the missing frame cell is the rotation's cross_j: retail keeps
+// axis.i in memory and the global's k in XMM4 and spills cross_j to +0x18 (shared with the random integer and the wave
+// temporaries), where ours loads axis.i into XMM6, re-reads the global's k and keeps cross_j in a register (cross_k is
+// spilled to +0x10 in both). A forced-ranking search over 60 decisions left the count unchanged. Forms: the turn axis
+// declared at function scope, first or after the definition, 114 each (same code); sine and cosine named after the axis
+// draw 162 (863 B); the rate, then the time product, then the fraction 121 (884 B); that with the named sine and cosine
+// 169 (863 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

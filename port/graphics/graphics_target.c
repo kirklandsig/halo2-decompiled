@@ -69,6 +69,22 @@ static int port_target_format(DWORD format)
 	return format == 0x12 || format == 0x1e;
 }
 
+/* where a colour target's pixels may be: in the device's video memory
+   (the frame buffers and what the game creates through the device), or in
+   the game's own physical memory, 0x61000 up to the device's window
+   (function_12b400), where the game puts its own render targets:
+   function_1db10 takes them from the top of its physical allocator and
+   function_1df20 makes linear headers over them (function_1d770: one of
+   640 x 480, several of 320 x 240, two of 160 x 120), which the scene's
+   passes draw into and later passes read as textures. Both are reached
+   at | 0x80000000. */
+static int port_target_memory(DWORD physical, size_t bytes)
+{
+	if (port_video_contains(physical, bytes))
+		return 1;
+	return physical >= 0x61000u && physical < PORT_VIDEO_PHYSICAL_START && bytes <= PORT_VIDEO_PHYSICAL_START - physical;
+}
+
 int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
@@ -79,7 +95,7 @@ int port_target_describe(struct D3DPixelContainer const *surface, struct port_ta
 	if (!port_target_format(format) || !port_container_level(surface, 0, 0, &level))
 		return 0;
 	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
-		!port_video_contains(surface->Data, (size_t)level.pitch * level.height))
+		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
 		return 0;
 	out->physical = surface->Data;
 	out->bits = (BYTE *)port_video_pointer(surface->Data);
@@ -318,14 +334,35 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	{
 		if (port_vulkan_on())
 		{
+			/* the pixel stage's shader, made once per shape: drawing with
+			   it is next (graphics_vulkan.c) */
+			port_vulkan_pixel_shader(&pixel);
 			port_vulkan_memory_access(target.physical);
-			if (pixel.depth)
+			if (pixel.depth || pixel.stencil)
 				port_vulkan_memory_access(pixel.depth_physical);
 			port_pixel_counts.software_for_backend++;
 		}
 		port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, &pixel);
 		port_target_counts.software_draws++;
 		return;
+	}
+	if (port_vulkan_on())
+	{
+		/* the backend's pipeline weighs a colour evenly on the screen: a
+		   draw with a triangle whose corners have different w goes to the
+		   software path, which weighs through 1/w (graphics_raster.c) */
+		unsigned i;
+		for (i = 0; i < made; i++)
+			if (port_triangle_perspective(&triangles[i]))
+				break;
+		if (i < made)
+		{
+			port_vulkan_memory_access(target.physical);
+			port_pixel_counts.software_for_backend++;
+			port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL);
+			port_target_counts.software_draws++;
+			return;
+		}
 	}
 	if (port_vulkan_on())
 	{
@@ -573,14 +610,32 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels the alpha test kept out\t%lu\n", port_pixel_counts.alpha_tested_out);
 	fprintf(file, "triangles the cull mode dropped\t%lu\n", port_pixel_counts.culled);
 	fprintf(file, "draws with a texture of a format not read yet\t%lu\n", port_pixel_counts.formats_unknown);
-	fprintf(file, "draws with a cube or volume texture (not read yet)\t%lu\n", port_pixel_counts.textures_unknown);
+	fprintf(file, "draws with a volume texture, or a cube map where a flat one is read (not read)\t%lu\n",
+		port_pixel_counts.textures_unknown);
 	fprintf(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
 	fprintf(file, "draws the drawing backend handed to the pixel stage\t%lu\n",
 		port_pixel_counts.software_for_backend);
 	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
 	fprintf(file, "pixels outside the depth clip planes\t%lu\n", port_pixel_counts.depth_clipped);
 	fprintf(file, "triangles the near plane cut (the depth test on w)\t%lu\n", port_pixel_counts.near_cut);
-	fprintf(file, "draws with the stencil test on (not run yet)\t%lu\n", port_pixel_counts.stencil_unrun);
+	fprintf(file, "draws with the stencil test on\t%lu\n", port_pixel_counts.stencil_draws);
+	fprintf(file, "pixels the stencil test kept out\t%lu\n", port_pixel_counts.stencil_tested_out);
+	fprintf(file, "triangles weighed through 1/w (colours and texture coordinates)\t%lu\n",
+		port_pixel_counts.perspective);
+	fprintf(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
+	fprintf(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
+	{
+		unsigned long shared;
+		unsigned threads;
+		port_raster_thread_counts(&shared, &threads);
+		fprintf(file, "draws shared between the drawing threads (threads)\t%lu (%u)\n", shared, threads);
+	}
+	{
+		unsigned long shaders[3];
+		port_vulkan_shader_counts(shaders);
+		fprintf(file, "pixel stage shapes the drawing backend's host device took as shaders (refused, past its room)"
+			"\t%lu (%lu, %lu)\n", shaders[0], shaders[1], shaders[2]);
+	}
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);
 }

@@ -20,6 +20,9 @@
    - GetCurrentThreadId: unknown_2157e0.cpp and unknown_217370.cpp compare
      it with a thread recorded earlier. */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
@@ -30,6 +33,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#endif
 
 #include "runtime.h"
 
@@ -85,8 +89,12 @@ void __stdcall port_OutputDebugStringA(char const *text)
 {
 	if (text)
 	{
+#ifdef _WIN32
+		port_host_error_text(text);
+#else
 		fputs(text, stderr);
 		fflush(stderr);
+#endif
 	}
 }
 
@@ -117,7 +125,11 @@ void WINAPI port_Sleep(DWORD milliseconds)
 PORT_EXPORT(GetCurrentThreadId, "_GetCurrentThreadId@0");
 DWORD WINAPI port_GetCurrentThreadId(void)
 {
+#ifdef _WIN32
+	return (DWORD)port_host_thread_id();
+#else
 	return (DWORD)syscall(SYS_gettid);
+#endif
 }
 
 /* ---- waiting with a timeout ---- */

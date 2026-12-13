@@ -727,6 +727,28 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (7116 B); `sinf` with the float overload of cos 1591 (7120 B); the float overload of sin with the double cosine 1596
 // (7116 B); the float overload of sin with `cosf` 1591 (7120 B); sine and cosine named as reals from the double forms,
 // sine first, 1509; named as `double` locals converted at the call 1598. Body unchanged.
+// M3 lane GD r61 (23 compiled untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, c=79/77, al=642, mk=209; body unchanged):
+// inline weave rotation with staged component copies, xzy dot and `cosine * component` recovers retail's `fr=0x1b0`,
+// exact `[esp+0x8c]`/`[esp+0x90]` sine/cosine slots and zero cosine reload (`1569` at `7152 B, +0x13, al=530`, -112
+// aligned rows; as a file-local inline helper outlines `1814`/`1812`, `c=80/77`; with `normalize3d` + `function_1f50e0`
+// veto + jump record copy `1580` at `7120 B, +0x13, fr=0x1b0, al=544`). Existing vector helpers for the weave
+// (`basis_dot_xzy`/`dot3f` + `cross3f` + `vector3f_scale` + `vector3f_add` `1646`/`1645` at `7180 B`, `fr=0x1ac`;
+// in-place `1665` at `7208 B, fr=0x1bc`), staged `cosine * turned` without component copies `1579`/`1579` (`7132 B,
+// fr=0x1ac`), `override_axis < 4` (`short`) `1509` (with `vector3f_assign` `1711`, keeps bounds check), direct idle
+// surface lookup `1509` (same code), and clean `normalize3d` + `function_1f50e0` veto + jump record copy (`1607`,
+// `7088 B, mk=194`; + staged weave + `vector3f_scale` + `vector3f_add` `1596`, `7100 B`). On the GC r54 base with
+// `function_1f50e0` veto (`c=79/77` when the jump helper takes a cast view): with `rotate_direction` `1622` (`7052 B,
+// mk=124`), with the staged `fr=0x1b0` weave `1580` (`7080 B, +0x3f, fr=0x1b0, al=429, mk=127`), + `default: __assume(0)`
+// `1613` (`7060 B, +0x3f, fr=0x1b0, al=457, mk=135`; with `rotate_direction` `1618` at `7056 B, fr=0x1b0, mk=124`; with
+// `function_e70b0` at all 4 action sites `1611`; with `actor_get` at the path check `1632`, `fr=0x1ac`). Body unchanged.
+// M3 lane 1 r242 (H2M_FAST with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100 and 0x137fe0, MATCH each run;
+// control 1509 at 7132 B, +0x2, frame 0x1ac). Reading: retail loads the actor table's data pointer into EDX and forms
+// the actor with `lea ebp, [edx + eax]` after the 0x54 read, where ours loads it straight into EBP and adds the offset;
+// the scaled offset is kept on the stack in both for the later lookup at the unit test. Forms: that later test read
+// through the entry's actor pointer 1598 (7104 B); the entry lookup through the existing typed actor accessor (header
+// added) 1509; the same as typed pointer arithmetic on the view 1509; the later test through the typed accessor 1509;
+// both lookups through it 1509 (the four the same code). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

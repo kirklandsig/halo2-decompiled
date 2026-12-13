@@ -2223,6 +2223,29 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // at the top of the scans 544 (2122 B); every sample address (scan 1, the delta, scan 2, first and second) through a
 // file-local inline element getter 549 (2122 B, the same code as the `source->entries[i]` form); that with one best
 // distance for both scans, reset ahead of scan 2, 549 (same code). Body unchanged.
+// M3 lane GC r57 (19 compiled untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): declaring
+// `long opposite = NONE;` ahead of scan 1 kicks `opposite` out of `EDI` into memory on dual-walker `source->entries`
+// forms, but the pass counter takes `EDI` while `nearest` still stays in memory: on clean `source->entries` + 2nd-diff
+// `particle_direction_squared_2b` `533` (`2107 B, fr=0x20, mk=106`; ahead of `count == 1` `532`; with `distance_sq3f`
+// `545`, `mk=121`; with 1-diff `particle_direction_squared_2b` + late `first` `644`, `2042 B, mk=77`); on `sample_pos`
+// + direct `offset.i/j/k` (`fr=0x2c, 579/580`) `422` with `distance_sq3f` and `423` with 2nd-diff
+// `particle_direction_squared_2b` (1-diff `639`, `2038 B`, same with `offset.n[]`); on the `402` (`fr=0x2c`) lead
+// `492` (`2122/2122 B, mk=75`; ahead of `count == 1` `491`; + `if (second) ... else` copy `519`; + `dot3f(&offset,
+// &delta)` `492`); uninitialized `opposite` before scan 1, split `best`/`nearest`, and `&samples[nearest]` in the
+// first-sample copy all tie `402` (`2124 B, mk=59..60`; split `best`/`nearest` on clean `entries` `549`). On
+// `samples`: `offset.n[0..2]` + 2nd-diff `particle_direction_squared_2b` `435` (`2122/2122 B, fr=0x28`); `delta.n[]` +
+// `offset.n[]` on `entries` `782` (`2307 B, fr=0x30`); `if (second) { ... } else copy_light_sample(first, ...)` +
+// 2nd-diff `particle_direction_squared_2b` `415` (`2112 B, fr=0x28, mk=123`, `-3` under keep bar). Body unchanged at 418.
+// M3 lane 3 r383 (H2M_FAST with 0x22750, 0x22c30, 0x24550 and 0x23690, all MATCH each run; control 418 at 2094 B,
+// aligned 273, masked 262). A parenthesised pair keeps its grouping, so retail's (k + j) + i was pinned in scan 2: the
+// distance as `offset.i * offset.i + (offset.k * offset.k + offset.j * offset.j)` 646 (2039 B); the projection as
+// `delta.i * offset.i + (offset.k * delta.k + offset.j * delta.j)` 440 (2111 B); both 646; both with scan 2's offset from
+// `source->entries[i]` 628 (2057 B, masked 76: two walking pointers, the pass counter at +0x18 and both sums grouped as
+// retail; left are `nearest` in memory in scan 1, no spill of delta.k or of the offset's first member, and a zero
+// register shared from the top that also feeds the fallback's zero pushes); that with the distance as
+// length_sq3f(&offset) 628 (same code); the grouped distance with dot3f on that form 628 (masked 116); the offset through
+// the vector's array member with both grouped sums 572 (2109 B), with the delta through it too 572. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -2556,6 +2556,24 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // scan's `lower` walk as an empty-body `for` 855; the team size computed from the team count assigned inside its
 // division 855; the team-type test written 3, 4, 5 855; the rated extrema ternaries written rating first 855 (the 855s
 // the same code). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane GA r124 (17 untried post-0x91f00 compiled fast trials across 2 batches with 17 matched peers 0x73530,
+// 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats; control 855 at 2796/2828 B, +0x2,
+// fr=0xd0, ret 4; body unchanged): clean `ret 4` forms (all 17 peers MATCH): a file-local 5-case minimum switch helper
+// ties `855` (same code); `if (!balance_teams_by_count)` `861` (`2800 B`); `function_1934b0` at all 3 team-type sites
+// `864` (`2796 B, mk=339`); all 5 matched `0x193xxx` accessors `866` (`2788 B, mk=321`); early excess `{ result =
+// false; return result; }` `868` (`2776 B`); `if (!balance)` + early excess (with or without early opening result)
+// `875`; combined `0x193xxx` + `if (!balance)` + early exits `867` (same `867` with 5-case minimum switch); + scoped
+// `machine_ids` + `long histogram[16]` `889` indexed (`fr=0xb0, mk=280`) / `900` pointer (`fr=0xb0, mk=273`); + split
+// `player_count` `959` (`fr=0xb4, +0x8, ret 4, al=709, mk=278`); calling matched `0x63220` `1017` (`fr=0xc4`) / `1085`
+// (`fr=0xa8`). Single-exit `0x63220` + `0x193xxx` + `long histogram` (`fr=0xb4, +0x7, ret 8, 0x73530` 8, top `0x192e60`
+// still expanded): `else if (type == 5)` `872` (`2908 B, mk=307`, `941` without early excess), `if (result && type == 5)`
+// `954` (`2940 B, mk=265`). Still BLOCKED on the link's inline choice for top `0x192e60`. Body unchanged.
+// M3 lane 1 r242 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0, all MATCH each run; control 855 at
+// 2796 B): the capacity as `long const` 855 (same code); the index and variant as const 855 (same code); the machine
+// value looked up with the group just stored to `out` (a second path to the same value, match-only) 849 (2780 B); the
+// machine-user scan's test as `memcmp(...) == 0` 855 (same code); the rating read after the identity and group copies
+// 855 (same code). Still the link's inline choices at the top lookup and the capacity switch. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

@@ -2803,6 +2803,17 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // Projection on the opening / counted loop with separate bias, accumulating by column in
 // scalars 719 / 715, from a copied input 740 / 712, walking an axis table
 // with the original products 750 / 772 or dot3f 749 / 772. Still four channel_play calls for five.
+// M3 lane GB r121 (11 untried compiled clean single-file fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410,
+// 0xb6760 and 0xcd660 all MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, al=333, mk=154, 0 fpatan;
+// body unchanged): nested `channel_play` guards on 104/108/default/10c/110, `real ratio = 0.5f; ratio += x * 0.5f;`
+// (still factored to `(x + 1.0f) * 0.5f`), nested overlay `channel_play` in `do/while`, commuted `weight *` blend
+// products, nested `channel` validity in 114 block, nested 114 weight test, and nested tail `slots[0]` test all tie 677
+// (identical code); `if (unknown7c == 0x700005c || unknown7c == 0x700005d) active &= unit_animation_state_finished(state);`
+// 597 (`3392/3403 B, al=348, mk=141`, NOT kept: emits non-retail `and byte ptr` instead of retail's `test al, al; jne;
+// mov byte ptr [esp+0x12], al` at 0x112795, worsens `al` 333->348, and moves length 11 B away from retail); De Morgan
+// `fabs >= 0.0001f` on aiming/relative centered tests 692 (`3415 B`); nested `seat_weight` local 840 (`3430 B, fr=0xd8`);
+// `if/else` for both `function_1d9240` slot updates 859 (`3362 B`). Still BLOCKED-BY overlay-loop `channel_play` inlining
+// and `/Ob1` `0xcd660`.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3912,6 +3923,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // around dispatch, include their updates or also share all three event tests 527/527/527. Retail
 // widens the event words for 0xe6a20 where the boolean calls mask them. NOT kept: one-caller
 // helpers, order and a flag set in a test.
+// M3 lane GB r122 (11 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control 557 at 2573/2577 B, +0x0,
+// fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): `memset(&local_18, 0, sizeof(local_18))` 556 (`al=168,
+// mk=83`, -1 under bar, rounds last 2 zero bytes into dword); bitmask tests in case 0xc000043 and parent seat 556
+// (`al=136, mk=81`, `test` replaces retail's `shr`/`test`); `word flags_9c` alone, `local_1->flags` bit-shift/mask
+// for both bits 8 and 7, and moving all 3 tail active checks outside their `if (function_111651)` blocks all tie 557
+// (identical code); plain threaded clear `(local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c`
+// (with or without explicit `!= 0x7000101`) 629 (`2560 B, al=111, mk=69`); adding `graph_tag_index != NONE` to all 3
+// tail guards 612 (`2588 B`); dropping `local_11` 667 (`2557 B`), dropping `local_12` 711 (`2555 B, fr=0x80`, caller
+// `0xdd360` DIFF 16), dropping both 775 (`2496 B`, `0xdd360` DIFF 16). Still BLOCKED-BY contributor `0xe6a20`. Body
+// unchanged at 557.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
