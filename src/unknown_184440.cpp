@@ -1215,6 +1215,45 @@ __forceinline bool function_184448(long arg_0)
 // arm first 78, seed comparison 561. Named x product 543, x scaled after y and z 57, saved
 // components 76, scaled separately 543, running sum 541, basis_dot_xzy 16, point first
 // on the x term alone 14.
+// On the held 6 the first power still restores k, j, i before distance, one, zero.
+// Using just the original edge or cross for d 757/710, bounds 709/662, steps 727/124.
+// Copying the edge before cross 6, using the copy for cross 732, with d first 761,
+// cross plane first 73. Both normalize3d calls 6, direction and distance from both
+// pairs of points or just the sample 627, paired outputs 609, normalized output
+// copy 940, separate displacement 979. Distance, direction or both declared first
+// 6, force lookup before velocity 64 or after subtraction 211.
+// Exponent once 651, radius once 559, both 684, named strengths 631. Conditional
+// powers 6, new result or two branches 946, zero first 945. Helpers for exponent,
+// curve, linear part or clamp and exponent 941/638/610/676.
+// function_11f771 on world bounds 610, indexed 545, polygon helper 1209.
+// function_11f770 gets the six reloads in order at new offsets, extra call (1441,
+// 5134 bytes). Projected point fields or initializer 614, point2f_set 616,
+// function_11f5f0 618, projection and bounds together 65 or with function_11f771
+// 628, immediate x update 558. World helper with real_point3d_set on the center 41,
+// with normalize3d 610, with normalize3d and decal_plane_17d9a0 41.
+// Grid helper 620, corner or scale helpers 610, clamped box 719, coordinate first 6.
+// PIN_126660 on grid, forces or both 33/50/75. Direct function_259d0 or point
+// initializer 6, computed offsets 785, scaled pair 620, draws at each step 792,
+// paired draws helper 610, common offset helper 797, both draws before origin 67.
+// function_11f770 per point 804, with function_11f5f0 783. Inline both boxes
+// per vertex 22 or per polygon 14, world after distances 598, first step from
+// origin 728. Immediate rounding via box, clamped value, scaled value, corners,
+// successive scale and clamp or one reused value 708/699/620/700/717/714.
+// Velocity helper with output or emission 616, by value 940 (ret 0xc and both
+// callers differ), forces from points 627 or direction and distance 634. Direct
+// conditional weights 942, exponent test 6, powf 52, implicit shortening or
+// strength first 6.
+// magnitude3d alone or with vector3f_scale 6. Returning from the scale arm 530,
+// early zero 699. sqrtf on length_sq3f or dot3f 52, normalize_inline 503. The
+// 530 and 503 reload distance and k first, then j, i, one, zero, but split the
+// length and result across two slots (0x11d4 frame). Separate vector3f_scale
+// and vector3f_add in place on the radial vector 547 or on both contributions 315.
+// Single return with the result set before scaling 717 using either value for
+// the reciprocal, after 713, zero default 718.
+// Short vector first 108, conditional result 528, named reciprocal 6. On the
+// original body function_11f771 alone 979, function_11f5f0 alone 982, both 976.
+// The 6 is held as a patch. NOT kept: one-caller axis helper, worklist and
+// setup order, rotation sums and tests still require a match.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

@@ -1871,6 +1871,25 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // original terms 847/746, basis_dot_xzy 867/868, dot3f 867/868. With vector3f_assign for actor, bounds or
 // sphere 863/862/716, actor and bounds, bounds and sphere, actor and sphere, all three 862/862/863/862.
 // NOT kept: sphere alone 716 gains two and changes component store order (match-only). Held as a patch.
+// The no-actor jump still misses the narrow flag store at 0x2c0e9a. Separate narrow
+// result taken just after the heading test, after settings or before settings
+// 932/908/920 (previous direction in EDX, 0x29a190 loses). Returning narrow with
+// both defaults or wide with narrow preset 921/910. Unit dot when no direction
+// 918 conditional, 891 with a default in the actor block, 905 at entry.
+// Dot before actor setup 678 (3740 bytes, ret 0x2c). Held as a patch. NOT kept:
+// order, length and calling convention, 0x29a190 scores 47.
+// Marker height helper 716, facing 928 or inline 863. Inline signed inset
+// 828, with facing 856, with validity 857, shared scan 828. The 716 corrects
+// the moving sphere's i product but reverses the first marker's i product.
+// Held as a patch. NOT kept: one-caller helper, two points.
+// Shared unit clearance returned directly, through a result or by enemy status
+// 929 each, inline 629/620/844. Return classification or clearance and write
+// the other 876/916, inline 718/801. The 620 adds two xorps and still has
+// 165 differences after alignment. Held as a patch. NOT kept: one-caller helper.
+// Conditional clearance in both arms 629, held as a patch. NOT kept: two
+// extra zero stores absent in retail, 168 differences after alignment.
+// Three relationship states with a common tail 897, one clearance expression
+// 899, shared enemy test 900, separate arms 914, direct decisions 883.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
