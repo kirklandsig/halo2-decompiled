@@ -1348,7 +1348,28 @@ extern point2f *g_468778;
 // `field_12` arm 237 at `1561/1549 B, al=108, mk=25`, recovering `mov ebp, [ebp+0x18]`, `xmm4`, and unmerged arm-2
 // copy, or 264 with `point_offset_along_vector`/`vector3f_add_scaled`, or 242 with one-use locals in both arms,
 // `mk=21`): NOT kept (match-only parts: float planar copies where retail moves integers, and one-use `unit_index`
-// local; held as a patch). Body unchanged.
+// local; held as a patch).
+// M3 lane GC r67 (44 compiled untried fast trials across 3 batches with all 14 matched peers 0x265d30, 0x25d740,
+// 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and
+// 0x1f4280 MATCH and 0 caveats every run; control 280 at 1557/1549 B, +0x32, fr=0x40, ins=411/411, al=103, mk=47;
+// body unchanged): on HEAD, `type1a.unknown4` ahead of `type` with `local_18` ahead of the copy ties 280 (identical
+// code); dropping `local_8` 295 (`1561 B, fr=0x44`), dropping `local_20` 372 (`1549 B, fr=0x3c`, recovers `add edi,
+// 0x2c`), dropping both 386 (`1536 B`); existing `point_offset_along_vector` + `vector3d_from_points3d` + `dot3f` +
+// `i`-first `0.866` dot + request order 342 (`1554 B`); by-value `point2f` helper 409 (`1602 B`); single-exit `bool
+// result` 410 (`1563 B`). On `r321` + split `field_14`: a file-local inline or force-inline by-value `point2f` helper
+// reading `v->i`/`v->j` recovers all four retail callee-saved registers (`ESI=slot, EBP=actor, EBX=prop, EDI=view/
+// facing` with `add edi, 0x2c`) at 309 (`1580 B, fr=0x44, al=94, mk=51`, same by reference; with dropped `local_8` 382,
+// `al=56, mk=36`; with clean vector/dot helpers 312, `al=79, mk=37`; with both 452, `al=93, mk=42`), whereas returning
+// `*(point2f const *)v`, `*(point2f const *)&local_9`, two 4-byte `memcpy`s, or a diagnostic two-`long` copy helper
+// all stay at 414 (`1549 B, fr=0x44`, `413` with clean helpers, `mk=44`), and converting only `local_16` or only
+// `local_17` to float member-wise gives 406 (`fr=0x44`) each — proving that reading both sites as floats (`movss`)
+// rather than avoiding the `point2f *` cast is what flips `facing` below `slot`; member-wise float copies or a
+// `(point2f *, real, real)` setter on `r321` + split `field_14` + clean vector/dot helpers both hit 279 (`1549/1549 B,
+// +0x32, fr=0x40, al=107, mk=39`, NOT kept: float planar copies and -1). Other forms on `r321` + split `field_14`:
+// direct `(s_1aa0d0 *)arg_1` 411 (`1549 B, mk=33`), `dot3f(local_8, ...)` at Arm 1 412 (`1549 B`), `local_2` inside
+// `if (local_1)` / nested slot guards / outer `local_9` / request order 414 (`398` with `field_15` `if/else` at both
+// arms), single-exit `bool result` + request order 375 (`1549 B`), dropping `local_8` / `local_20` / both 386/412/383,
+// `local_8` scoped to Arm 3 424. Body unchanged at 280.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
