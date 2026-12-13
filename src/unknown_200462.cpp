@@ -862,6 +862,15 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // ahead of the bitmap record pointer 83 (850 B); the closing x step moved ahead of the draw call 97 (843 B, frame
 // 0x4c), ahead of the draw state stores 98 (843 B: the stepped x then lives through the calls in a register and the
 // product's home goes). Body unchanged.
+// AC702 still differs at the sprite address (+0x1cb) and XMM3/XMM4 (+0x257). With the first
+// sprite named, copying the texture intervals separately/together before or after
+// the pulse scored 141/125 both ways. Selecting intervals and assembling the rectangle
+// at the pulse, corners or colour scored 165/178/183. Signed diagonals projected
+// before/after centering by top, right, bottom or left edge scored 101/106, 152/157,
+// 151/148, 105/107. External factors 2, 1, 0.5, 2 and 0.5 together or all three scored 12 each.
+// Accumulating two intervals in the timing field reading both inputs, only the clock
+// or only the delay twice scored 64/68/65 (XMM3 advance, extra store). Summing before
+// the store scored 12 each. NOT kept: one-use sprite pointer, two-point gain held as a patch.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
