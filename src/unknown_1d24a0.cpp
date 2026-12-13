@@ -1313,6 +1313,30 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // + member mass + block-4 `function_1d24a1` 901). `fabsf` + Block-3 `vector3f_add_scaled` 629; + Block-4
 // `vector3f_add_scaled` 639; + both + member mass + block-4 `function_1d24a1` 642. Left: `mov cl` vs `movzx ecx` on
 // the single type shift, and `local_24.matrix.forward.i/j` vs `.k` symbol rank in Blocks 2/3. Body unchanged at 626.
+// F570 (fast 626 at 4250/4259 B, frame 0x1d4). The jump at +0x14 differs in displacement. At +0x198
+// the flags load into ECX instead of EAX and the component reload comes early. On the 619 fabsf and member
+// mass control, separate word reads for the two pairs 622, masking the low, high or both pairs 747/721/631,
+// two-bit fields 619, two-bit values 627. A horizontal forward pair for dot_product2d plus the k product in
+// local_51 gives 442 (536 alone). Using the forward pointer for k and scale 545, at both velocity dots 551.
+// All three components for the displacement axis 472, vector3f_assign 555, for the residual 474 either way.
+// Without the copy, dot_product2d plus k for both velocity dots 632, all real dots 619, second or third only
+// 632/622 (on 626, 640/626/640/631). Stepwise all or both 620/634. Using that pair for planar_scale too
+// 500 (541 alone), both velocity sites 490, without copies 636/635. The scale and both differences through
+// shared helpers in the projection 619, separate, in place or passing the scale result straight through.
+// On 442, a split real dot 441, long type for both tests 604, bit 1 before bit 2 fixes all 14 flag rows
+// for 428, function_1d24a1 for the angular dot 303, separate inline preserving i,k,j 302 (with bit 1 first
+// 288). Velocity pair instead of axis 635, both pairs 450. With the separate angular sum 632/276, then bit 1
+// first on 276 gives 262, 4259 B and 982 instructions, first +0x222. Held as a patch, NOT kept: two one-use
+// planar copies, a one-caller sum and declaration order. The flags at 25/26, marker lookup and type load
+// (mov cl vs movzx ecx), the order of the projection products and the second limit still differ.
+// On 262 the second flags word read once 256, marker id first 259 or at lookup 287, marker count 256,
+// simulation result in hkBool 841, selecting activity 867, both bools 859, fixed owner selection 866.
+// A one-use owner index at the marker fixes the high flag pair and reaches 245, first +0x261 at the fallback.
+// Held as a patch, same match-only forms plus that local. Sharing it with the fallback 872, before or
+// between the two flags 873/872. Replacing the duplicate scale, add and float dot with the shared helpers,
+// including feeding the returned scales to the adds or point differences, ties both 626 and 619.
+// Reading that second word alone on 626/619 gives 631/622, naming the owner alone 620/611.
+// On 245 the second word read once 245. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
