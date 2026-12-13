@@ -768,6 +768,26 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // at 7076 B, aligned 395; + all shared vector helpers 1593; + file-local inline path predicate 1585 at `+0x36`; + single
 // `switch (override_axis)` with `default:` = `else` 1505 at exact 7132/7132 B, `+0x36`, frame `0x1b0`, aligned 406).
 // Body unchanged at 1509.
+// M3 lane GD r67 (18 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x137fe0 and 0x1f8660 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, frame 0x1ac, 79/77 calls,
+// code aligned 837, masked 361; body unchanged): standalone on main: dropping `jumped` (calling `function_1e4260` on
+// both false paths) 1579 (7132 B, aligned 816, masked 336); sharing the `function_1f9450` clear block via a bool flag
+// 1620 (7092 B, 78/77 calls: MSVC also merges one `function_1f8160` call, confirming main already merges `0x1f9450`);
+// direct inline jump stores + 16-byte jump copy (`*(s_type_c3b527 *)&actor->unknown624 = actor->unknown468`) 1638
+// (7192 B, 77/77 calls, masked 326), + `function_1f50e0` veto + `normalize3d` + `vector3f_assign` facing 1633 (7068 B,
+// 77/77, masked 295), + `rotate_vector_170d70` + per-case `k` 1637 (7072 B, 77/77, masked 307), with single
+// `switch (override_axis)` (`default:` = `else`) 1666 (7052 B, 77/77, aligned 780, masked 305). Putting cast-free jump
+// union fields directly on `s_actor_view` in `include/slot_handler.h` still leaves the 4-argument `(actor, i, j,
+// distance)` `static inline actor_path_jump_pending` out of line (79/77 calls; auto-inlining specifically needs the
+// 3-argument `point2f const *` signature or direct inline stores): alone 1604 (7108 B, masked 339), + `function_1f50e0`
+// veto 1607 (7104 B), + `normalize3d` + `vector3f_assign` 1721 (6980 B, masked 315), + single `switch (override_axis)`
+// 1750 (6968 B), + no `jumped` + shared clear 1631 (7080 B, 78/77), with direct inline stores + `rotate_vector_170d70`
+// + no `jumped` + shared clear 1658 (7044 B, 76/77). On the held `moved`-outside-switch + staged `frame 0x1b0` weave +
+// `function_1f50e0` veto synthesis: with 4-arg cast-free `s_actor_view` jump (79/77) 1612 (`vector3f_assign`), 1633
+// (single switch), 1623 (per-case `k`); with direct inline stores + no `jumped` + shared clear 1552 (7120 B, `+0x36`,
+// frame 0x1b0, 76/77); with direct inline stores alone (`77/77` calls + exact `frame 0x1b0`) 1552 (`vector3f_assign`,
+// 7144 B) and 1541 (single `switch (override_axis)` at exact 7132/7132 B, `+0x36`, frame 0x1b0, 77/77 calls, held as a
+// patch). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
