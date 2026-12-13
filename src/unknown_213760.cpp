@@ -2587,6 +2587,17 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // field 5, also saving the output file handle 114 (close copy lost). Complete output slot 102. Positioned
 // write with resize, query or both request records 6 each (resize, buffer and close registers).
 // NOT kept: two-point gain and one-use copy.
+// M3 lane 2 r227 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B). LEAD (match-only: one-use by-value copies): the write's handle and the size query's handle each in a named
+// `s_file_handle` copy just ahead of its call 6 at 930 B (the write block is retail's and the checksum loads into EAX
+// as retail; left: the resize's handle load, the write's buffer lea and the close's copy, each one scratch register
+// behind retail); the same with the resize's handle copied too 6 (same code); the query copy taken ahead of the open
+// test and used by the test and the query 6 (same code); plus the checksum through memcpy 6 (same code). Other forms: a
+// named flags object just ahead of the write 7, at the resized block's top 7 (both main's code); the query copy alone
+// 122 (917 B), the resize copy alone 122 (917 B); the write copy with a close copy taken ahead of the close test 168
+// (946 B), with the query or resize copy as well 170; one copy shared by the query and the write 154 (917 B), by the
+// query, the resize and the write 170 (914 B). A forced-ranking search on the 6 form (30 decisions) found nothing
+// lower: the three registers left are picked after colouring. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

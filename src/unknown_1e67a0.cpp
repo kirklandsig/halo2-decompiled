@@ -1824,6 +1824,21 @@ struct s_physics_initial_state
 // (1385 B: every rotation product changes, none to retail's sides). Forms: the side-dot product with its two dots in
 // the other order 75; the moved-away dot with its vectors swapped 75; the sine and cosine named ahead of the rotation
 // 75 (the same code each); the turn test as `turning && c` 77. Body unchanged.
+// F561 (75). Still loads the axis first in four j/k products at the rotation.
+// Retain the memcpy destination from the initial up, forward or velocity store
+// 203/144/205, forward and up 202, all three 141. Forward restores both old-cross
+// products with forward.i. Up gives eight axis memory multiplies where retail has four.
+// has_graph, animation_id.valid or both 75 each, first channel pointer 133.
+// Stored animation at each use with fields or both methods 118/118, read once before
+// the guard with direct channel or pointer 129/137. Existing function_293133 with
+// local angle, product at call, sample scaled in place or direct axis 185/194/194/178.
+// NOT kept: destination pointers and alternate rotation.
+// M3 lane 11 r238 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Sign-equivalent cross spellings (a negated cross flips its side dot; the side product
+// keeps its sign when both are negated, or the test turns to `>= 0.0f` when one is): both crosses as (vector, goal)
+// 125 (1386 B); only the old cross so, test `>= 0.0f`, 106 (1386 B); only the new cross so, test `>= 0.0f`, 96 (1387
+// B); both so with the moved-away dot as (rotated, goal) 125 (1386 B); both so through the existing cross3f_staged 125
+// (1386 B). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

@@ -1578,6 +1578,23 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // first under `if (!wrapped)` 846 (arms swapped: match-only). Left on that form: the gather's two cursors and its
 // `test ebp, ebp; jle`, the lifetime arms' duplicated `vx * inverse` / `vz * inverse`, the extent copy's cell order.
 // Held as a patch. Body unchanged.
+// M3 lane GC r57 (22 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH
+// unless noted, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret
+// 8; body unchanged): making `function_38390` `PRIVATE` (`0x38390` MATCH) and adding a const extent pointer beside the
+// extent copy both tie `822` (`c=2`); flipping `0x38390`'s radius compare with a plane reference `822` (`0x38390` 18,
+// `c=2`); wrapping `0x38390`'s plane loop in `if (volume->count > 0)` `855` (`0x38390` 40, `c=2`); on HEAD (`c=2`): a
+// file-local three-pointer float jitter helper using `random_real_range_28580` `1128` as plain `inline` (outlines,
+// `3207 B, c=3`), `857` as `__forceinline` (`3499 B`), and `867` with preloaded current values (`3515 B, mk=353`); a
+// file-local bounds-pointer spawn helper `842` (`3498 B, fr=0xd4`); clean guard-free retail bundle with the three-
+// pointer jitter helper `960` (plain `inline`, outlines) and `982` (`__forceinline`, `3628 B, fr=0xd8, c=2`). On the
+// `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0, zt=1`, match-only): plain `inline` three-pointer
+// jitter `1104` (`3150 B, c=4`); `__forceinline` three-pointer jitter `810` (`3449 B, +0xbe, al=368, mk=71`; +
+// asymmetric `x,z,y` lifetime `805` at `mk=80`; + plain `inline` scale helper or velocity update in arms `826`/`826` at
+// `3433 B`); adding preloaded jitter, a bounds-pointer helper, `scale *= max` clamp, and pre-radius `structure` `808`
+// (`3451 B, +0xbe, al=270, mk=46`; identical with inline preloaded jitter, forward-first T1, or direct `g_4e0348`);
+// 3-iteration `accel.n[axis]` loop re-inlines `0x38390` (`930`, `3643 B, c=2, ret 8`); post-gravity / post-velocity
+// `particle->lifetime = life` on the fixed base `790` (`3467 B, 853/856, mk=54`) / `804` (`3453 B, mk=59`). Still
+// BLOCKED-BY `0x38390` inlining and lifetime-arm tail-merging. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
