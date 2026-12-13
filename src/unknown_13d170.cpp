@@ -1836,6 +1836,16 @@ struct s_physical_block_iterator
 // duplicated-head insertion 56 (direct pool 56, hoisted NONE 74, segment pages first 62, early previous 75, embedded
 // allocation 56, early return 349), inline page count with renamed local 95, record_pool_iterator_step 211 (1165 B).
 // Body unchanged at 201.
+// M3 lane GC r59 (27 untried compiled fast trials + 2 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B, +0x1cc;
+// body unchanged): on the held 35 lead (repro 35 at 1213/1213 B, +0x338, `scEDI=0, resEDI=0`; `do...while` 33 at +0xcc,
+// `scEDI=1, resEDI=0`): explicit `case 2:` with `default: __assume(0);` ties 35 (and 33 on `do...while`), while `case 2:`
+// with no default regresses to 205 (208 on `do...while`); `cand_cost` ahead of `best_cost`, `default` `cand_pages` local,
+// a file-local inline limit-clamp helper, outer-scope `segment_pages`/`segment_time`, `offset` updated ahead of `current`,
+// limit update through a pointer local, `bool take = true` copied from `better`, a file-local iterator-init helper, and
+// nested page compare inside the case-0 helper all tie 35. On the single-expression case-0 helper base (209 at 1243 B):
+// `case 2:` with no default 176 (1213 B), `do...while` (+ `case 2:` / direct Stage 1) 208 (`scEDI=1`), `offset` before
+// `current` 228, ternary/bool page-count add 412, and the other forms tie 209. Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

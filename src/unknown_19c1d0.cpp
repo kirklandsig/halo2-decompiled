@@ -937,6 +937,12 @@ struct s_flagged_keys
 // iterator-begin helper all tie `51` (still hoisting `[ebx+0x38]` into `edi`); inlining `get_table_c`/`get_entry_c`
 // `140` (`393 B, +0x0`); a datum-storing iterator class (`while (walker.next())`) `137` (`382 B`, breaks `0x19c190`).
 // Body unchanged at 65.
+// AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
+// reference, replacing both, replacing on success or changing only the slot with the existing datum setter
+// 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
+// replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
+// The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
+// loop, even the 393-byte slot updates. Body unchanged.
 // With the flagged key read before the count, constructing each occupied position
 // from the last slot with the pool step / remembering step / either index scan
 // gives 145 each. From the previous iterator 73/136/86/86, frame 0x1a8 with
