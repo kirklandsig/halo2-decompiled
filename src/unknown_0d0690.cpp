@@ -3260,6 +3260,27 @@ real function_30bf0(vector3f *vector);
 // 25/25/35. At 16 (1870 B) the j dot operands and the first and last
 // projection sums still reverse. Held as a patch. NOT kept: one-caller
 // helper, order, test-set flag and one-use destination pointer.
+// AC697: On 16, rotate_direction 22, angle_radians_112e20 16, both 22.
+// vector3f_negate_ab on the copy before taking the turn destination 35,
+// sharing the destination with either negate 130 each, also with
+// rotate_direction. Copy through the turn destination 219.
+// Taking the destination alone / with the axis at conversion, one RGB
+// macro for the quarter and final bounds 16/29, typed bounds 829/829,
+// in-place final colours 16/33. The last 16 gets the i projection but
+// moves the comparisons across colours. Keeping the primary direction
+// from the call or its negate 37/46 each. Direct blend and turn 25/35,
+// also separating the interpolation, including the copy or the negate.
+// Interpolate or interpolate and copy before the turn 36/51 each.
+// Include floors or products in the turn 52/65 or 61/70.
+// interpolate_real for brightness 38/29. Separate luminance, response,
+// intensity or ambient light 16/29, 39/39, 39/40, 29/36. Applying the
+// directional gains or all three together 36/25 or 26/30.
+// The full fallback 45/43, separating the turn 45/48. Both
+// directional lights together 82/85 or 80/102. Secondary alone from
+// length or square 67/76 or 67/76. At 16 the j dot still starts
+// with the axis. The i projection or the final compares still move,
+// and the k sum starts with the cosine product. Held as patches.
+// NOT kept: one-caller helper, order, test-set flag and one-use pointer.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

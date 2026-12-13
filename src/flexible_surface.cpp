@@ -1498,6 +1498,19 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // definition 141 (same code), declared after the time 166 (884 B); the one-statement time with a rate local 141 and
 // 166 for the same two places; the fraction first with the seed local ahead of the definition, one-statement time
 // 158 (881 B), two-statement time 158. Body unchanged.
+// M3 lane GC r57 (16 compiled untried fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640
+// MATCH throughout, plus 0xd0080, 0x1faa20, 0x28dbd0 and 0xe3910 on shared rotate_direction trials and 0x293130 on
+// its trial; control 114 at 884/880 B, +0x2, fr=0x1c; body and rotate_direction unchanged): head forms: `real rate`
+// converted before `fraction` 133 (`889 B`, SSE `cvtsi2ss`), two-statement `time = (real)field_2_3; time *= game_time;`
+// before `fraction` 147 (`884 B`) or split across `fraction` 161 (`889 B`), `short rate` or `long rate` with
+// `function_146650()` before `fraction` 126/126 (`887 B`, late `mov esi`), and file-local inline tick-rate and seed
+// getters with `function_146650()` 126 (`887 B`); axis/call forms on 114: zero-initialised `axis = { 0, 0, 0 }` 155
+// (`880 B`, with `long rate` time-first 162 at `880 B`), `axis = *g_4687a4` 114 (same code), axis-first pointer locals
+// for `axis` and `g_55ecd4` 147 (`880 B`, `fr=0x18`), cross-TU `function_293133` 156 (`880 B`). Shared `rotate_direction`
+// (restored): axis-first pointer copies 153 (`889 B`, breaks 4 callers), `cross_k, cross_j, cross_i` order 147 (`880 B`,
+// breaks all 5 callers), inline `cross_i` + retail operand order + `dot3f(axis, vector)` 140 (`884 B`, breaks 0xe3910
+// 141), inline `cross_i` + `cross_k` first 149 (`880 B`, breaks all 5), inline `cross_i` + axis-first pointers 153
+// (`889 B`, breaks 4); all keep `fr=0x1c` on 0x117dd0. Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
