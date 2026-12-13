@@ -2717,6 +2717,22 @@ real game_time_get_seconds(void);
 // B, aligned 70: the clamp then stores in each arm as retail does); the drift cosine taken ahead of the sine 119; the
 // angle without the named time 106 (same code); the cross reading the up global with no up pointer 109; the clamp
 // written as an explicit conditional expression 106 (same code). Body unchanged.
+// M3 lane GA r124 (26 untried compiled fast trials + 1 repro across 2 batches with 0xf8eb0 and 8 matched peers
+// 0xf86f0/0xf8db0/0xfa580/0xfbd40/0x146630/0x30bf0/0xba1d0/0x17c900 all MATCH, 0 caveats; control 332 at 1463/1463 B,
+// +0x4, 0xf8eb0 982; body unchanged): on clean 332 (`0xf8eb0 982`): swapped parameter order `(aim_point, projectile_index)`
+// with sole caller 0xf8eb0 332 (same code), `short` salt 329 (1463 B, al 260 -> 229, mk 115 -> 105, -3 under bar),
+// target pointer local + direct `projectile->position` 332 (same code). On the match-only 3-exit `(projectile_index >> 16)`
+// 2-stmt `speed`/`lead` `PIN` + `cross3f` + `rotate_vector_170d70` + named `sine`/`cosine` + pointer-passed pair direction
+// helper base (`repro 239`, `1475 B, +0x20d, fr=0x30, 369/366 insns, al=58, mk=12, 0xf8eb0 1025`): passing a pointer local
+// for `to_target` to `cross3f` (with `up` local or `g_4687b0` direct) drops to `233` (`1470/1463 B, +0x20d, fr=0x30,
+// 368/366 insns, al=54, mk=9`: 5 of 6 cross products match retail and only `up.i * to.k` +1 insn and rotation `along * to.j`
+// +1 insn remain); `function_x84d9e8`, `rotate_vector_146320`-shape, `k,j,i`-dot rotation helpers, `g_4687b0` direct, and
+// `cross3f_staged` all tie `239` (`mk=12`); target pointer + direct `projectile->position` `242` (`236` with `to_target`
+// pointer, `+0x4e`); 2-stmt drift `PIN` `216` (`1467 B, 367/366 insns, mk=20`); post-clamp `long` salt `391` (`0xf8eb0 982`).
+// With inline `sin`/`cos` arguments to rotation: `rotate_vector_170d70`/`function_x84d9e8`/`k,j,i`-dot helper `284` (`fr=0x2c`,
+// `mk=38`), `cross3f_staged` `287`, target pointer + direct position `303` (`291` with `to_target` pointer), post-clamp `long`/
+// `short` salt (or swapped params) `404`/`405` (`0xf8eb0 982`), and by-value `direction_from_angles` + 2-stmt drift `PIN`
+// `231` (`1468 B, +0x20d, fr=0x30`). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

@@ -2228,6 +2228,17 @@ struct s_actor_looking_structure_view
 // first product spelled `axis->j * v->i` 4; the dot spelled axis-first in each product 4 (the three 4s the same code:
 // the operand sort ignores spelling here); the cross terms through the existing cross3f into a local vector 73
 // (0x146320 75, 0x296e60 120); the versine unnamed, `(1.f - cosine) * dot`, 4 (0x146320 6 at 547 B). Body unchanged.
+// M3 lane 2 r227 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run unless noted; control 4). Rank
+// reading of the last sort: the candidate's i, j, k rank 0x18008, 0x14008, 0x14008 and the axis's 0x12008, 0x14008,
+// 0x10008; retail's operand sides need the candidate's k strictly above the axis j while its j stays at or under it
+// (the dot's j product keeps the axis first), so retail ranks the candidate's j and k apart, and its i at or under the
+// axis j. A redundant float pair in the shared helper's dot (diagnostic, moves every caller): on the j product 43
+// (0x296e60 and 0x146320 lost), on the i product 127 (928 B), on the k product 145 (926 B), two pairs on the j product
+// 144 (927 B), three 35, on the j and the k product 135 (927 B). Forms here: the sine named ahead of the call 14; the
+// cosine named ahead of the call 35; the up axis copied into a `vector3f const` local ahead of the loop and passed by
+// address 231 (941 B, frame 0xc0); the fraction declared bare at the array's scope and set to 1 in the loop 4 (same
+// code); a direction pointer stepped beside the counter for the copy, the rotation, the trace and the score 176. Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
