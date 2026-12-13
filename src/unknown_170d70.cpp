@@ -1741,6 +1741,20 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (`include/vector_products.h`, restored): `cosine * (1.0f - squares.*)` 199 (`0x22850` 124), `squares.* + ...` 199
 // (`0x22850` 124), `tk` declared right after `tij` 342 (`1464 B, 0x22850` 123), `real const one = 1.0f` 297 (`1482 B,
 // 0x22850` 124). Body and header unchanged at 199.
+// M3 lane GA r134 (11 untried compiled fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// throughout, plus 0x22850 checked on every shared-header trial, 0 caveats on 0x171d90; control 199 at 1468/1464 B,
+// +0x2a, frame 0x50, 0x22850 126; body and header unchanged): body-only forms: row-i-only `(u+l)+f` transform copy
+// 369 (1440 B), named scaled `i/j/k` locals before `diff` 329 (1467 B), tail `fwd` pointer for `i,j,k` `diff` only
+// 287 (1474 B), and naming `sinf(angles.x)` alone 199 (same code). Shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): passing `axis` by value 451 (1553 B, frame 0x64, `0x22850` 207) or by const
+// reference 199 (same code, `0x22850` 126); moving `up.k` after `tkj` with `forward.j`/`forward.k`/`left.k` first 305
+// (1476 B, `0x22850` 127) and with `j*t*i`/`k*t`/`j*tk` operand order 308 (1477 B, `0x22850` 145); `squares` in
+// `k,j,i` order 346 (1482 B, `0x22850` 200); `sine_axis` in `k,j,i` order 217 (1477 B, frame 0x5c, `0x22850` 178);
+// `one_minus_squares` vector 320 (1464 B, frame 0x68, `0x22850` 222). Body and header unchanged at 199.
+// M3 lane 1 r244 (fast screen with 0x1726d0 and 0x170fd0, MATCH each run, and 0x22850 124 each run; control 199 at
+// 1468/1464 B, +0x2a): the floor declared ahead of the closing dot 199; the angle pair declared beside the matrix 199;
+// the difference vector declared ahead of the closing dot 199 (the three the same code); the first rotation's sine
+// and cosine named ahead of the builder 205; that with the floor ahead of the dot 205. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

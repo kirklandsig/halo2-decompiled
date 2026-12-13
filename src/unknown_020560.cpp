@@ -2301,6 +2301,24 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `i != nearest` gives `606` on `samples` and `641` on `entries` (same with `particle_vector_squared_2b` or
 // `s_light_sample_source::operator[]`); `s_light_sample_source::operator[]` alone gives `549` (`2122 B, fr=0x20`); a
 // file-local globals getter ties `418`; `if (count != 1) ... else` gives `591` (`2100 B`). Body unchanged at 418.
+// M3 lane GC r70 (13 untried compiled fast trials + 1 repro with all 5 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020 and 0x23690 MATCH throughout, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged):
+// `0x22c30`-style local pointer to `offset` with direct `i,j,k` differences and `k,j,i` dot and length-squared gives
+// 649 (`2039 B, fr=0x1c`) on `samples` and 562 (`2103 B, fr=0x20`) on `source->entries` with early `first` (same 562
+// with a second pointer to `delta`), 764 (`2299 B, fr=0x2c`) with `distance_sq3f` on `source->entries`, and ties 418
+// with `dot3f` + `distance_sq3f` on `samples`; unparenthesized `k,j,i` dot and length-squared on `source->entries` +
+// early `first` gives 633 (`2051 B, fr=0x20`), and file-local `__forceinline` `k,j,i` dot and length-squared helpers
+// give 646 (`2039 B`) on `samples` and 635 (`2051 B, fr=0x20`) on `source->entries`; a symmetric 2-site `__forceinline`
+// minimum-update helper taking distance and index pointers gives 419 on HEAD, 555 (`2112 B, fr=0x20`) on
+// `source->entries` + early `first`, and ties the rebuilt 402 lead (`2124 B, fr=0x2c`, both scans or scan 2 alone);
+// direction interpolation via `vector3d_from_points3d` + `point_offset_along_vector` ties 418 on HEAD. Body unchanged
+// at 418.
+// M3 lane 1 r244 (fast screen with 0x22750, 0x22c30, 0x24550 and the caller 0x23690, MATCH each run; control 418 at
+// 2094/2122 B, frame 0x1c). A forced-ranking search (16 single decisions): best 409 (one scratch pick), every one
+// keeps the frame 0x10 short of retail's. Forms: the offset declared at the top of scan 2's loop body 418; the delta
+// declared at function scope 418; scan 2's index named `j` 418 (the three the same code); the fallback vector declared
+// at function scope 593 (2082 B); the opposite index and distance declared ahead of the samples local and the delta
+// 593 (2095 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

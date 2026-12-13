@@ -915,6 +915,18 @@ void function_11bed0(s_location *location, point3f const *point);
 // `if` + `do-while`, and raw byte-mask test tie 77 (identical code); 3-case `switch` and `>= 1 && <= 1` 81 (`222 B`);
 // no `sound` local 86 (`207 B`); pre-advance + `continue` 92 (`232 B`). `0x11bed0` stayed expanded (`c=2`) in all
 // eighteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GB r135 (14 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=79, mk=52; body unchanged): on round 88's datum walk (8), `audible != 1`
+// `goto` skip, constant-first `1 == audible`, and `s_record_pool_iterator` holding `data`/`datum_index` all score 148
+// (`271 B, al=54, mk=34`); `s_sound_position &` reference inside `if` and a file-local inline helper taking
+// `s_sound_position &` both 136 (`265 B, al=50, mk=24`); existing `record_pool_lookup` 113 (`252 B, calls=3`); existing
+// `datum_get_absolute` 162 (`286 B, calls=3`); carrying `slot = index & 0xffff` across entry/latch 151 (`273 B`). On
+// HEAD 77 (6): `audible != 1` `goto` skip ties 77 (same code); `s_sound_position &` reference inside `if` 72 (`217 B,
+// al=92, mk=62`, -5 under bar and field reference, not kept); early `if (index == NONE) return;` + `do-while` 83
+// (`206 B`); next start index local ahead of `if` 84 (`222 B`); existing `datum_get_absolute` 87 (`206 B,
+// calls=4`); single sound-pointer assignment in `while` header 109 (`186 B`). `0x11bed0` stayed expanded in all
+// fourteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4398,6 +4410,22 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `seed` and `seed` via `if/else` both 738; nested `start_sound_index` local, active arm without early `continue`s,
 // typed tag-reference struct in the walk, track-block pointer/union, track-alternate predicate, and inline next-sound
 // method all tie their base (735 / 721 / 734). Body unchanged at 495.
+// M3 lane GA r134 (19 untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c, aligned 250, masked 127; body unchanged): on main (7 trials): `for` energy loops and
+// named `fade_ms` in the old-end fade both tie 495 (same code); replacing `goto done` with `return result` 498
+// (2518 B); dropping the old-end `duration` local 543 (2500 B, frame 0x38); early returns after both `function_21b070`
+// calls 556 (2519 B); inline `(bool)` at all three active-arm alternate compares dropping `current_alternate` 628
+// (2496 B, aligned 242, masked 119); `if/else` `combine_sources` 670 (2487 B, aligned 247, masked 123). On the held
+// 1-byte phase-wrapper + guard-scoped `alternate` + element-`memset` + local bit-flags-struct + `(bool)` alternate
+// stack with `if/else` `combine_sources` (12 trials): plain-`inline` bit-flags methods outline under `/Ob1` (727..833,
+// frame 0x44..0x48 across `for` energy loops, no `goto`, `track` before `track_definition`, cached track flags, and
+// early `function_21b070` returns); with `__forceinline` bit-flags methods 717 (2495 B, +0x1c, frame 0x3c, `track` in
+// EBP, `track_definition` in ESI, aligned 253, masked 96; same 717 with inline `(bool)` at all three active compares),
+// dropping `end_flags` 737 (2489 B, frame 0x38, `track_definition` in EBP), and re-indexing the track definition inside
+// the active arm drops masked diffs to 78 (719 at 2484 B, +0x1c, frame 0x3c, `track` in EBP, aligned 217) with active
+// walk, crossfade and playback matching retail structurally once `track_definition` leaves its callee-saved register.
+// Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

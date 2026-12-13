@@ -1095,6 +1095,22 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // zeroing 445 at `al=115, mk=56`, 51 calls); combined `transition = true` + 7-field zeroing (+ 6-field kind-4) 432 /
 // 431 (`al=128/108, mk=67/65`; with inlined `local_27` 442/442/445); `else if (local_12)` tail 482 (`1634 B, 54 calls`).
 // Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GA r135 (16 untried compiled fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=235, mk=164; body unchanged): renaming stack locals (`local_19`/`22`/
+// `23`/`24`/`9`) ties 317 (identical code); splitting deadline compare from `kind2` remainder expression 314 (`1597 B,
+// al=232, mk=162`, -3 under bar); entry pointers before `local_3` 320 (`1597 B`); `local_10` after `memset` + inlined
+// `local_27`, cached-`local_18` pointer-stepped scan + inlined `local_27`, and live-count pointer-stepped scan +
+// `local_10` after `memset` + inlined `local_27` all 322 (`1601 B, +0x32, fr=0x3e4, 464 insns, al=198..205, mk=148..163`,
+// recovering `arg_0=EBP`, `owner=EBX` and `mov ebx, 1` tail while retaining the identity-loop alignment pad); adding
+// pointer-stepped identity fill drops the pad at 326 (`1602 B`); lifting `local_25` outside `function_1934b0` 336 (same
+// with inlined `local_27`, `1604 B`); `!local_8`/`!local_9` jumping directly to `local_30` 400 (`1597 B`); placing the
+// `host_set_id`/`function_72140`/balance block inside `else` of `!network_session_members_ready` with `goto local_30`
+// and dropping `if (!transition)` 407 (`1589/1589 B, +0x32, fr=0x3e4, arg0=EBP`, same with inlined `local_27`; with
+// `transition = true` cleared per arm 422 at `1581 B`; with `local_21` `if (transition)` split 455 at `1553 B, mk=130`;
+// without pre-`72140` `transition` stores 477 at `1543 B, fr=0x3e0`); inlining mode-12 inside `if (transition)` via
+// `goto` past dead `if (transition)` 519 (`1514 B, fr=0x3e0, 52 calls`). Still BLOCKED-BY 0x5b080's expansion at this
+// site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

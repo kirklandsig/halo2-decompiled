@@ -1319,6 +1319,42 @@ __forceinline bool function_184448(long arg_0)
 // 10/54, copying the origin 1174, returning a point 1157, including projection 1245.
 // The 10 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
 // rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
+// F585. Start face still in ESI for EDI at +0x1d. function_120810 for both projections 999, function_180d83
+// for vertices 982. function_11fc81 for steps, origin or both 1002/997/996, chaining
+// function_272af3 for steps or all three 979/992. plane_negate_168b40 973, function_294240
+// for both forces or plane3f_axis_positive 990. particle_clamp_175430 or shape_dot_reverse
+// 979. Both norms via function_206094 or function_29419d 1013/1003.
+// With function_259d0, planar_scale on displaced vector or point 970, both draws first 983,
+// grid first 981. With point_offset_along_vector on both steps 968/983 (point/draws first).
+// fabsf throughout 978, clamp_11ea30 on both weights 973, dot_11ea30 on lengths or all
+// projections too 987/983. plane_distance_to_point and steps from both normals 982, with
+// cross3f 978. Decal face and planes 1022, projections and planes 1018, all 994, face and
+// projections 1017. Vertex displacement via vector3f_scale 978. Vertex alone or both rotations
+// via matrix_transform_vector 1031/996, function_2477b1 1151/1151, vector3f_rotate_into_axes
+// 1133/1149. bounds_vector_length, function_1a8fa1 or sqrt of function_2274f1 987/973/983.
+// camera_random_23da00 or particle_random_fraction 991. Default c_type_47f957 equality or
+// loop_path_pin 973, point_out_11ea30 992. contact_normalize 962 at 4590 bytes held as a patch.
+// NOT kept: both sums add k squared last instead of i squared. Early zero with function_2941a7
+// or component_surface_length 973/987 with or without vector3f_scale. lighting_normalize_ordered
+// on length_sq3f or dot_11ea30 973, projectile_normalize 987. All three restore the six values
+// in order after pow but split the length across +0x20 and +0xa8.
+// function_245270_project and prism_project with direct sign or plane3f_axis_positive 996.
+// cross_out_11ea30 alone, segment cross with dot and point output, point_11ea30 by value
+// 988/992/1056.
+// On the held 10, function_120810, function_180d83 or function_11fc81 gave 998/100/538.
+// decal_face_plane_17fd20 967, function_294240 37, particle_clamp_175430 614, function_29419d
+// 54. Planar vector scale, both draws first or grid first 772/74/664. clamp_11ea30 and fabsf
+// 10, decal_plane_17d9a0 45. Range and particle fractions 55/339, material equality 45,
+// contact_normalize 594, loop_path_pin or point_out_11ea30 10. lighting_normalize_ordered
+// 527/530, projectile_normalize 561. Distance and k first, j and i before one and zero, 0x11d4.
+// Prism projections as above 10/49 and 45/84. All four cost 0x185be0 in preview.
+// Event methods for direction, foot or both, both with plane_distance_to_point, then both
+// on the embedded ray via dot3f or plane_distance_to_point 10/629/629/625/656/656.
+// Segment cross, shared products and point by value 10/18/895 on the scalar walk.
+// The 10 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
+// Spacing still follows zero at +0xc10 and +0x10aa. The first power reloads k, j, i,
+// distance, one, zero at +0xf81 where retail reloads distance, k, one, zero, j, i.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

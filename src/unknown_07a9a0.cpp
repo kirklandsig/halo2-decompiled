@@ -2657,6 +2657,28 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // (`2808 B`); group-loop `group` local + identity pointer 855 (same code); combined two-`memset` `long histogram` +
 // inline `function_193470` + `if (!balance_teams_by_count)` + `>` excess + early excess return + `ratings_party_limited`
 // max 886 (`2756 B, fr=0xb0, mk=384`). Still BLOCKED on the link's cross-TU inline split. Body unchanged at 855.
+// M3 lane GA r134 (12 untried compiled fast trials with all 18 matched peers 0x6d4c0, 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0, 0x91e30 and 0x91f00 MATCH throughout, ret 4, 0 caveats on 0x7e210; control 855 at 2796/2828 B, +0x2,
+// fr=0xd0, 835/798 insns, al=791, mk=454; body unchanged): 5 separate opening `if (...) { result = false; return
+// result; }` with `long player_count = summary->player_count;` reused for `available` 920 (`2708 B, fr=0xd4, al=709,
+// mk=445`, same 920 as `else if` chain or with `result` after `memset` + `adding_group` right after `available`);
+// `result` after `memset` + `adding_group` after `available` alone 857 (`2796 B`); adding scoped `machine_ids[16]` +
+// group `rating` local before guest test + `memset` `long histogram[16]` indexed loops 957 (`2700 B, +0x8, exact
+// fr=0xb4, al=686, mk=427`), + all matched `0x193xxx` helpers + `if (!balance_teams_by_count)` + early excess return
+// 937 (`2696 B, +0x8, exact fr=0xb4, al=609, mk=271`), + calling matched `0x63220` 1068 (`2552 B, fr=0xa8, 7 calls`,
+// same 1068 with single opening guard); nested `if (result)` outer add_mask guard and inline `switch (variant->type)`
+// add_mask minimum tie 855 (same code; + `function_1934b0`/`1934d0`/`1933d0` 859 at `2804 B, al=769, mk=432`); group
+// `rating` local + `function_1934b0` inner guard 880 (`2780 B, fr=0xd4, al=754`). Still BLOCKED on the cross-TU inline
+// split (`0x192e60` expanded at top while `0x193300` and `0x631f0`/`0x63220` stay out of line). Body unchanged at 855.
+// M3 lane 1 r244 (fast screen with 0x631f0, 0x63220, 0x73530, 0x1932c0, 0x193300 and 0x192e60, MATCH each run; control
+// 855 at 2796/2828 B, +0x2): adjusted rating seeded from the rating local 855 (same code); team count and size declared
+// ahead of the party block 842 (2808 B, a declaration move); first/last declared in the other order 855; rated count
+// bumped before the sum 855; party-count test ahead of the spread test 831 (2792 B, statement order, mostly frame-slot
+// shifts); the group loop's inner bound read from the summary's player count 841 (2808 B, retail reads the output's
+// count at +0xc); those two leads with the early team pair 838; total count bumped first 855; histogram clear ahead of
+// first/last 855; adding-group flag declared at the top 843 (2812 B). All gains are order or second-read forms, none
+// kept. Still BLOCKED on the cross-TU inline split. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

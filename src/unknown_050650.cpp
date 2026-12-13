@@ -2250,6 +2250,12 @@ struct s_actor_looking_structure_view
 // both hit tests so 14; the entry test as `object_index == NONE && !(unknown229 || direction_locked)` 4 (same code); the
 // facing copied once into a `vector3f const` local beside the array and copied from it in the loop 223 (940 B). Body
 // unchanged.
+// M3 lane 1 r244 (fast screen with 0x296e60 and 0x146320, MATCH each run unless noted; control 4). Pass-2 operand
+// ranks re-read, unchanged: v.i 0x18008 over axis j 0x14008 (cross k), v.k tying axis j (cross i, axis first from the
+// first sort). In the shared rotation helper: the versine declared ahead of the dot 4; each row written projection
+// term first 4 (both the same code); the three rows computed into named reals and stored after 155 (928 B; 0x296e60
+// 265, 0x146320 63); each row's projection and cross terms grouped in parentheses 67 (0x296e60 332, 0x146320 67); the
+// cross terms declared k, i, j 20 (0x296e60 32, 0x146320 18). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2902,6 +2908,17 @@ struct s_actor_looking_turn_request
 // `__forceinline` helper holding first and second 442; both 442; the query in a block of its own with its result in a
 // bool 442; the idle cosines renamed to sort after the kept pair 442 (same code each). Still BLOCKED-BY 0x1fdd90.
 // Body unchanged.
+// M3 lane GD r73 (12 compiled untried clean single-file fast trials with all 19 matched callees 0x297600, 0x2973f0,
+// 0xb8d30, 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630,
+// 0x2b400, 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B,
+// +0x2, fr=0xcc; body unchanged): zeroing `marker.matrix.forward.k` ahead of the copy 436 (`2020 B`, -6 under bar and
+// drops retail's dead k copy); `function_b8d30(...) >= 1` 440 (`2016 B`, -2 under bar, retail uses `test ax, ax; jle`);
+// copying `field_x6f2625` from `field_xe66477`, `0.f < function_30bf0(&direction)` in both arms, nested `if (valid)` in
+// cases 2-4, splitting `if (!function_296d60(...))` inside the `valid && !unrestricted_looking && !forced` block, `if/else`
+// `request.side` store, and placing `case 2:` ahead of `case 0..1` in the `looking_mode` switch all tie 442 (same code);
+// nesting `(!idle || actor->alert_state < 3)` in looking cases 0-1 448 (`2024 B`); `0.f == function_30bf0(...)` on the
+// reference vector 507; `!(fabs(yaw) <= 0.34906584f)` 483; placing `case 2..4` ahead of `case 0..1` in the `aiming_mode`
+// switch 461 (`2036 B`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

@@ -2128,6 +2128,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // tail symbol-count shift k=1..16 cycles period-8 (23, 246, 478, 117, 267, 60, 414, 41, 23, ...), proving no uniform
 // symbol-order shift aligns all six remaining `mulss` operand flips simultaneously on the held 23 form. Body unchanged
 // at 110.
+// M3 lane GC r70 (37 untried compiled fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B, +0xd; body
+// unchanged). On HEAD (110): bitmask flag tests `(flags & N) != 0` (3 or all 4), Arm 2 `vector2f`, unary `-dot3f` in
+// low-normal, typed `g_51e9c4->unknown18` and a typed output struct parameter all tie 110 (same code); flag order
+// `damping, gravity, flying, direct` 125 (`+0x5`), low-normal cross with `&forward` 133 (`3049 B`), 2-site inline 2-D
+// rotation helper 441, dropping high-normal `facing` + `damping/gravity/flying/direct` 452 or + Arm 3
+// `vector3d_from_points3d` 446, direct `state->` fields at all 3 sites 572, and `const &` reference helpers at all 3
+// sites 437. On the held 23 lead: bitmask flags (3 or all 4), typed output struct, and unary `-dot3f` tie 23 (same
+// code); `damping, gravity, flying, direct` 42 (`+0x5`); 2-site 2-D rotation helper 315; dropping high-normal `facing`
+// + typed output / bitmask flags / `const &` reference helpers 55 (`3048 B`, clearing high-normal, Arm 1
+// `facing.i * up.j`, and low-normal `normal.i * d1` to 0 diffs), + 2-site plane-projection helper 202, all 3 sites
+// direct 318 (306 with `(k+j)+i` dots). Replacing high-normal `facing` with a multi-use local elsewhere: Arm 2 `facing`
+// pointer 25 (`3047 B, +0x65`, keeping flying, low-normal cross and speed bands at 0 diffs while moving the `facing->i`
+// flip from high-normal into Arm 2); Arm 2 velocity / push normal / history velocity / history carrier / history
+// previous-tick locals 43 each (`3047 B`); speed-bands settings 95; Arm 2 input 184; low-normal normal 248; Arm 1
+// facing/up/velocity 420/440/526. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -2994,6 +3010,56 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // before size and adds z to rise. Lower scores held as patches. NOT kept:
 // one-caller projections and speed, order, count dispatch, one-use step bit,
 // grouping and precision changes. The 4 remains closer.
+// On 410, direction from the returned fallback scale alone / with both negative
+// scales / also with both step differences 410/410/422. Desired from the returned
+// direction 454. Subtracting the returned scale via vector3d_from_points3d with
+// separate storage / in direction 468/468. Returned tangent scale 447, both
+// projections 446, fallback and plane 468, all three 446, with both negative
+// scales and step differences 530. The 454 and 468 give direction XMM6/7 but zero XMM7.
+// On the held 4, pairing point / z with settings 386/111, rise address 380/62,
+// rise value 379/25. Passing the settings pairs by value 381/492, both scalars
+// by value 577. Returning point / z and rise addresses together 10/10, before
+// the step test 10. Assigning both addresses or using reference members 380/62,
+// constructing them 380/59, initializing both scalar addresses together 62.
+// At 59 z loads first but the rise still needs an extra address add in EAX.
+// Inline scalar SSE on request / values / addresses in either order 635 each.
+// Constructing settings with z / request in either order 49/47, z first /
+// settings then request before the step test 47/45. Step word / bit then
+// settings 386/427, settings first 49/14, rise address last 383/424 or first
+// 115/14. Returning the word / bit or settings from their common lookup 10 each.
+// Reading the initial size with the step test and settings / rise address /
+// height, returning any of the three inputs and refreshing size after each
+// contact, 10 each. Size with the flags / bit in a record with settings
+// 386/384 or the rise address 385/379. At 10 settings still load before size
+// and z adds to the rise. NOT kept: order, count dispatch, one-use step test,
+// one-caller helpers, grouped inputs and tangent grouping. The 4 held as a
+// patch is closer.
+// On 410, plane by vector3f_assign alone / after scale / with all scales /
+// with function_1f1462 410/468/468/449. One step correction with separate /
+// common defaults 476/508, with function_1f1462 477/492. Typed contacts using
+// the accepted indices for both responses, direct / vector3f_add_scaled /
+// scale and difference / setter 426/450/443/426, indexed search 500/500/509/500
+// (caller 103). test_bit for flight / step / both / step with function_1f1462
+// 580/516/518/518 gets zero in XMM6 but adds two calls. bit_vector_test for
+// step / with function_1f1462 / both 523/510/510, TEST_FIELD_BIT for both /
+// step with function_1f1462 510/510. Scaled correction on plane / throughout
+// 409/474. Setter on relative / step / both / with plane / throughout
+// 410/410/410/410/414. Projection by slot before / after increment 436/438,
+// by pass with separate / derived total 531/457, count as slot and pass 540.
+// Step-only height / increment / optional rise 416/415/341, with function_1f1462
+// 457/456/474. At 341 the extra branch restores the last call's row but retail
+// adds the rise unconditionally. Held as a patch. NOT kept: redundant step
+// test and mixed flag reads. Entry zero stays in XMM0.
+// On the held 4, pairing z with settings pointer or reference by initializer /
+// constructor 111/107 each, point / z address with scalar rise 379/379 and
+// 107/103, z value with rise address 62/58. Copying the settings pointer
+// before / after the bit with z as accumulator 47/49. Axis loop with offset /
+// base added to offset / offset by setter / offset first / unit vertical /
+// copied point 103/101/107/103/12/402. Step word / bit with z 376/431,
+// z address 411/431, point address 411/478, point copy 385/450 (frame 0x68).
+// At 12 the size still follows settings and XMM7 starts with the rise.
+// Held as patches. NOT kept: order, one-use step bit, count dispatch,
+// one-caller helpers, grouped inputs and tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

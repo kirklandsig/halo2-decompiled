@@ -1909,6 +1909,30 @@ struct s_physical_block_iterator
 // entry fields before link 101 (`1238 B`). On the single-expression case-0 base (212 at 1243 B): reversed `pages < limit`
 // 214, entry fields pre-link 249, `page_count` local 356 (`scEDI=1`), hand-inverted outer loop 361 (`scEDI=1`), early
 // return on alloc 378, and the other 12 clamp/walk/page-count forms tie 212. Body unchanged at 201.
+// M3 lane GB r134 (27 compiled untried source trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH unless noted, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (4), late-defined static non-inline page-count helper `202` (`1215 B`),
+// late-defined static case-0 comparator `237` (`1178 B`), `const &` template minimum clamp `396` (`1228 B`), and
+// `case 2`/`default: __assume(0)` + dual `MAX(x, 0)` + single-if duplicated-head insertion `225` (`1241 B`). On the
+// held two-stage `35` lead (repro `35` at `1213/1213 B, +0x338, scEDI=0, resEDI=0, ret 0xc`; 23 compiled untried):
+// late-defined static non-inline page-count, case-0 comparator, minimum-clamp, limit-update, limit-index-pin and
+// overlap helpers (individually or the four small ones combined), `dword` page count, and a `current` copy with
+// `current = block->next` kept after the busy test all tie `35`; single-if duplicated-head insertion with
+// `case 2`/`default: __assume(0)` `56` (`1213 B, +0x338`); direct `*out` page-count helper without internal local
+// (inline or late-defined static) `95` (`1213 B, +0xcc`, `add edi, ebx` walk); late-defined static insertion /
+// deletion-walk helpers `279` / `298` (`1053` / `1084 B`, out of line); inline `const &` deletion-walk helper `484`
+// (`1101 B`); `__forceinline` void clamp-min helper `344` (`1213 B, +0x2f`); `const &` template minimum clamp
+// (inline or `__forceinline`) `400` (`1224 B`, out of line, `resEDI=1` but `ret 8`); early `return NONE` on admission
+// `393` (`1230 B`); direct pool indexing on `current` before `busy_proc` `355` (`1196 B, scEDI=1, resEDI=0, ret 0xc`)
+// or in both arms `382` (`1228 B`); advancing `current = block->next` ahead of `busy_proc` via a saved index local
+// `370` (`1197 B, scEDI=1, resEDI=1, ret 0xc`, pulling `push edi` into entry); and the split `base + 1`/`else base`
+// page count with 5 callers linked (`0x12de70`, `0x218850`, `0x1406b0`, `0x180d80`, `0x12d2f0`) still shifts to
+// `ret 8` (`369` at `1213 B`, breaking `0x12d2f0` `81` and `0x180d80` `73`). Body unchanged at 201.
+// M3 lane 1 r244 (fast screen with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214/1213 B, +0x1cc). Case 0
+// as `if (older) better = true; else if (same time and fewer pages) better = true;` 201 (case 0 still threaded, only
+// its last branch's sense turns); that with both ages `MAX(x, 0)` 209 (1228 B); that with the products written age
+// first 209 (1228 B); the oldest eviction tested `oldest != NONE &&` first 201 (the test order turns, same count); the
+// overlap test with the block's end compared first 203 (first +0xcc). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
