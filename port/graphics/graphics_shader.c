@@ -93,7 +93,7 @@ enum
 	OP_VOID = 19, OP_BOOL = 20, OP_INT = 21, OP_FLOAT = 22, OP_VECTOR = 23, OP_IMAGE = 25, OP_SAMPLED_IMAGE = 27,
 	OP_ARRAY = 28, OP_STRUCT = 30, OP_POINTER = 32, OP_FUNCTION_TYPE = 33, OP_TRUE = 41, OP_CONSTANT = 43,
 	OP_FUNCTION = 54, OP_FUNCTION_END = 56, OP_VARIABLE = 59, OP_LOAD = 61, OP_STORE = 62, OP_ACCESS = 65,
-	OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_CONSTRUCT = 80, OP_EXTRACT = 81, OP_SAMPLE = 87,
+	OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_CONSTRUCT = 80, OP_EXTRACT = 81, OP_SAMPLE_LOD = 88,
 	OP_FNEGATE = 127, OP_FADD = 129, OP_FSUB = 131, OP_FMUL = 133, OP_FDIV = 136, OP_OR = 166, OP_AND = 167,
 	OP_NOT = 168, OP_SELECT = 169, OP_FEQUAL = 180, OP_FNOTEQUAL = 182, OP_FLESS = 184, OP_FGREATER = 186,
 	OP_FLESSEQUAL = 188, OP_FGREATEREQUAL = 190, OP_MERGE = 247, OP_LABEL = 248, OP_BRANCH = 249,
@@ -176,6 +176,15 @@ static uint32_t port_sub(struct port_spirv *s, uint32_t a, uint32_t b) { return 
 static uint32_t port_mul(struct port_spirv *s, uint32_t a, uint32_t b) { return port_bin(s, OP_FMUL, s->t_float, a, b); }
 static uint32_t port_div(struct port_spirv *s, uint32_t a, uint32_t b) { return port_bin(s, OP_FDIV, s->t_float, a, b); }
 static uint32_t port_cmp(struct port_spirv *s, uint32_t code, uint32_t a, uint32_t b) { return port_bin(s, code, s->t_bool, a, b); }
+
+/* a result no later step may be joined with (decoration 42,
+   NoContraction): the host device's compiler then does each multiply and
+   add as written */
+static uint32_t port_exact(struct port_spirv *s, uint32_t id)
+{
+	PORT_OP(s, &s->notes, OP_DECORATE, id, 42);
+	return id;
+}
 
 static uint32_t port_neg(struct port_spirv *s, uint32_t a)
 {
@@ -285,29 +294,35 @@ static void port_spirv_head(struct port_spirv *s, uint32_t model, uint32_t funct
 
 /* input 0 the place (already given the way the device puts the window:
    graphics_vulkan.c), inputs 1 to 6 the colour, the specular colour and
-   the four texture coordinates, passed on as outputs 0 to 5 */
+   the four texture coordinates, input 7 the triangle's level of detail on
+   the four stages and inputs 8 and 9 its depth plane (the same at its
+   three corners, and passed on flat), input 10 the fog factor in its first
+   part, passed on as outputs 0 to 9 */
+#define PORT_CORNER_VECTORS 11
 uint32_t *port_shader_vertex(size_t *count)
 {
 	struct port_spirv s;
-	uint32_t inputs[7], outputs[7], interface[14], function, i;
+	uint32_t inputs[PORT_CORNER_VECTORS], outputs[PORT_CORNER_VECTORS], interface[2 * PORT_CORNER_VECTORS], function, i;
 	port_spirv_start(&s);
-	for (i = 0; i < 7; i++)
+	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
 		inputs[i] = port_variable(&s, s.p_in_vec4, 1);
 		outputs[i] = port_variable(&s, s.p_out_vec4, 3);
 		interface[i] = inputs[i];
-		interface[7 + i] = outputs[i];
+		interface[PORT_CORNER_VECTORS + i] = outputs[i];
 		PORT_OP(&s, &s.notes, OP_DECORATE, inputs[i], 30, i);           /* Location */
 		if (i == 0)
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 11, 0);      /* BuiltIn Position */
 		else
 			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 30, i - 1);
+		if (i >= 7 && i <= 9)
+			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], 14);         /* Flat */
 	}
 	function = port_id(&s);
-	port_spirv_head(&s, 0, function, interface, 14);
+	port_spirv_head(&s, 0, function, interface, 2 * PORT_CORNER_VECTORS);
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
 	PORT_OP(&s, &s.code, OP_LABEL, port_id(&s));
-	for (i = 0; i < 7; i++)
+	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 		PORT_OP(&s, &s.code, OP_STORE, outputs[i], port_load(&s, s.t_vec4, inputs[i]));
 	PORT_OP(&s, &s.code, OP_RETURN);
 	PORT_OP(&s, &s.code, OP_FUNCTION_END);
@@ -334,6 +349,7 @@ struct port_fragment
 	uint32_t uniform;            /* the uniform buffer's variable */
 	uint32_t samplers[PORT_TEXTURE_STAGES];
 	uint32_t sampled_types[2];   /* a flat texture's, a cube map's */
+	uint32_t lods[PORT_TEXTURE_STAGES];   /* the triangle's level of detail on each stage */
 	uint32_t regs[16][4];
 };
 
@@ -347,7 +363,9 @@ static uint32_t port_uniform(struct port_fragment *f, int index, int part)
 }
 
 /* a texture read: a flat texture at two coordinates, or a cube map at
-   three; the four parts */
+   three, at the triangle's level of detail on the stage (the image
+   operand 2: an explicit level of detail), so the host device works out
+   none of its own; the four parts */
 static void port_sample_ids(struct port_fragment *f, DWORD stage, int cube, uint32_t const *coords, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
@@ -358,7 +376,7 @@ static void port_sample_ids(struct port_fragment *f, DWORD stage, int cube, uint
 		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec3, place, coords[0], coords[1], coords[2]);
 	else
 		PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec2, place, coords[0], coords[1]);
-	PORT_OP(s, &s->code, OP_SAMPLE, s->t_vec4, texel, image, place);
+	PORT_OP(s, &s->code, OP_SAMPLE_LOD, s->t_vec4, texel, image, place, 2, f->lods[stage]);
 	for (c = 0; c < 4; c++)
 		out[c] = port_extract(s, texel, c);
 }
@@ -617,8 +635,8 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_fragment fragment;
 	struct port_fragment *f = &fragment;
 	struct port_spirv *s = &f->s;
-	uint32_t inputs[6], output, depth_output = 0, frag_coord = 0, interface[12], function;
-	uint32_t loaded[6][4], t_struct, t_array, p_struct, t_image[2], p_sampled[2];
+	uint32_t inputs[10], output, depth_output = 0, frag_coord = 0, interface[16], function;
+	uint32_t loaded[10][4], t_struct, t_array, p_struct, t_image[2], p_sampled[2];
 	uint32_t out[4], zero;
 	uint32_t dots[PORT_TEXTURE_STAGES];
 	int n = 0, i, c;
@@ -627,12 +645,16 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	f->key = key;
 	port_spirv_start(s);
 	/* the interface: the colour, the specular colour and four texture
-	   coordinates, the colour output, and with the depth on w the
-	   fragment's place (its w) and depth */
-	for (i = 0; i < 6; i++)
+	   coordinates, the triangle's four levels of detail and its depth
+	   plane in two vectors (flat: one corner's, all three being the
+	   same), the fog factor, the colour output, and with the depth on w
+	   the fragment's place (its pixel) and depth */
+	for (i = 0; i < 10; i++)
 	{
 		inputs[i] = port_variable(s, s->p_in_vec4, 1);
 		PORT_OP(s, &s->notes, OP_DECORATE, inputs[i], 30, (uint32_t)i);
+		if (i >= 6 && i <= 8)
+			PORT_OP(s, &s->notes, OP_DECORATE, inputs[i], 14);                /* Flat */
 		interface[n++] = inputs[i];
 	}
 	output = port_variable(s, s->p_out_vec4, 3);
@@ -690,12 +712,14 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
 	PORT_OP(s, &s->code, OP_LABEL, port_id(s));
 	zero = port_f(s, 0.0f);
-	for (i = 0; i < 6; i++)
+	for (i = 0; i < 10; i++)
 	{
 		uint32_t vector = port_load(s, s->t_vec4, inputs[i]);
 		for (c = 0; c < 4; c++)
 			loaded[i][c] = port_extract(s, vector, c);
 	}
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		f->lods[stage] = loaded[6][stage];
 	if (!key->program)
 	{
 		/* no program: the vertex colour */
@@ -713,6 +737,10 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			f->regs[5][c] = port_clampf(s, loaded[1][c], 0.0f, 1.0f);
 			f->regs[3][c] = port_uniform(f, PORT_U_FOG, c);
 		}
+		/* with fog, the fog register's alpha is the fog factor weighed
+		   across the triangle, within 0 to 1 (port_pixel_shade) */
+		if (key->fog)
+			f->regs[3][3] = port_clampf(s, loaded[9][0], 0.0f, 1.0f);
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			dots[stage] = zero;
 		/* the texture stages (port_pixel_shade) */
@@ -854,13 +882,20 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			port_kill_if(s, fails);
 		}
 	}
-	/* the depth on w: one over the place's w (what the device weighs
-	   evenly on the screen), left out beyond the depth clip planes, in
-	   the depth word's 24-bit steps */
+	/* the depth on w: one over w from the triangle's depth plane at the
+	   pixel's column and row (the place less a half), summed as the
+	   software rasteriser sums it (port_triangle_depth_plane; each step
+	   kept as it is written, never joined into one: the NoContraction
+	   decoration), then w itself, left out beyond the depth clip planes,
+	   in the depth word's 24-bit steps */
 	if (key->depth == 2)
 	{
 		uint32_t place = port_load(s, s->t_vec4, frag_coord);
-		uint32_t over = port_extract(s, place, 3);
+		uint32_t column = port_sub(s, port_extract(s, place, 0), port_f(s, 0.5f));
+		uint32_t row = port_sub(s, port_extract(s, place, 1), port_f(s, 0.5f));
+		uint32_t across = port_exact(s, port_mul(s, loaded[7][1], port_exact(s, port_sub(s, column, loaded[7][3]))));
+		uint32_t down = port_exact(s, port_mul(s, loaded[7][2], port_exact(s, port_sub(s, row, loaded[8][0]))));
+		uint32_t over = port_exact(s, port_add(s, port_exact(s, port_add(s, loaded[7][0], across)), down));
 		uint32_t w = port_select(s, port_cmp(s, OP_FGREATER, over, zero), port_div(s, port_f(s, 1.0f), over), zero);
 		uint32_t inside = port_bin(s, OP_AND, s->t_bool, port_cmp(s, OP_FGREATEREQUAL, w, port_uniform(f, PORT_U_TESTS, 1)),
 			port_cmp(s, OP_FLESSEQUAL, w, port_uniform(f, PORT_U_TESTS, 2)));
@@ -890,6 +925,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 	DWORD i;
 	memset(key, 0, sizeof(*key));
 	key->program = state->program;
+	key->fog = state->program && state->fog;
 	key->depth = state->depth == 2 ? 2 : 0;
 	key->alpha_function = state->alpha_test ? (state->alpha_function ? state->alpha_function : 0x207) : 0;
 	if (state->alpha_test && key->alpha_function == 0x207)

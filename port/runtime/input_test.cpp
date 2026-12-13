@@ -3,11 +3,36 @@
    function_124c00 and function_124ee0 (unknown_1248b0.cpp): with no backend
    there are no gamepads; a gamepad a backend plugs in shows as an
    insertion, opens, reports its sub-type and state, takes rumble, and
-   shows as a removal when taken out. */
+   shows as a removal when taken out. A backend that reads its devices
+   when asked is called just before the game reads a port, and is told to
+   send the motor speeds when every motor is stopped. */
 
 #include "test.h"
 /* the runtime's gamepad hooks, which a host input backend calls */
 #include "host_input.h"
+
+/* a backend that reads when asked: before each read of a port it counts
+   the call and gives the port a new state, or takes the gamepad out; it
+   records the speeds it is told to send */
+static int g_reads_asked, g_last_port_asked = -1, g_unplug_on_read, g_sends_asked;
+static unsigned short g_sent_left = 0xffff, g_sent_right = 0xffff;
+
+static void PORT_HOST_CALL backend_before_read(int port)
+{
+	static const BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	g_reads_asked++;
+	g_last_port_asked = port;
+	if (g_unplug_on_read)
+		port_gamepad_disconnect(port);
+	else
+		port_gamepad_set_state(port, (unsigned short)g_reads_asked, analog, 0, 0, 0, 0);
+}
+
+static void PORT_HOST_CALL backend_send_rumble(void)
+{
+	g_sends_asked++;
+	port_gamepad_rumble(1, &g_sent_left, &g_sent_right);
+}
 
 int main()
 {
@@ -62,6 +87,36 @@ int main()
 	TEST_CHECK("XInputGetState", "fails once the gamepad is gone (not SUCCEEDED)", !SUCCEEDED(XInputGetState(pad, &state)));
 	XInputClose(pad);
 	TEST_CHECK("XInputClose", "closes the handle", XInputGetCapabilities(pad, &capabilities) != ERROR_SUCCESS);
+
+	/* a backend that reads when asked */
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "returns without a backend", true);
+	port_gamepad_backend_calls(backend_before_read, backend_send_rumble);
+	port_gamepad_connect(1);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("port_gamepad_backend_calls", "the backend is not asked before the game reads", pad != NULL && g_reads_asked == 0);
+	read = SUCCEEDED(XInputGetState(pad, &state));
+	TEST_CHECK("port_gamepad_backend_calls", "the backend is asked once, for the port read, before each XInputGetState",
+		read && g_reads_asked == 1 && g_last_port_asked == 1);
+	TEST_CHECK("XInputGetState", "gives the state the backend set when asked", state.Gamepad.wButtons == 1);
+	read = SUCCEEDED(XInputGetState(pad, &state));
+	TEST_CHECK("XInputGetState", "and the next one at the next read", read && g_reads_asked == 2 && state.Gamepad.wButtons == 2);
+	feedback.Rumble.wLeftMotorSpeed = 111;
+	feedback.Rumble.wRightMotorSpeed = 222;
+	XInputSetState(pad, &feedback);
+	TEST_CHECK("port_gamepad_backend_calls", "the game's XInputSetState does not call the backend (it sends from its own thread)",
+		g_sends_asked == 0);
+	port_gamepad_stop_rumble();
+	port_gamepad_rumble(1, &left, &right);
+	TEST_CHECK("port_gamepad_stop_rumble", "zeroes the speeds and has the backend send them before it returns",
+		g_sends_asked == 1 && g_sent_left == 0 && g_sent_right == 0 && left == 0 && right == 0);
+	g_unplug_on_read = 1;
+	TEST_CHECK("XInputGetState", "fails when the backend finds the gamepad gone at the read", !SUCCEEDED(XInputGetState(pad, &state)));
+	TEST_CHECK("XGetDeviceChanges", "and the port shows a removal",
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && removals == 2);
+	XInputClose(pad);
+	port_gamepad_backend_calls(NULL, NULL);
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
