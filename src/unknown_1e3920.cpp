@@ -1794,6 +1794,11 @@ void function_1e3b60(long actor_index);
 // read through the reset's pointer 84; the global's actor store moved inside the active test 28 (+0x23); the reset's
 // two NONE stores as one chained store, the long first 25 (same code); the reset through a fresh lookup at each of its
 // three stores 69 (276 B). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r311 (full check: 25 at 269/269 B, first +0x2b): the listing differs only at the 0x262ba0 call (`push ebx`
+// for retail's `mov eax, ebx`); every other differing row is a call displacement one byte behind it. That register
+// is 0x262ba0's own colouring of its parameter (404 there, this function its only caller), and 0x262ba0 is a
+// contributor's finished function, so no body form there is ours to try; the caller forms are listed above. No new
+// form this round. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
