@@ -2117,26 +2117,6 @@ bool __stdcall function_26880(void *context)
     function_1c710(g_51f0f0);
     return true;
 }
-bool __stdcall function_26e50(void *context);
-
-// @retail 0x25dc0
-void function_25dc0(bool first, bool second)
-{
-    if (g_4857b8 != NONE && g_4857b8 != 0 && g_4857d8 > 0.0f)
-    {
-        g_5093fd = first;
-        g_5093fe = second;
-        if (first)
-        {
-            function_34420((t_34770_begin)function_26880, NULL, function_26ca0, NULL, 0);
-            function_34420((t_34770_begin)function_26e50, NULL, function_27520, NULL, 0);
-        }
-        else if (second)
-            function_34420((t_34770_begin)function_276d0, NULL, function_27960, NULL, 0);
-    }
-    g_4b8344 = 0;
-    D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
-}
 
 struct s_24ee0_state
 {
