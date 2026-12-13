@@ -3249,6 +3249,24 @@ void function_c5740(long unit_index, bool start)
 // inside or before it and the hand-zero pool lookup give 123 each. Short and typed
 // material arguments tie throughout. The 123s expand 0x1012c0, return with RET 0xc
 // and lose 0xcf040 (11). At 97 the definition still misses EBP and the pool data stays live.
+// M3 lane GD r63 (77 untried fast trials across 5 batches: 57 clean, 20 on the held typed-material form; peers
+// 0x1012c0, 0xcf040, 0x188180, 0x189060, 0xbaf80 and 0xcbd50, 0 caveats; control 97 at 350/350 B, +0x0). HELD 0-diff
+// byte match (full-check verified: 0xceee0 97 -> MATCH at 350/350 B, 0xcf040 and all five peers MATCH, 0xcf3d0
+// unchanged at 127, 0 losses image-wide; held as a patch, BLOCKED-BY 0xcf040 contributor call line needing
+// c_type_47f957((short)material_index)): c_type_47f957 material parameter + one weapon-block s_record_pool local (for
+// weapon and root lookups) + named weapon and damage tag pointers with their sound tag fields read at both the != NONE
+// test and the call site (damage tag pointer alone 88 -> 29 at 351 B, +0x6f, mk=4; weapon tag pointer alone 88 -> 77;
+// material pointer alone 88; weapon + damage pointers MATCH with one or two pool locals; no pool local 100; three pool
+// locals 114). Clean short/word material forms (no edit to 0xcf040, all peers MATCH unless noted): named tag/material
+// pointers with fields read at test and call 94 (weapon on HEAD), 98 (all three on HEAD), 97/92/98/91 (weapon/damage/
+// material/all three on two-pool, 91 on one weapon-block pool; 6-point gain not kept); on 91: word material, local
+// c_type_47f957 copy, and address/cast reads of material all tie 91; remaining pool subsets (G,P1,G)/(G,G,P1)/
+// (P1,P2,G)/(P1,P2,P3) 97 each, (P1,P1,G)/(P1,P1,P2) 98 (+0x5, unit on stack, reloads after 0xbaf80); post-0x1012c0
+// header local 97/97; tag-table local 97/98 (88 on held); file-local tag lookup helper 98; bool handled, goto,
+// do/while(0) and definition ternary on two-pool 98 each (88 on held); two-arm/three-arm file-local force-inline
+// fallback and definition-sound helpers 86/263/99/272/109/120/494/87/139/248/104 (ret 0x10, 0xcf040 8/11; with one
+// parameter address read keeping ret 0x14: 85/99/113/108/291/249, match-only, not kept; on held 109/266/379/270/113);
+// split-at-0x1012c0 fallback 263/269 (0xcf040 11/8). Body unchanged at 97.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)

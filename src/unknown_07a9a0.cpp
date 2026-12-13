@@ -2569,6 +2569,11 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // (`fr=0xa8`). Single-exit `0x63220` + `0x193xxx` + `long histogram` (`fr=0xb4, +0x7, ret 8, 0x73530` 8, top `0x192e60`
 // still expanded): `else if (type == 5)` `872` (`2908 B, mk=307`, `941` without early excess), `if (result && type == 5)`
 // `954` (`2940 B, mk=265`). Still BLOCKED on the link's inline choice for top `0x192e60`. Body unchanged.
+// M3 lane 1 r242 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0, all MATCH each run; control 855 at
+// 2796 B): the capacity as `long const` 855 (same code); the index and variant as const 855 (same code); the machine
+// value looked up with the group just stored to `out` (a second path to the same value, match-only) 849 (2780 B); the
+// machine-user scan's test as `memcmp(...) == 0` 855 (same code); the rating read after the identity and group copies
+// 855 (same code). Still the link's inline choices at the top lookup and the capacity switch. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

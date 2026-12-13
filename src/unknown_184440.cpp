@@ -1082,6 +1082,26 @@ __forceinline bool function_184448(long arg_0)
 // changes the normalization and switches the tag tests. The shared draws alone give 968 at 4590 B,
 // under the keep threshold. Separate grid rectangle 1038, face box 973, world box 976, side bit 989.
 // bsp3d_get_plane alone 984, range draws with the two point offsets 975.
+// M3 lane GB r122 (60 compiled untried fast trials across 6 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300,
+// 0x48e70, 0x48ee0, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run; control 973 at
+// 4594/4590 B, +0x1d, al=791, mk=399): reached 424 (-549 pts; full plain check 12665 matched, 0 lost, 0 other functions changed,
+// exact 4590/4590 B, frame 0x11cc, +0x23, al=263, mk=85), HELD, body unchanged here: replaced hand-written plane
+// transform/dot/cross/offset/force/random math with existing shared helpers (matrix_transform_vector, dot3f,
+// bsp3d_get_plane, plane_distance_to_point, point_offset_along_vector, cross3f, vector3f_add_scaled symmetrically on
+// both forces, function_259d0), real box3f/box2f/plane3f/short_rectangle2d/point2f types, bool positive dropping the
+// cached short axes, do-while worklist, tag-group switch in function_184448, arg_1 > arg_0 PIN test, and early
+// velocity/effect setup matching retail 0x185270..0x1852a0. Other trials on this base: 3-scalar plane transform with +=
+// split 425 (4590 B, mk=97; with 3-scalar point transform 425, with HEAD real_point3d_set 427); single-expr 3-scalar
+// plane transform 843 (4590 B, al=260, loop pad shifts tail by 1 insn); symmetric local_53 *= + vector3f_add_scaled
+// 567 (4569 B); raw *= force updates 597; plane_distance_to_point origin 854/843; original cross 829; word edge
+// cursors 469; original if/ternary function_184448 747; original vector3f-copy function_184446 990 (frame 0x11d4);
+// late velocity/effect setup 470 (4593 B); box2f initialized after planes 927; transform4x3f_apply_point 1236 (4318 B,
+// out-of-line); normalize_inline 911 (frame 0x11d4); while worklist 857 (4568 B); cross3f_staged 844; asymmetric
+// force/surface-pointer trial 312 (4590 B, al=202, mk=84; NOT kept: hand-reload mix and asymmetric forces).
+// Held because the 424 form mixes real forms (the shared helpers, types and widths) with match-only ones (the early
+// velocity/effect setup moved ahead, the clamp test written arg_1 > arg_0, the normalize test flipped with its arms
+// swapped), which are kept only inside a byte match. Next: the same form without those three, kept if it scores
+// below 973.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

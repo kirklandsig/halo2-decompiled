@@ -3320,6 +3320,20 @@ real function_30bf0(vector3f *vector);
 // with the axis. The i projection or the final compares still move,
 // and the k sum starts with the cosine product. Held as patches.
 // NOT kept: one-caller helper, order, test-set flag and one-use pointer.
+// M3 lane GA r126 (35 untried compiled fast trials across 3 batches with 0xd37f0 501 and 10 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320 and 0x224550 all MATCH every run,
+// 0 caveats; control 215 at 1870/1870 B, +0x1c, al=111, mk=58; body unchanged): on clean main, existing
+// rotate_vector_146320, interpolate_linear + rotate_vector_146320, and rotate_direction each score 208 at 1870/1870 B
+// (al=105, mk=36, -7 under the keep bar); interpolate_linear alone ties 215; pinned_real per-channel final pins 215
+// (1871 B, mk=35); lighting_pin per-channel final pins 201 (1871 B, al=94, mk=21, matches the dot and cross block) and
+// paired with rotate_vector_146320 201 at 1870/1870 B (al=97, mk=40; NOT kept: expands lighting_pin_color); named
+// delta = 0.05f * length alone / with rotate_vector_146320 350/347; k ahead of luminance with rotate_vector_146320 325;
+// !mobile ternary with rotate_vector_146320 209. On the match-pursuit blend-and-turn base (38 at 1870/1870 B, +0x3dd,
+// al=36, mk=7): projection-first rotation ties 38 (flat 55), single tag_index lookup 80, grouped k/i/j dot 232,
+// rotation via dot3f + cross3f + vector3f_scale + vector3f_add_scaled 311 (flat 311), two-step projection addition 227,
+// reference-parameter and axis-first rotations tie !mobile at 39 (mk=8), basis_dot_xzy rotation 62, by-value rotation
+// return 272, cross3f rotation 78, k ahead of luminance 85 (inline 60), flat dest + rotate_vector_146320 86,
+// rotate_vector_170d70 91 (flat 90), renamed dest/angle 85. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
