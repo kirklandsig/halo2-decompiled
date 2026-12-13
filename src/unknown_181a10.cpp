@@ -1824,6 +1824,21 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `else` arms `362` (`1206 B, fr=0x44, +0x8`); late-defined static non-inline multi-return exclusion helper `381`
 // (`1209 B`, out of line). Diagnostic `#pragma optimize("s", on)` on `__forceinline batch_shape_pointer` ties `238`
 // (inherits caller `/O2`). Body unchanged at 238.
+// M3 lane GC r72 (24 compiled untried fast trials across 2 batches with all 12 matched peers 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every
+// run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): mirrored (`> 16` first) and
+// `>= 1` `0x182020`-style clamps in `batch_shape_pointer` both hit `233` (`1245/1243 B`, -5 under keep bar; with
+// `s_batch_contact_node` parent/shape accessors `232` at `1244/1243 B`, -6 under keep bar; same `232` using `0x182020`
+// clamp with member root walk, both-arm `plane_distance_to_point` and record `bsp` local, `0x182020` key clamp, or
+// accessors at every node use; with `0x163db0`-style `plane.d` `233`); `static long const` bounds, member root walk
+// alone, and bitfield-union key with `if` all tie `238` (`1247 B`, same code); normal-first `0x163db0`-style `plane.d`
+// `239` (`1247 B`); file-local `z,y,x` `point3f *` origin helper + `plane_distance_to_point` `250` (`1259 B, fr=0x40`,
+// still contiguous; with `y,x,z` hit helper + aggregate publish `331`); `0x182020` shape clamp + mirrored key clamp
+// `305`; value-arg `0x182020` shape clamp + accessors `322` (`1243 B`); existing `vector3f_rotate_into_axes` `341`
+// (`1271 B, fr=0x4c`; with `0x163db0`-style `plane.d` `341`; with `0x182020` clamp + accessors `335`); double-eval
+// `MAX`/`MIN` macros directly on `(long)shape->data` (either nesting) `348` (`1261 B`, still 1 load); non-forceinline
+// `0x182020` clamp `377` (`1212 B`, out of line); `s_query_batch_result *` pointer in the publish block alone `396`
+// (`1192 B`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
