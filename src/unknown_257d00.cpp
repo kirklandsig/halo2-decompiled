@@ -3688,6 +3688,20 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (`normalize2d(&(local_20 = pair))`) 399; a file inline copy that returns its destination, passed to normalize2d 399
 // (all three the same code); the pair as a two-long array with an initialiser 401 (2416 B: only case 2's dot operands
 // swap); the 2-D local declared at function scope 399 (same code). Body unchanged.
+// M3 lane GD r65 (14 compiled untried fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90
+// all MATCH, 0 caveats; control 399 at 2416/2396 B, +0x51, 622/623 insns, aligned 157, masked 99, actor in EBX; body
+// unchanged): tail 0x6d4 pair forms: `vector3f` copy 619 (flips actor to EDI via `lea`), with `k = 0.0f` 643 (2432 B);
+// component-wise `x`/`y` assignment 463 (2420 B, SSE moves); a file-local destination-first inline copy 399 (same code);
+// `normalize2d` in a comma expression inside the 0x1f57f0 argument 399 (same code). Switch-case forms on main:
+// `local_0->unknown018 == arg_1` in cases 9 and 11 398 (-1 under bar, aligned 155, masked 97, actor in EBX); case 6
+// through a typed record and a file-local inline fill setting 0x29 plus a separate 0x48 OR through `g_5023fc` 445
+// (2420 B, aligned 156, masked 98, actor in EBX, matching retail's split ORs); case 20 iterator `index` before
+// `datum_index` 399 (same code); case 18 two-use target locals 635 (flips actor to EDI, + case 20/9/11 635); direct
+// returns dropping `local_30`, `goto local_31` and case 13 480 (2400 B, actor in EBX). Case 2 aggregate copy with case
+// 5 as an `if/else` 591 (2400 B, still flips actor to EDI); full retail bundle (case 2 aggregate, case 5 `if/else`,
+// split case 6, case 7/8 conditional, no case 13, case 9/11 actor-first, case 18 locals, case 20 iterator order) 616
+// (exact 2396/2396 B, actor in EDI; keeping `vector3f_assign` in case 2 620 at 2400 B, still EDI from case 18/5). Body
+// unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

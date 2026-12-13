@@ -2867,6 +2867,20 @@ struct s_actor_looking_turn_request
 // member-wise `point2f` init for `aiming`/`forward` 450 (`2032 B`); `output` pointer reused for `has_target_point` 445,
 // and for `output_mode` too 459 (`2008 B`). Restored diagnostic (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + both
 // `if (0x2967b0)` arms + `bool valid` 596 (`1948 B, +0x12, fr=0xc8, mk=150`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GB r126 (15 compiled untried clean single-file fast trials + 1 restored `/Ob1` diagnostic, all 19 matched
+// callees MATCH every clean run, 0 caveats on 0x298370; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=356, mk=183):
+// per-path direct `field_x6f2625` writes with a single `if (!looking_valid)` fallback 551 (`2048 B, +0xc, fr=0xc8,
+// mk=156`, same code as `long` or `bool`), + file-local inline override-active helper 529 (`2028 B, +0xc, fr=0xc8,
+// mk=162`), + existing `function_e70b0` 578 (`2056 B, mk=171`), + `bool valid`/`looking_valid` and `function_e70b0`
+// 559 (`2044 B, fr=0xd0, mk=166`); file-local inline override-active helper alone 560 (`1980 B, +0x7, fr=0xc8, al=323,
+// mk=177`); file-local 4-arg inline wrapper around `function_b8d30` 518 (`2020/2020 B, al=344, mk=177`); flipped
+// `if (!valid)` aiming publish 542 (`2000 B`); right-side turn flag `is_right` with `!is_right` 481 (`2020/2020 B`);
+// case 0 without fall-through 569 (`2048 B, +0x7, fr=0xc8, al=338`); nested `if (--timer <= 0)` on both timers and
+// file-local 3-site inline aiming-query wrapper both tie 442 (identical code); top-level `unit_index` local 547
+// (`2000 B, al=337, mk=176`), + override-active helper 561 (`1980 B`); dropping the tail `output` re-fetch and updating
+// `actor->output_flags` directly 590 (`1956 B, fr=0xc4, mk=201`, confirming retail's tail lookup). Restored diagnostic
+// (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + `function_e70b0` + `bool` flags + direct looking writes 563 (`1984 B,
+// +0x12, fr=0xc8, al=308, mk=137`, also drops 0x1fdd90 to 40). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
