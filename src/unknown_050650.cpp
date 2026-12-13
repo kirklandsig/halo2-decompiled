@@ -2239,6 +2239,12 @@ struct s_actor_looking_structure_view
 // address 231 (941 B, frame 0xc0); the fraction declared bare at the array's scope and set to 1 in the loop 4 (same
 // code); a direction pointer stepped beside the counter for the copy, the rotation, the trace and the score 176. Body
 // unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4). Forms: a direction
+// pointer declared at the loop body's top and used only by the path probe and a flat score 127 (928 B); a `const`
+// direction pointer formed after the rotation for the probe and a dot3f score 127 (928 B); the dot3f score with an
+// up-axis pointer local between the angle and the rotation 39, declared beside the direction array 48; the up-axis
+// pointer between the fraction and the angle with a direction pointer for the probe and the grouped score 73.
+// Re-measured: the dot3f score with the up pointer between the fraction and the angle 50. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
