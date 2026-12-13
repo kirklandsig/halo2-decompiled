@@ -862,6 +862,23 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // ahead of the bitmap record pointer 83 (850 B); the closing x step moved ahead of the draw call 97 (843 B, frame
 // 0x4c), ahead of the draw state stores 98 (843 B: the stepped x then lives through the calls in a register and the
 // product's home goes). Body unchanged.
+// With the draw sprite named, the existing per-user field, grouping the tint and
+// default point, adding the zero, grouping the two pulse fields, all three scalars,
+// all state or state with submission 12 each. Using planar_scale for the half size
+// at the first step, out of place / in place / returned pointer 16 each, named
+// advance 110, scaling after the step / at corner 0 / in vector2d_from_points2d
+// 175 each, negative half offset 87. Far / near / both texture endpoints as scalars,
+// points or intervals across the pulse 12 each, far pair at admission 12. Two
+// real_bounds members 12, sizing by value / pointer 141/12.
+// Pulse measurement returning the step with width / both extents 26/53, writing
+// step / scale 53/12. Centering during the width measurement 22 (step XMM3, height
+// XMM4 but pulse after width and half in XMM7), with both extents returning /
+// writing step 53 each. Shared row width on full / half spans 122/26.
+// Returning or writing the trailing step from the draw, or returning x with the
+// center already in place 12 each. Both shifts in the draw taking x and y, with
+// measured extents / bitmap 87/36 (frame 0x54). The XMM3/XMM4 swap on 12 runs
+// from 0x2006b7 through 0x200708. NOT kept: one-use sprite pointer, two-point
+// gain. The copy at 0x20062c still uses ADD in this body.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

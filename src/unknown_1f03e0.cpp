@@ -2785,6 +2785,33 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // height through the ground point 14, step shared with the query 111, masked step 8.
 // NOT kept: order, count dispatch, one-use step test, one-caller projections and
 // changed tangent dot grouping.
+// On the staged 8, two normal pointers / contact pointers / index locals 20/10/10,
+// two normal copies 591 (frame 0x84). Cross / normalized axis before projection 14 each,
+// element lookup for pair / all 8/32, normal lookup for pair / all 8 each. Tangent in
+// direction / scaled in place then copied / named distance 462/475/8.
+// Closing point copy / raised copy / copy for queries too 401/401/134. Both heights
+// named 12, point and settings pointers 10. Settings / rise / z / point before the
+// step test 12/14/14/383. Closing array / count pointer / indexed while 14/12/8.
+// Closing normal / point and normal pointers 12/10, signed relative dot 14, copied
+// normal / both fields 109/147, negated relative dot3f 10. Separate signed speed from
+// the contact and relative vector 6 at 2084 B (the last i product now agrees), with
+// the maximum update 30. Plane / tangent / both directly in the cases 36/12/34.
+// Pair / plane tested first 483/545, collected count 209, contact in case 1 445,
+// count after both outputs 10.
+// On 6, height from point and settings / rise address / scalars / common point lookup
+// 6 each, from request 8. Shared rise / settings lookup 36/12. Base after relative
+// motion / adjustment 349/12. Second normal address first 8, contacts / normal
+// references 14/6. Component with indices / two slots 8/14, array with indices 12,
+// list with indices / two slots 14 each, list then normal pointers 22.
+// Separate last scan taking both limits / step / height / rise 14/14/14/16, including
+// the final test with either local or passed limits 14 each. Step and height together
+// returning either 6 each. Original relative adjustment / negative scaled add /
+// separate adjustment / history fields 6/10/6/12.
+// Plane by contact / returned scale / output scratch / seeded direction / negative
+// scaled add 32/6/8/409/461. Held as a patch at 6. At 0x1f27e4 retail starts the
+// second j term from the first normal's i. At 0x1f290f it loads the count ahead of
+// settings and adds the rise to the point's z. NOT kept: order, count dispatch,
+// single-caller projections and speed, one-use step test and tangent dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
