@@ -4829,6 +4829,15 @@ struct s_weapon_projectile_creation
 // slot 732. NOT kept: a new field pointer, 5197/5212 B and the no-driver edge still reloads the actor.
 // Tracer suppression by conjunction or default false 995/900, refining the zero test 888, reset on the other
 // arm 993, nonzero ternary 888, suppression from both arms 995.
+// M3 lane 11 r238 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212 B,
+// frame 0x1e9c). The parent walk: ours keeps the first parent field in EDX across the walk and reloads the actor from
+// its home on the no-parent path; retail keeps the parent field in ECX and the actor in EDX. A forced-ranking search
+// over the actor and first-parent decisions gives 840 at best (the actor's register choice alone). Forms: the unit
+// tag declared first in the unit block 845 (same code); the final parent test as `active_index != unit_index` 789
+// (5200 B; positional only: it emits `cmp esi, [esp+0x48]` where retail has `cmp ecx, -1`, and it reads the same
+// fact through a second path, so it is a lead, not kept); a named `gunner_index` for the walk start and the final test 845 (same code); the final test
+// through the unit fetched again from its index 1145 (5192 B); the walk as a `for` with the step on the parent field
+// 1233 (5244 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
