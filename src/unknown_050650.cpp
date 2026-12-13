@@ -2858,6 +2858,15 @@ struct s_actor_looking_turn_request
 // three flag declarations 445; `forced` declared with the three entry flags 445; the four cosine locals declared first
 // 442 (same code); the turn block reading the unit index at each use 442 (same code, as m3 lane 9 r76 measured). Still
 // BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GB r123 (11 untried clean single-file fast trials + 1 restored `/Ob1` diagnostic on 0x1fdd90's file, all 19
+// matched callees MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=417, mk=293):
+// `if (function_2967b0(...)) { valid = true; ... }` in case 2-4 540 (`2036 B, mk=269`), in override arm 535 (`2008 B,
+// mk=291`), in both 531 (`2028 B, mk=266`), + combat `if (0x30bf0 > 0) valid = true` with `long valid` 531 / with `bool
+// valid` 524 (`2020 B, fr=0xd0, mk=278`); `looking_mode` as `if/else-if` 440 (-2 under bar, `mk=316`); aiming stores
+// reversed (`aiming` before `field_xe66477`) 442 (`mk=295`); turn `request.side = desired_side ? 0 : 1` 442 (same code);
+// member-wise `point2f` init for `aiming`/`forward` 450 (`2032 B`); `output` pointer reused for `has_target_point` 445,
+// and for `output_mode` too 459 (`2008 B`). Restored diagnostic (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + both
+// `if (0x2967b0)` arms + `bool valid` 596 (`1948 B, +0x12, fr=0xc8, mk=150`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
