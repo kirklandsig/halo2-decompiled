@@ -1481,6 +1481,14 @@ extern "C" void _ReadWriteBarrier(void);
 // at the head of the NONE block 6 (same code); `(void)list;` after the barrier 6 (same code); a second barrier ahead of
 // the point copy 10; the flags arm's 0x41c store ahead of the 0x420 store (the order every other writer of the pair
 // uses) 6. Body unchanged.
+// M3 lane 16 r269 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). A forced-ranking search over 30
+// scheduling decisions (the only kinds the difference offers: one colour pass, three picks) finds nothing below 6: the
+// slot's load sits in the NONE block, so no decision inside the entry block can reach it. Forms, each with the barrier:
+// the point bound to a `point3f const &` after the barrier, copied through it in the arm, 6; the same reference ahead of
+// the lookup 6; a `point3f const *` to the point formed first, ahead of the state, 6 (the address sinks to its use each
+// time, the same code); the flags test through TEST_FIELD_BIT on `(flags >> 2) & 1` 6 (a repeat of an earlier form); the
+// final 0x450 store through a second lookup 71 (226 B). Diagnostic, not keepable: the state advanced to the point in the
+// flags arm (a second definition) 6, same code. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

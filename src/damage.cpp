@@ -4712,6 +4712,12 @@ enum
 // zero-initialised at its declaration in place of the memset 433 (1893 B); every info read after the accumulator's info
 // store made through the accumulator's info field 324 (1883 B). Allocator reading (unchanged): the head's count takes
 // ESI on a tie (ESI and EDI both score 0), the kill flag takes EBX and ends at the kill test. Body unchanged.
+// M3 lane 16 r269 (reduced-image screen with 0xdb210 MATCH each run; control 309 at 1885 B). Forms: the team event's
+// victim player index read again through DAMAGE_OBJECT(current_index) at the call 448 (1888 B); the victim index named
+// in a nested test inside the event test (on main, as lane 14 r150 had it on the 297 form) 309; `kill` initialised
+// through TEST_FIELD_BIT 309 (same code); the count declared without an initialiser and zeroed in the walk arm 313
+// (1889 B); the kill block's two vitality stores through a second lookup of the object 355 (1902 B); the reported
+// block's larger body damage named before its test 309 (same code). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

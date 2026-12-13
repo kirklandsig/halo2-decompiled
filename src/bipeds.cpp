@@ -3697,6 +3697,15 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // bit_vector_set 73 (236 B), with header getter 73 (258 B), with both 63 (250 B); with 0x1d5120 reordered +
 // biped_tick_length() + bit_vector_set 73 (236 B) or + header getter 73 (258 B); tag-array element helper, nested ifs
 // with inner settled, BIPED_DEFINITION_GET, and component_time_step() 63 each. Body unchanged at 63.
+// M3 lane 16 r269 (H2M_FAST with 0xe0d70, 0xe0e00, 0x1d5120 and 0x1c3770, all MATCH each run; control 63; lane 4 r290's
+// lead rebuilt at 2, 245 B, +0x66). Reading (post-pass trace): the size compare's memory operand is loaded into the first
+// dead register, and with every other register live that is EBP, so a load-first compare needs EBP free; retail never
+// touches EBP here, yet folds, so its EBP was not free at that point. On the lead's pieces: the selection as a NONE start
+// with the bound test nested in the sign test and a plain long assigned there 46 (245 B, +0x64: the size now folds into
+// `cmp ebp, [ecx + 0x74]` because the NONE start holds EDX, and the extension borrows EBP), that with the compare written
+// size first 46 (same code); a `long wide = NONE` start assigned in its own sign test, then the full test 52 (249 B); the
+// NONE start with a `long const &` bound inside the sign test 94 (262 B). On main's pieces the NONE-start nested form 99
+// (268 B). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -8744,6 +8753,13 @@ void __stdcall function_b8600(long object_index, long unknown);
 // bools declared in reverse order 478; the 0xb3 test as `== 0` 474; the velocity copy declared after the frame and the
 // local 474; the position declared ahead of `current` 474 (the 474s the same code). Still BLOCKED-BY 0xb7430. Body
 // unchanged.
+// M3 lane 16 r269 (H2M_FAST; control 474 at 2254 B). Retail's head clears the query flag's byte home before the query
+// (`mov byte [esp+0x13], 0`) and sets it inside the query's arm, after the 0xc1 test. On main: `still = false` ahead of
+// the query and `still = true;` at the top of its arm 624 (2264 B: the head through the 0xb9b90 call is then retail's
+// code; the early exit's tail and the frame homes still differ); the same with the 0x10a bit through the file's
+// s_biped_flags_10a_view 626 (2269 B); `still = true;` at the end of the arm 572 (2259 B); the definition declared after
+// the state and the animation flags 473 (one point, a moved declaration), that with the first form 623 (2264 B). Still
+// BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
