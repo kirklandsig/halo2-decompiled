@@ -983,6 +983,17 @@ struct s_flagged_keys
 // search result all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `for (;;)` with inner bound break 74 (`416 B`);
 // early datum return inside the scan loop 41 (`393 B, +0x11d, al=11, mk=10`, drops `cmp eax, -1` while still hoisting
 // the bound into `edi`). Body unchanged at 65.
+// M3 lane GD r68 (14 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on
+// 65 base, a 2-caller shared inline or `__forceinline` key-append helper used by both 0x19c6d0 and 0x19c7e0 reaches 51
+// (`400 B, +0x11d`) on 0x19c7e0 but breaks 0x19c6d0 to 43 (`236/234 B`, confirming 0x19c6d0 uses `values[count++]`),
+// and used for both arrays in 0x19c7e0 gives 132 (breaks 0x19c6d0 to 43); comma-LHS index assignment, a 3-use pointer
+// to `entry->key`, and plain-inline two-step index-plus-subscript accessors all tie 65 (same code). On the match-only
+// key-before-count 51 base (`+0x11d`): iterator setup ahead of `record_pool_release_all` 69 (`393 B, +0x12`), ahead of
+// `sort_4byte` 53 (`400 B, +0x10f`), a pool pointer local across Loops 2-3, member scan and step methods on pool/iterator
+// views, and a reference-to-pool-pointer scan parameter all tie 51; assigning `iterator->index` ahead of the datum
+// address 47 (`398 B, +0x11d`, folds `add edi, [ebx+0x44]` while still hoisting `edi`); initializing `result = 0` at
+// declaration in a file-local step copy 132 (`393 B, +0x0`, and 138 with an early-return scan). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
