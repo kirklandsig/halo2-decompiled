@@ -4412,6 +4412,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `local_32.field_30`/`field_34` set before vectors 362 (`2297 B`); saving/restoring `old_active` in inactive arm 431
 // (`2312 B, al=303, mk=146`); `short` environment loop counter 509 (`2187 B`, stops unrolling). Still BLOCKED-BY
 // `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 13 r231 (fast screens with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0
+// and 0x11d950, MATCH each run; control 336 at 2297/2290 B, aligned 317). Forms: the listener loop's counter as `short`
+// 576 (2328 B); the zone flag stored ahead of the active flag 340; the fallback arm's copies in the state's field order
+// (position, location, velocity, forward, up) 451 (2304 B); the mode tested first in the vehicle test (a diagnostic of
+// the mode's live range: the player arm then compares with immediates, but the mode stays in memory and the state
+// pointer's constant takes EBX) 526 (2300 B, aligned 295); the five frame values declared at the top of the listener
+// loop body 336 (same code). Re-measured: the environment loop's counter as `short` 509. Body unchanged; still
+// BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -3657,6 +3657,10 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // as a value folds the size after the `jl`, where a branch compare on an extension made in its own block loads the
 // size first; a spelling that keeps the value compare's code and branches on it directly is the open piece. Body
 // unchanged.
+// M3 lane 15 r224 (H2M_FAST with 0xe01d0; control 63). The success path's first clear as `&= 0x9fff` 63, as `&=
+// ~0x6000u` 63, and the two success clears as `&= 0x9fff` and `&= ~0x6000u` 63 (same code each: the masks fold to one
+// constant and 0x9fff stays hoisted into EDI); the bound test written size first 64; the rigid-body index as a char
+// local 67 (248 B). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5870,6 +5874,10 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // file-local two-vector pitch helper (`inline` calls out-of-line at `584`/`571`; forced-inline inlines at `565` HEAD
 // `2712 B` / `556` `395` `2713 B, al=379`, flipping pitch rows to `axis` first); pitch `cosine` before `sine` `471`.
 // Body unchanged at 408.
+// M3 lane 15 r224 (H2M_FAST with 0xe0c70; control 408). The planar cosine i term first, the planar sine facing first,
+// the planar overshoot facing first and the 0.98 test's sum i term first 408 each (same code); the planar fallback
+// setting `turned` before the up reset 407 (2722 B, one point). Screened without 0xe0c70 the reduced image differs
+// (786). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
