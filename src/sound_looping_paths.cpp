@@ -1942,6 +1942,22 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // comparison 723. On 207 the minimum, separate clamp result and immediate 605. s_decibel_constant output
 // 646/646 with global/immediate floor, also raw 692, plain input to loop_path_decibels 647, separate
 // result 609. On 198 a separate clamp result and immediate floor 514. Body unchanged.
+// M3 lane GC r71 (36 compiled untried fast trials across 3 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run; control 302 at 3327/3327 B, +0x2a6,
+// fr=0x4e0, al=106, mk=88; body unchanged): on HEAD 302, toggling `__forceinline` vs `inline` on `loop_path_pin`, the
+// three decibel helpers, or the four small accessors, dropping `pinned` in `loop_path_linear`, `loop_path_pin` in
+// `loop_path_logarithmic`, a POD struct wrapping `used`, and converting the query, repair, choice-build, override, or
+// target loop to `while` all tie 302 (identical 3327 B code); negated `!(fabs(gain) < 0.0001f)` fade swap 298 (-4,
+// under keep bar, worse al=117/mk=99); `__forceinline loop_path_pin` + `sq`, hoisted override attenuation, `muted`
+// after scales (+0x17c), 5-use repair first-choice pointer, and 3-return `loop_path_pin` without `sq` all 305;
+// re-reading the detail slot on 302 419 (al=105); `used` cleared by a 2-step `for` loop 505 (3327 B, al=99, mk=84);
+// fade bit-9 `== 0` test 522 (3312 B); existing search `&& index == NONE` without `break` 534 (3334 B); single target
+// datum lookup across new-target floor and update 567 (3289 B); a POD post-increment method on `s_loop_path_existing`
+// 506 (3334 B, fr=0x4e0, al=79, mk=63: emits retail's exact slot-save/inc/store append and load-or-store used bit,
+// but taking `this` on `existing` with `data_datum_iterator_next_inlined` grows the frame to 0x4e8: 579/579 reused
+// with/without bit 9, 413/476 separate, 572/577/470 with the `used` loop); a shared POD stack template across all
+// three lists 861/942 (with `data_datum_iterator_next_inlined` 959/972, fr=0x4e8). Still BLOCKED-BY 0x12aff0 and
+// 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
