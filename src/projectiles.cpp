@@ -1485,6 +1485,14 @@ extern vector3f *g_4687ac;
 // (`762 B`, al 272; with scoped side-query vectors 175 at fr 0x3c, mk 110); two side vectors with `return ... || ...` 192
 // (`743 B`, fr 0x3c, al 183); computing both start points before both end points 182 (`741 B`, fr 0x3c). Body unchanged;
 // still BLOCKED-BY 0x16a040.
+// M3 lane 8 r313 (reduced-image screen with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 982; control 163).
+// On lane 3's block form (each query vector in a block of its own, 166, frame 0x30): the first side query's vector
+// formed right after its two points, ahead of the opposite pair, 186 (740 B); the side's delta written k, j, i 169; the
+// side through cross3f(up, &delta, &side) with the normalize test written `0.0f == ...` 170 (756 B, retail's length,
+// frame 0x30, the collision pointer still in EBP); that with the radius read from the field in the test and into a
+// local after the normalize 192 (738 B, the definition then spilled); that cross through cross3f_staged 170. This file
+// is /Ob1, so retail's three expansions of 0x16a040 here need an `inline` declaration of it. Still BLOCKED-BY 0x16a040.
+// Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2742,7 +2750,7 @@ real game_time_get_seconds(void);
 // `mk=38`), `cross3f_staged` `287`, target pointer + direct position `303` (`291` with `to_target` pointer), post-clamp `long`/
 // `short` salt (or swapped params) `404`/`405` (`0xf8eb0 982`), and by-value `direction_from_angles` + 2-stmt drift `PIN`
 // `231` (`1468 B, +0x20d, fr=0x30`). Body unchanged.
-// score 332 (was 332): M3 lane 15 r224 (H2M_FAST with 0xf8eb0, 982 throughout). Retail takes the index on the stack
+// M3 lane 15 r224 (reduced-image screen with 0xf8eb0, 982 throughout). Retail takes the index on the stack
 // and the aim point in EBX; ours takes the index in EAX with the salt in ESI from the top. The drift rotation through
 // the bipeds rotate helper with point_offset_along_vector 348 (a listed form); three exits (point setters on the aim
 // point in the drift and wander arms, a copy in the last) with a `short` salt at the top 363 (1474 B, convention
@@ -2756,6 +2764,16 @@ real game_time_get_seconds(void);
 // direction declared ahead of the aim-point record 106 (same code); the cross given the up global directly 109; the up
 // pointer declared after the axis 106 (same code); the up pointer at function scope after the distance 336 (1472 B);
 // the lead time pinned in one statement 154 (first +0xf4). Body unchanged.
+// M3 lane 8 r313 (reduced-image screen with 0xf86f0 MATCH and 0xf8eb0 each run; control 332, 0xf8eb0 982). Lane 4
+// r318's lead rebuilt at 106 (1463 B, +0x20d; 0xf8eb0 1025 at 4694 B). On the lead: the drift rotation through
+// function_x84d9e8 106 (same code); the drift axis through cross3f_staged 104; the drift cross written out in retail's
+// component and operand order 346 (1484 B, the convention lost at +0x51); cross3f_staged with the drift amount pinned in
+// one statement at its definition 236 (1470 B: the clamp is then retail's eight instructions, the cross 19 against
+// retail's 17, retail multiplying by up.j and up.i in place where ours loads all six up components); cross3f_staged with
+// sine and cosine passed straight to the rotation 261 (1467 B); the one-statement clamp with the direction handed to
+// cross3f through a pointer local 225 (1465 B: only to.k * up.i still loads up.i), with cross3f_staged 224 (the same
+// cross). A forced-ranking search on the cross3f_staged lead found nothing closer than 107 (the rotation's first XMM
+// pick). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3404,6 +3422,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // stores a temporary and copies it with integer moves. With the expanded 0xfaa30 copies holding the table offset in
 // ESI, retail reloads the target index after 0xbadc0 where ours keeps it in EDI. Body unchanged; still BLOCKED-BY
 // 0xfaa30.
+// M3 lane 8 r313 (reduced-image screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330 MATCH,
+// 0xfaa60 1125; control 982 at 4682 B). In the turn axis retail multiplies `to_aim.k * current->i` and
+// `to_aim.j * current->i` with the to_aim component copied and the velocity component as a memory operand, where ours
+// loads current->i and leads with it; the guidance turn's dot is summed k first here, i first in retail. Forms: the
+// guidance block's locals declared with `current` first 982, as current, axis, to_aim, aim_point 982, with `current`
+// between aim_point and to_aim 982, as axis, to_aim, aim_point, current 982 (all the same code); the turn axis through
+// cross3f_staged(current, &to_aim, &axis) 1050 (4718 B); the guidance turn's incoming components named k, j, i 981
+// (register colouring only). BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -4091,6 +4117,39 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // noise as `length += ...` 1125 (same code); the material read after the direction copy 1133; the noise scaling
 // through vector3f_scale 1125 (same code); the speed square through dot3f 1125 (same code). BLOCKED-BY 0xfaa30.
 // Body unchanged.
+// M3 lane GB r129 (54 compiled fast trials + 1 diagnostic across 8 batches + plain full-LTCG confirmation, all matched
+// peers and 0x185be0/0x1c4590/0x24cf66 MATCH, 0xf8eb0 982; control 1125 at 4808/4828 B, aligned 595, masked 498): held as a patch, not kept (the moved velocity copy and the inlined one-use friction
+// locals count only inside a byte match): decoupled response_type == 2 / bounce / else-if-not-2 sharing the single `*velocity = *g_4687a4` copy (kills hoisted
+// g_4687a4 load and matches retail's direct jumps from response_type = 3/0 to the shared copy) + existing bit_vector_set
+// for the stop arm's three flag sets (retail's exact 3-store sequence) + direct 1.0f - parallel/perpendicular_friction in
+// vector3f_scale + existing vector3f_scale(velocity, 1.0f - response->initial_friction, velocity) (retail's exact 10-insn
+// initial-friction sequence) -> 1066 (-59, retail's exact 4828/4828 B, frame 0x21c, aligned 479, masked 398). Other /Ob1
+// trials: initial friction vector3f_scale alone 1170 (4792 B); potential if/and without ternary 1182; response_flags
+// bitfield view 1125 (al 584); impact_cosine + velocity_noise order 1125 (al 584); function_11ce20(&direction,
+// &collision->normal) 1125 (fixes ecx/edx; on kept form 1066, al 478, mk 397); tag_index first with owner4 before owner0
+// 1127; projectile_object_predicted result bool 1165 (0xf8eb0 999); named falloff + else 1204; damage_definition_index
+// direct 1206, with drift bit_vector_set 1178 (4828 B, al 569, mk 471: unlocks EDI=definition through damage 1); bounce
+// friction inline alone 1121 (4828 B, al 546); decoupled alone 1143 (al 532), with stop bit_vector_set 1105 (4808 B,
+// al 522), with bounce friction inline 1135 (al 488), with both 1067 (4828 B, al 479, mk 399), plus split `if
+// (response_type == 5) projectile->unknown188 = 0.0f;` ahead of the bounce test 1130 (4860 B, al 458, mk 378: reproduces
+// retail's exact out-of-line 0xfb6a5 cmp ax,4 + `*velocity = *g_4687a4` placement); on kept form: potential if/and 1108
+// (al 465), velocity_noise vector3f_scale 1066 (same code), word vitality flags 1181 (al 463), more bit_vector_set 1064
+// (pad shift only, mk 399), vector3d_from_points3d falloff 1064 (pad shift only, mk 399), 1-call water bit_vector_set
+// 1131; switch(response_type) 2/5/4/default 1180 / 1109 (emits sub eax, 2, not retail's cmp ax, 2). Diagnostic /Ob2 lead
+// (NOT kept: flag, scope block, and parameter-init flags store, held as a patch): dropping /Ob1 to /O2 /arch:SSE /Gr
+// keeps all 30 matched functions in this file MATCH and auto-inlines 0xfaa30 at retail's exact 3 of 4 sites (0xfb61c,
+// 0xfbc36, 0xfbc6c) while calling it at retail's 1 site (0xfb6fb) (0xfaa60 1168 alone, al 551, mk 444; 0xf8eb0 1074);
+// combining /Ob2 with scoping markers/parameters to the effect section, dropping the trailing `parameters->flags = 0`
+// store (which retail omits and which only exists in projectile_effect_parameters_initialize because matched 0xfcbc0 uses
+// `|=` instead of `= 4`), damage_definition_index direct + drift bit_vector_set, both-arms falloff, split
+// response_type == 5, a single-return xzy normaliser with scales ahead, projectile_object_predicted result bool, and
+// tag_index ahead of the lookup in projectile_impact_effect_parameters recovers retail's exact 0x218 frame, +0x81 first
+// diff (first 34 insns exact), and 200 consecutive exact insns across 0xfb50b..0xfb820 -> 1040 (al 271, mk 212; 911 at
+// 4796 B with zero-spill bounce; keeping `parameters->flags = 0` regresses frame back to 0x214 and al 477). Remaining
+// blockers to a byte match: /Ob1 blocking selective 0xfaa30 inlining and projectile_effect_parameters_initialize's
+// trailing flags = 0 store kept for 0xfcbc0.
+// Machine 3 review: the real forms alone (vector3f_scale on the initial friction, bit_vector_set on the stop arm's
+// three flags, the arms and locals as they are) give 1138, above 1125, so the body stays.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
