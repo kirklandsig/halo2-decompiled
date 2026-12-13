@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11205 retail functions now match byte for
+Decompilation is under way, and 11207 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11205 of 11326 game functions (2542726 of 2786206 bytes, 91.26%)
+matched 11207 of 11326 game functions (2544539 of 2786206 bytes, 91.33%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12674 of 17654 functions in scope (2837513 of 3904218 bytes, 72.68%)
+matched 12676 of 17654 functions in scope (2839326 of 3904218 bytes, 72.72%)
 ```
 
 Matched code so far includes:
@@ -140,6 +140,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
 | 2026-12-13, after batch 612 (#2071) and #2072 (r1474) | all 1888 | yes | 17 | 11 | 14 of 2740 |
 | 2026-12-13, after batch 622 (#2085, r1485) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-13, after batch 623 (#2086, r1486) | all 1889 | yes | 17 | 8 | 14 of 2738 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
