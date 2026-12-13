@@ -2485,6 +2485,71 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // blend scheduling, axis and direction loads in the rotation and first scale products differ.
 // Both shared square sums alone 526. On 126, color1 pointer throughout 359, named complementary
 // weight after or before the clamps 287/356, primary term first or its weight first 126 each.
+// Separate lightmap clamps with the descending normal sum and length_sq3f on direction0 reproduce 126.
+// On 126, direct term / reflected product as scalars 284/368 either before or at each store, as a color
+// 507/456 before or 252/497 at the stores. Product in either pin before weighting, weighted, doubled 454/523/536.
+// Indexed scan 359, one flags word with shift inside / outside 138/561, type bool 142. Next row on use
+// 589/569, end pointer 616/594, counted flags read 590. The 138 still has TEST EBX,EAX at +0x2b.
+// On 126, vector3f_negate_ab on either turn 363, both 226. Rotation via function_x84d9e8 215,
+// both angles named 126, second angle before the copy 130. scale_particle_vector_2b on the pair or
+// all 193, last alone 126. Separate sine then cosine 126, cosine then sine 124 (2191 B, first +0x19).
+// NOT kept: order. The 124 held as a patch needs the inverted scan, moved setup, pins and scales,
+// swapped product and reversed trig order. Retail has FSIN first. Aligned differences rise from 78 to 81.
+// On 126 / indexed 138 a per-channel helper with the full sum, product, direct term, weighted product
+// or doubled product named gave 370/390/374/372/374 and 368/387/373/368/373. NOT kept: one-caller helper.
+// On the guarded scan with FSIN first, grouped color factors 368, RGB product initializer 456
+// (with a primary pointer 448 or preloaded channels 449). Reflected terms split at the pair,
+// square or double in one scalar 368/126/288, at the square or double per channel 124/284,
+// in a color 214/477. Group the direct term against a flat chain, pair, three scalars,
+// interleaved or aggregate RGB product 345/126/124/499/453. Accumulate either way in each output
+// with flat / paired factors 296/359. The 296 gets the three base registers and ADDSS pairs.
+// On 296, common weight after / before / between pins 141/213/176. Copy then multiply 118,
+// name or group the input 317/296, group both reflected products 212. With the common weight,
+// group input / direct result 141/342 either way. One expression grouping both / direct term 287/110.
+// Flat chain alone 232, named weight 155, in-place direct / pair / reflected / named direct
+// 357/281/140/112, grouped direct with early / middle weight 420/386. Product per channel in a
+// color / destination / base / lightmap 428/141/422/422. Term or factor first 232, stored sum 296.
+// On 232 / 296, local row flags 224/321, indexed flags 223/158, shift on use 499/536 (0xd4080 395),
+// direct query reads 169/108. memcpy for normal, lightmap or primary ties 232/110 on either sum.
+// On 224, direction pointer 422, named sine and cosine 226, both angles 244, function_x84d9e8 311,
+// early angle 256, vector3f_negate_ab on direction2 248, both 72. NOT kept: order. The 72 held as a
+// patch needs the guarded do/while, moved input, pin and scale setup and reordered flat products.
+// 2191 B, 566 instructions. Exit distance at +0x19, then the first red load versus the complement,
+// rotation dot and cross loads, and the first product of each paired scale. No caller losses in preview.
+// On 224, direct-only helper 224, pair / weighted / doubled helper 262 each or 181 with named weight.
+// On 72, direct query or flag reads 314 each, both 98. Scale pointers 155, primary pointer 362,
+// named trig 88, both angles 93. Scale direct into output / temp 569/498, direct stores first 322,
+// vector3f_add_scaled from output / reflected color 562/534, preload RGB 315. 569 and 562 lose 0x3db00 and 0x3dfe0.
+// On 72 / grouped 110 a separate input normalize, primary pin, whole first light or
+// secondary blend 695/693, 691/693, 758/758, 847/848. Requiring expansion when an
+// extra call remained gives 316/337, 72/110 and 319/110 for normalize, pin and blend.
+// NOT kept: one-caller helpers. No byte match. Body unchanged.
+// M3 lane GB r127 (20 compiled untried fast trials + 1 repro with 0xd4080 215 and all 11 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70, 0x209520, 0x146320, 0x224550 and 0x13bb40 MATCH every run,
+// 0 caveats; control 501 at 2189/2189 B, +0x2b, frame 0x28, 566/566 insns, aligned 305, masked 226; body unchanged):
+// standalone on main (10 trials): existing `rotate_vector_146320` 504 (2189 B, 567/566); `color0` component-wise
+// `*= scale0` 501 (same code; with LHS attenuation 501; with `rotate_vector_146320` 504; with `rotate_vector_146320`
+// and inlined `scale1`/`scale2` 501); existing `interpolate_linear` on `color2` with `base * lightmap` 524 (2190 B,
+// flat 535 at 2202 B, with `rotate_vector_146320` 508 at 2189 B), with `lightmap * base` 460 (2202 B, 569/566 insns,
+// NOT kept: changes float grouping `* 2.0f` ahead of `* square` and lengthens body +13 B away from retail's 2189 B;
+// with `rotate_vector_146320` 515 at 2198 B). On the held guarded-cursor 126 lead (repro 126 at 2191 B, 566/566 insns,
+// aligned 78, masked 53; 10 trials): `rotate_vector_146320` 126 and `color0` component-wise `*= scale0` 126 (same code
+// each); `interpolate_linear` `lightmap * base` 368 (2189 B; with `rotate_vector_146320` 368; plus `function_13bb40`
+// and `color0 *=` 362) or `base * lightmap` 389 (2175 B; with `rotate_vector_146320` 389); `rotate_vector_146320` +
+// `scale_particle_vector_2b` on `color1`/`color2` + `color0 *=` 195 (2189 B); reusing `primary` for `limited_lightmap`
+// with `rotate_vector_146320` 400 (`lightmap * base`, 2189 B, 566/566 insns, masked 50, matching `cross_k` and `v->j`
+// rows verbatim while shifting stack homes) / 149 (`base * lightmap`, 2189 B). Body unchanged at 501.
+// F574 on the held 72, BGR stores with lightmap or base first 418/401. Scalar input pairs 221, reused pair 190,
+// color pair 302/447. First angle named 82 (+0x301, 2189 B), second early 104, rotate_direction 88,
+// rotate_vector_146320 92, scale_particle_vector_2b 248. Scaling the fields directly 574 loses 0x3db00 and 0x3dfe0.
+// One complement after the clamps and grouped green and blue direct products recover the red load before the
+// subtract and all three sums. Flat red 284, both red terms grouped 232, each red multiply grouped 79 (2191 B).
+// Base first throughout 334, only red 408, only green and blue 409. Flat red with function_13bb40 90, named trig
+// 106, axis pointer 92, either lighting_negate 304 (36 aligned differences in the rotation and red scales).
+// Separate vector terms 267-496. Reuse first pin for lightmap or base 326/91, complement before or between pins
+// 413/378, square before negating or between or after pins 284/515/391. Turn by radians alone on main 504.
+// NOT kept: order. The 79 held as a patch still needs the guarded walk, moved inputs, pins and scales and
+// product order. Exit distance differs at +0x19, then the dot and cross loads around fsin and both red scales.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

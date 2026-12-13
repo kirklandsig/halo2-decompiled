@@ -9,6 +9,7 @@
 #include "globals.h"
 #include "unknown_123b30.h"
 #include "unknown_29f5b0.h"
+#include "unknown_01dcc0.h"
 #include "hud_messages.h"
 #include "kill_volumes.h"
 #include "unknown_1fb360.h"
@@ -197,8 +198,6 @@ struct s_510c50_view
 };
 
 /* the timed effect globals g_5093e0 (timed_effect.h) */
-extern dword g_4b5690;
-extern byte g_4b569d;
 
 struct s_timed_effect_view
 {
@@ -9810,8 +9809,8 @@ void __stdcall function_2ab370(short function_index, long thread_index, bool ini
 	if (globals)
 	{
 		memset(globals, 0, sizeof(*globals));
-		if (g_4b5690 && !g_4b569d)
-			g_4b569d = true;
+		if (g_4b4b58[18].data && !g_4b4b58[18].flag95)
+			g_4b4b58[18].flag95 = true;
 	}
 	hs_thread_return_value(thread_index, 0);
 }
