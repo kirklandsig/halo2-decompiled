@@ -2358,6 +2358,19 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 228/226/228. At 125 both direction reloads agree, but facing and side still exchange
 // XMM6 and XMM7 at +0xd7. At 223 the left ordinate joins but loses six bytes. NOT kept:
 // declaration and one-use radius.
+// M3 lane GA r126 (24 untried compiled fast trials across 2 batches with 0x29a190, 0x1f9580, 0x1f9e70, 0x210690,
+// 0x210770, 0x26ccb0, 0x1e5450, 0x2b400, 0x1fa7f0, 0x210d10 and 0xef070 all MATCH every run, 0 target caveats;
+// control 198 at 1173/1173 B, +0x4f, al=213, mk=80; body and 0x210d10 unchanged): on clean main, named waypoint with
+// vector2d_from_points2d 196 (1177 B, 296/296 insns, mk=59, -2 under bar), planar_scale on type 0 and 1 251,
+// vector2f_add_scaled on all four sites 238 (mk=43) / type 0 and 1 256, vector2f_perpendicular on both 217,
+// function_2994a1 on type 1 249 / type 0 and 1 256, cached output_index 292, dot_product2d all four 226,
+// dot_product2d_stepwise projections 249, if/else fraction ties 198, file-local trace wrapper 264 (mk=56), dropping
+// forward_minimum 226. On restored inline 0x210d10 + trace_radius diagnostic (129 repro, al=112, mk=49): planar_scale
+// on type 0 and 1 252, waypoint + vector2d_from_points2d 218 (mk=44), trace wrapper + output_index 254, dropping
+// forward_minimum 229; on 125 (+ function_2994a1 type 1), if/else fraction, x-first projection dots and
+// forward_maximum = radius * 1.3f all tie 125 (mk=46), fraction = 1.0f with <= 223, function_2994a1 type 0 and 1 244
+// (mk=42), planar_normalize on direction and desired 220. Still BLOCKED-BY 0x210690/0x210770 call summaries. Body
+// unchanged at 198.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

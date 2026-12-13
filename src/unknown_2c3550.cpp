@@ -1529,6 +1529,14 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // then set 684 (`2986 B`); shared `short frame` across setup and node walk 704 (`2961 B, al=371, mk=168`); cached actor
 // linked-vehicle local 774 (`2993 B, al=383, mk=167`); early passthrough `continue` on `input->type != NONE` 794
 // (`3025 B`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane 13 r231 (fast screens with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900, MATCH each run; control 625 at
+// 2986 B, aligned 393). Reading: retail's trace loop holds the pathfinding pointer in EBX, the radius in EDI and the
+// index in BP and re-reads the output count through its parameter; ours holds the output-count pointer in EBX (52,
+// blocks of the copy-out and trace loops), the radius in EBP and the index in DI. Forms: `last` reading the completion
+// flag through its parameter (no copy) 774 (2961 B, first +0x1); the retry's previous input step named once for its two
+// reads 625 (same code); the copy-out append as a store and a separate count increment 625 (same code); the trace loop's
+// passthrough test as a positive block with no `continue` 625 (same code); the first three together 774. Body
+// unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00 (their file was another lane's this round).
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

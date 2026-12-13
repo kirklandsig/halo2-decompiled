@@ -3030,6 +3030,13 @@ real magnitude3d(vector3f const *v);
 // = false` before rays) 350 (2884 B, 632/629, aligned 230, confirming retail's separate `if (use_normal)` / `else`
 // raycast arms); `if (!inside)` first 121 (2875 B, 629/629); existing `vector3f_assign` for `relative` and `edge` 482
 // (2883 B, 631/629). Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B; lane 16 r263's held 117 lead rebuilt 117 at 2875 B, its first difference the vertex cursor in EBX for
+// retail's EBP, then the side cross's operand order and XMM colours). Declaration and loop forms on the 117 lead, aimed
+// at the order the vertex loop's candidates are created: `second` declared ahead of `first` 117; `edge` declared ahead
+// of `relative` (computed in the same order) 117; `side` declared at the loop body's top 117; the successor index
+// declared after the two points 117; the vertex loop as a `while` with the counter declared ahead of it and stepped at
+// the body's end 117 (the 117s the same code: the cursor and the coordinate copy keep their registers). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

@@ -2814,6 +2814,35 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `fabs >= 0.0001f` on aiming/relative centered tests 692 (`3415 B`); nested `seat_weight` local 840 (`3430 B, fr=0xd8`);
 // `if/else` for both `function_1d9240` slot updates 859 (`3362 B`). Still BLOCKED-BY overlay-loop `channel_play` inlining
 // and `/Ob1` `0xcd660`.
+// M3 lane GC r60 (63 untried compiled clean single-file fast trials + 1 repro + 1 inline-depth diagnostic across 6
+// batches with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660 all MATCH and 0 caveats every run; control
+// 677 at 3405/3403 B, +0x24, fr=0xd4, al=295, mk=200; body unchanged): on 677, writing `bounds_112070` out inline,
+// writing both `bounds_112070` and `project_112070` out inline, `state->graph_get()` + `state->has_graph()` +
+// pointer-returning `project_112070`, split `control->flags &= ~0x20; control->flags &= ~0x40;`, `for (long i = 0;
+// i < 3; )` with step in body, nested default-overlay guards, a `ratio - 0.5f` local, and two-use channel pointers for
+// `channel_9c`/`channel_bc`/`channel_dc` all tie 677; entry order `unit, control, definition, state, graph` 646
+// (match-only moved declarations, identical code to `definition` after `unit`); file-local epsilon-compare helpers 705
+// (47 calls, out of line); `for` with two independent clamp `if`s or outer `long i` + inline bounds 746 (fr=0xd0, 2
+// fpatan); plain `inline` scalar `project_112070` 728 (`function_0b6760` + 3-stmt `i*x` 730); `function_1420f0`-style
+// cross 707 (fr=0xe0); `matrix.scale = 1.0f` + `scale != 1.0f` `project_112070` + `cross3f` 707; `function_0b6760` x3
+// + `cross3f` + `for` + `state->has_graph()` 739. On the held match-pursuit bundle (repro 637, fr=0xd0, al=26, mk=22),
+// inline bounds and `unit, control, definition, state, graph` order tie 637, inline bounds+projection 633 (`al=104`);
+// adding the held `== false` expanded dual-wield tail reaches 617 (`3417 B, fr=0xd4, first +0x2b4, 41 calls, 2 fpatan,
+// al=19, mk=15`: 0 diffs across 0..255 and 383..878, leaving only overlay-loop `channel_play` expansion and 4 lines of
+// Projection 1). On that 617 base: `z,y,x` 3/2/1-stmt and `x,y,z` 2/1-stmt `project_112070`, `x,z,y` 3-stmt, `j,k,i`
+// 3-stmt, `x,y,z` 3-stmt `i*x`/commuted/direct-result/named-x/file-local dot helper, `function_0b6760` + plain `inline`
+// projection, `empty-then`/`else` on `fabs` and outer guards, two `continue`s, `bool` play result, file-local
+// clamp+epsilon helpers, two independent clamp `if`s, `for` init-outside/`<= 2`/`!= 3`/`short`/`char`, Yoda clamp,
+// `ratio - 0.5f` local, and bitfield definition flags all tie 617 (`al=19..39`, loop `channel_play` still expanded);
+// `for` with step in body 637 (`0 fpatan`, confirming the `for`-header step drives the first `0x11df30` expansion);
+// `scale = 1.0f` + `scale != 1.0f` projection 624; `id` inside `if` 676 (`fr=0xd0`); `0xf0760`-style `valid()`/`PIN`
+// 631 (loop-only `id.valid()` 622); `state->channel_start` / `channel_start_out_of_line` at all 5 non-zero sites 606
+// (`3408 B`, loop `channel_play` still expanded); loop base pointers 645; `fabs >= 0.0001f` 625; mask overlay bit 645.
+// Diagnostic (reverted): keeping only the overlay loop's `channel_play` out of line via a file-local inline-depth-0
+// wrapper on the 617 base gives 531 (`3413 B, fr=0xd4, +0x2b4`, exact retail call counts 5/1/4/1/0 and 2 fpatan,
+// snapping `0..296` and `376..878` byte-for-byte including `mulss xmm0, [esp+0x8c]`, with only two extra `left.k`
+// reloads from 3-stmt projection). Still BLOCKED-BY overlay-loop `channel_play` inlining and contributor `/Ob1`
+// `0xcd660`.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3923,6 +3952,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // around dispatch, include their updates or also share all three event tests 527/527/527. Retail
 // widens the event words for 0xe6a20 where the boolean calls mask them. NOT kept: one-caller
 // helpers, order and a flag set in a test.
+// M3 lane GB r122 (11 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control 557 at 2573/2577 B, +0x0,
+// fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): `memset(&local_18, 0, sizeof(local_18))` 556 (`al=168,
+// mk=83`, -1 under bar, rounds last 2 zero bytes into dword); bitmask tests in case 0xc000043 and parent seat 556
+// (`al=136, mk=81`, `test` replaces retail's `shr`/`test`); `word flags_9c` alone, `local_1->flags` bit-shift/mask
+// for both bits 8 and 7, and moving all 3 tail active checks outside their `if (function_111651)` blocks all tie 557
+// (identical code); plain threaded clear `(local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c`
+// (with or without explicit `!= 0x7000101`) 629 (`2560 B, al=111, mk=69`); adding `graph_tag_index != NONE` to all 3
+// tail guards 612 (`2588 B`); dropping `local_11` 667 (`2557 B`), dropping `local_12` 711 (`2555 B, fr=0x80`, caller
+// `0xdd360` DIFF 16), dropping both 775 (`2496 B`, `0xdd360` DIFF 16). Still BLOCKED-BY contributor `0xe6a20`. Body
+// unchanged at 557.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

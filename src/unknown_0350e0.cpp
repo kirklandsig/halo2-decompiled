@@ -7576,13 +7576,6 @@ PRIVATE inline vector3f shadow_cross_r18(vector3f const &a, vector3f const &b)
 
 
 
-// Disabled: render orchestration takes persistent shared pool/source addresses and calls the blocked clear/frame bodies.
-#if 0
-// Retail 0x2bcd0
-
-#endif
-
-
 extern s_record_pool *g_509434;
 extern long g_4ba050;
 long __stdcall function_3ddd0(long object_index);
@@ -8281,112 +8274,11 @@ void function_020770();
 void __stdcall function_13870(bool finish, bool blur);
 bool function_13630();
 
-// score 233 (was 262): 0x3ba90 now returns bool (retail stores its AL straight to the byte slot at 0x2c10e, no
-// test/setne), which also gives retail's weapon-lookup registers; left: 0x14b60's first argument (retail EAX; its body
-// stays disabled in src/unknown_01cf50.cpp, enabling it loses six matched functions), pass 3's cull arms in the other
-// block order (shared header form), and the second 0x25dc0 call's first flag, which retail builds after `mov dl, 1` as a
-// branch diamond where every form here folds to setle (6 bytes short). M3 lane 5 r246 (H2M_FAST with 0x25dc0, 0x3ba90):
-// two calls under `if (g_4c19ac > 0)` / `<= 0` 335 (1724 B, the tail after the call duplicated); the argument as
-// `g_4c19ac > 0 ? false : true`, `<= 0 ? true : false`, `!(g_4c19ac > 0)`, an if/else-assigned bool, `g_4b9f88 ||
-// g_4c19ac <= 0`, `g_4c19ac <= 0 || g_4b9f88`, `!(g_4c19ac > 0 && !g_4b9f88)` 233 each (setle); a bool started true
-// and cleared under `g_4c19ac > 0` 228 (1638 B, but `mov cl, 1` ahead of the test and no jmp: not retail's shape, and a
-// flag set in a test, so not kept); a file-local inline returning false/true by early return 233, by a result local
-// 237 (diagnostics); passes 3, 5, 8, 20 (each, 3 and 5, all four) through draw_light_source_pass 233 (same code).
-// LEAD (match-only, a read of g_4b9f88 the enclosing test already decides): the first flag as `g_4c19ac > 0 ? g_4b9f88 :
-// true` 156 at 1640 B (also `<= 0 ? true : g_4b9f88`), 13 rows left: 0x14b60's EAX argument, pass 3's cull arms, the
-// flag still built with setle/test/setne where retail branches, and the weapon object's ESI load; on it the weapon
-// object named before its tag read 156 (same code). Held as a patch.
-// MiniMax A (11-20): no new form, no lower score (269): the 0x25dc0 branch diamond and the 0x14b60 argument
-// MiniMax B (11-19): no new form kept, no lower score (269): the permuter's variants again need a flag set by one
-// test and read by the next, a swapped argument pair at the second 0x25dc0 call and a constant held in a local, and
-// the one-use `bool` form that reaches retail's 1638 bytes (206) is kept only with a byte-for-byte match; what still
-// differs is retail's branch diamond for the call's first flag, the weapon lookup's tag read through esi, the byte
-// return of 0x3ba90 stored in a stack slot and reloaded, and the 0x14b60 call's first argument in eax:
-// BLOCKED-BY include/selected_source_pass.h and by 0x14b60's stub.
-// MiniMax I (11-15, second pass): no new form, no lower score (269): taking the return of 0x3ba90 as a byte makes
-//   the body exactly retail's 1638 bytes with 436 instructions, the same count as retail, but the score falls only
-//   from 269 to 266, so the body stands. What still differs: retail stores that byte in a stack slot and reloads it
-//   (0x2c10e, 0x2c125) where this build keeps the long return in a register, and the two differences listed below
-//   are unchanged.
-// MiniMax I (11-15): no new form, no lower score (269): the permuter's best variant (205 on the reduced image)
-//   needs a flag set by one test and read by the next, a swapped argument pair at the second 0x25dc0 call and a
-//   constant held in a local, so none of it can be kept. What still differs: retail builds the first flag of the
-//   second 0x25dc0 call with a branch diamond (mov dl,1 / jle / xor cl,cl / jmp / mov cl,1) where this build
-//   folds it to setle; retail keeps the object pointer of the weapon lookup in esi and reads the tag through it
-//   (0x2c25c, 0x2c260) where this build loads it into eax and dereferences eax; retail stores the byte return of 0x3ba90
-//   in a stack slot and reloads it (0x2c10e, 0x2c125) where this build keeps the long return in a register; the
-//   0x14b60 call takes its first argument in eax in retail and on the stack here.
-// MiniMax A (11-20): no new form, no lower score (269); the cull test's branch order is the shared header's (BLOCKED-BY include/selected_source_pass.h), the clear call is the stub's (BLOCKED-BY 0x14b60) and 0x3ba90 returns a long where retail keeps a byte (BLOCKED-BY its declaration).
-// MiniMax H (11-18): score 269 (was 269): no new form kept, no lower score. The permuter's variant (205) swaps the
-// two arguments of the second 0x25dc0 call, but retail passes the first flag in cl and the constant 1 in dl
-// (0x2c1c1, 0x2c1c9), so the swap is wrong and the call was restored. A one-use `bool` holding
-// `g_48575c && filter_mode != 2` reaches retail's 1638 bytes and a score of 206, but retail's own block is the
-// branch form (test / je / cmp / je, 0x2c0a9), so the local was restored (one-use flags are kept only with a
-// byte-for-byte match). What still differs: retail's cull test branches the other way (jle at 0x2be13 and
-// 0x2be95 against this build's jg) and that test is in include/selected_source_pass.h, which this lane may not
-// edit (BLOCKED-BY); retail's 0x14b60 call takes its first argument in eax (0x2bdff) while the stub in
-// src/stubs/lane_w.cpp takes four stack arguments (BLOCKED-BY, one byte); retail's second 0x25dc0 call builds
-// its first flag with a branch diamond (mov dl,1 / jle / xor cl,cl / jmp / mov cl,1, 0x2c1c1) where this build
-// folds it to setle, and the two-call form duplicates the call (421); retail stores the byte return of 0x3ba90
-// in a stack slot and reloads it (0x2c10e, 0x2c125) where this build keeps the long return in a register (the
-// byte form, 266, is under the keep gate).
-// MiniMax I (11-20): no new form, no lower score (269): retail's branch diamond for the second 0x25dc0 call, the weapon lookup's tag read through esi, 0x3ba90's byte return reloaded from a slot and 0x14b60's first argument in eax still differ: BLOCKED-BY 0x14b60 and the pass helper's file.
-// Earlier 269 (was 331): r136 lane 7: the shared pass helper follows 0x44370's body (mode-based gate, two 0x15680
-// the 0x3ba90 result is held in a bool (retail stores a byte), so the function is retail's
-// length now (1638 bytes); left: mode 3's pass still comes from include/selected_source_pass.h (off limits) with its
-// `||` cull form, 0x14b60 still takes its first argument on the stack (BLOCKED-BY 0x14b60) and the second 0x25dc0
-// call still folds its first flag to setle where retail builds it with a branch diamond.
-// MiniMax S (11-20): 269 -> 262. Mode 1's pass moved off include/selected_source_pass.h (off limits) to
-// draw_light_source_pass, whose cull test (>= 4, then > 7) has retail's branch order. The 0x3ba90 result is held
-// in a bool (the callee returns `!result`, 0 or 1), which gives the function retail's 1638 bytes (a `(byte)` cast
-// on a long local gave the same score and was replaced at review; -127 as the clear flag was reverted). Still
-// different: mode 3's pass uses the header helper's `||` cull form, where retail branches jle and merges the two
-// cull arms, and it keeps its pass flag in a register where retail stores it in a stack slot (the helper's own
-// `||` and range forms all give retail's order in the other passes but not there); 0x14b60's first argument still
-// goes on the stack (BLOCKED-BY 0x14b60); the second 0x25dc0 call still folds its first flag to setle.
-// r136 lane 7: the shared pass helper follows 0x44370's body (mode-based gate, two 0x15680
-// calls for the cull, late `case 3: case 16: enabled = true;`). With the cull test in a one-use `bool stipple_enabled`
-// (260; kept only with a match, coordinator 11-08) passes 1, 3, 5, 8 and 20 now
-// equal retail's inlined 0x44370 except the 0x14b60 call (BLOCKED-BY 0x14b60). Every pass through an `inline`
-// 0x44370 with the const table 1741 (all fifteen inline; retail five).
-// Walk b3H (11-06), no source change: every block compared with retail 0x2bcd0-0x2c333 (prologue and memset block, the
-// 0x289e0/0x159610 early outs, frame_mode 1/2 vs the other path, passes 1,3,5,8,20 against the 0x44370 mode table
-// (target, clear flags, cull mode and depth flag read from the retail table: all agree), the 0x25dc0 flag pairs, the
-// local-player weapon scale chain with its ucomiss tests, 0x3fdf0/0x404b0 order, the finish/0x20770/0x13870 tail):
-// no field, offset, condition, callee or argument difference left; every remaining difference is the 0x44370 inlining
-// listed below. Tried again: the five inlined passes as draw_configured_pass_r18 calls (922).
-// MiniMax R (11-01): no new form, no lower score.
-// Earlier 331 (was 453; the fast check's score counts every line after a one-instruction shift, so most of it is
-// shift): the prologue now matches to +0x48 (memset of the parameters, the identifier read first); draw_ui and
-// finish are bool (caller 0x13680 pushes raw bools: 103 -> 16); the calls of 0x2c370 for 2..6 are
-// written out as retail has them (a loop kept 0x1595d0 and 0x14ddc0 inlined); the 0x25dc0 call, the scale test and the
-// tail match. Still different: (1) retail stores the constant 1 into the pass flag late, only after the
-// cull call of pass 3; passes 1, 5, 20 have no such store, ours stores early in all of them (a
-// helper variant without the extra gate for 1/5/20 removes those stores but then ours is 20 bytes short and
-// the shift raises the score to 411-437); (2) the passes that never cull keep a dead load of g_485898 in
-// retail (3 loads, same cause as 0x423c0); (3) function_14b60 takes its first argument in eax in retail
-// (callee not matched); (4) the second 0x25dc0 call: retail builds the first flag with a branch diamond
-// (mov dl,1 / jle / xor cl,cl / jmp / mov cl,1), ours folds it to setle (kept: `g_4c19ac <= 0`; a flag
-// local set inside a test 327, bool/byte/long locals, if-else, ternaries, two calls (447, tail duplicated) 273-357); (5) 0x3ba90 returns long here but retail
-// stores only its al (bool), which needs the definition in unknown_03bcb0.cpp changed to bool
-// (-1 instruction, 2bcd0 354 only because the shift moves). Tried: a plain {0} parameter block (398, dead
-// zero stores dropped), the helper-returned block (320 before the memset form). Round 38: the weapon tag read
-// straight from the object table without the one-use object local (331, kept); `!(g_4c19ac > 0)` (331, still
-// setle); the weapon object as a pointer whose tag is read at each use (331 positional, but it gives retail's esi
-// object register: 20 -> 18 aligned differences); `if (g_4c19ac > 0) f(false, true); else f(true, true);` (421,
-// tail duplicated); `bool last = function_3ba90(...) != 0` (352). BLOCKED-BY 0x44370 (pass flags, dead loads),
-// 0x14b60 (a stub), 0x3ba90 (returns long).
-// P599: Frame 0xc agrees. Cleanup displacement, clear-call transport and selected pass gates still differ.
-// sole cleanup label 269.
-// nested interruption guards 269.
-// admission assigned by branch 414.
-// selected mode arm first 269.
-// inclusive mode range 381.
-// non-2 result at entry 435.
-// non-2 result before pass selection 432.
-// non-2 result at first world phase 292.
-// NOT kept: The cleanup label, nested guards and selected arm first tied. Other forms raised the score. Original admission and pass structure restored.
-// MiniMax H (11-20): no new form, no lower score (269); the second 0x25dc0 call's flag diamond, the weapon tag read and the clear-call transport still differ (BLOCKED-BY 0x44370 and 0x14b60).
+// MATCH (was 112): the second 0x25dc0 site is two calls, `if (g_4c19ac > 0) function_25dc0(false, true); else
+// function_25dc0(true, true);`, which merge into retail's one call fed by `mov dl, 1; jle; xor cl, cl; jmp;
+// mov cl, 1` (the first site's two calls merge the same way). 0x25dc0 is built /Ob1 in src/unknown_025dc0.cpp,
+// as retail calls it out of line at both sites; an /Ob2 file expands its constant-false call here. The weapon
+// tag pointer named and read through at both uses is @kierzo89's form (#1683), retail's esi load at 0x2c25c.
 // @retail 0x2bcd0
 void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects, bool finish,
     long context_mode, long filter_mode, real transition)
@@ -8465,7 +8357,11 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
             if (draw_ui) function_1e370();
             if (frame_mode != 2)
             {
-                if (filter_mode != 2 && !g_4b9f88) function_25dc0(g_4c19ac <= 0, true);
+                if (filter_mode != 2 && !g_4b9f88)
+                {
+                    if (g_4c19ac > 0) function_25dc0(false, true);
+                    else function_25dc0(true, true);
+                }
                 g_485a76 = 1;
                 long local_player = g_4b9ed8;
                 if (local_player != NONE && !function_155760(local_player) && function_14ddc0(local_player))
@@ -8478,10 +8374,10 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
                         long weapon = function_cbd50(unit, (signed char)unit_data[0x212]);
                         if (weapon != NONE)
                         {
-                            long tag = *(long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
-                            if (tag != NONE)
+                            long const *weapon_tag = (long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
+                            if (*weapon_tag != NONE)
                             {
-                                byte *definition = g_4e3b44[tag & 0xffff].bytes;
+                                byte *definition = g_4e3b44[*weapon_tag & 0xffff].bytes;
                                 if (*(real *)(definition + 0x314) != 0.0f && *(real *)(definition + 0x318) != 0.0f)
                                     function_2afa0((point2f *)(definition + 0x314));
                             }
