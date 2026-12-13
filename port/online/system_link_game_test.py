@@ -26,6 +26,7 @@ Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
     python3 port/online/system_link_game_test.py --drive-d DIR --mode game     # the pair only
+    python3 port/online/system_link_game_test.py --drive-d DIR --game-own-clients  # no own-client stand-in
 
 Output: build/port/TAG/system-link-game/ (the program, build.log, each
 copy's output.txt). The exit status is 0 when every step builds and every
@@ -115,6 +116,9 @@ def main():
                     help="how long the copies may run (default: %d)" % RUN_SECONDS)
     ap.add_argument("--keep-drives", action="store_true",
                     help="keep each copy's writable drives (deleted by default)")
+    ap.add_argument("--game-own-clients", action="store_true",
+                    help="leave the own clients' stand-in out: the connections keep the game's own "
+                    "clients (for a tree whose c_base_450d40 has retail's eight slots)")
     args = ap.parse_args()
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
@@ -165,6 +169,9 @@ def main():
                        HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d))
         run_env.pop("PORT_ONLINE_BROADCAST", None)
         run_env.pop("PORT_ONLINE_LINK_BASES", None)
+        run_env.pop("PORT_TEST_GAME_OWN_CLIENTS", None)
+        if args.game_own_clients:
+            run_env["PORT_TEST_GAME_OWN_CLIENTS"] = "1"
         if others:
             run_env["PORT_ONLINE_LINK_BASES"] = others
         output = open(os.path.join(folder, "output.txt"), "w")
