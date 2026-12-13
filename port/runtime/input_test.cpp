@@ -5,7 +5,10 @@
    insertion, opens, reports its sub-type and state, takes rumble, and
    shows as a removal when taken out. A backend that reads its devices
    when asked is called just before the game reads a port, and is told to
-   send the motor speeds when every motor is stopped. */
+   send the motor speeds when every motor is stopped; and when the program
+   ends through exit, every motor is stopped before the exit-time functions
+   registered ahead of XInitDevices run (the test's last check, made by one
+   of them, which writes the last line). */
 
 #include "test.h"
 /* the runtime's gamepad hooks, which a host input backend calls */
@@ -34,6 +37,31 @@ static void PORT_HOST_CALL backend_send_rumble(void)
 	port_gamepad_rumble(1, &g_sent_left, &g_sent_right);
 }
 
+/* the way out: the backend's sends after main has returned, and the speeds
+   of port 3 they read */
+static int g_main_returned, g_exit_sends;
+static unsigned short g_exit_left = 0xffff, g_exit_right = 0xffff;
+
+static void PORT_HOST_CALL backend_send_at_exit(void)
+{
+	if (!g_main_returned)
+		return;
+	g_exit_sends++;
+	port_gamepad_rumble(3, &g_exit_left, &g_exit_right);
+}
+
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+
+/* registered before XInitDevices, as the port's end of a run is
+   registered before the game's main function runs: so it runs after the
+   runtime's exit-time stop */
+static void __cdecl check_at_exit(void)
+{
+	TEST_CHECK("XInitDevices", "every motor is stopped when the program ends through exit, before the exit-time "
+		"functions registered ahead of it", g_exit_sends == 1 && g_exit_left == 0 && g_exit_right == 0);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+}
+
 int main()
 {
 	XDEVICE_PREALLOC_TYPE device_types[] =
@@ -43,6 +71,7 @@ int main()
 		{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 	};
 	DWORD insertions = 99, removals = 99;
+	atexit(check_at_exit);
 	XInitDevices(3, device_types);
 	TEST_CHECK("XInitDevices", "returns", true);
 	TEST_CHECK("XGetDeviceChanges", "no gamepads without a backend",
@@ -116,8 +145,18 @@ int main()
 	TEST_CHECK("XGetDeviceChanges", "and the port shows a removal",
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && removals == 2);
 	XInputClose(pad);
-	port_gamepad_backend_calls(NULL, NULL);
 
-	printf("done %s\n", test_failures ? "with failures" : "ok");
+	/* the way out: a gamepad's motors left running when main returns */
+	port_gamepad_connect(3);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
+	feedback.Rumble.wLeftMotorSpeed = 333;
+	feedback.Rumble.wRightMotorSpeed = 444;
+	XInputSetState(pad, &feedback);
+	port_gamepad_rumble(3, &left, &right);
+	TEST_CHECK("XInputSetState", "the motors run until the program ends", pad != NULL && left == 333 && right == 444);
+	port_gamepad_backend_calls(NULL, backend_send_at_exit);
+	g_main_returned = 1;
+	/* "done" is written by check_at_exit */
 	return test_failures != 0;
 }

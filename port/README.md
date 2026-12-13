@@ -451,22 +451,28 @@ offer each of them. The objects:
   a file that includes a C or POSIX header once more with
   `runtime/windows` first on the include path (below; 30 files build
   that way, their source unchanged); these come first on the link line;
-- a start-up of the probe's own in place of the static part of
-  Microsoft's C library: it runs the C++ initializers, gives
-  `link/start.cpp` the `on_exit` that glibc has and the Windows C library
-  lacks, and calls `main`.
+- the port's own Windows start-up (since 2026-12-13; before, the probe
+  generated one): `runtime/windows/start.c`, the image's entry point in
+  place of the static part of Microsoft's C library, with the part for
+  the C library DLL the image is linked against (`start_msvcrt.c` or
+  `start_ucrtbase.c`). It has the DLL make the arguments, runs the C++
+  initializers, calls `link/start.cpp`'s `main` and gives it the `on_exit`
+  that glibc has and the Windows C libraries lack, with the status `exit`
+  was called with ([runtime/README.md](runtime/README.md), "The program's
+  start on Windows").
 
-It links with `msvcrt.dll` with **28 names missing (152 before
+It links with `msvcrt.dll` with **31 names missing (152 before
 2026-12-13) and no duplicate definition, and every missing name is one
 that the two graphics files without a Windows build define on Linux**: 14
-the graphics memory file's, 14 the hardware backend's. No game name is
+the graphics memory file's, 17 the hardware backend's (14 until lane 4's
+backend added three on 2026-12-13). No game name is
 missing, nothing the runtime or the compiler layer gives, and nothing of
 the sound device's or the library's. The map shows each of the 46
 namesakes defined by the port's own object (41 by the runtime's, 5 by the
 online lane's offline file) and none imported. With `ucrtbase.dll` the
-same 28 are missing (31 before 2026-12-13): the five C calls the game
-makes by name that this DLL does not export come from a small object the
-probe links into that image only (the table below), and the probe names
+same 31 are missing: the five C calls the game makes by name that this
+DLL does not export come from the start-up's part for that DLL (the table
+below), and the probe names
 any C library call an image takes from `ntdll.dll`'s export list instead
 of its C library's (none).
 
@@ -528,7 +534,7 @@ Windows program yet.
 | Name (objects) | Where a Windows build gets it |
 | --- | --- |
 | `_chkstk` (88), `_alldiv` (1), `_aulldiv` (1), `_fltused` (886) | The static part of Microsoft's C library, which every Windows link takes by default (the runtime builds its own for an ELF host only). In the test `ntdll.dll`'s import library stood in; without it these four are unresolved. The Windows run below calls `ntdll.dll`'s `_chkstk`, `_alldiv`, `_aulldiv`, `_allrem` and `_aullrem` and gets the right results. |
-| `atexit` (22), `printf` (1), `fscanf` (1), `sprintf` (1), `vsprintf` (1) | `ucrtbase.dll` exports none of them (`msvcrt.dll` has all five): today's C library defines the print and scan calls inline in its headers, and `atexit` in its static part. A build against it needs Microsoft's out-of-line print and scan library (`legacy_stdio_definitions.lib`) for the four print and scan calls the game makes by name, and should check with `/VERBOSE` that the member it takes for them defines nothing the runtime defines (below). The probe's links with `ucrtbase.dll` (since 2026-12-13) take them from a small object of the probe's own, linked into that image only (`WINDOWS_UCRT_STATIC` in `probe.py`), each over the call the DLL exports for it (`_crt_atexit`, `__stdio_common_vfprintf`, `__stdio_common_vfscanf`, `__stdio_common_vsprintf`), with the DLL's set-up of the program's arguments, which Microsoft's start-up asks for. Before, `sprintf` and `vsprintf` were not even counted missing: the link took them from `ntdll.dll`'s export list (its small C library of its own), and so it did the host layer's `_vscprintf` (no longer used), whose call crashed under Wine. A build against `msvcrt.dll` needs none of this. |
+| `atexit` (22), `printf` (1), `fscanf` (1), `sprintf` (1), `vsprintf` (1) | `ucrtbase.dll` exports none of them (`msvcrt.dll` has all five): today's C library defines the print and scan calls inline in its headers, and `atexit` in its static part. A build against it needs Microsoft's out-of-line print and scan library (`legacy_stdio_definitions.lib`) for the four print and scan calls the game makes by name, and should check with `/VERBOSE` that the member it takes for them defines nothing the runtime defines (below). The port's links with `ucrtbase.dll` (since 2026-12-13) take them from the start-up's part for that DLL, `runtime/windows/start_ucrtbase.c`, linked into that image only, each over the call the DLL exports for it (`_crt_atexit`, `__stdio_common_vfprintf`, `__stdio_common_vfscanf`, `__stdio_common_vsprintf`), with the DLL's set-up of the program's arguments, which Microsoft's start-up asks for. Before, `sprintf` and `vsprintf` were not even counted missing: the link took them from `ntdll.dll`'s export list (its small C library of its own), and so it did the host layer's `_vscprintf` (no longer used), whose call crashed under Wine. A build against `msvcrt.dll` needs none of this. |
 | `sinf`, `cosf`, `tanf`, `expf`, `logf`, `fmodf`, `sqrtf`, `powf` (21 objects) | Neither DLL exports them for 32-bit x86 (`ucrtbase.dll` has `powf`): now defined in `compat/math.h` (above). |
 | `time` (10) | `ucrtbase.dll` has only `_time32` and `_time64`: `compat/time.h` now links `time` to `_time32` on a Windows target. |
 | nothing from the runtime (since 2026-12-12) | It used to need `stderr` in the host header's form (a Windows header makes it a call) and `__tls_index` and `__tls_array` for the thread-local `rand` state (the C library's thread-local support, in its static part). Now the part a Windows build takes calls only plain C functions: `_purecall` writes its message with `_write` to handle 2, and `rand`, `memcpy` and the wide calls, which a Windows build takes from its C library, are built for an ELF host only. Every C library's headers for 32-bit x86 declare those functions alike, so the host's headers compile it as Windows's would. The runtime's integers do not use the host's `snprintf`, which neither DLL exports (Microsoft's older library spells it `_snprintf`). |
@@ -540,7 +546,7 @@ C++ names (57 the port's own code defines, 63 game inline functions the
 keep units now give) and the platform layer's own names and globals.
 
 **The whole game under Wine** (`--windows-run 30`, the `msvcrt.dll` image
-again with a stand-in for each of the 28 missing names: a function writes
+again with a stand-in for each of the 31 missing names: a function writes
 its name and its caller and ends the program, a global is 64 KB of zeros).
 The program runs its start-up, the game's static constructors and the
 game's main function through its first steps on the runtime's Windows
@@ -550,26 +556,69 @@ code, makes its first graphics call, the graphics device's creation
 the graphics memory file. No drive folder is made before it. With a
 scratch copy of that file on the runtime's twin calls (`--windows-source`,
 2026-12-13) the run goes on to the hardware backend's first call in the
-device's creation, and with the backend's 14 calls standing in as "no
-backend" the whole game runs on the headless device for the run's 60 s,
+device's creation, and with the backend's calls (17 since 2026-12-13)
+standing in as "no backend" the whole game runs on the headless device for the run's 60 s,
 its drives written as on Linux and its frame 1,000 the Linux build's,
-byte for byte ("Current numbers"; so does the `ucrtbase.dll` image). The next
+byte for byte ("Current numbers"; so does the `ucrtbase.dll` image). With
+the game's data on `d:` and a scripted gamepad (2026-12-13, 150 s, the
+`msvcrt.dll` image with the same two scratch copies, against `link.py
+--run 150` on Linux with the same script) it runs as the Linux build does:
+every scripted step arrives, the drives hold the same files after the run
+(`n:` 6, `u:` 2, `z:` 12, `t:` none), `d:` is only read, and the last
+frame is alike (640 x 480, 38,581 pixels not black and 2,117 colours
+against Linux's 38,618 and 2,113; the frames are taken at different
+moments, so not byte for byte). The next
 steps on Windows are lane 4's:
 the memory file switched to the two calls, and the hardware backend's
 Windows structure sizes.
+
+**What a Windows build of the port needs** (2026-12-13; `port/link.py`
+has no Windows mode yet; `probe.py --windows-link` does all of this in
+`windows_link()`, so a Windows mode can call it or follow it):
+
+- the game's objects with the probe's command for the msvc target (COFF),
+  and `port/link.py`'s keep units compiled the same way in place of their
+  files' objects;
+- the compiler layer's runtime (`probe.windows_runtime_command()`), the
+  runtime's Windows files (`runtime/test.py`'s `WINDOWS_RUNTIME`, built
+  with its `WINDOWS_CC`), the port's other C files with
+  `-Iport/runtime/windows` first when they include a C or POSIX header,
+  and the port's C++ files as game objects;
+- the start-up: `runtime/windows/start.c` and the part for the C library
+  DLL, `start_msvcrt.c` or `start_ucrtbase.c` (`runtime/test.py`'s
+  `WINDOWS_START`, `WINDOWS_START_LIBRARY` and `WINDOWS_ENTRY`);
+- import libraries: the C library DLL's (`probe.windows_import_libraries()`)
+  and the system DLLs' with every standard call the objects define or
+  import named with its argument bytes (`probe.windows_decorated_libraries()`:
+  `kernel32`, `ntdll`, `ws2_32`, `winmm`), or a Windows SDK's own on
+  Windows;
+- the link: `lld-link /ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
+  /NODEFAULTLIB /SAFESEH:NO /LARGEADDRESSAWARE /STACK:8388608`, the port's
+  objects first, then the game's, then the start-up's two, then the C
+  library's import library and the system's; the one pair of definitions
+  above (the library's method table) kept first;
+- a run: under Wine with the host's address randomisation off (as the
+  probe's), its time limit given by `HALO2_PORT_WINDOWS_SECONDS` (the
+  program ends itself with status 5), a crash reported on the standard
+  error as `port windows: crash: ...` (status 3).
+
+`link/start.cpp` builds and runs as it is: its `main` (the plain symbol
+`main`) is taken through the start-up's alternate name, and `on_exit` and
+`_exit` are there. A link with Microsoft's own start-up instead would
+look for `_main`, the C name of `main` on Windows.
 
 **A Windows run, as far as this host allows** (2026-12-12; `probe.py
 --compiler clang --target msvc --runtime --wine` repeats it). The runtime
 test, built as a Windows program, runs under Wine:
 
 - The program: the test compiled as a game file for the msvc target
-  (COFF, -O1), the runtime compiled for `i686-pc-windows-msvc`, and a
-  start-up of the probe's own in place of the static part of Microsoft's
-  C library (which this host does not have): it runs the C++ initializers
-  that clang's objects list in the `.CRT$XCU` section, calls `main` and
-  leaves through the C library's `exit`. `lld-link` links them with
-  import libraries made from the export lists of Wine's `msvcrt.dll`,
-  `ntdll.dll` and `kernel32.dll`, as the link above does.
+  (COFF, -O1), the runtime compiled for `i686-pc-windows-msvc`, and the
+  port's Windows start-up (`runtime/windows/start.c` and the C library
+  DLL's part; a start-up the probe generated until 2026-12-13) in place
+  of the static part of Microsoft's C library (which this host does not
+  have). `lld-link` links them with import libraries made from the export
+  lists of Wine's `msvcrt.dll` (or `ucrtbase.dll`), `ntdll.dll`,
+  `kernel32.dll` and `winmm.dll`, as the link above does.
 - With `msvcrt.dll` it links and passes all 103 checks under Wine (the
   sort's ten and the allocation table's five among them), and the test's
   second mode ends as it must: the runtime refuses the object in a pool
@@ -590,9 +639,9 @@ test, built as a Windows program, runs under Wine:
   `fopen` now goes to the runtime's `port_fopen` on every host
   (`PORT_RUNTIME` in `compat/port_crt.h`); before, 86 of the 88 checks
   of that day passed.
-- With `ucrtbase.dll` it links since 2026-12-13, with the probe's own
-  object for the calls that DLL lacks (the table above), and passes the
-  same checks.
+- With `ucrtbase.dll` it links since 2026-12-13, with the start-up's
+  part for that DLL giving the calls it lacks (the table above), and
+  passes the same checks.
 - What this does not show: Wine's DLLs are Wine's own code, written to
   behave as Microsoft's, not Microsoft's; a build on Windows should run
   the same test there. The system services now build for Windows too
@@ -682,9 +731,11 @@ never stops a Wine process), `--host-differences` (build
 it; see "The sort" and "Host differences"), `--windows-link` (clang, msvc target: compile
 every file to COFF objects, at -O0 unless `--opt` is given, and link the
 whole game with the port's code that builds for Windows with `lld-link`,
-once with each Windows C library; a port C file that includes a C or
-POSIX header is built over `runtime/windows`, and the summary counts
-those files by folder; see "Linking"), `--keep-units TAG`
+once with each Windows C library, every image entered through the
+port's Windows start-up, `runtime/windows/start.c` with the C library
+DLL's part; a port C file that includes a C or POSIX header is built
+over `runtime/windows`, and the summary counts those files by folder;
+see "Linking"), `--keep-units TAG`
 (with `--windows-link`: `port/link.py`'s units for the inline functions
 other files call, from `build/port/<TAG>/keep`), `--windows-run SECONDS`
 (with `--windows-link`: run the `msvcrt.dll` image under Wine with a
@@ -784,7 +835,8 @@ in each build. Built as a Windows program and run under Wine with
 `msvcrt.dll`, it passes all 103 checks, the second mode ends with the
 message and status 3, and both print checks pass (20,000 of 20,000 each),
 with either C library DLL (with `ucrtbase.dll` since 2026-12-13, over the
-probe's own object for the five calls it lacks; "Linking").
+start-up's part for that DLL, which gives the five calls it lacks;
+"Linking").
 
 The system services' own test (`runtime/test.py`) passes every check of
 the 76 calls the runtime exports. Built as a Windows program
@@ -800,7 +852,9 @@ test programs run as Windows programs: ten of the runtime's Linux tests
 the Windows gamepad backend (five runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
 and with the system's own library) and the host layer's test. Under Wine
-their 494 checks pass, and so every check of each of the 76 calls the
+their 496 checks pass, against `msvcrt.dll` and against `ucrtbase.dll`
+(`--windows-library ucrtbase`), and the Windows start-up's own test, four
+more programs in 32 runs, runs as it must ("Linking"), and so every check of each of the 76 calls the
 runtime exports, with the console's settings and saved games, input and
 the scripted gamepad among them, and of the plain C calls the runtime
 gives the port's other host code (all but the Linux event-device
@@ -809,22 +863,26 @@ backend's), the graphics memory's twin views among them
 
 The whole game's Windows link (see "Linking"), with the port's code that
 builds for Windows (49 files, 30 of them the other folders' host files
-over the runtime's host layer) and `port/link.py`'s keep units, leaves 28
-names unresolved with `msvcrt.dll`'s export list and 28 with
-`ucrtbase.dll`'s (152 and 155 before 2026-12-13), every one of them a
+over the runtime's host layer) and `port/link.py`'s keep units, leaves 31
+names unresolved with `msvcrt.dll`'s export list and 31 with
+`ucrtbase.dll`'s (152 and 155 before 2026-12-13; 28 and 28 before lane 4's
+hardware backend added three names later that day), every one of them a
 name that one of the two graphics files without a Windows build defines
 on Linux; the 46 namesakes come from the port's objects, none imported.
 Under Wine the image runs into the graphics device's creation. Measured
 with scratch copies of the graphics folder's files (`--windows-source`;
 lane 4's files are unchanged, 2026-12-13): with the graphics memory
 file's set-up on the runtime's twin views (`runtime/host_memory.h`), it
-builds for Windows and only the hardware backend's 14 names are missing;
-with those 14 also standing in as "no backend", nothing is missing, and
+builds for Windows and only the hardware backend's names are missing (17
+since 2026-12-13); with those also standing in as "no backend", nothing
+is missing, and
 the whole game runs under Wine on the headless device for the run's 60 s,
 writing its drives as on Linux and presenting frames: its frame 1,000
 (with no game data on `d:`, the game's own message about the disc, in its
 font) is byte for byte the Linux build's frame 1,000, with either C
-library DLL (`--windows-run-library ucrtbase`). In about 1 run in 20 the
+library DLL (`--windows-run-library ucrtbase`), and the same again with
+the port's own Windows start-up in place of the one the probe generated
+(2026-12-13, both DLLs). In about 1 run in 20 the
 game crashed early at one place, the loading overlay (`function_13d80`)
 writing into the back buffer through the write-combined view: the second
 view could not be mapped, and the scratch file then went on with the
@@ -953,8 +1011,9 @@ console build stays the judge of what the game's source may contain.
   files' Windows forms in `graphics/` (lane 4's: the memory file switched
   to the twin calls, the backend's Windows structure sizes; "Linking"
   lists what each file needs), a sound output through a Windows sound
-  service, a start-up of its own in `link/` (the probe's stands in), a run
-  with the game's data on `d:`, a run with a real gamepad (this host has
+  service, a Windows mode in `port/link.py` (the probe's `--windows-link`
+stands in; the start-up is the runtime's own since 2026-12-13; a run
+  with the game's data on `d:` behaves as the Linux build's), a run with a real gamepad (this host has
   none; the backend is tested against a stand-in library and against
   Wine's own with no gamepad), and a run on Windows with Microsoft's own
   DLLs rather than Wine's.

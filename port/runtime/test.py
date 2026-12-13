@@ -438,9 +438,42 @@ WINDOWS_TEST_SCRIPT = ("# test.py: one button held from 0.05 s; the next step co
 # the host layer's test: plain host C, the same file the Linux run builds
 # against the system's headers
 WINDOWS_HOST_TEST = "windows/host_layer_test.c"
+# the port's Windows start-up: the entry point (start.c) and, for each C
+# library DLL, the part that goes with it. Every Windows program here is
+# linked with start.c and the part for its C library DLL (msvcrt.dll, or
+# ucrtbase.dll with --windows-library ucrtbase); port/probe.py takes the
+# same files for its Windows images
+WINDOWS_START = "windows/start.c"
+WINDOWS_START_LIBRARY = {"msvcrt": "windows/start_msvcrt.c", "ucrtbase": "windows/start_ucrtbase.c"}
+WINDOWS_ENTRY = "port_windows_start"
+# the start-up's own test (plain C), linked with the start-up for each C
+# library DLL, and once more with main under the plain symbol "main"; its
+# runs: (mode, extra environment, the exit status, the lines its output
+# must have, in this order, the lines it must not have, a line its
+# standard error must have)
+WINDOWS_START_TEST = "windows/start_test.c"
+WINDOWS_START_RUNS = [
+    ("", {}, 7,
+     ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
+      "exit-time atexit registered before on_exit"], [], None),
+    ("return", {}, 9, ["ok on_exit takes a function", "exit-time on_exit status 9 data ok"], [], None),
+    ("end", {}, 5, ["exit-time atexit registered after on_exit", "exit-time end status 5 data ok"],
+     ["exit-time atexit registered before on_exit"], None),
+    ("places", {}, 0,
+     ["ok on_exit refuses a fifth function", "exit-time place 3 status 0", "exit-time place 2 status 0",
+      "exit-time place 1 status 0", "exit-time place 0 status 0"], [], None),
+    ("crash", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+    ("crash-thread", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+    ("abort", {}, 3, [], [], None),
+    ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5, [], [],
+     "port windows: still running after 1 s; the program ends itself"),
+]
+WINDOWS_START_ARGUMENTS = ["first", "two words"]
 # the system libraries: kernel32 and ws2_32 hold the game's namesakes,
-# ntdll the counter and the compiler's helpers; msvcrt is the C library
-WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32")
+# ntdll the counter and the compiler's helpers, winmm the timer period the
+# start-up asks for; the C library is msvcrt (--windows-library: the
+# Windows C library DLL the programs are linked against)
+WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32", "winmm")
 
 
 def coff_exports(probe, tools, dll):
@@ -515,10 +548,17 @@ def run_windows(args):
     - the control: a program without the runtime takes Windows's stub for
       Sleep, which the test's address check sees (run under Wine);
     - with --wine, the test program under Wine: every check passes.
+    Every program is linked with the port's Windows start-up
+    (windows/start.c and the part for the C library DLL: msvcrt.dll, or
+    ucrtbase.dll with --windows-library ucrtbase, whose run has its own
+    folder, build/port/runtime/windows-ucrtbase); with --wine, the start-up's
+    own test (windows/start_test.c) runs too, linked with each C library
+    DLL's part (WINDOWS_START_RUNS).
     Prints the summary; returns the exit status."""
     probe = load_probe()
     log = []
-    out = OUT / "windows"
+    c_library = getattr(args, "windows_library", None) or "msvcrt"
+    out = OUT / ("windows" if c_library == "msvcrt" else "windows-" + c_library)
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -558,11 +598,32 @@ def run_windows(args):
             report.append("windows: %s does not compile as a game object for the msvc target" % src)
             report.append(p.stderr.strip()[-3000:])
             return done(1)
-    start_src, start = out / "start.c", out / "start.obj"
-    start_src.write_text(probe.WINDOWS_TEST_START.lstrip())
-    if run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(start_src), "-o", str(start)], log).returncode:
-        report.append("windows: the start-up does not compile")
-        return done(1)
+    # the start-up: start.c and each C library DLL's part, as the runtime's
+    # files are built (no warnings); the programs below link start.c with
+    # the part for the C library DLL (c_library)
+    start_objects = {}
+    for key, name in [("start", WINDOWS_START)] + sorted(WINDOWS_START_LIBRARY.items()):
+        obj = out / (pathlib.Path(name).stem + ".obj")
+        p = run(WINDOWS_CC + ["-c", "port/runtime/" + name, "-o", str(obj)], log)
+        if p.returncode != 0 or p.stderr.strip():
+            report.append("windows: the start-up's port/runtime/%s %s" % (name, "does not compile" if p.returncode
+                                                                         else "has warnings"))
+            report.append(p.stderr.strip()[-3000:])
+            return done(1)
+        start_objects[key] = obj
+    start = [start_objects["start"], start_objects[c_library]]
+    # with ucrtbase.dll every program also takes the compiler layer's
+    # runtime, as the game's image does: the host layer's snprintf is made
+    # over _vsnprintf, which that DLL does not export and the compiler
+    # layer's runtime defines (msvcrt.dll exports its own)
+    compat_obj = out / "compat_msvc_runtime.obj"
+    if c_library == "ucrtbase":
+        p = run(probe.windows_runtime_command(argparse.Namespace(compat=COMPAT), compat_obj), log)
+        if p.returncode != 0:
+            report.append("windows: the compiler layer's msvc_runtime.c does not compile for Windows")
+            report.append(p.stderr.strip()[-3000:])
+            return done(1)
+        start.append(compat_obj)
 
     # the namesakes and their argument bytes: what the runtime and the
     # online file define for the game (_Name@N)
@@ -576,13 +637,18 @@ def run_windows(args):
                 owner[s] = obj.name
     # the host calls the runtime's files import (__imp__Name@N)
     imported = {}
-    for obj in runtime:
+    for obj in runtime + list(start_objects.values()):
         for s in coff_symbols(str(obj), False):
             m = re.match(r"^__imp__(\w+)@(\d+)$", s)
             if m:
                 imported[m.group(1)] = int(m.group(2))
     libraries, namesakes = [], {}
     msvcrt, _ = import_library(tools, dll_dir, "msvcrt", {}, out, log)
+    ucrtbase, _ = import_library(tools, dll_dir, "ucrtbase", {}, out, log)
+    c_import = {"msvcrt": msvcrt, "ucrtbase": ucrtbase}[c_library]
+    if not c_import:
+        report.append("windows: no import library for %s.dll" % c_library)
+        return done(1)
     for name in WINDOWS_SYSTEM:
         exports = set(coff_exports(probe, tools, os.path.join(dll_dir, name + ".dll")))
         decorated = dict((n, b) for n, b in list(own.items()) + list(imported.items()) if n in exports)
@@ -596,7 +662,7 @@ def run_windows(args):
                 namesakes[n] = name
     clash = sorted(n for n in imported if n in own)
     report.append("windows: the game's names a Windows system library also exports: %d (%s); the runtime's files "
-                  "import %d host calls, %s of them a game name"
+                  "and the start-up import %d host calls, %s of them a game name"
                   % (len(namesakes), ", ".join("%d in %s" % (sum(1 for v in namesakes.values() if v == lib_name),
                                                                    lib_name)
                                                 for lib_name in WINDOWS_SYSTEM
@@ -604,15 +670,15 @@ def run_windows(args):
                      len(imported), ", ".join(clash) if clash else "none"))
 
     def link(objects, image, extra=()):
-        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:port_windows_main",
+        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
                  "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:" + str(image.with_suffix(".map")),
-                 "/OUT:" + str(image)] + list(extra) + [str(o) for o in objects] + [str(msvcrt)] +
+                 "/OUT:" + str(image)] + list(extra) + [str(o) for o in objects] + [str(c_import)] +
                 [str(l) for l in libraries], log)
         return p
 
     status = 0
     image = out / "namesakes_test.exe"
-    p = link([test_obj, online_obj] + runtime + [start], image)
+    p = link([test_obj, online_obj] + runtime + start, image)
     if p.returncode != 0 or not image.exists():
         report.append("windows: the test does not link:")
         report.append((p.stdout + p.stderr).strip()[-3000:])
@@ -627,7 +693,7 @@ def run_windows(args):
                 imported_in_map.add(parts[1])
     wrong = sorted(n for n in namesakes if defined_by.get("_%s@%d" % (n, own[n])) != owner.get("_%s@%d" % (n, own[n])))
     pulled = sorted(n for n in namesakes if "__imp__%s@%d" % (n, own[n]) in imported_in_map)
-    report.append("windows link (lld-link; runtime first, then msvcrt, %s): %d of %d namesakes defined by the "
+    report.append("windows link (lld-link; runtime first, then " + c_library + ", %s): %d of %d namesakes defined by the "
                   "port's objects%s; imported: %s"
                   % (", ".join(WINDOWS_SYSTEM), len(namesakes) - len(wrong), len(namesakes),
                      " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"))
@@ -639,7 +705,7 @@ def run_windows(args):
                          "__declspec(dllimport) void __stdcall Sleep(unsigned long milliseconds);\n"
                          "void port_guard_sleep(void) { Sleep(1); }\n")
     run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(guard_src), "-o", str(guard_obj)], log)
-    g = link([test_obj, online_obj] + runtime + [start, guard_obj], out / "guard.exe", ["/INCLUDE:_port_guard_sleep"])
+    g = link([test_obj, online_obj] + runtime + start + [guard_obj], out / "guard.exe", ["/INCLUDE:_port_guard_sleep"])
     text = g.stdout + g.stderr
     guarded = g.returncode != 0 and "duplicate symbol: _Sleep@4" in text
     report.append("guard: a host object importing Sleep %s"
@@ -657,7 +723,7 @@ def run_windows(args):
                            "\treturn code[0] == 0xFF && code[1] == 0x25 ? 0 : 1;\n}\n")
     run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(control_src), "-o", str(control_obj)], log)
     control = out / "control.exe"
-    c = link([control_obj, start], control)
+    c = link([control_obj] + start, control)
     wine, why_not = probe.wine_ready() if args.wine else (None, "give --wine to run them")
     if not wine:
         report.append("control and test: built, not run (%s)" % why_not)
@@ -745,8 +811,7 @@ def run_windows(args):
                 failed = True
                 break
             game_objs.append(game_obj)
-        if game_objs and not failed:
-            compat_obj = out / "compat_msvc_runtime.obj"
+        if game_objs and not failed and compat_obj not in start:
             if not compat_obj.exists() and \
                     run(probe.windows_runtime_command(argparse.Namespace(compat=COMPAT), compat_obj), log).returncode:
                 report.append("%s: the compiler layer's msvc_runtime.c does not compile for Windows" % family)
@@ -755,7 +820,7 @@ def run_windows(args):
         if failed:
             status = 1
             continue
-        p = link([obj] + game_objs + runtime + [start], exe)
+        p = link([obj] + game_objs + runtime + start, exe)
         if p.returncode != 0 or not exe.exists():
             report.append("%s: %s does not link:" % (family, test))
             report.append((p.stdout + p.stderr).strip()[-3000:])
@@ -829,7 +894,7 @@ def run_windows(args):
         report.append(p.stderr.strip()[-3000:])
         status = 1
     else:
-        p = link([host_obj, out / "host_windows.obj", start], host_exe)
+        p = link([host_obj, out / "host_windows.obj"] + start, host_exe)
         if p.returncode != 0 or not host_exe.exists():
             report.append("the host layer: %s does not link:" % WINDOWS_HOST_TEST)
             report.append((p.stdout + p.stderr).strip()[-3000:])
@@ -863,14 +928,84 @@ def run_windows(args):
             if test_root.exists():
                 shutil.rmtree(test_root)
 
+    # the start-up's own test: plain C, linked with start.c and each C
+    # library DLL's part (and once more with main under the plain symbol
+    # "main", as port/link/start.cpp names its own), run once per mode
+    # (WINDOWS_START_RUNS) with two arguments and a variable of its own
+    start_built, start_runs, start_good = 0, 0, 0
+    for variant, defines in (("", []), ("_plain", ["-DPORT_TEST_PLAIN_MAIN"])):
+        test_obj_s = out / ("start_test%s.obj" % variant)
+        p = run(WINDOWS_CC + defines + ["-c", "port/runtime/" + WINDOWS_START_TEST, "-o", str(test_obj_s)], log)
+        if p.returncode != 0 or p.stderr.strip():
+            report.append("the start-up: %s%s %s" % (WINDOWS_START_TEST, " " + " ".join(defines) if defines else "",
+                                                     "does not compile" if p.returncode else "has warnings"))
+            report.append(p.stderr.strip()[-3000:])
+            status = 1
+            continue
+        for library, import_lib in (("msvcrt", msvcrt), ("ucrtbase", ucrtbase)):
+            exe = out / ("start_test%s_%s.exe" % (variant, library))
+            if not import_lib:
+                report.append("the start-up: no import library for %s.dll" % library)
+                status = 1
+                continue
+            p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
+                     "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:" + str(exe.with_suffix(".map")),
+                     "/OUT:" + str(exe), str(test_obj_s), str(start_objects["start"]), str(start_objects[library]),
+                     str(import_lib)] + [str(l) for l in libraries], log)
+            if p.returncode != 0 or not exe.exists():
+                report.append("the start-up: %s does not link:" % exe.name)
+                report.append((p.stdout + p.stderr).strip()[-3000:])
+                status = 1
+                continue
+            start_built += 1
+            for mode, extra, want_code, want_lines, unwanted, want_err in WINDOWS_START_RUNS:
+                run_env = dict(env, HALO2_PORT_TEST_VALUE="start")
+                run_env.pop("HALO2_PORT_TEST_MODE", None)
+                run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
+                run_env.update(extra)
+                if mode:
+                    run_env["HALO2_PORT_TEST_MODE"] = mode
+                out_path = out / ("%s.%s.out" % (exe.stem, mode or "checks"))
+                output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, log, out_path,
+                                              env=run_env, timeout=600)
+                errors = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+                lines = output.splitlines()
+                problems = []
+                if code != want_code:
+                    problems.append("exit %s, not %d" % (code, want_code))
+                problems += ["failed: " + line[5:] for line in lines if line.startswith("FAIL ")]
+                at = 0
+                for want in want_lines:
+                    if want in lines[at:]:
+                        at = lines.index(want, at) + 1
+                    else:
+                        problems.append("no line '%s'%s" % (want, " in its place" if want in lines else ""))
+                problems += ["the line '%s'" % line for line in unwanted if line in lines]
+                if want_err and want_err not in errors:
+                    problems.append("no '%s' on the standard error" % want_err)
+                start_runs += 1
+                if problems:
+                    report.append("  FAIL the start-up, %s, %s: %s" % (exe.stem, mode or "checks", "; ".join(problems)))
+                    status = 1
+                else:
+                    start_good += 1
+    windows_programs += start_built
+    windows_runs += start_runs
+    report.append("the start-up (%s, with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: "
+                  "%d programs, %d of %d runs as they must be (%s)"
+                  % (WINDOWS_START, start_built, start_good, start_runs,
+                     ", ".join(mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS)))
+    if start_built < 4:
+        status = 1
+
     # the runtime's own calls (its Windows objects' _Name@N) that passed
     # every check of every Windows program
     exported = sorted(set(m.group(1) for o in runtime for s in coff_symbols(str(o), True)
                           for m in [re.match(r"^_(\w+)@\d+$", s)] if m))
     passing = [n for n in exported if n in windows_good and n not in windows_bad]
-    report.append("on Windows: %d test programs under Wine (%d runs), %d of %d checks pass; the runtime's Windows "
-                  "objects export %d calls, %d pass every check there%s"
-                  % (windows_programs, windows_runs, windows_passed, windows_checks, len(exported), len(passing),
+    report.append("on Windows (%s.dll): %d test programs under Wine (%d runs), %d of %d checks pass; the runtime's "
+                  "Windows objects export %d calls, %d pass every check there%s"
+                  % (c_library, windows_programs, windows_runs, windows_passed, windows_checks, len(exported), len(passing),
                      "" if len(passing) == len(exported) else
                      "; not passing or not run: " + ", ".join(n for n in exported if n not in passing)))
     return done(status)
@@ -887,6 +1022,9 @@ def main():
     ap.add_argument("--wine", action="store_true", help="with --windows: run the program under Wine")
     ap.add_argument("--windows-dlls", help="with --windows: the folder of 32-bit Windows DLLs whose export lists "
                                            "make the import libraries (default: Wine's)")
+    ap.add_argument("--windows-library", choices=("msvcrt", "ucrtbase"), default="msvcrt",
+                    help="with --windows: the Windows C library DLL the programs are linked against (default "
+                         "msvcrt; the start-up's own test runs with both either way)")
     args = ap.parse_args()
     global COMPAT
     COMPAT = args.compat.rstrip("/")

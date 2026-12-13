@@ -46,9 +46,12 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
 	void (PORT_HOST_CALL *send_rumble)(void));
 /* every motor off: zeroes the speeds the game asked for in all four ports
-   and has the backend send them before the call returns. For the port's
-   way out of the program: a host may leave a gamepad's motors running
-   after the program that started them has ended. */
+   and has the backend send them before the call returns. For the way out
+   of the program: a host may leave a gamepad's motors running after the
+   program that started them has ended. The runtime calls it itself when
+   the program ends through exit (the first XInitDevices registers it with
+   atexit, so it runs before the port's end of a run); other ways out (a
+   crash, a stop) may call it. */
 void PORT_HOST_CALL port_gamepad_stop_rumble(void);
 
 /* The Linux event-device backend (gamepad_evdev.c). It starts with the

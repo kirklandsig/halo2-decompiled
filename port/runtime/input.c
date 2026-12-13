@@ -30,6 +30,7 @@
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #endif
 
@@ -167,6 +168,25 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void)
 		port_gamepad_send_rumble();
 }
 
+/* the way out: every motor stopped when the program ends through exit (a
+   host may leave a gamepad's motors running after the program that
+   started them has ended, where the console stops them with its power).
+   Registered by the first XInitDevices, so it runs before every exit-time
+   function registered earlier: the port's end of a run (port/link/
+   start.cpp's on_exit, registered before the game's main function runs)
+   ends the process at once, and would otherwise come first */
+static void port_input_at_exit(void)
+{
+	port_gamepad_stop_rumble();
+}
+
+static pthread_once_t port_input_exit_once = PTHREAD_ONCE_INIT;
+
+static void port_input_register_exit(void)
+{
+	atexit(port_input_at_exit);
+}
+
 /* ---- the game's side ---- */
 
 /* the game asks for four gamepads and voice devices at startup
@@ -176,12 +196,14 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void)
    with HALO2_PORT_GAMEPAD_SCRIPT set, the scripted gamepad starts instead
    (gamepad_script.c), in the first port. A Windows build has no event
    devices: its backend asks the system's gamepad library
-   (gamepad_windows.c), and the script takes its place the same way. */
+   (gamepad_windows.c), and the script takes its place the same way. The
+   first call also registers the stop of every motor at exit (above). */
 PORT_EXPORT(XInitDevices, "_XInitDevices@8");
 void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 {
 	(void)count;
 	(void)types;
+	pthread_once(&port_input_exit_once, port_input_register_exit);
 	if (port_gamepad_script_start())
 		return;
 #ifdef _WIN32

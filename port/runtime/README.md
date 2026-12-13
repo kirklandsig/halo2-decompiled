@@ -143,7 +143,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for |
 | `host_input.h` | `port_gamepad_backend_calls(before_read, send_rumble)` | a backend that polls its devices gives the runtime two calls: one made before each read of a port by the game (so the game reads the device's state of that moment), one that sends the rumble speeds on |
-| `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning |
+| `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning. The runtime calls it itself when the program ends through `exit` (registered with `atexit` by the first `XInitDevices`, so it runs before the port's end of a run, which `port/link/start.cpp` registers before the game's main function; since 2026-12-13, tested by `input_test.cpp` on both hosts) |
 | `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (always NULL on Linux) |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
@@ -295,10 +295,15 @@ between C libraries), `strtok_r` and the few other C calls they make.
   `i686-pc-windows-msvc` (no
   warnings), `namesakes_test.cpp` and `port/online/online_offline.cpp` as
   game objects for the msvc target;
+- builds the port's Windows start-up (`windows/start.c` and each C
+  library DLL's part, "The program's start on Windows" below; no
+  warnings); every program here is linked with `start.c` and
+  `msvcrt.dll`'s part;
 - makes import libraries from the export lists of Wine's `msvcrt.dll`,
-  `kernel32.dll`, `ntdll.dll` and `ws2_32.dll`, with the 46 names
-  decorated as a Windows SDK's are (`_Sleep@4`), so the system libraries
-  do offer every one;
+  `kernel32.dll`, `ntdll.dll`, `ws2_32.dll` and `winmm.dll`, with the 46
+  names decorated as a Windows SDK's are (`_Sleep@4`), so the system
+  libraries do offer every one, and the host calls the runtime and the
+  start-up import decorated the same way;
 - links (runtime first) and reads the map: each of the 46 must be defined
   by the port's object, and none imported;
 - the guard: a host object that imports `Sleep` must stop the link;
@@ -319,7 +324,11 @@ between C libraries), `strtok_r` and the few other C calls they make.
   the stand-in, switched off, with a library name that does not exist,
   under a script, and with the system's own library;
 - builds `windows/host_layer_test.c` over the stand-in headers and runs
-  it.
+  it;
+- builds the start-up's own test, `windows/start_test.c`, links it with
+  the start-up for `msvcrt.dll` and for `ucrtbase.dll`, and again with
+  its `main` under the plain symbol `main`, and runs each of the four
+  programs in its eight modes (`WINDOWS_START_RUNS`).
 
 Three things the harness does for Wine's sake. Every test runs with
 `HALO2_PORT_GAMEPADS=0` unless it is the gamepad test, so no test loads
@@ -327,7 +336,7 @@ the system's gamepad library by accident. A test's output goes to files
 and the harness waits for the test's process alone: the background
 services Wine starts when the system's gamepad library is first loaded
 inherit an output pipe and would hold it open long after the test has
-ended. And the test start-up flushes the C library's streams before it
+ended. And the start-up flushes the C library's streams before it
 calls `exit`: under Wine a process that ends while one of its threads is
 in its last steps can end with status 0 before the C library has written
 what it buffered (the clock and threads test lost its whole output that
@@ -350,10 +359,134 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
 With the nine other families, the gamepad backend's five runs and the
-host layer's test, 12 Windows programs make 494 checks in 16 runs, all of
+host layer's test, 12 Windows programs make 496 checks in 16 runs (494 before the input test's check of the motors at exit, 2026-12-13), all of
 which pass under Wine, and every one of the 76 calls the runtime exports
-passes all its checks there, as do the twin calls (2026-12-13). The
-runtime's Windows objects import 31 host calls, none of them a game name.
+passes all its checks there, as do the twin calls (2026-12-13). With the
+start-up's test (4 programs, 32 runs, all as they must be) that is 16
+programs and 48 runs. `--windows-library ucrtbase` runs the same programs
+linked against `ucrtbase.dll` (with the compiler layer's runtime in each,
+as in the game's image: the host layer's `snprintf` is made over
+`_vsnprintf`, which that DLL does not export), in
+`build/port/runtime/windows-ucrtbase`: 496 of 496 checks pass there too
+(2026-12-13). The runtime's Windows objects and the start-up
+import 34 host calls (31 of them the runtime's), none of them a game
+name.
+
+### The program's start on Windows
+
+A Windows program normally starts in the static part of Microsoft's C
+library, which prepares the C library DLL, runs the static constructors
+and calls `main`. A Linux host does not have that library, and the port
+need not depend on it: `windows/start.c` is the port's own start, the
+image's entry point (`/ENTRY:port_windows_start`), so a Windows build
+needs only the C library DLL and the system DLLs, each through an import
+library, which can be made from the DLL's export list (as test.py and
+`port/probe.py --windows-link` make them). Plain C with only the
+compiler's own headers; every Windows call in it is one whose name the
+game does not use. It replaces the start-ups `port/probe.py` used to
+generate for its Windows images (2026-12-13), and both test.py and the
+probe link every Windows program with it. In order it:
+
+1. sets a crash filter: an exception nothing handles writes its code,
+   address, the address an access violation read or wrote, and the
+   image's callers found on the stack, then ends the program with
+   status 3 (rather than a debugger or the system's error window). The
+   stack is read only inside the faulting thread's own bounds (from its
+   thread information block): the probe's old start-up read 16 KB above
+   the stack pointer whatever the stack, and a crash on a thread with a
+   shallow stack then faulted again inside the filter, so the program
+   ended with the access violation's code and no report (measured under
+   Wine);
+2. asks for the system timer's 1 ms period (`winmm.dll`'s
+   `timeBeginPeriod`). The runtime's sleeps are Windows sleeps, which
+   otherwise end only on the timer's default period, about 15.6 ms: the
+   graphics device's sleep to the next 60 Hz frame (16.7 ms) would take
+   two periods, 31 ms. Not measured: under Wine a sleep is the Linux
+   host's, whatever the period;
+3. has the C library DLL make the program's arguments and environment,
+   through the DLL's own part (below);
+4. runs the C++ initializers clang lists in the `.CRT$XC` sections
+   (constructors with a priority first, in order, then the rest), between
+   two markers of its own;
+5. calls `main(argc, argv, environment)`: the C function `main` (symbol
+   `_main`), or, when the image has none, a `main` under the plain symbol
+   `main`, the form `port/link/start.cpp` gives its own so that ELF builds
+   of every target find it (a linker alternate name in the object);
+6. writes the C library's buffered streams and calls `exit` with
+   `main`'s result.
+
+**`exit` and `on_exit`.** glibc's `on_exit` registers an exit-time function
+that gets the status `exit` was called with; `port/link/start.cpp` ends
+a run with it (at once, with that status, so the game's static
+destructors, registered earlier, never run). The Windows C libraries have
+no `on_exit`, and their `atexit` functions get no status; the probe's
+old start-up called the function with 0 whatever the status was. So
+`start.c` defines `exit` itself: it keeps the status, runs the C
+library's exit-time functions and writes its streams (`_cexit`, what the
+DLL's own `exit` does before it ends the process), and ends the process
+with the status. Every object calls `exit` by its plain name and the
+linker takes this definition, an object, before any import library. The
+rule that follows: nothing may import the DLL's `exit` (`__imp__exit`),
+or its import library member is loaded and defines `exit` a second time.
+`on_exit` takes one of four places, each a function registered with the C
+library's `atexit`, so it runs in its turn among the `atexit` functions,
+as on Linux; a fifth registration, or a null function, is refused (-1).
+
+**Each C library DLL's part.** `windows/start_msvcrt.c` for `msvcrt.dll`:
+the program marked a console program (`__set_app_type`), so the DLL
+writes its own error messages to the standard error, not a window, and
+the arguments made with `__getmainargs`, as Microsoft's start-up for that
+DLL does (the DLL fills in its argument list only when asked; Wine's
+fills it in as it loads). `windows/start_ucrtbase.c` for `ucrtbase.dll`:
+the same with that DLL's calls (`_set_app_type`,
+`_configure_narrow_argv`, `_initialize_narrow_environment`), `abort`
+made to end the program with status 3 as `msvcrt.dll`'s does
+(`_set_abort_behavior`; the DLL's default reports a fault to the system,
+which can show its error window), and the five C calls the game makes by
+name that this DLL does not export (`atexit`, `printf`, `fscanf`,
+`sprintf`, `vsprintf`), each over the call the DLL exports for it; a
+build with Microsoft's own library files takes them from its static part
+and its out-of-line print and scan library instead.
+
+**A timed run.** With `HALO2_PORT_WINDOWS_SECONDS` set to a number of
+seconds the start-up says on the standard error when it calls `main`, and
+a thread of its own ends the program with status 5 after that many
+seconds, saying so. The probe's Wine runs use it (it never stops a Wine
+process; the program ends itself).
+
+**The link.** `/ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
+/NODEFAULTLIB`, the objects (the port's own first, `start.c` and the
+DLL's part among them), then the C library DLL's import library, then
+`kernel32`, `ntdll`, `winmm` and `ws2_32`'s, decorated as above.
+
+**Its test.** `windows/start_test.c` (test.py `--windows --wine`) is
+linked with the start-up for each DLL, and once more with `main` under
+the plain symbol, and run in eight modes, with two arguments ("first"
+and "two words") and a variable of its own: the constructors ran before
+`main` in their priority order and the first already saw the
+environment; `main` got the arguments, whole, and the environment;
+`exit(7)` runs the `atexit` function registered after `on_exit`, then the
+`on_exit` function with 7 and its data, then the one registered before,
+and ends with 7; a return of 9 from `main` reaches the `on_exit`
+function and the status; an `on_exit` function that ends the process
+the way `port/link/start.cpp` does keeps the earlier `atexit` function
+from running and ends with the status; four places taken, the fifth
+refused, all four run in reverse; a crash (the filter's line, status 3),
+and a crash on a thread of its own, whose stack ends just above it (the
+same; the old scan ended that one with the access violation's code);
+`abort` (status 3); the timed run (status 5 after 1 s). 32 of 32 runs as
+they must be with both DLLs (2026-12-13). Faults put into a scratch copy
+of `start.c` are caught: the status not kept (12 runs fail), the
+constructors not run (4 runs fail, and the memory test with them, since
+the runtime's reservation is a constructor), every `on_exit` place
+calling the first (4 runs fail).
+
+What the test cannot show under Wine: Wine's DLLs make the arguments and
+the environment as they load, so a start-up that did not ask for them
+would pass here and get none from Microsoft's DLLs; Wine's `ucrtbase.dll`
+ends `abort` with status 3 whatever the abort setting; and a sleep's
+length does not depend on the timer period. A run on Windows itself
+should check these three.
 
 ### The host layer for the port's other folders
 
@@ -664,9 +797,9 @@ by position need the swap.
   gamepad library knows (four at most; other kinds of device need a
   backend of their own), and has not been tried with a real one: this
   host has none, and Wine's library reports none.
-- **The rumble at the program's end:** `port_gamepad_stop_rumble` stops
-  the motors, but nothing calls it yet; the program's way out
-  (`link/`) should.
+- **The rumble at the program's end:** the runtime stops every motor when
+  the program ends through `exit` (since 2026-12-13); a crash, or a run
+  the watchdog of the Windows start-up ends, leaves them as they were.
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.
