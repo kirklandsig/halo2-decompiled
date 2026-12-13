@@ -1310,6 +1310,25 @@ extern point2f *g_468778;
 // join for the three closing calls 280 (same code), with the prop index local too 280. On lane 3 r321's form
 // (re-measured 414 at 1549 B): with the prop index local 411 (aligned 198, masked 34), with the join's actor index
 // local 414 (same code). Body unchanged.
+// M3 lane GB r126 (21 compiled untried clean single-file fast trials with all 14 matched peers 0x265d30, 0x25d740,
+// 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and
+// 0x1f4280 MATCH every run, 0 caveats on 0x1aa0d0; control 280 at 1557/1549 B, +0x32, fr=0x40, 411/411 insns, al=101,
+// mk=41): on HEAD, existing `vector3f_add_scaled` + `vector3d_from_points3d` at the second prediction only 270
+// (`1557 B, al=89, mk=37`, NOT kept: asymmetric across the two parallel prediction blocks, since applying the same
+// helpers to both regresses to 342; held as a patch; same 270 with a `point3f` local in `j, k, i` at the first
+// prediction); adding the `i`-first angle dot and a file-local inline ticks-to-seconds helper 266 (`1557 B, al=85,
+// mk=35`, NOT kept: asymmetric second-prediction helpers plus operand-order swap, held as a patch); existing
+// `vector3f_add_scaled` + `vector3d_from_points3d` at both predictions 342 (`1554 B, al=101, mk=52`; same 342 with a
+// shared `point3f`, or with `dot3f` and `i`-first angle `al=97, mk=50`); file-local inline ticks-to-seconds helper
+// alone 280 (same code); file-local inline 2-site prediction helper 345 (`1552 B`); `vector3f` velocity copies before
+// both predictions 460 (`1619 B`) or the second only 426 (`1594 B`); scaled-vector + `vector3f_add` +
+// `vector3d_from_points3d` at both predictions 403 (`1574 B, al=96`); file-local `static inline` normalization
+// fallback helper 440 (`1500 B`) and prop-visibility helper 504 (`1450 B`, both stay calls). On lane 3 r321's 1549 B
+// form: `vector3f const &` for the facing vector 412 (`1549 B, fr=0x44`); a `bool *` tail pointer for `field_2d`, and
+// file-local `__forceinline` angle, request, and combined angle-plus-request helpers taking `&local_9`, all tie 414
+// (same code; `static inline` combined helper stays a call, 696 at `1241 B`); all `dot3f` + both prediction helpers +
+// `i`-first angle + ticks helper 413 (`1549 B, mk=46`); velocity value copies at both predictions 476 (`1604 B`).
+// Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
