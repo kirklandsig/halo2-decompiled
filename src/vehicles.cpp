@@ -7242,6 +7242,14 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // test with the conditional expression 741. Reading: 0xe00057c is 0xf78b0's plain body expanded (the result's
 // `movaps xmm1, xmm2` sits ahead of the limit test, the limit's fabs is 0xf78b0's) and 0x4000580's fall-through zeroes
 // the result again. Body unchanged; still BLOCKED-BY 0xf8070.
+// M3 lane 8 r313 (reduced-image screen with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590 MATCH; control 569). An opcode
+// alignment with registers masked leaves six structural spots: 0x4000580's fall-through arm, the blend arm's two
+// re-zeroes and two copies (retail treats the two 0xf8070 calls as clobbering XMM), 0xe000583's `setne cl; test cl, cl`
+// and our extra `jmp; fstp st(0)` block for 0xe00057c's failed limit test; the rest is the zero/result numbering. Forms:
+// the lateral cross through cross3f(&up, &forward, &left) with its dot through dot3f 569; that with 0x10000585's and
+// 0xb000587's dots through dot3f 569; that with cross3f_staged 569; 0x1300057e as the first value in `result` with the
+// larger kept by a test 569; 0xe00057c's reversed speed passed straight to fabs (no `reverse` local) 569. BLOCKED-BY
+// 0xf8070. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8590,6 +8598,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // 948, the boost flag 948, the loop counter 948, the flip flag 948 (the same code each: this frame packs by reference
 // density, not by name); the flip start's two stores through a fresh lookup each, no `current` pointer, 1153. Body
 // unchanged.
+// M3 lane 8 r313 (reduced-image screen with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH, 0xf44a0 118; control
+// 948). Retail passes the index in ESI to the 0xf44a0 call and re-reads it from its argument slot at every later call,
+// keeps the reversal as a loop over a byte offset and the boost flag in a byte home. Forms: the rotation product into a
+// block-local matrix with the boost flag as `bool` 1124 (5051 B, frame 0xd8; index * 12 at +0x40 against retail's +0x28);
+// that with the reversal loop as a do-while over a named sign flag and a conditional store 1129 (5048 B); that loop alone
+// 1045 (5077 B, the loop's 23 instructions then retail's); that loop with the boost flag as `bool` 1104 (5107 B, frame
+// 0xfc); that loop over a `short` counter local to it 1005. A forced-ranking search over ten of the index's live-range
+// cut points left 948 each. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
