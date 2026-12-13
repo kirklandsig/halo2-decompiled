@@ -2446,6 +2446,24 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // (no aggregate copy) 573 (2152 B, +0x19: retail copies the lightmap as words first); the lightmap's limited colour
 // renamed to sort ahead of the base's 501; the biased colour renamed to sort ahead of the normal 501 (both the same
 // code: these stack homes do not follow the names). Body unchanged.
+// AC r698, current order / earlier 138 order with scale0 accumulation. Limiting the bit index to
+// the word 496/553, bit_vector_test on type or both bits 637/623 each (0xd4080 218), on default
+// 535/297. Named default bit 501/138, through TEST_FIELD_BIT 535/297, with the type through
+// bit_vector_test 637/623 (0xd4080 218). Both tests on a local word 597/575 (0xd4080 219).
+// The 138 still tests EBX first and has five trailing int3s. NOT kept: order, 496 at 2198 B.
+// Sample through pin_real 531/138 or with a single return 525/360. The common s_function_data
+// layout 501/138, single return 525/360, pin_real 531/141, both 525/363. The 360s fix the normal
+// copy and x87 order but store scale1 ahead of its remap.
+// particle_direction_squared_2b on the normal 524/288, scale_particle_vector_2b on the colors
+// 525/370, both 528/254. Taking the input length with length_sq3f leaves the square-sum forms
+// 524/288 and 528/254. At 288 the normal copy and sum match but the base pin still spills.
+// Two RGB terms with vector3f_add 473/489, primary through vector3f_scale 518/477, scaling
+// the product by two or by the square then two 544/484 or 440/481 with either scale helper.
+// NOT kept: 473 grows to 2199 B, 440 to 2192 B with more aligned differences. Adding the bias
+// with vector3f_add from an aggregate or vector3f_assign 504/159 or 504/148.
+// Accumulating in color2 on current / 288 square-sum order, vector3f_add_scaled 514/537, adding
+// the primary directly or after scaling 574/555 or 579/551, adding to the primary in color2
+// 583/564 or 580/576. All ten grow the frame to 0x2c, 0x3db00 8, 0x3dfe0 14, 0xd4080 486.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

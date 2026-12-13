@@ -7197,6 +7197,14 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // blend computed first in the 0xb000597 else arm 601 (2980 B); `driven` ahead of `moving` 585; 0xb000713's gear test,
 // 0xe000583's flag test and 0xf000584's count test each positive with the result inside it 569/569/569 (same code).
 // Body unchanged; still BLOCKED-BY 0xf8070.
+// M3 lane GC r58 (11 compiled untried fast trials with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210
+// and 0x11d580 all MATCH, 0 caveats; control 569 at 2977/2974 B, al 281, mk 10): in 0xb000597, default linear_velocity
+// with positive if 571 (mk 13), default speed with positive if 581 (2981 B), moving ahead of speed 594 (mk 32), if/else
+// blend clamp 569, moving * (1 - blend) + driven * blend 569; in 0xe00057c, calling function_f78b0 592 (2947 B), else
+// result = 0.0f alone 571 (2979 B), inline reverse ternary 569 (mk 29); in 0x1300057e, result direct + if (turning >
+// result) 569; MAX(speed, 0.0f) in 0xd00057b + ternary 0x5000581 565 (2974 B, mk 222, under bar); bit-shift tests in
+// 0x4000580 and 0xe000583 506 (3001 B, mk 50; NOT kept: grows length away from retail and worsens masked diff). Still
+// BLOCKED-BY 0xf8070. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

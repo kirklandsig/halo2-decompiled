@@ -94,5 +94,8 @@ extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
 extern "C" unsigned int __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned int room);
 extern "C" void __cdecl port_backend_depth_counts(unsigned long counts[5]);
 extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
+/* the pixel stage shapes the drawing backend's host device took as
+   shaders, refused, and those past its room (graphics.h) */
+extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
 
 #endif
