@@ -3039,6 +3039,14 @@ static __forceinline long player_round_ticks(real value)
 // player flag `|= 0x10`/`0x20` 690 (`2751 B`); two-lookup single-exit file-local slot-weapon helper 676 (`2719 B,
 // al=612, mk=173`, still expands `0xccd20` into `0xb8540`). Body unchanged at 649; still BLOCKED-BY contributor
 // `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane 2 r230 (H2M_FAST with 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50,
+// 0x10f690, 0x1520f0 and 0x101240 MATCH each run; control 649 at 2740/2740 B, +0x2, al=584, mk=210): the lunge count
+// as `lunge ? 2 : 1` 645 (2740 B, al=583: retail's `xor; test; setne; inc`, a gain of four, under the bar); the 0x60
+// block entered on `(buttons & 0x20) || (buttons & 0x40)` 665 (2743 B, al=574, mk=197); both 667; the idle clamp's
+// `first + second` named once as `long limit` in an `else` block 655 (2735 B); the armed-weapon flag as `weapon !=
+// NONE ? function_101340(weapon) : false` 656 (2734 B: the result byte stored directly, but in an if/else layout); the
+// lunge ternary with the decayed tick count clamped by `if (ticks < 0) ticks = 0;` 648 (2736 B, al=609). Body
+// unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

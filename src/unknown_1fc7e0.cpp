@@ -622,6 +622,13 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // dropping `delta` 1089 (`5132 B, al=833, mk=204`, NOT kept: writes out `vector3d_from_points3d` + `vector3f_add_scaled`
 // by hand, drops retail's `[edi+4]/[edi+8]` addressing, and worsens `mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
 // file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane 2 r230 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, aligned 566, masked 194; body unchanged). The facing vector declared ahead of the
+// threshold 1101, at the top with the other points 1101, and the facing dot's i product written aim member first
+// 1101 (the same code each: the sum and its products keep their emitted order whatever the declarations); the advance
+// flag renamed 1101 (same code); the facing threshold as one conditional expression 1101 (re-measured, same code);
+// the grenade block's type local declared ahead of the unit index 1094 (aligned 559: the block's EDI/ESI pair becomes
+// retail's, a declaration order, so a lead under the bar, not kept). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
