@@ -781,6 +781,16 @@ void function_22fba9(c_class_1473c9 *screen)
 // through) and is left uncoloured, so the loop pushes through a copy of ESI. The flag typed `byte` 23; the text
 // definition named in the text loop for its call 23; the text loop, the model loop and the block-18 inner loop each
 // written as a `while` with the step at the end 23 (all the same code). Body unchanged.
+// AC697: the text and model resets still trade MOV and AND. The last
+// animation push still copies ESI to EAX. Saving idle state 193. For
+// text/model/both, selecting the recipient 36/31/41, testing child
+// then activity 23/23/23, activity then child 26/32/35. Selecting the
+// recipient or testing eligibility for all indexed children 149/23.
+// Querying pane and activity together, starting the index at the test,
+// at entry or on success: pane result 149/25/66, success result 154/25/66,
+// both together 168/181/168. Applying saved activity with the live screen
+// for all passes, the last two or models 56/23/23, with its animation
+// record 56/23/23.
 // M3 lane 15 r223 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
 // flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
 // model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62

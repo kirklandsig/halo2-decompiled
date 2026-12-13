@@ -1659,6 +1659,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (diagnostic) 333 (1436 B, 0x22850 142), with that tij 333; t computed ahead of the squares 329 (1466 B, first +0x2,
 // 0x22850 149), with that tij 331; tij, tk, tki and tkj computed ahead of the matrix stores 351 (0x22850 218). Body
 // unchanged.
+// M3 lane GC r57 (15 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// unless noted, plus 0x22850 checked on every shared header trial; control 199 at 1468/1464 B, +0x2a, fr=0x50; body
+// and header unchanged): shared `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): dropping
+// named `real t` while keeping `tk` forms `tk` in `t`'s register instead of folding `[esp+8]` into `axis.k`, but keeps
+// `t` live in `xmm4` and spills `forward.i` to `[esp+0x30]` (and raises `0x22850` `126 -> 144`): `j*i`/`i*j`/`i*j`-
+// first `tij` with `tki`/`tkj` 321/321/321 (`1472 B`), without `tki`/`tkj` 333 (`1464 B`), with retail Rot-2 store
+// order 353 (`1483 B`), without `tij` 351 (`1456 B`); compound `tk = t; tk *= axis->k;` 339 (`1443 B`, `0x22850` 126)
+// and compound `tij`/`tk`/`tki`/`tkj` 280 (`1466 B`, `0x22850` 144) still fold `[esp+8]` into `axis.k`; scalar
+// `sine_axis` 335 (`1471 B, fr=0x58, 0x22850` 126). Body-only forms on 199: `atan2(..., 1.0)` for `angles.x`/`angles.y`
+// 295 (`1473 B`), `fwd` pointer from copy through Rot-2 only 370 (`1481 B`, breaks 0x1726d0 1 and 0x170fd0 442), `up`
+// pointer for `cross3f` and Rot-2 only 307 (`1466 B`), `fwd` pointer for `k,j,i` `diff` only 289 (`1474 B`), zero-
+// initialised `m = { 0 }` 281 (`1471 B`), zero-initialised `diff = { 0, 0, 0 }` 199 (same code). Body unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
