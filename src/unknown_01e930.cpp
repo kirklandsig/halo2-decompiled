@@ -1099,6 +1099,15 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // inlines `function_1358c0`, `0xa` stays in `esi`); two-site audio volume helper 309 (1071 B); zero-struct-copied
 // `MEMORYSTATUS` 357 (1032 B, frame 0x30). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18`
 // zero stores, and `0xa` in `ebp` with `height` in `si` at frame 0x40. Body unchanged at 274.
+// F577. With function_80e14 and SSE, the two entry zeros still need one slot at status + 0x18.
+// Zero, value, invalid-format and constructor defaults before assigning returned surface settings
+// all 294. Returning texture size and data 294, updating them by value 247, constructed outputs 57,
+// bare outputs 294. Audio records alone 325, zero-initialized maps 341. With constructed outputs,
+// map then gains for both layouts / stereo / surround 172/173/55, gains first 163/60/55.
+// Construct outputs at open / dimensions 290/285, return / construct a full descriptor 284/285.
+// NOT kept: 55 held as a patch. It needs grouped outputs, a one-caller helper, a test-set flag,
+// order changes and SSE (retail movss and fcompi). At 1098 bytes its frame is 0x48 against 0x40.
+// The zeros use separate slots and format 10 still uses ESI instead of EBP.
 // M3 lane GC r66 (15 compiled untried fast trials: 6 in-place, 9 screened in `/arch:SSE` `src/unknown_1564e0.cpp` and
 // restored; all 16 non-caveat matched peers MATCH throughout, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2,
 // fr 0x3c; body and flags unchanged): in place (6 trials), a `bool` parameter on `bink_update_memory_available`, a

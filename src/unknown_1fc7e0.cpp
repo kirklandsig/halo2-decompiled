@@ -583,6 +583,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // al=460, mk=434`, NOT kept: grows frame away from retail's `0xa4`, emits an extra 3rd `comiss`, and worsens `al`/`mk`;
 // `hi`-first ternary + `vector3f_add` + `scale` in arms 1101 at `fr=0xb0, al=407, mk=323`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r70 (17 compiled untried clean single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220,
+// 0x113da0 and 0x1fdbf0 all MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=364,
+// mk=190; body unchanged): direct `actor->unit_index` in the grenade block while keeping `short grenade_type` 1098
+// (`5108 B, al=353, mk=187`, -3 under keep bar, NOT kept); direct `grenade_entry->grenade_type` while keeping
+// `unit_index` 1105 (`5108 B, al=360, mk=188`); `long unit_index = actor->unit_index` at function top reused across
+// unit lookup, seat test, `0x113da0` and `0xe4020` 1256 (`5116 B, fr=0xb0, al=354, mk=181`); `actor->target.prop_reference`
+// direct with `prop_ref_get` 1105 (`5108 B, al=360`); swapped `actor->target.prop_reference != actor->prop_index` 1103;
+// ternary target-type select 1150 (`5128 B, al=418`); `byte` bitfield at weapon `+0x16c` 1274 (`5108 B, al=388`);
+// typed barrel struct, gate-local `unit_index` for `0x113da0`/`0xe4020`, passing actor cluster at `+0x254` to
+// `0x1c8df0`, nested proximity `if`, `facing`-first dot products, explicit `actor->blend = actor->blend + ...`,
+// `dy*dy + dz*dz + dx*dx`, `sqrtf(distance_squared)`, and nested `else` arms in the tail firing logic all tie 1101
+// (`5112 B, fr=0xac, al=364, mk=190`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body
+// unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

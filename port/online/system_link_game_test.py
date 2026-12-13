@@ -16,6 +16,31 @@ of the port's start-up. Then:
    PORT_ONLINE_LINK_BASES, so broadcasts go to 127.255.255.255 and nothing
    leaves this machine. --mode menu runs the first, --mode game the pair.
 
+5. Once the map is loaded, the host and the client run --map-seconds of
+   frames in it (10 by default), in which the game time must advance. The
+   host plugs a gamepad into its first port (the runtime's slot calls; no
+   input device is searched) and walks its player with the left stick; it
+   checks that the player walks on the ground and that the other players
+   stand, and writes every frame's player positions to the shared folder
+   (host-samples); the client checks its own against them: every player's
+   unit where the host has it, the host's player walking on the ground as
+   far as the host has it walk, and the other players standing. The
+   client plugs a gamepad in too and walks its own player
+   (--no-client-stick leaves that out); the host must see that player
+   walk, as far as the client has it walk. With --actions 1 both gamepads
+   then press their buttons and triggers in a cycle (a jump, shots, a
+   grenade, a melee, a reload, the other weapon, a crouch), and the game
+   must make objects while they do; --actions 2 walks both players one
+   way without end instead (off the map, on most maps).
+
+6. The host ends the game as its pause menu does; both copies run frames
+   until the session's states have left the game and the main menu's map
+   is loaded again (--no-end leaves this and step 7 out).
+
+7. The host leaves the post-game state as its screen does, both wait for
+   the lobby, and the host starts the countdown again: a second game on
+   the same map, with steps 5 and 6 once more (--one-game leaves it out).
+
 Every copy reads the game's maps from the folder given by --drive-d (or
 HALO2_PORT_DRIVE_D): the user's own copy, read only. A copy's writable
 drives (its cache partitions, saves, preferences and fonts) are under its
@@ -26,7 +51,8 @@ Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
     python3 port/online/system_link_game_test.py --drive-d DIR --mode game     # the pair only
-    python3 port/online/system_link_game_test.py --drive-d DIR --game-own-clients  # no own-client stand-in
+    python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --variant 4 --actions 1
 
 Output: build/port/TAG/system-link-game/ (the program, build.log, each
 copy's output.txt). The exit status is 0 when every step builds and every
@@ -45,6 +71,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RUN_SECONDS = 150
+MAP_SECONDS = 10
 
 
 def load(name, path):
@@ -112,14 +139,33 @@ def main():
                     "to look its path up as the lobby does (default: the first multiplayer map in DIR/maps)")
     ap.add_argument("--drive-d", default=os.environ.get("HALO2_PORT_DRIVE_D"),
                     help="the folder with the game's own files (maps/...): the user's copy, read only")
-    ap.add_argument("--seconds", type=int, default=RUN_SECONDS,
-                    help="how long the copies may run (default: %d)" % RUN_SECONDS)
+    ap.add_argument("--map-seconds", type=int, default=MAP_SECONDS,
+                    help="how long the host and the client run in the map (default: %d)" % MAP_SECONDS)
+    ap.add_argument("--variant", type=int, default=0,
+                    help="the type of the default game variant the host chooses: 0 slayer (the default), "
+                    "1 oddball, 2 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault, 6 territories")
+    ap.add_argument("--actions", type=int, choices=(0, 1, 2), default=0,
+                    help="after ten seconds in the map: 1, both gamepads press their buttons and triggers "
+                    "in a cycle; 2, both players walk one way without end (default: 0, the walk alone)")
+    ap.add_argument("--clients", type=int, choices=(1, 2, 3), default=1,
+                    help="how many clients join the host (default: 1); every one walks its own player")
+    ap.add_argument("--no-client-stick", action="store_true",
+                    help="the client plugs no gamepad in (as before round 233)")
+    ap.add_argument("--no-end", action="store_true",
+                    help="stop after the frames in the map: the host does not end the game")
+    ap.add_argument("--one-game", action="store_true",
+                    help="stop after the first game's end: no return to the lobby, no second game")
+    ap.add_argument("--seconds", type=int, default=None,
+                    help="how long the copies may run (default: %d, plus the map seconds past %d, "
+                    "twice with the second game)" % (RUN_SECONDS, MAP_SECONDS))
     ap.add_argument("--keep-drives", action="store_true",
                     help="keep each copy's writable drives (deleted by default)")
-    ap.add_argument("--game-own-clients", action="store_true",
-                    help="leave the own clients' stand-in out: the connections keep the game's own "
-                    "clients (for a tree whose c_base_450d40 has retail's eight slots)")
     args = ap.parse_args()
+    if args.map_seconds < 1:
+        sys.exit("--map-seconds must be 1 or more")
+    if args.seconds is None:
+        games = 1 if args.no_end or args.one_game else 2
+        args.seconds = RUN_SECONDS + games * max(0, args.map_seconds - MAP_SECONDS) + (games - 1) * 60
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
     if args.map is None:
@@ -150,16 +196,25 @@ def main():
         return finish(1)
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
+    # one port base for the menu copy, then the host's, then each client's
     bases = []
-    for _ in range(3):
+    for _ in range(2 + args.clients):
         bases.append(link_test.free_base(bases))
+    game_bases = bases[1:]
     roles = []
     if args.mode in ("all", "menu"):
-        roles.append(("menu", ["menu", exchange], bases[2], None))
+        roles.append(("menu", ["menu", exchange], bases[0], None))
     if args.mode in ("all", "game"):
         direct = ["direct"] if args.way_in == "direct" else []
-        roles += [("host", ["host", exchange, str(args.map_id), args.map] + direct, bases[0], str(bases[1])),
-                  ("client", ["client", exchange] + direct, bases[1], str(bases[0]))]
+
+        def others(own):
+            return ",".join(str(b) for b in game_bases if b != own)
+
+        roles.append(("host", ["host", exchange, str(args.map_id), args.map] + direct,
+                      game_bases[0], others(game_bases[0])))
+        for k in range(args.clients):
+            name = "client" if k == 0 else "client%d" % (k + 1)
+            roles.append((name, ["client", exchange] + direct, game_bases[1 + k], others(game_bases[1 + k])))
     procs = []
     for name, argv, base, others in roles:
         folder = os.path.join(work, name)
@@ -169,9 +224,18 @@ def main():
                        HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d))
         run_env.pop("PORT_ONLINE_BROADCAST", None)
         run_env.pop("PORT_ONLINE_LINK_BASES", None)
-        run_env.pop("PORT_TEST_GAME_OWN_CLIENTS", None)
-        if args.game_own_clients:
-            run_env["PORT_TEST_GAME_OWN_CLIENTS"] = "1"
+        # the host's gamepad is the test's own (plugged in once its map is
+        # loaded): the runtime searches no input device and runs no script
+        run_env["HALO2_PORT_GAMEPADS"] = "0"
+        run_env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
+        run_env["PORT_TEST_MAP_SECONDS"] = str(args.map_seconds)
+        run_env["PORT_TEST_VARIANT"] = str(args.variant)
+        run_env["PORT_TEST_ACTIONS"] = str(args.actions)
+        run_env["PORT_TEST_CLIENT_STICK"] = "0" if args.no_client_stick else "1"
+        run_env["PORT_TEST_END_GAME"] = "0" if args.no_end else "1"
+        run_env["PORT_TEST_SECOND_GAME"] = "0" if args.no_end or args.one_game else "1"
+        run_env["PORT_TEST_MEMBERS"] = str(1 + args.clients)
+        run_env["PORT_TEST_CLIENT"] = name[6:] or "1" if name.startswith("client") else "0"
         if others:
             run_env["PORT_ONLINE_LINK_BASES"] = others
         output = open(os.path.join(folder, "output.txt"), "w")
