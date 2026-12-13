@@ -715,6 +715,21 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // (`3723 B`, emits `xor eax, eax; shr eax, 5`; + split damage `if` 1054, + explicit `other_speed` `sqrt` 1054, + two
 // `havok_component_rigid_body_get` calls 1047, + adjusted effective impulse first and struct-layout `force_entries`
 // stores 1008). Body unchanged at 822.
+// M3 lane GC r65 (15 compiled untried single-file fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0,
+// 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats every
+// run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=382, mk=118; body unchanged): on 822,
+// `(mass / total_mass) * impulse` keeping `impulse` local, direct `component->object_index` in the early return with
+// `object_index` declared after, `linear_velocity` pointer local, and a file-local inline `sqrt(i*i+j*j+k*k)` length
+// helper all tie 822 (`3659 B`, identical code); `other_component_index` local before `other_object_index` 823;
+// separate `adjusted_effective_impulse` and `adjusted_fixed_impulse` updated from originals with struct-layout
+// `force_entries` stores 872 (`3675 B, +0x29, fr=0xc5c, ins=1073/1073`); dropping `impulse` local (`mass * (1/total)
+// * contact->impulse` or `(1/total) * mass * contact->impulse`) 881 (`3675 B, fr=0xc54`); `MAX(getMass(), 1.0f)` 1145
+// (`3579 B`, + no `impulse` local 1123, confirming `MAX(1.0f, getMass())`); `MAX(effective_impulse, max_fixed_impulse)`
+// and `if (effective_impulse > max_fixed_impulse)` 814 (`3659 B, al=552, mk=423`, NOT kept: flips `comiss` away from
+// retail's `max_fixed_impulse > effective_impulse` and worsens `al`/`mk`). On the held `0xc5c` declaration-order lead
+// (match-only): direct early `component->object_index` 844 (`3707 B, +0x2e, fr=0xc5c, al=277, mk=63`, bonus adds still
+// load field first); `MAX(getMass(), 1.0f)` 1000 (`3627 B`); all three (`t01 + t05 + t06`) 866 (`3643 B, fr=0xc60`).
+// Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

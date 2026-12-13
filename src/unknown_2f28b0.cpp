@@ -28,6 +28,18 @@ public:
 	}
 
 	void function_2f3030(body_2f28f0 const *a, body_2f28f0 const *b, input_2f3030 const *input, results_2f3030 *results);
+
+#if GAME_BUILD
+	// The game build's table: the seven entries retail's table 0x412df0 has
+	// after the destructor (defined at the end of this file).
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
+	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
+	virtual void process_collision(body_2f28f0 const *a, body_2f28f0 const *b, input_2f3030 const *input, results_2f3030 *results);
+	virtual void cleanup();
+	virtual void is_symmetric(bool *result);
+	virtual void update_filter(void const *a, void const *b, void const *input);
+#endif
 };
 
 // @retail 0x2f28b0
@@ -472,3 +484,64 @@ void indexed_2f28b0::function_2f3030(body_2f28f0 const *a, body_2f28f0 const *b,
 	}
 	timer_add_2ebc80("Et");
 }
+
+#if GAME_BUILD
+// The game build's table entries for the object function_2f28b0 creates.
+// Retail's table for it (0x412df0) holds, after the destructor, 0x2f4290,
+// 0x2f3920, 0x2fec10, 0x2f3030, 0x2f2870, 0x2fe820 and 0x2dae30; each entry
+// here hands the call to that function.
+#include "pair_query_2f4380.h"
+
+class class_2f4290
+{
+public:
+	void function_2f4290(void const *a, void const *b, void const *input, void *collector);
+};
+
+class capsule_pair_2f3920
+{
+public:
+	void function_2f3920(void const *a, void const *b, void const *input, void *collector);
+};
+
+class class_2f2870
+{
+public:
+	void function_2f2870();
+};
+
+void indexed_2f28b0::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+{
+	((class_2f4290 *)this)->function_2f4290(a, b, input, collector);
+}
+
+void indexed_2f28b0::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+{
+	((capsule_pair_2f3920 *)this)->function_2f3920(a, b, input, collector);
+}
+
+void indexed_2f28b0::linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+{
+	((class_2fec10 *)this)->function_2fec10(a, b, input, collector, start);
+}
+
+void indexed_2f28b0::process_collision(body_2f28f0 const *a, body_2f28f0 const *b, input_2f3030 const *input, results_2f3030 *results)
+{
+	function_2f3030(a, b, input, results);
+}
+
+void indexed_2f28b0::cleanup()
+{
+	((class_2f2870 *)this)->function_2f2870();
+}
+
+void indexed_2f28b0::is_symmetric(bool *result)
+{
+	*result = false;
+}
+
+void indexed_2f28b0::update_filter(void const *a, void const *b, void const *input)
+{
+	((class_2fec10 *)this)->function_2dae30(a, b, input);
+}
+#endif
