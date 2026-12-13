@@ -4706,6 +4706,12 @@ enum
 // B`), top-scope `owner` 349 (`1891 B`), owner store orders `player, object, team` and `team, player, object` 233 /
 // 233, `kill` after team check 350 (`1887 B`), `objects[]` + `object_count` at top 238, and nested `victim_player` /
 // `attacker_player` locals in the event block both tie 229 (same code). Body unchanged at 309.
+// M3 lane 3 r384 (reduced-image screen with 0xdb210, 0xd9b60, 0xd8cb0, 0xd82e0 and 0xd5b60, all MATCH each run; control
+// 309 at 1885 B): the count declared ahead of the parents array 309 (same code); the pass's object definition declared
+// ahead of its info lookup 321 (1889 B); the running damage declared after the reported flag 310; the accumulator
+// zero-initialised at its declaration in place of the memset 433 (1893 B); every info read after the accumulator's info
+// store made through the accumulator's info field 324 (1883 B). Allocator reading (unchanged): the head's count takes
+// ESI on a tie (ESI and EDI both score 0), the kill flag takes EBX and ends at the kill test. Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

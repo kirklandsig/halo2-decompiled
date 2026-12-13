@@ -1701,6 +1701,17 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // Binding forward / up / both addresses from the first turn 364/361/363 or the cross 344/341/332.
 // For dot / differences / both, binding the field address 333/338/330 or transform result 335/338/335.
 // NOT kept: no gain. Both closing bindings recover the EAX reads but disturb the rotation.
+// F575. The ratio store still splits the forward copy at +0x2a. The second cross
+// reuses up.k and ends in XMM2/0/1. Project each angle from half angle, full angle,
+// shared tangent or double precision full angle 319/340/339/312. Output pointer
+// 310/336/368, in place 332. Both shared tangent forms lose both callers.
+// In rotation_from_axis_sine_cosine, loops for squares, sine or both separately
+// 374/352/330. Paired products square first,
+// sine first or one input local 354/355/340, named components 335/354.
+// Ungrouped tij with tk 324, with vector3f_scale 318. Staging tij alone from
+// t*i or t*j 199/208. Only t*i ties. Starting with t*j raises 0x22850 to 142.
+// real_point3d_set before or inside vector3d_from_points3d / distance3d
+// 326/334 with the direct dot, 319/335 with dot3f. No gain.
 // M3 lane 1 r243 (fast screens with 0x1726d0 and 0x170fd0, MATCH each run, and 0x22850 124 each run; control 199 at
 // 1468/1464 B, +0x2a, aligned 176, masked 141). The second axis's components still rank j 840, k 770, i 700 in the
 // float class. A forced-ranking search: i raised to the top 190, k above j 196, j below k 196, i lowered 205 to 244;

@@ -3413,6 +3413,11 @@ real function_30bf0(vector3f *vector);
 // with staged component sums 27 (al=11, mk=9), separating only `- cross * sine` 33, pre-naming projection/cosine
 // products 31 (1870 B, +0x3b3), taking angle inside rotation 27, dot3f 27, basis_dot_xzy 31/44, cross3f 55,
 // cross-before-dot 37, direct global axis 232, record-pointer rotation 48, no dest pointer 20/38. Body unchanged.
+// M3 lane 3 r384 (H2M_FAST with 0xd37f0 at 501 and 0x117c80, 0x30bf0, 0x170d70 and 0x146320 MATCH each run; control 215
+// at 1870 B): the mobile flag started false and set by the type test 373 (first +0x140; the entry clear lands at
+// retail's row, the block layout moves); the mobile flag declared first of all (a parameter test) 308 (1872 B); the
+// squared length named right after the length 409 (1874 B); both 431 (1876 B); the pin bounds declared at the top 234
+// (1871 B). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
