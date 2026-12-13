@@ -2942,6 +2942,31 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // by reference 36/4/4. All 2084 bytes. The size and settings still arrive in
 // reverse order and XMM7 starts with the rise. Both loop reloads agree.
 // NOT kept: order, one-caller helpers, count dispatch and tangent dot grouping.
+// At 4, settings still precede the count and XMM7 starts with the rise. memcpy for rise /
+// z / both / settings pointer / pointer and rise 37/36/126/49/27, into z then add 36,
+// across the step bit rise / z first 125/126. A copy helper for rise / z / both / all
+// rises 33/32/118/464. At 27 the count and z come first but the rise uses a stack slot.
+// Sharing settings for height and slope / height and calls / calls and slope 113/109/115.
+// The 109 adds the memory operand to z but drops the query reload. Saving slope at height /
+// before the bit / with the calls 119/120/113. Refresh after object for both / query /
+// slope 394/384/394. Settings from flight through the surface call with a fresh read after
+// it 606, including fallback / queries 517/518, from normalization with fallback / queries
+// 654 each. Fresh settings at query and return / return alone 10 each.
+// Upward scale then vector3f_add separately / into the offset / using the returned vector
+// 103/8/103. Downward scale with vector3d_from_points3d 122/108/122. Scaling the axis in
+// place / setting it by vector3f_assign then adding into the offset 14/16.
+// On 410, vector3f_negate_ab for both normals / preferred / fallback 479/469/450.
+// vector3f_add_scaled on relative / step / both 410 each. Tangent by function_1f087b
+// alone / with function_1f1462 410/449. Tangent directly in direction by contact_cross /
+// function_1f087b / cross3f_staged 483/481/483, frame 0x58.
+// At 4, request parameter address for z / rise / step 10 each, both heights / point
+// including query / settings / last scan 12 each. In a height helper, point address with
+// rise / settings address with point / point address with settings / request address
+// 383/45/383/6. The 6 reverses the last speed product as well. NOT kept: parameter address.
+// Settings by reference on the request, height by fields / on settings / on request /
+// with a ground query method 10 each on the last scan, 12 each throughout. Held 4 and
+// 6 as patches. NOT kept: order, count dispatch, one-use step bit, one-caller helpers
+// and tangent grouping. The 6 also takes a parameter address.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

@@ -29,10 +29,20 @@ and defined.txt (the external names the game-side objects define, as the
 linker sees them: online_offline.o, and online_native.o with --native;
 native-defined.txt lists online_native.o's alone). Exit status: 0 when
 every step succeeds and every check passes.
+
+With --native it also checks the name rule between the two sides (README,
+"On Windows"): no host object may refer to a name the game side defines
+with C linkage (the standard-call names the game's objects reference, such
+as the socket start-up, clean-up, last error, close and control calls). A
+host object that did would get the port's own function instead of the
+host's, and on Windows would pull the system library's function of the
+same name into the link beside the port's. host-names.txt lists what each
+host object refers to.
 """
 import argparse
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 
@@ -206,6 +216,25 @@ def main():
             with open(os.path.join(out, "native-defined.txt"), "w") as f:
                 f.write("".join(n + "\n" for n in native))
             print("of them native: %d (native-defined.txt)" % len(native))
+            # the name rule: the game side's C names (standard calls are
+            # _Name@N to the linker, an import of one __imp__Name@N) against
+            # every name a host object refers to, in any of those forms
+            def plain(name):
+                return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
+            game_c = set(m.group(1) for m in (re.match(r"^_(\w+)@\d+$", n) for n in names) if m)
+            clashes, lines = [], []
+            for src in HOST_SOURCES:
+                nm = subprocess.run(["nm", "-u", built[src]], capture_output=True, text=True, env=env)
+                refs = sorted(set(l.split()[-1] for l in nm.stdout.splitlines() if l.strip()))
+                lines.append("%s: %s\n" % (src, " ".join(refs)))
+                clashes += ["%s refers to %s" % (src, r) for r in refs if plain(r) in game_c]
+            with open(os.path.join(out, "host-names.txt"), "w") as f:
+                f.write("".join(lines))
+            print("name rule: the game side defines %d C names; the host objects refer to %s of them "
+                  "(host-names.txt)" % (len(game_c), len(clashes) if clashes else "none"))
+            if clashes:
+                print("\n".join(clashes))
+                status = 1
     with open(os.path.join(out, "build.log"), "w") as f:
         f.write("\n".join(log))
     print("tree %s, %s%s, %s, %s%s: %s" % (tree, args.compiler,

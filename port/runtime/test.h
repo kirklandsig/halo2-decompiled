@@ -55,4 +55,23 @@ static inline void test_copy(char *destination, const char *source)
 		;
 }
 
+/* setting an environment variable: POSIX's setenv on Linux (ELF); a
+   Windows build (port/runtime/test.py --windows) has the C library's
+   _putenv instead (msvcrt.dll has no setenv), where an empty value removes
+   the variable, which the runtime reads as unset either way */
+#ifdef __ELF__
+extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
+#else
+extern "C" int __cdecl _putenv(const char *setting);
+static inline int setenv(const char *name, const char *value, int overwrite)
+{
+	static char setting[1200];
+	(void)overwrite;
+	test_copy(setting, name);
+	test_copy(setting + test_length(setting), "=");
+	test_copy(setting + test_length(setting), value);
+	return _putenv(setting);
+}
+#endif
+
 #endif

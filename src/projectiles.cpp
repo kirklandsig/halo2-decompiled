@@ -4188,6 +4188,11 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // trailing flags = 0 store kept for 0xfcbc0.
 // Machine 3 review: the real forms alone (vector3f_scale on the initial friction, bit_vector_set on the stop arm's
 // three flags, the arms and locals as they are) give 1138, above 1125, so the body stays.
+// M3 lane 6 r319 (reduced-image screen with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200 MATCH, 0xf8eb0 982 every run;
+// control 1125 at 4808/4828 B): the effect and sound arrays cleared by one chained assignment each 1125 (same code);
+// the response flags local typed `dword` 1193; the response selection as one conditional expression initialising the
+// type 1125 (same code); the game mode local typed `char` (the field's type) 1169 (4792 B); the direction declared
+// bare and assigned from the velocity 1125 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
