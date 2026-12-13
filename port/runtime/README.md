@@ -68,7 +68,15 @@ that includes it and takes their addresses, so the compiler emits them, as
 lane 7's link does for the whole game.
 
 test.py runs every test with `HALO2_PORT_INPUT_DIR` set to an empty folder,
-so the gamepad backend never picks up a gamepad of the machine's own.
+so the gamepad backend never picks up a gamepad of the machine's own. It
+runs `memory_test.cpp` on Linux with the host's address randomisation off
+(`personality`, as `setarch -R` does): the test maps the twin views at
+0xf3145000 (below), and with randomisation on the loader puts a library
+inside that range in about 1 run in 11 (28 of 300 on 2026-12-13; 0 of 200
+with it off), which the game's own start answers by starting again with
+it off (`graphics/graphics_memory.c`). Its Windows build runs under Wine
+with randomisation off too: Wine's host side shares the program's 32-bit
+space (below).
 
 `namesakes_test.cpp` checks the 46 calls whose names a Windows system
 library also exports (below, "On Windows"); it links the online lane's
@@ -124,7 +132,7 @@ port's other host code (below).
 
 ## C calls for the port's host code
 
-Two headers hold the runtime's calls for host code outside it. Both are
+Three headers hold the runtime's calls for host code outside it. All are
 plain C with the C calling convention marked on each call (a game object's
 default is fast call), and use no platform type, so the compiler layer and
 a game object can include them alike. test.py checks that each is defined
@@ -139,6 +147,8 @@ and counts its tests ("C calls for the port's host code").
 | `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (always NULL on Linux) |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
+| `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
+| `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
 
 For the compiler layer, `fopen` becomes:
 
@@ -156,6 +166,61 @@ strips itself (`strpbrk(name, "\r\n\t")`).
 The game's code keeps the stack 4-byte aligned, as Microsoft's ABI does, and
 the host's code may assume 16 bytes, so the runtime is built with
 `-mstackrealign`: each runtime function realigns the stack on entry.
+
+## One block at two addresses (the graphics memory)
+
+The game reads a graphics resource's memory at its physical address |
+0x80000000 and locked bits at | 0xf0000000, so the port's graphics memory
+above the game's own (physical 0x3145000 to 0x4000000) must be one block
+that both 0x83145000 and 0xf3145000 show. `port_host_map_twin` and
+`port_host_unmap_twin` (`host_memory.h`, defined in `memory.c`) give it
+to the graphics folder, which calls them from a start-up function, after
+the runtime's reservation of the game's own range (priority 101) and
+before the game's constructors (102).
+
+- **Linux:** an in-memory file (`memfd_create`) the length of the block,
+  mapped shared at each address with `MAP_FIXED_NOREPLACE`. An address in
+  use (`EEXIST`, or an old kernel that took the address as a hint) is
+  `PORT_HOST_TWIN_TAKEN`; the caller may then start the program again with
+  the host's address randomisation off, as the graphics folder does,
+  since only the loader's libraries can be there that early.
+- **Windows:** a section of the page file's memory
+  (`CreateFileMappingA`) and a view of it at each address
+  (`MapViewOfFileEx`); the section's handle is closed through
+  `ntdll.dll`'s `NtClose` (`CloseHandle` is one of the runtime's own
+  names), and the views keep the memory. Windows places a view only at a
+  multiple of 64 KB, so the block starts at the 64 KB boundary at or
+  below the first address: 0x83140000 for the graphics memory, 0x5000
+  bytes lower, and the second view at 0xf3140000; both addresses must
+  sit at the same place in their 64 KB units. An address in use is told
+  by the map's own error (`ERROR_INVALID_ADDRESS`, read with
+  `RtlGetLastWin32Error`): asking `VirtualQueryEx` first does not work
+  under Wine, which reports the free space above 2 GB of a large-address
+  program as reserved and maps there all the same.
+- **The game's physical memory on Windows.** Its reservation, 0x80061000
+  to 0x83145000, ends inside the block's first 64 KB unit, and Windows
+  gives a unit to one allocation only: with one reservation the view at
+  0x83140000 is refused (error 487, measured under Wine). So on Windows
+  the runtime reserves the range in two parts, split at 0x83140000, and
+  the twin call takes the second part over (released, and the block
+  mapped from the boundary): the game's last 0x5000 bytes are then the
+  block's first, without access until the game's `XPhysicalAlloc` makes
+  them its own (zero-filled), and also seen at 0xf3140000, as the console
+  shows all its memory at 0xf0000000 | p. `XPhysicalAlloc`,
+  `XPhysicalProtect` and `MmFreeContiguousMemory` work on the two parts
+  separately; the unmap gives the second part back to its own
+  reservation, and refuses while the game's memory is in it. On Linux
+  the range is one reservation, as before.
+
+`memory_test.cpp` checks both forms through the game's own calls, in the
+order the game's start makes them: the block at both addresses with the
+physical range held, zero-filled, one view's writes read through the
+other, an address in use refused as taken, the game's whole block
+allocated right below it, a protection change across 0x83140000, the
+free and the allocation again (zero-filled to its last byte), the unmap
+refused on Windows while the game's memory is in the block, both views
+gone after the unmap, the range held again, one view alone, and the
+arguments refused (17 checks under Wine, of the test's 39, and 14 on Linux, of 36).
 
 ## On Windows: the runtime's own names
 
@@ -285,9 +350,10 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
 With the nine other families, the gamepad backend's five runs and the
-host layer's test, 12 Windows programs make 471 checks in 16 runs, all of
+host layer's test, 12 Windows programs make 494 checks in 16 runs, all of
 which pass under Wine, and every one of the 76 calls the runtime exports
-passes all its checks there (2026-12-13).
+passes all its checks there, as do the twin calls (2026-12-13). The
+runtime's Windows objects import 31 host calls, none of them a game name.
 
 ### The host layer for the port's other folders
 
@@ -306,15 +372,22 @@ a write at an offset (a seek, a write and a seek back under a lock),
 `rename`, `remove`, `atexit`, `strstr`, `memmove`, `strtol`, the time of
 day, a stream print to any file (the text made whole, then written, so
 it needs no `vfprintf`, which the newer C library DLL does not export),
+`snprintf` with C99's rule (the whole length back; made over
+`_vsnprintf` alone, in a block that grows, without `_vscprintf`, which
+that DLL does not export either),
 the float forms of the math calls and `fmin`, `fmax`, `log2`, `exp2`,
 `lrint` (the Windows C library DLL for 32-bit x86 has none; `exp2` is
 made from `exp`, since clang turns a power of 2 into a call of `exp2`),
 the floating-point environment, and a library loaded at run time. The
 POSIX file calls (`open`, `read`, `write`, `close` and the rest) are
 inline functions, not macros, so a structure may have members of those
-names. Not given: memory mapped at a chosen address, a file kept in
-memory, a new process (port/README.md, "Linking", lists what each file
-of those folders needs). `windows/host_layer_test.c` has 45 checks of 32
+names. `rename` replaces a file already at the new name, as POSIX's does
+(`MoveFileExA`; the C library's refuses, and the graphics device renames
+its frame file over the last one). Memory seen at two addresses comes
+through `host_memory.h` (above), whose Windows form is the host layer's
+`port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
+process (port/README.md, "Linking", lists what each file of those
+folders needs). `windows/host_layer_test.c` has 51 checks of 33
 of these calls; it is plain C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine.
@@ -566,7 +639,20 @@ by position need the swap.
   49 MB block at that fixed address. The runtime reserves the range at
   start-up, so nothing the program maps later takes it. Only something
   already mapped there before the program starts (which a 32-bit host
-  process does not have) would stop the game.
+  process does not have) would stop the game. On Windows the reservation
+  is in two parts, so the graphics memory's twin block can take its last
+  64 KB unit ("One block at two addresses").
+- **The twin block on Linux, with address randomisation on:** a library
+  can sit in 0xf3145000 to 0xf4000000 before any start-up function runs;
+  the twin call then reports the address taken, and only a new start with
+  randomisation off helps (the graphics folder's own restart). Under Wine
+  the same: Wine's own host side (its Linux libraries and mappings) lives
+  in the program's 32-bit space, and in the whole game's Windows run a
+  mapping of it sat in 0xf3140000 to 0xf4000000 when the views were
+  mapped in 16 of 312 runs with randomisation on, none of 40 with it
+  off (Wine's trace: the second view refused as an address in use, the
+  range free again two seconds later). A Windows program cannot turn the
+  host's randomisation off, so the probe starts Wine so.
 - **Gamepads:** the backend reads the kernel's gamepad layout. Pads whose
   driver reports another layout need a map of their own (none yet), and the
   rumble the game asks for is kept (`port_gamepad_rumble`) but not yet sent

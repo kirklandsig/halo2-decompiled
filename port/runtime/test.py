@@ -84,9 +84,11 @@ RANKED = [
 # the Linux gamepad backend's stream attach, the scripted gamepad's check,
 # the calls of a backend that reads when asked, and the stop of every
 # motor (the Windows backend's own report, port_windows_gamepad_library,
-# is checked by the Windows run)
+# is checked by the Windows run), and from host_memory.h the block seen at
+# two addresses (the graphics memory's), mapped and taken away
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check",
-              "port_gamepad_backend_calls", "port_gamepad_stop_rumble"]
+              "port_gamepad_backend_calls", "port_gamepad_stop_rumble",
+              "port_host_map_twin", "port_host_unmap_twin"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -279,6 +281,29 @@ def run_host_test(name, src, log):
     return {"built": True, "calls": calls, "status": status, "done": "\ndone " in "\n" + output}
 
 
+# tests that map memory at fixed addresses high in the 32-bit space
+# (port_host_map_twin at 0xf3145000): with the host's address randomisation
+# on, the loader puts a library inside that range in about 1 run in 11
+# (28 of 300 on 2026-12-13; 0 of 200 with it off), so these run with it
+# off, as the game's own start does when it finds the range taken
+# (port/graphics/graphics_memory.c starts the program again so). Their
+# Windows builds run so under Wine too: Wine's own host side shares the
+# program's 32-bit space, and the whole game's run under Wine found the
+# range taken in 16 of 312 runs with randomisation on (0 of 40 off)
+FIXED_LAYOUT = {"memory_test.cpp"}
+ADDR_NO_RANDOMIZE = 0x0040000
+
+
+def no_randomisation():
+    """in the test's process, before it starts: the host's address
+    randomisation off (personality(2), Linux)"""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    persona = libc.personality(0xffffffff)
+    if persona != -1:
+        libc.personality(persona | ADDR_NO_RANDOMIZE)
+
+
 def run_family(name, test, objs, log):
     src = RUNTIME / test
     if not src.exists():
@@ -341,7 +366,8 @@ def run_family(name, test, objs, log):
     env.pop("HALO2_PORT_GAMEPAD_SWAP_XY", None)
     env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
     try:
-        p = run([str(exe)], log, env=env, timeout=600)
+        p = run([str(exe)], log, env=env, timeout=600,
+                preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
         output, status = p.stdout, p.returncode
     except subprocess.TimeoutExpired as e:
         output, status = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
@@ -764,7 +790,8 @@ def run_windows(args):
                     test_env["HALO2_PORT_GAMEPAD_SCRIPT"] = "Z:" + str(test_root / "script.txt")
             mode = extra.get("HALO2_PORT_TEST_MODE")
             output, code = run_under_wine([wine, str(exe)], log, out / (stem + (".%s" % mode if mode else "") + ".out"),
-                                          env=test_env, timeout=600)
+                                          env=test_env, timeout=600,
+                                          preexec_fn=no_randomisation if test in FIXED_LAYOUT else None)
             results = {}
             for line in output.splitlines():
                 m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)

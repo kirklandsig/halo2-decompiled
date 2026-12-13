@@ -89,7 +89,11 @@ void __cdecl exit(int status);
 void *__cdecl memmove(void *to, const void *from, size_t size);
 char *__cdecl strstr(const char *text, const char *part);
 int __cdecl atexit(void(__cdecl *routine)(void));
-int __cdecl rename(const char *from, const char *to);
+/* rename replaces a file already at the new name, as POSIX's does (the
+   graphics device writes its frame file under a temporary name and renames
+   it over the last one); the C library's refuses then */
+int port_host_rename(const char *from, const char *to);
+#define rename(from, to) port_host_rename(from, to)
 int __cdecl remove(const char *path);
 /* strtok_r: the C library has no reentrant form under this name */
 char *port_host_strtok_r(char *text, const char *separators, char **next);
@@ -378,6 +382,19 @@ int port_host_virtual_protect(void *address, size_t size, unsigned long protecti
 #define PORT_HOST_MEM_RELEASE 0x8000
 /* the free physical memory, in bytes */
 uint64_t port_host_free_memory(void);
+
+/* memory that can be seen at more than one address (for host_memory.h's
+   twin views): a block of the page file's memory, size bytes, zero-filled
+   (NULL with errno set); a view of the whole block at an address, which
+   Windows takes only at a multiple of 64 KB (the address, or NULL with
+   errno EEXIST when anything already sits in the range, EINVAL when the
+   address is not on such a boundary, ENOMEM otherwise); a view taken away;
+   the block's handle closed (its memory lives on while a view shows it) */
+#define PORT_HOST_SHARED_UNIT 0x10000u
+void *port_host_shared_new(size_t size);
+void *port_host_shared_map(void *block, void *address, size_t size);
+int port_host_shared_unmap(void *address);
+int port_host_shared_close(void *block);
 
 void *__cdecl _aligned_malloc(size_t size, size_t alignment);
 void __cdecl _aligned_free(void *block);

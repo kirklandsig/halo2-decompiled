@@ -59,6 +59,19 @@ PORT_IMPORT int __stdcall GlobalMemoryStatusEx(struct port_memory_status *status
 
 PORT_IMPORT long __stdcall NtQueryPerformanceCounter(int64_t *counter, int64_t *frequency);
 
+/* shared memory: a section of the page file's memory and its views; the
+   section's handle is closed, and the system's last error read, through
+   ntdll.dll, since CloseHandle and GetLastError are among the runtime's
+   own names */
+PORT_IMPORT void *__stdcall CreateFileMappingA(void *file, void *security, unsigned long protection,
+	unsigned long size_high, unsigned long size_low, const char *name);
+PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,
+	unsigned long offset_low, size_t size, void *address);
+PORT_IMPORT int __stdcall UnmapViewOfFile(const void *address);
+PORT_IMPORT long __stdcall NtClose(void *handle);
+PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
+PORT_IMPORT int __stdcall MoveFileExA(const char *from, const char *to, unsigned long flags);
+
 typedef void (__stdcall *port_library_call)(void);
 PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
 PORT_IMPORT port_library_call __stdcall GetProcAddress(void *library, const char *name);
@@ -68,7 +81,6 @@ PORT_IMPORT int __stdcall FreeLibrary(void *library);
 
 int __cdecl _open(const char *path, int flags, ...);
 int __cdecl _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments);
-int __cdecl _vscprintf(const char *format, va_list arguments);
 /* the C library's fputs, under another name here (fputs is the header's) */
 int __cdecl port_c_fputs(const char *text, FILE *stream) __asm__("_fputs");
 int64_t __cdecl _time64(int64_t *now);
@@ -111,20 +123,66 @@ int64_t __cdecl _mkgmtime64(struct tm *parts);
 
 /* ---- text ---- */
 
+/* a print's text, whole, in a new block (its length in *length), or NULL.
+   Microsoft's _vsnprintf says only -1 when the text does not fit, so the
+   block grows until it does. _vscprintf, which measures, is not used: the
+   newer C library DLL does not export it, and a link with that DLL then
+   took ntdll.dll's, which crashed under Wine. */
+static char *port_print_whole(const char *format, va_list arguments, int *length)
+{
+	size_t size = 512;
+	for (;;)
+	{
+		char *text = (char *)malloc(size);
+		va_list copy;
+		int printed;
+		if (!text)
+			return NULL;
+		va_copy(copy, arguments);
+		printed = _vsnprintf(text, size - 1, format, copy);
+		va_end(copy);
+		if (printed >= 0 && (size_t)printed < size - 1)
+		{
+			text[printed] = 0;
+			*length = printed;
+			return text;
+		}
+		free(text);
+		if (size >= ((size_t)1 << 26))
+			return NULL; /* 64 MB: a text no host code prints */
+		size *= 4;
+	}
+}
+
 int port_host_snprintf(char *buffer, size_t size, const char *format, ...)
 {
 	va_list arguments;
-	int needed;
+	int needed = -1;
+	char *text;
+	if (size > 1)
+	{
+		/* most texts fit the caller's buffer at once */
+		va_start(arguments, format);
+		needed = _vsnprintf(buffer, size - 1, format, arguments);
+		va_end(arguments);
+		if (needed >= 0 && (size_t)needed < size - 1)
+		{
+			buffer[needed] = 0;
+			return needed;
+		}
+	}
 	va_start(arguments, format);
-	needed = _vscprintf(format, arguments);
+	text = port_print_whole(format, arguments, &needed);
 	va_end(arguments);
+	if (!text)
+		return -1;
 	if (size > 0)
 	{
-		va_start(arguments, format);
-		_vsnprintf(buffer, size - 1, format, arguments);
-		va_end(arguments);
-		buffer[needed >= 0 && (size_t)needed < size ? (size_t)needed : size - 1] = 0;
+		size_t kept = (size_t)needed < size ? (size_t)needed : size - 1;
+		memcpy(buffer, text, kept);
+		buffer[kept] = 0;
 	}
+	free(text);
 	return needed;
 }
 
@@ -133,45 +191,28 @@ void port_host_error_text(const char *text)
 	_write(2, text, (unsigned int)strlen(text));
 }
 
-/* fprintf(stderr, ...): the text, cut at 1 KB, to handle 2. For any other
-   stream the whole text is made first and written with the C library's
-   fwrite (the newer C library DLL exports no vfprintf of its own) */
+/* fprintf: the text made whole, then written: to handle 2 for stderr (cut
+   at 1 KB), with the C library's fwrite for any other stream (the newer C
+   library DLL exports no vfprintf of its own) */
 int port_host_fprintf(FILE *stream, const char *format, ...)
 {
-	char text[1024];
 	va_list arguments;
-	int needed;
-	if (stream != stderr)
+	int needed = -1;
+	char *whole;
+	va_start(arguments, format);
+	whole = port_print_whole(format, arguments, &needed);
+	va_end(arguments);
+	if (!whole)
+		return -1;
+	if (stream == stderr)
 	{
-		char *whole = text;
-		va_start(arguments, format);
-		needed = _vscprintf(format, arguments);
-		va_end(arguments);
-		if (needed < 0)
-			return needed;
-		if ((size_t)needed >= sizeof(text))
-		{
-			whole = (char *)malloc((size_t)needed + 1);
-			if (!whole)
-				return -1;
-		}
-		va_start(arguments, format);
-		_vsnprintf(whole, (size_t)needed, format, arguments);
-		va_end(arguments);
-		if (needed > 0 && fwrite(whole, 1, (size_t)needed, stream) != (size_t)needed)
-			needed = -1;
-		if (whole != text)
-			free(whole);
-		return needed;
+		if (needed >= 1024)
+			whole[1023] = 0;
+		port_host_error_text(whole);
 	}
-	va_start(arguments, format);
-	needed = _vscprintf(format, arguments);
-	va_end(arguments);
-	va_start(arguments, format);
-	_vsnprintf(text, sizeof(text) - 1, format, arguments);
-	va_end(arguments);
-	text[needed >= 0 && (size_t)needed < sizeof(text) ? (size_t)needed : sizeof(text) - 1] = 0;
-	port_host_error_text(text);
+	else if (needed > 0 && fwrite(whole, 1, (size_t)needed, stream) != (size_t)needed)
+		needed = -1;
+	free(whole);
 	return needed;
 }
 
@@ -270,6 +311,20 @@ int port_host_fstat(int handle, struct stat *status)
 		return -1;
 	port_status_from(status, &host);
 	return 0;
+}
+
+/* MoveFileExA: a file at the new name is replaced (POSIX's rule), and a
+   move to another drive is a copy and a delete */
+#define PORT_MOVEFILE_REPLACE_EXISTING 0x1
+#define PORT_MOVEFILE_COPY_ALLOWED 0x2
+int port_host_rename(const char *from, const char *to)
+{
+	unsigned long error;
+	if (MoveFileExA(from, to, PORT_MOVEFILE_REPLACE_EXISTING | PORT_MOVEFILE_COPY_ALLOWED))
+		return 0;
+	error = RtlGetLastWin32Error();
+	errno = error == 2 || error == 3 ? ENOENT : error == 5 ? EACCES : EIO; /* file or path not found, access */
+	return -1;
 }
 
 int port_host_statvfs(const char *path, struct statvfs *status)
@@ -819,6 +874,56 @@ uint64_t port_host_free_memory(void)
 	memset(&status, 0, sizeof(status));
 	status.length = sizeof(status);
 	return GlobalMemoryStatusEx(&status) ? status.available_physical : 0;
+}
+
+/* ---- memory seen at more than one address ---- */
+
+#define PORT_INVALID_HANDLE ((void *)(intptr_t)-1)
+#define PORT_PAGE_READWRITE 0x04
+#define PORT_FILE_MAP_WRITE 0x0002 /* reading and writing */
+#define PORT_ERROR_INVALID_ADDRESS 487
+
+void *port_host_shared_new(size_t size)
+{
+	/* backed by the page file: no file handle, no name */
+	void *section = CreateFileMappingA(PORT_INVALID_HANDLE, NULL, PORT_PAGE_READWRITE, 0, (unsigned long)size, NULL);
+	if (!section)
+		errno = ENOMEM;
+	return section;
+}
+
+void *port_host_shared_map(void *block, void *address, size_t size)
+{
+	void *view;
+	if (((uintptr_t)address & (PORT_HOST_SHARED_UNIT - 1)) || size == 0)
+	{
+		errno = EINVAL;
+		return NULL;
+	}
+	view = MapViewOfFileEx(block, PORT_FILE_MAP_WRITE, 0, 0, size, address);
+	if (view == address)
+		return view;
+	/* the system's word for an address in use (ERROR_INVALID_ADDRESS).
+	   Asking first whether the range is free does not work under Wine,
+	   which reports the free space above 2 GB of a large-address program
+	   as reserved, yet maps there. */
+	errno = !view && RtlGetLastWin32Error() == PORT_ERROR_INVALID_ADDRESS ? EEXIST : ENOMEM;
+	if (view)
+		UnmapViewOfFile(view);
+	return NULL;
+}
+
+int port_host_shared_unmap(void *address)
+{
+	if (UnmapViewOfFile(address))
+		return 0;
+	errno = EINVAL;
+	return -1;
+}
+
+int port_host_shared_close(void *block)
+{
+	return NtClose(block) >= 0 ? 0 : -1;
 }
 
 /* ---- libraries loaded at run time ---- */

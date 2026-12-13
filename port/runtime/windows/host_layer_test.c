@@ -167,6 +167,28 @@ int main(void)
 		TEST_CHECK("clock_nanosleep", "returns at once for a time already past", difference < 40);
 	}
 
+	/* ---- prints into a buffer: C99's rule (the whole length back, the
+	   text cut to the buffer and ended) ---- */
+	{
+		char small[8];
+		char *wide = (char *)malloc(3001);
+		TEST_CHECK("snprintf", "prints a text that fits",
+			snprintf(small, sizeof(small), "%d-%s", 42, "ab") == 5 && strcmp(small, "42-ab") == 0);
+		TEST_CHECK("snprintf", "a text one shorter than the buffer fits",
+			snprintf(small, sizeof(small), "%s", "abcdefg") == 7 && strcmp(small, "abcdefg") == 0);
+		TEST_CHECK("snprintf", "cuts a longer text, ends it and gives its whole length",
+			snprintf(small, sizeof(small), "%s", "0123456789") == 10 && strcmp(small, "0123456") == 0);
+		TEST_CHECK("snprintf", "with size 0 writes nothing and gives the length", snprintf(NULL, 0, "%05d", 7) == 5);
+		if (wide)
+		{
+			memset(wide, 'w', 3000);
+			wide[3000] = 0;
+		}
+		TEST_CHECK("snprintf", "gives the whole length of a text of 3,000 characters",
+			wide && snprintf(small, sizeof(small), "%s!", wide) == 3001 && strcmp(small, "wwwwwww") == 0);
+		free(wide);
+	}
+
 	/* ---- files ---- */
 	if (!root || !*root || strlen(root) > 900)
 	{
@@ -213,6 +235,23 @@ int main(void)
 		file = fopen(second, "r");
 		TEST_CHECK("fprintf", "the file holds both lines", file && fgets(line, sizeof(line), file) && strcmp(line, "line one\n") == 0 &&
 			fgets(line, sizeof(line), file) && strcmp(line, "value 42 text\n") == 0);
+		if (file)
+			fclose(file);
+		/* a rename over a file already there replaces it (POSIX's rule) */
+		file = fopen(first, "w");
+		if (file)
+		{
+			fputs("newer\n", file);
+			fclose(file);
+		}
+		file = NULL;
+		if (rename(second, first) == 0 && rename(first, second) == 0)
+		{
+			/* the file moved back holds what it held */
+			file = fopen(second, "r");
+		}
+		TEST_CHECK("rename", "replaces a file already at the new name", file && fgets(line, sizeof(line), file) &&
+			strcmp(line, "line one\n") == 0 && fopen(first, "r") == NULL);
 		if (file)
 			fclose(file);
 
