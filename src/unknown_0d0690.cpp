@@ -2565,6 +2565,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 523/79, 505/302, 501/79. NOT kept: order. The 79 held as a patch still needs the guarded
 // countdown, moved input, pin and scale setup, and different product order and grouping. The
 // 83 also needs a one-caller helper. Neither improves the earlier 72.
+// M3 lane 5 r324 (reduced-image screen with 0xd4080, 0x3db00 and 0x3dfe0, the last two MATCH each run; control 501 at
+// +0x2b). On main: the first rotation's angle named like the second 504 (+0x19); the scan entry named (three uses) 523
+// (2193 B); a named `1.0f - square` for the three color2 rows 505; a color2 pointer for the three rows 523 (2193 B); the
+// adjusted colour brace-initialised from the lightmap plus the bias 573 (2152 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

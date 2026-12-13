@@ -3207,6 +3207,11 @@ void function_1f86a0(long actor_index);
 // the three 0x1fb7e0 calls as one call with the type picked by a nested conditional in a named local 30 (+0x51); on the
 // lead, the default arm's near radius stored ahead of the object index 6 (+0x1ca), the far radius stored second and the
 // near radius fourth 4, the slot byte tested as `!= 0` on a byte read 2 (same code). Body unchanged.
+// M3 lane 5 r324 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch
+// reading on main unchanged (the default arm's object-index load takes the cursor's EDX right after the seat block's four,
+// with EAX busy over it). Forms on main: the default arm with the seat store first 9 (+0x1ca), with the flag update first
+// 139 (+0x51), with the far radius before the near radius 5; the waiting arm's compare written selection object first 5
+// (+0x196); the waiting arm's seat read through the top's unit pointer 256 (842 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

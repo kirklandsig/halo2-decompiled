@@ -1001,6 +1001,14 @@ struct s_flagged_keys
 // views, and a reference-to-pool-pointer scan parameter all tie 51; assigning `iterator->index` ahead of the datum
 // address 47 (`398 B, +0x11d`, folds `add edi, [ebx+0x44]` while still hoisting `edi`); initializing `result = 0` at
 // declaration in a file-local step copy 132 (`393 B, +0x0`, and 138 with an early-return scan). Body unchanged at 65.
+// F576: a shared cursor checks the signed slot against its stored pool on entry and advance, tests
+// the bitmap there and returns the occupied slot for data_datum_iterator_set_current. Reading the
+// flagged key before the count update gives 0 at 393/393 with the first slot, previous slot or iterator
+// as input. Returning a pointer and slot also gives 0 but loses the cache walks. Returning the full
+// iterator step with or without the end stores gives 82 (outlined). The shared slot search keeps
+// 0x123680, 0x1fb6f0 and 0x12ddd0 matched without their volatile limit reads. The full check loses
+// 0x41640 (4), 0x54590 (2) and 0x24cf66 (2 at +0x3bd, EDI and ECX loads reversed), and raises
+// 0x22850 from 124 to 126. Held as a patch. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

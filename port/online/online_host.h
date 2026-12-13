@@ -13,6 +13,15 @@
    same layout under the game's ABI and the host's (4-byte fields and byte
    arrays, nothing wider).
 
+   Names: the host side must never refer to a name the game side defines
+   with C linkage (the game's standard-call names, such as the sockets'
+   start-up, clean-up, last error, close and control calls). On this host
+   those are other words than the host's own; on Windows the system's
+   socket library exports the same five, and a host file that imported one
+   would bring the system's function into the link beside the port's. A
+   Windows host side reaches them through other names or looks them up at
+   run time (README.md, "On Windows"); build_test.py checks the rule.
+
    Built only when PORT_ONLINE_NATIVE is defined; without it the port stays
    offline and online_offline.cpp answers every call. */
 #ifndef PORT_ONLINE_HOST_H
