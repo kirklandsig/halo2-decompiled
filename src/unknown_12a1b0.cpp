@@ -4348,6 +4348,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // inline `current_alternate`, member flag-test helper, named start-sound local, `distance` before `maximum` and inline
 // max-distance helper tie 717/739; walk-loop cached sound-definition local 773 (2452 B, frame 0x38); file-local
 // old-end fade helper outlines (839 at 2388 B). Body unchanged at 495.
+// M3 lane 3 r384 (H2M_FAST with 0x21aeb0, 0x21b070, 0x21cf80, 0x21b940, 0x21bd00 and 0x21be20, all MATCH each run;
+// control 495 at 2504 B). Allocator reading: the flags byte (four reads) takes EBX on main; retail's EBX is the constant
+// 1. Re-measured: `alternate` declared inside the definition guard 656 (2488 B; the entry is then retail's to +0x68, EBX
+// = 1, and the energy loop loses its jump over the padding). Forms: the lookup-miss arm's `goto done` as `return
+// result;` 498 (2518 B, retail's length; lead, the count rises); that with `alternate` inside the guard 649 (2500 B);
+// `maximum` set by if / else in place of the ternary 495; `minimum` so 495; the position declared ahead of the gain
+// 495 (the 495s the same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
