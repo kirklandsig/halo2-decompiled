@@ -1582,6 +1582,22 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // main 456: magnitude3d + vector3f_scale 663, PIN macro 663, cross3f_staged + separate velocity 680 (+ stepwise 680),
 // full-xy + two vector2d_from_points2d on main 488; on held 139 + separate velocity 198; per-side Y + two
 // vector2d_from_points2d 688..714. Body unchanged at 456.
+// M3 lane 5 r323 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0, MATCH each run; control 456; lane 5 r318's held
+// 139 lead rebuilt on today's file 139 at 3499 B, first +0x100). Frame reading on the 139 lead: the position output
+// (7 references, density 583 per 1000 bytes) packs above the slot shared by the add's sum, the late copy of the
+// steering vector and the 0x1f9760 output (8 references, 666), so it lands at +0x8c where retail has it at +0x80;
+// retail reads the position's y once in each arm of the side test (the y offset added in the arms, the x offset after
+// the join), one more reference, which ties the two densities. Forms on the 139 lead: the offset point written out
+// in the difference (no named point) 650 (3516 B, frame 0x8c); the arms setting the offset point's y and then x
+// directly 765 (3538 B: the point is stored in each arm, though the position now packs below the shared slot as
+// retail's); the same with the factor first in each product 765; the arms' products written i first 718 (3480 B);
+// the factor started at the half width, negated in the else arm, with the y in each arm and the x after the join 681
+// (3499 B, first +0x60: the position and the sum take retail's homes, but the side test's scalar cells move). Reading
+// of retail's rows there: each arm copies its factor (the half width or its negation) into one register, adds the
+// position's y to its own product, and the two arms' x rows (factor times the perpendicular plus the position's x)
+// are one shared tail, as if both coordinates were written in each arm, y first. On that reading: the two
+// coordinates as scalar locals set in each arm, y first, with no named point 732 (3515 B, frame 0x8c); the same with
+// the named point built from them after the test 753 (3537 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

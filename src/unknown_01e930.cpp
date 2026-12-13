@@ -1050,6 +1050,16 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // (same code: dropped whole); the retry written out with `start` zeroed at the top and assigned from the reader
 // 315 (1064 B: no entry stores either); the texture format as a named `short` for its three uses 294 (same code);
 // the texture outputs declared at the function's top 294 (same code). In place unchanged at 274; body unchanged.
+// M3 lane 1 r242 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; 0x155e50, 0x1565e0,
+// 0x1566c0, 0x156620 and 0x1568d0 MATCH each run; in place unchanged at 274; main's body moved there 272). Lane GA's
+// function_80e14 lead rebuilt: 294 at 1087 B, aligned 18 of 291. Reading from a register trace of that lead with the
+// file's flags set to /arch:SSE: the constant 10 is one candidate with three references (the texture call's push and
+// the format store cost nothing, the 0x1358c0 argument move costs one) and is left uncoloured, where retail colours it
+// into EBP across the texture call, the protect and both status updates; no other candidate is near it. On the lead:
+// `block` declared NULL at the top and assigned from the helper 294 (same code); the surround arrays with initialisers
+// instead of interleaved element stores 294 (aligned 20); one `large` bool for the size and the movie open 280 (1098
+// B, aligned 73); the sound object read at each use 275 (1098 B, aligned 83); the texture outputs declared after the
+// movie checks 294 (same code). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

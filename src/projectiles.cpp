@@ -2742,6 +2742,14 @@ real game_time_get_seconds(void);
 // `mk=38`), `cross3f_staged` `287`, target pointer + direct position `303` (`291` with `to_target` pointer), post-clamp `long`/
 // `short` salt (or swapped params) `404`/`405` (`0xf8eb0 982`), and by-value `direction_from_angles` + 2-stmt drift `PIN`
 // `231` (`1468 B, +0x20d, fr=0x30`). Body unchanged.
+// score 332 (was 332): M3 lane 15 r224 (H2M_FAST with 0xf8eb0, 982 throughout). Retail takes the index on the stack
+// and the aim point in EBX; ours takes the index in EAX with the salt in ESI from the top. The drift rotation through
+// the bipeds rotate helper with point_offset_along_vector 348 (a listed form); three exits (point setters on the aim
+// point in the drift and wander arms, a copy in the last) with a `short` salt at the top 363 (1474 B, convention
+// unchanged); `center` declared ahead of `definition` 332 and `center` as a pointer to const 332 (same code each); the
+// wander direction through direction_from_angles with point_offset_along_vector 345 (a listed form); the lead written
+// `target_speed * lead_factor * time` 332 and the drift angle from the clock call with no time local 332 (same code
+// each). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

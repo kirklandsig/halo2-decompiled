@@ -1595,6 +1595,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // 3-iteration `accel.n[axis]` loop re-inlines `0x38390` (`930`, `3643 B, c=2, ret 8`); post-gravity / post-velocity
 // `particle->lifetime = life` on the fixed base `790` (`3467 B, 853/856, mk=54`) / `804` (`3453 B, mk=59`). Still
 // BLOCKED-BY `0x38390` inlining and lifetime-arm tail-merging. Body unchanged at 822.
+// M3 lane 1 r242 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// +0x17; 0x38390 still expanded in every form). Forms: the player count read through a file inline getter at each of
+// the clamp's three uses 822 (aligned 730 against 741: only the inverse transform's rows move); the gather's deltas
+// declared z, y, x 830; the exclusion radius read ahead of the `inside` clear 822 (same code); the exclusion deltas
+// declared z, y, x 822 (retail's z-first schedule there, nothing else moves); the structure pointer read ahead of the
+// culling radius 822. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

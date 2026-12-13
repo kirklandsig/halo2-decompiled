@@ -1602,6 +1602,18 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // mask store 22, ahead of the memsets 22; the member copy through memcpy 22; the players buffer declared ahead of the
 // machines buffer 22 (the six the same code); the member count read at the block's top, ahead of the variant 126; early
 // returns in place of the result flag 142 (first +0xc). Body unchanged.
+// AC699 used an indexed member copy and per-slot mask memcpy with/without the count
+// guard. Constructing the stored pair in place, selecting its links or filling them
+// in a method 36, clearing both after construction 39, selecting by value 177
+// (frame 0xec0). With the guard, direct tests vs preset pair, taking the controller
+// address inside the occupied arm 8/36, keeping it until the next test 97/105.
+// Choosing output on presence or assignment 100/66 or 101/66, choosing input on
+// assignment 95/105. Binding both slot records before either test, between or
+// after both 11/39 each. Testing a temporary pair directly, selecting its status,
+// testing the selected temporary or filling an empty pair on success 36 each.
+// Clearing the view on failure 153, choosing between two views 39. NOT kept: 8
+// and 11 copy the mask for one use. The 36s fix the branch order but move the
+// session to ESI (callers 69/94).
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

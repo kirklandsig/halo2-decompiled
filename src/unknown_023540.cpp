@@ -535,23 +535,6 @@ void function_22850(void)
         g_5093f4 = false;
 }
 
-struct s_487b10_arena
-{
-	byte initialized;
-	byte field_01[7];
-	long field_08;
-	byte data[0x27000];
-	long count;
-	byte active;
-	byte field_27011[3];
-	long field_27014;
-	long field_27018;
-	long field_2701c;
-	byte field_27020[0x20];
-	long record_count;
-	byte records[0x6000];
-};
-
 s_487b10_arena g_487b10;
 
 #include "camera_storage.h"
@@ -615,9 +598,9 @@ void function_2b5d0(long mode, long count, long players, long layout, s_223240 c
 // @retail 0x1d660
 void function_01d660(void)
 {
-	g_487b10.field_08 = 0;
+	g_487b10.workspace.size = 0;
 	g_487b10.count = 0;
-	memset(g_487b10.data, 0, sizeof(g_487b10.data));
+	memset(g_487b10.workspace.data, 0, sizeof(g_487b10.workspace.data));
 	g_487b10.active = false;
 	g_487b10.field_27014 = 0;
 	g_487b10.field_27018 = 0;
@@ -1013,7 +996,7 @@ real *table_entry_data(
 {
 	byte *base = NULL;
 	if (handle != NONE && !(handle & 0x80000000))
-		base = g_487b10.data + (handle & 0xfffffff);
+		base = g_487b10.workspace.data + (handle & 0xfffffff);
 	return (real *)base;
 }
 
