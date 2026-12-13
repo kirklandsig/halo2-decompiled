@@ -1671,6 +1671,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // 295 (`1473 B`), `fwd` pointer from copy through Rot-2 only 370 (`1481 B`, breaks 0x1726d0 1 and 0x170fd0 442), `up`
 // pointer for `cross3f` and Rot-2 only 307 (`1466 B`), `fwd` pointer for `k,j,i` `diff` only 289 (`1474 B`), zero-
 // initialised `m = { 0 }` 281 (`1471 B`), zero-initialised `diff = { 0, 0, 0 }` 199 (same code). Body unchanged at 199.
+// M3 lane 3 r383 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 126 each
+// run; control 199 at 1468/1464 B, aligned 176). The closing dot as dot3f(&view->forward, &original) 302 (1464 B, aligned
+// 251: the tail then reads the forward components through EAX as retail, but the helper renumbers the first rotation);
+// with the arguments swapped 302 (same code); either one with the differences written k, j, i 302 (aligned 253); the
+// clamp's `limit` declared at the top, after the forward copy or ahead of the cross product 199 each (same code). Body
+// unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

@@ -1511,6 +1511,14 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // breaks all 5 callers), inline `cross_i` + retail operand order + `dot3f(axis, vector)` 140 (`884 B`, breaks 0xe3910
 // 141), inline `cross_i` + `cross_k` first 149 (`880 B`, breaks all 5), inline `cross_i` + axis-first pointers 153
 // (`889 B`, breaks 4); all keep `fr=0x1c` on 0x117dd0. Body unchanged at 114.
+// M3 lane 3 r383 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x1eb640, MATCH each run; control
+// 114 at 884/880 B, aligned 86, masked 43). Reading: the missing frame cell is the rotation's cross_j: retail keeps
+// axis.i in memory and the global's k in XMM4 and spills cross_j to +0x18 (shared with the random integer and the wave
+// temporaries), where ours loads axis.i into XMM6, re-reads the global's k and keeps cross_j in a register (cross_k is
+// spilled to +0x10 in both). A forced-ranking search over 60 decisions left the count unchanged. Forms: the turn axis
+// declared at function scope, first or after the definition, 114 each (same code); sine and cosine named after the axis
+// draw 162 (863 B); the rate, then the time product, then the fraction 121 (884 B); that with the named sine and cosine
+// 169 (863 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

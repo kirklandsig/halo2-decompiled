@@ -1463,6 +1463,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the barrier 31. A forced-ranking search on the 29 form (24 single decisions) gives nothing below 29: the folded data
 // load and the entry push are not register choices. Lead: the view is the first form here that loads the slot ahead
 // of the compare without a record; retail loads it after the pool's data load, which stays separate. Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6): an always-inline (actor,
+// state) routine for the busy test and the arms whose state parameter is advanced to the point in the flags arm, with
+// the barrier ahead of the call, 6; the same routine given the slot cast as its argument with no state local 6; the
+// same routine with the barrier at its own head and none in this function 6; the state as a pointer reference bound
+// to the slot parameter, with the barrier, 6 (the 6s the same code); the flags test inverted with the 0x86 and 0x50c
+// arms nested in its then-arm and the flags arm in the else 38 (209 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
