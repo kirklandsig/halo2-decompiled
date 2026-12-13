@@ -4640,6 +4640,19 @@ enum
 // (1889 B); `reported` declared just ahead of the pass loop 316 (1889 B); the parent test written
 // `object_count - i > 1` 313 (1885 B); the definition formed from a named pointer to the tag element 309 (1885
 // B). Body unchanged.
+// M3 lane GC r61 (14 compiled untried fast trials + 1 repro with all 11 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210 and 0xdc230 MATCH throughout; control 309 at
+// 1885/1880 B, +0x21, al 92, mk 21; body unchanged): on HEAD 309: `accumulator.damage *= function_dc230(...)`, a
+// file-local inline mode-4 predicate at all three sites, a three-site `owner` pointer (event player, owner stores,
+// `0xd6800`, keeping `data->owner.team` direct), and `i` declared ahead of `objects[]` all tie 309 (1885 B, same
+// code); the existing `s_tag_block_of` template on the node, model-entry and region blocks 310 (1885 B). On the
+// rebuilt 229 held lead (1881/1880 B, +0x32, 534/533 insns, al 36, mk 9): `accumulator.damage *=`, the mode-4
+// predicate, the three-site `owner` pointer, `i` ahead of `objects[]`, flipped parent-walk `if/else`, nested
+// `0xdb210` flag-or-info `if`, and reading `accumulator.field_4_2` at every pre-damage/shield/body/reported site
+// except the two `info->flags` tests all tie 229; `s_tag_block_of` on the three blocks 230; `definition` ahead of
+// `friendly`, `body_children`, `shield_children` 237 (`+0x1c`, al 43, mk 17). All four remaining allocator choices
+// (`lea` def head, count `EDI`/`lea`, inlined `0xd5b60`/def scratch swap, and kill-block `EBX` vs `ESI`) stay
+// unchanged. Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
