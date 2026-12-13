@@ -410,6 +410,28 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // 25/25 calls: every stack slot in the 0x19a4 frame including `sound_position` `[esp+0xd0]` and the entire tail from
 // the `n` loop to `ret 4` match retail verbatim except the 2-insn `facing` dot load order). Body unchanged; still
 // BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r66 (12 clean single-file untried compiled fast trials + 4 restored `/Ob1` diagnostics with 0x50690,
+// 0x507e0, 0x516d0, 0x131bb0, 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19,
+// fr=0x19a4, 24/25 calls, al=376, mk=89; body unchanged): single-file trials (all keep 0x131bb0 expanded, 24/25 calls):
+// scale-first point-offset (`t * vector + point`), `a->i * b->j - b->i * a->j` staged cross, `(double)first->i` facing
+// dot, a file-local double-dot helper (on `first` or `&payload->first`), `m` loop as `while`, named colour-curve input
+// local with `&colour.rgb`, and `const` `payload`/`definition` pointers all tie 560; scale-first offset + `b->i * a->j`
+// cross + `(dx*dx + dz*dz) + dy*dy` distance 558 (-2, under keep bar); `j, k, i` point-offset 829 (3710 B); `arc_len`
+// local ahead of endpoint copy 789 (3710 B, fr=0x19a8); `j` loop as `while` 727 (3683 B). Restored `/Ob1` diagnostics
+// on 0x131bb0's file (`3580/3578 B, 25/25 calls`, NOT kept: flag + match-only scoped `ray`/order): scoped `ray` +
+// material/effect order alone 242 (`al=207, mk=48`), + scale-first offset + `b->i * a->j` cross + xzy distance 240,
+// + `j, k, i` offset + `first` double-dot 674, + `bases[0].position` before `scale` + `&payload->first` double-dot 235
+// (recovers retail's exact `fld [g_4b9dac]; lea eax, [ebp+0x28]; fmul [eax]` facing load order while swapping `j`/`k`).
+// Body unchanged; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GB r132 (13 untried compiled single-file fast trials + 1 pragma diagnostic with 0x50690, 0x507e0, 0x516d0,
+// 0x131bb0, 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, 24/25 calls,
+// al=384, mk=124; body unchanged): all 13 trials and `#pragma inline_depth(1)` (560, diagnostic) keep 0x131bb0
+// expanded inside 0x13be80 (24/25 calls). Tail `g_46713c = true` inside `if (!g_46713c)`, scoped `sound_position`,
+// opacity `(1/255)`-first order, and `alpha *=` compound assignments all tie 560 (identical code); `-sin(angle) *
+// radius` 559 (-1, worse aligned 397/137); `(6.2831855f / copies)` grouping 566; existing `cross3f` on 560 606;
+// `pack_color4f` after width/amount 747 (3642 B); dropping `effect_tag` local 764; `*up = *first` hoisted above flag
+// test 803 (3630 B); `function_507e0` inside draw `else` 843; `if (copies > 8)` clamp 902; fade `range` local 939
+// (3678 B). Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

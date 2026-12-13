@@ -845,6 +845,29 @@ void function_22fba9(c_class_1473c9 *screen)
 // `animating && text` 26; the animating flag typed `byte` 23; the model's definition as `pane->models + i` 23; the
 // block-18 inner counter declared in its `for` 23; the text test nested as `if (text) { if (animating) ... }` 23.
 // Body unchanged.
+// AC717: carrying the signed continuation test or refreshing the count after each iteration
+// scored 23 each for models, texts, both, grids or groups. Copying the screen at creation for
+// models or texts 23 each. Pairing owner and element inside the model, both final or all
+// loops 23/23/159, owner and ordinal for models or both 23/23.
+// Ending on a null parent, pane or table-field pointer after exhaustion for models, texts
+// or both 82/76/92, 94/100/123 or 96/105/130. Selecting the parent again for each model or
+// text 89/83. The 76 and 83 get both offset resets and the model push through ESI but use
+// EBX for the grouped resets and add a conditional move and branches to the text loop.
+// Keeping the signed decision separate and acquiring the parent on first entry for texts
+// or models 60/39, on every successful bound check 68/46. Both resets and the copy return.
+// Returning the animation type or record through an output only when active scored 23
+// each for models, texts, both or all lists. Testing the next index before advancing
+// from NONE for models, texts, both, cells, grids, groups, bitmaps or groups with
+// grids and cells scored 159/64/88/87/61/52/169/125. A template taking the factory
+// for groups and models, bitmaps and models, or all three (shared then local start)
+// scored 249/238/295/316 with field references and 258/243/331/336 with member
+// pointers. Both changed factory conventions. For models, texts, both, grids or
+// groups, clamping negative counts to zero only on entry scored 46/65/77/100/125,
+// only on refresh 78/51/93/70/104. The model refresh restores MOV and the direct
+// ESI push but clears earlier offsets from EBX and branches on the new count.
+// Advancing only on a successful next test scored 86/63/105/99/114. For models,
+// texts or both, clearing a continuation flag on exhaustion scored 62/84/114,
+// returning success from a checked step 78/56/90.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

@@ -1679,6 +1679,39 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // ten large aggregates in retail's exact stack order at frame 0x588 (-4 B vs retail 0x58c, 16 vs 17 scalar cells below
 // `local_4`): 1392/1390/1405 (6217 B), dropping `local_46` 1382/1370 (6238 B), + `local_25` `if/else` and `bool result`
 // 1440 (held as a patch). Body unchanged at 1291.
+// M3 lane GD r69 (21 compiled untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, imul 0/3, wf 0; body
+// unchanged): standalone on main: existing `rigid_body_keyframed` + `rigid_body_mass_get` methods on `local_49` 1406
+// (6185 B; + direct `return` 1397 at 6194 B); direct `return` alone 1295 (6242 B); `use_planar_velocity` + three
+// `field_82` ternaries in `62/64/63` order + `if/else` `local_65` 1686 (6518 B, frame 0x5c4, imul 3/3); `basis_dot_xzy`
+// on HEAD 1454 (6281 B); a file-local inline plane-projection helper copying `*local_46` on HEAD 1473 (6303 B, frame
+// 0x5dc); a file-local inline two-output decomposition helper at the closing projection 1310 (6217 B); a file-local
+// inline unique-handle append helper for the duplicate scan 1289 (6238 B, -2 under keep bar); pure real-forms combo on
+// HEAD (`basis_dot_xzy` + closing decomposition + unique-handle append) 1367 (6249 B). On a pure real-forms rebuild with
+// `if/else` `field_82`, paired `function_2079f0(..., true)`, `rigid_body_keyframed`/`rigid_body_mass_get`, plain-inline
+// impact-list accessors (`wf=1` throughout, `imul=0/3` without the three `field_82` ternaries, frame 0x5a0): base with
+// plane-projection helper 1480 (6167 B), keeping `local_46` 1507, direct `local_56` 1530, closing decomposition helper
+// 1459 (-21 on that base, 6167 B; + direct `local_56` 1526), ray direction before origin 1480, late speed limit 1464,
+// float static-friction scale 1495, without plane-projection helper 1575 (6071 B, frame 0x590), without `contact`
+// pointer 1441 (6183 B), `havok_object_get` + `component_time_step()` 1485, shared loop index 1484. Body unchanged at
+// 1291.
+// M3 lane GA r132 (19 untried compiled fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, imul 0/3; body unchanged).
+// Standalone on main (10 trials): early speed-change limit ahead of `getMass()` 1313 (6238 B, masked 504), named
+// mass bounds before `PIN` 1331 (6249 B), both 1316 (masked 502), 2-use wheel steering-weight local 1375 (6238 B,
+// 1455/1455), `scale_vector_by_double` static friction 1410 (6281 B, frame 0x5d0), `impact_data_set` 1356 (6238 B),
+// in-place `field_4c` 1409 (6223 B, frame 0x5c4, masked 440), single `if/else` planar-velocity length and pointer
+// selection 1327 (6238 B), scaled `normal_part` copy in the second projection 1489 (6319 B, frame 0x5dc), outer `for`
+// impact-list count reading `local_3->unknown20` directly 1354 (6238 B). On the held plane-projection helper base
+// (`imul=3/3`, both `function_2079f0` pads, `while`-first impact loop, `local_49` in ESI, frame 0x588): base 1447
+// (6189 B, aligned 568, masked 319), + early speed-change limit and mass bounds 1393 (6205 B), + single `if/else`
+// planar-velocity selection 1443 (6189 B), + closing two-output decomposition helper 1443 (masked 317), combined with
+// `vector3f_scale` inside the plane-projection helper 1398 (6189 B), with clean `if/else` `field_82` and late kinetic
+// root 1548 (6067 B, frame 0x590, reverts to `imul=0/3`); dropping `local_46` hits exact 6238/6238 B at 1402 (frame
+// 0x588, `imul=3/3`, aligned 580, masked 300; same 1402 with float wave tree; + dropping `local_51` 1390 at 6238 B,
+// masked 308): every aggregate from `local_4` through `local_36[16]` sits in retail's exact stack order exactly 4 B
+// below retail's 0x58c frame because `local_31` shares a lower slot instead of keeping its own cell beside `local_47`
+// and `local_67`. Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

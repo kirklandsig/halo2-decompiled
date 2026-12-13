@@ -3067,6 +3067,43 @@ real magnitude3d(vector3f const *v);
 // step 471 (2868 B, 628/629 insns, vertex cursor stays in EBX and `relative.i` still spills); ternary `clamped` 601
 // (2885 B, frame 0xb95c); `along` in `(i, j, k)` order 472 (2878 B); `if (count > 8) count = 8;` 591 (2896 B). Body
 // unchanged at 343.
+// M3 lane GD r68 (17 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, 635/629 insns;
+// body unchanged): on main (8 trials), `relative` computed ahead of the second `function_120790` call (or using its
+// return value directly) 623 each (`2903 B, +0x1`), inlining `amount` into `point_offset_along_vector` 520 (`2904 B`),
+// stepping a `point2f const *` pointer after the first reconstruction 602 (`2901 B, +0x13`), reordering `0x120790`
+// parameters to `(point, plane, axis, side, out)` across both callers 520 (`2904 B`, `0x120790` stays MATCH and
+// `0x17dd80` unchanged at `403`); swapped `dot3f(&relative, &perpendicular)`, `dot3f` for `length_sq3f` on `edge` and
+// `difference`, and prism-scope vector declarations all tie 343 (same code). On the held 112 lead (repro 112 at
+// `2875 B, 629/629 insns, al=82, mk=27`; 9 trials): `relative` ahead of second reconstruction (direct or via return
+// value) 349 each (`2886 B, +0x1`), inlining `amount` 474 (`2883 B`), stepping `point2f const *` 511 (`2876 B, +0x13`),
+// reordering `0x120790` parameters 474 (`2883 B`), `(j, i, k)` `edge` squared length + swapped `amount` dot 575
+// (`2888 B`), while swapped `amount` dot, `dot3f` for `length_sq3f`, and prism-scope vector declarations all tie 112
+// (same code). Body unchanged at 343.
+// M3 lane 3 r384 (H2M_FAST with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Allocator reading on main: the vertex cursor (7 references) is coloured after the costs are recomputed, once the
+// second reconstruction's coordinate copy has taken EBP (EBX carries a 2600 score for it), so the cursor takes EBX.
+// Forms: the separation's difference taken from the clamped end to the projected point 350 (2894 B); the edge arm's
+// negative ray cast ahead of the positive one 580 (2885 B); the perpendicular as cross3f of the plane normal and the edge
+// (the same candidate) 544 (2904 B); the radius test written `separation < radius * radius` 343 (same code); the
+// closest copy stored ahead of the nearest distance 347. Body unchanged.
+// M3 lane GA r132 (62 untried compiled fast trials + 1 repro across 3 batches with 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH, full 8-peer control 343 at 2896/2882 B, +0x2e, 0 caveats; body unchanged). On HEAD (343):
+// `cross3f_staged` on `side`, `vector3f_add_scaled` on `candidate` or `projected`, alphabetical local renames, and
+// a pointer-arg i/j/k dot helper on `amount` all tie 343 (same code); `middle` via `vector3f_add` + `vector3f_scale`
+// 464 (2872 B), + `distance3d` 455, `distance3d` alone 520, `normalize3d` 606, `radius_squared` / `point_count` /
+// `edge_len_sq` / dropping `prism` 663/663/663/684, inline i/j/k dot 618 (all three 649), `basis_dot_xzy` 605,
+// `vector3d_from_points3d` + `dot3f` on `along` 618. On the held 112 lead (re-measured 112 at 2875/2882 B, +0x2e,
+// 629/629 insns, masked 16): `vector3f_add_scaled` on `candidate` or `projected`, reverse renames, plain casts,
+// swapped `dot3f`, and pointer-arg i/j/k, i/k/j, or j/i/k dot and swapped-operand cross helpers all tie 112 (same
+// code); `cross3f_staged` on `side` or `perpendicular` 189 (2863 B), swapped `cross3f(&plane.n, &edge)` 502 (both
+// 503), `middle` via `vector3f_add` + `vector3f_scale` 446, `distance3d` 474, `edge` before `relative` 504 (628/629),
+// pointer cursor 511, `endpoints[2]` / inline `next` / `<`/`>` `along` 588/588/593, `edge_len_sq` / `point_count` /
+// `radius_squared` / no `prism` 620/620/625/647, inline i/j/k or i/k/j `amount` drops `relative`'s 12-byte home to
+// frame 0xb958 (609/625, + j/i/k `edge` 314). `basis_dot_xzy(&perpendicular, &relative)` keeps retail's exact 0xb964
+// frame and reproduces retail's `[esp+0xec]` `relative.j` spill and `dot3f`/`amount` schedule verbatim (574 at 2876 B
+// across cross/dot variants; 540 with `edge` first), leaving only the `perpendicular` i/j register swap and cursor
+// `EBX`/`EBP` swap. Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

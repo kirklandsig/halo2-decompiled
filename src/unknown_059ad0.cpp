@@ -5302,6 +5302,36 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // return result;`, `goto accept;`, `silent = true; goto exit;`, or `return true;`, with/without `invalid` bool and
 // `sender == NONE` first) 352..372 (`1231..1265 B, xor=0`). None coloured `result` into `AL` across `same`/`better`.
 // Body unchanged at 295.
+// M3 lane 2 r229 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520, MATCH each run;
+// control 295 at 1264/1264 B, first +0x2a, aligned 90 by instruction, register-masked 133 rows in 28 runs). Rebuilt
+// for reference from the notes above: the two-flag base 96 (aligned 14) and lane 6 r301's wrapper lead 94 (first
+// +0x94, aligned 10, 5 without the end padding: only the kept arm's five rows and its jump targets differ).
+// On the wrapper lead, the kept arm (all new, none lower): the kept arms `return result;` 98 (aligned 14: the two
+// jumps reach a separate `mov al, 1` exit laid behind the post-disconnect epilogue, the store stays an immediate and
+// `same` is still tested through AL); `return true;` 98 (the same code); the test negated, `if (!same && !better) goto
+// disconnected; return result;` 98 (the same code); two statements, `if (same) return result; if (better) return
+// result;` 122 (first +0x1c4); the kept arms `goto done;` into the wrapper's own return 94 (the lead's code: the edge
+// is threaded to the accept copy either way); `result = true;` first with both update arms nested under `if (same ||
+// better)` 232 (frame 0xe0, first +0x8); each update arm ending in its own `return result;` 247 (1244 B, frame 0xe0).
+// Reading of the colouring order on the `return result;` form: every 1 in this function is one constant candidate,
+// live from the first flag store to the last and far below zero (about -90), so it is never held in a register;
+// `result` is one candidate over the whole body (about -65). Retail's `mov al, 1` and store from AL ahead of the two
+// kept jumps is therefore neither the constant nor the variable: it is a short-lived value that the store and both
+// returns read, which no form of a literal `true` or of `result` gives here. Body unchanged.
+// M3 lane GC r68 (36 untried compiled fast trials across 5 batches with all 7 matched peers 0x5e3f0, 0x58d90, 0x58d20,
+// 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged):
+// on clean HEAD (4), `long owner = session->value10;` ahead of `network_observer_channel_timed_out` 360 (`1264 B`),
+// zero-goto `bool valid = true;` assigning `result = valid;` 315 (`1264 B`), inverted `if (selected != NONE && selected
+// == ...)` with `else goto refused;` 295 (same code), and duplicating the disconnect inside `if (!same && !better)`
+// without `goto disconnected;` 338 (`1239 B, +0x8`). Testing non-literal kept-arm values (`result = !invalid;`,
+// `bool ok = !invalid; result = ok; if (same || better) return ok;`, `bool valid = true; ... result = valid;` with
+// `goto done;` or `return valid;`, `result |= true;`, `bool r = (result = !invalid); return r;`, block-local
+// `bool accepted = true;`, pre-update `bool handled = false; ... handled = true; result = handled; return handled;`,
+// and inline `if (!same && !better)` disconnect) across four flag-base layouts (early-exit `363`/`358`, nested `state
+// != 9` `364`/`359`, single-exit `357`, and split-range `244`): every single variant still folds `valid`, `!invalid`,
+// `handled`, and `result |= true` into the global constant `1` candidate (`mov byte ptr [esp+0xb], 1`) instead of
+// emitting retail's `mov al, 1; mov [esp+0xb], al` (`363..383` on early-exit, `364..384` on nested, `357..363` on
+// single-exit, `237..244` on split-range). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

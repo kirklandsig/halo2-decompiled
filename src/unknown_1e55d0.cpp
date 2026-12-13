@@ -1065,6 +1065,42 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `if/else` tie `4` (still `xmm3`/`xmm0` swapped after `0xb87b0`); value-arg bounds helper 182 (`1180 B`); split `bool
 // ok` bounds 139 (`1168 B`); dropping the address-taken physics ref 36 (`1164 B, +0x175`). Still BLOCKED-BY 0xb7430.
 // Body unchanged at 262.
+// M3 lane GD r68 (Machine 3 review): reached a byte match (1164/1164 B), held as a patch, not kept. It needs three
+// reverted forms: an address-taken pointer temporary for the physics parameter, a one-bit bitfield view of the input
+// flags read through TEST_FIELD_BIT, and a file-local inline copy of 0xb7430's body. With the temporary dropped: 32
+// (+0x175); with the bitfield dropped: 204; with both dropped: 204 (all 1164 B). Body unchanged at 262. Still
+// BLOCKED-BY 0xb7430.
+// M3 lane GD r70 (20 compiled untried single-file fast trials + 1 repro across 2 batches with all 14 matched peers
+// 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450,
+// 0x1fa810, 0xa9f70 and 0xdc370 MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body
+// unchanged): on HEAD (8), typed character-physics struct, dropping `state` alone, and dropping both `state`/`input`
+// tie 262 (`1192 B`); inline double-eval `MAX` in capsule ctor arg + `0.5f * margin` 267 (`1196 B`);
+// `(bool)((**(dword const **)(input + 8) >> 5) & 1)` + `MAX` ctor 277 (`1204 B`), + store-before-bind `velocity` 283
+// (`1208 B`), + `if (current->v5() == 0x17)` compound check with `shape` local 278 (`1232 B, al=70, mk=50`), +
+// `switch (INPUT_SHAPE(input)->v5())` 256 (`1212 B`, NOT kept: -6 under bar, longer than retail 1164 B, collapses
+// retail's three `v5()` calls). On the held `1164 B` patch (12 untried): `(bool)((**(dword const **)(input + 8) >> 5)
+// & 1)` produces byte-identical code to the reverted 1-bit bitfield view (both 97 on 1-level move helper; 2 at
+// `1164/1164 B, +0x2a2, 341/341 insns, al=2, mk=0` on 2-level move helper, eliminating the bitfield view); without the
+// address-taken `physics` temporary, 2-level move helper + `velocity` pointer or ref scores 34 (`1164/1164 B, +0x175,
+// al=6, mk=4`, leaving only `movss [ebx]; mulss xmm0, xmm2` vs `movaps; mulss [ebx]` and `xmm1`/`xmm3` reload swap;
+// separate move-object local 35; dropping `state`, `input`, both, or adding `byte mode` local all tie 112 on 1-level
+// helper; `y,z,x` position 41; per-axis `rate` 164). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r69 (18 compiled untried single-file fast trials across 2 batches with all 14 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70
+// and 0xdc370 MATCH every run; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (8), widening
+// `capsule_update_1e55d0` to handle the whole `!same` chain (`== 7`/`== 4`/`== 0x15`/`else`) still expands `0xdc370`
+// (`262` alone; `280` at `1224 B` with retail's `if (v5() == 0x17)` compound check); ternary flag store inside
+// `capsule_update_1e55d0`, existing `havok_object_get` for the `+0xd4` tail lookup, and upper-limit-first bounds all
+// tie `262` (`1192 B`); direct `*(long *)(state + 4)` at every use in the move block `294` (`1216 B`); inline active
+// bit tested at both uses `260` (`1192 B`, -2 under bar); scalar `real` position stores `250` (`1184 B, +0x5b`, NOT
+// kept: retail copies as 3 dwords and first diff regresses). On the held `1164 B` patch using plain `(bool)((flags >>
+// 5) & 1)` (10 compiled untried; held as a patch): with double-eval `MAX` clamp, `move_index` local, a file-local
+// inline copy of `0xb7430` re-fetching `object`, and an address-taken `physics` pointer temporary `3` (`1164/1164 B,
+// +0x29c`, only post-`0xb87b0` `xmm` reload order; without `move_index`/`MAX` `97` at `1168 B`); dropping that
+// temporary `35` (`1164/1164 B, +0x175`; `112` on `1168 B` base), with existing `point_offset_along_vector` `34`,
+// existing `vector3f_add_scaled` `34`, a `point3f const *` origin pointer `35`, `rate` before `position` with
+// `velocity.{j,k} * rate` `35`, existing `real_point3d_set` `112`, and a shared `s_game_time_globals *` local `348`.
+// Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

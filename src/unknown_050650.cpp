@@ -2245,6 +2245,11 @@ struct s_actor_looking_structure_view
 // up-axis pointer local between the angle and the rotation 39, declared beside the direction array 48; the up-axis
 // pointer between the fraction and the angle with a direction pointer for the probe and the grouped score 73.
 // Re-measured: the dot3f score with the up pointer between the fraction and the angle 50. Body unchanged.
+// M3 lane 3 r384 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4): the angle, then the
+// fraction, then the copy at the loop body's top 4 (same code); the loop's hit test read as `(byte)trace.unknown00` 14;
+// both hit tests so 14; the entry test as `object_index == NONE && !(unknown229 || direction_locked)` 4 (same code); the
+// facing copied once into a `vector3f const` local beside the array and copied from it in the loop 223 (940 B). Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2881,6 +2886,22 @@ struct s_actor_looking_turn_request
 // `actor->output_flags` directly 590 (`1956 B, fr=0xc4, mk=201`, confirming retail's tail lookup). Restored diagnostic
 // (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + `function_e70b0` + `bool` flags + direct looking writes 563 (`1984 B,
 // +0x12, fr=0xc8, al=308, mk=137`, also drops 0x1fdd90 to 40). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 1 r243 (fast screen with the eighteen listed callees, all MATCH each run; control 442 at 2016/2020 B, +0x2,
+// aligned 355, masked 179; body unchanged, eight new forms, none kept): the looking guard's last term as
+// `(actor->alert_state < 3 || !idle)` 441 (-1, under the bar); case 1's two flag stores swapped (`idle` before
+// `valid`) 442 (same code); the looking publish as `if (looking_valid) ... = direction; else ... = actor->forward;`
+// 579 (2080 B, +0xc); the marker arm's `aiming_cosine = -1.f` ahead of the direction copy 573 (1960 B, 0x1fdd90
+// still expanded); the reference vector's length in a named `real` before the `== 0.f` test 442 (same code); the
+// target-point block ahead of the attention flag 466 (2008 B); the override arm's flag as `forced = valid != 0` 551
+// (1992 B, +0x7, aligned 315, masked 161); the target point stored before its 0x8000 flag 457 (2008 B).
+// Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 11 r240 (H2M_FAST with 0x1fdd90, 0x2973f0, 0x2967b0, 0x2982f0 and 0x2980d0, all MATCH each run; control 442).
+// Retail shares the two unused idle cosines with the direction's slots and first/second with the turn vectors'; this
+// build already shares by lifetime (the unused looking cosine with direction.i, the idle looking cosine with `valid`),
+// so scopes do not move them: the query in a `__forceinline` helper holding the idle cosines 442; the side lookup in a
+// `__forceinline` helper holding first and second 442; both 442; the query in a block of its own with its result in a
+// bool 442; the idle cosines renamed to sort after the kept pair 442 (same code each). Still BLOCKED-BY 0x1fdd90.
+// Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

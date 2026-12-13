@@ -1924,6 +1924,24 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // after the scale block, beside the restricted flag, 196 (653 B); `failed` declared beside `waited`, just ahead of
 // the load call, 203; that with `waited` initialised false 203; `waited` and `failed` declared ahead of the priority
 // chain 206. Body unchanged at 188.
+// M3 lane 6 r319 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B). Retail tests the getter's value in EDI in the cached-flag
+// arm while the result sits in ESI. Forms: the getter's value in a named local, copied into the result at once and
+// tested in the cached-flag arm, 188 (same code: the copy folds); the fallback switch choosing a resource local, cast
+// into the result after it, 188 (same code); the candidate loop's counter declared at function scope 188 (same code);
+// the level and priority declared bare beside the flags 188 (same code); the named getter value with the copy into
+// the result after the throttle and cached-flag tests 177 (648 B, first +0x97; a statement moved past the throttle
+// branch where retail copies ahead of it, so not kept, as GC r8's form). Body unchanged.
+// M3 lane GD r72 (12 untried compiled fast trials with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450,
+// 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats on 0x12ce00; control 188 at
+// 651/658 B, +0x16; body unchanged): on HEAD 188: `priority = !((flags & 16) != 0) + 1` and `!((flags >> 4) & 1) + 1`
+// both 217 (`635 B, +0x3`, break `0x12c450` 15); `0.01f * (real)bitmap->level_bias` and two-statement `scale` add both
+// tie 188 (same code); `if (g_468841) ... else scale = bias;` 214 (`661 B`, breaks `0x12c450` 36); `result && (...)`
+// early-return test 213 (`659 B, +0x4`); `g_4e647a = true;` ahead of the fallback switch keeping single return 203
+// (`637 B`); `if (bitmap->flags & 0x200) { ... } else return bitmap->texture;` 197 (`658/658 B`); `E1` (`0x12c960`
+// result before build) + `!((flags & 16) != 0) + 1` 226 (breaks `0x12c450` 15). On rebuilt `65` lead (`656/658 B,
+// +0x38, 223/223`): renaming `result`/`restricted` in either alphabetical order ties 65 (same code, confirming the
+// slot swap is not name-ordered); `!((flags & 16) != 0) + 1` 164 (breaks `0x12c450` 15). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
