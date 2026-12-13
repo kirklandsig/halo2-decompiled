@@ -23,10 +23,13 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-12)
+## Latest whole-game build (2026-12-13)
 
-`python tools/game_build.py` on `main` at `fcf58e61f` (batch r1464, batch 602,
-#2057). The 2026-12-12 column is this measurement. Since batch r1446 (batch
+`python tools/game_build.py` on `main` at `d1332deba` (batch r1474, batch 612,
+#2071, and the port merge #2072). The 2026-12-13 column is this measurement.
+Every number is the same as on 2026-12-12 at `fcf58e61f` (batch r1464, batch
+602, #2057): the batches since then change function bodies and notes, and
+#2072 changes only `port/`. On 2026-12-12, since batch r1446 (batch
 587, #2036), one more object compiles, six more functions with source are
 reachable (retail method tables from Codex lane B round 628 and the batches
 since give them a place in the build), and the globals change as
@@ -36,14 +39,14 @@ zero ones; there the named globals went from 2732 to 2741 because Codex lane
 P's rounds 738 to 740 give shared strings and tables their own named globals
 at retail's addresses:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile |
-| Link with the stub files | links | links | links | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1888 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 11 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2740 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2740 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -70,19 +73,20 @@ replaces it.
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 6 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
 Of the 2740 named `g_` globals in the game image, 2637 hold retail's starting
 value, 89 match except for a pointer value that is not verified yet, 7
-differ, and 7 are zero where retail's value is not (2026-12-12, batch r1464).
+differ, and 7 are zero where retail's value is not (2026-12-13, batch r1474;
+the same as at batch r1464).
 Batch 599 (#2054) answers two of the port's stops in the game source.
 `g_4e9c8c` becomes the local players' view state inside `g_4e9bd4`, where
 retail keeps it, so there is one named global fewer. The four view limits
@@ -700,3 +704,18 @@ the logo, its text in the game's own font and the 3D scene behind them, about
 software, so a title frame takes a few tenths of a second to seconds, and the
 stencil test, fog and two texture modes are not done yet;
 `port/graphics/README.md` keeps the list.
+
+Since #2072 (2026-12-13) the device also runs the stencil test, cube maps
+and the dot-product texture modes, draws into the game's own render
+targets, and shares large draws between drawing threads
+(`HALO2_PORT_RASTER_THREADS`; the frames are the same with one thread or
+four). In the same 30 s run it draws 167 frames instead of 147. The Vulkan
+backend builds the pixel stage's shaders but does not draw with them yet.
+A scripted gamepad (`link.py --press`, or `HALO2_PORT_GAMEPAD_SCRIPT` for
+unattended runs) presses the buttons, and the run goes from the title
+screen through the profile choice, the main menu and the campaign
+difficulty into the first level's load (86% at 478 s). The next two stops
+are in the game source, in run order: a light shape record passed with the
+wrong size, then the physics step's scratch block, which nothing in the
+source writes yet. The runtime's files, threads, timers
+and memory also build for Windows now, from the same source.

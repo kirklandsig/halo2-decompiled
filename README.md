@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11196 retail functions now match byte for
+Decompilation is under way, and 11197 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11196 of 11326 game functions (2528952 of 2786206 bytes, 90.77%)
+matched 11197 of 11326 game functions (2531831 of 2786206 bytes, 90.87%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12665 of 17654 functions in scope (2823739 of 3904218 bytes, 72.33%)
+matched 12666 of 17654 functions in scope (2826618 of 3904218 bytes, 72.40%)
 ```
 
 Matched code so far includes:
@@ -138,12 +138,13 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
 | 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
 | 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
+| 2026-12-13, after batch 612 (#2071) and #2072 (r1474) | all 1888 | yes | 17 | 11 | 14 of 2740 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 93 more match except for a pointer that is not verified
+retail's is not; 89 more match except for a pointer that is not verified
 yet, and a check by content finds every one of their pointers right since
 #1985. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
@@ -212,7 +213,11 @@ So the work runs in stages:
    game's own data files, which are not in this repository and come from the
    user's own copy, it reaches the title screen and waits for START: the
    logo, its text in the game's own font and the 3D scene behind them, drawn
-   headless (the pixel stage still runs in software)
+   headless (the pixel stage still runs in software). Since #2072 a
+   scripted gamepad presses the buttons: the run goes through the profile
+   choice, the main menu and the campaign difficulty into the first
+   level's load (86% at 478 s), where the next two stops are in the game
+   source
    ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
 
 ## Build and check
