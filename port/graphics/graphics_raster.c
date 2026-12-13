@@ -86,6 +86,7 @@ static void port_triangle_of(struct port_triangle *out, struct port_vertex_out c
 		memcpy(out->color[i], corner[i]->color, sizeof(out->color[i]));
 		memcpy(out->specular[i], corner[i]->specular, sizeof(out->specular[i]));
 		memcpy(out->texture[i], corner[i]->texture, sizeof(out->texture[i]));
+		out->fog[i] = corner[i]->fog;
 	}
 }
 
@@ -127,7 +128,7 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
    the scale; a triangle is cut where w reaches the near plane along its
    edges (every output weighed there as well), and the pieces go back to
    the window the same way. */
-#define PORT_CLIP_PARTS 28   /* x, y, z, w, colour 4, specular 4, textures 16 */
+#define PORT_CLIP_PARTS 29   /* x, y, z, w, colour 4, specular 4, textures 16, fog */
 
 static void port_unproject(struct port_triangle const *t, int i, float const scale[3], float const centre[3],
 	float out[PORT_CLIP_PARTS])
@@ -139,6 +140,7 @@ static void port_unproject(struct port_triangle const *t, int i, float const sca
 	memcpy(&out[4], t->color[i], 4 * sizeof(float));
 	memcpy(&out[8], t->specular[i], 4 * sizeof(float));
 	memcpy(&out[12], t->texture[i], 16 * sizeof(float));
+	out[28] = t->fog[i];
 }
 
 static void port_project(struct port_triangle *t, int i, float const in[PORT_CLIP_PARTS], float const scale[3],
@@ -152,6 +154,7 @@ static void port_project(struct port_triangle *t, int i, float const in[PORT_CLI
 	memcpy(t->color[i], &in[4], 4 * sizeof(float));
 	memcpy(t->specular[i], &in[8], 4 * sizeof(float));
 	memcpy(t->texture[i], &in[12], 16 * sizeof(float));
+	t->fog[i] = in[28];
 }
 
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near)
@@ -283,14 +286,69 @@ static DWORD port_byte(float value)
 }
 
 /* the parts the pixel stage weighs besides the colour: the second colour,
-   then four stages of four texture coordinates */
-#define PORT_PIXEL_PARTS 20
+   then four stages of four texture coordinates, then the fog factor */
+#define PORT_PIXEL_PARTS 21
+#define PORT_PIXEL_FOG_PART 20
 
 static float const *port_part(struct port_triangle const *triangle, int corner, int part)
 {
 	if (part < 4)
 		return &triangle->specular[corner][part];
+	if (part == PORT_PIXEL_FOG_PART)
+		return &triangle->fog[corner];
 	return &triangle->texture[corner][(part - 4) / 4][(part - 4) % 4];
+}
+
+/* the texture coordinates' planes alone, with the arithmetic the
+   rasteriser's loop below uses for every part (the same single-precision
+   steps in the same order, so the drawing backend's level of detail for a
+   triangle is the software path's bit for bit) */
+void port_triangle_texture_planes(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4])
+{
+	float fx[3], fy[3];
+	int i, c;
+	for (i = 0; i < 3; i++)
+	{
+		fx[i] = triangle->x[i] - 0.5f;
+		fy[i] = triangle->y[i] - 0.5f;
+	}
+	{
+		float dx01 = fx[0] - fx[1], dy01 = fy[0] - fy[1], dx20 = fx[2] - fx[0], dy20 = fy[2] - fy[0];
+		float twice = dx01 * dy20 - dx20 * dy01;
+		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+		for (c = 4; c < PORT_PIXEL_FOG_PART; c++)
+		{
+			float da01 = *port_part(triangle, 0, c) - *port_part(triangle, 1, c);
+			float da20 = *port_part(triangle, 2, c) - *port_part(triangle, 0, c);
+			dtdx[(c - 4) / 4][(c - 4) % 4] = (da01 * dy20 - dy01 * da20) * inverse;
+			dtdy[(c - 4) / 4][(c - 4) % 4] = (da20 * dx01 - dx20 * da01) * inverse;
+		}
+	}
+}
+
+/* the depth's plane with the depth on w: one over w through the three
+   corners, with the loop's own arithmetic below */
+void port_triangle_depth_plane(struct port_triangle const *triangle, float plane[5])
+{
+	float fx[3], fy[3], d[3];
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		fx[i] = triangle->x[i] - 0.5f;
+		fy[i] = triangle->y[i] - 0.5f;
+		d[i] = 1.0f / triangle->w[i];
+	}
+	{
+		float dx01 = fx[0] - fx[1], dy01 = fy[0] - fy[1], dx20 = fx[2] - fx[0], dy20 = fy[2] - fy[0];
+		float twice = dx01 * dy20 - dx20 * dy01;
+		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+		float da01 = d[0] - d[1], da20 = d[2] - d[0];
+		plane[0] = d[0];
+		plane[1] = (da01 * dy20 - dy01 * da20) * inverse;
+		plane[2] = (da20 * dx01 - dx20 * da01) * inverse;
+		plane[3] = fx[0];
+		plane[4] = fy[0];
+	}
 }
 
 int port_triangle_perspective(struct port_triangle const *triangle)
@@ -426,7 +484,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				}
 				memcpy(dtdx, &dpdx[4], sizeof(dtdx));
 				memcpy(dtdy, &dpdy[4], sizeof(dtdy));
-				port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy);
+				if (port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy) && band == 0)
+					port_pixel_counts.past_level0++;
 				/* the depth's plane: the window z (weighed on the screen as
 				   the colours), or one over w, which is what the screen
 				   weighs evenly for w */
@@ -522,7 +581,7 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 							parts[c] = *port_part(triangle, 0, c) + dpdx[c] * ((float)column - fx[0]) +
 								dpdy[c] * ((float)row - fy[0]);
 					memcpy(texture, &parts[4], sizeof(texture));
-					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, shaded);
+					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, parts[PORT_PIXEL_FOG_PART], shaded);
 					if (!port_pixel_finish(pixel, shaded, pixels[column]))
 						continue;
 					memcpy(value, shaded, sizeof(value));
