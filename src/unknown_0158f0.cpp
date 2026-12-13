@@ -801,6 +801,14 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // the creation: two at the top 99; one at the top 99; one after the creation 99; one at the top of each NULL-test arm
 // 99; one before and one after the creation 99 (all 77). Only the one-pass block around the call itself (held) expands
 // it. Still BLOCKED by the creation's inline rating. Body unchanged.
+// M3 lane GC r57 (10 compiled untried fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged):
+// calling the palette creator inside a local struct destructor, a copy constructor, an `operator[]`, a guarded
+// constant-bool inline helper, a default-argument inline helper, a single top-level comma chain, and a
+// pointer/status union with the out-parameter wrapper all stay `99` (`30/95 B`, `0x1d3f0` `77`); inside `operator
+// bool() const` stays `99` (`30/95 B`, `0x1d3f0` `68`); a force-inline function-pointer getter `98` (`31/95 B`, `77`);
+// a member-initializer list computing all three fields `101` (`28/95 B`, `96`). The palette creation stays out of line
+// in every straight-line form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

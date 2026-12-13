@@ -5852,6 +5852,24 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // the yaw's sine and cosine named ahead of the rotation call 570 (2718 B); `facing`, `sine`, `cosine` and `left`
 // declared ahead of the special and wall flags 408 (same code); the first wall block's side vector declared with
 // `facing` at the block top 408 (same code). Body unchanged.
+// M3 lane GA r124 (24 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344, mk=177; body
+// unchanged): dropping `bool wall` and testing `TEST_FIELD_BIT((definition->biped.physics.flags >> 3) & 1)` at all 3
+// `if`s still CSEs into `[esp+0x13]` with retail's exact `0xe02c8..0xe02d8` `ecx`/`cl` bytes (`438` HEAD at `2721 B`,
+// `431` on the `399` pre-check `bool special` + mode-6 `changed = true` lead at `2725 B`, `434`/`427` with hoisted
+// `a`/`b`), while `(definition->biped.physics.flags & 8) != 0` spills frame to `0x7c` (`572` at `2712 B`). Combining
+// that inline `wall` bit-test with `399` + `turned_j`-first + `cross3f(&side, &biped->up, &turned)` + unsigned
+// `sizeof(orientation)` `node_count` with hoisted `a`/`b` + `limit = 0.99f` override (same with or without nested
+// `if (physics_mode != 3)`) hits `458` (`2726 B, 651/650 insns, al=415, mk=229`), matching `special`/`wall`/`limit`/
+// `movaps` turn-sine negate, all 20 `clamp turned` insns, all 30 `node_count` + store + mode-6 entry insns, and pitch
+// `i`/`j` rows with mode-6 aligned at delta 0 (but `limit` override swaps `yaw`/`pitch` slot `+0x14`/`+0x18` and flips
+// `biped_rotate`; dropping `limit` `609`, keeping `bool wall` `539` or without `limit` `509`, adding `wall1` `cross3f`
+// `575`). Other untried forms: `395` (`399` + hoisted `a`/`b`) + `clamp` `cross3f` + `turned_j` `587`, + `wall1`
+// `cross3f` + `turned_j` `598` (`mk=214`), + `facing` `cross3f` alone `534`, + both second `cross3f` (`facing`+`turned`)
+// `560` (`2712 B`); a file-local node-block helper taking `&count` `574` HEAD / `567` `399` (`2722 B, mk=218`); a
+// file-local two-vector pitch helper (`inline` calls out-of-line at `584`/`571`; forced-inline inlines at `565` HEAD
+// `2712 B` / `556` `395` `2713 B, al=379`, flipping pitch rows to `axis` first); pitch `cosine` before `sine` `471`.
+// Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

@@ -1292,6 +1292,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // activation after both simulation queries with active / idle tests 650/647, after the marker
 // 659/659, accumulating both queries into activation 898 at 4259 B but with a 0x1d8 frame.
 // All twenty keep 32 calls. Retail shifts the two copies independently and reserves 0x1d4.
+// M3 lane 8 r311 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550,
+// MATCH each run; control 626 at 4250/4259 B, +0x14). Forms: the attached component's rigid-body count named once
+// for both clamp arms 665 (4252 B); the four record flags typed byte 917 (4270 B, +0x9); block 4's matrix product as
+// its own statement ahead of the quaternion conversion 626 (same code); the first rigid body fetched at each of its
+// two uses (no pointer local) 626 (same code); the bit-13 test ahead of the entry flag in local_1 781 (4256 B). Body
+// unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

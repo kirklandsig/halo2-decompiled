@@ -2446,6 +2446,24 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // (no aggregate copy) 573 (2152 B, +0x19: retail copies the lightmap as words first); the lightmap's limited colour
 // renamed to sort ahead of the base's 501; the biased colour renamed to sort ahead of the normal 501 (both the same
 // code: these stack homes do not follow the names). Body unchanged.
+// AC r698, current order / earlier 138 order with scale0 accumulation. Limiting the bit index to
+// the word 496/553, bit_vector_test on type or both bits 637/623 each (0xd4080 218), on default
+// 535/297. Named default bit 501/138, through TEST_FIELD_BIT 535/297, with the type through
+// bit_vector_test 637/623 (0xd4080 218). Both tests on a local word 597/575 (0xd4080 219).
+// The 138 still tests EBX first and has five trailing int3s. NOT kept: order, 496 at 2198 B.
+// Sample through pin_real 531/138 or with a single return 525/360. The common s_function_data
+// layout 501/138, single return 525/360, pin_real 531/141, both 525/363. The 360s fix the normal
+// copy and x87 order but store scale1 ahead of its remap.
+// particle_direction_squared_2b on the normal 524/288, scale_particle_vector_2b on the colors
+// 525/370, both 528/254. Taking the input length with length_sq3f leaves the square-sum forms
+// 524/288 and 528/254. At 288 the normal copy and sum match but the base pin still spills.
+// Two RGB terms with vector3f_add 473/489, primary through vector3f_scale 518/477, scaling
+// the product by two or by the square then two 544/484 or 440/481 with either scale helper.
+// NOT kept: 473 grows to 2199 B, 440 to 2192 B with more aligned differences. Adding the bias
+// with vector3f_add from an aggregate or vector3f_assign 504/159 or 504/148.
+// Accumulating in color2 on current / 288 square-sum order, vector3f_add_scaled 514/537, adding
+// the primary directly or after scaling 574/555 or 579/551, adding to the primary in color2
+// 583/564 or 580/576. All ten grow the frame to 0x2c, 0x3db00 8, 0x3dfe0 14, 0xd4080 486.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3260,6 +3278,27 @@ real function_30bf0(vector3f *vector);
 // 25/25/35. At 16 (1870 B) the j dot operands and the first and last
 // projection sums still reverse. Held as a patch. NOT kept: one-caller
 // helper, order, test-set flag and one-use destination pointer.
+// AC697: On 16, rotate_direction 22, angle_radians_112e20 16, both 22.
+// vector3f_negate_ab on the copy before taking the turn destination 35,
+// sharing the destination with either negate 130 each, also with
+// rotate_direction. Copy through the turn destination 219.
+// Taking the destination alone / with the axis at conversion, one RGB
+// macro for the quarter and final bounds 16/29, typed bounds 829/829,
+// in-place final colours 16/33. The last 16 gets the i projection but
+// moves the comparisons across colours. Keeping the primary direction
+// from the call or its negate 37/46 each. Direct blend and turn 25/35,
+// also separating the interpolation, including the copy or the negate.
+// Interpolate or interpolate and copy before the turn 36/51 each.
+// Include floors or products in the turn 52/65 or 61/70.
+// interpolate_real for brightness 38/29. Separate luminance, response,
+// intensity or ambient light 16/29, 39/39, 39/40, 29/36. Applying the
+// directional gains or all three together 36/25 or 26/30.
+// The full fallback 45/43, separating the turn 45/48. Both
+// directional lights together 82/85 or 80/102. Secondary alone from
+// length or square 67/76 or 67/76. At 16 the j dot still starts
+// with the axis. The i projection or the final compares still move,
+// and the k sum starts with the cosine product. Held as patches.
+// NOT kept: one-caller helper, order, test-set flag and one-use pointer.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
