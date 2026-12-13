@@ -2856,6 +2856,19 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // B); both 707 (3357 B); the projection's input read into three reals, k first, 754 (3344 B, frame 0xd0); that with
 // the nested id 743 (3349 B), with the reals read i first 743. Still BLOCKED-BY the overlay loop's channel_play
 // expansion (inliner calibration) and 0xcd660 (contributor, /Ob1). Body unchanged (677).
+// M3 lane GA r133 (22 untried compiled fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660
+// all MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, 43 calls, 0 fpatan, al=293, mk=143; body
+// unchanged): named intermediate model-tag local, nested `channel_dc` seat-weight ifs, nested overlay clamp `if/else`,
+// shift-mask overlay bit test, pre-increment `do/while`, non-Yoda `wa`/`wb < 0.0001f`, `i`-first `angles_centered`,
+// nested second-aiming weight check, and `j`-first relative subtraction/compare all tie 677 (identical code); `active`
+// assigned under `if (function_111590(unit_index, 4))` 677 (`3403 B, al=293, mk=143`); `unit, control, state, graph,
+// definition` order 676 (`al=293`); positive `function_cd660` arm first 674 (`3406 B, al=393, mk=209`); `wa >= 0.0001f`
+// first 681; non-negated overlay `fabs >= 0.0001f` 684; tail `slots[0]` ternary flags (local or inline) 687 (`3375 B`);
+// direct `graph_tag_index`/`animation_id` tests on `channel_9c`/`bc`/`dc` 696; inlined `angles_centered` 697 (`3421 B`);
+// 2-use default-overlay weight local 749; default-overlay `UNIT_ANIMATION_CONTROL(unit)` 775 (`3376 B`); ternary
+// `channel_dc` weight 796 (`3403 B`); plain `else` dropping both `else if (screen_b)` checks 582 (`3391 B, al=303,
+// mk=155`, NOT kept: drops two retail `test edi, edi` guards at 0x112710/0x11297e, worsens `al`/`mk` and length).
+// Still BLOCKED-BY overlay-loop `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
