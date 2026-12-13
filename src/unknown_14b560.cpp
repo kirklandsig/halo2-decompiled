@@ -2956,6 +2956,24 @@ static __forceinline long player_round_ticks(real value)
 // lookups 649; the player and unit initialised at their declarations 649; the three 0xfffd masks written `&= ~2` 649
 // (the three the same code); the candidate written `input + 0x28` at each of the four calls, re-measured on today's
 // body, 656. Body unchanged.
+// M3 lane GB r123 (14 untried clean fast trials + 2 restored conditional-flag diagnostics across 2 batches with all 11
+// matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690 and
+// 0x1520f0 MATCH every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, al=532, mk=255): retail
+// uses two distinct melee booleans (lunge in BL for the request argument, cooldown flag at [esp+0x12] for player+0x3f).
+// On today's 649 body: two melee bools 677 (2758 B, al=523, mk=250); + `lunge ? 2 : 1` 682 (2761 B, mk=244); + split
+// `(buttons & 0x20) || (buttons & 0x40)` + `victim` in `>= 1.0f` 695 (2778 B, al=435, mk=228); split + victim + `lunge
+// ? 2 : 1` (single bool) 651 (2753 B, al=439, mk=231); word `actions` masks (`~4/~0x80/~6`) 650 (2740 B); branch-free
+// bitwise `|` activity chains 723 (2767 B, al=489, mk=233); two bools + split + victim + `lunge ? 2 : 1` + bitwise `|`
+// 740 (2808 B, al=392, mk=201), + direct candidate & separate action guards 701 (2808 B, al=338, mk=187), +
+// `unit_weapon_view_get`/`unit_weapon_in_slot` 821 / 699 (2854 B, al=184, mk=110: matches retail's prologue, EBX offset
+// and melee block verbatim, frame still 0x6c because dead arg homes hold the two live idle temps), + `function_cbd50`
+// 745 (2790 B); two bools + split + victim + `lunge ? 2 : 1` + `function_cbd50` + direct candidate & separate guards
+// 641 (2761 B, al=292, mk=202; NOT kept: 21 B over retail and parts regress alone); same without second melee bool 636
+// (2736 B, al=296, mk=205; without direct candidate 676; NOT kept: parts regress alone and length moves off 2740 B).
+// Restored diagnostics (NOT kept: conditional idle flags `moving = false` at idle top + `if (weapon != NONE)`): on the
+// 699 typed-weapon form 614 at +0x5a (2787 B, fr=0x74, al=165, mk=95: three simultaneously live idle temps force 0x74
+// out of dead arg homes), with `function_cbd50` 621 at +0x5a (2723 B, fr=0x74, al=263, mk=154). Body unchanged; still
+// BLOCKED-BY 0xccd20 (contributor) and 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
