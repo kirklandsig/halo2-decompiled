@@ -216,8 +216,8 @@ So the work runs in stages:
    headless (the pixel stage still runs in software). Since #2072 a
    scripted gamepad presses the buttons: the run goes through the profile
    choice, the main menu and the campaign difficulty into the first
-   level's load, where a game-source stop in the physics step ends it
-   about 480 s in
+   level's load (86% at 478 s), where the next two stops are in the game
+   source
    ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
 
 ## Build and check

@@ -714,8 +714,8 @@ backend builds the pixel stage's shaders but does not draw with them yet.
 A scripted gamepad (`link.py --press`, or `HALO2_PORT_GAMEPAD_SCRIPT` for
 unattended runs) presses the buttons, and the run goes from the title
 screen through the profile choice, the main menu and the campaign
-difficulty into the first level's load (86% at 478 s). There it stops in
-the physics step, whose scratch block nothing in the game source writes
-yet; that and a light shape record passed with the wrong size are the next
-two stops, both in the game source. The runtime's files, threads, timers
+difficulty into the first level's load (86% at 478 s). The next two stops
+are in the game source, in run order: a light shape record passed with the
+wrong size, then the physics step's scratch block, which nothing in the
+source writes yet. The runtime's files, threads, timers
 and memory also build for Windows now, from the same source.
