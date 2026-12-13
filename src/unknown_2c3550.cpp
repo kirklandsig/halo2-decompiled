@@ -1549,6 +1549,19 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `obstacle_list_add` 733 (`3011 B, fr=0x1f94, al=314, mk=175`), plus state-point `obstacle_list_add` 784 (`3043 B,
 // fr=0x1f98`); `goal` scoped into the avoidance block 736 (`2986 B`), plus `break` and `previous_node` first 735
 // (`2970 B, fr=0x1f8c`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane GB r127 (14 compiled untried clean single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and
+// 0x2c0d60 718 every run, 0 caveats; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=393, mk=179; body
+// unchanged): file-local force-inline segment-trace wrapper supplying constant arguments, two-site inline obstacle-list
+// clear helper, two-site force-inline per-element obstacle transform helper, two-site inline avoidance-node getter,
+// standalone `short *` hit-type pointer, and three-level nested blocking guard all tie 625 (same code each); node-walk
+// store order (`output_index` and `parent` step ahead of `type`/`link_index`/`unknown02`) 625 (`al=370, mk=166`);
+// nested retry group/flag-8 update 623 (`al=420, mk=187`, -2 under bar); guarded `do/while` step loop 626; inline
+// `i*i + j*j` trace normalize with `j`-then-`i` scale 697 (`2986 B, al=380, mk=177`); shared `frame` local across both
+// `input->type == NONE` blocks 704 (`2961 B, 774/775 insns`); passthrough without `dest` pointer 707 (`2993 B`);
+// three-use `state->source.unknown04` local 726 (`2993 B, fr=0x1f8c`); standalone `for` copy-out with local output
+// index written back after the loop 797 (`3029 B, al=363, mk=160`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the
+// non-folded result byte. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
