@@ -2288,6 +2288,19 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // explicit `k,i,j` `delta` gives `594` alone, `421` (`2098 B`) with `j,k,i` `offset`, and `645` with `k,j,i` dot and
 // distance; byte-stride or typed loop-local sample pointers in both scans give `582` (`2086 B, fr=0x20`; `622` with
 // `k,j,i` distance). Body unchanged at 418.
+// M3 lane GB r132 (18 untried compiled fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 all MATCH throughout, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): replacing
+// scan 1's `distance_sq3f` with `vector3d_from_points3d` + existing `particle_vector_squared_2b` produces identical
+// code on HEAD (`418`), with `particle_direction_squared_2b(&offset)` (`646` on `samples`, `628` on `source->entries`
+// or with a shared scan-1/scan-2 `offset`), and with a second scan-2 diff (`544` at `2122/2122 B, fr=0x20`); dropping
+// `copy_light_sample` for inline `memcpy` blocks with a `count == 1` sample pointer ties `418` on HEAD (also with
+// `if (second) ... else` copy) and `402` on the `0x2c` lead (`628` with `particle_vector_squared_2b` +
+// `particle_direction_squared_2b` on `entries`), while reading `source->entries` directly per `memcpy` reloads it 4x
+// (`566` on HEAD; `393` at `2129 B, +0x9, fr=0x2c` on `402` with `if (second) ... else`, positional tail reorder);
+// direct `memcpy` + `fraction = 0.0f` before scan 1 + reset `best_distance` before `delta` + `sample` before
+// `i != nearest` gives `606` on `samples` and `641` on `entries` (same with `particle_vector_squared_2b` or
+// `s_light_sample_source::operator[]`); `s_light_sample_source::operator[]` alone gives `549` (`2122 B, fr=0x20`); a
+// file-local globals getter ties `418`; `if (count != 1) ... else` gives `591` (`2100 B`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

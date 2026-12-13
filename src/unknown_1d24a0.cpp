@@ -1403,6 +1403,47 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // pair of option bits (bits 25 and 26) declared right after the first pair 654 (4249 B); local_20 tested `local_1 ||`
 // first 635; the first option-bit pair declared after the activity `continue` 679 (4253 B); the second pair so 668
 // (4247 B). Body unchanged.
+// F581 (626, 4250/4259 B, frame 0x1d4). Exit displacement +0x14, flags in ECX vs EAX at +0x197,
+// then marker setup, type load, projections and the second limit. Updating activity in place 626,
+// promoting on the second query 898, starting from entry activity 872, separate owner test 650.
+// Measuring displacement at the caller and projecting separately 636, in place 626, with shared
+// scale and difference or field expressions. Shared parallel projection for displacement and velocity
+// into the result 633, scratch 628, in place 633, chained 633. Marker fallback on the record 909,
+// through the component 626, named success 631. Separate scaled velocity for any or all residuals 631.
+// Two transverse projections with successive outputs or reused scratch 626, distinct or chained 631.
+// On 227 the type widened for two shifts gives 365, with a four-argument marker helper 221 (4260 B,
+// 982 instructions). The fallback and movzx agree. Apart from jump distances the first change is
+// the radial fld at +0x3f8. Held as a patch, NOT kept: bit order, one-use owner and planar copies,
+// marker and angular helpers, regrouped projection and repeated shift.
+// On 221, radial fallback or displacement copied by fields 542/814. Dropping both planar copies
+// restores the first wide dot at 561. Planar scale at the second, third or both sites 525/247/521.
+// Free mass lookups 454 restore the stack add at +0xaaa. The tick still loads before the multiply.
+// Naming all three wide products in either order 639, the first pair 682 (frame 0x1dc).
+// The forward pair with direct planar velocity 234, a full forward initializer 264. Direct planar
+// velocity with the free mass calls 451 at 4259 B, first +0x346. Held as a patch, same restrictions
+// as 221. The multiply at +0x432 uses ESP+0x80 vs ESP+0x7c (+3 B). The second velocity projection
+// and final stack add agree, the tick still costs four bytes and the third scale saves seven.
+// Rotation marker ID read once 631. On 221, that ID, refreshing the owner in the branch or calling
+// function_b8d30 directly for the second marker all give 221.
+// Returning the wide linear sums as double and narrowing at assignment 626. On 451, narrowing
+// all three sums at assignment 451, just the linear sums 451. Body unchanged at 626.
+// M3 lane GB r132 (24 untried compiled fast trials + 2 repros across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 626 at 4250/4259 B,
+// +0x14; `fabsf(arg_1)` + member `rigid_body_mass_get` repro 619 at 4254 B; body unchanged): a file-local 4-arg
+// inline wrapper around `function_b8d30(..., false)` snaps all 11 differing instructions of the `function_ba160`
+// fallback (`mov ecx, [esp+0x1e8]; lea eax, [esp+0x144]; push eax; mov eax, [ecx+8]`) and the `*g_4687a4` copy
+// (`j, i, k` stores) verbatim: 614 on clean 626 (`4250 B, al=282, mk=127`), 607 on 619 (`4254 B, al=296, mk=137`,
+// same with `__forceinline` or at the first marker call alone), 604 at exact `4259 B` with a file-local `(i+k)+j`
+// angular dot helper, and **216** on the held 227 lead (repro 227 at `4259 B, +0x261, al=275, mk=114` -> 216 at
+// `4259/4259 B, 982/982 insns, +0x2a7` — first 187 instructions verbatim to the `movzx ecx` type load, `al=265,
+// mk=110`; NOT kept: one-caller helper + match-only forms on 216, held as a patch; on the 506/495 `vel_xy`-first
+// variant it also drops 506 -> 495, or 516 without the owner local). Other untried trials on 619: a file-local
+// tick-rounding helper, separate Block-4 `function_142eb0`, typed `model_tag_index`/`havok_component_index`, a
+// file-local `short` object-type getter, and a file-local `k,j,i` projection helper all tie 619; `local_38 < local_39`
+// gravity clamp 621; tail `if` clamps 621 (`4252 B`); Block-1 `vector3f_add_scaled` 774; merging the duplicated
+// `vector3d_from_points3d` out of `if/else` in Blocks 1-2 799 (805 on 626); `local_10->field_1` at mass calls 859;
+// file-local center-of-mass helper 894 (bundle with ticks + marker + typed fields 880); `if`-form simulation flags
+// 903; plain `>= 0 && <= size` range check 914. Body unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

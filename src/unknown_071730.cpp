@@ -1081,6 +1081,20 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // player-count compare 406 (`1597 B`, same with inlined `local_27`; with pointer-stepped scan + inlined `local_27` 371
 // at `1601 B, +0x32, al=244, mk=122`); `flag49e8` first at both live-state tests 423 (`1589/1589 B`); `s_session_id`
 // declared at arm top 333 (`1597 B, fr=0x3e8`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GA r133 (24 untried compiled fast trials across 2 batches with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=165, mk=96; body unchanged): positive nested opening guards, nested
+// empty-arm balance without `local_25`, dropping the outer bare block, and nested state-0 test all tie 317 (identical
+// code, 53 calls); dropping the outer block or typing `local_11` as a progress struct with inlined `local_27` both 314
+// (`1597 B, al=162, mk=94`, -3 under bar); direct `if/else` `function_71ff0` balance arms 328 (`1596 B`); explicit
+// 6-field kind-4 zeroing 332 (`1597 B`); positive opening + `if (!transition)` deadline 367 (`1612 B`); `short` scan/
+// identity loop counters 429 (`1595 B`); `transition = true; if (!players_match) transition = false;` 440 (`1601 B,
+// fr=0x3e0, al=140, mk=81`) and explicit 7-field `local_14` zeroing at top 441 (`1601 B, fr=0x3e0, al=130, mk=68`) both
+// recover `arg_0=EBP` and `owner=EBX`; zero-goto `if/else if` validation (direct failure-arm mode-3 test or `can_eval`
+// bool) + `if (!transition)` deadline 444 / 448 (`53/51` calls; + `transition = true` 441 at `al=127, mk=70`; + 7-field
+// zeroing 445 at `al=115, mk=56`, 51 calls); combined `transition = true` + 7-field zeroing (+ 6-field kind-4) 432 /
+// 431 (`al=128/108, mk=67/65`; with inlined `local_27` 442/442/445); `else if (local_12)` tail 482 (`1634 B, 54 calls`).
+// Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
