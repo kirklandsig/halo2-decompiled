@@ -781,6 +781,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // through) and is left uncoloured, so the loop pushes through a copy of ESI. The flag typed `byte` 23; the text
 // definition named in the text loop for its call 23; the text loop, the model loop and the block-18 inner loop each
 // written as a `while` with the step at the end 23 (all the same code). Body unchanged.
+// M3 lane 15 r223 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the
+// flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
+// model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
+// (421 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
