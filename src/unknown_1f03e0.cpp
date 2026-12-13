@@ -2128,6 +2128,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // tail symbol-count shift k=1..16 cycles period-8 (23, 246, 478, 117, 267, 60, 414, 41, 23, ...), proving no uniform
 // symbol-order shift aligns all six remaining `mulss` operand flips simultaneously on the held 23 form. Body unchanged
 // at 110.
+// M3 lane GC r70 (37 untried compiled fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B, +0xd; body
+// unchanged). On HEAD (110): bitmask flag tests `(flags & N) != 0` (3 or all 4), Arm 2 `vector2f`, unary `-dot3f` in
+// low-normal, typed `g_51e9c4->unknown18` and a typed output struct parameter all tie 110 (same code); flag order
+// `damping, gravity, flying, direct` 125 (`+0x5`), low-normal cross with `&forward` 133 (`3049 B`), 2-site inline 2-D
+// rotation helper 441, dropping high-normal `facing` + `damping/gravity/flying/direct` 452 or + Arm 3
+// `vector3d_from_points3d` 446, direct `state->` fields at all 3 sites 572, and `const &` reference helpers at all 3
+// sites 437. On the held 23 lead: bitmask flags (3 or all 4), typed output struct, and unary `-dot3f` tie 23 (same
+// code); `damping, gravity, flying, direct` 42 (`+0x5`); 2-site 2-D rotation helper 315; dropping high-normal `facing`
+// + typed output / bitmask flags / `const &` reference helpers 55 (`3048 B`, clearing high-normal, Arm 1
+// `facing.i * up.j`, and low-normal `normal.i * d1` to 0 diffs), + 2-site plane-projection helper 202, all 3 sites
+// direct 318 (306 with `(k+j)+i` dots). Replacing high-normal `facing` with a multi-use local elsewhere: Arm 2 `facing`
+// pointer 25 (`3047 B, +0x65`, keeping flying, low-normal cross and speed bands at 0 diffs while moving the `facing->i`
+// flip from high-normal into Arm 2); Arm 2 velocity / push normal / history velocity / history carrier / history
+// previous-tick locals 43 each (`3047 B`); speed-bands settings 95; Arm 2 input 184; low-normal normal 248; Arm 1
+// facing/up/velocity 420/440/526. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
