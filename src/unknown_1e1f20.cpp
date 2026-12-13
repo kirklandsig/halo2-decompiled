@@ -1716,6 +1716,23 @@ void swarm_leader_detach(long actor_index);
 // locals, `if (actor->current != NONE)` around a slot `do...while`, and a `stop` local inside `if (h->stop != NULL)` all
 // tie 297 (996 B, fr=0x24). On the 4-form, pointer-arithmetic table indexing ties 4 (980 B). On main's body, `(bool)`
 // shift bit test with `for (long i = 0; i < 3; i++)` 54 (976 B, under bar). Body unchanged (59).
+// M3 lane GC r62 (22 untried compiled fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980
+// B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the 4-form
+// (5), byte-offset shift call arg, direct table lookup with byte-offset shift arg, raw type + stop offset lookup, a
+// file-local inline stop-callback getter called twice, and a file-local inline slot-argument selector all tie 4 (980 B,
+// `lea` still ahead of `test`). On handler-named H (17): initializing `byte *result = 0;` at declaration inside a
+// file-local inline copy of `data_iterator_next_inlined` (tested alone, with `__forceinline`, with `data_find_index`,
+// with `data_datum_index`, with a salt re-read, and with `index == NONE` first) flips the entire function back to
+// retail's `fr=0x20` layout and places `lea` after `test ecx, ecx` (`196`, 964/980 B, +0x19a, al=54, mk=42: all 111
+// prefix insns through `0x1e1b99` and all 138 suffix insns from `0x1e1bdf` through `ret 8` match retail byte-for-byte,
+// because `result = 0;` stops jump-threading of `data_next_absolute_index_inlined`'s `NONE` exits and adds a live
+// value in the weight-4 inner bit loop, dropping `actor` below `15` while spilling `g_50241c` inside the scan);
+// `participant` pointer local + `value ? true : false` 267 (980 B, fr=0x24); a file-local inline prop-walk next helper
+// 299 (996 B, fr=0x28); `stop`+`slot` locals inside `if (handler->stop)`, a 3-argument file-local prop-release helper
+// with folded unlink checks, inline actor-iterator init, inline unit detach with `s_object_position_view`,
+// `data_datum_index` without `result = 0;`, early-return iterator step (`!= NONE` or `== NONE` first), and dropping
+// the `data` local inside the iterator step all tie 297 (996 B, fr=0x24). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
