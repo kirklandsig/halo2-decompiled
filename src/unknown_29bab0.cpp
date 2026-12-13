@@ -1618,6 +1618,84 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // Held as a patch, same match-only forms and a result flag retest. With dot_product2d_stepwise there 12,
 // short-range rejection 21, selected sign 573, PIN_126660 clamps 327, cross3f 54, actor heading by field and
 // object velocity pointer 264, projected scale 18.
+// F571 (fast control 456 at 3504/3499 B, +0x100). The held 8 has the two Y reads but both ja go to
+// 0x29beca. On the 18 with both ja to 0x29bee5, accumulating the three positive cross terms and then
+// subtracting before vector3f_assign gives 6. Starting each term with its up component and multiplying
+// in place gives 4, 3499 B, 840/844 instructions, +0x9ca. Only the planar determinant loads forward.j
+// before up.i and forward.i before up.j. Same 4 with the caller and four callees including 0x2922b0
+// checked together. Starting each row with the whole subtracted product instead gives 4 at +0x9be,
+// both products with forward.i reversed. With the actor view and a tag index, or the tag and mode
+// indices, 4 at +0x9e5. The first 622 instructions agree. Only up.i times forward.k and velocity.i
+// times forward.i have their loads reversed. Held as patches, NOT kept: match-only repeated point
+// arms and differences, byte flip, result retest, moved statements, expanded cross and private closing
+// sum, plus one-use indices on the last form.
+// On 8, testing the forward result under the old guards 20. On 18, explicit outer guard 18, inner
+// 599, mode first 694, named forward products 10, forward sum or accumulation 327, planar copy 672,
+// explicit byte test 18, bool 568. Heading result before range 659/661, range negated on 8 gives 30.
+// point_offset_along_vector or vector3f_add_scaled in both arms 22, planar helper 327, shifted X 87,
+// complete planar normal 326, cross_product2d for both tests 697. Cross components as locals 326,
+// directly in the dot 305, vector3f_assign of expressions 327. Projection fields i first 18, k first
+// 31. cross3f and one descending sum for all four projections 10. On 10, up pointer at the heading
+// or turn snapshot 8, after turning 10. On 6, all six component orders, separated terms, subtrahends
+// written forward first or named up field 6. Aggregate or field stores 326. Heading pointer with actor
+// or object 72/76, before mode query 12. Subtracting in the initializer 12, multiplying forward in
+// place 8. On 4, cross_product2d for k 327, separate products 326, all up reads first 4, negative
+// products first in two steps 6. Typed actor only 4, a separate byte view, tag index or mode read 6,
+// pointers to one or both flags 8/6. With the actor view and tag index on the positive-first form 4,
+// both up.i by forward.j and velocity.i by forward.i reversed.
+// Adding the first-update test to the tag and mode reads 326. Heading address taken after the
+// initial copy, default velocities or position 10-12. A planar heading pointer 12-18, forward.i
+// for the cross 31, up.j 322, both horizontal pairs 256. On the 4 at +0x9e5, forward first in the
+// negative terms or its dot, or both orders from cross3f and dot3f 4. The three axes first in the
+// dots 327. Multiplying the negative j term in place 12, the positive j product first 4.
+// Moving the up pointer beside the unturned vector, just before the copy, takes the 4 at +0x9e5
+// to 2 at +0xa1c, 842/844 instructions, 3499 B, also with the caller and four callees. All six
+// cross terms match. Only 0x29c4c9/0x29c4cd load velocity.i then multiply by forward.i instead of
+// loading forward.i first. Held as a patch, NOT kept: order and the same match-only forms.
+// Both entry variants give 2. With just the tag or actor view 4, neither 6. Up just after the copy,
+// before the turn weight, after the turn or at the last axis call 4, before/after the heading 23/7.
+// On 2, forward first in dot3f or both input axes first 2, all three axes first 327. Velocity pointer
+// before/after up 261/28, at the limit or side calculation 51, object up field directly 16. Using the
+// closing sum at the forward dot, both axes or all projections 326.
+// Individual speed fields i,j,k 2, side first 310, up before side 372, vector3f_assign 244.
+// Naming forward speed 326, accumulating the forward dot 327. Initial-update boolean 326, with
+// the turn dot clamped in place 16, closing velocity reused 10 or the signed radius inline 654.
+// Velocity errors grouped 453, formed in place or through shared scale and difference 454.
+// Reading the actor member in the projection 326, in all determinants 713, in both 740. Default
+// vector pointer at the heading 335, naming forward.i 326, all three heading coordinates 340.
+// Taking the heading address after the initial vector copies on the tag and mode form 20.
+// On 456, a planar normal, point_offset_along_vector or vector3f_add_scaled with dot_product2d at
+// both tests 659 with or without the point difference helper, both stepwise 716.
+// On the held 2, use the actor member up to the steering snapshot and take forward just before
+// up 2, just after 18, at the planar heading 20, at the cross 20, at the projection 713. With
+// the defaults or initial normalization 20. Before the mode query 8, earlier 74-78 (early EBX
+// save). Velocity pointer only for forward at the snapshot, cross or projection 327, with the
+// object or heading 332. Only for side and up at the snapshot 242, elsewhere 260-268.
+// With up at the turn on 2, cross3f or cross3f_staged 327. All three subtracted products first,
+// vector3f_assign of the differences 31, aggregate or field stores 2, negative vector in place 32,
+// accumulating in the fields 326. Whole horizontal determinant inside vector3f_assign 2, finishing
+// only the subtraction there 29. Both forward.i rows, both vertical rows or just j there 326-327.
+// With only the tag, shared cross 327, three subtractions in the call 326. Without tag or actor
+// view, cross3f 54, cross3f_staged 18, three subtractions in the call 326.
+// At the forward speed, dot_product2d plus height in either order or with forward first 2,
+// dot_product2d_stepwise 326. With only the tag, 4 and 327. At both forward and up 18 and 326,
+// at all three speeds 326 and 41. One or both default velocities before forward 14/68, both
+// between the pointer and the copy 68.
+// Naming the mode or saved result on the actor and tag form, or one or both scalar updates
+// 326, with the vector update too 331. Recomputing the two point differences into the same
+// vector 327, using the clamped dot directly in the turn weight 2.
+// Initializing the side vector on 2 with the positive terms named 4, complete differences or
+// only the first negative term named 326, the first two named 31. On the tag-only 4, negative
+// products first 31, positive 33, partial or complete differences 326-327.
+// On the aggregate, mode index, query result or both scalar snapshots 327, with the previous
+// vector too 332. With whole differences, 326, 45, 45, 27 respectively. Reciprocal before
+// both product groups or between them 313, before the speed vector 314, shared field read 311.
+// Using the actor heading member throughout without a forward pointer 741. With or without a
+// separate tag index on the negative-first form, planar pointer for all horizontal inputs 8,
+// for just forward.i 12-14, taken at the initial copy, planar normalization, turn or cross.
+// On these two forms, cross_product2d for the horizontal determinant 327. Multiplying up first
+// on the last two rows, or using an in-place negative j term, 12 with the tag, 14 without.
+// Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
