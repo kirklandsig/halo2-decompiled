@@ -74,7 +74,20 @@ so the gamepad backend never picks up a gamepad of the machine's own.
 library also exports (below, "On Windows"); it links the online lane's
 `port/online/online_offline.cpp` as a game object for the five socket
 calls, and runs on Linux with the other families and as a Windows program
-with `--windows`.
+with `--windows`. With `--windows` nine more families run as Windows
+programs too: every family but the two that feed the Linux event-device
+backend a pipe (`gamepad_test.cpp`, `game_input_test.cpp`); and two
+programs only Windows has a use for, the Windows gamepad backend's test
+(`gamepad_windows_test.cpp`) and the host layer's
+(`windows/host_layer_test.c`, which also runs on Linux as a family of
+its own, against the host's own C library). Where a test
+looks at the host itself it says how on each host: `test.h`'s `setenv` is
+the C library's `_putenv` on Windows; `files_test.cpp` and
+`gamepad_script_test.cpp` use `_open`, `_access` and `_errno` there, with
+Windows's flag and error numbers, and expect a text-mode `fopen` to read
+CR LF as LF; `memory_test.cpp` probes an address with `VirtualAllocEx`
+instead of `mmap`. A test tells the hosts apart by `__ELF__`: the game's
+own msvc-elf target defines `_WIN32` on Linux too.
 
 When `port/compat/msvc.h` is the compiler layer's own (it has a clang part),
 the tests include it as game files do. The seed copy maps the calling
@@ -121,6 +134,9 @@ and counts its tests ("C calls for the port's host code").
 | --- | --- | --- |
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
 | `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for |
+| `host_input.h` | `port_gamepad_backend_calls(before_read, send_rumble)` | a backend that polls its devices gives the runtime two calls: one made before each read of a port by the game (so the game reads the device's state of that moment), one that sends the rumble speeds on |
+| `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning |
+| `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (always NULL on Linux) |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 
@@ -191,12 +207,29 @@ and committing inside it or decommitting back replaces Linux's
 needed; no Windows header (they would clash with the platform layer's
 console types).
 
+Every runtime file but the Linux event-device backend builds for
+Windows (`WINDOWS_RUNTIME` in test.py, which `port/probe.py
+--windows-link` takes for the whole game's link): besides the files,
+threads, timers and memory, `console.c` (settings, launching, saved
+games, signatures; the floating-point states it saves around a callback
+sit in a block per thread, in a thread slot on Windows, since a
+thread-local variable needs the static part of Microsoft's C library),
+`input.c`, `gamepad_script.c` and `gamepad_windows.c`, the input backend
+on the host's own gamepads ("Gamepads on Windows" below): `XInitDevices`
+starts the scripted gamepad when `HALO2_PORT_GAMEPAD_SCRIPT` is set, and
+otherwise that backend. `host_windows.h` gives these files the C library's streams
+(`FILE` only through a pointer), `fprintf` to the standard error (written
+to the C library's handle 2, since a header's form of `stderr` differs
+between C libraries), `strtok_r` and the few other C calls they make.
+
 `python3 port/runtime/test.py --windows --wine`:
 
-- builds `clock_threads.c`, `errors.c`, `handles.c`, `files.c`,
-  `paths.c`, `times.c`, `memory.c` and `host_windows.c` for
-  `i686-pc-windows-msvc` (no warnings), `namesakes_test.cpp` and
-  `port/online/online_offline.cpp` as game objects for the msvc target;
+- builds those files (`clock_threads.c`, `errors.c`, `handles.c`,
+  `files.c`, `paths.c`, `times.c`, `memory.c`, `console.c`, `input.c`,
+  `gamepad_script.c`, `gamepad_windows.c` and `host_windows.c`) for
+  `i686-pc-windows-msvc` (no
+  warnings), `namesakes_test.cpp` and `port/online/online_offline.cpp` as
+  game objects for the msvc target;
 - makes import libraries from the export lists of Wine's `msvcrt.dll`,
   `kernel32.dll`, `ntdll.dll` and `ws2_32.dll`, with the 46 names
   decorated as a Windows SDK's are (`_Sleep@4`), so the system libraries
@@ -208,7 +241,41 @@ console types).
   `Sleep`, which the test's address check must see (under Wine);
 - runs the test under Wine (`--wine`; only in a prefix that needs no
   update, as port/probe.py does), with `HALO2_PORT_ROOT` set to a fresh
-  `Z:` folder under `build/port/runtime/windows/`.
+  `Z:` folder under `build/port/runtime/windows/`;
+- then builds the nine other families' tests (`WINDOWS_MORE_TESTS`) the
+  same way, with the game files the game-layer tests link (and the
+  compiler layer's runtime for Windows), and runs each under Wine with a
+  fresh root of its own; the last line counts the runtime's calls that
+  pass every check there;
+- builds the Windows gamepad backend's test and a stand-in for the
+  system's gamepad library (the same source with
+  `PORT_FAKE_GAMEPAD_LIBRARY`, linked as a DLL that exports the two
+  calls and its four pads' state), and runs the test five times: with
+  the stand-in, switched off, with a library name that does not exist,
+  under a script, and with the system's own library;
+- builds `windows/host_layer_test.c` over the stand-in headers and runs
+  it.
+
+Three things the harness does for Wine's sake. Every test runs with
+`HALO2_PORT_GAMEPADS=0` unless it is the gamepad test, so no test loads
+the system's gamepad library by accident. A test's output goes to files
+and the harness waits for the test's process alone: the background
+services Wine starts when the system's gamepad library is first loaded
+inherit an output pipe and would hold it open long after the test has
+ended. And the test start-up flushes the C library's streams before it
+calls `exit`: under Wine a process that ends while one of its threads is
+in its last steps can end with status 0 before the C library has written
+what it buffered (the clock and threads test lost its whole output that
+way in about one run in six, with every check passed). For the same
+reason a test should not end while a thread it started is in its first
+or last steps: the gamepad test's script run used to end a few
+milliseconds after the script's thread began, and once in about fifty
+runs the process ended with the status of a crash after its last line;
+its script now has a press the test waits for and a step long after the
+test, so the thread is asleep when the program ends (the cause is read
+from the timing, not shown by a trace). The run with the system's own
+library leaves those Wine services running in the prefix; the harness
+never stops a Wine process.
 
 The test checks, for each of the 46, that the address the game's
 declaration resolves to is inside the program's image and is not an
@@ -217,6 +284,40 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 `CloseHandle`, ticks from the runtime's start, the counter at 1 GHz, the
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
+With the nine other families, the gamepad backend's five runs and the
+host layer's test, 12 Windows programs make 471 checks in 16 runs, all of
+which pass under Wine, and every one of the 76 calls the runtime exports
+passes all its checks there (2026-12-13).
+
+### The host layer for the port's other folders
+
+The graphics and sound devices and the library are host code written
+against C and POSIX names, like the runtime's files. `windows/` holds one
+small header for each C or POSIX header they include (`stdio.h`,
+`stdlib.h`, `string.h`, `math.h`, `errno.h`, `time.h`, `pthread.h`,
+`unistd.h`, `fcntl.h`, `dlfcn.h`, `malloc.h`, `fenv.h`, `sys/stat.h`,
+`sys/types.h`); each includes `host_windows.h`. A Windows build puts
+`-Iport/runtime/windows` first, compiles such a file as it is and links
+it with `host_windows.c`. For them `host_windows.h` also has: threads
+that are joined or detached (a record per thread under one lock), a
+mutex taken without waiting, a mutex one thread may take twice and a
+condition variable with static initializers, a sleep until a given time,
+a write at an offset (a seek, a write and a seek back under a lock),
+`rename`, `remove`, `atexit`, `strstr`, `memmove`, `strtol`, the time of
+day, a stream print to any file (the text made whole, then written, so
+it needs no `vfprintf`, which the newer C library DLL does not export),
+the float forms of the math calls and `fmin`, `fmax`, `log2`, `exp2`,
+`lrint` (the Windows C library DLL for 32-bit x86 has none; `exp2` is
+made from `exp`, since clang turns a power of 2 into a call of `exp2`),
+the floating-point environment, and a library loaded at run time. The
+POSIX file calls (`open`, `read`, `write`, `close` and the rest) are
+inline functions, not macros, so a structure may have members of those
+names. Not given: memory mapped at a chosen address, a file kept in
+memory, a new process (port/README.md, "Linking", lists what each file
+of those folders needs). `windows/host_layer_test.c` has 45 checks of 32
+of these calls; it is plain C that includes the ordinary headers, so the
+same file is checked against the host's own library on Linux (`test.py`,
+its own family) and against the host layer under Wine.
 
 ## Handles
 
@@ -269,6 +370,7 @@ the C library's file calls through `port_host_path` (above).
 | console | console.c | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XFindFirstContent, XFindNextContent, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | input.c | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
 | gamepads | gamepad_evdev.c | the host's event devices behind the input calls (no game name of its own) |
+| Windows gamepads | gamepad_windows.c | the system's gamepad library behind the input calls, on Windows (no game name of its own) |
 | scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port (`HALO2_PORT_GAMEPAD_SCRIPT`; no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 
@@ -305,13 +407,62 @@ A report (`SYN_REPORT`) hands the state over; after `SYN_DROPPED` the
 events up to the next report are skipped and the device's keys and axes
 are read again.
 
+### Gamepads on Windows
+
+`gamepad_windows.c` is the host input backend for Windows. The system's
+gamepad library has two calls, one that reads a gamepad's state and one
+that sets its two motors, each for a gamepad number 0 to 3; they bear the
+same names as two of the console's input calls, which the runtime defines
+for the game. So the backend never imports them: it loads the library at
+run time (`xinput1_4.dll`, then `xinput1_3.dll`, then `xinput9_1_0.dll`,
+from the system's folder only) and finds the two calls by name, and the
+link map keeps showing the game's two names defined by the runtime (the
+rule of "On Windows" above). `HALO2_PORT_GAMEPAD_LIBRARY` names another
+library with the same two calls (a full path or a name the loader
+finds), `HALO2_PORT_GAMEPADS=0` turns the backend off, and one line on
+the standard error says which library was loaded, or that none was.
+
+A gamepad number that answers is plugged into the lowest free port (the
+game sees an insertion) with its motors stopped; one that stops answering
+is a removal. Empty numbers are asked once a second, outside the
+backend's lock, so that asking for gamepads that are not there never
+holds up a read, and plugged-in ones every 8 ms on a thread of the
+backend's. The game's own read (`XInputGetState`) reads
+the gamepad again first, through `port_gamepad_backend_calls`, so the
+game never sees a state older than its own call; the state is compared
+by content, so a library that does not count its changes works too. The
+rumble the game sets is sent on when it changes, the two speeds as they
+are (both sides count from 0 to 65535).
+
+| Game button | Where the game reads it | The system gamepad's |
+| --- | --- | --- |
+| A, B | analog 0, 1 (0 or 255) | A, B |
+| X, Y | analog 2, 3 (0 or 255) | X, Y (swapped with `HALO2_PORT_GAMEPAD_SWAP_XY=1`) |
+| black, white | analog 4, 5 (0 or 255) | right bumper, left bumper (the port's choice, as on Linux) |
+| left, right trigger | analog 6, 7 | the triggers, 0 to 255 as they are |
+| dpad up, down, left, right | bits 0x01, 0x02, 0x04, 0x08 | the same four bits |
+| start, back | bits 0x10, 0x20 | the same two bits |
+| left, right thumb | bits 0x40, 0x80 | the stick presses, the same two bits |
+| left, right stick | x and y, -32768 to 32767, y up | as they are |
+
+`gamepad_windows_test.cpp` checks the backend as a Windows program under
+Wine against a stand-in library whose four pads the test sets (plugging
+in and out, every button, the triggers and sticks, the swap, the rumble
+and its stop, a second pad, the read at the game's call), and that it
+stays quiet when switched off, when no library is found and under a
+script (whose press must reach the game's read instead); a last run
+loads the system's own library (Wine's, which finds no gamepad on this
+host). No real gamepad has been read yet.
+
 ### A scripted gamepad
 
 For a run with no input device (headless, a test), set
 `HALO2_PORT_GAMEPAD_SCRIPT` to a plain-text file of timed presses and stick
 positions. The game's `XInitDevices` then plugs a gamepad into the first
 port at once and replays the file into it (`gamepad_script.c`), and the
-event devices are not searched. One step per line, `#` starts a comment:
+event devices are not searched. It works the same in a Windows build
+(its test passes under Wine), where it is the only gamepad so far. One
+step per line, `#` starts a comment:
 
     # seconds after the game's input start-up
     8     press start-button 6     # down at 8 s, up 6 s later (default 0.5)
@@ -423,6 +574,13 @@ by position need the swap.
   feed the backend a pipe, and the device search is not tested on a real
   device.
 - **Keyboard and mouse** need the window (the graphics backend's).
+- **Gamepads on Windows:** the backend reads only gamepads the system's
+  gamepad library knows (four at most; other kinds of device need a
+  backend of their own), and has not been tried with a real one: this
+  host has none, and Wine's library reports none.
+- **The rumble at the program's end:** `port_gamepad_stop_rumble` stops
+  the motors, but nothing calls it yet; the program's way out
+  (`link/`) should.
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.

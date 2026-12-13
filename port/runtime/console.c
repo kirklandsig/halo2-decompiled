@@ -30,6 +30,9 @@
      with NULL abandons one (unknown_2accd0.cpp), and the game compares a
      computed signature with a stored one byte for byte. */
 
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -38,6 +41,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include "runtime.h"
 
@@ -175,26 +179,73 @@ void WINAPI port_XFreeSection(const char *name)
 
 /* ---- the floating-point state (function_24970 wraps a callback in these) ---- */
 
+/* each thread's own stack of saved states (fxsave's 512 bytes, 16-byte
+   aligned) */
 #define PORT_FPU_DEPTH 8
-static __thread unsigned char port_fpu_states[PORT_FPU_DEPTH][512] __attribute__((aligned(16)));
-static __thread int port_fpu_depth;
+struct port_fpu_stack
+{
+	unsigned char states[PORT_FPU_DEPTH][512];
+	int depth;
+};
+
+#ifdef _WIN32
+/* a thread-local variable needs the static part of Microsoft's C library
+   on Windows; a slot of the host's thread values does not (errors.c does
+   the same). A thread's stack is made at its first save and kept. */
+static long port_fpu_slot = -1;
+static pthread_once_t port_fpu_once = PTHREAD_ONCE_INIT;
+
+static void port_fpu_slot_make(void)
+{
+	port_fpu_slot = port_host_thread_slot();
+}
+
+static struct port_fpu_stack *port_fpu_own(void)
+{
+	struct port_fpu_stack *stack;
+	pthread_once(&port_fpu_once, port_fpu_slot_make);
+	if (port_fpu_slot < 0)
+		return NULL;
+	stack = (struct port_fpu_stack *)port_host_thread_value(port_fpu_slot);
+	if (!stack)
+	{
+		stack = (struct port_fpu_stack *)_aligned_malloc(sizeof(*stack), 16);
+		if (!stack)
+			return NULL;
+		memset(stack, 0, sizeof(*stack));
+		port_host_set_thread_value(port_fpu_slot, stack);
+	}
+	return stack;
+}
+#else
+static __thread struct port_fpu_stack port_fpu_stack_of_thread __attribute__((aligned(16)));
+
+static struct port_fpu_stack *port_fpu_own(void)
+{
+	return &port_fpu_stack_of_thread;
+}
+#endif
 
 PORT_EXPORT(XSaveFloatingPointStateForDpc, "_XSaveFloatingPointStateForDpc@0");
 void WINAPI port_XSaveFloatingPointStateForDpc(void)
 {
-	if (port_fpu_depth < PORT_FPU_DEPTH)
-		__asm__ __volatile__("fxsave %0" : "=m"(port_fpu_states[port_fpu_depth]));
-	port_fpu_depth++;
+	struct port_fpu_stack *stack = port_fpu_own();
+	if (!stack)
+		return;
+	if (stack->depth < PORT_FPU_DEPTH)
+		__asm__ __volatile__("fxsave %0" : "=m"(stack->states[stack->depth]));
+	stack->depth++;
 }
 
 PORT_EXPORT(XRestoreFloatingPointStateForDpc, "_XRestoreFloatingPointStateForDpc@0");
 void WINAPI port_XRestoreFloatingPointStateForDpc(void)
 {
-	if (port_fpu_depth == 0)
+	struct port_fpu_stack *stack = port_fpu_own();
+	if (!stack || stack->depth == 0)
 		return;
-	port_fpu_depth--;
-	if (port_fpu_depth < PORT_FPU_DEPTH)
-		__asm__ __volatile__("fxrstor %0" : : "m"(port_fpu_states[port_fpu_depth]));
+	stack->depth--;
+	if (stack->depth < PORT_FPU_DEPTH)
+		__asm__ __volatile__("fxrstor %0" : : "m"(stack->states[stack->depth]));
 }
 
 /* ---- saved games ----

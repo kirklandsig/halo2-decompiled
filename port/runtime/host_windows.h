@@ -30,7 +30,22 @@
    Everything here is declared from the host's documented C and Windows
    calls; no Windows header is needed (they would clash with the platform
    layer's console types, which the runtime's files include). Only the
-   compiler's own headers are used. */
+   compiler's own headers are used.
+
+   The port's other host code (the graphics and sound devices, the
+   library's files) is written against the same C and POSIX names. For it
+   the folder port/runtime/windows holds one small header per C or POSIX
+   header those files include (stdio.h, stdlib.h, string.h, math.h,
+   errno.h, time.h, pthread.h, unistd.h, fcntl.h, dlfcn.h, malloc.h,
+   fenv.h, sys/stat.h, sys/types.h), each of which includes this one: with
+   that folder first on the include path of a Windows build, such a file
+   compiles as it is, and links with host_windows.c. For them this header
+   also gives joined and detached threads, a mutex taken without waiting,
+   a sleep until a given time, a write at an offset, the float forms of
+   the math calls, the floating-point environment and a library loaded
+   at run time. What it does not give (memory mapped at a chosen address,
+   a file kept in memory, a new process) is listed in the port's
+   README. */
 #ifndef PORT_HOST_WINDOWS_H
 #define PORT_HOST_WINDOWS_H
 
@@ -62,6 +77,50 @@ char *__cdecl _strdup(const char *text);
 int __cdecl _stricmp(const char *a, const char *b);
 #define strdup _strdup
 #define strcasecmp _stricmp
+char *__cdecl strncpy(char *to, const char *from, size_t size);
+char *__cdecl strerror(int number);
+double __cdecl strtod(const char *text, char **end);
+unsigned long __cdecl strtoul(const char *text, char **end, int base);
+long __cdecl strtol(const char *text, char **end, int base);
+int __cdecl atoi(const char *text);
+int __cdecl abs(int value);
+void __cdecl qsort(void *items, size_t count, size_t size, int(__cdecl *compare)(const void *, const void *));
+void __cdecl exit(int status);
+void *__cdecl memmove(void *to, const void *from, size_t size);
+char *__cdecl strstr(const char *text, const char *part);
+int __cdecl atexit(void(__cdecl *routine)(void));
+int __cdecl rename(const char *from, const char *to);
+int __cdecl remove(const char *path);
+/* strtok_r: the C library has no reentrant form under this name */
+char *port_host_strtok_r(char *text, const char *separators, char **next);
+#define strtok_r port_host_strtok_r
+
+/* ---- streams: the C library's FILE, only ever through a pointer ---- */
+
+typedef struct port_host_stream FILE;
+#define EOF (-1)
+FILE *__cdecl fopen(const char *path, const char *mode);
+int __cdecl fclose(FILE *file);
+size_t __cdecl fread(void *data, size_t size, size_t count, FILE *file);
+size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);
+int __cdecl fflush(FILE *file);
+char *__cdecl fgets(char *line, int size, FILE *file);
+int __cdecl fgetc(FILE *file);
+int __cdecl fseek(FILE *file, long offset, int origin);
+long __cdecl ftell(FILE *file);
+/* the standard output only through printf (msvcrt.dll's; a header's form
+   of stdout differs between C libraries, as stderr's does) */
+int __cdecl printf(const char *format, ...);
+/* a header's form of stderr differs between C libraries, so here stderr
+   is a marker: fprintf and fputs write a text for it to the C library's
+   handle 2 (port_host_error_text; fprintf's text is cut at 1 KB there),
+   and pass any other stream on to the C library. The formats are the
+   Windows C library's (msvcrt.dll knows no %zu). */
+#define stderr ((FILE *)0)
+int port_host_fprintf(FILE *stream, const char *format, ...);
+#define fprintf port_host_fprintf
+int port_host_fputs(const char *text, FILE *stream);
+#define fputs port_host_fputs
 
 /* snprintf with C99's answer (the length the whole text needs, and the
    buffer always ended); the C library's _vsnprintf ends nothing when the
@@ -75,9 +134,11 @@ int *__cdecl _errno(void);
 #define EPERM 1
 #define ENOENT 2
 #define EINTR 4
+#define EIO 5
 #define EBADF 9
 #define EAGAIN 11
 #define ENOMEM 12
+#define EBUSY 16
 #define EACCES 13
 #define EEXIST 17
 #define ENOTDIR 20
@@ -113,7 +174,6 @@ typedef unsigned short mode_t;
 
 /* open always in binary mode */
 int port_host_open(const char *path, int flags, int mode);
-#define open port_host_open
 int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
 long long __cdecl _lseeki64(int handle, long long offset, int origin);
@@ -122,15 +182,26 @@ int __cdecl _chsize_s(int handle, long long size);
 int __cdecl _unlink(const char *path);
 int __cdecl _mkdir(const char *path);
 int __cdecl _rmdir(const char *path);
-#define close _close
-#define read(handle, data, size) _read(handle, data, (unsigned int)(size))
-#define write(handle, data, size) _write(handle, data, (unsigned int)(size))
-#define lseek _lseeki64
-#define fsync _commit
-#define ftruncate(handle, size) (_chsize_s(handle, size) == 0 ? 0 : -1)
-#define unlink _unlink
-#define mkdir(path, mode) _mkdir(path)
-#define rmdir _rmdir
+/* a write at an offset: the file's position is moved and put back, one
+   such write at a time, so the file must have no other writer meanwhile */
+ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset);
+/* POSIX's names as functions of this file, not macros, so a structure
+   member or a variable of the same name (a sink's write, a count called
+   read) is left alone */
+static inline int open(const char *path, int flags, ...) { return port_host_open(path, flags, 0); }
+static inline int close(int handle) { return _close(handle); }
+static inline ssize_t read(int handle, void *data, size_t size) { return _read(handle, data, (unsigned int)size); }
+static inline ssize_t write(int handle, const void *data, size_t size) { return _write(handle, data, (unsigned int)size); }
+static inline ssize_t pwrite(int handle, const void *data, size_t size, off_t offset)
+{
+	return port_host_pwrite(handle, data, size, offset);
+}
+static inline off_t lseek(int handle, off_t offset, int origin) { return _lseeki64(handle, offset, origin); }
+static inline int fsync(int handle) { return _commit(handle); }
+static inline int ftruncate(int handle, off_t size) { return _chsize_s(handle, size) == 0 ? 0 : -1; }
+static inline int unlink(const char *path) { return _unlink(path); }
+static inline int mkdir(const char *path, int mode) { (void)mode; return _mkdir(path); }
+static inline int rmdir(const char *path) { return _rmdir(path); }
 
 struct timespec
 {
@@ -195,6 +266,16 @@ int port_host_nanosleep(const struct timespec *wait, struct timespec *left);
 #define clock_gettime port_host_clock_gettime
 #define nanosleep port_host_nanosleep
 
+/* the time now in seconds since 1970, 64 bits wide (the C library's
+   _time64; its plain time is 32 bits in msvcrt.dll) */
+time_t port_host_time(time_t *now);
+#define time(now) port_host_time(now)
+
+/* a sleep until a time on a clock (TIMER_ABSTIME is the only form given) */
+#define TIMER_ABSTIME 1
+int port_host_clock_nanosleep(int clock, int flags, const struct timespec *until, struct timespec *left);
+#define clock_nanosleep port_host_clock_nanosleep
+
 /* the C library's broken-down time (nine ints: no offset field) */
 struct tm
 {
@@ -221,6 +302,8 @@ typedef struct
 	int count;
 } pthread_mutex_t;
 #define PTHREAD_MUTEX_INITIALIZER {0, 0, 0, 0}
+/* every mutex here may be taken again by its owner */
+#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP {0, 0, 0, 0}
 typedef struct
 {
 	int type;
@@ -230,6 +313,7 @@ typedef struct
 {
 	void *variable; /* CONDITION_VARIABLE */
 } pthread_cond_t;
+#define PTHREAD_COND_INITIALIZER {0}
 typedef struct
 {
 	size_t stack_size;
@@ -244,6 +328,8 @@ int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attrib
 int pthread_mutex_destroy(pthread_mutex_t *mutex);
 int pthread_mutex_lock(pthread_mutex_t *mutex);
 int pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *deadline);
+/* takes the mutex if it is free or the caller's already; EBUSY otherwise */
+int pthread_mutex_trylock(pthread_mutex_t *mutex);
 int pthread_mutex_unlock(pthread_mutex_t *mutex);
 int pthread_mutexattr_init(pthread_mutexattr_t *attributes);
 int pthread_mutexattr_settype(pthread_mutexattr_t *attributes, int type);
@@ -259,8 +345,12 @@ int pthread_attr_init(pthread_attr_t *attributes);
 int pthread_attr_destroy(pthread_attr_t *attributes);
 int pthread_attr_setstacksize(pthread_attr_t *attributes, size_t size);
 int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state);
-/* threads are always detached (the runtime never joins one) */
+/* a thread made with the detached attribute is on its own (its pthread_t
+   is 0); any other must be joined or detached once, as POSIX has it.
+   pthread_join returns when the thread's routine has returned. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument);
+int pthread_join(pthread_t thread, void **result);
+int pthread_detach(pthread_t thread);
 int sched_yield(void);
 
 /* the calling thread's id (GetThreadId of the current thread) */
@@ -291,6 +381,116 @@ uint64_t port_host_free_memory(void);
 
 void *__cdecl _aligned_malloc(size_t size, size_t alignment);
 void __cdecl _aligned_free(void *block);
+
+/* ---- the floating-point environment (fenv.h's fegetenv and fesetenv:
+   the x87 environment, 28 bytes, as the 32-bit Linux one; the SSE control
+   word is not part of it) ---- */
+
+typedef struct
+{
+	unsigned int words[7];
+} fenv_t;
+/* storing the environment masks every exception, so it is loaded back */
+static inline int fegetenv(fenv_t *environment)
+{
+	__asm__ volatile("fnstenv %0\n\tfldenv %0" : "+m"(*environment));
+	return 0;
+}
+static inline int fesetenv(const fenv_t *environment)
+{
+	__asm__ volatile("fldenv %0" : : "m"(*environment));
+	return 0;
+}
+
+/* ---- libraries loaded at run time (dlfcn.h's names on LoadLibraryA,
+   GetProcAddress and FreeLibrary; the flags are not used) ---- */
+
+#define RTLD_LAZY 1
+#define RTLD_NOW 2
+#define RTLD_LOCAL 0
+#define RTLD_GLOBAL 0x100
+void *port_host_dlopen(const char *name, int flags);
+void *port_host_dlsym(void *library, const char *name);
+int port_host_dlclose(void *library);
+#define dlopen port_host_dlopen
+#define dlsym port_host_dlsym
+#define dlclose port_host_dlclose
+
+/* ---- math (math.h's names) ---- */
+
+/* the C library's own (both msvcrt.dll and ucrtbase.dll have them) */
+double __cdecl sin(double x);
+double __cdecl cos(double x);
+double __cdecl tan(double x);
+double __cdecl asin(double x);
+double __cdecl acos(double x);
+double __cdecl atan(double x);
+double __cdecl atan2(double y, double x);
+double __cdecl exp(double x);
+double __cdecl log(double x);
+double __cdecl log10(double x);
+double __cdecl pow(double x, double y);
+double __cdecl sqrt(double x);
+double __cdecl fabs(double x);
+double __cdecl floor(double x);
+double __cdecl ceil(double x);
+double __cdecl fmod(double x, double y);
+double __cdecl ldexp(double x, int power);
+
+/* C99's that msvcrt.dll does not export on 32-bit Windows, built here on
+   the ones above and on the compiler: the float forms go through double
+   (exact for floor, ceil, fabs and sqrt; within float's last digit for
+   the others), lrint rounds in the current rounding mode (to nearest,
+   ties to even, unless changed) with SSE2's conversion, and fmin and
+   fmax give the other value when one is not a number */
+#define INFINITY (__builtin_inff())
+#define NAN (__builtin_nanf(""))
+#define isfinite(x) __builtin_isfinite(x)
+#define isnan(x) __builtin_isnan(x)
+#define isinf(x) __builtin_isinf(x)
+#define M_PI 3.14159265358979323846
+
+static inline float port_host_floorf(float x) { return (float)floor(x); }
+static inline float port_host_ceilf(float x) { return (float)ceil(x); }
+static inline float port_host_fabsf(float x) { return __builtin_fabsf(x); }
+static inline float port_host_sqrtf(float x) { return (float)sqrt(x); }
+static inline float port_host_powf(float x, float y) { return (float)pow(x, y); }
+static inline float port_host_expf(float x) { return (float)exp(x); }
+static inline float port_host_logf(float x) { return (float)log(x); }
+static inline float port_host_sinf(float x) { return (float)sin(x); }
+static inline float port_host_cosf(float x) { return (float)cos(x); }
+/* 2 to a power, exact for a whole power (host_windows.c; not written as
+   pow(2, x), which the compiler turns into a call of the C library's
+   exp2, and msvcrt.dll has none) */
+double port_host_exp2(double x);
+static inline float port_host_exp2f(float x) { return (float)port_host_exp2(x); }
+static inline double port_host_log2(double x) { return log(x) * 1.44269504088896340736; }
+static inline float port_host_log2f(float x) { return (float)(log(x) * 1.44269504088896340736); }
+static inline double port_host_fmin(double x, double y) { return x != x ? y : y != y ? x : x < y ? x : y; }
+static inline double port_host_fmax(double x, double y) { return x != x ? y : y != y ? x : x > y ? x : y; }
+static inline float port_host_fminf(float x, float y) { return x != x ? y : y != y ? x : x < y ? x : y; }
+static inline float port_host_fmaxf(float x, float y) { return x != x ? y : y != y ? x : x > y ? x : y; }
+long port_host_lrint(double x);
+long port_host_lrintf(float x);
+#define floorf port_host_floorf
+#define ceilf port_host_ceilf
+#define fabsf port_host_fabsf
+#define sqrtf port_host_sqrtf
+#define powf port_host_powf
+#define expf port_host_expf
+#define logf port_host_logf
+#define sinf port_host_sinf
+#define cosf port_host_cosf
+#define exp2 port_host_exp2
+#define exp2f port_host_exp2f
+#define log2 port_host_log2
+#define log2f port_host_log2f
+#define fmin port_host_fmin
+#define fmax port_host_fmax
+#define fminf port_host_fminf
+#define fmaxf port_host_fmaxf
+#define lrint port_host_lrint
+#define lrintf port_host_lrintf
 
 #ifdef __cplusplus
 }

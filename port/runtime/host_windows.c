@@ -3,7 +3,8 @@
    folder listings and free space on the C library and GetDiskFreeSpaceExW;
    the clocks, sleeps and threads; mutexes and conditions on slim locks and
    condition variables; per-thread values; virtual memory on the process
-   itself. Every Windows call here is one whose name the game does not use
+   itself; libraries loaded at run time; C99's rounding to an integer.
+   Every Windows call here is one whose name the game does not use
    (host_windows.h says why). Built only for Windows. */
 
 #ifdef _WIN32
@@ -58,11 +59,19 @@ PORT_IMPORT int __stdcall GlobalMemoryStatusEx(struct port_memory_status *status
 
 PORT_IMPORT long __stdcall NtQueryPerformanceCounter(int64_t *counter, int64_t *frequency);
 
+typedef void (__stdcall *port_library_call)(void);
+PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
+PORT_IMPORT port_library_call __stdcall GetProcAddress(void *library, const char *name);
+PORT_IMPORT int __stdcall FreeLibrary(void *library);
+
 /* ---- the C library's (msvcrt.dll) ---- */
 
 int __cdecl _open(const char *path, int flags, ...);
 int __cdecl _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments);
 int __cdecl _vscprintf(const char *format, va_list arguments);
+/* the C library's fputs, under another name here (fputs is the header's) */
+int __cdecl port_c_fputs(const char *text, FILE *stream) __asm__("_fputs");
+int64_t __cdecl _time64(int64_t *now);
 
 /* struct _stat64 and struct _finddata64_t, as the C library lays them out */
 struct port_stat64
@@ -124,6 +133,77 @@ void port_host_error_text(const char *text)
 	_write(2, text, (unsigned int)strlen(text));
 }
 
+/* fprintf(stderr, ...): the text, cut at 1 KB, to handle 2. For any other
+   stream the whole text is made first and written with the C library's
+   fwrite (the newer C library DLL exports no vfprintf of its own) */
+int port_host_fprintf(FILE *stream, const char *format, ...)
+{
+	char text[1024];
+	va_list arguments;
+	int needed;
+	if (stream != stderr)
+	{
+		char *whole = text;
+		va_start(arguments, format);
+		needed = _vscprintf(format, arguments);
+		va_end(arguments);
+		if (needed < 0)
+			return needed;
+		if ((size_t)needed >= sizeof(text))
+		{
+			whole = (char *)malloc((size_t)needed + 1);
+			if (!whole)
+				return -1;
+		}
+		va_start(arguments, format);
+		_vsnprintf(whole, (size_t)needed, format, arguments);
+		va_end(arguments);
+		if (needed > 0 && fwrite(whole, 1, (size_t)needed, stream) != (size_t)needed)
+			needed = -1;
+		if (whole != text)
+			free(whole);
+		return needed;
+	}
+	va_start(arguments, format);
+	needed = _vscprintf(format, arguments);
+	va_end(arguments);
+	va_start(arguments, format);
+	_vsnprintf(text, sizeof(text) - 1, format, arguments);
+	va_end(arguments);
+	text[needed >= 0 && (size_t)needed < sizeof(text) ? (size_t)needed : sizeof(text) - 1] = 0;
+	port_host_error_text(text);
+	return needed;
+}
+
+int port_host_fputs(const char *text, FILE *stream)
+{
+	if (stream != stderr)
+		return port_c_fputs(text, stream);
+	port_host_error_text(text);
+	return 0;
+}
+
+char *port_host_strtok_r(char *text, const char *separators, char **next)
+{
+	char *word;
+	if (!text)
+		text = *next;
+	while (*text && strchr(separators, *text))
+		text++;
+	if (!*text)
+	{
+		*next = text;
+		return NULL;
+	}
+	word = text;
+	while (*text && !strchr(separators, *text))
+		text++;
+	if (*text)
+		*text++ = 0;
+	*next = text;
+	return word;
+}
+
 /* ---- files ---- */
 
 #define PORT_O_BINARY 0x8000
@@ -133,6 +213,25 @@ int port_host_open(const char *path, int flags, int mode)
 {
 	(void)mode;
 	return _open(path, flags | PORT_O_BINARY, PORT_READ_WRITE_PERMISSION);
+}
+
+ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset)
+{
+	static pthread_mutex_t one_at_a_time = PTHREAD_MUTEX_INITIALIZER;
+	long long position;
+	int written = -1;
+	pthread_mutex_lock(&one_at_a_time);
+	position = _lseeki64(handle, 0, SEEK_CUR);
+	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
+	{
+		int e;
+		written = _write(handle, data, (unsigned int)size);
+		e = errno;
+		_lseeki64(handle, position, SEEK_SET);
+		errno = e;
+	}
+	pthread_mutex_unlock(&one_at_a_time);
+	return written;
 }
 
 static void port_status_from(struct stat *status, const struct port_stat64 *host)
@@ -325,6 +424,29 @@ int port_host_nanosleep(const struct timespec *wait, struct timespec *left)
 	return 0;
 }
 
+time_t port_host_time(time_t *now)
+{
+	return _time64(now);
+}
+
+/* sleeps until a time on the clock; a time already past returns at once */
+int port_host_clock_nanosleep(int clock, int flags, const struct timespec *until, struct timespec *left)
+{
+	(void)left;
+	if (flags != TIMER_ABSTIME)
+		return EINVAL;
+	for (;;)
+	{
+		struct timespec now;
+		int64_t milliseconds;
+		port_host_clock_gettime(clock, &now);
+		milliseconds = (until->tv_sec - now.tv_sec) * 1000 + (until->tv_nsec - now.tv_nsec + 999999) / 1000000;
+		if (milliseconds <= 0)
+			return 0;
+		SleepEx(milliseconds > 0x7FFFFFFF ? 0x7FFFFFFFu : (unsigned long)milliseconds, 0);
+	}
+}
+
 struct tm *port_host_localtime_r(const time_t *when, struct tm *parts)
 {
 	int64_t value = *when;
@@ -411,6 +533,21 @@ int pthread_mutex_lock(pthread_mutex_t *mutex)
 int pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *deadline)
 {
 	return port_mutex_take(mutex, deadline);
+}
+
+int pthread_mutex_trylock(pthread_mutex_t *mutex)
+{
+	unsigned long self = port_host_thread_id();
+	int result = EBUSY;
+	AcquireSRWLockExclusive(&mutex->lock);
+	if (!mutex->owner || mutex->owner == self)
+	{
+		mutex->owner = self;
+		mutex->count++;
+		result = 0;
+	}
+	ReleaseSRWLockExclusive(&mutex->lock);
+	return result;
 }
 
 int pthread_mutex_unlock(pthread_mutex_t *mutex)
@@ -545,35 +682,88 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
 	return 0;
 }
 
-struct port_thread_start
+/* a thread's record: freed by the thread itself when it is detached, by
+   pthread_join otherwise. One lock and one condition for all records
+   (threads start and end rarely), so a record can be freed as soon as its
+   reader is done with it. */
+struct port_thread_record
 {
 	void *(*routine)(void *);
 	void *argument;
+	void *result;
+	int finished;
+	int detached;
 };
+
+static void *port_threads_lock;    /* SRWLOCK */
+static void *port_threads_changed; /* CONDITION_VARIABLE */
 
 static void __cdecl port_thread_entry(void *start)
 {
-	struct port_thread_start copy = *(struct port_thread_start *)start;
-	free(start);
-	copy.routine(copy.argument);
+	struct port_thread_record *record = (struct port_thread_record *)start;
+	void *result = record->routine(record->argument);
+	AcquireSRWLockExclusive(&port_threads_lock);
+	if (record->detached)
+		free(record);
+	else
+	{
+		record->result = result;
+		record->finished = 1;
+		WakeAllConditionVariable(&port_threads_changed);
+	}
+	ReleaseSRWLockExclusive(&port_threads_lock);
 }
 
-/* _beginthread: the C library closes the thread's handle when it ends,
-   which a detached thread needs (CloseHandle is one of the runtime's own
-   names) */
+/* _beginthread: the C library closes the thread's handle when it ends
+   (CloseHandle is one of the runtime's own names) */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
-	struct port_thread_start *start = (struct port_thread_start *)malloc(sizeof(*start));
-	if (!start)
+	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));
+	int detached = attributes && attributes->detached;
+	if (!record)
 		return ENOMEM;
-	start->routine = routine;
-	start->argument = argument;
-	if (_beginthread(port_thread_entry, attributes ? (unsigned int)attributes->stack_size : 0, start) == (uintptr_t)-1)
+	record->routine = routine;
+	record->argument = argument;
+	record->detached = detached;
+	/* set before the thread can end: a detached thread frees its record */
+	*thread = detached ? 0 : (pthread_t)(uintptr_t)record;
+	if (_beginthread(port_thread_entry, attributes ? (unsigned int)attributes->stack_size : 0, record) == (uintptr_t)-1)
 	{
-		free(start);
+		free(record);
+		*thread = 0;
 		return EAGAIN;
 	}
-	*thread = 0;
+	return 0;
+}
+
+int pthread_join(pthread_t thread, void **result)
+{
+	struct port_thread_record *record = (struct port_thread_record *)(uintptr_t)thread;
+	void *value;
+	if (!record)
+		return EINVAL;
+	AcquireSRWLockExclusive(&port_threads_lock);
+	while (!record->finished)
+		SleepConditionVariableSRW(&port_threads_changed, &port_threads_lock, PORT_INFINITE, 0);
+	value = record->result;
+	free(record);
+	ReleaseSRWLockExclusive(&port_threads_lock);
+	if (result)
+		*result = value;
+	return 0;
+}
+
+int pthread_detach(pthread_t thread)
+{
+	struct port_thread_record *record = (struct port_thread_record *)(uintptr_t)thread;
+	if (!record)
+		return 0; /* detached from its start */
+	AcquireSRWLockExclusive(&port_threads_lock);
+	if (record->finished)
+		free(record);
+	else
+		record->detached = 1;
+	ReleaseSRWLockExclusive(&port_threads_lock);
 	return 0;
 }
 
@@ -629,6 +819,55 @@ uint64_t port_host_free_memory(void)
 	memset(&status, 0, sizeof(status));
 	status.length = sizeof(status);
 	return GlobalMemoryStatusEx(&status) ? status.available_physical : 0;
+}
+
+/* ---- libraries loaded at run time ---- */
+
+void *port_host_dlopen(const char *name, int flags)
+{
+	(void)flags;
+	return LoadLibraryA(name);
+}
+
+void *port_host_dlsym(void *library, const char *name)
+{
+	return (void *)(uintptr_t)GetProcAddress(library, name);
+}
+
+int port_host_dlclose(void *library)
+{
+	return FreeLibrary(library) ? 0 : -1;
+}
+
+/* ---- math ---- */
+
+/* 2 to the power x: the whole part of x by scaling, which is exact, and
+   the rest through exp; a power too large or small to scale, or not a
+   number, is left to exp */
+double port_host_exp2(double x)
+{
+	double whole = floor(x);
+	if (!(whole > -2000.0 && whole < 2000.0))
+		return exp(x * 0.693147180559945309417);
+	return ldexp(exp((x - whole) * 0.693147180559945309417), (int)whole);
+}
+
+/* SSE's conversions round in the current rounding mode. The compiler's
+   own vector forms are used directly: its SSE header includes a C library
+   header, which a Windows build here does not have. */
+typedef double port_two_doubles __attribute__((__vector_size__(16)));
+typedef float port_four_floats __attribute__((__vector_size__(16)));
+
+__attribute__((target("sse2"))) long port_host_lrint(double x)
+{
+	port_two_doubles value = {x, 0};
+	return __builtin_ia32_cvtsd2si(value);
+}
+
+__attribute__((target("sse2"))) long port_host_lrintf(float x)
+{
+	port_four_floats value = {x, 0, 0, 0};
+	return __builtin_ia32_cvtss2si(value);
 }
 
 #endif

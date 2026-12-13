@@ -9,7 +9,10 @@
 #include "test.h"
 
 /* the host's own mapping call, to see that the physical memory's range is
-   held from the start (Linux values) */
+   held from the start: mmap on Linux (ELF; Linux values); on Windows
+   VirtualAllocEx and VirtualFreeEx on the process itself, which the game
+   does not call (the runtime's host layer reaches memory the same way) */
+#ifdef __ELF__
 extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
 extern "C" int __cdecl munmap(void *address, unsigned long length);
 #define HOST_PROT_READ 1
@@ -28,6 +31,24 @@ static bool host_can_map(DWORD address)
 	munmap(result, 0x1000);
 	return result == (void *)address;
 }
+#else
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
+extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
+	unsigned long type, unsigned long protection);
+extern "C" __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, unsigned long size,
+	unsigned long type);
+
+static bool host_can_map(DWORD address)
+{
+	enum { HOST_MEM_COMMIT = 0x1000, HOST_MEM_RESERVE = 0x2000, HOST_MEM_RELEASE = 0x8000, HOST_PAGE_READWRITE = 4 };
+	void *result = VirtualAllocEx(GetCurrentProcess(), (void *)address, 0x1000, HOST_MEM_RESERVE | HOST_MEM_COMMIT,
+		HOST_PAGE_READWRITE);
+	if (!result)
+		return false;
+	VirtualFreeEx(GetCurrentProcess(), result, 0, HOST_MEM_RELEASE);
+	return result == (void *)address;
+}
+#endif
 
 int main()
 {
