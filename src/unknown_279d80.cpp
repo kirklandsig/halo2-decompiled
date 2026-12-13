@@ -2746,6 +2746,14 @@ void function_27dd10(void)
 // through a `long &` bound to it 2 / 2 (0x289580 78); the walk's count parameter renamed and read through a `long &`
 // bound to it 2 / 39 (0x288570 120, 0x289580 2); both references 2 / 2 (0x288570 120, 0x289580 2); the destination
 // index read through a `long &` bound to a named local 2 / 2 (0x288570 120). Body unchanged.
+// M3 lane 8 r315 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0,
+// all MATCH unless noted; control 2 / 2; scores here / 0x281b60), aimed at one more float value numbered and dropped
+// ahead of the integer splits: method 2's scale arm reading the source scale into a named `real` first 2 / 2;
+// orientation_scale_blend with the difference in a named `real` 2 / 2; orientation_vector_blend copying its fraction
+// into a `real` read by the three rows 147 / 2 (0x27f530 138 at 1741 B); orientation_scale_blend so 2 / 2 (0x288570
+// 120); the bit test as `local_2 & 1u` 2 / 2 (same code); re-measured the frame fraction saved ahead of the two frame
+// indices 2 / 2. The split trace still hands pass 0's count and flags pieces their numbers from the same free list.
+// Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3475,6 +3483,7 @@ void function_2818e0(void)
 // node_flags_test's bit `1 << (index & 31)` named 2 / 2; node_destination_get's map bit named ahead of its test
 // 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
 // M3 lane 6 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 39, 2, 2. Body unchanged.
+// M3 lane 8 r315: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

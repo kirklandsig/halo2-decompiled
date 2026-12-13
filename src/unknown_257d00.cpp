@@ -3770,6 +3770,29 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // EBX with jump-flag local), and dropping force-inline slot helpers with the 2-use `point2f` velocity copy + tail-flags
 // locals flips actor to EBX without jump-velocity or jump-flag locals at 361 (-38 vs 399, 2412 B, +0x51, aligned 51,
 // masked 29; NOT kept: match-only `case 0` order and case 20 `goto`). Body unchanged at 399.
+// M3 lane GA r134 (39 untried compiled fast trials + 6 ref repros across 3 batches with 0x110ab0, 0x258a00, 0x258cf0,
+// 0x25a130, 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, 622/623 insns,
+// aligned 157, masked 106, actor in EBX; body unchanged): on main, multi-use flags locals across case 7/8, tail and jump
+// 401 (2416 B, aligned 143, masked 105, EBX). On `case 7/8 -> case 0` + `!e70e0` ternary case 5 + `else if (unknownb0 !=
+// NONE) local_3 = unknownd1` + file-local force-inline slot-0x4c/0x7e helpers (repros 604 EDI, 393 EBX with jump-velocity
+// + jump-flag locals): multi-use flags locals across case 7/8, tail, jump and cases 12/14 stay EDI at 604..614 (2384..2396
+// B, same 614 with `local_2` in case 5; + scalar `0x468..0x474` on `local_0` 606 at 2400 B); without force-inline slot
+// helpers or case 20 `goto` 630..635 (2368..2376 B, EDI); on the 393 EBX form, `0x458`-first second publish 395 and
+// swapped `dot_product2d` 393. With `if (!e70e0)` `if/else` case 5 on that base (repros 602 EDI, 393 EBX): multi-use flags
+// locals stay EDI (602..615; 626 without force-inline helpers/goto); a 2-use `point2f` velocity copy flips actor to EBX
+// without jump-velocity/flag locals at 435 (2412 B, masked 84; same 435 with multi-use flags; 426 with jump-flag local),
+// and dropping force-inline helpers + case 20 `goto` gives 428 (2384 B, EBX) and 409 with multi-use flags (2380 B, aligned
+// 121, masked 91, EBX, same 409 with jump-flag local); inline case 2 dot on the 393 EBX form 427 (masked 85). Using
+// retail's `else local_3 = (local_1->unknownb0 == NONE) || local_1->unknownd1;` in case 20 (putting `if (local_3)` after
+// `case 0`, dropping the force-inline base to 488 at 2396/2396 B, masked 55, EDI, and the jump-velocity + jump-flag EBX
+// form to 228 at 2400 B, +0x5c, aligned 50, masked 29): case 4 origin/direction pointers (488, 491 with jump-flag local),
+// `s_cs_facing` pointer in the tail (488; + in case 4 609; + multi-use flags 488), `local_2` in case 1 + `function_25a130`
+// (488), and `arg_2` in case 4 or tail jump (488) all stay EDI; adding the 2-use `point2f` velocity copy flips actor to
+// EBX without jump-velocity/flag locals at 342 (2412 B, +0x51, aligned 72, masked 44; NOT kept: match-only force-inline
+// helpers, case 20 `goto`, hand-inlined `dx/dy/dz` and velocity copy; held as a patch; without force-inline helpers/goto
+// overshoots to EBP at 448, 2396 B); putting case 2's `0x41c`/`0x420` ahead of the aggregate copy + swapped `dot_product2d`
+// on the 228 EBX form reaches 225 (2400 B, +0x5c, aligned 48, masked 27, match-only, held as a patch). Body unchanged at
+// 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -852,6 +852,17 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // of the call 99 (`30 B`); ignoring the `HRESULT` of `IDirect3DDevice8_CreatePalette` or `D3DDevice_CreatePalette`
 // with the 2-arm NULL tail 99/99 (`30 B`, all `0x1d3f0` 77). Still BLOCKED by the link-wide inlining threshold. Body
 // unchanged at 99.
+// M3 lane GC r70 (11 untried compiled fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at 30/95 B, 0x1d3f0 77;
+// body unchanged): the device palette create wrapper with a `NULL` device pointer (2-arm tail 99 at 77; direct `out`
+// return 99 at 96), a two-level `__forceinline` size-and-create chain 99 (77), a `__forceinline` index-and-flag-pointer
+// creator 99 (77), a `__forceinline` dual-output-pointer helper 99 (77), a `long const *` base pointer with a named
+// palette size enum and success-first two-return tail 99 (77), `if (palette = ...)` declared in the condition with flag-first single
+// exit 99 (77), and `long const` raw table read with a cast to the palette size enum and `!palette` flag-first tail 99
+// (77); the palette create call with an out-of-memory status compare and early return 103 (26 B, 77), `hr >= 0` early success 87
+// (42 B, 77, spurious status-code padding, NOT kept), and `== S_OK` with preset failure locals 90 (38 B, 72, branch
+// padding, NOT kept). The inner palette create helper stays out of line in every straight-line form; still BLOCKED by the
+// link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

@@ -1691,6 +1691,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // state test 44/42/44. Also copying the other inside the flag 38/38 or 42/41. At 9 and 13
 // the flag uses CL and the copied address precedes the flag branch. Both callers match.
 // NOT kept: one-use pointer and mask copies, redundant guard and single-exit jump. Held as patches.
+// M3 lane 8 r315 (fast screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH unless noted; control 22),
+// `{}` scopes, which no earlier entry covers: the member count, the mask store and the copy loop in a block of their own
+// (the addresses pointer declared ahead of it) 22; the setter call alone in a block 22; the player loop and the setter in
+// a block after the clears 22 (the three the same code); on the NULL-preset pair the count block 46, the player-loop block
+// 46, both 46 (callers 69/94). Allocator view of the pair form re-read: session 95 (21 references over B1..B37) against
+// the player index 86; a block scope does not change either. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

@@ -1370,6 +1370,23 @@ extern point2f *g_468778;
 // `if (local_1)` / nested slot guards / outer `local_9` / request order 414 (`398` with `field_15` `if/else` at both
 // arms), single-exit `bool result` + request order 375 (`1549 B`), dropping `local_8` / `local_20` / both 386/412/383,
 // `local_8` scoped to Arm 3 424. Body unchanged at 280.
+// M3 lane GD r73 (24 compiled untried fast trials across 3 batches with all 14 matched peers 0x265d30, 0x25d740,
+// 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and
+// 0x1f4280 MATCH every run, 0 caveats on 0x1aa0d0; control 280 at 1557/1549 B, +0x32, fr=0x40, ins=411/411; body
+// unchanged): on HEAD, sibling-style `bool` without `goto` (set in all four success arms), dropping `local_18`, and
+// declaring `local_20` bare ahead of `local_8` all tie 280 (same code); `switch (local_2->field_15)` for the 0/2/3
+// angle guard 283. On `r321` + split `field_14`: `switch (local_2->field_15)`, nested `!local_2->field_2e`, dropping
+// `local_18`, declaring `local_20` bare ahead of `local_8`, a file-local inline ticks-to-seconds helper, and a
+// file-local inline wrapper around `unit_submit_entry_request` all tie 414 (`1549 B, fr=0x44`); dropping `local_8`
+// with `dot3f` at all three dots (alone or with `point_offset_along_vector` + `vector3d_from_points3d`) 435 (`1575 B`);
+// structured `bool` without `goto` (initial false or initial true) 411 (`1549 B`). A file-local inline wrapper around
+// `function_110ab0` drops `r321` + split `field_14` from 414 to 364 at exact `1549/1549 B` (`fr=0x44`, recovering
+// `mov reg, [actor+0x18]`, the `0.866` angle dot, and the `0.8` copy registers; same 364 with the ticks and
+// entry-request wrappers, with bare `local_20`, or with swapped weight `dot3f`; 365 with `point_offset_along_vector` +
+// `vector3d_from_points3d` with or without `local_12`; 372 with direct `(s_1aa0d0 *)arg_1` or `bool` without `goto`;
+// 420 dropping both `local_8` and `local_20`); initializing `local_20` ahead of `local_8` on that base scores 402
+// (`1560 B, ins=411/411`, recovering retail's weight-dot operand order in `xmm4` and Prediction 1's 3-component
+// velocity preload in `xmm1..xmm3`/`xmm5` while evicting `prop` from `EBX`). Body unchanged at 280.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

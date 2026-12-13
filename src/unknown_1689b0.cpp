@@ -3104,6 +3104,23 @@ real magnitude3d(vector3f const *v);
 // frame and reproduces retail's `[esp+0xec]` `relative.j` spill and `dot3f`/`amount` schedule verbatim (574 at 2876 B
 // across cross/dot variants; 540 with `edge` first), leaving only the `perpendicular` i/j register swap and cursor
 // `EBX`/`EBP` swap. Body unchanged at 343.
+// M3 lane GC r70 (30 untried compiled fast trials + 1 repro across 2 batches with 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH, full 8-peer control 343 at 2896/2882 B, +0x2e, fr=0xb964, 0 caveats; body unchanged): on HEAD
+// (343): `vector3f_assign` on `middle` ties 343 (same code); `i,j,k` `along` 475 (`2899 B`); a file-local 3-statement
+// `i,k,j` `amount` dot helper 605 (`2909 B, fr=0xb964, rel=0xec`); a file-local 3-statement `k,j,i` `side` dot helper
+// 623 (`2921 B, fr=0xb964`); `point2f const &` references for both vertices 576 (`2898 B, fr=0xb960`, cursor in `ebp`);
+// by-value `point2f` vertex copies 750 (`2997 B, fr=0xb970`, cursor in `edi`). On the rebuilt 112 lead (`2875/2882 B,
+// +0x2e, fr=0xb964, cur=ebx, rel=0xe8`): `(real *)&first` and `(real const *)&prism->plane` casts tie 112 (same code);
+// `vector3f_assign` positive-first `middle` 189 (`2863 B`); `point2f const &` for vertex 0 only 474 (`2883 B, fr=0xb964,
+// cur=ebx`) and for both vertices 567 (`2855 B, fr=0xb960, cur=ebp`); by-value `point2f` copies 714 (`735` with
+// `basis_dot_xzy`, `fr=0xb970`); `basis_dot_xzy` variants (`a->k*b->k`, 3-statement `i,k,j`, unary `-`, `a`-first or
+// `b`-first perpendicular cross) all stay 574 (`2876 B, fr=0xb964, rel=0xec`; + `vector3d_from_points3d`/`basis_dot_xzy`
+// `along` 602 at `fr=0xb958`); pairing a file-local 3-statement `k,j,i` `side` dot helper with `basis_dot_xzy` on
+// `amount` keeps exact `fr=0xb964`, `2875/2882 B` and `[esp+0xec]` `relative.j` spill while flipping all six
+// `perpendicular` cross products to `[normal]`-first (`466`, same with swapped dot args, `a->k*b->k`, or
+// `cross3f_staged` on `perpendicular`; + `edge` first `494`, + vertex-0 reference `498`, + both vertex references `581`
+// at `fr=0xb960, cur=ebp`, + 3-statement `j,i,k` `edge` squared length `580`); 3-statement `k,j,i` `side` dot alone
+// `581` (`590` with 3-statement `i,k,j` `amount` or `j,i,k` `edge` squared length). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

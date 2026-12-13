@@ -1784,6 +1784,11 @@ void swarm_leader_detach(long actor_index);
 // a `short` `do...while` memory walk, naming the squad/firing/unit locals, a typed counts struct, early `continue`
 // guards in the slot, memory, prop-scan, or all four loops, a file-local forced-inline counts-release helper, and
 // existing `s_clump_node` in the prop walk all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 8 r315 (fast screen with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// the handler-named form rebuilt, 297 at 996 B). On the handler-named form: the actor iterator's result declared in the
+// `while` condition 297; the memory walk's type test as `if (... == NONE) continue;` 297; the prop-walk and actor
+// iterators declared at the top beside the actor 297; the prop scan's owner test with the actor index first 297. On the
+// 4 form: that owner test 5. None moves the actor below the memory walk's stepped pointer. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
