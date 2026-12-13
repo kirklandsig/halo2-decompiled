@@ -879,6 +879,24 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // measured extents / bitmap 87/36 (frame 0x54). The XMM3/XMM4 swap on 12 runs
 // from 0x2006b7 through 0x200708. NOT kept: one-use sprite pointer, two-point
 // gain. The copy at 0x20062c still uses ADD in this body.
+// On the named sprite at 12, doubling the converted delay in the state /
+// repeating both terms 12/12. Converting the pulse twice / once / doubling in
+// the state or the scalar 12/12/12/12. Wider sum / conversion result 69/69
+// (841 bytes), component_time_step with multiply / sum and half-second
+// units 12/12/12. Centering during measurement and returning the height
+// with width saved / written first / height measured last 18/18/18, returning
+// width 18. Returning x from cursor / value / with extent point 12/12/12,
+// returning the extent point 130. Pulse in the same measurement with height /
+// height from width output / width returned 18/18/18. On 18 the stepped x and
+// height take XMM3 and XMM4 but the product precedes the height conversion.
+// Vertical edges across the first step, top / bottom first 14/38, only one
+// named 14/85, bottom at the second row 14. Top / bottom first in an interval
+// 14/38, rectangle 14/85, shared row vertices 29/87.
+// Returning x after building the vertices from cursor / coordinates / in
+// place 87/87/87, taking the advance with cursor / coordinates 87/87,
+// half-size point / vector2d_from_points2d 87/83, including size / size in
+// place / pulse 101/101/101. On 12 only the XMM3/XMM4 swap remains at
+// 0x2006b7-0x200708. NOT kept: one-use sprite pointer, two-point gain.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

@@ -2812,6 +2812,39 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // second j term from the first normal's i. At 0x1f290f it loads the count ahead of
 // settings and adds the rise to the point's z. NOT kept: order, count dispatch,
 // single-caller projections and speed, one-use step test and tangent dot grouping.
+// From the 6 held as a patch, separate unit axis / returning length / returning
+// projected amount / inside the projection 12/12/8/6. Returning the amount gets the
+// first five products but reverses the last at 0x1f27fa and the speed term.
+// Latest slot / contact / normal first 12/12/8, both contacts / indices latest first 10/10.
+// Size query at last scan / every use / on the array 8/14/14, upper-bound test on
+// component / array 30/30. Base by value / z and settings 401/6, returning a lifted
+// copy / upper point / set point / interval 439/440/440/583.
+// Response on component / array / reloaded list 30/38/391, including the append /
+// surface store / selection lookup 99/111/97. Second normal by selected index /
+// last slot / last two slots 306/28/14. Step count after writing / reserve slot first 6/135.
+// Adding saved z and rise at the test with the flag after / before / between 89/89/89.
+// Rise then flag then z 87 loads count before settings at 0x1f290f but spills z.
+// Sum before call / on acceptance / on step 87/87/87, eligibility by contact / point / z 89/89/89.
+// Finishing that sum before the loop 12, into z / rise 14/14, both inputs before /
+// after the flag or sum before it 12/12/12. Point / settings / both pointers 12/12/10.
+// Top by point_offset_along_vector / vector3f_add / real_point3d_set / coordinates /
+// interval 8/99/10/12/103. Walk taking z / both heights / z and settings / settings
+// 12/12/12/10, point and settings / point and rise / live array 383/383/12.
+// Dot with 0x1f19c0's accumulation / three in-place products 34/10, horizontal
+// subtotal after / before k 8/8, running sum / plane sum 36/12. Product vector by
+// setter / initializer 381/378, separate horizontal dot / component products 10/381.
+// Vertical offset by setter / in-place sum / both 103/16/10, before the flag in place /
+// by setter 16/103, vector3f_add_scaled 8. The component product
+// got all six cross loads but added 16 bytes to the length calculation.
+// Separate horizontal-first sum of direct / named terms 10/4, scalar outputs /
+// vector sum / indexed products 34/379/392. Separate length by original sum /
+// squares / accumulation 25/51/27. The three named terms passed to the
+// sum give 4 at 2084 bytes, held as a patch. The cross and speed now agree.
+// On 4, summing named elevations / rise first / fields / rise alone / z alone
+// 12/12/10/12/12, into base / output 12/12, both reads in sum / point
+// and rise / in place 8/12/12. Only 0x1f290f-0x1f291d remain on 4. Retail
+// reads the count before settings, then adds the rise to the point z.
+// NOT kept: one-caller sum, projections and speed, order, dispatch and dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
