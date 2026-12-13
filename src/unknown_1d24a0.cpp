@@ -1403,6 +1403,30 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // pair of option bits (bits 25 and 26) declared right after the first pair 654 (4249 B); local_20 tested `local_1 ||`
 // first 635; the first option-bit pair declared after the activity `continue` 679 (4253 B); the second pair so 668
 // (4247 B). Body unchanged.
+// F581 (626, 4250/4259 B, frame 0x1d4). Exit displacement +0x14, flags in ECX vs EAX at +0x197,
+// then marker setup, type load, projections and the second limit. Updating activity in place 626,
+// promoting on the second query 898, starting from entry activity 872, separate owner test 650.
+// Measuring displacement at the caller and projecting separately 636, in place 626, with shared
+// scale and difference or field expressions. Shared parallel projection for displacement and velocity
+// into the result 633, scratch 628, in place 633, chained 633. Marker fallback on the record 909,
+// through the component 626, named success 631. Separate scaled velocity for any or all residuals 631.
+// Two transverse projections with successive outputs or reused scratch 626, distinct or chained 631.
+// On 227 the type widened for two shifts gives 365, with a four-argument marker helper 221 (4260 B,
+// 982 instructions). The fallback and movzx agree. Apart from jump distances the first change is
+// the radial fld at +0x3f8. Held as a patch, NOT kept: bit order, one-use owner and planar copies,
+// marker and angular helpers, regrouped projection and repeated shift.
+// On 221, radial fallback or displacement copied by fields 542/814. Dropping both planar copies
+// restores the first wide dot at 561. Planar scale at the second, third or both sites 525/247/521.
+// Free mass lookups 454 restore the stack add at +0xaaa. The tick still loads before the multiply.
+// Naming all three wide products in either order 639, the first pair 682 (frame 0x1dc).
+// The forward pair with direct planar velocity 234, a full forward initializer 264. Direct planar
+// velocity with the free mass calls 451 at 4259 B, first +0x346. Held as a patch, same restrictions
+// as 221. The multiply at +0x432 uses ESP+0x80 vs ESP+0x7c (+3 B). The second velocity projection
+// and final stack add agree, the tick still costs four bytes and the third scale saves seven.
+// Rotation marker ID read once 631. On 221, that ID, refreshing the owner in the branch or calling
+// function_b8d30 directly for the second marker all give 221.
+// Returning the wide linear sums as double and narrowing at assignment 626. On 451, narrowing
+// all three sums at assignment 451, just the linear sums 451. Body unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
