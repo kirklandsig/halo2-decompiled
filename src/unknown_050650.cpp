@@ -2881,6 +2881,15 @@ struct s_actor_looking_turn_request
 // `actor->output_flags` directly 590 (`1956 B, fr=0xc4, mk=201`, confirming retail's tail lookup). Restored diagnostic
 // (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + `function_e70b0` + `bool` flags + direct looking writes 563 (`1984 B,
 // +0x12, fr=0xc8, al=308, mk=137`, also drops 0x1fdd90 to 40). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 1 r243 (fast screen with the eighteen listed callees, all MATCH each run; control 442 at 2016/2020 B, +0x2,
+// aligned 355, masked 179; body unchanged, eight new forms, none kept): the looking guard's last term as
+// `(actor->alert_state < 3 || !idle)` 441 (-1, under the bar); case 1's two flag stores swapped (`idle` before
+// `valid`) 442 (same code); the looking publish as `if (looking_valid) ... = direction; else ... = actor->forward;`
+// 579 (2080 B, +0xc); the marker arm's `aiming_cosine = -1.f` ahead of the direction copy 573 (1960 B, 0x1fdd90
+// still expanded); the reference vector's length in a named `real` before the `== 0.f` test 442 (same code); the
+// target-point block ahead of the attention flag 466 (2008 B); the override arm's flag as `forced = valid != 0` 551
+// (1992 B, +0x7, aligned 315, masked 161); the target point stored before its 0x8000 flag 457 (2008 B).
+// Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
