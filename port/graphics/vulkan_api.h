@@ -37,6 +37,7 @@ typedef uint64_t VkShaderModule;
 typedef uint64_t VkPipelineLayout;
 typedef uint64_t VkPipeline;
 typedef uint64_t VkPipelineCache;
+typedef uint64_t VkDescriptorSetLayout;
 
 typedef uint64_t VkDeviceSize;
 typedef uint32_t VkFlags;
@@ -72,6 +73,7 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO 27
 #define VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO 28
 #define VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO 30
+#define VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO 32
 #define VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO 37
 #define VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO 38
 #define VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO 39
@@ -667,6 +669,28 @@ typedef struct VkGraphicsPipelineCreateInfo
 	int32_t basePipelineIndex;
 } VkGraphicsPipelineCreateInfo;
 
+/* a descriptor set's layout: its bindings (the pixel stage's textures and
+   uniform buffer) */
+#define VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER 1
+#define VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER 6
+typedef struct VkDescriptorSetLayoutBinding
+{
+	uint32_t binding;
+	uint32_t descriptorType;
+	uint32_t descriptorCount;
+	VkFlags stageFlags;
+	const void *pImmutableSamplers;
+} VkDescriptorSetLayoutBinding;
+
+typedef struct VkDescriptorSetLayoutCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t bindingCount;
+	const VkDescriptorSetLayoutBinding *pBindings;
+} VkDescriptorSetLayoutCreateInfo;
+
 typedef struct VkPipelineLayoutCreateInfo
 {
 	uint32_t sType;
@@ -726,6 +750,9 @@ typedef struct VkPipelineLayoutCreateInfo
 	X(vkDestroyShaderModule, void, (VkDevice, VkShaderModule, const void *)) \
 	X(vkCreatePipelineLayout, VkResult, (VkDevice, const VkPipelineLayoutCreateInfo *, const void *, VkPipelineLayout *)) \
 	X(vkDestroyPipelineLayout, void, (VkDevice, VkPipelineLayout, const void *)) \
+	X(vkCreateDescriptorSetLayout, VkResult, (VkDevice, const VkDescriptorSetLayoutCreateInfo *, const void *, \
+		VkDescriptorSetLayout *)) \
+	X(vkDestroyDescriptorSetLayout, void, (VkDevice, VkDescriptorSetLayout, const void *)) \
 	X(vkCreateGraphicsPipelines, VkResult, (VkDevice, VkPipelineCache, uint32_t, const VkGraphicsPipelineCreateInfo *, \
 		const void *, VkPipeline *)) \
 	X(vkDestroyPipeline, void, (VkDevice, VkPipeline, const void *)) \
