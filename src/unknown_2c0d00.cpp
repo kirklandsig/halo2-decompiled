@@ -1919,6 +1919,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // of 1 but add a pointer test and jump. Missing inputs at the join by actor pointer or index 878/878.
 // Inline the narrow default, fallback on absent direction or narrow return with the actor's unit lookup
 // 724/865/935, with self-unit selection and status 722/865/932. The 935 also costs 0x29a190.
+// M3 lane GB r133 (15 compiled untried fast trials with all 7 matched peers 0x2c0d00, 0x29a190, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 MATCH, 0x29cbb0 162 and 0x2c41b0 625 each run, 0 caveats; control
+// 718 at 3731/3731 B, +0x4a; body unchanged): uninitialized `straight` set in both `if (actor_index != NONE)`
+// and `else` hoists above `je` and drops the `else` store at 722 (`+0x3c`), in inner `else` + outer `else` 865,
+// both `straight` and `aligned` uninitialized in inner + outer `else` 922 (`3745 B`); `memcpy` for `location`,
+// z/y/x object distance (`k*k + j*j + i*i`), file-local `k,j,i` dot helper at all 8 dot sites, both together,
+// and `word` sphere `node` field all tie 718 (same code; z/y/x object distance + `word` sphere `node` on the
+// held 377 lead also tie 377 at `+0x91`); `bool moving` 757 (`3732 B`), `word` obstacle/sphere/moving flags 863
+// (`3713 B`), `word device_flags` local 838, `if (enemy) ... else ...` unit inflation/skip 883 (`3697 B`),
+// sphere tag-block pointer local 787, and flipped `if (!blocking) ... else if (blocking_obstacles)` 755 (`3724 B`).
+// Body unchanged at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
