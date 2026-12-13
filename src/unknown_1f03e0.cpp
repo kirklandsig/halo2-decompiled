@@ -2112,6 +2112,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `limited` (`direction = delta` in `else`) in Arm 2 / Arm 3 / both 428/83/265; Arm 1 `scaled` before cross 205;
 // flying / low-normal `desired` via `vector3f_scale` + `vector3f_add_scaled` 438/279; `point_offset_along_vector` in
 // the Arm 3 push 312. Body unchanged at 110.
+// M3 lane GA r132 (39 untried compiled fast trials + 1 repro + 16 tail symbol-phase diagnostics across 2 batches;
+// control 110 at 3047/3047 B, +0xd, aligned 68, masked 37, 0 caveats, all 10 matched peers MATCH except Arm 1
+// `vector3f_rotate_into_axes` breaking 0x1f0450 to 41; body unchanged). On HEAD (110): `sqrt(length_sq3f(...))` on
+// input or history change and alphabetical local renames tie 110 (same code); manual Arm 2 scale/add-scaled
+// 547/416/549, parenthesized `sqrt` 447, manual Arm 3 scale/add-scaled 129/413, Arm 1 `matrix3x3` +
+// `vector3f_rotate_into_axes` 759, Arm 1 chained `vector3f_scale` + `vector3f_add_scaled` 497, typed pointers for
+// settings/history/out/g_51e9c4 366, `game_time >= push_tick` 360, history `!direct` 622, Arm 2 2-use
+// `component_time_step()` local 573. On the held 23 lead (re-measured 23 at 3047 B, +0x65, aligned 18, masked 10):
+// `sqrt(length_sq3f(...))` on input, history change, or both, and alphabetical / z-prefix local renames tie 23 (same
+// code); manual Arm 2 scale/mul-assign/add-scaled/both 249/561/468/429 (with Arm 2 add-scaled clearing Arm 1 to
+// +0x16d), parenthesized `sqrt` 416, manual Arm 3 scale/add-scaled 96/266, manual history add/final add 496/482,
+// Arm 1 `vector3f_rotate_into_axes` 757, `game_time >= push_tick` 325, `.n[0..2]` dot indexing 477, 2-use
+// `component_time_step()` local in Arm 2 / Arm 3 / top 550/356/612, `basis_dot_xzy` in low-normal 240. Diagnostic
+// tail symbol-count shift k=1..16 cycles period-8 (23, 246, 478, 117, 267, 60, 414, 41, 23, ...), proving no uniform
+// symbol-order shift aligns all six remaining `mulss` operand flips simultaneously on the held 23 form. Body unchanged
+// at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
