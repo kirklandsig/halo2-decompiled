@@ -117,6 +117,12 @@ debugger read another process's memory). Each sample has:
 `samples.tsv` has one row a thread a sample (with the game time and the
 picture on the main thread's row), `scripts.tsv` one row each time a
 script thread shows, changes (its kind, script, sleep or frames) or goes,
+with the innermost frame's expression as the runtime walks it (a call's
+name node, then its arguments by their next links;
+`include/hs_scheduler.h`): each call by its evaluator and script function
+index with its arguments in brackets, a script call, a global or a
+constant, four levels and 48 nodes at most, so a thread that waits shows
+what it tests,
 `watch.tsv` one row each time a watched value changes (with the game
 time), and `run.txt` a line each: the functions the main thread's chain held, by
 share of samples, and the innermost game function; the game time's first
@@ -132,6 +138,14 @@ to the run's folder; `run.txt` gives its numbers (size, pixels not black,
 distinct colours), `frame-counts.tsv` keeps the counts the drawing layer
 writes beside it (the same name with `.txt` added), and both files are
 deleted unless `--keep-run-files`.
+
+**The run's own output.** `run.log` keeps the last 20,000 characters of
+the run's standard output and of its standard error. A stream longer than
+that is also written whole, `run-stdout.txt` or `run-stderr.txt`, each
+byte as the run wrote it, and `run.txt` names the file with its count of
+lines. That is how a scratch root's measurement prints (round 306: a line
+for each biped physics step with the unit's contacts) come back from a
+long run.
 
 The compile command is the probe's (`port/probe.py`'s `command()`, with its
 defaults: gnu++11, the fastcall default and the whole game's build,
@@ -182,6 +196,7 @@ What it writes under `build/port/<tag>/`:
 | `run/frame.bmp`, `frame-counts.tsv` | with `--frame`: the frame file and its counts file, deleted once `run.txt` has their numbers unless `--keep-run-files`; a copy of the counts |
 | `run/gamepad-script.txt` | with `--press`: the presses as the runtime's scripted gamepad reads them |
 | `samples.tsv`, `scripts.tsv`, `watch.tsv` | with `--sample`: each thread's place and call chain at each sample (with the game time and the picture), the game's script threads' changes, and (`--watch`) the watched values' changes |
+| `run-stdout.txt`, `run-stderr.txt` | with `--run`, when a stream is longer than `run.log` keeps (its last 20,000 characters): the whole of it, each byte as the run wrote it (the prints a scratch root adds to the game's code); deleted by a later run of the tag whose stream fits |
 | `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
 | `progress.tsv`, `progress/` | with `--run`: what the run reached, read from the port's devices while it ran: frames presented, clears, immediate primitives, draw calls (lane 4's device) and the sound mixer's frame (lane B's), a row each time one changed; and the helpers that measured the fields' offsets |
 | `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
@@ -451,6 +466,9 @@ light shape is 0x7c bytes). No run needs a stand-in:
 | main, the data and the scripted gamepad (`--press`) | 0 | through the profile, the main menu and the campaign's screens into the first campaign level's load, past round 303's stop 7: at 392.7 s a null write in the level's first physics step (stop 8, below) |
 | a scratch fix root with stop 8 answered | 0 | the same screens and load: at 389.8 s a null read in the physics solver (stop 9) |
 | a scratch fix root with stops 8 and 9 answered (round 304: also stop 10, answered on main since 2026-12-13) | 0 | past the load: **the first level's opening draws** (about 6 frames a second in software); still going at the time limit (760 s in round 305), but the level restarts about every 16.5 to 18 s: its player's unit falls through the floor from the first ticks (below) |
+| the same with the floor change (round 306: slot 15 of the physics library's convex shape and the pair's two corner limits as `signed char`, the coordinator's commit on machine 3's branch, applied in the scratch root only) | 0 | the player's unit stands on the floor from tick 9 and the restart cycle is gone: **the first level's opening plays to its end** (game time 5,732 at 566.8 s); then **stop 11**: the old map's disposal never ends (below) |
+| the same with stop 11 answered (measurement only) | 0 | the map changes and **the second level starts** (551.5 s); its player's unit stands too; from 747.6 s (tick 912) to the time limit (1,200 s, tick 3,026) the picture does not change and one script thread tests a condition each tick: the player's look, input the console would wait for too (below) |
+| the same with a `--pad-script` that looks and walks (round 306) | 0 | the look tests and the walk test pass and the tutorial goes on; at 1,047.4 s (game time 2,781), as the player's unit walks up to the level's other biped, **stop 12**: a return 12 bytes low in the physics library's bounding-volume agent, a jump into the heap (below) |
 
 **Without the game's data.** The sound start-up runs on lane B's device
 and the game reaches its frame loop: lane 4's device presents 60 frames a
@@ -599,13 +617,117 @@ since a menu frame takes about 1 s):
       of "LOADING 0%" and comes back with another set of script threads
       (6 instead of 92); from then on each restart takes under a second.
     So the cinematic waits on nothing: the scripts sleep until their own
-    game ticks (`scripts.tsv`) and never get past tick 198. What holds the
-    unit up is the level's collision, which the physics step answers
-    (`function_dd0d0`, `src/bipeds.cpp`, hands the biped's mode and body
-    to it); in this root that step runs with stand-ins for stops 8 and 9,
-    so the next question is whether those stand-ins, or something else
-    the physics step lacks, let the unit fall. No fault and no missing
-    name stops the run.
+    game ticks (`scripts.tsv`) and never get past tick 198. No fault and
+    no missing name stops the run. (Round 306's watches correct one point:
+    the 16 s "LOADING 0%" after the first revert loads **the second map**.
+    The first level's player unit is record 0x36 of the object table; from
+    then on it is record 0xa6, with the second level's physics bodies, and
+    the 16.5 to 18 s cycle is the second level's restart.)
+11. **The fall's cause and the floor change** (round 306). Lane 14's round
+    232 traced the units' fall to two functions of
+    `src/unknown_2fefd0.cpp` (0x2fefd0 and 0x2ff0c0) that keep each
+    shape's slot-15 answer, the closest-point search's corner limit (-1,
+    1, 2 or 3), in a `bool`; the port's compiler reads a `bool` by its
+    lowest bit, so the search starts with the wrong limits and finds no
+    contact. The coordinator's change (slot 15 and the pair's two fields
+    as `signed char`, in that file and `include/convex_pair_2ee2e0.h`;
+    every function still matches) is on machine 3's branch. Applied in the
+    scratch fix root only, with a measurement print at each biped physics
+    step (`function_1e55d0`, `src/unknown_1e55d0.cpp`: the unit's physics
+    component's contact list, count at +0x8c, entries of 0x48 bytes with
+    a height at +0x24 and a normal at +0x28):
+    - Without the change: the first level's player unit (physics
+      component 0xe1950016) has 0 contacts on each of its 181 ticks and
+      falls from 24.94 to below -33; the second level's falls from 3.11
+      in the same way on every pass.
+    - With it: the same unit has 0 contacts on ticks 1 to 4 (it starts
+      0.05 above the floor), 1 contact on ticks 5 to 49 (height 24.89, the
+      normal straight up), and from tick 9 on it rests at 24.888 for the
+      rest of the level (5,731 ticks); from tick 50 its contact list is
+      empty while it stays where it is (the body at rest). The census
+      never finds the player without a unit, there is no revert, and the
+      game time runs 0 to 5,732 with no step back. In the second level the
+      player's unit (component 0xe1d3006b) lands by tick 9 at 3.06 and
+      has 2 or 3 contacts on every one of its 3,028 ticks; the level's
+      other biped lands at 3.01 with 4 contacts for its first 214 ticks.
+    - So stops 8 and 9's stand-ins were not why the unit fell: the
+      physics step with them finds the floor once the corner limits are
+      read whole.
+12. **Stop 11** (owner: the game source; a declaration question,
+    below), 566.8 s with the floor change: the first level's opening
+    plays to its end (game time 5,732), the script threads go, and the
+    main loop changes maps (`function_18e810`, `function_18e8b0`,
+    `function_18eb80`, `function_137d00`, `function_18edb0`). In
+    `texture_cache_dispose_from_old_map` (`src/unknown_12c0d0.cpp`),
+    `function_12d0a0` gives back every block the texture cache lent,
+    calling the first lent block's release until the list is empty; the
+    first block's release, `function_1db90` (`src/unknown_01dcc0.cpp`,
+    for entry 18 of `g_4b4b58`), frees only the block the entry holds, so
+    a block lent for entry 18 that the entry does not hold stays first in
+    the list and the loop never ends (every main-thread sample from 567 s
+    to the time limit, 153 s, is in those two functions; game time
+    stays at 5,732). Such a block is lent by `function_13b90`
+    (`src/unknown_01cf50.cpp:1897`): `(g_4b5690 || function_1dc40(18, 640,
+    480))` lends a block for entry 18 each time a timed effect starts
+    unless `g_4b5690` is set, and `function_1df20` refuses to put it in an
+    entry that already has one. In retail 0x4b5690 and 0x4b569d are entry
+    18's `data` and `flag95` (0x4b4b58 + 18 x 0x98 + 0x88 and + 0x95; the
+    other functions that test entry 18, `function_1de50`,
+    `function_25960` and `function_34420`, name them that way and compile
+    to the same addresses); our source defines them as two globals of
+    their own (`dword g_4b5690; byte g_4b569d;`,
+    `src/unknown_01fbb0.cpp:11-12`), which nothing sets. With the two
+    names made views of entry 18's fields in the scratch root (a header
+    of its own; four files changed, measurement only), entry 18 holds the
+    block its lock describes, the list is empty after the disposal, and
+    the run goes on to:
+13. **The second level** (from 551.5 s in that root): "LOADING 0%", the
+    profile's update, the chapter caption in a letterboxed opening; the
+    player's unit stands (item 11). From tick 912 (747.6 s) to the time
+    limit (1,200 s, tick 3,026) the picture does not change and no script
+    thread changes: one (script 76) has tested a condition every tick
+    since tick 524 (`sleep` until the current tick, evaluating
+    `function_2081e0`, script function 6, inside `function_2089b0`,
+    function 21), the others are dormant or wait until another wakes
+    them. `scripts.tsv`'s expression column names the test:
+    `function 6[function 112[function 28, 7, 3.0], function 500]`: a unit
+    of the players (`function_29f480`) sees object 7 within 3 degrees
+    (`function_29f850`, `src/unknown_29f5b0.cpp:720`), or the player's
+    unit looks down past a threshold (`function_2a9430`: the pitch of its
+    facing, `function_187f30`, `src/unknown_187ec0.cpp:104`, against
+    `g_54e880`). **The level waits for the player to look; it is not a
+    stop of the port.** With the scripted gamepad's look stick (a
+    `--pad-script` file) pushed up and down in turn the tests pass one
+    after another (object 7 or looking down; object 10 within 5 degrees
+    or looking up, function 499; then object 7 again), and from tick 1,009
+    script 76 waits in a `sleep_until` whose test is `if (not (function
+    33[trigger volume 1, the players])) ...`: the level now waits for the
+    player to walk (still going at 1,250 s, tick 3,125, no fault). With
+    walks added (forward 10 s at a time, a quarter turn and A between
+    them) the walk test passes at 806.1 s and script 76 goes on through
+    the tutorial's next tests (ticks 1,033 to 2,259), until stop 12.
+14. **Stop 12** (owner: the game source; the physics library's agents):
+    at 1,047.4 s (game time 2,781), with the player's unit 1.5 from the
+    level's other biped, a jump to 0xf4765bec (the heap). The fault's
+    registers and stack words say how: the stack pointer is 4 above the
+    pairs' time search's (`function_317950`, `src/unknown_3163c0.cpp:356`)
+    own at its call of a pair's agent (slot 4, four arguments), the words
+    there are that call's arguments, the target is the second body and
+    ebp the input. That is the agent's epilogue (`pop` esi, edi, ebx, ebp,
+    `ret $0x10`) run 12 bytes low: ebp from the slot of the caller's esi,
+    the return from the slot of its edi. ecx holds the base pair
+    collector's table, which only its constructor and destructor load; the
+    agent that fits is `lane_b_bv_agent::process_collision`
+    (`src/unknown_2e6d40.cpp:86`), whose last call is its local overlap
+    collector's destructor. On the bounding volumes' first overlap it
+    creates its child agent (`table->create[first][second]`) and calls
+    `child_agent->slot_4(...)` with four arguments; a slot-4 function that
+    pops 4 bytes leaves the stack 12 low. No direct call in the run image
+    differs from its callee that way. A second run with a print there did
+    not walk to the other biped (no child agent was made, no fault), so
+    the created agent's class is the open question: which create function
+    the table holds for the pair and which table of virtual functions the
+    object it returns has.
 
 At the time limit the snapshot says where the time goes: the main thread
 waits in the host C library's condition wait under the graphics device's
@@ -755,9 +877,10 @@ lane 4's system services, graphics device and runtime, lane B's sound
 device and library calls, lane 14's networking, online and voice), and
 every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
-reaches the first level's first physics step on main (above). Round 305
-measured the rows marked (305), the same counts as round 304's with main's
-one more game file built in each; the others are round 302's, and each would
+reaches the first level's first physics step on main (above). Round 306
+measured the rows marked (306) at its start and its end, the same counts as
+round 305's (which were round 304's with main's one more game file built in
+each); the others are round 302's, and each would
 now count 12 more runtime names, all host C library calls the host links
 resolve: since round 303 those of `port/link/pad.c` (`clock_gettime`,
 `nanosleep`, `pthread_detach`, `qsort`, `strtod`, `strtok_r`), and since
@@ -768,12 +891,12 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) (305) | 1,826 | 156 | 0 | 0 | 0 | 0 | 0 | 150 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| main, clang msvc-elf (the port's compiler) (306) | 1,826 | 156 | 0 | 0 | 0 | 0 | 0 | 150 | 6 | 0; 1 | the frame loop, 60 frames a second |
 | the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
 | the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
 | the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
-| main, clang linux (305) | 1,822 | 430 | 28 | 23 | 3 | 0 | 211 | 158 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) (305) | 338 | 459 | 249 | 4 | 0 | 2 | 48 | 147 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang linux (306) | 1,822 | 430 | 28 | 23 | 3 | 0 | 211 | 158 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) (306) | 338 | 459 | 249 | 4 | 0 | 2 | 48 | 147 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
 failures in any row), every image links (the port's compiler: a 9.6 MB run
@@ -849,17 +972,37 @@ load meets them (above):
 - `g_484b38` (`src/unknown_31c100.cpp:20`): the physics solver's scratch
   block, which nothing in our source writes; `function_31c100` writes
   through it at the level's first physics step (stop 8). A zero-filled
-  record of its own passes the stop in a scratch root; in that root the
-  player's unit then falls through the level's floor from the first ticks
-  (round 305, above). Whether the stand-in record (or stop 9's stand-in)
-  is why the physics step does not hold the unit up is not measured yet;
-  retail's block, or what fills it, is still the question.
+  record of its own passes the stop in a scratch root. The units' fall in
+  that root was not the stand-in's doing: with the floor change (item 11
+  above) the same root's units stand. Retail's block, or what fills it,
+  is still the question.
 - The data the physics solver reads at the level's first physics step
   (stop 9), which the source leaves out on purpose (docs/RECOMPILING.md).
   How the port's build passes that point is the maintainers' decision.
 
 Round 304's third, `g_487b18` as the field at +8 of the arena `g_487b10`
-(stop 10), is answered on main since 2026-12-13.
+(stop 10), is answered on main since 2026-12-13. Round 306 adds two, met
+in the scratch root past the first level:
+
+- The corner limits of the physics library's convex pair (slot 15 of the
+  convex shape in `src/unknown_2fefd0.cpp`, and the pair's two fields
+  there and in `include/convex_pair_2ee2e0.h`) as `signed char`, not
+  `bool` (item 11 above): the coordinator's change, on machine 3's branch
+  with a full check, lands in a batch.
+- `g_4b5690` and `g_4b569d` (`src/unknown_01fbb0.cpp:11-12`, declared in
+  `src/unknown_01cf50.cpp:1879` and `:9168` and
+  `src/unknown_29f5b0.cpp:200-201`) are, in retail, the `data` and
+  `flag95` fields of entry 18 of `g_4b4b58` (`s_unknown_01dcc0
+  g_4b4b58[39]`, `src/unknown_01dcc0.cpp`), not globals of their own:
+  0x4b4b58 + 18 x 0x98 + 0x88 = 0x4b5690 and + 0x95 = 0x4b569d, both
+  past the data section's file bytes, and three other functions reach the
+  same two bytes as `g_4b4b58[18].data` and `.flag95`. Their readers are
+  0x13b90 (`src/unknown_01cf50.cpp:1897`), 0x141c0 (`:9182`), 0x1fcd0
+  (`src/unknown_01fbb0.cpp:75-78`) and 0x2ab370
+  (`src/unknown_29f5b0.cpp:9813-9814`). Stop 11 (item 12 above) is the
+  port meeting the two separate globals; the question for the game source
+  is how to declare them as entry 18's fields with every function still
+  matching (round 304's stop 10 was the same kind).
 
 ## Toolchain notes
 
@@ -900,17 +1043,20 @@ In order of what each brings in (the port's compiler):
 
 1. Stops 8 and 9 (above), answered in the game source (stop 8) and by the
    maintainers (stop 9). With both answered by stand-ins in a scratch fix
-   root the run goes past the load into the first level, where the
-   player's unit falls through the floor and the level restarts every
-   16.5 to 18 s (item 10 above).
-2. The fall: whether the physics step finds the level's collision. The
-   unit's height follows one constant acceleration from tick 3 on (the
-   game's gravity, nothing holding it up), so the next measurement is the
-   physics step's contacts for that unit, first with the stand-ins of the
-   fix root and then with stops 8 and 9 answered for real.
-3. Speed: with the pixel stage in software a run needs about 390 s to
+   root the run goes past the load into the first level.
+2. The floor change (item 11; on machine 3's branch, to land in a batch)
+   and stop 11 (item 12; a declaration question for the game source).
+   With both in the scratch root the first level plays to its end and
+   the second level starts, its unit standing.
+3. The second level's input (item 13): the level waits for the player's
+   look and walk, as the console would; a `--pad-script` that looks and
+   walks takes the run through the tutorial's tests to stop 12 (item 14:
+   the bounding-volume agent's child agent, a question for the game
+   source). Each new place a run stops past that is listed with its owner
+   as before.
+4. Speed: with the pixel stage in software a run needs about 390 s to
    reach the level's load and draws the level at about 6 frames a
    second; the raster threads spend their time in the pixel stage and in
    the host's `floorf` (above). Lane 4's Vulkan backend drawing the pixel
    stage, or a faster software path, shortens every data run.
-4. The declaration questions (needed by any Linux-named link).
+5. The declaration questions (needed by any Linux-named link).

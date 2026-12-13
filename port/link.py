@@ -2614,6 +2614,8 @@ HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
 HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expression evaluate", "static script")
 GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
+HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
+HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES = 4, 8, 48     # how much of an expression scripts.tsv shows
 
 
 def script_globals(image):
@@ -2656,6 +2658,45 @@ def read_scripts(read_mem, addrs):
         return game_time, []
     raw = read_mem(data, count * HS_THREAD_SIZE) or b""
     threads = []
+
+    def node_at(index):
+        nb = read_mem(ndata + (index & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if index != -1 else None
+        return nb if nb and len(nb) == HS_NODE_SIZE else None
+
+    def tree(index, depth, budget):
+        """The expression at node index as the runtime walks it (a call's
+        value is its name node, whose next is the first argument, each
+        argument's next the one after it): ('call', function index,
+        evaluator address, [arguments]), ('script', index, [arguments]),
+        ('global', index), ('value', type, value) or ('...',) where a
+        limit (depth, arguments, nodes) or an unreadable node cuts it."""
+        nb = node_at(index) if budget[0] > 0 else None
+        if nb is None:
+            return ("...",)
+        budget[0] -= 1
+        fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+        value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
+        if nflags & 1:
+            return ("global", value & 0xffff) if nflags & 4 else ("value", fi, value & 0xffffffff)
+        args = []
+        if depth > 0:
+            name = node_at(value)
+            nxt = struct.unpack_from("<i", name, HS_NODE_NEXT)[0] if name else -1
+            seen = set()
+            while nxt != -1 and nxt not in seen:
+                if len(args) >= HS_TREE_ARGUMENTS:
+                    args.append(("...",))
+                    break
+                seen.add(nxt)
+                args.append(tree(nxt, depth - 1, budget))
+                nb2 = node_at(nxt)
+                nxt = struct.unpack_from("<i", nb2, HS_NODE_NEXT)[0] if nb2 else -1
+        else:
+            args.append(("...",))
+        if nflags & 2:
+            return ("script", fi, args)
+        entry = u32(addrs["g_4744e0"] + 4 * fi) if 0 <= fi < 0x1000 else None
+        return ("call", fi, u32(entry + 4) if entry else None, args)
     for i in range(len(raw) // HS_THREAD_SIZE):
         base = i * HS_THREAD_SIZE
         salt, kind, flags, script, sleep, _, frame = struct.unpack_from("<hBBiiiI", raw, base)
@@ -2675,7 +2716,10 @@ def read_scripts(read_mem, addrs):
                     frames.append(("value",))
                 else:
                     entry = u32(addrs["g_4744e0"] + 4 * index) if 0 <= index < 0x1000 else None
-                    frames.append(("function", index, u32(entry + 4) if entry else None))
+                    # the innermost frame also gets its expression (what a
+                    # waiting thread tests each tick)
+                    frames.append(("function", index, u32(entry + 4) if entry else None) +
+                                  ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
             frame = nxt
         threads.append(((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
     return game_time, threads
@@ -2899,12 +2943,27 @@ def write_samples(out, sampler, where, game_code):
         lines.append(("samples", "game time", tnote, "samples.tsv", ""))
     # the script threads: one row when a thread first shows, changes or goes
     srows, last = [], {}
+
+    def expression_text(t):
+        if t[0] == "call":
+            fn = code.function(t[2]) if t[2] else None
+            head = "%s (function %d)" % (fn[1].split("(")[0].split()[-1] if fn else "?", t[1])
+        elif t[0] == "script":
+            head = "script %d" % t[1]
+        elif t[0] == "global":
+            return "global %d" % t[1]
+        elif t[0] == "value":
+            return "0x%x" % t[2]
+        else:
+            return "..."
+        return head + "[" + ", ".join(expression_text(a) for a in t[-1]) + "]" if t[-1] else head
     for seconds, rows, sc, pic in sampler.samples:
         if not sc:
             continue
         gt, threads = sc
         now = {}
         for idx, kind, script, sleep, flags, frames in threads:
+            expr = expression_text(frames[0][3]) if frames and len(frames[0]) > 3 else ""
             fr = []
             for x in frames:
                 if x[0] == "function":
@@ -2914,18 +2973,19 @@ def write_samples(out, sampler, where, game_code):
                     fr.append("script %d" % x[1])
                 else:
                     fr.append("a value")
-            key = (kind, script, sleep if sleep < 0 else "time", tuple(fr))
+            key = (kind, script, sleep if sleep < 0 else "time", tuple(fr), expr)
             now[idx] = key
             if last.get(idx) != key:
                 srows.append(("%.2f" % seconds, gt, "0x%08x" % idx, HS_THREAD_KINDS[kind] if kind < len(HS_THREAD_KINDS)
-                              else str(kind), script, sleep_words(sleep, gt), " <- ".join(fr)))
+                              else str(kind), script, sleep_words(sleep, gt), " <- ".join(fr), expr))
         for idx in last:
             if idx not in now:
-                srows.append(("%.2f" % seconds, gt, "0x%08x" % idx, "", "", "gone", ""))
+                srows.append(("%.2f" % seconds, gt, "0x%08x" % idx, "", "", "gone", "", ""))
         last = now
     if sampler.script_addrs:
         with open(out / "scripts.tsv", "w") as f:
-            f.write("seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innermost first)\n")
+            f.write("seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innermost first)\t"
+                    "the innermost frame's expression (calls by evaluator, [arguments])\n")
             for r in srows:
                 f.write("\t".join(str(x) for x in r) + "\n")
         live = [x for x in last.values()]
@@ -3252,6 +3312,35 @@ def companion_file(frame_file):
     """The file the drawing layer writes its counts to beside the frame
     file: the same name with ".txt" added."""
     return Path(str(frame_file) + ".txt")
+
+
+RUN_LOG_KEEP = 20000              # characters of each stream run.log keeps (the last ones)
+
+
+def write_run_log(out, head, outs, errs):
+    """Writes run.log: head (a line saying what ran, where and how it
+    ended), then the last RUN_LOG_KEEP characters of the run's standard
+    output and of its standard error. A stream longer than that is also
+    written whole, as run-stdout.txt or run-stderr.txt (the prints a scratch
+    root adds to the game's code, a long trace), each byte as the run wrote
+    it; one an earlier run of the tag left is deleted. Returns a note for
+    the summary ("" when both streams fit in run.log)."""
+    whole = []
+    parts = []
+    for label, name, text in (("standard output", "run-stdout.txt", outs),
+                              ("standard error", "run-stderr.txt", errs)):
+        path = out / name
+        if len(text) > RUN_LOG_KEEP:
+            path.write_text(text, encoding="latin-1")
+            whole.append("%s (%d lines)" % (name, text.count("\n")))
+            parts.append("# %s (its last %d characters; the whole of it in %s)\n%s" % (
+                label, RUN_LOG_KEEP, name, text[-RUN_LOG_KEEP:]))
+        else:
+            if path.exists():
+                path.unlink()
+            parts.append("# %s\n%s" % (label, text))
+    (out / "run.log").write_text(head + "\n" + "\n".join(parts), encoding="latin-1")
+    return ("the whole of a stream longer than run.log keeps: " + ", ".join(whole)) if whole else ""
 
 
 def remove_run_files(proot, before, extra=()):
@@ -5086,11 +5175,9 @@ def main():
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
                                            stamps=stamps)
             proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
-            (out / "run.log").write_text("%s (in %s, drives in %s), %.1f s, exit %s\n# standard output\n%s\n"
-                                         "# standard error\n%s" % (
-                                             os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT),
-                                             proot_show, time.time() - t_run, status, outs[-20000:],
-                                             errs[-20000:]))
+            whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s" % (
+                os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
+                status), outs, errs)
             rnames = RunNames(rimage, unlink, sym_obj, maps_seen)
             syms, sdem, ranges_x = rnames.syms, rnames.sdem, rnames.ranges
             where, data_where, host_frames = rnames.where, rnames.data_where, rnames.host_frames
@@ -5191,6 +5278,8 @@ def main():
                 run_note += "; the run was still going after %.0f s (stopped; run.log)" % args.run
             else:
                 run_note += "; the run ended with exit %s (run.log)" % status
+            if whole_note:
+                run_note += "; " + whole_note
             if trace is not None:
                 frows, fother = traced_files(trace, proot)
                 with open(out / "files.tsv", "w") as fo:

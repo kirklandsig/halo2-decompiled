@@ -84,6 +84,9 @@ call, and links it with port/link.py's generated stand-ins three times:
            and one a HALO2_PORT_DRIVE_<LETTER> folder stands in for are
            not, and so is the frame file; frame_numbers reads a made-up
            frame's size, pixels not black and distinct colours
+  output   run.log keeps the last part of a long standard output; the
+           whole of it goes to run-stdout.txt byte for byte, and a later
+           run whose output fits deletes that file
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -171,7 +174,8 @@ extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
    --sample reads: a record pool's size at 0x24, its high-water index at 0x38
    and its records at 0x44; a thread's salt, kind, script, sleep and top
    frame (0x10), its bottom frame at 0x18; a frame's next and node; a node's
-   function index (+2) and flags (+6); the game time at +8 */
+   function index (+2), flags (+6), next (+8) and value (+0x10, a call's
+   name node, whose next is the first argument); the game time at +8 */
 struct port_test_pool
 {
 	char name[0x20];
@@ -189,7 +193,7 @@ static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_
 static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
 port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
 static unsigned char port_test_threads[2 * 0x418];
-static unsigned char port_test_nodes[4 * 0x14];
+static unsigned char port_test_nodes[6 * 0x14];
 static port_test_pool port_test_thread_pool, port_test_node_pool;
 static port_test_time port_test_clock;
 port_test_pool *g_4f9384 = &port_test_thread_pool;
@@ -197,14 +201,24 @@ port_test_pool *g_4f9394 = &port_test_node_pool;
 port_test_time *g_510c54 = &port_test_clock;
 
 /* one script thread (the second record): script 5, sleeping until tick 100
-   at game time 40, its one frame evaluating node 2, a call of function 3 */
+   at game time 40, its one frame evaluating node 2, a call of function 3
+   whose one argument (node 3) is a call of function 3 with the value 7 */
+static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
+{
+	unsigned char *n = port_test_nodes + index * 0x14;
+	*(short *)n = (short)(0x70 + index);
+	*(short *)(n + 2) = function_index;
+	n[6] = flags;
+	*(long *)(n + 8) = next;
+	*(long *)(n + 0x10) = value;
+}
 static void port_test_scripts(void)
 {
 	port_test_thread_pool.size = 0x418;
 	port_test_thread_pool.high_water = 2;
 	port_test_thread_pool.data = port_test_threads;
 	port_test_node_pool.size = 0x14;
-	port_test_node_pool.high_water = 4;
+	port_test_node_pool.high_water = 6;
 	port_test_node_pool.data = port_test_nodes;
 	port_test_clock.game_time = 40;
 	unsigned char *t = port_test_threads + 0x418;
@@ -213,9 +227,11 @@ static void port_test_scripts(void)
 	*(long *)(t + 8) = 100;
 	*(unsigned char **)(t + 0x10) = t + 0x18;
 	*(long *)(t + 0x1c) = 2;
-	unsigned char *n = port_test_nodes + 2 * 0x14;
-	*(short *)n = 0x77;
-	*(short *)(n + 2) = 3;
+	port_test_node(2, 3, 0, -1, 1);      /* the call; its name is node 1 */
+	port_test_node(1, 3, 1, 3, 0);       /* the name; the first argument is node 3 */
+	port_test_node(3, 3, 0, -1, 4);      /* a call; its name is node 4 */
+	port_test_node(4, 3, 1, 5, 0);
+	port_test_node(5, 0, 1, -1, 7);      /* a value, the last argument */
 }
 
 /* three frames deep, still running at the time limit (--sample) */
@@ -674,8 +690,9 @@ def check_sample(link, out, image, unlink):
     finds the main thread in port_test_deep_b, called from port_test_deep_a,
     port_test_calls and main, in that order and with nothing between them;
     the stand-in script runtime gives game time 40 and one thread (script
-    5, until tick 100, evaluating function 3, port_test_evaluate); and the
-    samples' files and run.txt lines are written."""
+    5, until tick 100, evaluating function 3, port_test_evaluate, whose
+    expression is a call of function 3 with a call of function 3 with the
+    value 7); and the samples' files and run.txt lines are written."""
     sampler = link.Sampler(image, 0.2, unlink, {}, watch=["g_510c54->8:4", "g_4f9384", "port_test_absent:2"])
     status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
     code = sampler.code
@@ -698,7 +715,9 @@ def check_sample(link, out, image, unlink):
         if gt != 40 or len(threads) != 1 or threads[0][0] != (0x1234 << 16 | 1) or threads[0][2:4] != (5, 100) or \
                 len(threads[0][5]) != 1 or threads[0][5][0][:2] != ("function", 3) or \
                 not code.function(threads[0][5][0][2] or 0) or \
-                "port_test_evaluate" not in code.function(threads[0][5][0][2])[1]:
+                "port_test_evaluate" not in code.function(threads[0][5][0][2])[1] or \
+                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != (
+                    "call", 3, threads[0][5][0][2], [("call", 3, threads[0][5][0][2], [("value", 0, 7)])]):
             bad.append("%.1f s: script threads %s at game time %s" % (seconds, threads, gt))
     sdir = out / "sample"
     sdir.mkdir(exist_ok=True)
@@ -710,12 +729,15 @@ def check_sample(link, out, image, unlink):
             "g_510c54->8:4 changed 0 times" not in note or not (sdir / "watch.tsv").exists():
         bad.append("watched %s, not found %s" % (sampler.watched[:2], sampler.watch_bad))
     if len(sampler.samples) < 3 or bad or "port_test_deep_b" not in note or \
-            "until tick 100 (+60)" not in (sdir / "scripts.tsv").read_text():
+            "until tick 100 (+60)" not in (sdir / "scripts.tsv").read_text() or \
+            "port_test_evaluate (function 3)[port_test_evaluate (function 3)[0x7]]" not in \
+            (sdir / "scripts.tsv").read_text():
         print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
         return 1
     tid, is_main, nr, sp, pc, chain = [r for r in sampler.samples[0][1] if r[1]][0]
     print("ok   sample: %d samples, each with the run stopped: in %s, called from %s; the script thread: script "
-          "5 until tick 100 at game time 40, evaluating %s; watched: the game time 40 through its pointer" % (
+          "5 until tick 100 at game time 40, evaluating %s, its expression read through two calls to the value 7; "
+          "watched: the game time 40 through its pointer" % (
               len(sampler.samples), code.function(pc)[1], " <- ".join(
                   code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
               code.function(sampler.samples[0][2][1][0][5][0][2])[1]))
@@ -762,6 +784,36 @@ def check_cleanup(link, out):
         return 1
     link.shutil.rmtree(root)
     print("ok   cleanup: %s; a made-up frame: %d x %d, %d pixels not black, %d colours" % ((note,) + numbers))
+    return 0
+
+
+def check_output(link, out):
+    """run.log and the whole-stream files (write_run_log): a standard
+    output longer than run.log keeps is written whole, byte for byte, with
+    run.log holding its end and naming the file; a short standard error
+    stays in run.log alone; a later run whose output fits deletes the whole
+    file. The number of failures (0 or 1)."""
+    root = out / "output-root"
+    if root.exists():
+        link.shutil.rmtree(root)
+    root.mkdir(parents=True)
+    lines = ["line %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 8)]
+    long_out = "".join(lines)
+    note = link.write_run_log(root, "head", long_out, "short error\n")
+    whole = root / "run-stdout.txt"
+    log = (root / "run.log").read_bytes()
+    ok = whole.exists() and whole.read_bytes() == long_out.encode("latin-1") and \
+        log.startswith(b"head\n") and log.endswith(b"# standard error\nshort error\n") and \
+        lines[-1].encode("latin-1") in log and lines[0].encode("latin-1") not in log and \
+        b"run-stdout.txt" in log and not (root / "run-stderr.txt").exists() and \
+        ("run-stdout.txt (%d lines)" % len(lines)) in note
+    note2 = link.write_run_log(root, "head", "short\n", "")
+    ok = ok and not whole.exists() and note2 == ""
+    link.shutil.rmtree(root)
+    if not ok:
+        print("FAIL output: note %r, then %r" % (note, note2))
+        return 1
+    print("ok   output: %s; a later short run deleted it" % note)
     return 0
 
 
@@ -1152,6 +1204,8 @@ def main():
     failures += check_progress(link, out)
     # pad: the scripted gamepad (--press)
     failures += check_pad(link, out)
+    # output: a long standard output kept whole beside run.log
+    failures += check_output(link, out)
     # cleanup: the run's generated files deleted once read, and the frame's numbers
     failures += check_cleanup(link, out)
     print("%d failures" % failures)
