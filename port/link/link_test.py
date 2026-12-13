@@ -42,7 +42,26 @@ call, and links it with port/link.py's generated stand-ins three times:
   traps    a fault with no address, named from the faulting instruction:
            the compiler's trap for unreachable code (ud2, an invalid
            instruction) and an aligned SSE store to an address that is not
-           16-byte aligned (a general protection fault)
+           16-byte aligned (a general protection fault), whose operand's
+           address is named from the registers the handler reports: the
+           global it falls in, and how far past a 16-byte boundary
+  abort    a run that stops itself (abort, signal 6) after the port
+           runtime's refusal of a release: the handler reports it as it
+           does a fault; the refused address is named as the image's global
+           and the caller as the image's function, and where it stopped
+           (outside the image's code) by the run's memory map
+  stopped  a main thread still running at the time limit, read again with
+           the run stopped: where it was
+  sample   a run sampled while it goes (--sample): the main thread, three
+           calls deep and running, read with the run stopped each time: its
+           place and its call chain, innermost first, with no stale entry;
+           and the game's script threads, from a stand-in laid out as the
+           game's headers lay out the script runtime: the game time, the
+           sleeping thread, its script and the function its frame evaluates;
+           and the watched values (--watch): a field through a global's
+           pointer, a global's own value, and a name the image lacks
+  alignment every global keeps its object's alignment in the image
+           (port/link.py's alignment.tsv), a 16-byte aligned one listed
   files    port/link.py's file trace (--trace-files): a traced run's opens
            of files in its drive folders, by drive, with failed opens and
            opens for writing (skipped without strace)
@@ -118,12 +137,98 @@ struct port_test_left { long same(); };
 struct port_test_right { long same(); };
 long port_test_left::same() { return 2; }      /* the other in SECOND_SOURCE */
 
+/* the port runtime's refusal (port/compat/msvc_runtime.c's operator delete
+   of an address its new did not return), as it says it and stops */
+extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
+extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
+extern "C" void __cdecl abort(void);
+extern "C" int __cdecl usleep(unsigned long microseconds);
+
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 static volatile long port_test_spin_count;
 static long *volatile port_test_null;      /* a pointer the program holds as zero */
 static char port_test_bytes[64] __attribute__((aligned(16)));
+/* globals of two alignments, after a byte: each keeps its object's in the image */
+char port_test_byte = 1;
+long port_test_aligned[4] __attribute__((aligned(16))) = {1, 2, 3, 4};
+long port_test_plain[3] = {5, 6, 7};
+
+static void __attribute__((noinline)) port_test_refuse(void *block)
+{
+	char message[192];
+	int n = snprintf(message, sizeof(message), "port runtime: operator delete of 0x%08lX, called from 0x%08lX: "
+	                 "operator new did not return this address. Stopping.\n",
+	                 (unsigned long)block, (unsigned long)__builtin_return_address(0));
+	write(2, message, (unsigned long)n);
+	usleep(600000);                     /* the run's memory map is read meanwhile */
+	abort();
+}
 
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
+
+/* the game's script runtime as its headers lay it out (include/hs_scheduler.h,
+   include/data_array.h, include/globals.h, include/hs.h), which port/link.py's
+   --sample reads: a record pool's size at 0x24, its high-water index at 0x38
+   and its records at 0x44; a thread's salt, kind, script, sleep and top
+   frame (0x10), its bottom frame at 0x18; a frame's next and node; a node's
+   function index (+2) and flags (+6); the game time at +8 */
+struct port_test_pool
+{
+	char name[0x20];
+	long maximum_count;
+	long size;
+	char unknown28[0x10];
+	long high_water;
+	char unknown3c[8];
+	unsigned char *data;
+	long bitmap;
+};
+struct port_test_time { char unknown00[8]; long game_time; };
+struct port_test_function { short return_type; unsigned short flags; void (*evaluate)(void); };
+static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_count++; }
+static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
+port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
+static unsigned char port_test_threads[2 * 0x418];
+static unsigned char port_test_nodes[4 * 0x14];
+static port_test_pool port_test_thread_pool, port_test_node_pool;
+static port_test_time port_test_clock;
+port_test_pool *g_4f9384 = &port_test_thread_pool;
+port_test_pool *g_4f9394 = &port_test_node_pool;
+port_test_time *g_510c54 = &port_test_clock;
+
+/* one script thread (the second record): script 5, sleeping until tick 100
+   at game time 40, its one frame evaluating node 2, a call of function 3 */
+static void port_test_scripts(void)
+{
+	port_test_thread_pool.size = 0x418;
+	port_test_thread_pool.high_water = 2;
+	port_test_thread_pool.data = port_test_threads;
+	port_test_node_pool.size = 0x14;
+	port_test_node_pool.high_water = 4;
+	port_test_node_pool.data = port_test_nodes;
+	port_test_clock.game_time = 40;
+	unsigned char *t = port_test_threads + 0x418;
+	*(short *)t = 0x1234;
+	*(long *)(t + 4) = 5;
+	*(long *)(t + 8) = 100;
+	*(unsigned char **)(t + 0x10) = t + 0x18;
+	*(long *)(t + 0x1c) = 2;
+	unsigned char *n = port_test_nodes + 2 * 0x14;
+	*(short *)n = 0x77;
+	*(short *)(n + 2) = 3;
+}
+
+/* three frames deep, still running at the time limit (--sample) */
+static void __attribute__((noinline)) port_test_deep_b(int n)
+{
+	for (;;)
+		port_test_spin_count += n;
+}
+static int __attribute__((noinline)) port_test_deep_a(int n)
+{
+	port_test_deep_b(n + 1);
+	return n;
+}
 
 static int __attribute__((noinline)) port_test_calls(int fault)
 {
@@ -136,6 +241,8 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 	if (fault == 4)
 		for (;;)
 			__asm__ __volatile__("int $0x80" : : "a"(29));   /* waits in a system call (pause) */
+	if (fault == 8)
+		return port_test_deep_a(fault);
 	if (fault == 3)
 	{
 		port_test_null[5] = 7;          /* a write 0x14 bytes past a null pointer */
@@ -143,6 +250,11 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 	}
 	if (fault == 5)
 		__asm__ __volatile__("ud2");    /* the compiler's trap for unreachable code */
+	if (fault == 7)
+	{
+		port_test_refuse(port_test_bytes + 16);    /* a release the runtime refuses */
+		return 0;
+	}
 	if (fault == 6)
 	{
 		/* an aligned SSE store 4 bytes past a 16-byte boundary */
@@ -187,6 +299,13 @@ extern "C" int __cdecl port_test_main(int argc, char **argv)
 		return port_test_calls(5);      /* "unreachable" */
 	if (argc > 1 && argv[1][0] == 'a')
 		return port_test_calls(6);      /* "aligned" */
+	if (argc > 1 && argv[1][0] == 'r')
+		return port_test_calls(7);      /* "refused" */
+	if (argc > 1 && argv[1][0] == 'd')
+	{
+		port_test_scripts();
+		return port_test_calls(8);      /* "deep" */
+	}
 	int bad = port_test_calls(argc > 4 ? 4 : argc > 3 ? 3 : argc > 2 ? 2 : argc > 1);
 	if (argc > 1)
 		return 0;
@@ -549,9 +668,63 @@ def check_pad(link, out):
     return 0
 
 
+def check_sample(link, out, image, unlink):
+    """--sample: the test program three calls deep, spinning (its 'deep'
+    mode), sampled every 0.2 s for 1.5 s: each sample stops the run and
+    finds the main thread in port_test_deep_b, called from port_test_deep_a,
+    port_test_calls and main, in that order and with nothing between them;
+    the stand-in script runtime gives game time 40 and one thread (script
+    5, until tick 100, evaluating function 3, port_test_evaluate); and the
+    samples' files and run.txt lines are written."""
+    sampler = link.Sampler(image, 0.2, unlink, {}, watch=["g_510c54->8:4", "g_4f9384", "port_test_absent:2"])
+    status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
+    code = sampler.code
+    want = ["port_test_deep_a", "port_test_calls", "main"]
+    bad = []
+    for seconds, rows, scripts, picture in sampler.samples:
+        main_r = [r for r in rows if r[1]]
+        if not main_r:
+            bad.append("%.1f s: no main thread" % seconds)
+            continue
+        tid, is_main, nr, sp, pc, chain = main_r[0]
+        at = code.function(pc) if pc is not None else None
+        names = [code.function(a - 1) for a, how in chain]
+        got = [n[1] for n in names if n]
+        if nr != -1 or not at or "port_test_deep_b" not in at[1] or len(got) < 3 or \
+                any(w not in g for w, g in zip(want, got)) or any(how == "indirect" for a, how in chain[:3]):
+            bad.append("%.1f s: %s at %s, calls %s" % (seconds, nr, at[1] if at else pc,
+                                                         [(g, h) for g, (a, h) in zip(got, chain)]))
+        gt, threads = scripts if scripts else (None, [])
+        if gt != 40 or len(threads) != 1 or threads[0][0] != (0x1234 << 16 | 1) or threads[0][2:4] != (5, 100) or \
+                len(threads[0][5]) != 1 or threads[0][5][0][:2] != ("function", 3) or \
+                not code.function(threads[0][5][0][2] or 0) or \
+                "port_test_evaluate" not in code.function(threads[0][5][0][2])[1]:
+            bad.append("%.1f s: script threads %s at game time %s" % (seconds, threads, gt))
+    sdir = out / "sample"
+    sdir.mkdir(exist_ok=True)
+    note, lines = link.write_samples(sdir, sampler, lambda a: "0x%08x" % a, lambda fn: "port_test" in fn[1])
+    # --watch: the game time through the pointer the global holds, the
+    # global's own value (the pool's address), and a name the image lacks
+    if sampler.watch_bad != ["port_test_absent:2"] or not sampler.watched or \
+            any(v[0] != 40 or not v[1] for t, v in sampler.watched) or \
+            "g_510c54->8:4 changed 0 times" not in note or not (sdir / "watch.tsv").exists():
+        bad.append("watched %s, not found %s" % (sampler.watched[:2], sampler.watch_bad))
+    if len(sampler.samples) < 3 or bad or "port_test_deep_b" not in note or \
+            "until tick 100 (+60)" not in (sdir / "scripts.tsv").read_text():
+        print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
+        return 1
+    tid, is_main, nr, sp, pc, chain = [r for r in sampler.samples[0][1] if r[1]][0]
+    print("ok   sample: %d samples, each with the run stopped: in %s, called from %s; the script thread: script "
+          "5 until tick 100 at game time 40, evaluating %s; watched: the game time 40 through its pointer" % (
+              len(sampler.samples), code.function(pc)[1], " <- ".join(
+                  code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
+              code.function(sampler.samples[0][2][1][0][5][0][2])[1]))
+    return 0
+
+
 def check_cleanup(link, out):
     """What a run leaves: remove_run_files deletes the drive folders a run
-    made and the frame file, and keeps a folder that was there before and
+    made and the frame file with its counts file, and keeps a folder that was there before and
     one a HALO2_PORT_DRIVE_<LETTER> folder stands in for; frame_numbers
     reads a made-up 4 x 2 frame. The number of failures (0 or 1)."""
     root = out / "cleanup-root"
@@ -570,17 +743,19 @@ def check_cleanup(link, out):
                       link.struct.pack("<IiiHHIIiiII", 40, 4, 2, 1, 32, 0, 32, 0, 0, 0, 0) +
                       link.struct.pack("<8I", *px))
     numbers = link.frame_numbers(frame)
+    counts = link.companion_file(frame)
+    counts.write_text("frame\t1\n")
     saved = os.environ.get("HALO2_PORT_DRIVE_Q")
     os.environ["HALO2_PORT_DRIVE_Q"] = str(out)
     try:
-        note = link.remove_run_files(root, before, [frame])
+        note = link.remove_run_files(root, before, [frame, counts])
     finally:
         if saved is None:
             del os.environ["HALO2_PORT_DRIVE_Q"]
         else:
             os.environ["HALO2_PORT_DRIVE_Q"] = saved
     left = sorted(os.listdir(root))
-    if numbers != (4, 2, 5, 5) or left != ["q", "u"] or frame.exists() or \
+    if numbers != (4, 2, 5, 5) or left != ["q", "u"] or frame.exists() or counts.exists() or \
             not (root / "u" / "kept.bin").exists() or "z:" not in note or "frame file" not in note:
         print("FAIL cleanup: frame numbers %s (expected (4, 2, 5, 5)), left %s (expected ['q', 'u']), "
               "note %r" % (numbers, left, note))
@@ -835,13 +1010,61 @@ def main():
                 continue
             sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
             insn = link.instruction_at(image, ip)
-            note = link.fault_note(sig, ip, addr, ferr, ftrap, 0, insn)
+            note = link.fault_description(link.RunNames(image, unlink), err, f)[2]
+            # the aligned store's operand: named from the registers the
+            # handler reports, 4 bytes into the 16-byte aligned array
+            if mode == "aligned" and not ("port_test_bytes+0x4 " in note and "4 bytes past a 16-byte" in note):
+                words = "port_test_bytes+0x4 (4 bytes past a 16-byte boundary)"
             if sig != sig_want or ftrap != trap_want or not insn or insn.split()[0] != op_want or \
                     words not in note:
                 print("FAIL %s: signal %d, trap %s, instruction %r read as %r" % (mode, sig, ftrap, insn, note))
                 failures += 1
             else:
-                print("ok   %s: signal %d, trap %d at `%s`: %s" % (mode, sig, ftrap, insn, note[:90]))
+                print("ok   %s: signal %d, trap %d at `%s`: %s" % (mode, sig, ftrap, insn, (
+                    note[:90] if mode != "aligned" else note[note.index("the operand"):])))
+
+        # abort: a run that stops itself (the port runtime's refusal of a
+        # release) is reported with its stack, the address it refused named
+        # as the image's global, the caller as the image's function, and
+        # where it stopped (outside the image's code) by the run's memory map
+        maps = []
+        status, outs, err = link.run_image(image, out, 10, ["refuse"], maps=maps)
+        f = link.FAULT_RE.search(err)
+        if status != link.STOP_EXIT or not f or int(f.group(1), 16) != link.ABORT_SIGNAL:
+            print("FAIL abort: exit %s, standard error %r" % (status, err[-300:]))
+            failures += 1
+        else:
+            rn = link.RunNames(image, unlink, {}, maps)
+            sig, ip, note = link.fault_description(rn, err, f)
+            at = rn.where(ip)
+            if "stopped itself" not in note or "port_test_bytes+0x10 " not in note or \
+                    "port_test_calls" not in note or "outside the image's code: in " not in at:
+                print("FAIL abort: %r, stopped at %s (%d mappings read)" % (note, at, len(maps)))
+                failures += 1
+            else:
+                words = [int(w, 16) for w in re.findall(r"port link: stack 0x([0-9a-f]{8})", err)]
+                hf = [re.sub(r"^.*the host library (\S+)\+0x[0-9a-f]+ \(after its exported (\S+?)\+.*$", r"\1 \2", h)
+                      for h in rn.host_frames(words)]
+                print("ok   abort: %s; stopped in %s%s" % (
+                    note[note.index("refused"):].split(" (the return")[0], at.split(": in ", 1)[1][:-1],
+                    "; host frames: " + ", ".join(hf) if hf else ""))
+
+    # alignment: every global at its object's alignment in the image, the
+    # 16-byte aligned one listed (port/link.py's alignment.tsv)
+    image, why = build("stop")
+    if image is not None:
+        arows, achecked, aobjs = link.alignment_check(image, [(obj, "calls.cpp"), (obj2, "second.cpp")], unlink)
+        table = link.object_alignments(obj)
+        al = dict((link.demangle_all([r[0]]).get(r[0], r[0]), r) for r in arows)
+        hit = [r for n, r in al.items() if "port_test_aligned" in n]
+        plain = [a for n, a in table.items() if "port_test_plain" in link.demangle_all([n]).get(n, n)]
+        if not hit or hit[0][3] != 16 or not hit[0][5] or hit[0][4] % 16 or any(not r[5] for r in arows) or \
+                not plain or plain[0][0] < 4:
+            print("FAIL alignment: rows %s, port_test_plain %s" % (arows, plain))
+            failures += 1
+        else:
+            print("ok   alignment: %d globals checked; port_test_aligned at 16 bytes in its object and at 0x%x in "
+                  "the image; none moved off its object's alignment" % (achecked, hit[0][4]))
 
     # globals: with their stand-ins the same read gives zero
     image, why = build("globals")
@@ -877,7 +1100,8 @@ def main():
     # time: a run still going at the time limit reports where it was
     image, why = build("stop")
     if image is not None:
-        status, outs, err = link.run_image(image, out, 2, ["fault", "spin"])
+        spin = []
+        status, outs, err = link.run_image(image, out, 2, ["fault", "spin"], threads=spin)
         f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8})", err)
         syms = [(a, unlink.get(n, n)) for a, n in link.text_symbols(image)]
         name = link.symbol_at(syms, int(f.group(2), 16))[0] if f else None
@@ -887,6 +1111,17 @@ def main():
             failures += 1
         else:
             print("ok   time: at the time limit the run was in %s" % name)
+        # a thread running at the time limit gives no registers; read again
+        # with the run stopped, it gives where it was
+        main_s = [t for t in spin if t[1]]
+        pname = link.symbol_at(syms, main_s[0][4])[0] if main_s and main_s[0][4] is not None else None
+        if not main_s or main_s[0][2] != -1 or \
+                "port_test_calls" not in (link.demangle_all([pname]).get(pname, pname) if pname else ""):
+            print("FAIL stopped: the running main thread read as %s" % (main_s[0][:5] if main_s else None,))
+            failures += 1
+        else:
+            print("ok   stopped: the main thread, running at the time limit, read with the run stopped: in %s" %
+                  link.demangle_all([pname]).get(pname, pname))
         snaps = []
         status, outs, err = link.run_image(image, out, 2, ["fault", "wait", "in", "a", "call"], threads=snaps)
         main_t = [t for t in snaps if t[1]]
@@ -906,6 +1141,9 @@ def main():
             print("ok   threads: at the time limit the main thread was %s, with %s on its stack (%d threads)" % (
                 link.WAIT_WORDS.get(main_t[0][2]), ", ".join(found[:3]), len(snaps)))
 
+    # sample: a run sampled while it goes (--sample)
+    if image is not None:
+        failures += check_sample(link, out, image, unlink)
     # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
     failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
     # files: the file trace of a run (--trace-files)
