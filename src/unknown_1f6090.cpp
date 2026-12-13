@@ -749,6 +749,25 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // through the entry's actor pointer 1598 (7104 B); the entry lookup through the existing typed actor accessor (header
 // added) 1509; the same as typed pointer arithmetic on the view 1509; the later test through the typed accessor 1509;
 // both lookups through it 1509 (the four the same code). Body unchanged.
+// M3 lane GD r65 (17 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100 and 0x137fe0 all MATCH, plus 0x1f8660 MATCH in batch 2; control 1509 at 7132/7132 B, +0x2, frame 0x1ac,
+// 1696/1698 insns, 79/77 calls, aligned 567, masked 356; body unchanged): standalone on main: `actor_get(actor_index)`
+// on both halves of the entry path test (`actor_get(actor_index)->unknown50c && actor_get(actor_index)->unknown504 == 1`)
+// hits 1499 (-10 pts, exact 7132/7132 B, code-only aligned 541 -> 536, masked 332 -> 327; held as a patch, NOT kept
+// because mixing `actor_get(actor_index)` with `actor` is a reload mix; reproduces all 15 prologue instructions
+// verbatim including `mov edx, [ecx+0x44]` and `lea ebp, [edx+eax]` without moving `block` ahead of `actor`); a single
+// `actor_get(actor_index)` local there 1581 (7120 B, aligned 558, masked 337); a file-local inline path predicate at
+// both sites 1581 (7120 B); existing matched `function_1f8660(actor_index)` stays out of line (1622 at site 1, 1658 at
+// both sites, 1649 with `function_1f50e0` veto); cast-free jump helper taking a cast local view stays out of line
+// (`c=79/77`, showing auto-inlining needs cast-free fields directly on `s_actor_view`): with 16-byte jump copy 1617
+// (7096 B), with `function_1f50e0` veto 1606 (7108 B), with `normalize3d` + `function_1f50e0` + 16-byte copy 1607
+// (7088 B); existing shared vector helpers (`vector3f_scale`, `vector3d_from_points3d`, `point_offset_along_vector`,
+// `vector3f_add`) 1596 (7116 B). On the held `moved`-outside-switch synthesis (`c=79/77` with cast jump view): repro
+// 1618 (7056 B, aligned 432, masked 201); + `function_1f50e0` veto 1622 (7052 B, aligned 381, masked 181); + inline
+// staged weave rotation recovers exact retail frame `0x1b0` and `+0x3f` (1589 at 7080 B; + `function_1f50e0` veto 1593
+// at 7076 B, aligned 395; + all shared vector helpers 1593; + file-local inline path predicate 1585 at `+0x36`; + single
+// `switch (override_axis)` with `default:` = `else` 1505 at exact 7132/7132 B, `+0x36`, frame `0x1b0`, aligned 406).
+// Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

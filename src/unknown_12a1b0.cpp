@@ -874,6 +874,18 @@ void function_11bed0(s_location *location, point3f const *point);
 // at 217 B): the first sound as a conditional expression, the first sound set by if/else, the latch's sound set by
 // if/else, both by if/else, and a `for` with the sound update in its header 77 each (same code). Body unchanged; still
 // BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane GC r62 (12 untried compiled fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run; control 77 at 217/217 B, +0x1, al=79,
+// mk=52; body unchanged): on round 88's datum walk (7), a `for` loop with the inline datum-index scan in its increment
+// (no `continue`), separate `s_location &` and `point3f const &` references inside the `if`, a plain POD two-field
+// walk struct stepped by a file-local inline helper, `index != NONE` latch polarity with `data_find_index`, and
+// `s_record_pool *const &data = LOOPING_SOUNDS` all score 148 (271 B, 0x11bed0 expanded); existing `datum_get_inlined`
+// 182 (297 B) and with `if (sound && sound->source.audible == 1)` 166 (283 B, 0x11bed0 still expanded despite the
+// extra high-water/salt/null checks). On HEAD 77 (5): `for (long index = function_16bc00(data, 0); index != NONE; ...)`
+// 100 (191 B), separate `s_location &`/`point3f const &` references 77 (same code), `s_record_pool *const &data` 77
+// (same code), `datum_get_inlined(data, data_datum_index(data, index))` 234 (331 B), and an `audible != 1` split-latch
+// `continue` 198 (312 B). 0x11bed0 stayed expanded in all twelve. Body unchanged; still BLOCKED-BY 0x11bed0's inline
+// decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4298,6 +4310,26 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // inside the definition guard 656 (2488 B, first +0x1c, aligned 257); the combine block's distance, position and gains
 // declared together at its top 495 (same code). Re-measured: `alternate` inside the definition guard alone 656;
 // `created = true` ahead of the creation call 494. Body unchanged.
+// M3 lane GC r62 (26 untried compiled fast trials across 3 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at 2504/2518 B,
+// +0x4, frame 0x3c, al=250, mk=127; body unchanged): byte-stride `(byte *)tracks + i * sizeof(...)`, an inline
+// element-lookup helper, and a track reference alias all tie 495 (same code); a 4-iteration element-sized `memset`
+// loop on `listener_gains` 712 (2518 B: emits retail's exact `xor reg, reg; mov [ebp+0xc4..0xd0], reg` without `lea`
+// or `xorps`); a local bit-flags struct for `impulse_states` with inline shift-test methods 626 (2507 B: emits
+// retail's exact `movzx` + 4 unmerged `or`/`and` pairs with CSE'd `al`/`cl` and no `[reg+4]` reload); a 1-byte
+// phase-value struct member for `field_c_4`/`next_state` inside `s_type_06b94f` alone 656 (2502 B, al=221, mk=119:
+// flips `track` into retail's EBP without per-arm pointers, all 10 peers MATCH; + element `memset` loop + bit-flags
+// struct 693 at 2519 B, mk=114); a template tag-block view (outlines under /Ob1) 674 (2547 B, trk=EBP, al=230, mk=121;
+// + guard-scoped `alternate` 669 at 2531 B, +0x1c, al=218, mk=108; + full stack 631 at 2522 B, mk=87); a 4-float
+// static-array `set_all` (outlines 715 at 2518 B; `__forceinline` emits `xorps` 742); guard-scoped `alternate` + byte
+// offset local 656 (2488 B, +0x1c); combining guard-scoped `alternate`, element `memset` loop, local bit-flags struct,
+// and `(bool)` post-walk alternate compares 744 (2483 B, fr=0x38, mk=103; + cast phase struct 744; + `.test(next)` 744;
+// + `track` first 742 at mk=99; + `sound_class` after copy 751; + 4-call `flag_set_12a1b0` on a dword local 721 at
+// +0x1c, mk=101); combining those with the 1-byte phase-value member in `s_type_06b94f` 717 (2495 B, +0x1c, fr=0x3c,
+// trk=EBP, mk=96; + per-arm `track_definition` 702 at 2508 B, al=233, mk=91; + scalar init phase 743 at fr=0x38;
+// + start-arm `fade_in` local 719; + stop-arm `track_definition` 719 at mk=97; + `track` first 739 at 2475 B, +0x1c,
+// al=236, mk=89: places BOTH `track` in EBP and `state` in EBX simultaneously, leaving only `track_definition` in ESI
+// instead of spilled to `[esp+0x54]`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

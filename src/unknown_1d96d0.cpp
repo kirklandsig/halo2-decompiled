@@ -682,6 +682,19 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // speed, 823 each (aligned 354; the recent-block and tail adds still load the field first); the tail damage entry as a
 // const reference 834 (3646 B, the element-pointer code); the last tail loop's entry as one 823. The early return as one
 // negated conjunction 822 (same code). What is left is still the four causes lane 1 r228 lists.
+// M3 lane GB r125 (14 compiled single-file fast trials, 13 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0
+// caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=246, mk=105; body unchanged):
+// reversed tail-loop compares (`damage_entry_count > damage_i`, `force_entry_count > force_i`), `__forceinline` on
+// `contact_effective_impulse`, `__forceinline` on `collision_damage_recent_inlined`, and `sqrt(length_sq3f)` for both
+// speeds all tie 822 (identical code); `owner_object_index` stored ahead of `owner_player_index` 823 (`al=246,
+// mk=105`); `s_collision_force_entry &entry` non-const reference in Loop 2 891 (`3659 B`); `valid_index_u16` as
+// `return index >= 0 && index < 16;` 894 (`3675 B, fr=0xc58`), as `return (dword)index < 16;` 953 (`3675 B, fr=0xc64`),
+// with single-return `object_definition_is_damageable` 954 (`3675 B, fr=0xc64`; single-return damageable alone
+// re-measured 954); `contact_effective_impulse` with `/ total_mass` and no `impulse` local 935 (`3643 B, fr=0xc54`);
+// `type == 0` early-return test 947 (`3659 B`); `havok_rigid_body_clamped_mass` via single-call `real mass` local
+// (`mass > 1.0f` or `1.0f > mass`) 1485 (`3275 B`, confirming retail uses the double-call `MAX` macro). Body unchanged
+// at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
