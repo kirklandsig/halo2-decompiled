@@ -2877,6 +2877,14 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // after the branch. At 4 the 0x1f2a29 reload agrees, but 0x1f290f still reads
 // settings before size and adds z to rise. NOT kept: order, count dispatch,
 // one-use step flag, one-caller helpers and changed tangent grouping.
+// On the held 4 with separate projection sums, rise first after / before the step
+// test 4/4, adding into z 6, rise then point member 4. Reading z inside the point
+// sum / accumulation / request sum 4/8/4, both fields inside the request sum 6.
+// Rise from the preferred query onward, top on the settings record 4, with a
+// shared record lookup / lookup alone 8/8. Height by value / address in the sum /
+// by reference 36/4/4. All 2084 bytes. The size and settings still arrive in
+// reverse order and XMM7 starts with the rise. Both loop reloads agree.
+// NOT kept: order, one-caller helpers, count dispatch and tangent dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
