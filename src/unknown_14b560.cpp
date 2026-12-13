@@ -3027,6 +3027,18 @@ static __forceinline long player_round_ticks(real value)
 // mode-4 seat exit without `accepted` 695 (`2733 B`); `actions & 2` as `else if` 714 (`2722 B`); reading `decay`
 // directly from `settings` at both uses reaches retail's `fr=0x74` at 739 (`2693 B, +0x3, al=574`; + `distance_sq3f`
 // 737). Body unchanged at 649; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane GD r74 (13 untried compiled fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0,
+// 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats on
+// 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 696/714 insns, al=647, mk=207; body unchanged): reordering
+// existing `function_151940` to `(player_index, primary, candidate)` or `(primary, player_index, candidate)` (keeping
+// `0x151940` MATCH; `push` still precedes `mov ecx, esi`), melee `x*x + y*y + z*z` (fixes `xmm2/xmm1/xmm0` to retail's
+// `z/y/x` subtraction order), `victim_position - unit_position` `x*x + y*y + z*z`, `dot3f(&delta, &delta)` melee test,
+// target latch split into `target_age++; if (...)` (with or without early `return;`), typed `s_player_action *input`
+// parameter dropping `actions`/`buttons` references, `second + first` idle clamp, reversed chained idle-else clear
+// (`+0x17e = +0x17c = 0`), and `can_exit` bool in the seat-exit guard all tie 649 (`2740 B, fr=0x6c`); byte-indexed
+// player flag `|= 0x10`/`0x20` 690 (`2751 B`); two-lookup single-exit file-local slot-weapon helper 676 (`2719 B,
+// al=612, mk=173`, still expands `0xccd20` into `0xb8540`). Body unchanged at 649; still BLOCKED-BY contributor
+// `0xccd20` expanding here and `0xe68c0`'s file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

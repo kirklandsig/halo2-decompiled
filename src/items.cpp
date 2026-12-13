@@ -1825,6 +1825,14 @@ struct s_item_flags_view_10b850
 // test_bit on object reads, entry and gravity, or object reads plus function_0bfe20 862/838/860.
 // Setter alone 897, all item and tag tests 855, late tests 950. game_seconds_to_ticks_round 813.
 // Surface material field 813, full collision index 842, both 842, direct material argument 842.
+// M3 lane GD r73 (10 untried compiled fast trials with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0,
+// 0x10d710, 0x10c880, 0x170d70, 0x1ecf50, 0x168f40, 0x1697c0 and 0x181db0 all MATCH each run, 0 caveats; control 813
+// at 4096/4096 B, +0x2, fr=0x154): s_object_definition::carries_objects bitfield 813 (same code); case-4 surface
+// ternary with carries_objects 813; second collision-type switch with case 4 plus default: return, default: break, or
+// case 4 first 856 each (4102 B, no unreachable default); flow 0.0f != length 857 (4096 B); flow retail-direction `>`
+// compares (3.25f > fabs, length > along_flow, 1.5f > lift), 0.0f > sign compares, and combined with 0.0f - dot 813 each;
+// function_b8d30(...) > 0 813 (same code). Body unchanged at 813; still BLOCKED-BY 0x16a040 and switch #2 unreachable
+// default.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

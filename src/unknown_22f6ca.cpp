@@ -868,6 +868,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // Advancing only on a successful next test scored 86/63/105/99/114. For models,
 // texts or both, clearing a continuation flag on exhaustion scored 62/84/114,
 // returning success from a checked step 78/56/90.
+// M3 lane 8 r315 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the model
+// loop on its own `short` counter (its value0a store then needs no cast) 152 (421 B); the text loop on its own `short`
+// counter 55 (416 B: a `movsx` latch and an `imul` element address); the flag as `function_22f0ff(...) ? true : false`
+// 141 (419 B); the block-18 element bound as an `s_widget_block_18 &` (its address passed to the call) 23 (same code);
+// the text loop on its own counter zeroed at its declaration beside `i` with no reset in its `for` 139 (421 B). Body
+// unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
