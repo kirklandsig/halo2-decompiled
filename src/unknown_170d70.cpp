@@ -1721,6 +1721,16 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // Forms: the floor `real const` 199; the angle pair brace-initialised 199 (both the same code); the second angle
 // computed ahead of the first 319 (1466 B); the vertical field of view in a named real stored to the view and halved
 // 269 (1477 B, masked 123). Body unchanged.
+// F577. The ratio store still splits the saved direction at +0x2a. The second cross ends in
+// XMM2/0/1. In rotation_from_axis_sine_cosine, scale the complement in place by k 330, continue
+// through j 318, copy before multiplying both branches 330, reuse the pair product 310.
+// Separate forward and up arguments for the transforms / first / second / both turns 366/363/374/373.
+// Include deviation with a local / saved original and pass the angle pair 374/371, two angles 374/368
+// or two scales 380/374. NOT kept: one-caller helpers, both callers lost in all ten previews.
+// Subtract forward with vector3f_add_scaled after vector3f_scale or vector3f_assign 284, aggregate
+// projection 211, saved vector scaled in place 284, nested scale into either vector 284/284.
+// Start from the negative forward via vector3f_scale 330, also via its return 330. The subtractions
+// use EAX but unity moves to XMM4 and the dot still reads through ESI.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

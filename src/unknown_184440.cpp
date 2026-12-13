@@ -1275,6 +1275,22 @@ __forceinline bool function_184448(long arg_0)
 // ceiling replaced on the upper path 551, shared result 975.
 // The 6 is held as a patch. NOT kept: the one-caller axis helper, worklist and
 // setup order, rotation sums and tests require a match. The reloads still differ.
+// F578. Reconstructed walk with scalar rotation and typed material 675. Unordered length on the scale
+// path 650, vertex end pointer 703, remaining vertices 650. Both normalize3d calls 49. Clearing the
+// rectangle in edge order 45 with normalize3d, native squares or dot3f. Paired draws 45, centers 743.
+// Shared material entry or typed index 45, single material load 153, retained face 641, short 728,
+// typed vertex and material 45. Event ray, caller's vector pair or point and vector views 45.
+// Ray pointer for walk or face 553/551, value copy 1062/880. Both copies get the six reloads in
+// order but grow the frame to 0x11f4. Origin alone per face 827 (right order, 0x11dc), direction
+// alone 807 (wrong order). Separate components per face 889. Per sample, ray, fields or components
+// 669/764/939. Separate projection and motion with the ray by pointer or value 1499/1445.
+// Low endpoints first 45, center point 511, complete sound initializer 45. Intervals for world or
+// both boxes 53, axis loops 53, common interval update 560.
+// Contact setter in the projected point or separate 663/661, first vector copied or staged 826/663,
+// separate perpendicular displacement on captured or direct input 678/658.
+// The 45 is held as a patch. NOT kept: one-caller axis helper, setup and worklist order, rotation sums,
+// tests and marking a duplicate NONE require a match. The x product, spacing and power reloads, second
+// force and padding still differ. Both the 45 and the earlier 6 restore k, j, i before distance.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

@@ -1659,6 +1659,21 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // clamp, preloaded jitter, and bounds-pointer spawn 814 (`3451 B, +0x26, al=307, mk=229`; plain `inline`
 // `random_real_range_28580` breaks 0x28580 at 193 and ties 814). Still blocked by `0x38390` inlining on `for` and
 // lifetime-arm tail-merging. Body unchanged at 822.
+// The definition still comes from ESP+0xd8 instead of +0xd4. Signed positive count before
+// list access with i != count / unsigned index / inclusive last index / unsigned size
+// 1280/845/868/845. On the separate volume call with float draws and vector3f_assign
+// 1282/795/735/795. Lifetime from a sampler / conditional update / early return / field
+// 871/854/871/880, returned reciprocal 875, sampled scale through vector3f_scale 854.
+// Dividing the setter inputs by the field or a local 854 each, right multiplier on all
+// or k only 795 each, force copy 799, per-input reciprocal 872. Gravity in the k argument
+// before or after moving the lifetime store past the divide 778 each. Both divisions use
+// XMM0 but each branch now subtracts gravity. Rotation by function_2477b1 on the first /
+// second / both / both in place 821/819/846/1066, with the volume call 815/815/820/939.
+// On the vertical argument form, gravity read once / subtracted after the setter 805/782,
+// divided inputs / force fields 855/855, combined scale and gravity helper 870, gravity
+// read once with left multiplier 805. Held 735 and 778 as patches. NOT kept: order, changed
+// arms, one-caller helper and the repeated guard on 778. Both shorten the body and raise
+// 0x36b50 from 242 to 249.
 // M3 lane GD r69 (24 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 MATCH
 // except the `0x38390` compare probe, 0x36b50 242 throughout, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
 // c=2, ret 8; body unchanged): standalone on main (`c=2, ret 8`): `long end = start + count; for (long j = start; j <

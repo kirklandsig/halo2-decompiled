@@ -1666,6 +1666,21 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // arrays (`!session->data4f24.data`) 22 (same code); the player buffer as the setter's own block type with a typed
 // pointer into it 22 (same code); `result = true;` at the top of the state block 96 (491 B, callers 69/94). Body
 // unchanged.
+// AC717: with independent stored pointers, a guarded indexed member copy and a per-slot mask
+// copy, deriving the next bit from the incremented slot 90, ending on the bit 105. Deriving
+// the team for dispatch or also the shift 120/124, input for both uses, admission or dispatch
+// 100/93/133, output 32. Bounding by byte offset, end pointer or endpoint difference for output
+// 115/128/36, input 134/159/36. Carrying the signed test, bit limit or remaining room 36/60/139.
+// Next output before increment by index or element end 31 each, first output indexed 32,
+// direct mask 96, input local or destination copied on admission 32 each. Byte or word pointer
+// 32 each, byte or word offset 125 each. The 32 gets EBX, ESI and EDI but carries output in
+// EAX across the mask test instead of loading it from ESP+8 in the call arm.
+// Testing player availability inside the flag arm before or after binding the machine pointer
+// 5/5, binding that result 151/152, binding the player address too 36/36. Selecting machines
+// by player presence 10, testing players conditionally on machines 151. At 5 the second LEA
+// still follows the branch and takes EAX, the summary ECX. At 10 both LEAs precede the branch
+// but players come first. NOT kept: the 5s and 10 need a one-use address reference and mask copy,
+// extra count guard and jump to one exit. Held as patches.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
