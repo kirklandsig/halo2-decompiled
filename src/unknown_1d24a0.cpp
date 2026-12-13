@@ -1398,6 +1398,11 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // at all four response-fraction updates 664 (`4238 B`); double-precision `function_1d24a1` in Block 3 462 (`4250 B`,
 // NOT kept: positional only, retail Block 3 dot is SSE); dropping `local_75` in Block 1 843 (`4212 B, +0x9`). Body
 // unchanged at 626.
+// M3 lane 3 r384 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550, MATCH
+// each run; control 626 at 4250 B): the first body lookup (local_19) ahead of the two option bits 628; the second
+// pair of option bits (bits 25 and 26) declared right after the first pair 654 (4249 B); local_20 tested `local_1 ||`
+// first 635; the first option-bit pair declared after the activity `continue` 679 (4253 B); the second pair so 668
+// (4247 B). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

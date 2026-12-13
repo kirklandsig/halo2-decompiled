@@ -3080,6 +3080,13 @@ real magnitude3d(vector3f const *v);
 // reordering `0x120790` parameters 474 (`2883 B`), `(j, i, k)` `edge` squared length + swapped `amount` dot 575
 // (`2888 B`), while swapped `amount` dot, `dot3f` for `length_sq3f`, and prism-scope vector declarations all tie 112
 // (same code). Body unchanged at 343.
+// M3 lane 3 r384 (H2M_FAST with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Allocator reading on main: the vertex cursor (7 references) is coloured after the costs are recomputed, once the
+// second reconstruction's coordinate copy has taken EBP (EBX carries a 2600 score for it), so the cursor takes EBX.
+// Forms: the separation's difference taken from the clamped end to the projected point 350 (2894 B); the edge arm's
+// negative ray cast ahead of the positive one 580 (2885 B); the perpendicular as cross3f of the plane normal and the edge
+// (the same candidate) 544 (2904 B); the radius test written `separation < radius * radius` 343 (same code); the
+// closest copy stored ahead of the nearest distance 347. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
