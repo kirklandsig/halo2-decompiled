@@ -1844,6 +1844,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // ahead of the location 377; the raised point declared at function scope ahead of the location 377; the query count
 // declared ahead of the index array and assigned by the call 377 (the four the same code); the location copied
 // through a block-local pointer to the unit's location 806 (3745 B). Body unchanged.
+// M3 lane GB r124 (13 untried compiled clean fast trials + 1 diagnostic with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH each run; control 718 at 3731/3731 B, +0x4a, 923/921 insns, al=159, mk=68;
+// body unchanged): pairing direct `*(long *)(object + 0x248)` (dropping `vehicle_index`) with either a third-marker
+// `marker` pointer or a `model` tag pointer restores retail's exact 3731 B and 921 insns while snapping both marker
+// loops (`EBX`/`EBP`) and the vehicle block (`EBX`/`EDI`, `cmp [edi+0x248], -1`) to retail (`844` each, `al=126,
+// mk=63`; with `bool vehicle_moving` `844` `al=128, mk=65`; with double object-definition lookup `857` at `3713 B`,
+// double lookup alone ties `718`). Adding `!(d2 <= r*r)` at both distance gates and early `enabled` reaches `845`
+// (`3731 B, 921 insns, al=125, mk=45`; with `k,j,i` object offset `845` `mk=47`; with `basis_dot_xzy` vehicle dot `858`
+// at `3713 B`; with `word device_flags` and sphere velocity swap `838` `mk=49`; with direction-first vehicle velocity
+// dots, `j,k,i` sphere dot and `moving | (sphere_flags | obstacle_flags)` `845` `al=121, mk=41`, and inline `dx/dz/dy`
+// vehicle dot `812` `al=139, mk=51`); inline `actor_get` inside the vehicle `||` scores `863` (`3713 B`; on the gated
+// model-pointer base `856`). Diagnostic with `else straight = true;` on the `mk=41` base reaches `509` (`3731 B,
+// 921 insns, +0x91, al=114, mk=35`, held as a patch). Body unchanged at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
