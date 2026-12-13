@@ -220,16 +220,21 @@ then has N + 1 machines and every client checks its own player),
 `--variant N` (the default game variant's type: 0 slayer, 1 oddball, 2
 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault, 6
 territories), `--actions 1` (after ten seconds every gamepad also
-presses its buttons and triggers in a cycle: a jump, a burst of fire, a
-grenade, a melee, a reload, the other weapon, a crouch; the game must
-then make objects), `--actions 2` (every player walks one way without
+presses its buttons and triggers in a cycle: a jump, a burst of fire
+with a short step forward and back, a grenade, a melee, a reload, the
+other weapon, a crouch; the game must then make objects; the step is
+there because of stop 9), `--actions 2` (every player walks one way without
 end: a fall, a death and a respawn on most maps), `--no-client-stick`
 (the clients plug no gamepad in and their players must stand, as before
 round 233), `--no-end` and `--one-game`.
 
-Where they stop, in order (round 233). Stops 2, 5, 6, 7 and 8 are answered
-only in a scratch copy of the tree; on main's tree the game test still
-stops at 2 or 5 in its first frames in a map.
+Where they stop, in order (rounds 228 to 234). The game source's fixes
+for stops 2, 7 and 8 are on main (as game-build changes, or changes the
+checker's listings do not see); stops 5 and 6 are answered only in a
+scratch copy of the tree, so on main's tree the game test stops at 5 or
+6 in its first frames in a map. Stop 9 is retail's own behaviour with a
+gamepad that does nothing at all; the test now moves the stick after
+each jump.
 
 - **B. The host's connections** (`c_entry_table`'s five front slots) is on
   main, with **3** (`g_502430`'s 16-byte alignment) and **4** (the contact
@@ -241,10 +246,10 @@ stops at 2 or 5 in its first frames in a map.
   table for it (0x455458) has the 16 of `c_part_c`
   (`include/physics_part_tables.h`); the placed shape's constructor
   (0x312800) calls slot 5, the shape's type, and the host calls address
-  0 in its first frames in the map (every run on main's tree). Round 233
-  wrote the change as two patches for the game source's owner, not
-  applied: the stack capsule and the heap capsule that 0x2de750 builds
-  with the same table (below).
+  0 in its first frames in the map. Round 233 wrote the change as two
+  patches (the stack capsule and the heap capsule that 0x2de750 builds
+  with the same table); they are on main now, inside `#if GAME_BUILD`
+  (below).
 - **5. The physics solver's scratch area** (the game source):
   `function_31c100` writes through `g_484b38`, which retail's start-up
   makes through a registration (record 0x466dd8, create function
@@ -256,21 +261,24 @@ stops at 2 or 5 in its first frames in a map.
 - **7. The players fall through the level's ground** (both copies, every
   run). Found in round 232: the cause is a type in the game source that
   Microsoft's compiler and the port's compiler read differently. The fix
-  is the game source's (below); nothing in the port's runtime or layouts
-  is wrong, and the port's compiler has no switch for it.
+  is the game source's and is on main (below); nothing in the port's
+  runtime or layouts is wrong, and the port's compiler has no switch for
+  it.
 - **8. Four pair agents with one-slot tables** (the game source, the
   physics library; found in round 233 on two multiplayer maps). The
   library makes an agent for each pair of shapes that may touch; every
   agent's table has 8 slots in retail, and four of the agent types the
   source creates declare only the destructor (below). The host faults in
   its first frames on one of them; both copies fault about 12 s into a
-  game on the other. Written as a patch, not applied.
-- **9. A client's player hangs at the top of a jump** (open; found in
-  round 233). With the stops above answered, a player that belongs to a
-  client sometimes stops three frames past the top of a jump and stays
-  there, about one unit above the ground, for the rest of the game, on
-  the host and on its own machine alike; a third machine sees it land.
-  The cause is not known (below).
+  game on the other. Written as a patch in round 233; on main now.
+- **9. A player hangs at the top of a jump** (found in round 233,
+  answered in round 234; not a gap in the port or the game source). A
+  standing jump by a player whose gamepad does nothing else can stop
+  three frames past its top and stay there until that player's stick
+  moves. Each machine that simulates the player stops it on its own, at
+  the same step of the jump: the physics library puts the player's
+  island to sleep there, by retail's own code and constants (below). The
+  test's step after each jump wakes it, as a person's thumb would.
 
 ### Stops 2 and 8: tables the source declares too short
 
@@ -280,9 +288,10 @@ build from source then ends the table early, and a call of a later slot
 reads whatever follows it. The checker does not see it, because the
 functions that store the table's address match either way.
 
-The patches are in the build folder for the game source's owner, each
-with its evidence first (retail's table entry by entry, who stores it,
-which matched functions the change touches, and what was checked):
+Round 233 wrote both as patches with their evidence (retail's table
+entry by entry, who stores it, which matched functions the change
+touches, and what was checked); machine 3 applied them to main after a
+full check and a game build, as one change:
 
 - `stop2-capsule.patch`: `c_z_capsule_temp` (0x2de0a0), 16 slots.
 - `stop2-heap-capsule.patch`: `two_point_2de750` (0x2de750, created by
@@ -295,14 +304,14 @@ which matched functions the change touches, and what was checked):
   to it.
 
 Every added line sits inside `#if GAME_BUILD`, so the checker's build
-compiles the text it compiles today (the console compiler's listings of
+compiles the text it compiled before (the console compiler's listings of
 the patched files are the same before and after), and the port's build,
 which defines it, gets the full tables.
 
 Round 233 also compared every table's slot count in the port's image
 with retail's, pairing each class with its retail table through the
 functions that store it. Of 446 tables paired, these are still shorter
-in the port after the three patches, and each is a place where a call
+in the port with stops 2 and 8 answered, and each is a place where a call
 could stop the same way (none stops a run of the game test today):
 
 | Class (source) | Retail's table | Slots: retail, port | Stored by |
@@ -326,39 +335,95 @@ only while an object is being built. `c_network_page_allocator` is the
 port's own replacement of a library class and is not called through the
 two slots it lacks.
 
-### Stop 9: a client's player hangs at the top of a jump
+### Stop 9: a player hangs at the top of a jump
 
-Seen with `--actions 1` in 12 of 24 games of a run over the twelve
-multiplayer maps (two machines), and for two of three clients' players
-in the second game of a four-machine run. What is known:
+Seen in round 233 with `--actions 1` in 12 of 24 games of a run over
+the twelve multiplayer maps, always a client's player, on the host and
+on the client that owns it alike (in a four-machine run the other
+clients had it land). Round 234 printed the player's physics state
+every tick on both machines (a scratch build with reports from the
+biped's physics callback 0xdd990, the island's sleep test 0x316b30 and
+every change of a body's deactivator) and found the cause. It is
+retail's own code throughout: every function below is matched but one
+(0xe24f0, whose wake test is retail's, read from its bytes), and the
+constants come from retail's bytes.
 
-- The player rises as in any jump, about 1.08 in 22 frames, comes down
-  for two or three frames (0.02 to 0.03), and then its position stops
-  changing: 1.05 to 1.10 above where it stood, until the game ends. In
-  the five cases read frame by frame the last change is at game time 340
-  or 341 ticks.
-- It is the same on the host and on the machine that owns the player
-  (both have it in the air). Another client has it back on the ground
-  within a second, so that client fails the test's agreement check with
-  the host (up to 1.1 apart).
-- Only a client's player has done it. The host's own player, given the
-  same gamepad input at the same time, lands (two runs).
-- It needs no fire and no other player's jump: the client's gamepad
-  alone, pressing the jump button half a second after its stick is let
-  go (10.5 s into the map), is enough; the player hung in three of four
-  such runs. The same press at 0.3, 0.7, 1.0, 1.3 and 1.5 s lands (one
-  run each), and so does a press at the moment the stick is let go
-  (three runs).
-- The walking checks pass through it, which is why the earlier runs did
-  not show it; the test now checks that no player hangs in the air at
-  the end of its frames in a map.
+Which machine stops it, and when: each machine that simulates the
+player stops it on its own. The owning client's copy stops it 26 ticks
+after its jump (tick 340 in the narrowed script); the host, which runs
+the client's jump one tick later, stops it 26 ticks after that (tick
+341). Nothing about the stop passes between them; the two simulations
+reach the same state at the same step of the jump.
 
-Not known: which machine stops the player first, and why. The time
-dependence (one press time in six, and the same tick each time) points
-at something that happens at that tick meeting the player near the top,
-where its speed is close to zero, not at the jump itself. The next step
-is to print the player's physics state on the owning client around tick
-341.
+Why:
+
+1. Each tick the biped's physics callback (0xdd990) runs the character
+   physics only if one of its rigid bodies is simulating, or it jumps
+   this tick, or its object has no physics bit (`flags_c0` bit 6). At
+   tick 340 the body stops simulating while it falls at 0.54 a second:
+   its island has gone to sleep. From then on the callback skips the
+   character physics, the object's at-rest bit (`flags_c0` bit 8,
+   0x100) is set each tick by 0xbc5e0, and the player stays where it
+   is.
+2. The island sleeps through the library's own test (0x316b30 from the
+   world's step 0x30fef0): every 0.2 s (the world's defaults, 0x3111d0)
+   it asks each body's deactivator whether the body has moved, and after
+   five "no" answers it puts the island to sleep. The count is not reset
+   by a "yes", so once it has reached five, the next "no" sleeps the
+   island at once.
+3. The game gives every body its own deactivator when it adds the body
+   to the world (0x1d1540: the class of 0x1d1820, table 0x455950). It
+   asks the library's test only when the object is not a biped that has
+   been in the air for 0.18 s (0x1d1910, 0xe5240, 0xe4050), so a jumping
+   player cannot sleep. But the game also registers the library's
+   island listener (0x1c2d40, when the byte at 0x47f07d is 1, as it is
+   in retail): when an island sleeps it gives its bodies the library's
+   shared deactivator of kind 1 (0x278da0), and when it wakes it gives
+   them a new plain one of kind 2 (0x278b60 through 0x311690, the class
+   of 0x314710). After a player's first rest of about a second, its body
+   has the plain deactivator, and the game's check is gone.
+4. The plain deactivator (0x3144b0) answers "not moved" when the body is
+   within 0.01 of where it was at the last "moved" answer and has not
+   turned (retail's constructor 0x314710 stores 0.01, 0.005, 0.1 and
+   0.2). At the top of a standing jump, one of the six possible phases
+   of the 0.2 s test puts two tests on either side of the top: in the
+   narrowed script the body was at 1.9028 at one test and 1.8931 at the
+   next, 0.0097 apart. That is the "no" that sleeps the island.
+5. Nothing wakes it but the player's own stick. The biped's update wakes
+   a body that is at rest when the biped "moves" (0xe24f0 through
+   0xddfb0), but a biped in the air counts as moving only if it is not
+   at rest (0xe4050 tests the at-rest bit first), so only a pushed stick
+   (the control vector, 0xddfb0) does it. Aiming does not: the body does
+   not turn with the player's aim.
+
+Why only a client's player: the test's client stick is pushed for a
+second and let go for a second, so the client's player rests long
+enough to sleep once and get the plain deactivator before the actions
+begin; the host's stick never rests during the walk, so the host's
+player still has the game's deactivator when it jumps. Why a third
+machine sees it land: its copy of that player has its own history of
+sleeps, and in the runs read it still had the game's deactivator (not
+checked frame by frame).
+
+Checks, each with the narrowed script (only the client jumps, half a
+second after its stick is let go, one game on one map, the gamepads
+doing nothing else):
+
+| Run | Result |
+| --- | --- |
+| as main's code has it (with stops 5 and 6 answered) | hangs in 2 of 3 runs, at tick 340 (client) and 341 (host); in the third the player spawned elsewhere and its jump was cut short four ticks before the top |
+| the island listener left out (the byte at 0x47f07d set to 0, scratch only) | lands in 4 of 4; at the same test (tick 340, count at five) the game's deactivator answers "moved" |
+| the client's left stick also pushed for 0.3 s at 3 s | hangs in 3 of 4 at tick 340 and falls in each as soon as the stick moves (tick 388); the fourth did not hang |
+| the client's right stick also turning the player all the time | hangs at tick 340 (1 run), as without it |
+
+By the code, then, a person playing the console would see it only by
+jumping in place with both thumbs off the sticks, once the player has
+stood still for a second since it spawned, at one of six moments; the
+first touch of the stick ends it (not tried on a console). The test's
+gamepad is that still, so `--actions 1` now steps forward and back for
+0.15 s each a second and a half after each jump starts; the hang check
+stays, and a player still hanging at the end is one its own stick did
+not wake.
 
 ### Stop 7: where the contact is lost, and the fix
 
@@ -394,9 +459,9 @@ the search compares one corner of the capsule with one corner of the
 polygon and never takes a second corner of either. The few contacts
 round 231 counted were corner against corner.
 
-The fix, for the game source's owners (the physics library file
-`src/unknown_2fefd0.cpp`, both functions matched; machine 3's matching
-lanes or the maintainers): declare slot 15 in that view with the type
+The fix (on main since round 233's batch; the physics library file
+`src/unknown_2fefd0.cpp`, both functions matched): declare slot 15 in
+that view with the type
 the shape classes give it, a count (`signed char` there, or `long` as
 `include/physics_part_tables.h` has it with the conversion written out),
 and make `first_flag` and `second_flag` signed bytes, which is how the
@@ -429,7 +494,7 @@ known (round 232), none of them a stop yet:
   test's host and client do not reach it (a print there in a scratch
   build showed nothing in a run). With slot 6 as `signed char` the
   console compiler's listing of the function is the same as before,
-  line for line (66 lines).
+  line for line (66 lines); main now declares it `char`.
 - `function_18bf90` (0x18bf90, `src/unknown_18c250.cpp`) tests a sound
   slot's `active` field, a `bool` that holds 255 in the test's runs, and
   `function_126bd0` (0x126bd0, `src/unknown_124f90.cpp`) tests a sound

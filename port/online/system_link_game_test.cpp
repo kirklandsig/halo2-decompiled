@@ -775,7 +775,11 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
    a unit under it. Called right after those frames, while the world is as
    the last sample has it. (Round 233 found players that stop just past
    the top of a jump and stay there, README.md's stop 9; the walking
-   checks do not see that.) */
+   checks do not see that. Round 234 found why: the physics library puts
+   the player's island to sleep at the top of a standing jump when its
+   gamepad does nothing at all, as retail's code does, and only the stick
+   wakes it; the actions now step after each jump, so a player still
+   hanging here is one its own stick did not wake.) */
 static void none_hangs(void)
 {
 	if (own_samples.count < 31)
@@ -1003,18 +1007,30 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
 /* the actions (round 233; PORT_TEST_ACTIONS, 0 by default): after the
    first ten seconds, which are the walk, each stick is let go and its
    gamepad goes through a cycle of sixteen seconds, over and over: the A
-   button, the right trigger held for two seconds, the right stick down,
-   the left trigger with the stick still down, the stick back up, then B,
-   X, Y, the right trigger again, the left stick's button, and the white
-   and black buttons. In the game's default layout that is a jump, a burst
-   of fire, a grenade at the player's own feet, a melee, a reload, the
-   other weapon and a burst from it, a crouch, and the two last buttons.
+   button, the right trigger held for two seconds (with the left stick
+   pushed forward and then back for 0.15 s each, half a second in), the
+   right stick down, the left trigger with the stick still down, the stick
+   back up, then B, X, Y, the right trigger again, the left stick's
+   button, and the white and black buttons. In the game's default layout
+   that is a jump, a burst of fire (and a step there and back), a grenade
+   at the player's own feet, a melee, a reload, the other weapon and a
+   burst from it, a crouch, and the two last buttons. The step is there
+   for round 234's stop 9: a standing jump with a gamepad that does
+   nothing else can stop at its top, because the physics library puts the
+   player's island to sleep there (retail's own code: the island's
+   listener swaps the game's deactivator, which keeps a biped in the air
+   awake, for the library's plain one after the player's first rest), and
+   nothing but the stick wakes it; a person's thumb always does.
    milliseconds counts from the cycle's start */
 static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 {
 	unsigned int c = milliseconds % 16000;
 	if (c < 300)
 		pad->analog[0] = 255;
+	if (c >= 1500 && c < 1650)
+		pad->left_y = 32767;
+	if (c >= 1650 && c < 1800)
+		pad->left_y = -32767;
 	if (c >= 1000 && c < 3000)
 		pad->analog[7] = 255;
 	if (c >= 3000 && c < 6000)

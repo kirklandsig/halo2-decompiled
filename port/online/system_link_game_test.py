@@ -28,9 +28,11 @@ of the port's start-up. Then:
    client plugs a gamepad in too and walks its own player
    (--no-client-stick leaves that out); the host must see that player
    walk, as far as the client has it walk. With --actions 1 both gamepads
-   then press their buttons and triggers in a cycle (a jump, shots, a
-   grenade, a melee, a reload, the other weapon, a crouch), and the game
-   must make objects while they do; --actions 2 walks both players one
+   then press their buttons and triggers in a cycle (a jump, shots with a
+   short step forward and back, a grenade, a melee, a reload, the other
+   weapon, a crouch), and the game must make objects while they do (the
+   step wakes a player the physics put to sleep at the top of the jump,
+   README.md's stop 9); --actions 2 walks both players one
    way without end instead (off the map, on most maps).
 
 6. The host ends the game as its pause menu does; both copies run frames
