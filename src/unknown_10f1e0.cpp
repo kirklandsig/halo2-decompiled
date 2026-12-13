@@ -3952,6 +3952,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // around dispatch, include their updates or also share all three event tests 527/527/527. Retail
 // widens the event words for 0xe6a20 where the boolean calls mask them. NOT kept: one-caller
 // helpers, order and a flag set in a test.
+// M3 lane GB r122 (11 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH unless noted; control 557 at 2573/2577 B, +0x0,
+// fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): `memset(&local_18, 0, sizeof(local_18))` 556 (`al=168,
+// mk=83`, -1 under bar, rounds last 2 zero bytes into dword); bitmask tests in case 0xc000043 and parent seat 556
+// (`al=136, mk=81`, `test` replaces retail's `shr`/`test`); `word flags_9c` alone, `local_1->flags` bit-shift/mask
+// for both bits 8 and 7, and moving all 3 tail active checks outside their `if (function_111651)` blocks all tie 557
+// (identical code); plain threaded clear `(local_5 == 0x7000101 && unknown7c == 0x400000c) || local_5 == 0x400000c`
+// (with or without explicit `!= 0x7000101`) 629 (`2560 B, al=111, mk=69`); adding `graph_tag_index != NONE` to all 3
+// tail guards 612 (`2588 B`); dropping `local_11` 667 (`2557 B`), dropping `local_12` 711 (`2555 B, fr=0x80`, caller
+// `0xdd360` DIFF 16), dropping both 775 (`2496 B`, `0xdd360` DIFF 16). Still BLOCKED-BY contributor `0xe6a20`. Body
+// unchanged at 557.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

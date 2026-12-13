@@ -795,6 +795,30 @@ void function_22fba9(c_class_1473c9 *screen)
 // flag typed `long` 140 (419 B); typed `dword` 140 (419 B); the block-18 inner counter typed `short` 86 (420 B); the
 // model count read once into a `long` ahead of its loop 156 (424 B, first +0xa); the text count read once so 62
 // (421 B). Body unchanged.
+// AC699 tested a memcpy template for animation (models, texts, both, first three
+// lists, indexed lists, all) 31/55/63/149/157/164. Copying count or table for
+// models 174/41, texts 73/59, both 191/68, grids 102/93, all 248/203. The 174
+// and 191 push through ESI but spill the model index and add calls.
+// Copying the grid byte, both grid bounds or all six bounds 99/120/265.
+// Direct memcpy for the model or text animation type 23 each (same code).
+// A long count copy, a combined copy and test, or a test selecting the count
+// by data member for models, the final two or all outer loops 23/23/140 each.
+// Publishing the index at scope exit after a successful creation, on leaving
+// the iteration, with the index reserved before creation or with the factory
+// result captured directly, for models, grids or all indexed lists 23 each.
+// AC701: advancing the grid cell at the call or on return 36 each. Taking the current
+// index and advancing before the lookup for grids, groups, bitmaps, models, texts or
+// both final lists 91/119/171/41/59/70. Advancing on return for texts, models, both,
+// groups or bitmaps 33/36/46/116/167. Checking the live bound and returning the
+// child through an output for models, texts, both, grid cells, groups or all four
+// 35/27/46/69/98/113. Returning the comparison for models, texts, both or cells
+// 18/58/54/84. Positive branch for models or both 35/46. NOT kept: one-caller helper.
+// The 18 uses SETL and TEST at the loop top and loses the signed back edge. Both
+// resets still differ and the model animation still copies ESI to EAX.
+// Keeping the pane and index together from lookup or after it 143 each, adding
+// the parent 144, activity or a member walk 146 each, unchanged with separate
+// final passes. A local index with the parent, activity or member walk, all lists
+// together / final passes separate 24/24, 54/54, 54/54. NOT kept: grouped state.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

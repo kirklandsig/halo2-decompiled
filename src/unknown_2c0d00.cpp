@@ -1835,6 +1835,15 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 720; sphere difference through `vector3d_from_points3d` 862 (3713 B); parenthesised `combined_flags`,
 // `object_index != settings->unknown18`, and re-reading the unit definition for `no_obstacle` all tie 718 (same code).
 // Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x2c0d00, 0x29a190 and 0x29c860, MATCH each run; control 718 at 3731 B, +0x4a;
+// the held 377 lead, the no-actor `else straight = true;` with `enabled` declared with the per-object defaults, rebuilt
+// 377 at 3731 B, first +0x91). On 377 the first rows left are the unit's location copy (retail: the object in EDX,
+// the two halves through EAX and ECX; ours the object in EAX, the halves through EDX and EAX), the query call's
+// argument scratch registers one step round from retail's, and the loop head's pool load ahead of the index (retail
+// after it). Forms on the 377 lead: the location declared with the flags at the top 377; the index array declared
+// ahead of the location 377; the raised point declared at function scope ahead of the location 377; the query count
+// declared ahead of the index array and assigned by the call 377 (the four the same code); the location copied
+// through a block-local pointer to the unit's location 806 (3745 B). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

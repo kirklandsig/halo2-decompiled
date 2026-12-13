@@ -862,6 +862,41 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // ahead of the bitmap record pointer 83 (850 B); the closing x step moved ahead of the draw call 97 (843 B, frame
 // 0x4c), ahead of the draw state stores 98 (843 B: the stepped x then lives through the calls in a register and the
 // product's home goes). Body unchanged.
+// With the draw sprite named, the existing per-user field, grouping the tint and
+// default point, adding the zero, grouping the two pulse fields, all three scalars,
+// all state or state with submission 12 each. Using planar_scale for the half size
+// at the first step, out of place / in place / returned pointer 16 each, named
+// advance 110, scaling after the step / at corner 0 / in vector2d_from_points2d
+// 175 each, negative half offset 87. Far / near / both texture endpoints as scalars,
+// points or intervals across the pulse 12 each, far pair at admission 12. Two
+// real_bounds members 12, sizing by value / pointer 141/12.
+// Pulse measurement returning the step with width / both extents 26/53, writing
+// step / scale 53/12. Centering during the width measurement 22 (step XMM3, height
+// XMM4 but pulse after width and half in XMM7), with both extents returning /
+// writing step 53 each. Shared row width on full / half spans 122/26.
+// Returning or writing the trailing step from the draw, or returning x with the
+// center already in place 12 each. Both shifts in the draw taking x and y, with
+// measured extents / bitmap 87/36 (frame 0x54). The XMM3/XMM4 swap on 12 runs
+// from 0x2006b7 through 0x200708. NOT kept: one-use sprite pointer, two-point
+// gain. The copy at 0x20062c still uses ADD in this body.
+// On the named sprite at 12, doubling the converted delay in the state /
+// repeating both terms 12/12. Converting the pulse twice / once / doubling in
+// the state or the scalar 12/12/12/12. Wider sum / conversion result 69/69
+// (841 bytes), component_time_step with multiply / sum and half-second
+// units 12/12/12. Centering during measurement and returning the height
+// with width saved / written first / height measured last 18/18/18, returning
+// width 18. Returning x from cursor / value / with extent point 12/12/12,
+// returning the extent point 130. Pulse in the same measurement with height /
+// height from width output / width returned 18/18/18. On 18 the stepped x and
+// height take XMM3 and XMM4 but the product precedes the height conversion.
+// Vertical edges across the first step, top / bottom first 14/38, only one
+// named 14/85, bottom at the second row 14. Top / bottom first in an interval
+// 14/38, rectangle 14/85, shared row vertices 29/87.
+// Returning x after building the vertices from cursor / coordinates / in
+// place 87/87/87, taking the advance with cursor / coordinates 87/87,
+// half-size point / vector2d_from_points2d 87/83, including size / size in
+// place / pulse 101/101/101. On 12 only the XMM3/XMM4 swap remains at
+// 0x2006b7-0x200708. NOT kept: one-use sprite pointer, two-point gain.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

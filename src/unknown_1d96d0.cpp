@@ -675,6 +675,13 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // mk=46`), `adjusted_effective_impulse` from originals 833 (`3707 B, fr=0xc60, al=176, mk=61`), and `(~(flags >> 5)) & 1`
 // with `adjusted_effective_impulse` 1008 (`3723 B, fr=0xc60`); none moves `1.0f` off `xmm3` or compares `damage_entry_count`
 // in memory.
+// M3 lane 13 r231 (fast screens with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0, all MATCH each run; control 822 at 3659/3691 B, +0x2, aligned 350; body
+// unchanged). Const references, a form that settled operand-order ties elsewhere: the speed bonus as `real const &bonus
+// = component->unknown14;` at the five own-component reads, bound after the object index read or just ahead of the
+// speed, 823 each (aligned 354; the recent-block and tail adds still load the field first); the tail damage entry as a
+// const reference 834 (3646 B, the element-pointer code); the last tail loop's entry as one 823. The early return as one
+// negated conjunction 822 (same code). What is left is still the four causes lane 1 r228 lists.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
