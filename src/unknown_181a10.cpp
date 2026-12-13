@@ -1808,6 +1808,22 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // while keeping `origin` contiguous); SSE `_mm_load_ss`/`_mm_store_ss` `origin` copy `425` (`1306 B`, forces `and esp,
 // -16` and breaks `0x182b90` 164 and `0x181db0` 69). Diagnostic `#pragma optimize("s", on)` on non-forceinline
 // `batch_shape_pointer` `377` (`1212 B`, stays out of line at both call sites). Body unchanged at 238.
+// M3 lane GB r134 (20 compiled untried source trials + 1 `/Os` helper diagnostic across 2 batches with all 12 matched
+// peers 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300
+// and 0x1ee410 MATCH every run, 0 caveats; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): sibling
+// 0x182b90-style material-index inline helper, plain `static inline` root walk, late-defined static pointer-returning
+// shape-data helper for the 0x1e byte test, nested `if (first->next)`, and `i*x + j*y + k*z` plane dot in both arms
+// all tie `238` (`1247 B`); non-union or union late-defined static `origin` conversion helpers and `__cdecl` `origin`
+// conversion helper all score `251` (`1260 B, fr=0x40`, keeping `origin` contiguous in x,y,z order; pairing `origin`
+// and `hit` with aggregate publish and normal helper gives `334`); 1-case `switch (root->type)` `301` (same with
+// 0x182020 key clamp and material helper); `distance >= results[key].fraction` `304` (`1243 B`); value-first direct
+// clamp macro at both sites `321` (`1243 B`); 4-arg out-pointer key-unpack helper with `case 1`/`case 5`/`default:
+// __assume(0)` `322` (`1227 B`, inline without shape local) / `333` (`1231 B`, late-defined static with kind-24 shape
+// local); late-defined static 0x163db0-style in-place plane transform `348` (`1277 B, fr=0x4c`; combined with unpack,
+// data helper and `__cdecl` vector helpers `390` at `1280 B, fr=0x54`); shared shape local across both `kind == 24` and
+// `else` arms `362` (`1206 B, fr=0x44, +0x8`); late-defined static non-inline multi-return exclusion helper `381`
+// (`1209 B`, out of line). Diagnostic `#pragma optimize("s", on)` on `__forceinline batch_shape_pointer` ties `238`
+// (inherits caller `/O2`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -1573,6 +1573,17 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // combined time-first + `random_unit_vector` + `vj` helper 197 (`880 B, +0x2a, fr=0x20`); `s`/`c` locals before
 // `random_unit_vector` with `rotate_direction` 162 (`863 B`) or `function_x84d9e8` 145 (`880 B`); direct `g_4417f0`
 // axis with `rotate_direction` 164 (`864 B`). Body unchanged at 114.
+// M3 lane GB r133 (13 untried compiled fast trials + 1 re-check with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50
+// and 0x1eb640 all MATCH, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c; body unchanged): head forms: `time`
+// before `fraction` with `short rate` 121 (`884 B, al=68, mk=43`); `oscillation * oscillation * fraction * 0.15f` 114
+// (same code); 3-use `dword *seed = &g_4e7408->seed` local 199 (`860 B, fr=0x18`), + `time` before `fraction` 201,
+// + `time` before `oscillation` with inline draw 200 (`880 B, fr=0x1c`), + both draws through `random_unit_vector`
+// 203 (`857 B, fr=0x18`), + `scale_vector_by_double` 172 (`880 B, fr=0x1c`); file-local inline clock/seed getters 126
+// (`887 B, fr=0x1c, al=64, mk=34`). File-local force-inline rotation helpers: `vj`+`ak` copy 148 (`893 B, +0x35,
+// fr=0x20, al=55, mk=37`, recovering retail's `0x20` frame and both `[esp+0x10]`/`[esp+0x18]` spills); `k,j,i` dot
+// 140 (`884 B, fr=0x1c`); by-value `axis` 156 (`880 B, fr=0x1c`); reference parameters 114 (same code); `vj` copy with
+// inline `cross_i` and retail multiply order 143 (`881 B, +0x35, fr=0x20, 208/209`). Re-check: `scale_vector_by_double`
+// 114 (same code). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
