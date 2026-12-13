@@ -1861,6 +1861,11 @@ long function_10f5f0(long object_index);
 // conversion 592 (2284 B); with the flags_c0 tests at their width as bool conversions 608 (2296 B); all four 614
 // (2300 B, aligned 259, slots masked 224). The shift-and-test reads come back once the field is a word and the test a
 // bool conversion, but each lengthens the body. Body unchanged; still BLOCKED-BY 0x113e40.
+// M3 lane 15 r225 (reduced-image screen with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320 and 0xefc30, MATCH each
+// run; control 561 at 2264 B). Forms: the kill-volume rate written `6.0f * rate` 561 (same code); its radius read ahead
+// of the lower and upper bounds 561 (same code); `steering` declared at the function's top 564; the point sum's total
+// declared ahead of the count 561 (same code); the door block's result as `changed = position > 0.0f;` 574 (2280 B).
+// Still BLOCKED-BY 0x113e40. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4584,6 +4589,14 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // Retail clamps each squared slope into a register preset to 1.0 and keeps the slope in another: the slopes squared
 // in place and clamped into separate factor locals 1051 at retail's 4666 B (aligned 698). None lower. Body unchanged;
 // the call/inline split (0xa75d0 expanded here, 0x142640 called) still decides the score.
+// M3 lane 15 r225 (reduced-image screen with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH each run;
+// control 1000 at 4698 B, frame 0x78). Retail builds the side fraction on the x87 stack with the sign stored to a slot
+// first (`1.0` or `-1.0`, then `fld 1.0; fsub weight; fmul sign`), as main does; only the slots differ there. Forms in the
+// steering block: the target speed summed forward term first 1000 (same code); `leftwards` declared ahead of `forwards`
+// 1046 at retail's 4666 B (the side fraction then moves to SSE and the sign select to a compare, so the 32 bytes come
+// from there, not from the call split); the side fraction as `1.0f - weight` negated under `angle <= 0` 1053; the
+// acceleration vector declared ahead of `inverse_dt` 1000 (same code); the planar input, forward and facing declared in
+// reverse order 1000 (same code). Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {

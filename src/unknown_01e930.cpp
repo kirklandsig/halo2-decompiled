@@ -1078,6 +1078,14 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // mk 21; NOT kept: `/arch:SSE` move without byte match, frame 0x48 vs 0x40), entry union / seed `MEMORYSTATUS` 296/296
 // (DSE'd). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`
 // with `height` in `si` at `fr 0x40`.
+// With function_80e14 storing the block directly, one sound read, a positive texture test and one movie call,
+// build the options at open 307, size from prepared options 268, set both by branch 297, raise both from
+// defaults 297, select an options record 321. With a saved loading result and test-set skip byte 289/290/273/291/302.
+// Return on success with one cleanup after the four stages, alone / sound read once / saved loading and skip /
+// both, 276/275/248/232. With function_80e14 and direct mask tests 299/309/284/279, with options built at open
+// 298/307/282/289. The 282 has the 0x40 frame and mask spill but lacks both early zeros and ends in five pad bytes.
+// NOT kept: 268 gains six and shrinks to 1083 bytes. The 248 and 232 require the match-only skip flag and
+// grow to 1114 and 1104 bytes. The lower forms are held as patches.
 // M3 lane GB r127 (16 compiled untried fast trials + 1 repro; in place all 13 peers MATCH, 0 caveats, control 274 at
 // 1101/1098 B, +0x2, frame 0x3c, aligned 140, masked 103; body and flags unchanged): in place (6 trials): `real *`
 // material pointer 274, `height * function_1358c0(g_55ece8.format) * width / 8` 274, `(g_55ece8.height * g_55ece8.width)
