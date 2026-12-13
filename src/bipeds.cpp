@@ -5878,6 +5878,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // the planar overshoot facing first and the 0.98 test's sum i term first 408 each (same code); the planar fallback
 // setting `turned` before the up reset 407 (2722 B, one point). Screened without 0xe0c70 the reduced image differs
 // (786). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH
+// each run; control 408 at 2722/2712 B, +0x4e). Forms: the flying arm's goal through a named pointer 573 (2717 B); the
+// two transform pointers declared ahead of the node-count test 404 (2722 B; a moved declaration, match-only); `left =
+// 0.f < sine` 408 (same code); the mode-6 test nested under the mode-3 test that sets `changed` 411 (2723 B); the
+// pointers ahead of the test with `long node_count = size / 0x20u` tested `> 0` 572 (2716 B: the node block is then
+// retail's instruction for instruction, one row early). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

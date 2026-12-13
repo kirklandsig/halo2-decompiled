@@ -4838,6 +4838,39 @@ struct s_weapon_projectile_creation
 // fact through a second path, so it is a lead, not kept); a named `gunner_index` for the walk start and the final test 845 (same code); the final test
 // through the unit fetched again from its index 1145 (5192 B); the walk as a `for` with the step on the parent field
 // 1233 (5244 B). Body unchanged.
+// M3 lane GC r59 (24 untried compiled fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH; control
+// 845 at 5200/5212 B, +0x1, frame 0x1e9c/0x1e98, al=729, mk=237; body unchanged): existing shared `vector3f_add_scaled`
+// for the actor-speed adjustment 840 (`5200 B, al=716, mk=219`, -5 under keep bar, fixes the actor-speed velocity block);
+// `byte *` current-unit walk without `parent` local 989 (`5192 B`, snaps all five walk registers EDI/ESI/EDX/EBP/EBX
+// and actor check to retail, still reloads `[esp+0x14]` on the no-parent edge; + `unit_tag` first 989, + single-if `||`
+// tracer 1132 at `0x1ea0`, + indexed `markers[marker_index]` 1097, + first-parent local 843, + 1-use gunner-slot pointer
+// 784 positional at `al=729, mk=242`, + retail spread/owner/damage/add_scaled order 813 at `al=682, mk=189`); `long *`
+// parent-slot walk (`while` or `for`) 784 (`5200 B, al=729, mk=242`, positional lockstep re-sync at tail, NOT kept: new
+// field pointer and `mk` worse; + `unit_tag` first 784, + `tracer ||` + indexed markers 1100 at `5212 B, 0x1ea0`, + all
+// retail extras 1107 at `5216 B, mk=181`, + initial-parent local 732 at `al=730, mk=238`, + clean retail extras 760 at
+// `5199 B, al=694, mk=197`); on HEAD: `damage` store order 844 (`al=711, mk=220`), `axis` before `upper` 823 (`5199 B,
+// al=718, mk=231`, NOT kept: statement order), `owner` store order 845 (`mk=235`), all retail extras combined 983. Frame
+// stays 0x1e9c (0x1ea0 on `tracer ||`) because `[esp+0x14]` keeps its no-parent reload and 17 references.
+// M3 lane GC r62 (20 untried compiled fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH every run;
+// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, st=251, mk=107; body unchanged): hoisting `unit_tag`
+// ahead of `if (!flag10a_2)` alone 845 (same code), and with `actor_index` declared before `player_index`/
+// `active_index` inside the guard 1110 (5197 B, fr=0x1e9c: eliminates the no-parent `[esp+0x14]` reload so `[esp+0x14]`
+// drops to retail's exact 15 visible accesses, with `byte *` walk 1140, with `long *` first-parent/parent-slot walk
+// 1110, with `long` first-parent value 1110, and with single-if `||` tracer 1139 / 1110 at `fr=0x1e9c` rather than
+// `0x1ea0` because `dual` joins `tracer` at `[esp+0x13]`, though `network_projectile`+`code` at density 4000 still
+// sorts after `[esp+0x14]` at `+0x1b`); adding indexed `markers[marker_index]` + `target` before `origin`/`direction`
+// 1143 (5193 B, fr=0x1e9c, mk=105), + `axis` before `function_259d0`, `owner.unknown4` first, `real error`,
+// `vector3f_add_scaled`, short-circuited `projectile_tag_bytes` and `synchronized_node` first 1098 (5212/5212 B,
+// fr=0x1e9c, st=177, mk=72), + `0xd6660` damage order + split target clear 1098 (st=166, mk=67), + `bool selected` 1137
+// (st=180, mk=74), + `mode == 4` local bool 1137 (st=172, mk=71), + both 1127 (st=174, mk=71), + retail `marker_name`/
+// `marker_object`/`ignore` argument order 1076 (5212/5212 B, ins=1200, st=151, mk=51; + damage order and split target
+// clear 1076 at 5212/5212 B, fr=0x1e9c, st=140, mk=46). On clean 845 HEAD: short-circuited `projectile_tag_bytes` 845
+// (same code), `target` first + `synchronized_node` first + short-circuited tag 846 (5200 B, st=225, mk=104; +
+// `vector3f_add_scaled` 841 at st=207, mk=102, -4 under bar), second `WEAPON_GET(weapon_index)` for `unit_index` +
+// `vector3f_add_scaled` 840 (-5 under bar), and pre-`if` `unit_tag` + `vector3f_add_scaled` + short-circuited tag 840
+// (-5 under bar). Body unchanged at 845.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

@@ -819,6 +819,22 @@ void function_22fba9(c_class_1473c9 *screen)
 // the parent 144, activity or a member walk 146 each, unchanged with separate
 // final passes. A local index with the parent, activity or member walk, all lists
 // together / final passes separate 24/24, 54/54, 54/54. NOT kept: grouped state.
+// AC704 still has the reversed text and model clears and extra ESI copy at the model push.
+// Returning owner and child together for models, texts, both or all lists 24/30/28/144,
+// as success outputs 23/23/23/159. Adding the ordinal for models or models and bitmaps
+// 70/228. Resolving owner and definition at the signed bound for models, texts or both
+// 35/27/46, returning the comparison 18/58/54. The 18 is held as a patch. Its one-caller
+// helper groups the owner with a one-use definition pointer in the loop test. Both
+// changes need a match. SETL and TEST replace the signed back edge.
+// Advancing the byte offset at lookup for grid, group, both, text, model or both final
+// lists gave 48/44/67/35/74/74 with a guarded loop and 51/46/72/36/69/69 with a for loop.
+// The 74 pushes through ESI but spills the ordinal and uses EBX for the offset.
+// An initial ordinal of NONE for no pane with a NONE or sign test 167/161. Establishing
+// it before or after activity, or returning it with pane or pane and activity outputs,
+// 66 each. These match the model loop but zero the grouped lists with EBX.
+// Returning pane and starting index by value with zero or NONE on failure 152/167,
+// returning the pane with an index output 25/164. The 25 gets the text AND but moves
+// the initial XOR before the pane call and keeps the model AND and screen copy.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

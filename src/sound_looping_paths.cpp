@@ -1831,6 +1831,20 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // derived s_decibels + `<` operator with floor init 303 / with 0xc2800000ul 518; s_decibel_constant `>` operator 518;
 // on 639 base: inlined override gain call 639, direct detail slot index 642, 3-return pin 727. Still BLOCKED-BY
 // 0x12aff0 and 0x188f90.
+// M3 lane GB r124 (24 compiled untried clean fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0,
+// al=103, mk=68; body unchanged): adding 0x188f90's flag bitfield union to s_loop_path_datum ties 302 for bits 0/1 only,
+// scores 504 (3327 B, fr=0x4e0) for bits 9/7/4 or all bits (puts NONE in EBX and drops the 0x100 hoist, matching
+// `or byte [ecx+5], 1`, while packing bits 9/7/4 into one shift/mask RMW), 522 for bit 9 only, and 525 with fade
+// `(sound->flags & 0x200) == 0`; direct `used[j >> 5] |= 1 << (j & 31)` 305; `0.0f > fraction` + fade `!(bool)((flags >> 9) & 1)`
+// 305; `s_decibels const &` on loop_path_decibels and loop_path_linear 303; `s_decibels decibels` assigned from g_44a0b4
+// in loop_path_logarithmic with s_decibels(0xc2800000ul) new-target init 592 (3298 B; emits immediate 0xc2800000 store
+// without hoisting into EBP while integer-copying decibels in the override loop; with g_44a0b4 init 531, + result-local
+// pin 604, + `const &` helpers 592); `s_decibels(g_44a0b4) > decibels` (or `.value`) inside loop_path_decibels adds a
+// stack temporary (`fr=0x4e4`, `+0x2`, 693..779 across `0ul` / `g_44a0b4` / log / result-local / datum-iterator forms);
+// reused data_datum_iterator_next_inlined (data_iterator.h) with post-increment existing append (no match-only forms) 527
+// (3305 B, al=78, mk=45, NONE in EBX; + word_flags_set bit 9 530; + flag_bits 9/7/4 510). Still BLOCKED-BY 0x12aff0 and
+// 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

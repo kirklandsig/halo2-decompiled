@@ -1614,6 +1614,24 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // Clearing the view on failure 153, choosing between two views 39. NOT kept: 8
 // and 11 copy the mask for one use. The 36s fix the branch order but move the
 // session to ESI (callers 69/94).
+// AC702 used the stored pair, indexed machine copy and per-slot roster copy. Advancing
+// on slot capture, bit test, output or input selection scored 138/152/134/130. Inlining
+// slot emission from the membership or controller check with the variant index read
+// inside or passed in scored 36 each. Taking the roster, index or both addresses for
+// copies at use scored 36/41/41 from either the summary or the player pass. Low five
+// bits or slot modulo 32 scored 56/106 with the field/copy. The default team byte
+// for both the shift and call scored 108/33. At 33 the input cursor is EDI, but the
+// shift uses BL and the session stays in ESI. Both callers scored 69/94 throughout.
+// AC706, indexed member copy under the positive count guard and a per-slot mask memcpy. With the stored
+// pair, constructing the variant and summary together, filling them in place or passing the variant to
+// the constructor, with or without a link to the index field, all 36. Taking either or both table fields
+// by reference before selection, or selecting with references, pointers or member pointers 36 each.
+// Carrying machine / player / both presence results 151/152/150. Using the indexed record's position for
+// team / bit / both / opposite lookup / all three, input 149/190/147/131/129, output 150/164/158/146/141.
+// Success set per path / from presence then after rebuild / inactive or published jump to one return /
+// success before the limit updates, stored pair 36/36/36/36/152 (session in ESI, callers 69/94), direct
+// tests 8/8/8/8/152. The 8s leave the second LEA after the branch and rotate the summary and mask.
+// NOT kept: one-use mask copy and redundant count guard, result order or single-exit jump. Held as a patch.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

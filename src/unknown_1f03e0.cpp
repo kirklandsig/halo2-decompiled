@@ -13,6 +13,10 @@
 #include <math.h>
 #include "object_list.h"
 #include "unknown_1efac0.h"
+#include "point2f_normalize.h"
+#include "vector2f_products.h"
+real magnitude3d(vector3f const *v);
+long function_146650(void);
 
 struct s_table;
 struct s_iterator
@@ -566,7 +570,7 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 
 
 
-// score 198 (was 234): symmetric low-normal projection (`projected = normal * d1 + forward`, `desired = input.j * side + projected * input.i`) matches desired and both speed-band lerps at 3047/3047 B. Declaring `direct` ahead of `damping` then gives 194 (damping in EDX, as retail) but is declaration order, kept only with a byte match, so it is held as a patch. Left: damping's first extraction register, gravity store before input lea, first/flying cross operand sides, delta/limited homes, and vertical store sharing.
+// score 110 (was 198): plain-verified real-forms-only gain at 3047/3047 B (626/626 insns, aligned 60, masked 46) using uniform state->input and state->normal reads, component_time_step() at all four rate reads, function_146650() at both history tick reads, magnitude3d at both lengths, planar_scale in the direct arm, uniform contact_cross, dot_product2d in high-normal, dot3f with in-place vector3f_add_scaled in low-normal, three-object limiting with vector3f_scale/vector3f_add in the general arm, and vector3d_from_points3d/vector3f_add in history; Arm 1, input length, general arm (including vertical store tail-sharing), history and tail now match retail byte-for-byte. Left: damping extraction register (ECX vs EDX), direct arm step/direction schedule, flying cross/projection operand orders and speed-band scheduling. Earlier 198 (was 234): symmetric low-normal projection (`projected = normal * d1 + forward`, `desired = input.j * side + projected * input.i`) matches desired and both speed-band lerps at 3047/3047 B. Declaring `direct` ahead of `damping` then gives 194 (damping in EDX, as retail) but is declaration order, kept only with a byte match, so it is held as a patch. Left: damping's first extraction register, gravity store before input lea, first/flying cross operand sides, delta/limited homes, and vertical store sharing.
 // MiniMax D (11-20, round 132): no new form, no lower score (234): the body is unchanged. The first cross still
 // multiplies two of its six products with the arguments the other way round, and the shared cross helper compiles to the
 // same code for all sixty-four operand spellings and is used by nine matched functions in this file, so that product
@@ -2046,10 +2050,33 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // run; control 198 at 3047 B, aligned 153). The flag locals typed `byte` in place of bool: damping 592 (3025 B), direct
 // 597 (3023 B, first +0x6), gravity 592 (3025 B), flying taking the bit helper's byte result 198 (same code), all four
 // 196 (3050 B, aligned 192; two points, not kept). Body unchanged.
+// M3 lane GA r127 (fast screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80,
+// 0x1f19c0 and 0x146650, all MATCH each run; plain-verified 198 -> 110 at 3047/3047 B, 0x1f2250 unchanged at 410).
+// Kept real-forms-only body (110): existing component_time_step(), function_146650(), magnitude3d, planar_scale,
+// dot_product2d, dot3f, vector3f_add_scaled, vector3f_scale, vector3f_add, vector3d_from_points3d, uniform
+// contact_cross, three-object limiting and uniform state->input/state->normal reads (main flag order and direct-arm
+// step order preserved, no added one-use locals). Held leads (held as a patch, match-only parts named): declaring
+// direct-arm `direction` ahead of `step` gives 91 (3047 B, aligned 52, masked 42; Arm 2 exact; match-only: moved
+// declaration); adding one-use `length` locals in Arms 2 and 3 plus declaring `direct` ahead of `damping` gives 23
+// (3047 B, aligned 21, masked 16; 9 of 12 sections byte-exact, leaving only Arm 1 up.i*facing.k/facing.i*up.j,
+// high-normal facing.i*input.j and low-normal normal.i products; with main flag order 27, with direct-arm `speed`
+// local 23 masked 18; match-only: flag declaration order, Arm 2 step/direction order and one-use length locals).
+// Other trials on the 23 lead: function_146650() at push check 240; removing `limited_step` 321 (moves else block);
+// removing history `maximum` 41; two-object direct limiting 426; `settings` local at entry/ground/bands 610/258/258;
+// vector2d_from_points2d in Arm 2 414 (high-normal exact); Arm 3 `scaled` + vector3d_from_points3d 69; in-place
+// Arm 3 vector3d_from_points3d + vector2d_from_points2d + inlined low-normal dots + no `maximum` 199 (all 160
+// ground-branch insns byte-exact: high-normal, low-normal cross, low-normal projection and speed bands all 0 diffs,
+// leaving Arm 1/flying/history); inlined low-normal dots on 23 397/403, single reused low-normal dot local 41;
+// planar_scale for damping 41; dot_product2d_stepwise 251; Arm 2 vector3f_assign 330; manual Arm 2 rotation scale
+// 249/549; helper-based flying/low-normal desired 444/287; shape_dot in low-normal 60; point_offset_along_vector 23;
+// cross3f 23; Arm 1 function_1f087b/cross3f_staged 151/149; return-pointer inline helper signatures 23; void planar
+// scale (vector2f_normalize.h) 23; file-local projection/rotation helpers 384/486; 11 other parameter orders (history
+// before current) 23 (current before out) or 280 (out before current, Arm 3 +3); typed s_shape_state/output params 23;
+// region-local pointers (Arm 1 up/facing 106/80, flying/Arm 3 normal 417/493, history tick/carrier/velocity 267/297/267);
+// low-normal cross via &forward 72; manual Arm 1 scale 528; component_time_step() first 23.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
-    vector3f const *input = &state->input;
     bool flying = function_1f1462(*(dword *)state->settings) != 0;
     bool damping = ((state->flags >> 4) & 1) != 0;
     bool direct = ((state->flags >> 2) & 1) != 0;
@@ -2059,7 +2086,7 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
         vector3f left;
         contact_cross(&state->up, &state->facing, &left);
         vector3f scaled;
-        vector3f_scale(input, state->speed, &scaled);
+        vector3f_scale(&state->input, state->speed, &scaled);
         vector3f_scale(&state->facing, scaled.i, (vector3f *)(out + 0xc));
         vector3f_add_scaled((vector3f *)(out + 0xc), &left, scaled.j, (vector3f *)(out + 0xc));
         vector3f_add_scaled((vector3f *)(out + 0xc), &state->up, scaled.k, (vector3f *)(out + 0xc));
@@ -2067,37 +2094,33 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
     }
     else if (direct)
     {
-        real speed = state->speed;
         point2f rotated;
         rotated.x = state->facing.i * state->input.i - state->facing.j * state->input.j;
         rotated.y = state->facing.j * state->input.i + state->facing.i * state->input.j;
+        planar_scale(&rotated, state->speed, &rotated);
         point2f delta;
-        delta.x = speed * rotated.x - current->i;
-        delta.y = speed * rotated.y - current->j;
-        real step = state->direct_acceleration * g_510c54->rate;
-        point2f limited = delta;
-        if (normalize2d(&limited) > step)
-        {
-            limited.x *= step;
-            limited.y *= step;
-        }
+        delta.x = rotated.x - current->i;
+        delta.y = rotated.y - current->j;
+        real step = state->direct_acceleration * component_time_step();
+        point2f direction = delta;
+        point2f limited;
+        if (normalize2d(&direction) > step)
+            planar_scale(&direction, step, &limited);
         else
-        {
             limited = delta;
-        }
-        vector3f_assign((vector3f *)(out + 0xc), current->i + limited.x, current->j + limited.y,
-            current->k - state->gravity * g_510c54->rate);
+        ((vector3f *)(out + 0xc))->i = current->i + limited.x;
+        ((vector3f *)(out + 0xc))->j = current->j + limited.y;
+        ((vector3f *)(out + 0xc))->k = current->k - state->gravity * component_time_step();
     }
     else
     {
-        // parentheses kept: retail sums (i2 + j2) + k2 here (0x1f0b07-0x1f0b22); VC re-associates a bare chain
-        real magnitude = (real)sqrt((input->i * input->i + input->j * input->j) + input->k * input->k);
+        real magnitude = magnitude3d(&state->input);
         vector3f desired;
         if (flying)
         {
             vector3f left;
             vector3f forward = state->basis;
-            function_1f087b(&state->normal, &forward, &left);
+            contact_cross(&state->normal, &forward, &left);
             if (function_30bf0(&left) == 0.0f)
             {
                 contact_cross(&state->normal, g_4687b0, &left);
@@ -2121,7 +2144,7 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
                 vector3f const *facing = &state->facing;
                 desired.i = facing->i * state->input.i - facing->j * state->input.j;
                 desired.j = facing->j * state->input.i + facing->i * state->input.j;
-                desired.k = state->input.k - (state->normal.j * desired.j + state->normal.i * desired.i) / state->normal.k;
+                desired.k = state->input.k - dot_product2d((vector2f const *)&state->normal, (vector2f const *)&desired) / state->normal.k;
             }
             else
             {
@@ -2129,20 +2152,13 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
                 vector3f forward = state->basis;
                 contact_cross(g_4687b0, &state->basis, &left);
                 function_30bf0(&left);
-                vector3f const *normal = &state->normal;
-                real d1 = 0.0f - shape_dot(*normal, forward);
-                vector3f projected;
-                projected.i = normal->i * d1 + forward.i;
-                projected.j = normal->j * d1 + forward.j;
-                projected.k = normal->k * d1 + forward.k;
-                real d2 = 0.0f - shape_dot(*normal, left);
-                vector3f side;
-                side.i = normal->i * d2 + left.i;
-                side.j = normal->j * d2 + left.j;
-                side.k = normal->k * d2 + left.k;
-                desired.i = state->input.j * side.i + projected.i * state->input.i;
-                desired.j = state->input.j * side.j + projected.j * state->input.i;
-                desired.k = (state->input.j * side.k + projected.k * state->input.i + state->input.k) * 5.0f;
+                real d1 = 0.0f - dot3f(&state->normal, &forward);
+                vector3f_add_scaled(&forward, &state->normal, d1, &forward);
+                real d2 = 0.0f - dot3f(&state->normal, &left);
+                vector3f_add_scaled(&left, &state->normal, d2, &left);
+                desired.i = state->input.j * left.i + forward.i * state->input.i;
+                desired.j = state->input.j * left.j + forward.j * state->input.i;
+                desired.k = (state->input.j * left.k + forward.k * state->input.i + state->input.k) * 5.0f;
             }
             function_30bf0(&desired);
             if (*(real *)(state->settings + 0x58) >= desired.k)
@@ -2157,21 +2173,17 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
                     (*(real *)(state->settings + 0x64) - *(real *)(state->settings + 0x60));
         }
         magnitude = state->speed * magnitude;
-        vector3f scaled;
-        vector3f_scale(&desired, magnitude, &scaled);
         vector3f delta;
-        delta.i = scaled.i - current->i;
-        delta.j = scaled.j - current->j;
-        delta.k = scaled.k - current->k;
-        vector3f limited = delta;
-        real step = state->acceleration * g_510c54->rate;
-        bool limited_step = function_30bf0(&limited) > step;
+        vector3f_scale(&desired, magnitude, &delta);
+        delta.i -= current->i;
+        delta.j -= current->j;
+        delta.k -= current->k;
+        vector3f direction = delta;
+        real step = state->acceleration * component_time_step();
+        bool limited_step = function_30bf0(&direction) > step;
+        vector3f limited;
         if (limited_step)
-        {
-            limited.i *= step;
-            limited.j *= step;
-            limited.k *= step;
-        }
+            vector3f_scale(&direction, step, &limited);
         else
             limited = delta;
         if (!limited_step || flying)
@@ -2189,36 +2201,27 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
             limited.j *= fraction;
         }
         if (gravity)
-            limited.k -= state->gravity * g_510c54->rate;
-        vector3f_assign((vector3f *)(out + 0xc), current->i + limited.i, current->j + limited.j, current->k + limited.k);
+            limited.k -= state->gravity * component_time_step();
+        vector3f_add(current, &limited, (vector3f *)(out + 0xc));
     }
     if (!(bool)((*(dword *)state->settings >> 2) & 1) && !(state->flags & 4))
     {
-        if (*(long *)(history + 0xc) != NONE && g_510c54->game_time - 1 == *(long *)(history + 0xc))
+        if (*(long *)(history + 0xc) != NONE && function_146650() - 1 == *(long *)(history + 0xc))
         {
             vector3f difference;
-            difference.i = input->i - *(real *)(history + 0x10);
-            difference.j = input->j - *(real *)(history + 0x14);
-            difference.k = input->k - *(real *)(history + 0x18);
+            vector3d_from_points3d((point3f const *)(history + 0x10), (point3f const *)&state->input, &difference);
             vector3f change;
             vector3f_add((vector3f *)(out + 0x64), &difference, &change);
-            // retail sums (j2 + k2) + i2 (0x1f0fe1-0x1f1047); VC re-associates a bare chain
-            real maximum = (real)sqrt((change.j * change.j + change.k * change.k) + change.i * change.i) + g_47ffb0;
+            real maximum = magnitude3d(&change) + g_47ffb0;
             vector3f offset;
-            offset.i = state->velocity.i - *(real *)(out + 0x64);
-            offset.j = state->velocity.j - *(real *)(out + 0x68);
-            offset.k = state->velocity.k - *(real *)(out + 0x6c);
+            vector3d_from_points3d((point3f const *)(out + 0x64), (point3f const *)&state->velocity, &offset);
             vector3f relative;
-            relative.i = ((vector3f *)(out + 0xc))->i - offset.i;
-            relative.j = ((vector3f *)(out + 0xc))->j - offset.j;
-            relative.k = ((vector3f *)(out + 0xc))->k - offset.k;
+            vector3d_from_points3d((point3f const *)&offset, (point3f const *)(out + 0xc), &relative);
             function_a75d0(&relative, maximum);
-            ((vector3f *)(out + 0xc))->i = relative.i + offset.i;
-            ((vector3f *)(out + 0xc))->j = relative.j + offset.j;
-            ((vector3f *)(out + 0xc))->k = relative.k + offset.k;
+            vector3f_add(&relative, &offset, (vector3f *)(out + 0xc));
         }
-        *(vector3f *)(history + 0x10) = *input;
-        *(long *)(history + 0xc) = g_510c54->game_time;
+        *(vector3f *)(history + 0x10) = state->input;
+        *(long *)(history + 0xc) = function_146650();
     }
     if (gravity)
         *(dword *)out |= 1;
@@ -2877,6 +2880,14 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // after the branch. At 4 the 0x1f2a29 reload agrees, but 0x1f290f still reads
 // settings before size and adds z to rise. NOT kept: order, count dispatch,
 // one-use step flag, one-caller helpers and changed tangent grouping.
+// On the held 4 with separate projection sums, rise first after / before the step
+// test 4/4, adding into z 6, rise then point member 4. Reading z inside the point
+// sum / accumulation / request sum 4/8/4, both fields inside the request sum 6.
+// Rise from the preferred query onward, top on the settings record 4, with a
+// shared record lookup / lookup alone 8/8. Height by value / address in the sum /
+// by reference 36/4/4. All 2084 bytes. The size and settings still arrive in
+// reverse order and XMM7 starts with the rise. Both loop reloads agree.
+// NOT kept: order, one-caller helpers, count dispatch and tangent dot grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
