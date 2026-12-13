@@ -62,28 +62,8 @@
 
 #include "runtime.h"
 
-/* the game's digital button bits and analog button bytes (above) */
-#define PORT_PAD_UP 0x01
-#define PORT_PAD_DOWN 0x02
-#define PORT_PAD_LEFT 0x04
-#define PORT_PAD_RIGHT 0x08
-#define PORT_PAD_START 0x10
-#define PORT_PAD_BACK 0x20
-#define PORT_PAD_LEFT_THUMB 0x40
-#define PORT_PAD_RIGHT_THUMB 0x80
-
-enum
-{
-	PORT_ANALOG_A,
-	PORT_ANALOG_B,
-	PORT_ANALOG_X,
-	PORT_ANALOG_Y,
-	PORT_ANALOG_BLACK,
-	PORT_ANALOG_WHITE,
-	PORT_ANALOG_LEFT_TRIGGER,
-	PORT_ANALOG_RIGHT_TRIGGER,
-	PORT_ANALOG_COUNT
-};
+/* the game's digital button bits and analog button bytes (above) are in
+   runtime.h: PORT_PAD_ and PORT_ANALOG_ */
 
 /* the axes the backend reads, with the range a device without range
    information (a pipe in a test) is taken to have */

@@ -2,7 +2,7 @@
    pause, a steady clock, whole-file writes and reads, which the two
    copies of the game use to hand each other the host's session summary
    and to say they are done, a look at the environment for the tests'
-   switches, an end without exit-time destructors, and a
+   switches and numbers, an end without exit-time destructors, and a
    fault report (the game test's: where a copy stops). Host code, built for the host's own 32-bit ABI
    with the online folder's RUNTIME_CC (build_test.py); every function is a
    plain C call with the cdecl convention written out, since the test is
@@ -102,6 +102,20 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int si
 int PORT_LINK_TEST_CALL port_link_test_has_setting(const char *name)
 {
 	return getenv(name) != 0;
+}
+
+/* a whole number from the environment, or fallback when the name is not
+   set, is empty or does not start with a number (the game test's seconds
+   in the map) */
+int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fallback)
+{
+	const char *text = getenv(name);
+	char *end = NULL;
+	long value;
+	if (!text || !*text)
+		return fallback;
+	value = strtol(text, &end, 10);
+	return end == text ? fallback : (int)value;
 }
 
 /* ends the process with the status once the output is out, without the

@@ -1794,6 +1794,20 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // indices fetched other index first 240; the material out-value declared at the kind-24 arm's top beside the data word
 // 238 (same code); the bsp global read at both uses (no local) 238 (same code); the key clamp written inside the
 // rejection test (no `limited` local) 238 (same code). Body unchanged at 238.
+// M3 lane GD r72 (12 compiled untried source trials + 1 `/Os` helper diagnostic with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410;
+// control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): all 6 early guards nested in positive `if` blocks (zero
+// early returns), `const` node pointers + `const shape_kind()`, nested `if (valid) { if (contact->normal.k > scale) }`,
+// two early returns at the tail, `first->shape` read right after the key clamp, and `if (root->type == 1) { if
+// (!root->entity) return; } else return;` all tie `238` (`1247 B`, identical code); separate nested `if` blocks with
+// `bool excluded` `248` (`1247 B`, flips the `results[key]` SIB base/index order); `s_batch_contact_node` inheriting
+// `s_node` with inline accessors `237` (`1246 B`, register null test before kind-9 call, -1 under keep bar); instance
+// normal computed and stored in `k, j, i` order with explicit `plane.d` grouping `240` (`1247 B`); `for (long i = 0;
+// i < 3; i++)` `origin` copy `251` (`1260 B, fr=0x40`) and descending `for (long i = 2; i >= 0; i--)` `origin` and
+// `hit` copies + aggregate publish `333` (`1259 B, fr=0x40`, matching retail's `[eax+0x58]` + `add eax, 0x50` load order
+// while keeping `origin` contiguous); SSE `_mm_load_ss`/`_mm_store_ss` `origin` copy `425` (`1306 B`, forces `and esp,
+// -16` and breaks `0x182b90` 164 and `0x181db0` 69). Diagnostic `#pragma optimize("s", on)` on non-forceinline
+// `batch_shape_pointer` `377` (`1212 B`, stays out of line at both call sites). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
