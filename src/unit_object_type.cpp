@@ -3267,6 +3267,25 @@ void function_c5740(long unit_index, bool start)
 // fallback and definition-sound helpers 86/263/99/272/109/120/494/87/139/248/104 (ret 0x10, 0xcf040 8/11; with one
 // parameter address read keeping ret 0x14: 85/99/113/108/291/249, match-only, not kept; on held 109/266/379/270/113);
 // split-at-0x1012c0 fallback 263/269 (0xcf040 11/8). Body unchanged at 97.
+// M3 lane 2 r229 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060, 0xbaf80 and 0xcf3d0; the four callees and
+// 0xcf040 MATCH each run, 0xcf3d0 526 in that image each run; control 97 at 350/350 B, +0x0). HELD, needs the owner's
+// OK for 0xcf040's call line: GD r63's form re-measured on this tree is still a byte match with 0xcf040 MATCH (the
+// material parameter typed c_type_47f957, one pool pointer local in the weapon block for the weapon and root lookups,
+// the weapon's and the damage definition's tag pointers named and read at the test and at the call, 0xcf040 passing
+// `c_type_47f957((short)material_index)` and 0xcf3d0 its material whole).
+// New forms on that body with 0xcf040's line left as it is: a second `inline` function_ceee0 taking the short and
+// handing `c_type_47f957(material_index)` to the typed one, MATCH with 0xcf040 MATCH (the caller's expansion builds
+// the argument as the changed line does); the same `__forceinline` MATCH; the same with 0xcf3d0's line left on the
+// short one as well MATCH (0xcf3d0 526 as the control); the same `static` with no inline keyword MATCH. NOT kept: an
+// overload kept for a function's old signature is reverted with or without a match, so the body is main's and the form
+// stays held with the call line.
+// With the short parameter kept on that body (91 re-measured, aligned 33): the material read through a
+// pointer-to-volatile to its own parameter at both uses 92 (365 B, first difference +0x2f, aligned 26: retail's
+// prologue with the definition index in EBP, but the argument is built from a word load through a stack temporary and
+// both sound calls load their registers in another order); at the fallback's lookup only 77 (350 B, aligned 23: the
+// unit index takes EBP and the definition index is read from its stack home); at the 0x188180 argument only 100 (354
+// B, aligned 24). None matches, so none is kept: only the typed parameter gives the plain stack-home reads retail has.
+// Body unchanged (97).
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -11183,6 +11202,47 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // loop 526 (2213 B); `damage.position` ahead of `damage.origin` with inline `0.0f -` 131 (2229 B); memberwise `origin`/
 // `position` copies 571 (2277 B); capturing the multi-use pointer returned by `function_11d000` 534 (2242 B, fr=0x180).
 // Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool-data carry. Body unchanged.
+// M3 lane 2 r229 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
+// control 127 at 2229/2229 B, first +0xf, aligned 29). HELD LEAD 2 (2229 B, first difference +0x224, aligned 2: one
+// product), not a byte match, so the body is main's; kept as this round's patch. The entry no longer needs 0xcbd50's
+// body.
+// The entry: with the weapon read through unit_weapon_in_slot on the entry's unit (one lookup, the note's 333 form;
+// `unit_weapon_view_get(unit_index)` or a cast of `unit` give the same code) the allocator's second pass ranks the
+// unit index 50 (entry, the 0xcafc0 call and the tail's four calls: 82 referenced less 32 live and unread) above the
+// pool pointer's 45, so the index takes EDI. A forced-ranking search of 24 single decisions on it: the best one makes
+// the unit index a plain reload at its last use (first difference +0x49). In source, the unit index read through a
+// pointer-to-volatile to its own parameter at the 0xcafc0 call only takes that block's 28 points off: 442 positional,
+// but the first difference moves to +0x5b and the whole entry is retail's (pool in EDI, slot in CX, NONE in EBP ahead
+// of the slot test, the index read from its stack home twice). That read at the 0xceee0 call instead 461, at the
+// tail's four calls 509 (2223 B), at 0xcafc0 and the tail 449, at every later use 480 (2255 B): the parameter is then
+// killed by each call that takes a local's address, so only the one read at 0xcafc0 keeps the tail's ESI piece once
+// the rest is right.
+// On that entry the earlier rounds' leads add up: `normal` assigned after the NONE locals 25 (aligned 15: the NONE
+// register's uses, both loop pads and the tail's unit index in ESI all become retail's with it); the damage direction
+// ahead of the origin and position copies alone 442 (aligned 31), both 21; plus one pointer to the weapon definition's
+// +0x1b0 block for the seat byte, the two half sizes and the reach 17; plus a two-use forward pointer for 0x11d000 and
+// the cross product 13 (aligned 5); plus center, across and up in a nested block 2. Left on it: the i row's third
+// product loads the reach first (`movss xmm3, [esi+0x1b8]; mulss xmm3, [edi]`) where retail loads the aim first.
+// On the 2 form, third-product states (i, j, k row; A = aim first as retail, R = reach first): main R R R; the 2 form
+// R A A; without the forward pointer 6 (R A A and the i row's sum order); without the block pointer 10 (R R R); the i
+// row read through the forward pointer 13 (A R R); the forward pointer assigned ahead of the block pointer 5 (R A A,
+// the address formed two rows early), at the function's top 153 (2233 B); the block pointer assigned after the cross
+// product, as `byte *` or `real const *`, 2 / 2 (R A A); those two with the i row through the forward pointer 4 / 4 (A
+// R R: the i row is retail's, the j and k rows flip); the i row through the forward pointer and the definition's own
+// reach, block pointer first 11, block pointer after the cross product 2 (A R A: only the j row's product is left;
+// kept as a second patch); no block pointer and the i row through the forward pointer 8 (A R R); a pointer to the
+// reach alone 13 (R R R); all three rows through the forward pointer 411 (A A A, but 2223 B: the pointer then lives in
+// ESI across the loops), the j and k rows only 405; the product's operands swapped in the i row or in all three 2 / 2
+// (same code); a second aim pointer formed just ahead of the loops for the i row 6 with the forward pointer, 2 without
+// (R A A); the tail's player index folded into its lookup 2; the forward pointer assigned first with the i row through
+// it 18 (R R R). Diagnostic, never kept: one to four dead initialised locals at the top 432 / 6 / 6 / 6 (the i row's
+// sum order moves, its third product does not), so that product is not a symbol-count state.
+// Reading of the states: a row spelled through the unit loads the reach first where the block's reach first appears
+// (the i row on the 2 form, the j row when the i row reads the definition's reach) and the aim first in the rows after
+// it; an i row spelled through the forward pointer loads the aim first, and when it reads the block's reach the j and
+// k rows then load the reach first. Retail has all three aim first with the i row through EDI and the j and k rows
+// through EBX, a state no spelling here reaches. Not kept: the own-parameter read, the two statement orders and the
+// nested block are match-only forms and the best is 2, not a match. Body unchanged (127).
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

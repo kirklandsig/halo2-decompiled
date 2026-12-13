@@ -1869,6 +1869,15 @@ struct s_physics_initial_state
 // `component_time_step()`, and 188 (`1367 B`) with `vector3f_assign` velocity (same with `rotate_vector_170d70`);
 // `rotated_ptr` with `up_ref` or between `rotation` and `state_up` + preset 160 (`1374 B`), with `state_up` at top of
 // anim block + preset 165 (`1382 B`). Body unchanged at 75.
+// M3 lane 2 r229 (fast screen with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, MATCH each run;
+// control 75 at 1385/1382 B, +0x1f3, aligned 41). Rank reading re-taken: the axis' j and k loads 0x14008, its i load
+// 0x10008, the copy's i, j, k 0x11f00, 0x11f60, 0x11fa0, the goal's loads 0x18008. Diagnostic, restored: 33, 35, 37,
+// 38, 39, 40, 41, 43, 45 and 47 unused initialised locals at the top 75, 134, 129, 133, 142, 75, 77, 134, 134, 142
+// (the period of 8 goes on past 31, the first difference stays at +0x1f3 and no count puts the copy's j and k above
+// the axis loads with its i below). Forms: the angle guard through fabsf, re-measured on this body, 221 (1338 B); that
+// with sinf and cosf for the rotation 134 (1371 B); with the moved-away flag preset false and set in its test 221
+// (1336 B); with the rotation angle computed ahead of the copy 233 (1337 B); with the turn test as `turning && c` 221
+// (1338 B); the guard as `fabs((double)angle)` 80 (1385 B). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

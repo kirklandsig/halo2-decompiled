@@ -2843,6 +2843,19 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // snapping `0..296` and `376..878` byte-for-byte including `mulss xmm0, [esp+0x8c]`, with only two extra `left.k`
 // reloads from 3-stmt projection). Still BLOCKED-BY overlay-loop `channel_play` inlining and contributor `/Ob1`
 // `0xcd660`.
+// M3 lane 2 r229 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, the full image's count; the fast, plain and full checks agree). HELD lead, measured and put
+// back: the first activity cleared by an `if` after the 0x111590 call, in place of the `&=` step, 669 at retail's 3403
+// B (fast, plain check and listing agree). It was listed at 669 and left out because the aligned rows rose by one;
+// that rise is only the padding rows the listing prints once the length agrees: hunk by hunk the block is then
+// retail's (`mov [active], al` after the call, and again behind `test al, al; jne`), four hunks gone and none added.
+// NOT kept all the same: it is a flag set by an `if` whose condition can be written directly, and the direct `&&`
+// expression is listed above at 674 (three points), so the eight points do not hold there. On the 669 form: the 0x114
+// id copied under the seat test and tested there 675 (aligned 243: retail's rows for that block and its slot for the
+// dead entry store, but the projection copy's cells move by four); the default angles as one aggregate copy 692 (3352
+// B); both 707 (3357 B); the projection's input read into three reals, k first, 754 (3344 B, frame 0xd0); that with
+// the nested id 743 (3349 B), with the reals read i first 743. Still BLOCKED-BY the overlay loop's channel_play
+// expansion (inliner calibration) and 0xcd660 (contributor, /Ob1). Body unchanged (677).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
