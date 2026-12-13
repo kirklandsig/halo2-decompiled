@@ -1770,6 +1770,14 @@ struct s_item_flags_view_10b850
 // i,j,k flow dots only 867 (4103 B); existing rotate_vector_170d70 + cross3f_staged + outer `(byte)` clamp + both
 // shift masks 859 (4096/4096 B, ins=870, al=656, mk=561; with direct settle node and i,j,k flow dots 859 at 4101 B,
 // mk=549). Body unchanged; still BLOCKED-BY 0x16a040 (0x1c8df0), entry dead-byte stores and double gravity reload.
+// AC r700, prediction and query in one step, original flow / cross3f and ordered magnitude / separate
+// flow response 860/900/908. Include gravity 881/908/904, also sample the velocities 881/908/904.
+// The flow operation gives frame 0x130 but the first three flag stores are missing. On the prediction
+// step with shared rotations and a single count store, constant bit positions in a template, direct /
+// bit 29 update by handle / both lookups by handle / active check with update / also 0x10b360
+// 886/895/888/896/896 (four extra calls). One non-template predicate 911/891/898/905/905.
+// Plain tests with the update by handle or in the active check without / with 0x10b360 902/901/901.
+// The separate update reloads the flags but still sets bit 29 through a register. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

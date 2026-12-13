@@ -1301,6 +1301,15 @@ extern point2f *g_468778;
 // dot_product2d_stepwise alone 278 (NOT kept: two points), on the 373 form 373, with
 // shared point and vector helpers 370. Per-arm unit locals on 373 give 357, with the
 // conditional length and fallback at acceptance 299 (0x40 frame, 1513 bytes).
+// M3 lane 3 r383 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B, aligned 101, masked 41). Allocator reading as before: the prop pointer's main piece is left
+// uncoloured and the view takes EBX; a forced-ranking search over 40 decisions found nothing under 280 (splitting the
+// prop's main piece at any block end leaves 280). Forms: the prop index named in a local for the test and the lookup
+// 280, declared ahead of the prop pointer 280 (same code each); the lookup kept in a pointer of its own, the distance
+// test read through it and the prop pointer set from it at the arm's end 390 (1560 B); the actor index named at the
+// join for the three closing calls 280 (same code), with the prop index local too 280. On lane 3 r321's form
+// (re-measured 414 at 1549 B): with the prop index local 411 (aligned 198, masked 34), with the join's actor index
+// local 414 (same code). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

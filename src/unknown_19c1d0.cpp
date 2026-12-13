@@ -937,6 +937,38 @@ struct s_flagged_keys
 // iterator-begin helper all tie `51` (still hoisting `[ebx+0x38]` into `edi`); inlining `get_table_c`/`get_entry_c`
 // `140` (`393 B, +0x0`); a datum-storing iterator class (`while (walker.next())`) `137` (`382 B`, breaks `0x19c190`).
 // Body unchanged at 65.
+// AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
+// reference, replacing both, replacing on success or changing only the slot with the existing datum setter
+// 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
+// replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
+// The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
+// loop, even the 393-byte slot updates. Body unchanged.
+// With the flagged key read before the count, constructing each occupied position
+// from the last slot with the pool step / remembering step / either index scan
+// gives 145 each. From the previous iterator 73/136/86/86, frame 0x1a8 with
+// the salted handle still live. In-place increment / returning the datum / assigning
+// the found slot through data_datum_iterator_set_current 51 each with either scan.
+// Typed pool cursor at the pool stride 47 with either scan (398 bytes, datum base
+// folded into the add). All eight in-place walks still save the bound in EDI.
+// On 65, a write cursor for the flagged subset / both outputs with count from
+// the end at collection 97/138, separate arrays 83/141, count at sort 141/140.
+// NOT kept: one-use key and one-caller helpers. The guard and latch still share a load.
+// AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
+// reference, replacing both, replacing on success or changing only the slot with the existing datum setter
+// 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
+// replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
+// The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
+// loop, even the 393-byte slot updates. Body unchanged.
+// M3 lane GB r124 (12 untried compiled fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91, al=17, mk=9; body
+// unchanged): on 65 base, `s_flagged_keys` constructor zeroing count 134 (`393 B, +0x0`), pointer-returning slot
+// method 66 (`+0x90`, still reads key after count), `binary_search_4byte(...) >= 0` 64 (`399 B`, -1 under bar),
+// 12-byte iterator class with constructor, sorter declared after `flagged`, and `keys` array struct wrapper all tie
+// 65 (same code). On the match-only value-taking push 51 base (`+0x11d, al=6, mk=5`): guard reading `data` and latch
+// reading `iterator->data`, pointer-stepped scan index (`long *`), `s_record_pool &` scan parameter, and naming the
+// search result all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `for (;;)` with inner bound break 74 (`416 B`);
+// early datum return inside the scan loop 41 (`393 B, +0x11d, al=11, mk=10`, drops `cmp eax, -1` while still hoisting
+// the bound into `edi`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
