@@ -2497,6 +2497,33 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // swapped product and reversed trig order. Retail has FSIN first. Aligned differences rise from 78 to 81.
 // On 126 / indexed 138 a per-channel helper with the full sum, product, direct term, weighted product
 // or doubled product named gave 370/390/374/372/374 and 368/387/373/368/373. NOT kept: one-caller helper.
+// On the guarded scan with FSIN first, grouped color factors 368, RGB product initializer 456
+// (with a primary pointer 448 or preloaded channels 449). Reflected terms split at the pair,
+// square or double in one scalar 368/126/288, at the square or double per channel 124/284,
+// in a color 214/477. Group the direct term against a flat chain, pair, three scalars,
+// interleaved or aggregate RGB product 345/126/124/499/453. Accumulate either way in each output
+// with flat / paired factors 296/359. The 296 gets the three base registers and ADDSS pairs.
+// On 296, common weight after / before / between pins 141/213/176. Copy then multiply 118,
+// name or group the input 317/296, group both reflected products 212. With the common weight,
+// group input / direct result 141/342 either way. One expression grouping both / direct term 287/110.
+// Flat chain alone 232, named weight 155, in-place direct / pair / reflected / named direct
+// 357/281/140/112, grouped direct with early / middle weight 420/386. Product per channel in a
+// color / destination / base / lightmap 428/141/422/422. Term or factor first 232, stored sum 296.
+// On 232 / 296, local row flags 224/321, indexed flags 223/158, shift on use 499/536 (0xd4080 395),
+// direct query reads 169/108. memcpy for normal, lightmap or primary ties 232/110 on either sum.
+// On 224, direction pointer 422, named sine and cosine 226, both angles 244, function_x84d9e8 311,
+// early angle 256, vector3f_negate_ab on direction2 248, both 72. NOT kept: order. The 72 held as a
+// patch needs the guarded do/while, moved input, pin and scale setup and reordered flat products.
+// 2191 B, 566 instructions. Exit distance at +0x19, then the first red load versus the complement,
+// rotation dot and cross loads, and the first product of each paired scale. No caller losses in preview.
+// On 224, direct-only helper 224, pair / weighted / doubled helper 262 each or 181 with named weight.
+// On 72, direct query or flag reads 314 each, both 98. Scale pointers 155, primary pointer 362,
+// named trig 88, both angles 93. Scale direct into output / temp 569/498, direct stores first 322,
+// vector3f_add_scaled from output / reflected color 562/534, preload RGB 315. 569 and 562 lose 0x3db00 and 0x3dfe0.
+// On 72 / grouped 110 a separate input normalize, primary pin, whole first light or
+// secondary blend 695/693, 691/693, 758/758, 847/848. Requiring expansion when an
+// extra call remained gives 316/337, 72/110 and 319/110 for normalize, pin and blend.
+// NOT kept: one-caller helpers. No byte match. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
