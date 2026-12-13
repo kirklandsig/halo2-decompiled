@@ -3976,6 +3976,19 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // tail guards 612 (`2588 B`); dropping `local_11` 667 (`2557 B`), dropping `local_12` 711 (`2555 B, fr=0x80`, caller
 // `0xdd360` DIFF 16), dropping both 775 (`2496 B`, `0xdd360` DIFF 16). Still BLOCKED-BY contributor `0xe6a20`. Body
 // unchanged at 557.
+// M3 lane GD r66 (14 compiled untried single-file fast trials with all 12 matched peers MATCH unless noted; control
+// 557 at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=116, mk=74; body unchanged): flat `bool local_30 = false;`
+// cleared next to `local_29` and set by `if (local_6 || !local_28) local_30 = true;` reproduces 526 at 2578/2577 B
+// (+0x28, exact fr=0x80 and all prologue stack offsets, 703/703 insns, al=115, mk=72) without a helper (NOT kept:
+// flag set in a test); same with `local_28` computed before `local_29` 704 (2603 B, fr=0x80); resolving the clear
+// action into a local before comparing with `0x400000c` 626 (2557 B, al=114, mk=72); nested `if`/`else if` for
+// `channels_clear()` 624 (2562 B, al=112, mk=70; + flat restart flag 599, fr=0x80, al=111, mk=68); `!(bool)(flags
+// & 1)` on all 3 tail guards + `channel_9c` active check inside its valid block 637 (2593 B, al=104, mk=63; + flat
+// restart flag 619, fr=0x80, al=103, mk=61); direct `&local_1->channel_*` without channel locals 775 (fr=0x80);
+// refreshing `UNIT_ANIMATION_CONTROL(local_0)` in all 3 tail blocks 714 (caller 0xdd360 DIFF 16); `0.267f * 0.5f`
+// ties 557; direct component subtraction for pelvis offset 556 (al=119, mk=77); single-expression `local_24` in case
+// 0xc000043 615; pointer-indexed weapon request loop 612; explicit `!(local_2->flags & 1)` before
+// `unit_animation_state_finished` 638. Still BLOCKED-BY contributor `0xe6a20`. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

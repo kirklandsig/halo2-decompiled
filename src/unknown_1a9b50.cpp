@@ -1310,6 +1310,45 @@ extern point2f *g_468778;
 // join for the three closing calls 280 (same code), with the prop index local too 280. On lane 3 r321's form
 // (re-measured 414 at 1549 B): with the prop index local 411 (aligned 198, masked 34), with the join's actor index
 // local 414 (same code). Body unchanged.
+// M3 lane GB r126 (21 compiled untried clean single-file fast trials with all 14 matched peers 0x265d30, 0x25d740,
+// 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and
+// 0x1f4280 MATCH every run, 0 caveats on 0x1aa0d0; control 280 at 1557/1549 B, +0x32, fr=0x40, 411/411 insns, al=101,
+// mk=41): on HEAD, existing `vector3f_add_scaled` + `vector3d_from_points3d` at the second prediction only 270
+// (`1557 B, al=89, mk=37`, NOT kept: asymmetric across the two parallel prediction blocks, since applying the same
+// helpers to both regresses to 342; held as a patch; same 270 with a `point3f` local in `j, k, i` at the first
+// prediction); adding the `i`-first angle dot and a file-local inline ticks-to-seconds helper 266 (`1557 B, al=85,
+// mk=35`, NOT kept: asymmetric second-prediction helpers plus operand-order swap, held as a patch); existing
+// `vector3f_add_scaled` + `vector3d_from_points3d` at both predictions 342 (`1554 B, al=101, mk=52`; same 342 with a
+// shared `point3f`, or with `dot3f` and `i`-first angle `al=97, mk=50`); file-local inline ticks-to-seconds helper
+// alone 280 (same code); file-local inline 2-site prediction helper 345 (`1552 B`); `vector3f` velocity copies before
+// both predictions 460 (`1619 B`) or the second only 426 (`1594 B`); scaled-vector + `vector3f_add` +
+// `vector3d_from_points3d` at both predictions 403 (`1574 B, al=96`); file-local `static inline` normalization
+// fallback helper 440 (`1500 B`) and prop-visibility helper 504 (`1450 B`, both stay calls). On lane 3 r321's 1549 B
+// form: `vector3f const &` for the facing vector 412 (`1549 B, fr=0x44`); a `bool *` tail pointer for `field_2d`, and
+// file-local `__forceinline` angle, request, and combined angle-plus-request helpers taking `&local_9`, all tie 414
+// (same code; `static inline` combined helper stays a call, 696 at `1241 B`); all `dot3f` + both prediction helpers +
+// `i`-first angle + ticks helper 413 (`1549 B, mk=46`); velocity value copies at both predictions 476 (`1604 B`).
+// Body unchanged.
+// M3 lane GC r64 (51 compiled untried fast trials with all 14 matched peers 0x265d30, 0x25d740, 0x25d690, 0x1e4f90,
+// 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280 MATCH every run,
+// 0 caveats on 0x1aa0d0; control 280 at 1557/1549 B, +0x32, fr=0x40, al=101, mk=41): on HEAD: splitting the `field_14`
+// `||` test into `if (...) field_14 = true; else if (...) field_14 = true;`, `memcpy` for both planar copies, arm-1
+// `local_8->i * -1.0f`, and a named actor-facing pointer all tie 280; first prediction in `i, j, k` 343. On lane 3
+// r321's 1549 B form (direct `local_0->unknown018` at both `0x110ab0` calls + `dot3f(&local_7->unknown2c,
+// &local_0->unknown290)`): splitting `field_14` alone 414, plus `point_offset_along_vector` + `vector3d_from_points3d`
+// + `dot3f` 413, plus `field_15` `if/else` 398, plus structured `bool` without `goto` 410 (`mk=32`), plus split early
+// return guards 415-416, plus a one-use `unit_index` local in the `field_12` arm 362 (`1550 B, mk=22`, same with
+// outer `local_9`); `memcpy` planar / all copies or a `vector3f`/`point2f` union view 414; actor-facing pointer 411;
+// inner `unit_index` local 353; `facing` still outranks `slot` (`fr=0x44`, `slot` in EBP) whenever planar copies move
+// integers. Adding the split `field_14` `if/else if` to lane 7 r268's member-wise planar form (305 at 1549 B) flips
+// `slot` above `actor` and recovers all four retail callee-saved registers (`ESI=slot, EBP=actor, EBX=prop,
+// EDI=arg_0/view/facing` with `add edi, 0x2c`) at exact `1549/1549 B`, `fr=0x40`, score 276 (`al=128, mk=45`; with
+// `field_15` `if/else` at arm 3 / both 273 / 275; with `point_offset_along_vector` + `vector3d_from_points3d` + `dot3f`
+// 279, `al=110, mk=35`; with `field_15` ahead of copy at arm 2 271 / 268; with a one-use `unit_index` local in the
+// `field_12` arm 237 at `1561/1549 B, al=108, mk=25`, recovering `mov ebp, [ebp+0x18]`, `xmm4`, and unmerged arm-2
+// copy, or 264 with `point_offset_along_vector`/`vector3f_add_scaled`, or 242 with one-use locals in both arms,
+// `mk=21`): NOT kept (match-only parts: float planar copies where retail moves integers, and one-use `unit_index`
+// local; held as a patch). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

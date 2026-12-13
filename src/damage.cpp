@@ -3305,6 +3305,32 @@ struct s_unit_event
 // (`1868 B`, `accumulator` still takes `ESI`). On the rebuilt `29` lead (`1868/1868 B, +0x76`): `function_a7a30` alone
 // `79` (`1868 B, +0x5a`); ternary `switch` destroy `289` (`1884 B`, triggers `mov esi, 1` and `cmp [eax+8], esi` with
 // `flags & 1` first, adding `shr/and/dec/dec`). Body unchanged at 420.
+// M3 lane GA r128 (16 valid compiled untried fast trials + 2 repros across 2 batches with all 17 matched peers 0xd6800,
+// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880, 0x138860,
+// 0xa7a30, 0xb9c60 and 0xe68c0 MATCH unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on clean HEAD
+// (`&region_index` kept): `s_tag_array const *seats` (alone or paired with `s_tag_array const *sections`) `447` (`1868 B`),
+// ternary destroy `523` (`1900 B`), `bit_vector_test` on `permutation->flags` `544` (`1884 B`), and direct `DAMAGE_OBJECT`
+// in vehicle and `0x80` blocks `599` (`1948 B`). On main's two-arm destroy over the `29` base (repro `519` at `1852 B`,
+// where duplicated `accumulator->flags |= 1` lets `accumulator` steal `ESI` from `datum_offset`): raising `datum_offset`
+// references via direct `DAMAGE_OBJECT` for notifications `523` (`1852 B`, same without `objects`), notifications + `0x80`
+// `518` (`1884 B`), vehicle `494` (`1916 B`), or all three `581` (`1948 B`), and `unit_action_pool_hand_weapon_get`
+// `519` (`1852 B`) all still let `accumulator` take `ESI`. On the rebuilt `29` lead (`1868/1868 B, +0x76`): `s_tag_array
+// const *seats` `35` (`1868 B`), `goto` to a single `accumulator->flags |= 1` `113` (`1868 B, 554/554`, clears the 4
+// `0x60`/`0x300` SIB swaps vs earlier `117`, still no `mov esi, 1`), `goto` into arm 2 `317` (`1884 B`), `goto` into
+// arm 1 `635` (`1704 B`, 4 callers lost), and ternary destroy `332` (`1900 B`). Body unchanged at 420.
+// M3 lane 1 r243 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
+// run; control 420 at 1868 B, +0xc, aligned 206, masked 47). Ledger as before (the permutation pointer 66, the region
+// index 58). A forced-ranking search: the index raised just above the pointer (58 -> 67) gives 516 with the first
+// difference moved to +0x59 (the head is then retail's; what follows is the datum offset that retail holds in ESI
+// from the second notification on); raised to the top 543 (frame 4 short); no other single rank or register pick
+// among the entry block's values moves the pair. Diagnostics, each reverted at once (a volatile view of a parameter
+// at every use, only to take it out of the register candidates): the owner parameter 516 (1852 B, first +0x5a,
+// aligned 122: the pair takes retail's EBP/EBX, so one stack parameter fewer among the entry block's seventeen
+// values is enough); the accumulator parameter 503 (1868 B, first +0x32, aligned 123); both 546 (1900 B); the owner
+// with both notifications through two-use object pointers 512 (1852 B, first +0x5a, aligned 119: the second lookup
+// still keeps its offset in a scratch register where retail loads it into ESI). Forms: the effect index read into a
+// named long for its test and the 0xd9d60 argument 420 (same code); the two seat words read into short locals for
+// the 0xba6f0 call 489. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4667,6 +4693,19 @@ enum
 // `friendly`, `body_children`, `shield_children` 237 (`+0x1c`, al 43, mk 17). All four remaining allocator choices
 // (`lea` def head, count `EDI`/`lea`, inlined `0xd5b60`/def scratch swap, and kill-block `EBX` vs `ESI`) stay
 // unchanged. Body unchanged at 309.
+// M3 lane GA r128 (20 compiled untried fast trials + 1 repro with all 11 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210 and 0xdc230 MATCH throughout, 0 caveats on target;
+// control 309 at 1885/1880 B, +0x21, al=92, mk=21; body unchanged): on clean HEAD (11 trials): `bit_vector_test` on
+// `info->flags` 350 (`1896 B`), `bit_vector_test` on `data->flags` 389 (`1896 B`), `datum_get_inlined` at the two type
+// checks 538 (`1945 B`), top-scope `s_damage_owner const *owner = &data->owner` across all owner uses 412 (`1897 B`),
+// owner store orders `player, object, team` and `team, player, object` 313 / 313 (`1885 B`), `kill` initialized after
+// the team check 402 (`1888 B`), `objects[]` + `object_count` declared at function top 316 (`1885 B`), while ternary
+// `kill`, `long raw_info = function_d5b60(...)` at both lookups, and a named `parent` pointer with split
+// `object_count++` in the walk all tie 309 (same code). On the rebuilt 229 held lead (`1881/1880 B, +0x32, 534/533
+// insns, al=36, mk=9`; 9 trials): `datum_get_inlined` 571 (`1944 B`), `bit_vector_test` on `info->flags` 274 (`1892
+// B`), top-scope `owner` 349 (`1891 B`), owner store orders `player, object, team` and `team, player, object` 233 /
+// 233, `kill` after team check 350 (`1887 B`), `objects[]` + `object_count` at top 238, and nested `victim_player` /
+// `attacker_player` locals in the event block both tie 229 (same code). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6060,899 +6099,18 @@ struct s_damage_object_creation
 
 /* marks damage sections destroyed, and splits off the model nodes no
    longer joined to the object's root as new objects */
-// score 167 (was 167): The section bound and primary mask exchange registers, which rotates the later scratch registers;
-// the node loop's head then sits one byte early and loses retail's alignment pad, and the search lacks retail's NONE start.
-// Earlier header 178 (was 146): the bitmap zero preceded node-scan admission.
-// MiniMax B (11-20): no new form, no lower score (167): the section loop still rotates retail's EAX bound, EDI first mask and EDX bit into our EDI bound, EDX mask and EAX bit, and that one rotation is the whole 13-byte difference - the pad it drops misaligns every later row; this round's spellings of the section loop (condition reversed, or-assign, both, nested tests, operands reversed, cast dropped, store as or) all measure 167, the bound read straight from info->unknowne0 179 and as an int local 179, an int count local 167, a short count local 171, the piece search as a for/break and as a while/break 223 each, a two-use dword mask local (the loop test and the later guard) 173, and the one-use mask local that gives 166 with retail's EAX/EDI registers is match-only; what still differs is that rotation, the zero store ahead of the states call, the piece search entry and the last two lookups' scratch registers.
-// m3 lane 5 r195 declared it `__stdcall`, retail's own convention (every caller pushes the three
-// Earlier header 178 (was 146). Codex F429: a one-use unsigned first-mask local (`dword m = (word)section_mask_a;` ahead of
-// Codex F429: a one-use unsigned first-mask local (`dword m = (word)section_mask_a;` ahead of
-// Codex F429: a one-use unsigned first-mask local (`dword m = (word)section_mask_a;` ahead of
-// the scan) gives 166 with retail's EAX/EDI section-loop registers; a one-use local is match-only, so not kept. With it
-// the first mask still extends before the count guard, and the late detached-mask zero, piece search and final lookups
-// still differ. Earlier: m3 lane 5 r195 declared it `__stdcall`, retail's own convention (every caller pushes the three
-// arguments, `ret 0xc` at 0xdbfa5): the callee order that matches 0x1c4040, 0x146bf0 and 0x1c51c0 builds 0xd7b80 ahead of
-// this function, which without the keyword hands it ECX/EDX (243) and loses 0xd6800 and 0xd8a40. The positional count
-// rises at the same 799 bytes, but the top is now retail's (pool and tag loads ahead of the register saves, the datum
-// offset kept in EAX): first difference +0x58 (was +0xa), aligned count 49 (was 71), register-masked 21 (was 35).
-// Left: the section count's register (ours EDI, retail EAX), one extra zero store at [esp + 0x14] ahead of the states
-// call (it shifts everything after it by one instruction), the piece/search entry and the final lookups.
-// Earlier at 146 (was 146): Frame 0x13e0 agrees; 799/808 bytes, first +0xa delays pool/tag loads and
-// retains the datum offset; detached-mask initialization, piece/search entry and final lookups differ.
-// Earlier header detail: 156 before MiniMax A (11-14), 174 before r69; frame 0x13e0, 808 bytes and the first 69 instructions agree (handle in ESI, offset and detached
-// MiniMax G (11-14): no new form, no lower score (156): the mask's zero store, the piece loop's guard order, the
-// search's entry test and the scratch registers of the last two lookups still differ.
-// MiniMax A (11-12): no new form, no lower score (156): the mask zero is still stored ahead of the states call where retail stores it in the node loop preheader, and the piece loop guard order, the search entry test and the scratch registers of the last two lookups still differ; storing the zero inside the block gives retail store but reallocates the frame (170), so the body stands.
-// MiniMax I (11-16): no new form, no lower score (146): the first difference is the schedule of the globals' loads (retail loads
-// them before the pushes and keeps the table, this build reloads them after the pushes) and the section mask
-// test, which this build does against a register copy of the argument.
-// MiniMax B (11-12): no new form, no lower score (156): the mask's zero store, the piece loop's guard order, the search's entry test and the last two lookups' scratch registers still differ.
-// MiniMax H (11-12): no new form, no lower score (156): the node loop's guard, the search's entry test and the mask's zero placement are unchanged; the lane history's best form (the piece pointer with the piece loop as `!= 0`) is 157 and the retail guard order is 187.
-// MiniMax H (11-13): the mask's zero moved after the states call 154 (the store then lands ahead of the mask test, retail has it inside the mask block), the zero assigned after the 0xba690 call 170 and in the for-init 231 (both rebuild the function: the datum offset stays in ESI and the node count takes 0x18), so 156 stands.
-// MiniMax A (11-14): the piece loop's bottom test as `!= 0` and the first-node search scanning for the first set bit reach
-// 146, ten points and over the keep bar; the mask's zero and the guard order stay as they were.
-// MiniMax I (11-15): no new form, no lower score (146): retail looks the tag definition up before it saves the registers and keeps the object index in a register where this build saves first and routes the index through another, and retail spills the index * 12 at +0x10 where this build keeps the offset in a register.
-// MiniMax D (11-14): no new form, no lower score (146): retail looks the tag definition up before it saves the registers and keeps the object index in eax, where this build saves first and routes the index through edi.
-// Earlier 146 (was 156): 174 before r69; frame 0x13e0, 808 bytes and the first 69 instructions agree (handle in ESI, offset and detached
-// mask in memory). Left: the mask's zero is stored ahead of the states call (retail: at the first node loop), the piece
-// loop's guard order, the section loop's count spill, and the scratch registers of the last two lookups.
-// loop's guard order and bottom test, the search's entry test, and the scratch registers of the last two lookups.
-// MiniMax C (11-01): the shared loop counter and the permuter's variant reach 217, four points and under the keep bar, so nothing is kept.
-// MiniMax E (11-06): no new form, no lower score; the mask's zero store, the piece loop's guard order
-// and the last two lookups' scratch registers remain, and the shared loop counter and the permuter's
-// variant only reach 217.
-// MiniMax G (11-06): no new form, no lower score kept; the mask's zero is stored before the mask block,
-// where retail stores it in the node loop's preheader; storing it inside the block gives retail's store and
-// nop but a different frame layout (170). Retail's guard order and its do-while search each cost four bytes.
-// MiniMax D (11-09): no lower score kept; the detached mask's zero declared inside the mask block after the model
-// lookup reaches retail's store and its loop-alignment nop but reallocates the whole frame (170), the zero assigned
-// inside the block 170, an explicit `node_count > 0` guard 156, the zero declared after the states call but outside
-// the block 154 by a declaration move only.
-// MiniMax C (11-09): no new form, no lower score (156); the datum offset still spills at +0xc instead of +0x10 and
-// the definition and detached/node homes still differ, so the first 69 instructions agree and the rest do not.
-// Earlier 156 (was 156): 174 before m3 lane 1 r69. Frame 0x13e0, 808 bytes and the first 69 instructions agree (handle in ESI, offset and detached
-// mask in memory). Left: the mask's zero is stored ahead of the states call (retail: at the first node loop), the piece
-// loop's guard order and bottom test, the search's entry test, and the scratch registers of the last two lookups.
-// Earlier 174 (was 188): frame 0x13e0 and 808-byte length agree; first +0xb acquires the handle/offset
-// in different registers. Datum/definition and detached/node homes, creation copies and scheduling remain.
-// Earlier 188: frame 0x13e0, handle ESI and first-mask EDI agree; first +0x37 is the offset home.
-// Definition/detached-mask/node and copy homes remain; 776 bytes against retail 808.
-// Earlier 221: caching `info->unknowne0` as the loop bound (retail does not reload it; 235 -> 221) and
-// making detached_nodes signed (`test / jle` as retail; same score). Left is register allocation: retail keeps
-// object_index in esi, hoists the section_mask_a zero-extension into edi and spills the datum offset, so its
-// frame is 4 bytes larger; ours keeps the offset in esi and object_index in edi. Tried: the loop as
-// `if (detached_nodes > 0 && ...) while (detached_nodes != 0)` (236), a `word mask_a` local (221).
-// Round 273: Shared scan ordinal/node-count-first/entry node-state workspace, seven
-// subsets 221/225/225/221/221/225/225; all with entry creation workspace 225.
-// Shared ordinal recovers base-first byte access at 221; frame 0x13dc versus 0x13e0
-// and handle/offset allocation remain. Original complete body restored.
-// Round 529: creation workspace at first writer with detached-mask/piece-mask/node-result
-// lifetimes 221/188/221/188/221/188/221/188. Earlier detached-mask initialization alone
-// with original creation and other lifetimes 188, confirmed plain; kept at 776/808 bytes.
-// Frame 0x13e0, handle ESI and first-mask EDI recovered; offset and later homes remain.
-// Round 532: entry detached bitmap, shared marking/node ordinal on the recovered frame, complete
-// scalar role names, seven subsets 211/188/211/188/211/188/211; full workspace names 211.
-// Entry bitmap is 797/808 bytes, first +0xa; all others retain displaced homes. Opening body restored.
-// B374: actual metadata cursor crossed with flag-byte cursor, ordinal-first initialization and
-// pre-capture cursor declaration: eight trials 209 at 799/808 bytes, first +0xa.
-// Original body restored; offset/definition and detached-mask homes remain despite the closer length.
-// Round 534: connectivity-mask workspace shared by root and piece scans, dword/long,
-// entry/producer declaration and sequential section/node count: 188/188/188/188/188/188/188/188.
-// Original complete body restored; offset, definition and detached/node homes remain.
-// N324: Complete section/connectivity/selection shift parts, seven subsets then both basis vectors copied by
-// library 242/188/242/188/242/188/242/242. Original expressions/copies and body restored; offset/definition
-// and detached/node homes remain.
-// P281: Creation-tag admission outside the signed detached-mask loop, with conditional info scope,
-// complemented result and first-writer creation scope: eight forms 174 at 808/808 bytes. Only the
-// invariant admission retained, ordinary confirmed; every added scope/result form restored.
-// DH305: Twice-consumed complemented piece mask, entry/component/detach/piece declaration
-// scopes, dword/long: 188/188/188/188/188/188/188/188. All canonicalize; original body restored;
-// offset/definition and detached/node homes remain.
-// M331: Detached bitmap zero at six capture/receiver/count boundaries, then two separate
-// declaration/assignment forms on invariant creation admission: 174/194/194/194/215/215/194/215. NOT kept:
-// no qualifying gain or byte match. Original complete body restored; entry handle/offset and detached/node
-// homes remain.
-// P283: Actual node-size/offset fields, eight-byte metadata records and shared
-// header index, seven subsets then unsigned index: 174 each (808/808). All tie;
-// original data layouts, indices, observations and complete body restored.
-// Native handle/offset and detached-mask homes remain unresolved.
-// AC499: Complete scaled header-offset ownership / native definition fields / native basis fields,
-// seven subsets then split offset declaration: 174/174/174/174/174/174/174/174 (808/808).
-// Original data layouts, observations and complete body restored; handle/offset and node homes remain.
-// N336: Combined/separate admission returns, section/tag cleanup joins and detach continues
-// 174 each; bounded-search result and direct selected-node scan 217/217 (811/808 bytes);
-// piece-failure continues 174. Original complete body restored; handle/offset and later homes remain.
-// N338: Actual object-header/tag/component lookup-source receivers, seven subsets and
-// table-first acquisition, 174 each at 808/808 bytes. NOT kept: one-use receiver forms
-// require a match. Original complete body restored; native handle/offset and detached/node homes remain.
-// Round 69 (lane 1): existing 0xba690 for the node state arrays, same code 174 (kept, replaces the written-out lookup).
-// A named node bit in the node loop with the mask updated last 156 (kept); update last alone 174; with the zero moved
-// into the block 174. unknownbc stored before unknownc0 156 (kept: aligned 33 -> 29). On it: a separate remaining mask
-// for the piece loop under `remaining > 0 && tag != NONE` + `while (remaining != 0)` 155, aligned 23, retail's guard
-// order; NOT kept, its guard repeats the loop's test for one point. Same with a search helper 155; the search as
-// do-while, helper or not, 220 (788 bytes, head flips); zero at the block top, or after 0xba690, 178. Without the
-// remaining mask: the guard 187 (777), search do-while 185; zero moved 170. Piece node in a named local 156 (no change).
-// Harness (reads 176, 805 bytes for this body): outer `detached > 0 && tag != NONE` + `while (detached != 0)` 188,
-// aligned 126 -> 72, 776 bytes; on it do-while, search as do-while, both, dword detached, long attached, declaration
-// orders, loop-scoped ordinals, named tag 188 each; zeroing at the first node loop 217 (790, head allocation flips).
-// Round 74 (m3 lane 1, h = harness at 155, 805): the mask's zero, search do-while and guard grid 155/172/186/225/188/225/188/225h; with
-// a remaining mask 154/180/218/218h (fast 155, 178); zero at block top 180h, node locals at wider scopes 178 fast; dead locals 1-8
-// on the all-retail form 225h, on the zero-moved form 172h; masks as one-member structs, inline mask helpers 217-225h (still
-// enregistered); loop-local detached mask copied out 201/180/218h; top loop named mask, named bit, word_flags_set 232/230/230h (zero
-// moved) and 246h; piece node local 156, piece object pointer 157 (aligned 25 -> 15); `standard` 173 (diagnostic).
-// Y610: Paired section-word/node-state-byte/creation-tag lvalue identities,
-// subsets 1/2/4/3/5/6/7, then all with component-record identity:
-// 156/156/156/156/156/156/156/156 (fast control 156).
-// NOT kept: no exact identity-form match; original complete body restored.
-// Round 157 (m3 lane 5): the mask's zero declared, or assigned, just before the first node loop 170/170 (aligned 107
-// against 25: object_index loses ESI to the datum offset); the piece loop as `!= 0` 156 (aligned 24, retail's bottom
-// jne), with a dword mask 156; the tag test in the loop condition, retail's guard order, 188 (776 bytes).
-// T79: Mutable/immutable next-detached bitmap at node-record production, state-byte store,
-// first metadata byte and final metadata word: eight 156s. NOT kept: no exact recurrence form;
-// original complete body restored; late bitmap zero and piece/search entry remain.
-// m3 lane 13 r77 (fast; masked aligned count in brackets, base [22]): both Havok component lookups through the existing
-// havok_component_get (include/unknown_1cec30.h) 156 (same code); the piece object pointer with the piece loop as `!= 0` 157 [13]
-// (the two forms together: the last lookups and the bottom jne become retail's); on that, retail's guard order
-// (`detached_nodes > 0 && tag != NONE`) 188 (776 bytes, the mask enregistered), with a separate remaining mask for the piece
-// loop 156 [11] (left: the zero's placement, the first loop's head pad, the node-count reload and the search's entry test), plus
-// `long detached_nodes = 0;` declared in the block before the first loop 171 [86] (the head flips: the datum offset takes ESI);
-// that declaration on the 157 form alone 163 [76]. (The 188 form is round 157's guard result again, here with the piece pointer.)
-// Round 101 (m3 lane 16, fast): function-scope `long i` shared by the section, node and search loops with the zero declared
-// after 0xba690 170 (same code as the late zero alone, re-measured 170); the node loop's two tests merged with node_bit at the
-// top of the body 190; the search ending on `first_node == NONE && i < node_count` without the break 233 (779 bytes); the search
-// with its own counter 156 (same code); `creation` declared at the mask block's top 156 (same code). Re-measured: the guard
-// `detached > 0 && tag != NONE` with a do-while on `!= 0` 187 (777 bytes, the mask leaves memory). In retail the node loop's
-// guard jumps to the block's end and the search has no entry test: node_count > 0 is known inside the piece loop. The piece
-// definition index named once after the node loop (test and 0xb7930 argument) 160.
-// m3 lane 11 r88 (fast): retail's mask and the datum offset share [esp + 0x10] (the mask's zero is stored after the offset's
-// last use, with node_count's store, and the node loop's guard then jumps to the block's end); ours zeroes it early in its
-// own slot. On retail's guard order (`detached > 0 && tag != NONE`, `while (!= 0)`, 187 at 777 bytes): `creation` or
-// `first_node` declared at the guard's scope, the piece test as nested ifs, `~piece_nodes` named once for the mask update
-// and the node mask, the piece's node index named 187 each (same code); with the piece pointer 188. On this body: the node
-// mask stored right after 0xb7930 146 (790 bytes, but aligned 29 -> 66, masked 20 -> 40: the mask moves into ESI, xor-zeroed),
-// with the section masks after it too 152 (791), with retail's guard 185 (779); the section masks before the node mask
-// 154 (aligned 31); unknownb8 stored before unknownbc/c0 155; forward copied before up 156 (aligned 37); the piece test as
-// nested ifs alone 156 (same code).
-// m3 lane 2 r70 (fast, control 156, aligned 29, masked 20): the zero after the states call 154 (re-measure), with the piece
-// loop as `!= 0` 154, with retail's guard order 226, with `!= 0` and the piece object pointer 155, guard and pointer 227, `!= 0`
-// and pointer under `if (node_count > 0)` 157 (159 with the zero at the top; the search keeps its entry test). The mask update
-// `detached_nodes &= ~piece_nodes;` after the 0xb7930 call 151 (aligned 36, masked 23; retail does it before the call), with the
-// zero after the states call and `!= 0` 149. On that: the piece pointer 154, `!= 0` and pointer 154, zero after states `!= 0` and
-// pointer 152; retail's guard order `detached > 0 && tag != NONE` + `while (!= 0)` 128 (813 bytes, masked 15: the mask stays in
-// memory, so the guard, the pads and the search without an entry test agree), plus the piece pointer 127 (812, aligned 47, masked
-// 13; left: the zero's placement, EBX/EDI swapped for node_states/node_count in the node loop, the `and` order). On 127 the zero
-// after the states call 226/227, declared before the node loop 228/227 (230 without the moved update), at the mask block's top
-// 228/227: every later zero shrinks the frame to 0x13dc (the datum offset stays in ESI). 127 is not kept (moved statement against
-// retail's order, a guard repeating the loop test, a one-use pointer); it cannot become exact as written, since retail does the
-// `and` before that call. What it shows: under retail's guard order the mask must stay in memory across the piece loop.
-// m3 lane 1 r94 (fast, control 156, masked 20): the mask's zero declared at function scope above the attached mask 174;
-// the node states declared before the zeroed mask 156 (same code); the zeroed mask declared before the component pointer
-// 157; the state test as `if (node_states[i] == 0xff) continue;` 156 (same code); node_bit named above the state test 190
-// (likely round 101's merged form again); `creation.node_mask = ~piece_nodes;` right after the mask update 191 (779 bytes).
-// m3 lane 7 r155 (fast with 0xdb810 and 0xdbb40, control 156, aligned 29, masked 20): this body already keeps the mask in
-// memory in retail's slot; retail's guard order (`detached > 0 && tag != NONE`) as an if around a do-while ending on `!= 0`
-// 187 (aligned 54: the mask moves to ESI, `xor esi, esi` early, the frame 4 bytes smaller), with the mask declared after
-// `states` 187 (same code); with the zero declared after the 0xba690 call 229 as a while or a do-while, and with it declared at
-// the mask block's top 229.
-// m3 lane 14 r92 (fast with 0xdb810 and 0xdbb40, control 156): the search as `for (i = 0; i < node_count &&
-// !(mask & (1 << i)); i++) ;` with `first_node = i < node_count ? i : NONE` 146 (799 bytes, first +0xa: the whole
-// head reallocates, positional only); the tag test as `if (tag == NONE) break;` inside the piece loop 188 (776 bytes);
-// one function-scope `long i` for the section, node and search loops 156 (same code); piece_nodes as long 156. Kept:
-// the object definition read through the typed header (model_tag_index, crate_object.tag_index) 156 (same code).
-// m3 lane 7 r160 (fast with 0xdb810 and 0xdbb40, control 156): the node loop as an inline helper returning the mask 288
-// (724 bytes: not inlined, a call); retail's guard (`detached > 0 && tag != NONE`) around `while (detached != 0)` 187
-// (777 bytes: the search loses its entry test and its head pad as retail, but the mask takes ESI and node_count EBX
-// with object_index left in memory); on that, the search as an inline helper taking the mask by value 187 (same code),
-// the search with its own counter 187, the zero declared in the mask block before 0xba690 229 (784 bytes).
-// m3 lane 12 r125 (fast with 0xdb810 and 0xdbb40, control 146): same code (146): the object looked up through a
-// file-local inline getter, `info` declared first and assigned after the definition, the section masks read once into
-// word locals. Retail's guard `detached > 0 && tag != NONE` around a do-while ending `!= 0` with the for/break search
-// (re-measured 187, 777 bytes) gives retail's head exactly (globals before the pushes, the datum offset spilled, mask_a
-// in EDI); only the mask taking ESI differs (object_index then in memory, node_states/node_count EDI/EBX). On it: the
-// mask as a one-element array 187 (same code: scalar-replaced), the while/ternary search 206 (815 bytes), a while loop 187;
-// a separate piece-loop copy (`long remaining_nodes = detached_nodes;` after the node loop, round 69's form) 155 at 808
-// bytes, first +0xc4: everything from the search's 0xdb810 call on is retail's code one line late; left the zero stored
-// before the states call (retail: node-loop preheader), the search's entry test and the back-edge reload order (the copy
-// blocks the jump threading retail shows, node-loop `jle` straight to the block end). On 155: the zero after 0xba690 178,
-// at the mask block's top 178 (head flips), the search as a do-while 220 (788 bytes), `while (remaining != 0)` 155, a
-// dword copy 155; grid of node bit unnamed / piece object pointer / while search with the zero late 178 214 171 215 206
-// 174 209 167, with the zero early (node bit, pointer, search) 146 (001) 156 (010) 135 (011, 798 bytes, baseline's head)
-// 178 214 171 215; the guard on the mask with the copy inside the guarded block 204, with the zero late 223, with a
-// while loop 204. None kept (a copy that only splits the mask's weight; no match).
-// On retail's guard form: the node loop as a forceinline helper returning the mask (zero inside it) 178 (head flips as
-// with any late zero), returning a dword 178, with the while/ternary search 214, the helper alone on this body 205
-// (799 bytes); the zero after 0xba690 re-measured 229 (784 bytes), with the creation record and the node states
-// declared at the function or mask-block top 229, the creation record at the top on the early-zero form 187 (all the
-// same code). Lead: the copy form's tail is retail's; what is missing is a late zero that keeps object_index in ESI.
-// m3 lane 12 r128 (fast with 0xdb810 and 0xdbb40, control 146; a one-file LTCG harness of damage.cpp with its eight callee
-// files' objects gives our code exactly but for 0x1c3770's argument passing, aligned counts in brackets, base [72]): a
-// per-iteration copy of the mask for the search 146 (folded); the node loop's `|=` through a forceinline pointer helper 146;
-// object_index read once through its address 146; the final node-state set given the component recomputed 221 (819 bytes);
-// `attached_nodes` as long 146. The root node named (`long root_node = function_dbb40(object_index);`, then 0xdb810 given it)
-// 161 (799 bytes, first +0xc4) [47]: the whole head becomes retail's (globals before the pushes, the offset spilled, mask_a in
-// EDI) with the mask in memory at +0x10 and node_count sharing the offset's slot, but it is a one-use call result (match-only).
-// With it: the for/break search 156 (808 bytes) [25], plus the piece object pointer 157 [15]. Without it, the for/break search
-// with the piece pointer is the same code [15] (157 fast, 808 bytes, first +0xc4): left only the zero stored before the states
-// call, the guard order and the search's entry test. Harness grid (64 forms, zero declared just before the node loop): root
-// node named + retail's guard (`detached > 0 && tag != NONE` around a do-while ending `!= 0`) + piece pointer + node bit unnamed
-// + the while/ternary search 77 fast (808 bytes, first +0x37) [29], retail's register roles throughout (left: the offset shares
-// the mask's slot, the search); that with the early zero gives retail's slot layout exactly [28] (mask alone at +0x10, node_count
-// sharing the offset's +0x14), so retail's mask is live across the inlined 0xba690 lookup; that with `long detached_nodes = 0;`
-// at the top of the `if (section_mask_a)` block (the store sinks into retail's preheader slot) 106 fast (810 bytes) [24]: the
-// first 122 instructions are retail's exactly; left the search (ours `cmp ecx, edi; jl; or ecx, -1; push ecx`, retail's
-// for/break with a NONE start, `or eax, -1` ... `mov eax, ecx`), the 0xb7930 tag load order and the creation-copy registers.
-// Not kept: all rest on the named root node. Every for/break search spelling on that form (NONE in the declaration, set before
-// the loop, its own counter, a found test after a break loop, first_node at the guard scope, `while (!= 0)`) [89-102] hands the
-// mask ESI and object_index leaves it (frame 0x13dc); 80 more grid forms (root node, piece pointer, node bit, long piece_nodes,
-// long attached, word section masks, creation at the block top) [99-102]; with the late zero and no named root node the head
-// flips in every form [51-79]; r125's copy form with the block-top zero [80-108]; a named node index or model index [102-122].
-// P579: Scalar transfers at object tag/model tag/original component/section bound/node state,
-// paired metadata zero-byte memset, then creation-tag/created-component transfers: 144/149/146/146/146/144/161/146.
-// NOT kept: no exact native entry/bitmap/search recovery; original complete body and observations restored.
-// MiniMax D (2026-11-19): the detach count now starts at zero inside the section-mask branch, the section decision is
-// `detached > 0 && tag != NONE`, the node bit is unnamed and the search keeps the while/ternary shape: 167 fast (795 B)
-// from 178 (799 B). NOT kept: the for/break search (223, frame 0x13dc) and the guard order on its own (177).
-// Left: the section loop's count/mask/bit registers, the g_51e9b8 and datum reload registers, the attachment store
-// order and the register the search hands to the node lookup.
-// m3 lane 8 r176 (fast with 0xdb810 and 0xdbb40, control 146): the section loop's register choice (retail keeps the count in
-// EAX and mask_a in EDI and spills the datum offset; ours keeps the offset in EDI and spills the count into the mask's slot):
-// the count declared in the for-init 146 (same code); both mask parameters `word` 146 (same code); the bound read as
-// `info->unknowne0` 172 (793 B); `info` declared first, assigned after the definition 146; `word` masks without the casts 146.
-// m3 lane 1 r115 (fast with 0xdb810 and 0xdbb40, control 146, register-masked 35): lane 12 r128's lead (root node named,
-// retail's guard `detached > 0 && tag != NONE` around a do-while ending `!= 0`, the piece object pointer, the node bit
-// unnamed, the while/ternary search) re-measured: zero before the node loop 77 (808 B, masked 10), zero where it is now 138
-// (814 B, masked 7: only the zero's placement, the search's shape and one definition reload left), zero at the mask block's
-// top 106 (810 B, masked 8); with the for/break search 221 (792 B) / 188 (776 B) / 222 (790 B). New on the block-top and
-// current-zero leads: the search as an inline helper taking the mask and count by value (`return i;` in the loop, `return
-// NONE;` after) 224 (788 B) / 191 (772 B), with a NONE start and break 221 / 188; the helper taking the mask by pointer is the
-// same code (the address folds away once inlined); `~piece_nodes` named once for the update and the node mask 146 (same
-// code). Diagnostic: one to three dead initialised locals on the for/break lead 221/222 each, so the flip is not a
-// symbol-count phase. Every search with retail's for/break shape hands the mask a register (frame 0x13dc).
-// Scan-local primary mask and signed/unsigned bitmap: zero after capture 164/164,
-// at scan admission 217/217, separate zero after the lookup 217/217, or
-// combined with marking-loop initialization 217/217. Positive node count owns
-// marking and creation 171 with direct masks, 158 with the scan-local primary.
-// NOT kept: the 164 form clears the bitmap before the section-mask branch;
-// the 158 form moves the datum spill and adds a second node-count test.
-// Nullable bound, assigned bound and nullable while 178/183/178; scoped unsigned first mask 166 (one-use local, match-only: not kept);
-// mask shared through detachment 155; nullable bound/shared bit 221; shifted mask tests 180;
-// scoped damage record with first mask 166; first mask inside scan or with shared test bit 178/178;
-// reversed first mask expression 166; first mask with late scan zero 217.
-// NOT kept: sharing the first mask through detachment loses the retail EAX/EDI roles and word admission;
-// moving the bitmap zero on the scoped-mask form changes the frame allocation and grows to 811 bytes.
-// Plain confirmation of the scoped first mask changes only this function among 65 checked markers.
-// Round 431: word/signed-short shared section bit 223/142; first/second word mask intersection
-// 194/129; both intersections as words/dwords 205/202; local/entry-initialized section while scan 178/205.
-// NOT kept: signed bit sign-extends the shift and spills the count; second mask intersection hoists the
-// mask and tests a word. Retail reloads that mask inside the loop and tests the full-width shifted bit.
-// Shared dword/word test bit 178/223, shared dword/word store bit 220/156. Primary mask extraction
-// with separate/shared writes 208/188, secondary mask extraction 200/188. NOT kept: the 156 form
-// hoists the second mask and shares the two store shifts while retail reloads the second mask and
-// shifts separately. The count and detach bitmap homes still differ.
-// Scoped const damage record, immutable count, int scan, early/late bound names,
-// secondary-test continue and body increment 178 each. Both section decisions before the writes 200.
-// NOT kept: the decision locals move the datum-offset spill and spill the section count.
-// m3 lane 11 r130 (fast with 0xdb810/0xdbb40, control 167 at 795 B): the cause of the shift from the node loop on is one
-// byte: the inlined node-state lookup loads g_4e0300 into EAX (the 5-byte form) where retail uses EDX, so the node loop's
-// head needs 8 pad bytes and VC drops the 7-byte pad retail has; the rotation starts in the section loop (ours count EDI,
-// mask EDX, bit EAX; retail EAX, EDI, EDX). Codex F429's one-use `dword` first-mask local re-measured on this body 112
-// (811 B: retail's section registers, the node-loop pad and the piece loop's jmp/pad layout; left the zero-extension ahead
-// of the count guard, the search's NONE start and the later rotation; one-use local, not kept). On it: the for/break search
-// 247 (777 B, frame 0x13dc, the mask takes ESI); with the root node named 247; with a piece-loop copy of the mask 232
-// (792 B, object_index loses ESI to the node count); the while search then `if (i < node_count) first_node = i;` 215
-// (810 B). On this body: the section tests written mask first 167 (same code).
-// Word setter for both section stores or each store alone 167 each. Damage record, object tag,
-// connected mask, detach bitmap and metadata pointer names that change sort order 167 each.
-// NOT kept: the bound still takes EDI and the primary mask takes EDX.
-// m3 lane 4 r235 (fast, control 167 at 795 B): both section masks as two-byte wrapper aggregates passed by value (the cause
-// found for 0xd82e0's material index; every caller on the same type) 167, same code: the member reads hoist exactly as the
-// casts do. A dword first-mask local declared inside the section loop's body 167, both masks so 167 (folded back: retail's
-// `test edx, edi` operand order says its mask is a hoisted expression, not a variable, yet it holds EDI while the count
-// stays in EAX); the two stores through the existing word_flags_set 167 (same code). On the one-use first-mask local
-// (re-measured 112 at 811 B, `movzx` ahead of the count guard and `test edi, edx`): the test written mask first 112
-// (same code); the local declared under a redundant `if (0 < section_count)` guard 163 (both masks hoist, the count
-// spills to +0x14), with the test reversed 163. Nothing kept.
-// m3 lane 6 r221 (H2M fast, control 167): the section loop as a forceinline helper taking the object, the bound as a
-// by-value count and both masks 167; `section_count` declared at function scope 167; the piece search with its own
-// counter 167; `attached_nodes` declared ahead of the section loop 167 (all the same code); the bound read at each test
-// 179 (listed). Downstream of the section rotation the definition reload is scheduled ahead of the attached-mask store
-// (ECX here, EAX after the store in retail), which carries the g_51e9b8 and node-lookup rotations.
-// Word primary mask shared between section marking and detachment 167, before the record query 167;
-// shared full-width test bit 167, with both word setters 167; shared word test bit 225, with both setters 225;
-// primary or secondary setter with the word mask 167/167. NOT kept: the word test bit shortens the scan
-// and moves the first difference earlier. The EDI count and EDX primary mask persist in the tie forms.
-// Count and ordinal in one for initializer, both orders with either record scope and
-// signed/unsigned membership shifts: 167 in all eight forms. A positive guard with
-// terminal-ordinal test, with or without the promoted primary mask, 181/181.
-// NOT kept: the count stays in EDI, and the terminal-ordinal loop raises the score.
-// m3 lane 4 r248 (h2m fast with 0xdb810/0xdbb40, control 167, aligned 37): the bound read as `info->unknowne0` at each
-// test re-measured 179 (811 B): the loop body then has retail's registers exactly (first mask hoisted in EDI, bit EDX,
-// index ECX) because info itself stays live in EAX; retail keeps its count in EAX, loaded over info, so retail's count
-// is a variable that takes info's register where ours takes EDI. On main's body: the count `long const` 167; a redundant
-// `if (section_count > 0)` around the loop 181; info declared in the `if` condition 167; info typed `const` 167.
-// M3 lane 2 r138 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, aligned 37, registers masked 7): the node
-// loop's two tests as one `&&` 167; the section stores or-ing `(word)(1 << i)` 167; the count bound to a
-// `long const &` for the loop test 167; info bound to a const pointer reference for the count read 167; the first mask
-// bound to a `short const &` inside the loop 167; the count assigned through a `long &` 167 (all the same code); the
-// components as typed pointer arithmetic do not compile in this file (incomplete type). Body unchanged.
-// M3 lane 2 r140 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, registers masked 11): a `dword` primary mask
-// local shared by the section loop and the detachment test 169 (811 B; retail reads the argument's word in memory
-// there); the piece search as a counted `for` with `first_node = i; break;` 223 (793 B, frame 0x13dc), with its own
-// counter 223; an empty-bodied `for` then `if (i < node_count) first_node = i;` 170 (810 B); the count as
-// `info ? info->unknowne0 : 0` with the loop outside the `if` 182 (not threaded, count still EDI); the counted break
-// search on the one-use first-mask local (re-measured 112) 247 (777 B). Body unchanged.
-// M3 lane 14 r151 (fast screen with 0xdb810/0xdbb40; control 167). Reading (allocator trace): in the section loop the
-// count ranks last (-3: referenced only by its load, the entry test and the latch, live and unused through the four
-// body blocks), after the shifted bit (50) and the hoisted first mask (2), so the bit takes EAX, the mask EDX and the
-// count EDI; retail's EAX/EDX/EDI means its count ranked above the bit. Forcing the count's rank to the top alone gives
-// 107 (the section loop and the pad become retail's, first difference +0xc2). Forms: the bit named once per pass and
-// used for both tests and stores 222 (779 B); one loop per mask, both bounded by the field 237 (843 B); the count
-// started at zero outside the info test and set inside it, the loop after the test 172; a guarded do-while
-// (diagnostic) 167; the latch written `section_count > i` 167 (same code).
-// Shared section/node count at lookup or entry, each with or without one scan
-// ordinal, scoped count names, and shared count with read-only or conditional
-// information record: seven at 167. Shared count from the nullable record 182.
-// The section bound still takes EDI in the tie forms and the node-loop pad differs.
-// Accumulate primary, secondary or both section masks before publication, from zero 199/198/243
-// or from the current flags 219/219/257. Unconditional mask intersections with primary or secondary
-// publication first 201/203. Each retains frame 0x13e0 and moves the first difference ahead of the original loop.
-// Remaining-distance comparison 181, inclusive last-section bound 224.
-// Model early guard, component early guard, split guards and combined early
-// guard 167 each. Reused component index and typed component lookups 167/167.
-// The section count still takes EDI and the node-loop pad remains absent.
-// Masked unsigned ordinal bit for section tests/stores/both 205/204/193; shared test bit 205,
-// shared test and store bit 205, with word setters 205. With masked node bits 232, or with
-// word setters and masked node bits 224. NOT kept: the extra mask moves the count and ordinal
-// away from the retail allocation. The exact-length form changes the frame and raises the score.
-// The count and primary mask registers still differ, as does the node-loop padding.
-// primary mask shifted to the selected bit 203; secondary mask shifted to the selected bit 201.
-// both masks shifted to the selected bit 184; both selected bits with shared word setters 184.
-// attached-node mask shifted to the selected bit 206; piece-search mask shifted to the selected bit 169.
-// both node masks shifted to the selected bit 204; selected bits through both phases 220.
-// NOT kept: the right-shift test encodings differ from retail and raise the score. Both 808-byte forms change the entry registers.
-// M3 lane GA r2 (fast with 0xdb810/0xdbb40/0xd6800/0xd8a40, all MATCH; control 167, aligned 42, masked 12):
-// forceinline section-mask helper 167; inline find_first_bit_set helper 223 (793 B, frame 0x13dc); named
-// `s_damage_object *piece` used twice for `piece->node_index` 168 (794 B, aligned 32, masked 9: lines 188-226
-// byte-exact); `dword detached_nodes` 167; `creation` at `while` scope 167; `bit_vector_test` on `attached_nodes`
-// 223 (819 B); signed section tests without `(word)` casts 168; both prototype and definition with `word` masks
-// 167 (with `piece` and no casts 168). On `piece`: tag guard outside `while (detached_nodes > 0)` 211 (808 B);
-// combined `while (detached_nodes > 0 && tag != NONE)` 220; `do ... while (detached_nodes != 0)` 168; `for/break`
-// search 224 (792 B, 0x13dc, `detached_nodes` takes ESI); `while (i < node_count)` with break 224;
-// `if (info && info->unknowne0 > 0)` 184; `i` before `section_count` 168; `first_node == NONE` in `for`/`while`
-// search header (`i < count && first == NONE`, `first == NONE && i < count`, `while`, `do-while`, baseline) 217
-// (808 B, 0x13e0, emits `cmp eax, -1` + `cmovne`), with `else i++` 162 (810 B, aligned 135, masked 54).
-// Diagnostics: one-use `dword m = (word)section_mask_a` + `piece` 111 (810 B, aligned 24; fixes section/node/search
-// pads and lines 171-226); same + `first_node == NONE` search 215 (808 B). Body unchanged.
-// m3 lane 6 r243 (allocator reading): the section loop's rotation is a colouring order. The bit `1 << i` (priority
-// 50: the loop head at weight 2 with four referenced values, the second test, minus the first store) colours before
-// `info` (48: the entry block's ten referenced values and the count read's four), takes EAX, and the mask and count
-// follow into EDX and EDI. With `info` coloured first (EAX) the count's EAX preference keeps EAX away from the bit and
-// the mask, which gives retail's EDX/EDI/EAX: forcing the bit into EDX, or info's priority to 51, scores 107 (first
-// +0xc2); 49 changes nothing. So the cause is one more value referenced in the entry block (or two more in the count
-// read's block), or two more in the first store's block. The one-use first-mask local works that way (its definition
-// joins the count read's block, info 52), which is also why its zero-extension lands ahead of the count guard.
-// Forms this round: the count from `info ? info->unknowne0 : 0` with no `if (info)` 182; `1u << i` in both tests 167
-// (same code); the second mask read through a pointer to the parameter 167 (same code, still hoisted); the info
-// lookup ahead of the object and definition lookups 229 (the call moves up); the getter's result as a `long` cast at
-// the count read 167 (same code); the one-use first-mask local after the count 112 (811 B, the zero-extension still
-// ahead of the guard); `word` mask parameters without casts re-measured 167 (the second mask is still reached only
-// through its hoisted load, so it adds no value to the entry block). The for/break search re-measured 223 (793 B):
-// `detached_nodes` becomes one value of priority 79 across the detach block and takes ESI. Diagnostic only (changes
-// the code): the detach test as `section_mask_a | section_mask_b` gives the second mask a value in the entry block, the
-// bit then takes EDX as retail's does, but that value holds EDI and the count is spilled, 128 (811 B); retail's extra
-// entry-block value must be one that gets no register there (a constant or a parameter value like the first mask's).
-// Section membership by union equality for primary/secondary/both 199/197/202;
-// by bit-removal inequality 200/200/202; full intersection equality 200;
-// complement exclusion 203. The section count and primary mask still compete
-// for registers. NOT kept: the alternate tests lengthen the loop and raise the score.
-// M3 lane 7 r231 (H2M_FAST with 0xdb810/0xdbb40, both MATCH; control 167). Allocator ledger of the section loop: the
-// bit ranks 50 (head block +48 at weight 2 with four values, second test +8, the first store's block -6) and info 48
-// (entry block +40 with ten values, count read +8 with four), so the bit takes EAX first; retail needs info at 51 or
-// more, or the bit at 47 or less. Forms: the definition read after the info call 227 (first +0x13); the object through
-// a pointer to its header element 167 (same code); the section stores as `field = field | (word)(1 << i)` 167 (same
-// code); the counter declared ahead of the `for` 167 (same code); the piece search's result declared at its
-// computation with no NONE initialiser 167 (same code). Body unchanged.
-// M3 lane 5 r250 (fast with 0xdb810/0xdbb40; control 167): the one-use first-mask local re-measured 112 (first +0x5d: its
-// zero-extension still ahead of the count guard, and the creation block's +0x28/+0x2c reads then swap order); a two-use
-// first-mask local at function scope serving the section loop and the detach test 169; the piece search as a NONE-start
-// for/break on main's body 223 and on the one-use mask local 247 (both frame 0x13dc: the detached mask takes ESI, where
-// retail keeps it in memory and reloads it at the loop head); one function-scope counter for the section and node loops
-// 167 (same code); the section count read from the record at each test 179. Body unchanged.
-// M3 lane 6 r249 (fast with 0xdb810/0xdbb40, both MATCH; control 167). Allocator ledger re-read: the bit 50 (loop
-// head +48 at weight 2 with four values, one of them the constant 1), info 48 (entry block +40 with ten values: the
-// constants 0xffff, 0 and 1 and the first mask's parameter value among them; count read +8 with four); NONE is not
-// among the entry block's values, and the second mask (one read) is no value at all. Forms: the lookup's result kept
-// as the `long` it returns and cast at the count read 167 (same code); the bit narrowed to a word in both tests 225
-// (779 B); the piece search's test as `(... & (1 << i)) == 0` 167; the piece's node mask as a `long` 167 (same code
-// each); the node-index test through a fresh object lookup 237 (827 B, a second path). Body unchanged.
-// M3 lane 3 r325 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, aligned 41; body unchanged). A
-// forced-ranking search on today's body: the bit moved from EAX to EDX, or the section count ranked first, 107 each (first
-// +0xc2, the piece search); the bit to EDI 115, to EBX 119; the count's rank moved by one or two places 167/139. The entry
-// block's ten referenced values re-read from the ledger: the index and index*12 temps, the object, the definition, info,
-// object_index, the first mask's parameter and the constants 0xffff, 0 and 1 (all three constants count there with no
-// instruction of the block naming 1); NONE is a constant candidate too but is not among them, in this body or with the
-// NONE-start for/break search, so the search's NONE does not supply the eleventh value. The NONE-start for/break search
-// re-measured 223 (793 B, frame 0x13dc): in the first ranking the detached mask scores 66 against 62 here, and the
-// difference comes later: here the node count takes EDI first and the mask is left with a cost of zero or less (it stays
-// in its home and is reloaded into EBX for the piece loop, as retail), there a scan temp takes EDI, the mask is ranked
-// 79 with only ESI free and takes it, and object_index falls back to stack reloads.
-// The node-state 0xff written as `(byte)NONE` 167 (same code), with the for/break search 223; the detached mask as a
-// dword 167 (one line moves), with the for/break search 223.
-// M3 lane 7 r247 (H2M_FAST with 0xdb810/0xdbb40, both MATCH each run; control 167, aligned 41; allocator ledger re-read
-// block by block). The entry block's ten values are the six it references plus four that are live from the entry: the
-// first mask's parameter and the constants 0xffff, 0 and 1 (a constant's range starts at the common dominator of its
-// uses, which is why 1 counts there and NONE, first used after the section loop, does not). Both masks' zero-extensions
-// are hoisted into the loop's preheader as values; the second gets no register and is read again at its use, which is
-// retail's `movzx` inside the loop, but it still counts in the second test's block (bit 50 against info 48). Two
-// diagnostics give retail's section registers and the next 100 instructions with it: one more value defined in the entry
-// block (the detached mask zeroed at function scope: info 52; its store then sits in the entry block, 208 at 799 B), or
-// the second mask's zero-extension kept out of the preheader (a volatile read, removed at once: bit 46; 107 at 811 B,
-// first +0xc4, the first 123 instructions retail's). Natural forms that leave the code as it is (167): the tag index named
-// once; ten spellings of the second test (mask first, `!= 0`, `(dword)` or `(long)` of the mask or of the bit,
-// `& 0xffff` on either or both masks, a `word const` read through the parameter's address); the object or the definition
-// through file-local inline getters with an unused type or group argument. Other forms: `info && object_index != NONE`
-// 171; the section index named and zeroed ahead of the info test or at the top, the loop without an initialiser, 161 at
-// 808 B (first +0xa, aligned 108: the index takes EDI across the lookup call) or 217 when declared after the lookup; the
-// object through the existing datum getter 275 (847 B). An escaped address of the second mask (diagnostic, an extra call
-// at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
-// NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
-// node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
-// Testing the request's word width in the loop scored 195, testing either mask at entry 218,
-// stopping at the highest requested bit 221, and capping the count at 16 before the loop 201.
-// A full-word update with a partial scan scored 218, a count-derived prefix 245, a walked
-// prefix 205, and separate scans for nonempty requests 227. The count still misses EAX.
-// M3 lane 13 r178 (fast screen, control 167). Retail's piece search is the NONE-start for/break form instruction for
-// instruction (`or eax, -1; xor ecx, ecx`, the bit test, `inc; cmp; jl`, then `mov eax, ecx` on the found path); here
-// that form scores 223 at 793 B because the detached mask then takes ESI. Allocator ledger of that form after the
-// first split: the node count's piece 70 (the block after the node-state lookup +90 with nine values, the node
-// loop's latch +12, the search's latch +16, less 54 over nine blocks), the mask's piece 79 (+18 there, the node
-// loop's store block +28 with seven values, the guard +4, the search's test +24, the piece body +52 with thirteen
-// values, less 47 over ten blocks); the mask wins ties, so retail's EDI count and memory-resident mask need the
-// count ten points higher or the mask ten lower. Main's while-form has the count at 82 (its `i < node_count ? i :
-// NONE` select block adds 8, and the piece loop's head block holds two values where the for/break form has four)
-// and the mask at 75. Forms on the for/break search: the piece loop as a do-while 223; first_node declared ahead of
-// the piece loop 223; a `long count` copy of the node count for the node loop and the search 223 (same code each);
-// the section index zeroed at the function's top 224; the node bit named once for the test and the mask update 233
-// (784 B); the mask update after the creation call 233 (784 B); the piece object pointer named for its two reads
-// 224 (792 B). On main's body: the section index zeroed at the top re-measured 161 (808 B; the index takes EDI
-// across the lookup call and the section loop is not retail's). Body unchanged.
-// M3 lane 12 r212 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0x1c4040, 0x146bf0 and 0x1c51c0, MATCH each run;
-// control 167). LEAD (a one-use local, match-only): `dword first_mask = (word)section_mask_a;` ahead of the section loop
-// 112 (811 B, retail's EAX count, EDI mask and EDX bit; left: the mask's zero-extension sits ahead of the count guard
-// where retail has it after, the search's NONE start, and scratch registers in the creation block and the last lookup);
-// the same local first in the info block 112; at function scope, used for the loop and the later mask test, 169
-// (811 B); at function scope for the loop only 145; as a `word` 167 (same code); with the NONE-start for/break search
-// 247 (777 B). The for/break search re-measured 223 (793 B, frame 0x13dc): the detached mask's whole-range candidate then
-// has a positive weighted cost and takes ESI in an earlier pass than the node count, where the while form leaves it
-// uncoloured with its home, as retail; with its own loop index 223, with both loops' indices declared in their `for`
-// 223 (same code). Body unchanged.
-// M3 lane GA r54 (14 fast trials with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, all MATCH; control 167 at
-// 795/808 B, aligned 41, masked 11): section `while` loop, `i` before `section_count`, `(dword)(word)` section masks
-// with `(word)section_mask_a != 0` guard, and `(section_mask_a & 0xffff) != 0` guard 167 each (same code); signed
-// `(short)(1 << i)` section tests 225 (779 B); typed 8-byte node-record struct + two-use `piece` 168 (794 B, aligned
-// 31, masked 9); named object fields for `unknown28`/`unknown2c`/`forward`/`up` + `piece` 168 (794 B, aligned 31,
-// masked 9). On NONE-start for/break search + `piece`: typed node-record struct, merged `&&` node test, two-use
-// inverted `remaining_mask`, `while (detached_nodes > 0)`, and named object fields + typed records 224 each (792 B,
-// frame 0x13dc, `detached_nodes` still takes ESI); `detached_nodes &= ~piece_nodes` moved after 0xb7930 234 (783 B).
-// Body unchanged.
-// M3 lane 4 r291 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, MATCH each run; control 167): the
-// section bit named once for both tests and both ORs 222 (779 B); the bound bound by `long const &` to the info field 179
-// (811 B); `long const &` to the count local as the bound 167; the count declared in the `for` 167 (same code each); a
-// redundant `if (0 < section_count)` guard around the loop 163 (811 B, first +0x37); the one-use first-mask lead
-// re-measured 112, with the guard 163. Allocator reading: on main the bit (50) is coloured before info (48) and takes
-// EAX, so the count (-3, live unreferenced through the loop) gets EDI; on the 112 lead the extra value defined in the
-// count's block lifts info to 52, info takes EAX first, the count's preference for info's register then puts a penalty
-// on EAX for the bit, which takes EDX, and the count gets EAX. Retail's registers need info three points above the bit
-// (or the bit three lower) without the one-use local. Body unchanged.
-// M3 lane GA r57 (16 fast trials with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, all MATCH; control 167 at
-// 795/808 B, +0x58, al 79, mk 11; body unchanged): `short`/`byte` section loop index 187/198 (811 B, +0x37);
-// function-scope `states` 167, `node_states`/`node_count`/`node_records` 167, `creation` 161 (795 B, al 96, mk 27),
-// all at function scope 161 (on NONE-start for/break 223); `if (node_count > 0)` wrapping node+piece loops 159 (811 B,
-// +0x37, al 89, mk 13: shifts stack slots and gains only from 13->3 byte length padding, NOT kept; on for/break 214 at
-// 800 B); `do/while (detached_nodes > 0)` on for/break 223; two-use `piece_node` 167 (on for/break 223); two-use
-// `node_index` + `piece_node` 167; signed `long attached_nodes` 167; `i < info->unknowne0` with `(word)(1 << i)` ORs
-// 179 (811 B); forceinline two-caller section-bit helper 167 (same code).
-// M3 lane GA r59 (19 valid fast trials across 2 batches with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430 all MATCH;
-// control 167 at 795/808 B, +0x58, al 79, mk 11; body unchanged): `detached_nodes = 0` after `function_ba690` 163
-// (exact 808/808 B, +0x37, al 99, mk 17, -4 under keep bar; + early return + `piece_havok` 163); two-use `piece`
-// object pointer 168 (794 B, al 70, mk 9); `for (i = 0; i < node_count && first_node == NONE; i++)` 217 (808 B, +0xb,
-// al 140, mk 40: `detached_nodes` still takes ESI); direct `i < info->unknowne0` with plain `1 << i` ORs 179 (811 B,
-// +0x56, mk 12); signed `section_mask_a/b` without `(word)` cast 168 (795 B, mk 13); `const` `object_definition`/`info`,
-// inner `word bit_a/b`, outer `creation` in `if (detached_nodes > 0)`, two-use `piece_havok` / `havok_index`, early
-// return or nested `if` on `model_tag_index`/`node_index`, and `((word)mask & (1 << i)) != 0` with `(word)(1 << i)`
-// ORs all 167 (same code). On NONE-start for/break: `detached_nodes = 0` after `ba690` 225 (791 B); outer `creation`,
-// separate `long j` with `detached_nodes = detached_nodes & ~piece_nodes`, split nested `if`/`while`, and `piece_havok`
-// all 223 (793 B, `detached_nodes` still takes ESI).
-// M3 lane 7 r261 (fast screen with 0xdb810/0xdbb40, both MATCH; control 167; body unchanged). The node loop's missing
-// alignment pad follows the section loop's rotation: the object reload before the node loop loads the pool global into
-// EAX (the one-byte-shorter encoding) where retail uses EDX. Forms: the node loop's two tests merged with `&&` 167; the
-// piece guard as two nested ifs 167; both masks as named `word` locals ahead of the loop 167; the section bit named once
-// for the two tests 167 (same code each); both masks as named `dword` locals ahead of the loop 113 (811 B, first +0x5d,
-// one-use locals: the 112 lead's mechanism, match-only).
-// M3 lane 14 r192 (fast screen with 0xdb810/0xdbb40, both MATCH; control 167; body unchanged). Leads re-measured together on
-// today's body, all match-only: the one-use first-mask local 112 (811 B), with the one-use piece pointer 111 (810 B), with the
-// piece loop as a do-while under the existing guard as well 111, with the named root node as well 111; root node and first mask
-// 112; root node, piece pointer and do-while without the first mask 168 (794 B); lane 12 r128's lead (root node, piece pointer,
-// do-while, the zero declared after 0xba690) 165 (808 B, +0x37), with the first mask 82 (808 B, +0x37: the section registers,
-// pads and creation block are retail's; left the mask sharing the datum offset's slot where retail gives that slot to the node
-// count, the zero-extension ahead of the count guard and the search's NONE start), with the NONE-start for/break search as well
-// 251 (774 B); root node, first mask, piece pointer, do-while and for/break with the zero at the block top 248 (776 B). A
-// forced-ranking search over twelve single decisions: the best 162 (the piece index's register), none lower.
-// M3 lane 14 r195 (fast with 0xdb810/0xdbb40, both MATCH; control 167; allocator ledger re-read: bit 50 against info 48).
-// Forms: both section stores through a `word *` to the object's section-flag pair 167; the definition index named ahead
-// of the definition lookup 167; the section loop as a `while` with its index zeroed in the info block 167 (same code
-// each); the search result as `if (i < node_count) first_node = i;` after a NONE start 170 (810 B); the first mask named
-// in the section loop's `for` initialiser 112 (811 B, the one-use first-mask lead in another spelling). Body unchanged.
-// M3 lane 11 r206 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, MATCH each run; control 167).
-// Ledger re-read: info 48 = +40 in the entry block (two references, ten candidates counted there, the first mask
-// parameter and the constants included) and +8 in the count block (four candidates); the bit 50 = +48 in the test
-// block (w2, four candidates, the constant 1 among them), +8 at the second test, -6 across the first OR. One more
-// candidate counted in the entry block (n 11) would lift info to 52; the second mask parameter is not one (its only
-// read is the hoisted zero-extension). Forms: both mask parameters typed `word` (definition and both declarations,
-// 0xa6430 still matching) 167; `if (info && info->unknowne0 > 0)` 181; the section index declared bare in the
-// info block 167; the count declared bare after the info lookup and assigned in the block 167; `info != NULL` 167
-// (the 167s the same code). Body unchanged.
-// Resuming the piece search at the last root or its successor scores 224/231, or 182/183 with an explicit
-// missing-root result. The latter two probe 0x13e4 bytes. A forward traversal scores 227, or 218 if it ends
-// with the last piece. Collecting active bits and then excluding attached nodes scores 225 with a restarted
-// search, 232 with a resumed search and 218 with a forward traversal. Retail restarts at node zero.
-// The section count still goes to EDI at +0x58, where retail uses EAX and then loads the first
-// mask into EDI. The eight-byte choice record with an indexed active bit gives 208.
-// A single cursor through state bytes gives 210, through choice records 222. Discovering
-// the detached bitmap before clearing gives 246, publishing state bytes after the records
-// 229, and subtracting the attached bitmap from active states 245. Scanning active runs
-// gives 255. Isolating the lowest bit per piece gives 219 at 808 bytes after the indexed
-// clear, or 271 after the two-pass clear. Retail scans the bits again for each piece.
-// M3 lane 15 r192 (fast screen with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40, all MATCH; control 167): the section count as
-// `info ? info->unknowne0 : 0` with the loop outside the info test 182 (795 B, +0x56); the root node named for
-// 0xdb810's call 167; the count declared ahead of the info test and assigned in it 167; info as a const pointer 167;
-// the piece loop as `while (detached_nodes > 0)` 167 (the 167s the same code); the piece guard tested crate tag first
-// 210 (retail's 808 B, first +0xa). Body unchanged.
-// M3 lane GB r68 (22 compiled trials across 2 batches, fast with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430 all MATCH;
-// control 167 at 795/808 B, +0x58, al=41, mk=11, hunks=21): word_flags_set, 0xa0-byte havok slot array indexing, nested
-// piece_index/piece_node guard with slot indexing, typed 8-byte node record struct, and `(word)section_mask_a/b & (1 << i)`
-// all emit identical code (167); `detached_nodes |= 1 << i` before `node[0] = 0xff` 163 (795 B, al=43, mk=13: statement
-// order, under bar, + for/break 223); inline find-first-bit helper, `found` result local, do/while search, and do/while
-// piece loop with for/break all 223 (793 B, al=132, mk=103: `detached_nodes` still beats `node_count` for ESI; helper or
-// do/while search + first_mask lead 247, 777 B); `(word)(1 << i)` tests 225 (779 B); bit_vector_test/set in node loop 232
-// (823 B), for/break with bit_vector_test 178 (808 B, al=121, mk=55); direct `i < info->unknowne0` + word_flags_set 179
-// (811 B, al=38, mk=21: matches section loop body verbatim). Repeating loop guard `if (node_count > 0)` around both loops
-// 159 on HEAD (811 B, al=50, mk=22), 154 with `for (i = 0; i < node_count && first_node == NONE; i++)` (810 B, al=117,
-// mk=72), 214 with for/break or for/break + do/while piece loop (800 B), 204 around detached block + for/break (808 B):
-// all positional illusions with worse aligned/masked diffs and redundant loop guard, not kept. Body unchanged.
-// m3 lane 13 r197 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167 at 795 B; body unchanged).
-// Allocator reading: the section count ranks -3 (B2 +16, latch +8, five loop blocks -27), below the shared bit (50)
-// and the hoisted first mask (2), so it is coloured last into EDI; a forced-ranking search with the count at the top
-// gives retail's EAX count / EDX bit / EDI mask and 107 (first +0xc2), so the count's rank is the cause; no source
-// form found that lifts it. Forms: the piece search as `for (i = 0; i < node_count; i++) if (bit) { first_node = i;
-// break; }` 223 (793 B, frame 0x13dc); the count read in the loop test (no local) 179 (811 B, the loop body
-// verbatim, the count re-read each pass); both 233; the search form with the creation record declared first 223;
-// with `while (detached_nodes > 0)` 223; all three 233.
-// m3 lane 13 r199 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167, aligned 37; body unchanged).
-// A colouring trace: the shared bit (50, B5..B7) takes EAX before the section count (-3, B2..B9) is coloured, so the
-// count, whose only free registers are then EDI and EBX, cannot take EAX (its preference, from the info pointer it is
-// loaded from). Forms: the count zeroed and set under the info test with the loop outside it 172; the piece search
-// as a for loop with a break and the NONE choice after it 167 (same code); the search with `first_node = i; break;`
-// in the loop 223 (793 B, frame 0x13dc: the object's datum offset loses its frame cell); a guard `if (section_count >
-// 0)` around the loop (match-only) 181; one counter declared at function scope for all three loops 167 (same code).
-// m3 lane 13 r200 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167, aligned 37; body unchanged).
-// Forms on the section loop: its test written count-first 167; both ORs as plain assignments of the or 167; the
-// info test with `&& info->unknowne0 != 0` 181 (aligned 39); both mask tests with the mask first 167; `info !=
-// NULL` 167 (the 167s the same code).
-// M3 lane GC r14 (20 compiled fast trials across 3 batches with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60 all
-// MATCH; control 167 at 795/808 B, +0x58, al=37, mk=7; body unchanged): two-use `s_record_pool *objects = g_4e0300`
-// spanning entry and piece lookup 165 (`810 B, fr=0x13e4, al=69, mk=13`; + `entry_datum` 165; + two-use `piece` 156 at
-// `809 B, al=62, mk=12`: NOT kept, worse aligned/masked and larger frame; lifts `info` above `bit` so `info=EAX,
-// bit=EDX` and the 7-byte node-loop pad return, but `objects` spills and leaves `datum_offset` in EDI, confirming
-// retail's 11th entry candidate occupies neither a register nor a slot); two-use `havok_pool = g_51e9b8` 170 (`fr=0x13e4`),
-// both pools 164 (`fr=0x13e8`; + `piece` + `for/break` 211; + `do-while` + late zero 215), `havok_pool` + `piece` +
-// `for/break` 214 (`fr=0x13e0`); two-use `crate_tag_index` 212 on HEAD and `for/break` (`fr=0x13e0`); `s_location` copy,
-// `tags = g_4e3b44`, two-use `node_index`, two-use `piece_node_index`, and both node locals all 167 (same code;
-// `piece_node_index` + `for/break` 223); inline havok-component getter + `piece` 168 (`al=28, mk=6`); on the `82`
-// match-only lead (`first_mask` + `root_node` + `piece` + `do-while`): early zero 111 (`810 B, al=22, mk=7`), late zero
-// + `s_location` 82 (`808 B, al=33, mk=13`), late zero + `piece_node_index` 93 (`808 B, al=41, mk=13`).
-// M3 lane GA r80 (22 fast trials across 2 batches with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60 all MATCH;
-// control 167 at 795/808 B, +0x58, fr=0x13e0, al=37, mk=7; body unchanged): `word *section_flags = &object->unknowne0`
-// (2-use in `if (info)` or 4-use from entry), `DAMAGE_OBJECT(object_index)->tag_index` in entry, `s_damage_object_datum`
-// lookup, typed 8-byte `s_damage_node_record` directly (no `byte *node`), named section-test bools, 8-byte location
-// struct copy, empty-`for` ternary, and `(byte)NONE` with `section_mask_a != 0` all emit identical code (167);
-// `for/break` + `if (i < node_count) first_node = i;` keeps `fr=0x13e0` and `detached_nodes` in memory (170 at 810 B,
-// `al=88, mk=20`, non-threaded `cmp/jge`; with `long` masks 170; with two-use `piece` 161 at `809 B, al=83, mk=19`,
-// positional only; with `first_mask` + `piece` 216); non-null 4th `function_ba690` arg `&saved_states` on `for/break`
-// 244 (`772 B, fr=0x13ec`); `for/break` with typed node records, initialized `ba690` vars, nested model/node +
-// detached/crate `if`s + `do-while`, 8-byte location copy, or 2-use `keep_mask = ~piece_nodes` all tie 223 (`793 B,
-// fr=0x13dc`); `detached_nodes = 0` ahead of `if (section_mask_a)` 175 (`799 B`, 229 on `for/break`); section masks
-// written before `node_mask` 166 (`795 B, al=38, mk=8`).
-// w6g r1330 (fast with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH; control 167 at 795 B, first
-// +0x58): lead, not adopted (a moved declaration is match-only): `long detached_nodes = 0;` declared after 0xba690's
-// call, just before the node loop, 163 at 808 B, first +0x37: the store then follows the inlined lookup's `test edi,
-// edi` as in retail 0xdbdc3 (retail `mov [esp+0x10], 0`; ours stores ecx, still 0 from `xor ecx, ecx`) and retail's 808
-// bytes and node-loop pad return; callers 0xa6430/0xd5de0/0xd6800/0xd8a40 stay MATCH, 0xd7b80 309 and 0xb7b40 357
-// unchanged. On that zero: `do ... while (detached_nodes != 0)` 163 (same code; on the current zero 167, same code);
-// the named root node 163; the piece pointer (`piece`, two uses) 165, with the root node and the do-while 165 (the old
-// 77 was a different head, control 146, in a one-file harness; it does not reproduce here); zero at the block top 167,
-// before the section test 177. Left on the 163 form (226 listing lines): section loop 13, post-0xdb810 reload 9,
-// node-loop preheader and loop 33 (node_count shares the offset's slot in retail, 0x10/0x14 swapped), the search 26
-// (retail's for/break NONE start, 0xdbe50), creation copy and tail 82.
-// M3 lane 8 r286 (fast screen with 0xdb810 and 0xdbb40, both MATCH each run; control 167). Forms: `info` declared in
-// the `if` condition 167 (same code); the piece search counting in `first_node` itself (a for loop with a break, then
-// NONE when it ran off the end) 167 (same code); the section loop's index declared ahead of `for (; i < section_count;
-// i++)` 167 (same code); the for/break search with the zero declared after 0xba690's call 225 (791 B); the for/break
-// search with `first_node` declared at the block's top and set NONE ahead of the loop 223 (793 B); re-measured the
-// for/break search with its own index 223. On the for/break form the datum offset takes EDI (frame 0x13dc) and the
-// section count takes EAX but is spilled; a forced-ranking search over 16 single decisions on it, best 208. Body
-// unchanged.
-// M3 lane 8 r288 (fast screen with 0xdb810 and 0xdbb40, both MATCH; control 167): the section loop as a `while` with
-// its own increment 167; the section count declared in the `for`'s init beside the index 167 (both the same code); the
-// for/break search with a one-use `dword first_mask` for the section test 247 (777 B), with the zero declared after
-// 0xba690's call as well 250 (775 B). On the for/break search the hoisted first mask takes EDX, the bit EAX and the
-// count a frame cell, and the datum offset leaves its cell for EDI. Body unchanged.
-// M3 lane GA r90 (12 compiled untried fast trials with all 6 peers 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60
-// MATCH; control 167 at 795/808 B, +0x58, fr=0x13e0, al=42, mk=11; body unchanged): existing `havok_component_get` at
-// both sites 167 (same code), + two-use `piece` local 168 (`794 B, al=32, mk=9`, fixes late `g_51e9b8` load order);
-// inline object+tag getters, explicit `(word)(1 << i)` on the two stores only, `word mask_a/mask_b` locals in `if
-// (info)`, and outer-scope `creation` beside `states` all emit identical code (167); `if (info && info->unknowne0 >
-// 0)` 181 (`795 B`); unguarded `for (i = 0; i < node_count && first_node == NONE; i++)` 217 (`808/808 B, fr=0x13e0,
-// +0xb`, `datum_offset` takes `ESI` and `section_count` takes `EBX`; same 217 with late zero or `while` + `piece` +
-// `havok_component_get`); inline object+tag getters + `for/break` 223 (`793 B, fr=0x13dc`), `for/break` + outer
-// `creation` + late zero + `havok_component_get` 225 (`791 B, fr=0x13dc`).
-// M3 lane 12 r240 (5 fast trials with all 6 peers MATCH; control 167 at 795/808 B, +0x58): ranks read with
-// 0xdb810/0xdbb40/0xd5b60 in the image: the section loop's shared test bit 50 (+48 at n4, +8 at n2, -6), `info` 48
-// (entry +40 at n10, count block +8 at n4), the count -3. In a forced-ranking search `info` at 51 alone gives 107
-// (+0xc2, retail's EAX count / EDX bit / EDI mask), the bit at 47 alone also 107, and `info` at 49 or the other
-// 48-ranked temporary moved either way change nothing: the lever is three points between `info` and the bit. Trials:
-// second mask read through the parameter's own address 167 (same code); `dword second_mask = (word)section_mask_b;` at
-// entry 149 (811 B, +0xa, the count goes to memory; one-use local, positional, not kept); `if (info != NULL)` 167; the
-// second-mask local in the info arm ahead of the count 166; the same local ahead of the info lookup 149 (811 B, same
-// code as at entry). Body unchanged.
-// M3 lane 12 r241 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
-// 167): one `long i` at function scope shared by the section loop, the node loop and the search 167 (same code); that
-// shared index with the NONE-start for/break search 223 (793 B, same code as the for/break alone, re-measured 223);
-// the section bound read as `info->unknowne0` at each test with the for/break search 233 (793 B); the for/break
-// search with the detached mask declared without a value and zeroed after the 0xba690 call 225 (791 B). Every
-// for/break form still gives the detached mask ESI and leaves the object index in its home. Body unchanged.
-// M3 lane GA r97 (21 compiled untried fast trials across 2 batches with all 6 peers 0xdb810/0xdbb40/0xd6800/0xd8a40/
-// 0xa6430/0xd5b60 MATCH throughout; control 167 at 795/808 B, +0x58; body unchanged): `states`+`creation` at function
-// top 161 (795 B, degrades `creation` copy schedule; NOT kept, -6 under bar and worse schedule), `detached_nodes = 0`
-// at entry (alone or with `first_node = NONE`) 208 (799 B, +0x4a), `attached_nodes = 0` at entry / `1u << i` section
-// tests / `word_flags_set` section stores / `long info_addr` / inline `bit_test` / two-use `word first_mask` at entry /
-// nested model+node+detached+crate `if`s / `dword i` section loop / outer-`while` `first_node` all tie 167 (795 B,
-// `section_count` stays in EDI); two-use `dword first_mask` at entry 173 (811 B; + `for/break` + two-use `piece` 213
-// at 792 B), `short i` section loop 187 (811 B, spills `section_count`), `(word)(1 << i)` tests 225 (779 B), reversed
-// `first_node == NONE && i < node_count` (`for` or `while`) 217 (808 B, +0xb), two-use `dword node_bit = 1 << i` 169
-// (799 B; + `for/break` + `piece` 234 at 783 B), initialized `ba690` vars + two-use `piece` 168 (794 B). Body unchanged.
-// M3 lane GA r100 (18 compiled untried fast trials across 2 batches with all 7 peers 0xdb810/0xdbb40/0xd6800/0xd8a40/
-// 0xa6430/0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0, al=81, mk=13; body unchanged):
-// `states` only at top, two-use `word *` section pointers, named `bit` in tests only, and `dword` masks inside `for`
-// all tie 167 (same code); `creation` only at top 161 (795 B, al=98/mk=29, worse schedule, -6 under bar); both `dword
-// mask_a`/`mask_b` in `if (info)` 113 (811/808 B, +0x5d, al=79/mk=13; + two-use `piece` 112 at 810 B, al=70/mk=11;
-// snaps 82 consecutive section-loop and mid insns incl. both alignment pads to retail's EAX count/EDI mask/EDX bit,
-// but hoists `movzx edi` ahead of `test eax, eax; jle`; NOT kept: one-use locals are match-only); `if (section_count
-// > 0)` before both `dword` masks 181; two-use `dword mask_a` after `function_d5b60` 99 (795 B, al=84/mk=12; NOT kept:
-// positional shift from spilled `mask_a`, keeps count in EDI); `do-while` section loop 163 (811 B, +0x37); named `bit`
-// in stores too 222 (779 B); `for/break` + `do-while(detached_nodes)` + late zero + `piece` 226 (790 B, fr=0x13dc; +
-// `states` at top 226, + two-use `mask_a` 217, + both `dword` masks 234); `t04` + `for/break` 232 (793 B, fr=0x13dc),
-// + `if (first_node != NONE)` guard 215 (810 B, +0xb, fr=0x13e0; `section_count > 0` + `piece` + guarded `for/break`
-// 222 at 825 B). Body unchanged.
-// M3 lane 2 r210 (reduced-image screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run;
-// control 167). Allocator ledger on main: the section loop's shared bit 50 (B5 +48, B7 +8, B6 -6), info 48 (B1 +40,
-// B2 +8), the hoisted first mask 2, the count -3. Forms: the count as `info ? info->unknowne0 : 0` with the loop
-// outside the info test 182 (795 B); the loop test `section_count > i` 167; the info lookup and the section loop in a
-// block of their own 167; the piece search as a for/break that sets `first_node = i` from its NONE start 223 (793 B);
-// `if (info != NULL)` with a `long const` count 167 (the 167s the same code). Body unchanged.
-// M3 lane 16 r251 (fast screens with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
-// 167 at 795 B). The three points between `info` and the section loop's shared bit, read from the priority ledger (each
-// reference adds its cost x the block's loop weight x the number of candidates referenced in that block; a block the
-// value only lives through subtracts weight x that number): `info` 48 = 4 x 10 in the entry block + 2 x 4 in the count
-// block; the bit 50 = 6 x 2 x 4 in the loop head + 2 x 2 x 2 at the second test - 2 x 3 across the first store. So
-// retail's order needs one more candidate referenced in the entry block (+4), or two more in the count block (+2 each:
-// r100's two `dword` masks in the info arm are exactly that, 113), or one fewer in the loop head; the integer
-// constants 0xffff, 0 and 1 count among the candidates there, the second mask's parameter does not. Retail's piece
-// search at 0xdbe50 sets NONE first (`or eax, -1`), scans with `i` and copies it on a hit (`mov eax, ecx`), two
-// instructions main's while and ternary do not have. That search written with a `continue`, as a do-while with a
-// break, or as a while with a break: 223 at 793 B each (the same code as the listed for/break); the compound
-// `i < node_count && first_node == NONE` for 217 (808 B, first difference +0xb, re-measured); the while scan followed
-// by `if (i < node_count) first_node = i;` 170 (810 B, +0xb), a break-only for followed by that test 170 (same code).
-// On the for/break form `info` and the bit are still 48 and 50; what changes is the detached mask: there it is one
-// coloured value (priority 79, cost 12, ESI from the node loop to the search) where main and retail keep it in its
-// frame cell with a register only inside the search (whole value cost -2, not coloured), and with ESI gone the havok
-// component takes ESI, the datum offset EDI (frame 0x13dc) and the object index is split. Left: the for/break search
-// with the detached mask kept in memory, and one more candidate referenced in the entry block. Body unchanged.
-// M3 lane GB r109 (28 untried fast trials across 2 batches with all 7 matched peers 0xdb810/0xdbb40/0xd6800/0xd8a40/
-// 0xa6430/0xd5b60/0xd5de0 MATCH each run; control 167 at 795/808 B, +0x58, fr=0x13e0, al 41, mk 11; body unchanged):
-// on clean HEAD, `detached_nodes |= 1 << i` first in the node store block 163 (795 B, al 43, mk 13; statement order,
-// under bar and worse schedule, not kept); `creation.unknownb8 = true` before `unknownbc`/`unknownc0` 167 (al 43);
-// nested `if (piece_index != NONE)` with `s_damage_object *piece` 168 (794 B, al 31, mk 9; same with `creation` in
-// `if (section_mask_a)` block); `creation.node_mask = ~piece_nodes` right after `0xb7930` 241 (776 B, fr=0x13dc,
-// `detached_nodes` moves to ESI); union `word section_masks[2]`, `unknownc0` before `unknownbc`, `section_mask_b`
-// before `section_mask_a`, `1u << i` section stores, `node_count` first in `0xba690` decls, `creation` or `node` in
-// `if (section_mask_a)` scope, forceinline piece-spawn helper, `detached_nodes = detached_nodes & ~piece_nodes`, and
-// loop-scoped node/search `i` all tie 167 (same code). On the retail `for/break` search (223, 793 B, fr=0x13dc):
-// uninitialized `first_node` with `if (i == node_count) first_node = NONE` 174 (814 B, fr=0x13e0, keeps `detached_nodes`
-// in memory); `short j` search counter 217 (810 B, fr=0x13e0, keeps `detached_nodes` in memory via extra `movsx`);
-// `dword detached_nodes` with `(long)detached_nodes > 0` 204 (808 B, fr=0x13dc); `node_mask` before `0xb9dd0` 241
-// (776 B); nested `piece` pointer 224 (792 B, al 89); `unknownc0` first, `detached_nodes |=` first, `while` node loop,
-// `forward` before `up`, `creation`/`node` in `if (section_mask_a)` scope, forceinline piece-spawn helper, and
-// `long piece_nodes` all tie 223 (fr=0x13dc, `detached_nodes` still takes ESI).
-// M3 lane GA r115 (12 untried compiled fast trials across 2 batches with all 7 matched peers 0xdb810/0xdbb40/0xd6800/
-// 0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH each run; control 167 at 795/808 B, +0x58, fr=0x13e0, al=80, mk=11; body
-// unchanged): on clean HEAD, `attached_nodes = 0` at entry, `word &` refs in section stores, `nodes_base` pointer
-// outside the node loop, `memcpy` for `creation.up`/`forward`, and direct `~function_db810(...)` without `piece_nodes`
-// all tie 167 (`795 B`, same code); split `mask_a` continue/if-else section loop 190 (`811/808 B`, `+0x37`, gets
-// `mov eax, [eax+0xe0]` while spilling `section_count`) and component-wise `.i/.j/.k` `up`/`forward` stores 221
-// (`822 B`, `+0xa`, also spills `section_count`). On the retail `for/break` piece search (`223`, `fr=0x13dc`):
-// `i != node_count` in the search loop alone or both node and search loops 223 (`793 B`), direct `~function_db810(...)`
-// 223 (`793 B`), `nodes_base` outside the node loop 223 (`793 B`), and `(detached_nodes >> i) & 1` 225 (`791 B`); all
-// keep `detached_nodes` promoted to ESI (`fr=0x13dc`).
-// M3 lane GB r113 (14 compiled untried fast trials with all 7 matched peers 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/
-// 0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0, al=41, mk=11; body unchanged): on clean
-// HEAD, entry `tag_index`, `object_slot`, `tag_slot`, `header` ptr, `object_data` ptr, `const` entry ptrs, `detached_nodes`
-// declared first in `if (section_mask_a)`, and `section_mask_a/b & 0xffff` all tie `167` (`795 B`, same code); a single
-// `dword mask_a = (word)section_mask_a;` in `if (info)` (`t07`) hits `112` (`811/808 B, +0x5d, fr=0x13e0, al=32, mk=12`,
-// matching `0xdbcf0..0xdbe4a` incl. both pads to retail's EAX count / EDI mask / EDX bit while hoisting `movzx edi` ahead
-// of `test eax, eax; jle`; NOT kept: one-use local, match-only). On `for/break` (`223, 793 B, fr=0x13dc`): nested
-// `detached_nodes`/`crate` `if`s, `detached_nodes` declared first, `(1 << i) & detached_nodes`, and entry `tag_index` all
-// tie `223` (`fr=0x13dc`); `else first_node = NONE` inside the search loop `216` (`797 B, fr=0x13e0`, keeps `detached_nodes`
-// in memory). Body unchanged at 167.
-// M3 lane GD r55 (14 valid compiled untried fast trials across 2 batches with all 7 matched peers
-// 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58; body
-// unchanged): on clean HEAD, entry `0xffffu` on `tag_index` or `object_index`, byte-ptr tag or object lookups,
-// swapped `(word)section_mask_a/b & (1 << i)`, and inline `(dword)(word)section_mask_a/b` all tie `167` (`795 B`, same
-// code); reading `info->unknowne0` at each loop test (plain or `s_damage_info const *info`) `179`/`179` (`811/808 B,
-// +0x56`, keeps `info` in `EAX` and snaps `movzx edi` after `jle` plus `0xdbcf0..0xdbdd5` verbatim while reloading
-// `[eax+0xe0]` each iteration); nested `if (section_count > 0)` `181` (`795 B`). On `for/break`: a file-local
-// first-set-bit helper `227` (`789 B, +0x1`), two-use `long mask = detached_nodes` inside `while` `223` (`793 B, +0x1`,
-// copy-propagates; + two-use `piece` + `dword mask_a` `248` at `776 B`), `while (detached_nodes > 0)` `223` (`793 B`),
-// and explicit `if (node_count > 0)` wrapping the node loop and crate spawn `214` (`800 B, +0x1`). Body unchanged at
-// 167.
-// M3 lane GD r58 (28 valid compiled untried fast trials across 3 batches with all 7 matched peers
-// 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58; body
-// unchanged): on clean HEAD, existing `word_flags_set`, outer `do/while (detached_nodes != 0)`, `OBJECT_DATUM_GET`,
-// two-use `word mask_a` at entry, and `word mask_a`/`mask_b` in `if (info)` all tie `167` (`795 B`, same code);
-// `dword` `section_count`/`i` and two-use `dword mask_a` at entry both `169` (`795`/`811 B`); `if (info && info->unknowne0
-// > 0)` `181` (`795 B`); right-shift `((word)mask >> i) & 1` `184`; `(word)` tag/object index masks `218`/`218`; narrowed
-// `(word)(1 << i)` `225` (`779 B`); hoisting `long detached_nodes = 0;` to entry after `info` hits `158` (`799/808 B,
-// +0x53, fr=0x13e0`, snapping `0xdbcf0..0xdbd8d` verbatim with `EAX` count / `EDI` mask / `EDX` bit; NOT kept: hoisted
-// local, retail stores `0` at `0xdbdc3`). On `for/break`: outer `do/while` (`!= 0` or `> 0`), fresh `long j` search
-// counter (alone or + `do/while`), and outer `creation` + `do/while` all tie `223` (`793 B, fr=0x13dc`); `node_count > 0`
-// wrapping node loop only `214` (`800 B`); `detached_nodes = 0` after `function_ba690` (local or uninit at entry) `225`
-// (`791 B, fr=0x13dc`), before `if (section_mask_a)` `229` (`784 B, fr=0x13dc`), after `if (info)` `228` (`777 B,
-// fr=0x13e0`), after `attached_nodes` `209` (`777 B, fr=0x13e0`), before `object` `209` (`797 B, fr=0x13e0`), and after
-// `info` `162` (`797/808 B, +0x53, fr=0x13e0`, same `162` with crate spawn outside `if (section_mask_a)`: keeps
-// `detached_nodes` in memory on `for/break` and snaps `0xdbcf0..0xdbd8d` verbatim; NOT kept: hoisted local); diagnostic
-// `dword mask_a` in `if (info)` + `for/break` + `do/while` `247` (`777 B, fr=0x13dc`). Body unchanged at 167.
-// M3 lane 6 r307 (reduced-image screens with 0xdb810, 0xdbb40 and 0xba690, all MATCH; control 167 at 795/808 B, aligned
-// 41, masked 11). The allocator colours the section loop's index (57), then the shared section bit (50), the first mask
-// (2) and the bound (-3); the bit takes EAX. With the bound's priority above zero its EAX preference shows on the bit as
-// a score of 1 and the bit takes EDX, the first mask EDI and the bound EAX, as retail. Forms: the first mask as a
-// one-use `dword first_mask = (word)section_mask_a;` ahead of the loop 112 (811 B: the section loop and the node loop's
-// head pad then retail's, but the mask's load moves ahead of the count guard; match-only, a lead); both masks so 113;
-// the first mask local inside the loop 167 (same code); the test as `first_mask & (1 << i)` 112 (same code); the mask
-// local under `if (section_count > 0)` 181; the shared bit as a `dword bit` local 167 (same code); the bound as
-// `info ? info->unknowne0 : 0` with the loop outside the test 182; the piece search as a `for` with `first_node = i;
-// break;` 223 (793 B), with the mask local 247; the search result as `if (i < node_count) first_node = i;` 170 (810 B),
-// with the mask local 215. Body unchanged.
-// M3 lane 3 r373 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, aligned
-// 41, masked 11). Re-measured: the one-use first-mask local 112 (811 B), with the for/break search 247, the for/break
-// search alone 223. New LEAD 29 (808 B, retail's length, aligned 24, masked 10; match-only): the first-mask local, the
-// search's result as `i == node_count ? NONE : i`, the `unknownc0` store ahead of `unknownbc`, and the piece's object
-// named once under `if (piece_index != NONE)` for its two reads of the node index. Steps: the `==` select on main 169
-// (793 B), on the local 55 (809 B); `i != node_count ? i : NONE` and a break loop with the `==` select 55 each (same
-// code); `while (i != node_count && ...)` with it 112; `i >= node_count ? NONE : i` 167 / 112 (same code); the local as
-// a `long` 112 (same code); the store order on the local 112 (masked 12), with the select 53; on 53: `first_node`
-// uninitialised, declared at the select, `creation` declared first, the piece's havok component named 53 each (same
-// code); the piece object 29. Ablation: without the store order 31, without the select 111 (810 B) with or without the
-// store order. On 29: the for/break search 248 (776 B, frame 0x13dc); without the local 170 (792 B); for/break without
-// the local 224. Left on 29: the mask's `movzx` ahead of the count guard and `test edi, edx` (the local), the search's
-// NONE start (`or eax, -1` ... `mov eax, ecx`), and three scratch-register choices in the creation block (the crate tag
-// loaded ahead of the result copy, `unknownbc` in ECX, the up copy's order). Allocator ledger of the for/break form on
-// 29 (pass 4): the node count 70 (node-state block +90 with nine candidates, search latch +16 with two) against the
-// mask 79 (piece body +52 with thirteen, the hoisted up/forward addresses and the constants 0, 1 and NONE among them);
-// the count would win with two more candidates in the node-state block or one more in the search latch. Body unchanged.
-// M3 lane AO r13 (fast with 0xdbb40 and 0xdb810, MATCH each run; control 167): the for/break search re-measured 223
-// (793 B, frame 0x13dc); the node-record pointer formed ahead of the state test 167; `detached_nodes |= 1 << i` first in
-// the detach block 163 (statement order, gain 4: NOT kept); the state byte cleared after the record writes 167; the
-// section masks copied ahead of the node mask in the creation record 166; the position call ahead of the creation's
-// three field stores 219 (+0xa); `forward` copied ahead of `up` 167; the model and node tests as nested ifs 167;
-// `creation.unknownb8` stored first 167; node_count declared ahead of node_states 167 (same code). Body unchanged.
-// M3 lane 12 r251 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
-// 167, aligned 41, masked 11). Ranking on the NONE-start for/break search (re-measured 223): the node count ranks 70
-// against 80 for two node-loop values and 79 for the detached mask, so a node-loop value takes EDI and the mask ESI;
-// on main's search the count ranks 82 and goes first. The count gains 10 per candidate referenced in the block that
-// holds the node lookup (nine there), 8 per candidate in the search's latch (two) and 4 per candidate in the node
-// loop's latch (three), so retail's search needs 11 more points from those blocks. LEAD, not kept (the aligned count
-// rises): the for/break search with the crate's tag index read once into a named local after the node lookup, for the
-// guard and the creation call, 116 at 808 B (first +0x37, aligned 49, masked 21): two more candidates in that block,
-// the count ranks first, the mask stays in its home and the search is retail's instruction for instruction, but the
-// tag is then read once and kept in a frame cell where retail reads it through the definition at both uses, and the
-// definition and node-count cells swap. That local ahead of the node lookup 154 (808 B); with the one-use first-mask
-// local 131; on main's search 202 (812 B). The crate reference through a two-use pointer local: declared after the
-// node lookup or at the block's top 223 (folded away, the for/break code), declared ahead of the guard 161 (808 B,
-// aligned 81: the search gets an entry test, the states and count swap registers), on main's search 167 (same code).
-// first_node declared with the block's locals, NONE there and again each pass, 223 (same code). The three loops
-// stepped `i += 1`, `i = i + 1` or `++i` 223 on the for/break search, the section loop `i += 1` 167 on main (same
-// code each: the step's constant is no candidate in a latch); both node-count latches as `!=` 223; a per-pass copy
-// of the mask for the search 223 (folded). Body unchanged.
-// M3 lane 3 r375 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B).
-// A forced-ranking search over 40 single decisions on 29 found none lower. On 29: the section loop as a do-while under
-// `if (section_count > 0)` with the first-mask local inside that test 163 (808 B, first +0x37); the for/break search
-// with the crate's tag index named after the node lookup for the guard and the creation call 134 (808 B: the search is
-// retail's, the tag keeps a frame cell and the definition and node-count cells swap); that tag local with the 29 search
-// 231 (793 B); the first-mask local typed `word` and set from the parameter 170 (792 B); the select as
-// `if (i != node_count) first_node = i;` 215 (808 B). Body unchanged.
-// M3 lane 13 r222 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B,
-// aligned 24). On 29: the first-mask test as `m & (1 << i)` 29 (same code: `test edi, edx` stays); the search as a
-// for/break 248 (776 B, frame 0x13dc, the detached mask leaves its home for ESI); the first-mask local declared inside
-// the section loop 170 (792 B, the invariant read is hoisted after the guard but the registers rotate as on main); the
-// mask update `detached_nodes &= ~piece_nodes` after the 0xb7930 call 121 (812 B); the select as
-// `i == node_count ? first_node : i` 215 (808 B, first +0xb, the same code as the `if` form). Body unchanged.
-// M3 lane 11 r232 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; the 29 lead rebuilt at 29, 808 B).
-// On 29: the first-mask local declared at the function's top 199; the section bound read from `info->unknowne0` with
-// no count local 179; the search as a `for` with `break` and the select kept 29 (same code); the NONE preset with
-// `first_node = i; break;` 248 (776 B: that search makes the detached mask a register candidate with a positive cost,
-// 12 against -2 on 29 at identical per-reference costs, so it takes ESI and the frame drops to 0x13dc);
-// `detached_nodes |= 1 << i` first in the detach block 34. Body unchanged.
-// M3 lane 13 r226 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On
-// main: the section tests as `((word)mask >> i) & 1` 184 (first +0x44); the search test as `!((detached_nodes >> i)
-// & 1)` 169 (793 B); `if (section_mask_a != 0)` 167 (same code); the piece guard written `0 < detached_nodes` 217
-// (811 B, first +0xb: the operand order alone turns the entry block); the section loop's test as `section_count > i`
-// 167 (same code). Body unchanged.
-// M3 lane 5 r320 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, aligned 41,
-// masked 11; lane 3 r373's 29 lead rebuilt 29 at 808 B, aligned 24, masked 10, 13 hunks: the first mask's load ahead of
-// the count guard and its test operands, the search's NONE start, the creation block's scratch registers). On 29: the
-// search on its own `node` variable (a while loop, then the `==` select) 29 (same code); the search as a `for` over its
-// own `node` variable that stores the index and breaks, with `first_node` starting at NONE, 248 (776 B, frame 0x13dc);
-// the same reusing `i` with `first_node` declared after `creation` 248; `forward` copied ahead of `up` 34, with the own
-// `node` while loop as well 34. On main: the own-variable for/break search 223 (793 B). Body unchanged.
-// M3 lane 3 r381 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B; the 29 lead
-// rebuilt at 29, 808 B). On the 29 form without the first-mask local: the first section test as `(dword)(word)` of
-// the parameter inside the loop 170 (792 B), both section tests so 170 (the load is hoisted, but main's registers
-// return); the for/break search with `first_node` declared beside the detached mask and set to NONE ahead of the loop
-// 248 (776 B, frame 0x13dc). On 29: the piece's complement named once (`~` of the 0xdb810 result) for the mask update
-// and the creation's node mask 29 (same code; on main 167, same code); the search's test as `!((detached_nodes >> i) &
-// 1)` 113 (808 B). Body unchanged.
-// M3 lane 1 r241 (fast screen with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B). On main:
-// the second section test alone written `((word)section_mask_b >> i) & 1` 201 (811 B, +0x56); the first alone so 203
-// (811 B, +0x44); `info` declared in the `if` condition with the bound read at each test 179 (811 B); the count
-// `long const` 167; the count as a second declarator of the `for` initialiser 167 (both the same code); the info
-// lookup ahead of the definition lookup 227 (first +0x13: the definition load then follows the call). Body unchanged.
-// M3 lane 13 r230 (H2M_FAST with 0xdb810, 0xdbb40 and 0xba690, MATCH each run; control 167 at 795/808 B, +0x58; lane 3
-// r373's 29 lead rebuilt 29 at 808 B). Allocator reading on main: in the section loop the bit (priority 50) and the
-// index (57) are coloured first, the hoisted first mask (2) next and the count last (-3, live over the whole loop but
-// referenced only at its guard and latch), so the count takes EDI; retail's EAX count needs it coloured ahead of the
-// bit. Forms on the NONE-preset for/break search (223, 793 B, frame 0x13dc): the piece loop as a do-while under the
-// existing guard 223 (same code); the detached mask typed `dword` 223; the detached mask declared, zeroed, at the top
-// of the model block (ahead of the node-state read) 203 (777 B, first +0x37); at the top of the `section_mask_a`
-// block 223. On main: the detached mask typed `dword` 167; declared at the top of the model block 177 (799 B). Body
-// unchanged.
-// M3 lane GD r62 (18 compiled untried fast trials + 1 repro across 2 batches with all 8 matched peers 0xdb810, 0xdbb40,
-// 0xd6800, 0xd8a40, 0xa6430, 0xd5b60, 0xd5de0 and 0xba690 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0;
-// body unchanged): on clean HEAD: a `piece_node` local under `if (piece_index != NONE)`, a typed 8-byte node-record
-// struct in the node loop, and a combined `&&` node test all tie `167` (same code); `short i` in the section loop `187`
-// (`811 B`); inner `do { ... break; } while (++i < node_count)` search `223` (`793 B, fr=0x13dc`); `for` search without
-// `break` (`i < node_count && first_node == NONE`) `217` (`808 B, fr=0x13e0`, keeps `detached_nodes` in memory while
-// `node_count` takes `ESI`); `short j` `for/break` search `217` (`810 B, fr=0x13e0`, same `ESI` trade); combined `&&`
-// + `piece_node` on `for/break` `223` (`fr=0x13dc`). On rebuilt `29` lead (`808/808 B, +0x5d, al=22, mk=10`): a file-
-// local component-lookup helper, typed node-record struct, combined `&&` node test, and typed object orientation view
-// all tie `29`; `piece_node` local `53` (`809 B`); `short i` in the section loop `191` (`808 B`); non-`break` `for` or
-// `while` (`i < node_count && first_node == NONE`) `215`/`215` (`808 B, fr=0x13e0`); `for` (`&& first_node == NONE`)
-// with `break` and inner `do/while` with `break` both `248` (`776 B, fr=0x13dc`). Body unchanged at 167.
-// M3 lane GD r64 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xdb810, 0xdbb40, 0xd6800,
-// 0xd8a40, 0xa6430, 0xd5b60, 0xd5de0 and 0xba690 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0; body
-// unchanged): on clean HEAD: a 3-use pointer to `states`, a file-local pointer-taking inline section bit-test helper,
-// `(short)(1 << i)` section OR stores, a `model_index` local ahead of the model guard, `long section_count = 0;` at
-// entry assigned inside `if (info)`, and `long i = 0;` before `section_count` inside `if (info)` all tie `167` (same
-// code); merging the outer guard and loop into `while (detached_nodes > 0 && crate != NONE)` `219` (`795 B`); stepping
-// a `byte *node` record cursor in the node loop `214` (`799 B`). On retail's NONE-preset `for/break` search (`223,
-// fr=0x13dc`): stepping a `byte *node` or typed 8-byte struct record cursor in the node loop (alone or paired with a
-// stepped `node_states` cursor) hits `167` (`797 B, fr=0x13e0`, keeping `detached_nodes` in memory and emitting retail's
-// `or eax, -1; xor ecx, ecx; ...; mov eax, ecx` search, while swapping `node_states`/`node_count` into `EDI`/`EBX` and
-// computing `node` ahead of `jle`; with match-only `dword first_mask` + two-use `piece` `157` at `796 B`, NOT kept); a
-// stepped `node_states` cursor alone `223` (`fr=0x13dc`, `248` with `first_mask` + `piece`); `states` pointer, merged
-// `while`, `memcpy` for `up`/`forward`, and `goto` out of the search all tie `223` (`793 B, fr=0x13dc`); component-wise
-// `up`/`forward` copies `219` (`819 B, fr=0x13dc`); match-only `first_mask` + `piece` + `for/break` + a two-use crate
-// pointer ahead of the guard `149` (`808 B, fr=0x13e0`, adds a search count guard, NOT kept). On the rebuilt `29` lead:
-// `creation.unknownb8 = true` ahead of `unknownc0`/`unknownbc` `30` (`808 B`). Body unchanged at 167.
+// Matched. Retail zero-extends the first section mask into EDI once ahead of the section loop and reloads the second
+// mask from its argument slot on every pass (the `movzx ebx` between the two tests), with the count in EAX and the
+// shifted bit in EDX. The second test reads `section_mask_b` once through a volatile view of the parameter's own
+// address (the single volatile read of a function's own parameter that the review rules allow). With a plain read the
+// emitted reload is the same, but the hoisted zero-extension is one more register candidate at the loop head: the
+// shifted bit then outranks the info pointer (50 against 48) and count, mask and bit rotate to EDI, EDX and EAX
+// (score 170); a forced-ranking search on that form matches with the bit's rank lowered 50 -> 47 and nothing else.
+// The node bytes are signed, so their sentinel is the same NONE constant as the search's start and the record's long:
+// one shared constant keeps the detached mask in memory and the frame at 0x13e0. The search for the first detached node
+// starts from NONE and breaks, as retail's does, and the piece's object is looked up once for both of its uses.
+// Each part is needed: without the piece pointer 24, with a `while`/ternary search 126, with unsigned node bytes 221,
+// without the volatile read 170.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
@@ -6968,7 +6126,7 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 		{
 			if ((1 << i) & (word)section_mask_a)
 				object->unknowne0 |= 1 << i;
-			if ((1 << i) & (word)section_mask_b)
+			if ((1 << i) & *(word const volatile *)&section_mask_b)
 				object->unknowne2 |= 1 << i;
 		}
 	}
@@ -6983,24 +6141,24 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 		havok_component_node_states_get(component, &states);
 		if (section_mask_a)
 		{
-			byte *node_states;
+			char *node_states;
 			long node_count;
 			long node_records;
 			long i;
 			long detached_nodes = 0;
 
-			function_ba690(object_index, &node_count, &node_states, NULL, &node_records);
+			function_ba690(object_index, &node_count, (byte **)&node_states, NULL, &node_records);
 
 			for (i = 0; i < node_count; i++)
 			{
-				if (node_states[i] != 0xff)
+				if (node_states[i] != NONE)
 				{
 					if (!(attached_nodes & (1 << i)))
 					{
-						byte *node = (byte *)node_records + i * 8;
+						char *node = (char *)node_records + i * 8;
 
-						node_states[i] = 0xff;
-						node[0] = 0xff;
+						node_states[i] = NONE;
+						node[0] = NONE;
 						node[1] = 0;
 						node[2] = 0;
 						*(long *)(node + 4) = NONE;
@@ -7015,10 +6173,14 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 					long first_node = NONE;
 					s_damage_object_creation creation;
 
-					i = 0;
-					while (i < node_count && !(detached_nodes & (1 << i)))
-						i++;
-					first_node = i < node_count ? i : NONE;
+					for (i = 0; i < node_count; i++)
+					{
+						if (detached_nodes & (1 << i))
+						{
+							first_node = i;
+							break;
+						}
+					}
 
 					dword piece_nodes = function_db810(object_index, first_node);
 
@@ -7037,11 +6199,15 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 
 					long piece_index = function_b7b40(&creation);
 
-					if (piece_index != NONE && DAMAGE_OBJECT(piece_index)->node_index != NONE)
+					if (piece_index != NONE)
 					{
-						havok_component_node_states_set(
-							(s_havok_component *)(g_51e9b8->data + (DAMAGE_OBJECT(piece_index)->node_index & 0xffff) * 0xa0),
-							&states);
+						s_damage_object *piece = DAMAGE_OBJECT(piece_index);
+
+						if (piece->node_index != NONE)
+						{
+							havok_component_node_states_set(
+								(s_havok_component *)(g_51e9b8->data + (piece->node_index & 0xffff) * 0xa0), &states);
+						}
 					}
 				}
 			}

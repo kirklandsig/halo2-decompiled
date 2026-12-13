@@ -3052,6 +3052,34 @@ real magnitude3d(vector3f const *v);
 // direct component-wise `relative`/`edge` 628 (2909 B, frame 0xb968); `vector3d_from_points3d` + `dot3f` for `along`
 // 621 (2862 B, frame 0xb958); a pointer to the first vertex formed ahead of `next` 474 (2883 B, cursor stays in EBX). Body
 // unchanged at 343.
+// M3 lane GB r127 (18 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, frame 0xb964,
+// 635/629 insns, aligned 151, masked 79; body unchanged): standalone on main: `if (dot < 0.0f) { inside = false;
+// continue; }` 343, plain `(i, k, j)` dot/squared-length at `amount`, `edge` and `difference` 343, file-local `b`-first
+// cross helper at `side` and `perpendicular` 343, `&prism->plane.i` and `&prism->points[...].x` at `function_120790`
+// 343, and existing `vector3f_add_scaled` on `projected` and `candidate` 343 (all same code); inline squared-distance
+// helper dropping `difference` 534 (2916 B, 639/629 insns). On the held 112 lead (repro 112 at 2875 B, 629/629 insns,
+// aligned 93, masked 28): `continue` instead of `else` 112, plain `(i, k, j)` dot/squared-length 112, and `const &`
+// prism reference 112 (all same code); `relative` computed in `(k, j, i)` order 642 (2920 B, frame 0xb95c); unstaged
+// `side` cross in `(k, j, i)` order 493 (2892 B) or `(j, i, k)` order 494 (2892 B, matches `amount`/`edge` dot schedule
+// by spilling both `side.j` and `side.i`, confirming `side` stays `(i, j, k)`); force-inline helper for the edge-closest
+// `else` arm 635 (2916 B, frame 0xb968), for the edge test from `relative`/`edge` 600 (2901 B), and for the whole vertex
+// step 471 (2868 B, 628/629 insns, vertex cursor stays in EBX and `relative.i` still spills); ternary `clamped` 601
+// (2885 B, frame 0xb95c); `along` in `(i, j, k)` order 472 (2878 B); `if (count > 8) count = 8;` 591 (2896 B). Body
+// unchanged at 343.
+// M3 lane GD r68 (17 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, 635/629 insns;
+// body unchanged): on main (8 trials), `relative` computed ahead of the second `function_120790` call (or using its
+// return value directly) 623 each (`2903 B, +0x1`), inlining `amount` into `point_offset_along_vector` 520 (`2904 B`),
+// stepping a `point2f const *` pointer after the first reconstruction 602 (`2901 B, +0x13`), reordering `0x120790`
+// parameters to `(point, plane, axis, side, out)` across both callers 520 (`2904 B`, `0x120790` stays MATCH and
+// `0x17dd80` unchanged at `403`); swapped `dot3f(&relative, &perpendicular)`, `dot3f` for `length_sq3f` on `edge` and
+// `difference`, and prism-scope vector declarations all tie 343 (same code). On the held 112 lead (repro 112 at
+// `2875 B, 629/629 insns, al=82, mk=27`; 9 trials): `relative` ahead of second reconstruction (direct or via return
+// value) 349 each (`2886 B, +0x1`), inlining `amount` 474 (`2883 B`), stepping `point2f const *` 511 (`2876 B, +0x13`),
+// reordering `0x120790` parameters 474 (`2883 B`), `(j, i, k)` `edge` squared length + swapped `amount` dot 575
+// (`2888 B`), while swapped `amount` dot, `dot3f` for `length_sq3f`, and prism-scope vector declarations all tie 112
+// (same code). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

@@ -558,6 +558,31 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // kept: retail at 0x1fcfe9 is a plain `else` with no `cmp 2`, positional length-shift only and worsens `al`/`mk`);
 // flipped `!function_1c8d20` arms 1093 (`5128 B, al=455, mk=269`, NOT kept: swapped `if/else` and worsens `al`/`mk`).
 // Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r129 (16 compiled untried clean single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220,
+// 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=489, mk=292;
+// body unchanged): `actor->state != 4` in `special_mode > 0`, `special_delay` first, `1.0f + unknown_radius`,
+// `ramp->seconds` first, negated-nonzero cluster bool, and `actor->state != 0` in blend failure all tie 1101
+// (identical 5112 B code); `real delta = ramp->end - ramp->start` 1101 (`al=490, mk=294`); `if (!linear)` skipping
+// false `unknown7a8` store 1106 (`5108 B, al=491, mk=295`); `word_flags_set` for `unknown6fc |= 1` 1107 (`5108 B,
+// al=446, mk=289`); `in_range_check && !actor->unknown48b` 1117 (`5100 B, fr=0xb0`); explicit `+=` `aim_offset` alone
+// (and with `actor->state != 4`) 1123 (`5096 B, al=492, mk=291`); calling `function_1469f0(0.33f)` for `period` 1132
+// (`5096 B, fr=0xb0`, stays a call); bitfield union for tail `flags810` 1161 (`5056 B, fr=0xb0`); `aim_point_base` +
+// `aim_point` pointers in State 2 1175 (`5044 B, fr=0xb4, mk=218`); nested ternary `function_1e4220` 1276 (`5112 B,
+// al=486`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GC r65 (20 compiled untried single-file fast trials across 2 batches with 0x1c8df0, 0x200110, 0x1fe0e0,
+// 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456,
+// mk=396; body unchanged): `1.0f <= x || x > 0.0f` and `(1.0f < x ? 1.0f : x) > 0.0f` on follow/lead, `dot3f` facing
+// test (`al=454, mk=394`), `short cluster` local, and `unknown6fc` bitfield union all tie 1101 (`5112 B, fr=0xac`);
+// `scale = 1.0f` inside each fire branch 1097 (`5140 B, al=444, mk=390`, -4 under bar); `aim_point_base` pointer alone
+// in State 2 1108 (`5104 B, fr=0xac, al=420, mk=340`); `vector3d_from_points3d` on `aim` 1109 (`5104 B, al=448`);
+// `point_offset_along_vector` on min-range adjust or all three State-2 offsets 1113 (`5100 B, al=452`); `vector3f_add`
+// on `aim_point` alone 1117 (`5096 B, al=432, mk=371`); `fire`/`second_barrel` declared at Outputs (`t09` 1127 at `5092
+// B, fr=0xb0, al=428`, + `scale = 1.0f` in arms 1119 at `5104 B, fr=0xac, al=423`); `aim_point` pointer alone 1182
+// (`5040 B, fr=0xac`); `[0,1]` clamp ternaries (`lo`-first or `hi`-first) 1087 (`5120 B, fr=0xb4, al=443-447, mk=421`)
+// and a 3-site file-local inline clamp helper (blend/follow/lead) `lo`-first 1099 / `hi`-first 1031 (`5108 B, fr=0xb4,
+// al=460, mk=434`, NOT kept: grows frame away from retail's `0xa4`, emits an extra 3rd `comiss`, and worsens `al`/`mk`;
+// `hi`-first ternary + `vector3f_add` + `scale` in arms 1101 at `fr=0xb0, al=407, mk=323`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

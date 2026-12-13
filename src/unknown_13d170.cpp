@@ -1860,6 +1860,22 @@ struct s_physical_block_iterator
 // entry/walk (`254`, 1213 B, `+0xb`), passing `&size` or `const &` to that helper shifts to `ret 8` (`335`, including
 // `do...while` and `pages++` return variants), `new_block` assigned at end `187`, `pool` local `143`, `best_offset` local
 // `76`, `busy` without `continue` `369`, and `current != NONE` first `378`. Body unchanged at 201.
+// M3 lane 6 r318 (reduced-image screen with 0x13d320/0x13d830/0x13d950, all MATCH each run; control 201 at 1214 B):
+// case 0 through a block-scoped `bool older` initialised by the test and copied to the result 286 (1182 B), with both
+// ages `MAX(x, 0)` 260 (1193 B); the default arm as `case 2:` with `default: __assume(0);` 201; `better` declared ahead
+// of the pages test 201; the default comparison written `candidate->pages * best_age < best.pages * age` 201 (the 201s
+// the same code). Body unchanged.
+// M3 lane GB r128 (15 compiled untried fast trials + 1 repro with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc, fr=0x1054, al=121, mk=93; body unchanged): dropping `s_physical_block_iterator` for plain
+// `s_record_pool_iterator` shrinks the frame to `0x1050` (`+0x1`; 212 on HEAD, 82 on the 68 lead), confirming the
+// wrapper struct is retail's `0x1054` frame. On clean HEAD: sibling `function_13d8b1`, `pages + best.offset`, and a
+// shared `limit` pointer across entry and closing clamp all tie 201 (same code); reordering cases to `default, 1, 0`
+// without the case-0 helper gives 204 (`al=119, mk=84`). On the `blocks`-local two-stage lead (68 at `1213/1213 B,
+// +0x338, al=64, mk=48`): `function_13d8b1`, `pages + best.offset`, both together, shared `limit` pointer, `long const
+// &size` in the page-count helper, and pointer out-parameter page-count helper all fold to 68 (`scEDI=0, resEDI=0`);
+// hoisting `entry->previous = NONE` above the head `if/else` gives 67 (`al=56, mk=31`, still `scEDI=0, resEDI=0`). Body
+// unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
