@@ -953,12 +953,31 @@ struct s_flagged_keys
 // On 65, a write cursor for the flagged subset / both outputs with count from
 // the end at collection 97/138, separate arrays 83/141, count at sort 141/140.
 // NOT kept: one-use key and one-caller helpers. The guard and latch still share a load.
+// AC706, key read in the flagged arm before the count. Passing and returning the remembering iterator
+// with fieldwise copy construction / assignment / both / direct construction then assignment scored
+// 106/137/180/158 with the scan and setter, 107/172/99/99 with the remembering step and null owner at end.
+// The 106 has both bound reads and the 0x198 frame, but carries the salted handle and takes 423 bytes.
+// Clearing the handle / ending at capacity / resetting / returning an empty or detached iterator gave
+// 116/114/103/124/131. Copying only owner, slot and typed datum, retaining / resetting / detaching at end
+// gave 108/88/74. Testing for end, vacancy or occupancy per bit with the count by value / reference /
+// pointer gave 56 each (403 bytes, bound in EDI). Searching that bitmap view by for or while 123/125/125
+// each (0x19c190 at 6). NOT kept: one-use key, one-caller helpers and no improvement over the key alone.
 // AC r700, key read before advancing the flagged count. Returning pool and slot by member, value or const
 // reference, replacing both, replacing on success or changing only the slot with the existing datum setter
 // 73/73/73/84/81/132 for either index scan. Keeping the datum with the pool and slot, return / replace /
 // replace on success, either scan 93/93/96, pool step 71/71/71, remembering step 71/71/71.
 // The two 96s grow the frame to 0x1a4, the rest keep 0x198. All save the bound across the bitmap
 // loop, even the 393-byte slot updates. Body unchanged.
+// M3 lane GB r124 (12 untried compiled fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91, al=17, mk=9; body
+// unchanged): on 65 base, `s_flagged_keys` constructor zeroing count 134 (`393 B, +0x0`), pointer-returning slot
+// method 66 (`+0x90`, still reads key after count), `binary_search_4byte(...) >= 0` 64 (`399 B`, -1 under bar),
+// 12-byte iterator class with constructor, sorter declared after `flagged`, and `keys` array struct wrapper all tie
+// 65 (same code). On the match-only value-taking push 51 base (`+0x11d, al=6, mk=5`): guard reading `data` and latch
+// reading `iterator->data`, pointer-stepped scan index (`long *`), `s_record_pool &` scan parameter, and naming the
+// search result all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `for (;;)` with inner bound break 74 (`416 B`);
+// early datum return inside the scan loop 41 (`393 B, +0x11d, al=11, mk=10`, drops `cmp eax, -1` while still hoisting
+// the bound into `edi`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

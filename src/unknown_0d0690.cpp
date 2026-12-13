@@ -2464,6 +2464,27 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // Accumulating in color2 on current / 288 square-sum order, vector3f_add_scaled 514/537, adding
 // the primary directly or after scaling 574/555 or 579/551, adding to the primary in color2
 // 583/564 or 580/576. All ten grow the frame to 0x2c, 0x3db00 8, 0x3dfe0 14, 0xd4080 486.
+// The scan still tests EBX before EAX. A row or flag reference or a flag pointer 523, a block
+// subscript 501, either reference through it 523, either direct reference with a mask local 525.
+// fog_color_add_scaled from color2, base, lightmap or a separate product 514/530/530/529, with
+// two vector3f_scale calls 635/549/549/530. Both color2 forms lose 0x3db00 and 0x3dfe0.
+// real_pin on curve samples 501, scalar clamps 509, RGB pins 568, all 559. The RGB versions
+// lose the same callers. scale_particle_vector_2b in lighting_normalize_ordered 501 or 288 on
+// the earlier square-sum order. function_13bb40 on all four curve results 523. On the 288 /
+// 138 orders 299/379, with lightmap times base 224/373. NOT kept: the 224 form held as a patch
+// moves the lightmap and bias, square, pins and scales and reverses the product. 2193 B, 566
+// instructions. The lightmap spills and call positions agree, but base red uses XMM3 for XMM1.
+// Returning the doubled RGB product to vector3f_add_scaled or vector3f_add 517/520, nesting
+// both scales 549/552. On the square-sum order with lightmap first 417/446 and 534/504.
+// On 224, guarded cursor with row reference 540, plain guarded cursor 430, countdown with row
+// reference 587, advancing subscript 633. The 430 gets TEST EAX,EBX but outlines normalize3d.
+// With function_13bb40 / original conversion the plain guarded walk is 430/426. Keeping direction0
+// inline with lighting_normalize_ordered gives 180/176, with length_sq3f 136/126. NOT kept: 126
+// held as a patch needs the inverted scan, moved setup, pin and scale order and swapped product.
+// 2191 B, 566 instructions, no padding. Branch displacement at +0x19, then base red XMM3 for XMM1,
+// blend scheduling, axis and direction loads in the rotation and first scale products differ.
+// Both shared square sums alone 526. On 126, color1 pointer throughout 359, named complementary
+// weight after or before the clamps 287/356, primary term first or its weight first 126 each.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3313,6 +3334,20 @@ real function_30bf0(vector3f *vector);
 // reference-parameter and axis-first rotations tie !mobile at 39 (mk=8), basis_dot_xzy rotation 62, by-value rotation
 // return 272, cross3f rotation 78, k ahead of luminance 85 (inline 60), flat dest + rotate_vector_146320 86,
 // rotate_vector_170d70 91 (flat 90), renamed dest/angle 85. Body unchanged at 215.
+// M3 lane GD r66 (95 untried compiled fast trials across 7 batches with 0xd37f0 501 and all 10 matched peers MATCH
+// every run, 0 caveats; control 215 at 1870/1870 B, +0x1c, al=111, mk=61; body unchanged): on clean main, a
+// file-local axis-first rotation helper 199 at 1870/1870 B (al=101, mk=32; NOT kept: one-caller helper), in-place
+// per-channel final pins 205 (1871 B, mk=25), k/i/j dot rotation 377, vector3f blend 435. On the match-pursuit
+// split-factor blend-and-turn base (early square, mobile test-set flag, split factor across luminance, named scale0
+// and delta, per-channel final pins; held as a patch, NOT kept: match-only forms): reproducing the 16 form (1870 B,
+// +0x3dd, al=15, mk=5) via a local axis-first rotation helper, then staging the dot (k, i, j) and three component
+// sums inside the rotation helper reaches 25 at 1871/1870 B with al=9, mk=5 (484 of 493 instructions byte-identical,
+// fixing all i/j/k add-order diffs of the 16 form; only the four axis.j products keep axis.j on the LHS instead of
+// retail's RHS, with the j projection product adding 1 byte); flat without the blend-and-turn helper scores 30 (al=12,
+// mk=8) with staged rotation or 23 (1871 B, al=18, mk=16) with axis-first rotation; combining single-expression dot
+// with staged component sums 27 (al=11, mk=9), separating only `- cross * sine` 33, pre-naming projection/cosine
+// products 31 (1870 B, +0x3b3), taking angle inside rotation 27, dot3f 27, basis_dot_xzy 31/44, cross3f 55,
+// cross-before-dot 37, direct global axis 232, record-pointer rotation 48, no dest pointer 20/38. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

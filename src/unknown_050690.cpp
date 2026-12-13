@@ -371,6 +371,30 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // +0x30). Forms: the colour time named ahead of the colour-curve call 560; the colour declared at the strip body's top
 // 560; the strip pointer as `arc->strips + m` 560 (the three the same code); the alpha stored ahead of the colour-curve
 // call 570. Body unchanged; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GB r123 (10 untried single-file fast trials with 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and
+// 0x131e50, all MATCH each run; control 560 at 3694/3578 B, +0x19, fr=0x19a4): calling unpack_color3f directly under
+// `if (data && size > 0)` (as in 0x4f010 and 0x157020) 630 (3671 B, fr=0x19a0: proves 0x13be80's parameter cell gives
+// retail's 0x19a4 frame, and 0x131bb0 still expands); that with nested `if (data) { if (size > 0) ... }` 681 (3746 B,
+// fr=0x19a0); outer `i` loop as `while` 940 (3698 B); all five loops as `while` 956 (3703 B), + direct unpack 934
+// (3679 B); `if (count > 1)` wrapping the strip `for` loop 560 (same code); all structured blocks (no early returns or
+// continues) with exact fade 560 (same code), with a `ratio` local 896 (3646 B), + direct unpack 879 (3623 B); cone
+// steps via `vector3f_add_scaled` 560 (same code). All 10 single-file trials keep 0x131bb0 expanded (24/25 calls).
+// Restored diagnostic (`NOT kept: flag`): `/Ob1` on 0x131bb0's file keeps all six functions there MATCH (retail calls
+// all six out of line everywhere, including 38 B 0x1318a0 and all 24 callers of 0x131bb0) and drops 0x508d0 to 286
+// (3580/3578 B, 843/842 insns; only 83 non-offset diff rows remain, plus the 2-byte `short` vs `long` sequence arg
+// to 0x4f7e0 and 4-byte stack-slot order). Body unchanged; still BLOCKED-BY 0x131bb0's expansion.
+// M3 lane 16 r268 (H2M_FAST with 0x507e0, 0x50690, 0x516d0, 0x13bb90, 0x13be80, 0x131bb0 and 0x4f7e0 317, the others
+// MATCH each run; control 560 at 3694/3578 B). The strip sequence parameter of 0x4f7e0 as a long on main 557 (3692 B,
+// retail's movsx push in place of our zero-extending word load; a 3-point gain, not kept). Diagnostic base, restored
+// (`/Ob1` on 0x131bb0's file, 286 as in r123): with the long sequence parameter 230 at 3578 B, 53 rows differ once
+// aligned with registers and offsets masked. On that base: the scale stored after the origin copy 232; the material
+// word stored ahead of the ray 230 (51 rows); the effect tag read ahead of the fraction and end-point stores 230 (47);
+// both 230 (45, retail's order at both places, positional only); the copy count clamped ahead of the draw selection
+// 244. What still differs there is mostly the order of the 4-byte homes below the transform pair: retail keeps the
+// copy count at the same cell as ours, then the fade and the definition, with the to-camera vector and the ray (one
+// shared 12-byte cell in both) last, just below the transforms; ours puts that cell first (13 references, density
+// above the 4-reference homes), so retail's count for that cell is at most 12. Body unchanged; still BLOCKED-BY
+// 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

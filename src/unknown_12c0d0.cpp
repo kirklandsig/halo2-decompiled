@@ -1903,6 +1903,27 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // return default-texture helper `213`; default-texture helper with a local (`= NULL` or uninitialised texture or
 // resource local) `218` (`664 B`, drops `result=ESI`); `(word)` touch cast in `0x12c990` `305` (breaks `0x12c990` 34
 // and `0x12c450` 12). Body unchanged at 188.
+// M3 lane GD r64 (24 compiled untried fast trials across 2 batches with all 9 peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH throughout, 0 caveats; control 188 at 651/658 B,
+// +0x16; body unchanged): on HEAD 188: swapping `0x12c990`'s `(request, wait)` parameter order to `(wait, request)`
+// (updated at definition and calls), `if (!candidate) continue;` in the fallback loop, `long flags`, `loaded = NULL`
+// beside `result`, and `long const &` block index in `0x12c990`'s `else if` all tie `188` (`651 B`, same code); nested
+// `if (result) return result;` + `failed = true` switch and two-use `throttle = g_4e6470` + `failed = true` switch both
+// `198` (`669 B`); nested `if (g_4e6470 > 0)` with a named format-match bool `209` (`661 B`). On E1 + repeated
+// `priority = 2` + `failed = true` switch: `(wait, request)` and `throttle` local both tie `220` (`669 B`); `throttle` +
+// `format_mode` locals `224` (`671 B`). On single-assignment nested throttle (`224`): `(wait, request)`, full single-exit
+// (both `0x200` and shared return), nested `if (result) return result;`, `if (!candidate) continue;` with loop priority 2,
+// `if/else` `wait` store, and format-match bool all tie `224` (`671 B`); shared-return single-exit alone `220` (`667 B`);
+// `0x200` single-exit alone `205` (`679 B`); `priority = 2` before `level` `232` (`679 B`). On the held `65` lead:
+// `(wait, request)`, `if (!candidate) continue;` with loop priority 2, and `long const &` in `0x12c990`'s `else if` all
+// tie `65` (`656 B`); `priority = 2` before `level` `111` (`665 B`). Body unchanged at 188.
+// M3 lane 11 r239 (fast screen with the nine matched peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820,
+// 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0, all MATCH every run; control 188 at 651 B): retail keeps the bitmap in
+// EBP and the result in ESI from the entry block, with a zero in EBX after the load call; ours colours the bitmap
+// into ESI. `request` and `unscaled` declared `bool const` 188 (same code); the result's declaration and NULL moved
+// after the scale block, beside the restricted flag, 196 (653 B); `failed` declared beside `waited`, just ahead of
+// the load call, 203; that with `waited` initialised false 203; `waited` and `failed` declared ahead of the priority
+// chain 206. Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

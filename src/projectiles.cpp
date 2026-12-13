@@ -2750,6 +2750,12 @@ real game_time_get_seconds(void);
 // wander direction through direction_from_angles with point_offset_along_vector 345 (a listed form); the lead written
 // `target_speed * lead_factor * time` 332 and the drift angle from the clock call with no time local 332 (same code
 // each). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0xf86f0 MATCH and 0xf8eb0 each run; control 332, 0xf8eb0 982). Lane 4
+// r318's lead rebuilt at 106 (1463 B, +0x20d; 0xf8eb0 1025 at 4694 B: its call site is then retail's push and EBX
+// setup, the rise comes from its own frame, 0x114 against retail's 0x118 from the first instruction). On the lead: the
+// direction declared ahead of the aim-point record 106 (same code); the cross given the up global directly 109; the up
+// pointer declared after the axis 106 (same code); the up pointer at function scope after the distance 336 (1472 B);
+// the lead time pinned in one statement 154 (first +0xf4). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3388,6 +3394,16 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // crosses 997 (4658 B; movement `cross3f` + `cross3f_staged` ties 982 at 4682 B); calling matched `function_b77d0` in place
 // of the velocity-update expansion 1154 (4542 B, stays a call under /Ob1); collision `if (collision_count != 10 && action != 2)`
 // on this base 1028 (4687 B). Body unchanged; still BLOCKED-BY 0xfaa30.
+// M3 lane 2 r228 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330, all MATCH each run;
+// control 982 at 4682 B, aligned 665, slots masked 541). Flag 5 through bit_vector_set re-measured 1045 (as listed).
+// Forms, none lower: 0xfaa60's collision count as a `long` parameter 1043 (4706 B); projectile_object_predicted as an
+// early `return false` for the other modes (retail's `setne; test` at both sites) 999 (4693 B; 0xfaa60 1165); the
+// rotating turn's results copied member by member into forward and up 1117 (4584 B); the rotating turn's cosine and
+// sine named 1059 (4643 B); cosine and sine named once for both turns 1033 (4685 B, frame 0x11c). Reading: retail
+// stores each rotated component straight into forward and up (all three inputs loaded first, no temporary); ours
+// stores a temporary and copies it with integer moves. With the expanded 0xfaa30 copies holding the table offset in
+// ESI, retail reloads the target index after 0xbadc0 where ours keeps it in EDI. Body unchanged; still BLOCKED-BY
+// 0xfaa30.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -4055,6 +4071,26 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // parallel_scale before dot and perpendicular_scale after perpendicular 1117 (4808 B, mk 399; NOT kept: statement
 // order); second damage hit_material word local 1193 (4776 B); sound request unknown02 before flags 1168; potential
 // without ternary 1204 (4792 B); falloff if/else with (1 - d/s) * unknown188 1174 (4828 B). Still BLOCKED-BY 0xfaa30.
+// M3 lane 2 r228 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200, all MATCH each run; control
+// 1125 at 4808 B against retail's 4828, aligned 549, slots masked 397). Forms, none lower: the direction through the
+// header's normalize3d 1233 (4776 B); the vitality arm's +0x10a flags read as the field's `word` (retail's `mov al;
+// shr al, 2; test al, 1`, as matched 0xed710 reads it) 1194 (masked 395); `word response_type` 1126, with the
+// response and potential_response fields `word` as well 1126 (same code); the stop arm's three flag sets through
+// bit_vector_set (retail's three separate in-memory stores) 1133 at retail's 4828 B; the word read with
+// `word response_type` 1194, with the stop-arm sets 1199 (4840 B), all three 1199; the drift flag (bit 13) through
+// bit_vector_set 1220 (4792 B), that with the stop-arm sets 1183 (4828 B); the collision count as a `long` parameter
+// (retail's callee compares a dword, its caller sign-extends the push) 1146 (4792 B; 0xf8eb0 982 -> 1043). Reading:
+// retail tail-merges the two `*velocity = *g_4687a4` copies (the stop arm's and the final else's) into one block at
+// 0xfb6af; ours loads g_4687a4 ahead of the chain's first test, so the copies take other registers and stay apart.
+// Body unchanged; still BLOCKED-BY 0xfaa30.
+// M3 lane 16 r268 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200 MATCH, 0xf8eb0 982; control
+// 1125 at 4808/4828 B, aligned 705, masked 318). Retail's one remaining call to 0xfaa30 is the settled block's (after
+// the 0xb9b90 call); the speed test's and the tail switch's three are expanded. Diagnostic, restored: 0xfaa30 marked
+// `inline` 1172 at 4864 B (all four expand; aligned 686, masked 306). Forms: the effect array declared ahead of the
+// sound array 1125 (same code); the zero-speed fallback ahead of the array stores 1125 (aligned 711); the velocity
+// noise as `length += ...` 1125 (same code); the material read after the direction copy 1133; the noise scaling
+// through vector3f_scale 1125 (same code); the speed square through dot3f 1125 (same code). BLOCKED-BY 0xfaa30.
+// Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

@@ -1622,6 +1622,28 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // bits or slot modulo 32 scored 56/106 with the field/copy. The default team byte
 // for both the shift and call scored 108/33. At 33 the input cursor is EDI, but the
 // shift uses BL and the session stays in ESI. Both callers scored 69/94 throughout.
+// AC706, indexed member copy under the positive count guard and a per-slot mask memcpy. With the stored
+// pair, constructing the variant and summary together, filling them in place or passing the variant to
+// the constructor, with or without a link to the index field, all 36. Taking either or both table fields
+// by reference before selection, or selecting with references, pointers or member pointers 36 each.
+// Carrying machine / player / both presence results 151/152/150. Using the indexed record's position for
+// team / bit / both / opposite lookup / all three, input 149/190/147/131/129, output 150/164/158/146/141.
+// Success set per path / from presence then after rebuild / inactive or published jump to one return /
+// success before the limit updates, stored pair 36/36/36/36/152 (session in ESI, callers 69/94), direct
+// tests 8/8/8/8/152. The 8s leave the second LEA after the branch and rotate the summary and mask.
+// NOT kept: one-use mask copy and redundant count guard, result order or single-exit jump. Held as a patch.
+// AC707 used success on each path, an indexed member copy and a per-slot mask memcpy. Within the
+// flag arm, copying or binding the machine / player / both pointers before one exit gave 5/10/36.
+// At 5 the players LEA still follows the branch and reuses EAX. With both pointers, binding field
+// addresses for the index, roster or count 36, members 108, players 37. Full slot copies 36, team
+// byte for shift and call 33. Copying the session at the tables or summary 164/182, indirect 175.
+// Binding transfer source / destination / both 36/44/37, staging the machine 36, byte copies 108/109.
+// Using the machine word array's bounds via a reference or stored start 4, direct field bounds 36.
+// At 4 both callers match but the second LEA uses EAX+0x6c in place of EBX+0x4f90, changing two
+// branches and padding. Preincrement tests for players / members / both 202/37/203, advancing at
+// entry 207/143/235. One-based player number 130, postincrement in the player test 224.
+// Selecting the session under the flag 36/149, using it for only the player / machine 153/137.
+// NOT kept: one-use copies or references, extra count guard and result order. Held as patches.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

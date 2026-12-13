@@ -2574,6 +2574,31 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // value looked up with the group just stored to `out` (a second path to the same value, match-only) 849 (2780 B); the
 // machine-user scan's test as `memcmp(...) == 0` 855 (same code); the rating read after the identity and group copies
 // 855 (same code). Still the link's inline choices at the top lookup and the capacity switch. Body unchanged.
+// M3 lane GB r124 (10 untried compiled clean fast trials with all 17 matched peers 0x73530, 0x63220, 0x631f0, 0x192e60,
+// 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30
+// and 0x91f00 MATCH each run, 0 caveats; control 855 at 2796/2828 B, +0x2, fr=0xd0, 835/798 insns, al=791, mk=454; body
+// unchanged): `long player_count = summary->player_count;` reused for `available` 922 (`2724 B, fr=0xd4, al=714, mk=443`);
+// `adding_group` declared after `available` 857 (`2796 B, 834 insns`); group loop `long rating = out->first[j];` before
+// guest test 881 (`2780 B, fr=0xd4, al=774`); `if (ratings_party_limited(variant))` for add_mask maximum ties 855; all
+// four combined 881 (`2780 B, fr=0xd4, al=774`); plain indexed histogram loops with `word histogram[16]` 902 (`2756 B,
+// fr=0xd4, al=724, mk=444`), and with scoped `machine_ids` + `memset` `long histogram[16]` 940 (`2712 B, +0x8, exact
+// fr=0xb4, al=666, mk=423`); `if (ratings_party_limited)` + `if (!balance_teams_by_count)` + early excess `{ result =
+// false; return result; }` 875 (`2784 B`); early excess plain `return false;` 868 (`2776 B, al=789, mk=452`); `if/else`
+// add_mask minimum 855 (`2796 B, al=799, mk=464`). Still BLOCKED on the link's inline choice for top `0x192e60` and
+// out-of-line `0x193300`/`0x631f0`. Body unchanged at 855.
+// M3 lane GA r128 (16 compiled untried post-0x91f00 fast trials with all 17 matched peers 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0, 0x91e30 and 0x91f00 MATCH throughout, ret 4, 0 caveats; control 855 at 2796/2828 B, +0x2, fr=0xd0, al=945,
+// mk=365; body unchanged): `function_1934b0` + `1934d0`/`1933d0` at `add_mask` (`829` form on 855 base) 859 (`2804 B,
+// al=925, mk=344`; + `first` ternary + chained `NONE` 859); `function_193440` at all 3 sites 865 (`2792 B, al=897`);
+// `function_1933d0`/`1933a0` at all sites 861 (`2788 B, al=861, mk=333`); result-first `ratings_party_spread` 867 (`2792
+// B, al=878`); all 5 matched `0x193xxx` accessors + result-first `ratings_party_spread` 868 (`2784 B, al=717, mk=290`);
+// `!function_193490(variant)` 857 (`2788 B`); `hist1` / `hist2` indexed `for` loops alone 892 / 922 (`fr=0xd4`);
+// `function_1934d0` alone, `first` ternary (`cmove`), opening `{ result = false; return result; }`, `type == 5 &&
+// machine_count > 0`, chained `NONE` init, and `do/while` inner `0x1931a0` loop all tie 855 (same code); group-loop
+// local `total`/`rated`/`sum` accumulators 834 (`2812 B, al=1053, mk=362`, NOT kept: positional only, worsens aligned
+// diffs and retail updates `out` arrays directly in memory). Still BLOCKED on top `0x192e60` expansion vs out-of-line
+// `0x193300`/`0x631f0`. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
