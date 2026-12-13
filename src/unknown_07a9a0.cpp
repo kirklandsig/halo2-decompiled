@@ -2644,6 +2644,19 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // epilogues 941 (`2712 B, fr=0xb0, al=1212`); shared `group_count` local across both `long histogram[16]` passes 904
 // (`2744 B, fr=0xb0`). Still BLOCKED on the link's cross-TU inline split (`0x192e60` expanded at top while `0x193300`
 // and `0x631f0` stay out of line). Body unchanged at 855.
+// M3 lane GD r72 (10 untried compiled fast trials with all 18 matched peers 0x6d4c0, 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0, 0x91e30 and 0x91f00 MATCH throughout, 0 caveats on 0x7e210; control 855 at 2796/2828 B, +0x2, fr=0xd0,
+// 835/798 insns; body unchanged): scoped `machine_ids[16]` + two separate scoped `long histogram[16]` blocks cleared
+// via `memset` with indexed `count` local 936 (`2716 B, +0x8, exact fr=0xb4, mk=424`); dropping the one-use
+// `use_parties` local 841 (`2808 B, mk=458`, NOT kept: moves `use_parties` out of retail's stack byte and gains via
+// length padding); all four balance predicate arguments in locals 841 (`2812 B, mk=570`, NOT kept: adds locals and
+// worsens masked diffs); a file-local inline five-case switch type-5 predicate 824 (`2828 B, 850/798 insns`, NOT kept:
+// one-caller helper staying out of line where retail has `cmp edx, 5`); `if/else if` `add_mask` minimum 875 (`2780 B`);
+// early return before `add_mask` 858 (`2796 B`); `result = true` after `memset` 855 (same code); `>` ternary excess 853
+// (`2808 B`); group-loop `group` local + identity pointer 855 (same code); combined two-`memset` `long histogram` +
+// inline `function_193470` + `if (!balance_teams_by_count)` + `>` excess + early excess return + `ratings_party_limited`
+// max 886 (`2756 B, fr=0xb0, mk=384`). Still BLOCKED on the link's cross-TU inline split. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

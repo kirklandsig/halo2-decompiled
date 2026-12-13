@@ -1693,6 +1693,21 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `particle->lifetime = life` after gravity (846 / 839 at exact 3483 B, keeping all three products in both arms);
 // `(r + r) - 1.0f` on all 9 draws emits all 9 `fadd st(0), st(0)` at 890 (3435 B); guard-free `while` with asymmetric
 // `vector3f_assign` / `x, z, y` 887 / 869. Body unchanged at 822.
+// State still arrives on the stack when the volume call expands. Using vector3d_from_points3d
+// and particle_direction_squared_2b for the gather / exclusion / both 827/822/827, the latter
+// helper for wrapped distance / speed 847/822. All three distances 821, also with speed or
+// point_offset_along_vector 821 each. Held as patches, one point at 3483 bytes.
+// Jitter as vector3f / initialized by axis 822/822. Force by axis 826, vector3f_add of the
+// base after field / setter / loop products 849/827/848. Integrating by vector3f_add_scaled
+// after field products / both axis loops 849/826.
+// Horizontal force by planar_scale with separate vertical gravity, direct velocity / through
+// vector3f_assign and vector3f_add_scaled 827/823, same in place. With two lifetime arms all
+// four 854, vertical multiplier on right 854, vertical first / gravity in arms 855/855.
+// All share the products after the join, 3403 bytes with ret 4, caller 249.
+// scale_vector_by_double on speed limit / inverse lifetime / both / lifetime and time step
+// 840/892/877/903. With two lifetime arms, separate / in place / double reciprocal / time step
+// 903/901/883/819. Held 819 as a patch, frame 0xe4 at 3487 bytes, caller 249. NOT kept:
+// changed precision, repeated volume guard, order, swapped arms and one-caller range helper.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
