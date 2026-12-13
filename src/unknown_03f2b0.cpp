@@ -1131,8 +1131,6 @@ void function_137800(long object_index, long model_index, transform4x3f const *n
 
 #include "render_memory.h"
 
-s_matrix_workspace g_487b18;
-
 /* "standard": retail's 0x3e380 is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
    1. The body matches byte for byte only with this convention; without the marker LTCG moves this to
       eax (`mov ebx, eax`, one difference).
