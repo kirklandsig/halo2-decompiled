@@ -4871,6 +4871,44 @@ struct s_weapon_projectile_creation
 // `vector3f_add_scaled` 841 at st=207, mk=102, -4 under bar), second `WEAPON_GET(weapon_index)` for `unit_index` +
 // `vector3f_add_scaled` 840 (-5 under bar), and pre-`if` `unit_tag` + `vector3f_add_scaled` + short-circuited tag 840
 // (-5 under bar). Body unchanged at 845.
+// M3 lane 2 r229 (fast screen with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212
+// B, frame 0x1e9c, aligned 468, stack-masked 181, register-masked 112). The frame, home by home: a replay of the slot
+// packing and the density sort over the counted references puts every home of this body at retail's offset once three
+// counts change, and each has a source form.
+// (1) `tracer` counts 4 here (two `= true` stores, counted before the tails merge), so `has_motion` and not `tracer`
+// is the newest byte home `dual` can join. One `||` test with one store counts 3 and `dual` joins it (r242's count).
+// (2) The dword home of the shot counter, `actor_index` and the two rotation cosines counts 17; the 17th is the reload
+// of `actor_index` after the walk on the no-parent path. With `long active_index = unit_index;` declared after the tag
+// and projection flag (retail loads it there: `mov esi, [esp+0x3c]` follows the tag flags read) the unit index is not
+// held in a register across the tag lookup, the actor keeps its register through the walk, the home counts 16 and ties
+// at density 4000 with the network flag's home, which the sort then leaves first as in retail.
+// (3) The target pair counts 15 (density 1875) against the unit index's 7 (1750) and sorts first; retail has the unit
+// index at +0x3c and the target at +0x40. One clear in place of the two tail-merged ones counts 13 (1625); written `if
+// (!((type == 0 && seat != NONE) || type == 1))` it also gives retail's rows (`jne` past the clear, `jmp` to it, `cmp
+// edx, 1`, `je`), where `(type == 0 && seat == NONE) || (type != 0 && type != 1)` gives `je` / `jmp`.
+// With all three the frame is retail's 0x1e98, all 53 homes sit at retail's offsets and the first difference moves
+// from +0x1 to +0x13d (the mode read). Forms (each new): (1)+(2) 784 (5192 B, first +0x8b, aligned 198, stack-masked
+// 164); (2) alone 790 (aligned 217); (1) alone 1111 as before; (3) alone 843; (1)+(3) 1111; (2)+(3) 776 (first +0xbc);
+// (1)+(2)+(3) 770 (5192 B, first +0x13d, aligned 186, stack-masked 165), the best positional lead. NOT kept: the gain
+// comes from the moved `active_index` declaration (1111 and 843 without it), a match-only form.
+// On (1)+(2): retail's load order in the declarations (tag, player, actor, projection, active, aim, aim flag) 1118
+// (5195 B; the home counts 16 but the tie leaves the network flag after it); the `byte *` walk 1132 (home still 17),
+// with the late `active_index` 1095 (5176 B, first +0x8b, aligned 194), with retail's load order 1151; the indexed
+// marker 785 (5212 B, aligned 209); + the clip's ignore index named and the axis copied ahead of the angles 783 (5212
+// B, aligned 179, stack-masked 151); + both marker-call arguments named in retail's call order 960 (5212 B, aligned
+// 167, stack-masked 139, register-masked 53); + the `long *` slot walk 1107 (aligned 174); + the marker select as a
+// `bool` 1030 with the slot walk (5225 B) and 1041 without (both first +0x1: the flag takes a byte home, so retail's
+// `sete` / `test` is a register value, not a local).
+// On that 960 form, the target clear: as one ternary condition 1112 (first +0x13d; both arms materialise with `sete` /
+// `setne`), chained 1107 (5192 B); the positive `||` 1103 (5193 B, aligned 156); a `valid` flag 1128 (5225 B, +0x1)
+// and a `clear` flag 1038 (+0x1), each with a byte home; two clears as separate statements 960 (register-masked 51,
+// the store order is retail's); the negated `||` 957 (5212 B, first +0x13d, aligned 151, stack-masked 138,
+// register-masked 51 in 37 hunks), the best aligned lead; on (1)+(2) alone the ternary 924.
+// What that lead still differs in, registers masked: the mode read, the average's scale operands, the marker select's
+// `sete`, the origin copy's store schedule, the parent slot walk, the rotation block's order, the barrel fraction's
+// register, the has-motion products and the damage stores. The mode read stays first: its retail rows need the `== 4`
+// test on this function's own widened local, which only a copy of 0x138880 taking the mode gives (a twin of an
+// existing function, not a form to keep). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

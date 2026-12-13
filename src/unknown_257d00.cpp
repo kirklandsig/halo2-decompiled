@@ -3731,6 +3731,22 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // local, `local_9`, or `g_5023fc` split all flip back to EDI at 613..627): lines 0..105 and 418 of 420 instructions
 // across cases 2..20 match retail byte-for-byte, leaving only the second publish's scratch rotation, case 2's `mulss`
 // swap and the jump-velocity/jump-flag placeholders themselves (11 of the 13 masked diffs). Body unchanged at 399.
+// M3 lane GD r69 (38 compiled untried fast trials across 3 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, actor in EBX; body
+// unchanged): standalone on main: scalar `0x470`/`0x474` writes 399 (2416 B, same code), + typed `s_actor_view` fields
+// 399 (2420 B); case 2 inline `j*y + x*i` dot 403 (both alone and with typed actor fields). On the retail-shaped
+// force-inline slot-0x4c/0x7e base (`case 7/8 -> case 0` fallthrough): typed actor fields + scalar `0x470`/`0x474` 604
+// (2396 B, actor in EDI; + scalar `0x468`/`0x46c` 606; + case 2 inline dot 618; + tail flags local 604); a file-local
+// force-inline jump helper taking `point2f` direction + `vector3f const *` velocity stays EDI at 604, while taking
+// `point2f` direction + scalar `real` velocities by value flips actor to EBX without `fset` at 421 (2408 B, +0x51,
+// masked 76, matching `hv+fset` 416 at +0x51; with inline case 2 dot `hv+fset` 395 at 2396 B, `458`-first second
+// publish 397; `fset` + scalar `0x468..0x474` without `hv` stays EDI at 612). On the `case 0` after `case 20` +
+// `dot3f(&displacement, &local_2->field_c)` + force-inline slot helpers base (held as a patch, match-only): `hv+fset`
+// reaches 221 (2400 B, +0x5c, actor in EBX, masked 32; with `0x1b9640`-order slot-0x4c fill and `real` slot-0x7e value
+// 220; without case 20 `goto` 230 at 2396 B; with case 2 inline dot 344..346; with case 5 `if/else` 319..440); the
+// by-value jump helper reaches 345 with `fset` (2404 B, +0x51, EBX, masked 47) and 474 without `fset` (EDI; 570 with
+// case 5 `if/else`); the pointer-velocity jump helper stays EDI at 469 (566 with case 5 `if/else`, identical to clean
+// scalar jump 566). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

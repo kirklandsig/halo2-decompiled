@@ -1679,6 +1679,22 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // ten large aggregates in retail's exact stack order at frame 0x588 (-4 B vs retail 0x58c, 16 vs 17 scalar cells below
 // `local_4`): 1392/1390/1405 (6217 B), dropping `local_46` 1382/1370 (6238 B), + `local_25` `if/else` and `bool result`
 // 1440 (held as a patch). Body unchanged at 1291.
+// M3 lane GD r69 (21 compiled untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, frame 0x5cc, imul 0/3, wf 0; body
+// unchanged): standalone on main: existing `rigid_body_keyframed` + `rigid_body_mass_get` methods on `local_49` 1406
+// (6185 B; + direct `return` 1397 at 6194 B); direct `return` alone 1295 (6242 B); `use_planar_velocity` + three
+// `field_82` ternaries in `62/64/63` order + `if/else` `local_65` 1686 (6518 B, frame 0x5c4, imul 3/3); `basis_dot_xzy`
+// on HEAD 1454 (6281 B); a file-local inline plane-projection helper copying `*local_46` on HEAD 1473 (6303 B, frame
+// 0x5dc); a file-local inline two-output decomposition helper at the closing projection 1310 (6217 B); a file-local
+// inline unique-handle append helper for the duplicate scan 1289 (6238 B, -2 under keep bar); pure real-forms combo on
+// HEAD (`basis_dot_xzy` + closing decomposition + unique-handle append) 1367 (6249 B). On a pure real-forms rebuild with
+// `if/else` `field_82`, paired `function_2079f0(..., true)`, `rigid_body_keyframed`/`rigid_body_mass_get`, plain-inline
+// impact-list accessors (`wf=1` throughout, `imul=0/3` without the three `field_82` ternaries, frame 0x5a0): base with
+// plane-projection helper 1480 (6167 B), keeping `local_46` 1507, direct `local_56` 1530, closing decomposition helper
+// 1459 (-21 on that base, 6167 B; + direct `local_56` 1526), ray direction before origin 1480, late speed limit 1464,
+// float static-friction scale 1495, without plane-projection helper 1575 (6071 B, frame 0x590), without `contact`
+// pointer 1441 (6183 B), `havok_object_get` + `component_time_step()` 1485, shared loop index 1484. Body unchanged at
+// 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
