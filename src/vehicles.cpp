@@ -8561,6 +8561,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the field and adds; ours folds the field as the memory operand); the angular target's first row times `inverse_dt`
 // on the right 948; the mass products all scale first 948; the strafe rows all `facing.left.x * strafe` 948 (same code
 // each). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8). Renames aimed at the four-byte cells' order: the definition pointer
+// 948, the boost flag 948, the loop counter 948, the flip flag 948 (the same code each: this frame packs by reference
+// density, not by name); the flip start's two stores through a fresh lookup each, no `current` pointer, 1153. Body
+// unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

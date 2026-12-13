@@ -2750,6 +2750,12 @@ real game_time_get_seconds(void);
 // wander direction through direction_from_angles with point_offset_along_vector 345 (a listed form); the lead written
 // `target_speed * lead_factor * time` 332 and the drift angle from the clock call with no time local 332 (same code
 // each). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0xf86f0 MATCH and 0xf8eb0 each run; control 332, 0xf8eb0 982). Lane 4
+// r318's lead rebuilt at 106 (1463 B, +0x20d; 0xf8eb0 1025 at 4694 B: its call site is then retail's push and EBX
+// setup, the rise comes from its own frame, 0x114 against retail's 0x118 from the first instruction). On the lead: the
+// direction declared ahead of the aim-point record 106 (same code); the cross given the up global directly 109; the up
+// pointer declared after the axis 106 (same code); the up pointer at function scope after the distance 336 (1472 B);
+// the lead time pinned in one statement 154 (first +0xf4). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

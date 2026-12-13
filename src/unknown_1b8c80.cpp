@@ -3183,6 +3183,12 @@ void function_1f86a0(long actor_index);
 // +0x51, as the direct assignment); the waiting arm's bit-6 value read through a byte copy of the flags 3 (same code).
 // Re-measured: the fallback assigned straight to the joint index 162 and the selection's object index in a local for
 // the 0x1b8c80 argument and the 0x26c compare 177 (873 B). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the
+// release-result lead rebuilt at 2). On the lead: a two-caller inline getter for the element's object index (the
+// default arm's copy and the failure test) 2; the default arm's radii through a new inline selection setter (near,
+// far) 2; the default arm's seat store ahead of the near radius 2; the waiting arm's rider object named and read
+// through a `*const &` in its own block 2; the rider index passed through a `long const &` 2; the default arm's object
+// index named and stored through a `long const &` 2 (all the lead's code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
