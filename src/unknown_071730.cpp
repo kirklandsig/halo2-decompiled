@@ -1136,6 +1136,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `local_9` 424 (`1580 B`); flattening the inner three readiness checks into three `if (transition)` blocks 443
 // (`1566 B, mk=81`, putting `kind3` in place). Every trial keeps 53 calls (still BLOCKED-BY 0x5b080's expansion at
 // this site and 0x75890's `/Ob1` boundary). Body unchanged at 317.
+// M3 lane 5 r325 (H2M_FAST with 0x5b080, 0x72140 and 0x71ff0, all MATCH each run; control 317 at 1597/1589 B):
+// the readiness chain testing the player count ahead of the field_360 flag 317 (same code); the kind-3 value set
+// ahead of clearing the transition 450 (1554 B); the gather-timeout test nested as an outer stage test and an inner
+// `||` 317 (same code); the deadline lookup passed the stored count local instead of the session's count 405 (1589 B);
+// the first elapsed time computed just ahead of the timeout test 415 (1589 B, first +0x32). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
