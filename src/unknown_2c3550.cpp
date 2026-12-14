@@ -1693,6 +1693,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // first +0x1); the obstacle list and search chosen by an if/else in the type block (no default) 806 (3025 B); the last
 // flag computed after the out-count exit 685 (first +0x1); the input step pointer declared at the loop top 630. Body
 // unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane GB r148 (13 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 702, and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775,
+// al=328, mk=182; body unchanged): `flags |= 8` alone, `bool found = true; if (!avoidance_search(...))`, `else`
+// arm `previous_node` before `previous_point.z`, `short hit = trace.obstacle`, and `state->source.unknown04 != 0`
+// at all three searches all tie 625 (identical code); passthrough `++(*out_count)` after `previous_point`/
+// `previous_node` ties 625 (`al=327, mk=184`); flat `if (last && i + 1 == *out_count)` 626 (`2986 B`); `delta.k =
+// 0.0f` before `avoidance_normalize2d` 634 (`2986 B`); `while (i-- > 0)` copy-out 701 (`2986 B`); `ignored =
+// search->result` ahead of the retry loop 707 (`2986 B`); direct trailing cache read without reassigning `cache`
+// 709 (`2986 B`); existing `slot_type_enabled(9)` directly 787 (`2945 B, ins=767/775`: stays out of line); and
+// `datum_get_inlined(g_4f55f0, actor_index)` 828 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body
+// unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
