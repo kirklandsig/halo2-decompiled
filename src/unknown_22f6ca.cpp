@@ -954,6 +954,18 @@ void function_22fba9(c_class_1473c9 *screen)
 // the new child's parent link 24 (417 B: the push base becomes a load of that link); the type read through the screen
 // cast to its base 23 (same code, the EAX copy stays); the model result declared once ahead of the model loop 23 (same
 // code). Body unchanged.
+// M3 lane 6 r321 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B). Allocator view:
+// the model loop's screen piece (priority 4, then 10 in a later pass) and the text loop's stay uncoloured, and a
+// forced-ranking search (24 builds) found nothing below 23. Forms: the model's animation type named inside its
+// `if (model)` block 23; the flag bound as `bool const &` to the getter's result 23; the flag seeded false and set true
+// under a test of the getter 150 (424 B); the model loop's counter reset as its own `i = 0;` ahead of `for (; ...)` 23;
+// the text loop's so 23; the model's value0a index named as a `short` at the model loop body's top 23 (the 23s the
+// same code). Re-measured: the model and text definition pointers stepped in the `for` 33 (412 B) and 44. Body
+// unchanged.
+// M3 lane 8 r319 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the block-18
+// inner count read once into a named `long` ahead of the inner loop 89 (420 B); the bitmap loop's test written
+// `pane->bitmap_count > i` 25; the block-24 loop's so 26; the block-18 loop's so 26 (each only that loop's compare
+// flips); the block-18 inner counter declared ahead of the element pointer 23 (same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

@@ -997,6 +997,12 @@ bool g_47f05b;
 // (breaks 0x1470f0 5); storage subclass taking g_479888 as argument 36 (146 B, immediate 1s); recursive template word
 // initializer 53 (158 B, outlines call and breaks 0x146b80/0x22c3e0 while still eliding 0x453760 across the non-reading
 // call); diagnostic callee-TU /O1 creator in src/unknown_147090.cpp 35 (140 B, 0x147090 74). Body unchanged at 34.
+// M3 lane 5 r325 (H2M_FAST with 0x146ac0, 0x146b80, 0x146b30, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x147090,
+// 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 MATCH unless noted, 0x146e30 120; control 34 at 141/146 B, +0x25; header
+// and body restored). The abstract constructor's loop counting down from 3: 33 (141 B; 0x146b80 and 0x22c3e0 2 each,
+// so lost); `i != 3 ? 0 : NONE` 34 (same code); `i < 3 ? 0 : NONE` 34 (same code); `i != 4` as the loop test 54 (131
+// B; 0x146b80 49, 0x146bf0 151, 0x22c3e0 231); `this->` on the word writes 34 (same code). The 0x453760 store stays
+// elided in all five. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1288,6 +1294,13 @@ void function_146de0(void)
 // with final rounding 140 (size EBP and block EDI, extra sign correction). Round past the preceding
 // byte after the loop or on success 146/137. Count complete groups plus the tail from the block or
 // handle 150/150, deduct only the missing bytes of a partial tail 145. The update remains a call.
+// F612. Type 2 via function_12d400 inlines the retry but leaves the update call and stores
+// 5 and 2 in the pump slot. It scores 123 at 411 B, or 139 with post-loop rounding (size EBP,
+// block EDI). Typed placement in the second fixed slot 120. Long/word page counts 155/145,
+// page-relative alignment 144, 64-bit bounds 140. First 16-byte unit by unsigned/signed
+// division 144/135, signed remainder 138. On success, signed quotient 129, remainder applied
+// to capacity by sign 126, double remainder 123, positive offset 129. Short signed remainder
+// 116 puts the block in EDI but still spills size. NOT kept: four better, 388/411 B.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

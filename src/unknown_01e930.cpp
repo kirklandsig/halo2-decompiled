@@ -1226,6 +1226,51 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // on `dword large`); keeping `short height = (short)movie->height` live across `function_23e340` into `g_55ece8` snaps
 // both `height` to `si` and `0xa` to `ebp` at `fr=0x40` (`298`, `1083 B`, spilling `movsx` to `[esp+0x14]`). Body and
 // flags unchanged at 274.
+// F603. Bit 8 as word/short 270/270, normalized 269/269. Count for admission and bytes,
+// Boolean for movie options, word/short in 64 KiB blocks or 4 KiB pages 281 each, MiB byte 266.
+// Clamp on the high dword, signed/unsigned 276/272, unsigned start with signed interval 276.
+// Full unsigned interval checked by range/sign bit 252/302. Reuse allocation address/size/both
+// as texture outputs 296/280/304. Either alone gives frame 0x40 but saves ESI at +0x1a.
+// Accept long or byte pointer into void pointer, or long into byte pointer, on success only
+// 310 each. One allocation call but the busy test goes out of line. Both early EBX stores
+// to status +0x18 are still missing.
+// AC742. All three startup bits as dword, word or byte fields, direct / TEST_FIELD_BIT
+// 270/299, 269/274, 283/283. Add 16 MiB by expression / branch, retain extra bytes /
+// total for open 245/273/269/283, with function_80e14 298/288/309/310. Constant profiles
+// by pointer / index / pointer selection / field selection 278/268/287/275, with
+// function_80e14 303/307/292/290. First three reach frame 0x40 but differ at +0x15.
+// Channel count template, both arrays outside / bins inside / gains inside / both inside,
+// movie read twice 297/338/335/376, passed once 295/334/333/374. Both layouts stay out of line.
+// On the SSE format-pair lead, front left initialized at entry for both maps / surround /
+// stereo / common map 169/288/299/296, front pair for both / surround / common 294/266/281.
+// NOT kept: 169 held as a patch. EBX zeros at entry ESP minus 0x10 and 0x40, frame 0x4c.
+// Retail writes twice at minus 8. Requires SSE, order, grouping, one-caller helper and test-set skip.
+// Return bitmap flags / type / depth with the format and copy flags, narrowing format /
+// copy flags / neither 282/296/279, 280/296/284, 279/293/286. All words without depth,
+// compact or full five fields 316/330/304.
+// Long format last, bitmap flags / type / depth packed with copy options or before / after
+// them 296/279/279, 296/284/284, 293/286/286. Short format last, preceding field long / native
+// 229/291, 245/288, 277/295. The two entry zeros still miss status +0x18.
+// NOT kept: 229 held as a patch. SSE, order, grouped format result, one-caller helper and skip flag.
+// M3 lane GB r149 (21 compiled untried fast trials across 2 batches: 18 in place on the 245 base, 3 screened in
+// `/arch:SSE` `src/unknown_1564e0.cpp` and restored; all 16 non-caveat matched peers MATCH on every in-place run, 0
+// caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on the 245 base
+// (`function_163870()` + `direct_sound` local): positive final texture `if/else` (alone or with all four checks nested
+// positively) 231 (`1104 B`, `al=125, mk=78`, NOT kept: swapped `if/else` and moves length away from retail's `1098 B`),
+// interleaved surround arrays + `(real)` timeout cast + `g_55ece8.texture` before `unknown54` 243 (`1098 B`, -2 under
+// bar and store order), `(real)` timeout cast alone, interleaved surround alone, 3-use `long format = 10` with
+// `g_55ece8` dimensions, reused `short` width/height locals, and `goto done` single exit all tie 245 (`1098 B`);
+// late `block = NULL` after `bink_read_tsc()` 257 (`1098 B`, + positive tail 244 at `1104 B`), dropping `large` +
+// positive tail 265 (`1104 B`), `if`-raised `size` + positive tail 267 (`1107 B, fr=0x44`), reading back
+// `permanent_memory_size` 274 (`1098 B`), per-arm movie open + positive tail 276 (`1112 B, fr=0x44, al=75, mk=55`, +
+// late `block = NULL` 294 at `al=69, mk=51`), `do-while` single-call retry 313 (`1062 B, fr=0x3c`); existing
+// `function_80e14` + direct `flags & 0x100` + per-arm movie open + positive tail 295 (`1086 B, +0x15, fr=0x40,
+// al=34, mk=34`, matching shrink-wrapped prologue/epilogues, `function_80e14`, movie open and surround/stereo verbatim;
+// + `long format = 10` + `copy_flags` first + `g_55ece8.texture` first 294 at `1086 B, al=34, mk=34`). Screened in
+// `/arch:SSE` `src/unknown_1564e0.cpp` (restored): that `function_80e14` + `function_163870()` form bare / with `long
+// format = 10` / with `short format = 10` and `copy_flags` first scores 303 / 303 / 304 (`1081 B, fr=0x48, al=33..34,
+// mk=29..30`, breaking cross-TU callbacks `0x1566c0`/`0x156620`). Still blocked by `/arch:SSE`, the two entry `ebx`
+// stores at `status + 0x18`, and `0xa` in `ebp` at `fr=0x40`. Body unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
