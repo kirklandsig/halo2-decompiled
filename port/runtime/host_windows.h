@@ -419,8 +419,21 @@ static inline int fesetenv(const fenv_t *environment)
 	return 0;
 }
 
-/* ---- libraries loaded at run time (dlfcn.h's names on LoadLibraryA,
-   GetProcAddress and FreeLibrary; the flags are not used) ---- */
+/* ---- libraries loaded at run time: dlfcn.h's dlopen, dlsym and dlclose
+   on LoadLibraryA, GetProcAddress and FreeLibrary, so a file that loads a
+   host library by name (a graphics or sound library) needs no Windows
+   name of its own, only the library's Windows file name.
+   - dlopen takes a file name ("name.dll": Windows looks beside the
+     program, in the system's folders and along PATH) or a path; the flags
+     are not used. A library that is not there or cannot be loaded gives
+     NULL, and no error window (the loader's are off during the call).
+     Each dlopen of a library needs its dlclose. NULL as the name, POSIX's
+     way to the program itself, is not given, and there is no dlerror.
+   - dlsym finds a call by its name in the library's export list; NULL
+     when the library has none of that name. A Windows library's calls
+     are usually standard calls, exported under their plain names: the
+     pointer type dlsym's result is given must then say __stdcall, where
+     the Linux library's are plain C calls. ---- */
 
 #define RTLD_LAZY 1
 #define RTLD_NOW 2
