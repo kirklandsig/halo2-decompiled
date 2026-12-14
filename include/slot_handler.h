@@ -468,6 +468,19 @@ inline s_slot_object_view *object_get(long object_index)
 	return (s_slot_object_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
+struct s_unknown_225f80_unit;
+
+/* the unit an object index names, if it is one (type 0 or 1) */
+inline s_unknown_225f80_unit *unit_try_and_get(long object_index)
+{
+	s_object_header_view *header = (s_object_header_view *)datum_get_inlined(g_4e0300, object_index);
+	s_unknown_225f80_unit *result = NULL;
+
+	if (header && ((1 << header->type) & 3))
+		result = (s_unknown_225f80_unit *)header->object;
+	return result;
+}
+
 /* the node matrices of an object start node_matrices_offset bytes into it */
 inline transform4x3f *object_node_matrix(s_slot_object_view *object, long node)
 {
