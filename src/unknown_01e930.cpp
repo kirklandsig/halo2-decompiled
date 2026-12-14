@@ -1234,6 +1234,24 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // Accept long or byte pointer into void pointer, or long into byte pointer, on success only
 // 310 each. One allocation call but the busy test goes out of line. Both early EBX stores
 // to status +0x18 are still missing.
+// AC742. All three startup bits as dword, word or byte fields, direct / TEST_FIELD_BIT
+// 270/299, 269/274, 283/283. Add 16 MiB by expression / branch, retain extra bytes /
+// total for open 245/273/269/283, with function_80e14 298/288/309/310. Constant profiles
+// by pointer / index / pointer selection / field selection 278/268/287/275, with
+// function_80e14 303/307/292/290. First three reach frame 0x40 but differ at +0x15.
+// Channel count template, both arrays outside / bins inside / gains inside / both inside,
+// movie read twice 297/338/335/376, passed once 295/334/333/374. Both layouts stay out of line.
+// On the SSE format-pair lead, front left initialized at entry for both maps / surround /
+// stereo / common map 169/288/299/296, front pair for both / surround / common 294/266/281.
+// NOT kept: 169 held as a patch. EBX zeros at entry ESP minus 0x10 and 0x40, frame 0x4c.
+// Retail writes twice at minus 8. Requires SSE, order, grouping, one-caller helper and test-set skip.
+// Return bitmap flags / type / depth with the format and copy flags, narrowing format /
+// copy flags / neither 282/296/279, 280/296/284, 279/293/286. All words without depth,
+// compact or full five fields 316/330/304.
+// Long format last, bitmap flags / type / depth packed with copy options or before / after
+// them 296/279/279, 296/284/284, 293/286/286. Short format last, preceding field long / native
+// 229/291, 245/288, 277/295. The two entry zeros still miss status +0x18.
+// NOT kept: 229 held as a patch. SSE, order, grouped format result, one-caller helper and skip flag.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
