@@ -919,6 +919,18 @@ bool g_47f05b;
 // 50 (158 B) and `m_buffer = (m_unknown08[0] == 0) ? (void *)(this + 1) : (void *)m_unknown08[0]` 43 (152 B) both keep
 // 0x453760 and 0x4576a4 alongside their branch (even after forward propagation lowers the latter to `cmp edx, edx; jne`).
 // Body unchanged at 34.
+// M3 lane 3 r385 (fast screen with 0x146b80, 0x22c3e0, 0x146e30, 0x146ac0 and 0x1470f0; 0x146b80, 0x22c3e0, 0x146ac0 and
+// 0x1470f0 MATCH unless noted, 0x146e30 120 unless noted; control 34 at 141/146 B, +0x25; header and body restored). Tests
+// of a read that keeps the abstract vtable store and then disappears, all in the fixed base's 2-arg constructor
+// (header): a read through the buffer feeding only an m_count store the next line overwrites 36 (146 B; read and dead
+// store both gone before the vtable store is judged, the 1s become immediates); the same with the overwrite in the
+// derived constructor after the final vtable store 36 (0x146e30 121); the abstract loop filling m_unknown08 from a
+// function-static const table 34 (same code: the table loads fold first); m_count from the reference count read through
+// `static_cast<s_havok_refcount_header *>(this)` minus 1 34 (151 B: the read stays, and it keeps the intermediate's own
+// vtable store, so a field read through a base conversion is not forwarded; 0x146b80 22, 0x146e30 119); m_count from a
+// never-written, never-address-taken global 20 (147 B, positional: the load stays and the abstract store is still dropped,
+// so a read of a global whose address is never taken does not block the store; 0x146b80 18, needs a new name, not kept).
+// Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

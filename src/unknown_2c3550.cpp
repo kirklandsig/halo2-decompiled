@@ -1602,6 +1602,22 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `if (actor && ...)` height check 769, and `if (inserted_count > 0)` guarding local copy-out count 825 (`3057 B,
 // fr=0x1f8c`: confirms retail writes back `*out_count` unconditionally after the copy-out loop). Still BLOCKED-BY
 // 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GB r135 (20 compiled untried fast trials across 2 batches with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 718, and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=399,
+// mk=178; body unchanged): on HEAD, typed `s_actor_view *` indexing and function-scoped workspaces tie 625 (same code);
+// `first_output = 0` at entry 740 (`al=397, mk=172`), `radius = state->source.radius` clamped to `0.2f` 746, `if (count
+// > 0)` loop guard 703, `long step` 720 (`bpCnt=0`), `byte value04` on `avoidance_search`/`avoidance_search_begin` 713
+// (`mk=167`, peers MATCH), retail entry order (`actor`/`final_complete`/`maximum_height`/`first_output`/`flags` + ternary
+// radius) 750 (`2986 B, fr=0x1f88, bpCnt=0, mk=161`). Combining `goto done` at all 3 exits (`res13=1`) + entry
+// `first_output` 765 (`2970 B, fr=0x1f8c, mk=161`), + ternary radius 703 (`mk=157`), + local `output_count` 800
+// (`3034 B, fr=0x1f88, bpCnt=0, al=361, mk=153`), + separate retry start/node 778 (`3018 B, mk=151`), + ternary radius
+// and `last` after pointers 803 (`3007 B, al=349, mk=140`), + early `node->parent` 800 (`3004 B, al=301, mk=131`), +
+// `byte value04` 798 (`al=297, mk=125`), + retail entry order 786 (`3004 B, fr=0x1f88, al=296, mk=121, 783/775 insns`:
+// snaps `object_index=ESI`, `flag=EDI`, `result=[esp+0x13]`, `flags=[esp+0x14]`, and loop-head `mov ax, count`, leaving
+// `0` in `EBP` / `state` in `EBX`), + `s_actor_view` and scalar ignored-group `point2f` 879 (`fr=0x1f94`); nested
+// `!found` + `break` + local `output_count` 818 (with entry `first_output` 800). Still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

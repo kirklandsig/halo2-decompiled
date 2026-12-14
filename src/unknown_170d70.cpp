@@ -1751,6 +1751,10 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (1476 B, `0x22850` 127) and with `j*t*i`/`k*t`/`j*tk` operand order 308 (1477 B, `0x22850` 145); `squares` in
 // `k,j,i` order 346 (1482 B, `0x22850` 200); `sine_axis` in `k,j,i` order 217 (1477 B, frame 0x5c, `0x22850` 178);
 // `one_minus_squares` vector 320 (1464 B, frame 0x68, `0x22850` 222). Body and header unchanged at 199.
+// M3 lane 1 r244 (fast screen with 0x1726d0 and 0x170fd0, MATCH each run, and 0x22850 124 each run; control 199 at
+// 1468/1464 B, +0x2a): the floor declared ahead of the closing dot 199; the angle pair declared beside the matrix 199;
+// the difference vector declared ahead of the closing dot 199 (the three the same code); the first rotation's sine
+// and cosine named ahead of the builder 205; that with the floor ahead of the dot 205. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
