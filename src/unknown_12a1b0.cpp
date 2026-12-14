@@ -978,6 +978,20 @@ void function_11bed0(s_location *location, point3f const *point);
 // statement 148; the next start computed ahead of the audible test 141 (265 B). 0x11bed0 stays expanded in all five
 // (0x21cc60, in this file, keeps its call out of line two conditionals deeper). Body unchanged; still BLOCKED-BY
 // 0x11bed0's inline decision.
+// M3 lane GD r89 (14 untried compiled fast trials + 1 repro with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0
+// caveats on 0x21a100; control 77 at 217/217 B, +0x1; round 88 datum walk rebuilt 148 at 271 B; body unchanged):
+// existing `data_datum_iterator_next_inlined` (reading `iterator.datum` directly or through a `sound` local) and
+// `data_iterator_next_inlined` all score 96 (`199 B`, `calls=1`); `data_datum_iterator_next_called` 134 (`160 B`,
+// `calls=2`); existing `record_pool_next_used` at entry and latch 144 (`150 B`, `calls=3`) and at entry only with
+// inline datum latch 106 (`239 B`, `calls=2`); existing `record_pool_iterator_step` 149 (`147 B`, `calls=3`); plain
+// `for` loop with `next_sound_datum` at entry and latch 86 (`231 B`, `calls=3`). On round 88's datum walk (4): an
+// inline location-update member method on a derived `s_sound_position` view 136 (`265 B, mk=24`); `s_location *` and
+// `point3f const *` hoisted ahead of `if` and `while (true)` with `break` both 148 (`271 B`); explicit non-NONE
+// ternary ahead of `data_datum_index` 144 (`265 B`). On HEAD 77 (2): `s_location *`/`point3f const *` hoisted ahead
+// of `if` ties 77 (`217 B`); the derived `s_sound_position` member method 72 (`217 B, al=85, mk=55`, -5 under bar and
+// one-caller helper, not kept). `0x11bed0` stayed expanded in all fourteen. Still BLOCKED-BY `0x11bed0`'s inline
+// decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
