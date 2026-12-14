@@ -2738,6 +2738,19 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // available` gives 834 with `result = false;` (`2792 B`) and 845 with early return (`2776 B, mk=457`; + `if (!balance)`
 // + `add_mask` early return 865); NOT kept: drops retail's `xor esi, esi; jmp` excess clamp (0x7ea6c) and shrinks body
 // away from retail's 2828 B. Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
+// M3 lane GB r146 (16 untried compiled fast trials with all 18 matched peers 0x6d4c0, 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855 at 2796/2828 B, +0x2, fr=0xd0,
+// ret 4; body unchanged): result-first `ratings_party_*` helpers alone 870 (`2772 B, ret 4`), result-first `switch`
+// `ratings_variant_teams` alone 976 (`2648 B, fr=0xd4`), both 989 (`2628 B`; + `min_party` & early `available > 0`
+// return 989, + `== 3` `add_mask` minimum 1007, + `if (!balance_teams_by_count)` 921, + 5 opening `if`s & early
+// excess return 1015, + `memset` `word histogram` 1001); `if`-form player min/max 838 (`2792 B, ret 4`, NOT kept:
+// replaces retail's `cmovle`/`cmovg` with branches and shrinks body away from 2828 B); `min_party` local before
+// `group_mask` loop 850 (`2808 B`, NOT kept: -5 under bar, one-use local, raises `al`/`mk`); `count - first` in
+// second histogram pass, early `return result` in `available > 0` arm alone, `adjusted = out->first[i]`, and
+// `total_counts[i]++` ahead of guest check all tie 855 (`2796 B`); summary-first or `memset`-first opening 844 / 843
+// (`2812 B, ret 8`, both break `0x6d4c0` 242 and `0x73530` 8). Still BLOCKED on top `0x192e60` cross-TU inlining.
+// Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
