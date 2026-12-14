@@ -345,6 +345,38 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
    before it dropped, those across it cut into one or two, into out (room
    for twice count); how many are left */
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
+/* the guard lines: a triangle with a corner more than PORT_GUARD pixels
+   from the window's first pixel in x or in y is cut there (graphics_raster.c),
+   so the drawing backend's host device, whose viewport reaches
+   PORT_HOST_VIEWPORT_HALF pixels each way, cuts none itself.
+   port_guard_count: how many of the triangles are cut (each into five at
+   most); port_clip_guard: all of them into out (room for count plus four
+   times that number), the cut ones as their pieces; how many are left */
+#define PORT_HOST_VIEWPORT_HALF 2048
+#define PORT_GUARD 2047.0f
+unsigned port_guard_count(struct port_triangle const *triangles, unsigned count, float guard);
+unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float guard);
+/* the check's map of close calls (graphics_raster.c; NULL without the
+   check, when nothing is kept): a byte for each pixel of a target's first
+   PORT_CLOSE_SIDE columns and rows, with a bit set where the software path
+   decided a pixel on values close to the other side: its alpha within a
+   step of the alpha test's reference (1) or within four (8), its depth
+   within a step of the near plane's test (2) or of the far plane (16),
+   its depth a step from the depth it was compared with (4). The two
+   paths' filtered texels and weighed colours can be one step apart, in
+   places up to four, and their depths one, so at such a pixel one path
+   can keep what the other drops. A mark is the frame's, not a draw's:
+   any draw of the frame may have set it, so the check also counts how
+   many pixels carry each mark (how much a mark under a depth that
+   differs can say). It notes whether a depth that differs lies on one
+   (graphics_vulkan.c), then clears the map. */
+#define PORT_CLOSE_SIDE 1024
+#define PORT_CLOSE_ALPHA 1u
+#define PORT_CLOSE_CLIP 2u
+#define PORT_CLOSE_DEPTH 4u
+#define PORT_CLOSE_ALPHA_FOUR 8u
+#define PORT_CLOSE_FAR 16u
+extern unsigned char *port_close_map;
 /* whether a triangle's colours and texture coordinates are weighed through
    1/w: every corner before the eye and the three w not all the same */
 int port_triangle_perspective(struct port_triangle const *triangle);
@@ -364,8 +396,10 @@ struct port_sampler_level
 };
 
 /* a stage's texture as the pixel stage reads it: level 0 (of each face,
-   for a cube map) and, for a flat texture, the levels after it. The level
-   table is the last member: a copy up to it reads one level. */
+   for a cube map) and the levels after it (within each face, for a cube
+   map: a level starts the same number of bytes after its face's first
+   byte in all six). The level table is the last member: a copy up to it
+   reads one level. */
 struct port_sampler
 {
 	int on;
@@ -387,9 +421,9 @@ struct port_sampler
 	   level, 2 two levels weighed: function_47ea0 sets 1 or 2, function_21a80
 	   0), D3DTSS_MIPMAPLODBIAS and D3DTSS_MAXMIPLEVEL (0 wherever the game's
 	   code gives a value; function_189a0 passes a material's own); whether
-	   the stage reads past level 0 at all (a flat texture read at its own
-	   coordinates, with more than one level and a mip filter); and the
-	   levels found in the memory (1 for a cube map or a linear texture) */
+	   the stage reads past level 0 at all (more than one level and a mip
+	   filter); and the levels found in the memory (1 for a linear
+	   texture) */
 	DWORD mip_filter, max_level;
 	float lod_bias;
 	int mip_reads;
@@ -414,6 +448,13 @@ struct port_pixel_state
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
 	/* the triangle's level of detail on each stage (port_pixel_lods) */
 	float lods[PORT_TEXTURE_STAGES];
+	/* for the stages whose place is worked out at the pixel (a cube map,
+	   the dot-product reads): each stage's four coordinates at the pixel
+	   being drawn and their changes across one pixel in x and in y, from
+	   the triangle's planes (port_pixel_lods_at sets them; point_set is 0
+	   for a triangle without planes, whose reads take level 0) */
+	float point[PORT_TEXTURE_STAGES][3][4];
+	int point_set;
 	/* fog: D3DRS_FOGENABLE is on and the program reads the fog register,
 	   whose alpha is then the vertex program's fog output weighed across
 	   the triangle (else 1) */
@@ -431,6 +472,9 @@ struct port_pixel_state
 	BYTE *depth_bits;
 	DWORD depth_physical, depth_pitch, depth_width, depth_height;
 	float depth_near, depth_far;
+	/* the near plane as a pixel is tested against it: a little before the
+	   plane the triangles are cut at (graphics_pixel.c) */
+	float depth_near_test;
 	/* the stencil test (D3DRS_STENCILENABLE): the compare function, the
 	   reference and the mask both sides go through, the mask of the bits
 	   written, and the operations when the stencil test fails, when it
@@ -476,6 +520,15 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	float lods[PORT_TEXTURE_STAGES]);
 /* the same, kept in the state for the triangle's pixels */
 int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4]);
+/* whether a texture mode works the place it reads out at the pixel: a
+   cube map at the stage's coordinates (3), a flat texture at two dot
+   products (9), a cube map at three (11) or at the eye's reflection (12) */
+int port_pixel_mode_looks_up(DWORD mode);
+/* the stages whose coordinates such reads need at the pixel (a bit a
+   stage), from the four texture modes and the stages that read a texture
+   (a bit a stage): the stage itself for mode 3, stages 1 and 2 for mode
+   9, stages 1 to 3 for modes 11 and 12 */
+DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES], DWORD reads);
 
 /* ---- the level of detail per pixel (since round 340) ----
 
@@ -490,15 +543,27 @@ int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], 
    planes (summed as the depth is), u = p / q, and u's change across the
    pixel is (p's change - u * q's change) / q, in x and in y; the same for
    v. The stage's texel scale, level bias and levels then give the level of
-   detail as for a triangle, through port_log2. */
+   detail as for a triangle, through port_log2.
+
+   Since round 341 the planes hold all four coordinates of every stage,
+   and a triangle has them too when a stage reads a cube map or through a
+   dot-product mode, whatever its w: the place such a stage reads changes
+   across a pixel by a different amount at every pixel, so its level of
+   detail is worked out at the pixel always (graphics_lod.h; in
+   port_pixel_shade, where the vectors of the dot products are known).
+   When the corners' w are not all above 0, the planes are the
+   coordinates' own (one over w taken as 1). */
 struct port_lod_planes
 {
 	float q[5];                                   /* port_triangle_depth_plane's */
-	float p[PORT_TEXTURE_STAGES][2][3];           /* u/w and v/w: at the first corner, across x, across y */
-	DWORD stages;                                 /* a bit per stage worked out per pixel */
+	float p[PORT_TEXTURE_STAGES][4][3];           /* each coordinate over w: at the first corner, across x, across y */
+	DWORD stages;                                 /* a bit per flat stage worked out per pixel (weighed through 1/w) */
+	DWORD needs;                                  /* a bit per stage whose coordinates a cube map or dot-product
+	                                                 read needs at the pixel (port_pixel_lookup_needs) */
 };
-/* the planes of a triangle weighed through 1/w, for the stages that are
-   on; 0 (no stage per pixel) for any other triangle */
+/* the planes of a triangle: for the stages that are on when it is weighed
+   through 1/w, and for the stages a cube map or dot-product read needs;
+   0 (nothing per pixel) for any other triangle */
 int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes);
 /* a stage's eight numbers for its level of detail: the texel scale in u
@@ -524,8 +589,10 @@ float port_log2(float x);
 #define PORT_LOG2_C9 (1.0f / 9.0f)
 #define PORT_LOG2_SCALE 2.8853900817779268f   /* 2 / ln 2 */
 /* the level of detail at a pixel (its column and row) on the stages the
-   planes name; the others keep theirs */
-void port_pixel_lods_at(struct port_pixel_state const *state, struct port_lod_planes const *planes, float column,
+   planes name; the others keep theirs. And the state's point: the
+   coordinates there, with their changes, of the stages the planes say a
+   cube map or dot-product read needs. */
+void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes const *planes, float column,
 	float row, float lods[PORT_TEXTURE_STAGES]);
 /* a pixel's colour (red, green, blue, alpha) from its colours, texture
    coordinates and fog factor: the textures and the pixel program */
@@ -534,6 +601,10 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
+/* with the alpha test on, how close the colour's alpha, as the byte the
+   test compares, is to its reference: PORT_CLOSE_ALPHA within one step,
+   PORT_CLOSE_ALPHA_FOUR within four, else 0 */
+unsigned port_pixel_alpha_close(struct port_pixel_state const *state, float const color[4]);
 /* the depth test of a pixel at a depth (24 bits) against the depth
    target's word there: 1 when it passes */
 int port_pixel_depth_passes(struct port_pixel_state const *state, DWORD depth, DWORD word);
@@ -553,7 +624,7 @@ struct port_pixel_counts
 	unsigned long alpha_tested_out;     /* pixels the alpha test kept out */
 	unsigned long culled;               /* triangles the cull mode dropped */
 	unsigned long formats_unknown;      /* draws with a texture of a format the stage does not read */
-	unsigned long textures_unknown;     /* draws with a volume texture, or a cube map where a flat one is read */
+	unsigned long textures_unknown;     /* draws with a volume texture, or a flat one where a cube map is read */
 	unsigned long texture_modes_unknown;/* draws with a stage in a texture mode the stage does not run */
 	unsigned long software_for_backend; /* draws the drawing backend handed to this path */
 	unsigned long depth_tested_out;     /* pixels the depth test kept out */
@@ -570,6 +641,10 @@ struct port_pixel_counts
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* draws with a level bias that is no number within 16 levels (read as 0) */
 	unsigned long mip_weighed;          /* pixels read from two levels weighed (the linear mip filter) */
+	unsigned long lookups_minified;     /* cube map and dot-product reads under the minifying filter (in memory) */
+	unsigned long lookups_past_level0;  /* and those of them past level 0 */
+	unsigned long cube_faces_flat;      /* draws with a cube map where a flat texture is read (its first face) */
+	unsigned long guard_cut;            /* triangles cut at the guard lines (a corner far outside the window) */
 };
 extern struct port_pixel_counts port_pixel_counts;
 /* a triangle's corner to the fixed-point step both rasterisers work in:
@@ -759,12 +834,13 @@ struct port_shader_key
 };
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
-   of memory. The vertex shader passes seventeen vectors on (the place,
-   then sixteen to the fragment shader at locations 0 to 15: the colour,
-   the specular colour, the four texture coordinates; flat, the
-   triangle's four levels of detail and its depth plane or plane of 1/w
-   in two vectors; the fog factor in the next one's first part; and flat,
-   the planes of u/w and v/w on the four stages in six). */
+   of memory. The vertex shader passes twenty-three vectors on (the
+   place, then twenty-two to the fragment shader at locations 0 to 21:
+   the colour, the specular colour, the four texture coordinates; flat,
+   the triangle's four levels of detail and its depth plane or plane of
+   1/w in two vectors; the fog factor in the next one's first part; and
+   flat, the planes of the four coordinates over w on the four stages in
+   twelve). */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);
 /* makes the draw's pixel stage into a host shader and pipeline once per
@@ -797,7 +873,7 @@ void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD
    differing depths were each one step apart at most, with the same
    stencils (the depth from 1/w: not counted as different); render
    targets read as textures from their own images (no copy to the memory) */
-#define PORT_VULKAN_PIXEL_COUNTS 17
+#define PORT_VULKAN_PIXEL_COUNTS 28
 void port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the shapes the host device took, refused, and those past the backend's
    room for them */

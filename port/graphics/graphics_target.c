@@ -336,6 +336,43 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	if (!made)
 		return;
 	port_target_counts.triangles += made;
+	/* the triangles with a corner far outside the window are cut at the
+	   guard lines (graphics_raster.c), for both paths alike */
+	{
+		unsigned cuts = port_guard_count(triangles, made, PORT_GUARD);
+		if (cuts)
+		{
+			static struct port_triangle *guarded;
+			static unsigned guarded_room;
+			unsigned needed = made + 4 * cuts;
+			if (guarded_room < needed)
+			{
+				struct port_triangle *more = realloc(guarded, (size_t)needed * sizeof(*more));
+				if (!more)
+				{
+					port_target_counts.undrawn++;
+					return;
+				}
+				guarded = more;
+				guarded_room = needed;
+			}
+			made = port_clip_guard(triangles, made, guarded, PORT_GUARD);
+			if (!made)
+				return;
+			if (room < made)
+			{
+				struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+				if (!more)
+				{
+					port_target_counts.undrawn++;
+					return;
+				}
+				triangles = more;
+				room = made;
+			}
+			memcpy(triangles, guarded, (size_t)made * sizeof(*triangles));
+		}
+	}
 	/* the draw stays within the viewport, as the clear does */
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
 	/* a draw whose pixels need the pixel stage (textures, the pixel
@@ -643,20 +680,26 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels the alpha test kept out\t%lu\n", port_pixel_counts.alpha_tested_out);
 	fprintf(file, "triangles the cull mode dropped\t%lu\n", port_pixel_counts.culled);
 	fprintf(file, "draws with a texture of a format not read yet\t%lu\n", port_pixel_counts.formats_unknown);
-	fprintf(file, "draws with a volume texture, or a cube map where a flat one is read (not read)\t%lu\n",
+	fprintf(file, "draws with a volume texture, or a flat one where a cube map is read (not read)\t%lu\n",
 		port_pixel_counts.textures_unknown);
+	fprintf(file, "draws with a cube map where a flat texture is read (its first face read)\t%lu\n",
+		port_pixel_counts.cube_faces_flat);
 	fprintf(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
 	fprintf(file, "draws the drawing backend handed to the pixel stage\t%lu\n",
 		port_pixel_counts.software_for_backend);
 	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
 	fprintf(file, "pixels outside the depth clip planes\t%lu\n", port_pixel_counts.depth_clipped);
 	fprintf(file, "triangles the near plane cut (the depth test on w)\t%lu\n", port_pixel_counts.near_cut);
+	fprintf(file, "triangles cut at the guard lines (a corner far outside the window)\t%lu\n",
+		port_pixel_counts.guard_cut);
 	fprintf(file, "draws with the stencil test on\t%lu\n", port_pixel_counts.stencil_draws);
 	fprintf(file, "pixels the stencil test kept out\t%lu\n", port_pixel_counts.stencil_tested_out);
 	fprintf(file, "triangles weighed through 1/w (colours and texture coordinates)\t%lu\n",
 		port_pixel_counts.perspective);
 	fprintf(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	fprintf(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
+	fprintf(file, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
+		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
 	fprintf(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",
 		port_pixel_counts.fog_reads);
 	fprintf(file, "vertices whose program wrote no fog output (the factor read as 1)\t%lu\n",
@@ -695,6 +738,11 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 			c[14]);
 		fprintf(file, "depth buffers one depth step apart at most, the stencils the same (the depth from 1/w)\t%lu\n",
 			c[15]);
+		fprintf(file, "depths more than a step apart: where the alpha test was within a step of its reference, at the "
+			"near plane's test, at the far plane, at a depth test a step apart, where the alpha test was within four "
+			"steps, none of these\t%lu, %lu, %lu, %lu, %lu, %lu\n", c[17], c[18], c[19], c[20], c[21], c[22]);
+		fprintf(file, "pixels of the checked depth buffers the software path decided on such a close call, in the same "
+			"order\t%lu, %lu, %lu, %lu, %lu\n", c[23], c[24], c[25], c[26], c[27]);
 		fprintf(file, "render targets the backend's pixel stage read as textures from their own images\t%lu\n", c[16]);
 	}
 	{

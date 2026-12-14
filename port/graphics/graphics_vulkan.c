@@ -132,9 +132,9 @@ static VkPhysicalDevice port_vk_physical;
    the queries recorded since the host device last finished its commands,
    and the test (by serial) each counts for */
 #define PORT_VULKAN_QUERIES 256
-/* a pixel stage corner's vectors of four floats (vertex inputs 0 to 16:
+/* a pixel stage corner's vectors of four floats (vertex inputs 0 to 22:
    graphics_shader.c's PORT_CORNER_VECTORS) */
-#define PORT_VULKAN_CORNER_VECTORS 17
+#define PORT_VULKAN_CORNER_VECTORS 23
 static int port_vk_query_precise;         /* the host device counts exactly */
 static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
 static VkQueryPool port_vk_query_pool;
@@ -195,7 +195,18 @@ enum
 	PORT_VKP_DRAWN, PORT_VKP_SHADER, PORT_VKP_TEXTURE, PORT_VKP_BORDER, PORT_VKP_DEPTH, PORT_VKP_OTHER,
 	PORT_VKP_TEXTURES_MADE, PORT_VKP_UPLOADS, PORT_VKP_SAMPLERS, PORT_VKP_PIPELINES, PORT_VKP_PIPELINES_REFUSED,
 	PORT_VKP_NEAR, PORT_VKP_SMALL, PORT_VKP_FAR, PORT_VKP_FRAMES_ONE_STEP, PORT_VKP_DEPTH_ONE_STEP,
-	PORT_VKP_TARGET_READS
+	PORT_VKP_TARGET_READS,
+	/* with the check: the depths more than a step from the memory's, by
+	   what the software path's close-call map holds for the pixel
+	   (graphics.h): the alpha test within a step of its reference; else
+	   the depth within a step of the near plane's test; else of the far
+	   plane; else a depth test between depths a step apart; else the
+	   alpha test within four steps; else none of them */
+	PORT_VKP_FAR_ALPHA, PORT_VKP_FAR_CLIP, PORT_VKP_FAR_CLIP_FAR, PORT_VKP_FAR_TEST, PORT_VKP_FAR_ALPHA_FOUR,
+	PORT_VKP_FAR_OTHER,
+	/* and, over the depth buffers checked, how many pixels carried each
+	   mark (in the marks' order above) */
+	PORT_VKP_MARK_ALPHA, PORT_VKP_MARK_CLIP, PORT_VKP_MARK_CLIP_FAR, PORT_VKP_MARK_TEST, PORT_VKP_MARK_ALPHA_FOUR
 };
 static unsigned long port_vk_pixel_count[PORT_VULKAN_PIXEL_COUNTS];
 
@@ -295,6 +306,22 @@ static int port_vulkan_pick(void)
 	if (chosen < 0)
 		return port_vulkan_fail("no Vulkan device has the name HALO2_PORT_VULKAN_DEVICE asks for");
 	port_vk_physical = devices[chosen];
+	{
+		/* a pixel stage corner is 23 vertex inputs (the specification
+		   promises 16; the host devices seen give 28 or more) */
+		static port_vk_physical_device_properties properties;
+		memset(&properties, 0, sizeof(properties));
+		vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
+		if (properties.rest.limits.maxVertexInputAttributes < PORT_VULKAN_CORNER_VECTORS)
+			return port_vulkan_fail("the Vulkan device takes fewer vertex inputs than a pixel stage corner has (23)");
+		/* and the vertex shader passes all but the place on to the
+		   fragment shader: 22 vectors of four parts (the specification
+		   promises 64 parts; the host devices seen give 128) */
+		if (properties.rest.limits.maxVertexOutputComponents < 4 * (PORT_VULKAN_CORNER_VECTORS - 1) ||
+			properties.rest.limits.maxFragmentInputComponents < 4 * (PORT_VULKAN_CORNER_VECTORS - 1))
+			return port_vulkan_fail("the Vulkan device passes fewer parts from the vertex shader to the fragment shader "
+				"than the pixel stage's corner has (88)");
+	}
 	family_count = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(port_vk_physical, &family_count, NULL);
 	if (family_count > 16)
@@ -513,6 +540,9 @@ int port_vulkan_on(void)
 		else if (port_vulkan_start())
 		{
 			port_vulkan_check = check && *check && strcmp(check, "0") != 0;
+			/* the check keeps the software path's close calls (graphics.h) */
+			if (port_vulkan_check && !port_close_map)
+				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;
 			fprintf(stderr, "graphics: Vulkan backend on (%s), depth buffer: %s%s\n", port_vulkan_name,
 				port_vulkan_depth_format_name(),
@@ -1131,7 +1161,7 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 		DWORD most_drawn = 0, most_kept = 0;
 		int far = 0, most = 0;
 		long depth_most = 0;
-		unsigned long stencils_apart = 0, depths_far = 0;
+		unsigned long stencils_apart = 0, depths_far = 0, far_by[6] = { 0, 0, 0, 0, 0, 0 };
 		for (row = 0; row < image->height; row++)
 		{
 			DWORD const *drawn = (DWORD const *)(base + (size_t)row * line);
@@ -1159,7 +1189,16 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 					long a = (long)(drawn[column] >> 8), b = (long)(kept[column] >> 8);
 					long apart = a > b ? a - b : b - a;
 					if (apart > 1)
+					{
+						/* what the software path's close calls say of the pixel */
+						unsigned bits = port_close_map && row < PORT_CLOSE_SIDE && column < PORT_CLOSE_SIDE ?
+							port_close_map[(size_t)row * PORT_CLOSE_SIDE + column] : 0;
+						int kind = (bits & PORT_CLOSE_ALPHA) ? 0 : (bits & PORT_CLOSE_CLIP) ? 1 : (bits & PORT_CLOSE_FAR) ? 2 :
+							(bits & PORT_CLOSE_DEPTH) ? 3 : (bits & PORT_CLOSE_ALPHA_FOUR) ? 4 : 5;
 						depths_far++;
+						far_by[kind]++;
+						port_vk_pixel_count[PORT_VKP_FAR_ALPHA + kind]++;
+					}
 					if ((drawn[column] & 0xff) != (kept[column] & 0xff))
 						stencils_apart++;
 					if (apart > 1 || (drawn[column] & 0xff) != (kept[column] & 0xff))
@@ -1236,13 +1275,34 @@ static void port_vk_check_frame(struct port_vulkan_image *image)
 				fprintf(stderr, "; most apart (%d steps in a byte) at %lu, %lu: %08lx against %08lx", most,
 					most_column, most_row, (unsigned long)most_drawn, (unsigned long)most_kept);
 			else
-				fprintf(stderr, "; %lu depths more than a step apart, %lu stencils apart; most apart (%ld depth steps) "
-					"at %lu, %lu: %08lx against %08lx", depths_far, stencils_apart, depth_most, most_column, most_row,
+				fprintf(stderr, "; %lu depths more than a step apart (%lu where the alpha test was within a step of its "
+					"reference, %lu at the near plane's test, %lu at the far plane, %lu at a depth test a step apart, "
+					"%lu where the alpha test was within four steps, %lu none of these), %lu stencils apart; most "
+					"apart (%ld depth steps) at %lu, %lu: %08lx against %08lx", depths_far, far_by[0], far_by[1],
+					far_by[2], far_by[3], far_by[4], far_by[5], stencils_apart, depth_most, most_column, most_row,
 					(unsigned long)most_drawn, (unsigned long)most_kept);
 			fprintf(stderr, "\n");
 		}
 	}
 	free(composed);
+	/* the close calls are a frame's: the depth buffer's check has read
+	   them. How many of the buffer's pixels carried each mark is counted
+	   first: a mark that many pixels carry says little of one pixel */
+	if (image->depth && port_close_map)
+	{
+		static const unsigned char mark[5] = { PORT_CLOSE_ALPHA, PORT_CLOSE_CLIP, PORT_CLOSE_FAR, PORT_CLOSE_DEPTH,
+			PORT_CLOSE_ALPHA_FOUR };
+		for (row = 0; row < image->height && row < PORT_CLOSE_SIDE; row++)
+			for (column = 0; column < image->width && column < PORT_CLOSE_SIDE; column++)
+			{
+				unsigned bits = port_close_map[(size_t)row * PORT_CLOSE_SIDE + column];
+				int m;
+				for (m = 0; bits && m < 5; m++)
+					if (bits & mark[m])
+						port_vk_pixel_count[PORT_VKP_MARK_ALPHA + m]++;
+			}
+		memset(port_close_map, 0, (size_t)PORT_CLOSE_SIDE * PORT_CLOSE_SIDE);
+	}
 	/* a line now and then, for a run that is stopped from outside */
 	if (!image->depth && (port_target_counts.frames_checked == 1 || port_target_counts.frames_checked % 600 == 0))
 		fprintf(stderr, "graphics: check: %lu frames compared with the device's memory byte for byte, %lu different, "
@@ -1853,7 +1913,9 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 	if (image && (!serial || port_vk_queries_ready()) && port_vk_drawing_ready() && port_vk_pipeline(write) &&
 		port_vk_bring_memory(image) && port_vk_begin())
 	{
-		DWORD half = port_vk_half_viewport(target);
+		/* the viewport the guard lines are a pixel inside of (graphics.h):
+		   no triangle reaches its edge, so the host device cuts none */
+		DWORD half = PORT_HOST_VIEWPORT_HALF;
 		float scale = 1.0f / (float)half;
 		unsigned first = 0;
 		if (x1 > image->width)
@@ -1955,8 +2017,10 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
    A draw through the pixel stage (graphics_target.c gives every such draw
    here first while the backend is on) is drawn on the target's image by
    its shape's shader (above), with:
-   - its textures as host images: every level of each flat texture (level
-     0 of each face of a cube map) as four floats a texel, the values the
+   - its textures as host images: every level of each texture (a cube
+     map as six layers, which the shader reads as flat ones: it chooses
+     the face and the place itself, as the software path does) as four
+     floats a texel, the values the
      software path's texel reader gives (port_sampler_decode), so a point
      read gives the same texel; an image is kept while the bytes it was
      made from stay the same (a hash of them, and of the palette, on every
@@ -1969,7 +2033,10 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
      without it).
      Each corner carries its triangle's level of detail on the four stages
      (port_pixel_lods, the number the software path reads the triangle
-     at), and the fragment shader reads every texture at that level of
+     at) and its planes of each coordinate over w (the level at a pixel,
+     for a triangle that goes into the depth and for the reads whose
+     place is worked out at the pixel), and the fragment shader reads
+     every texture at that level of
      detail and not at one of the host device's own working out: 0 is the
      magnifying filter on level 0, above 0 the minifying filter on the
      level it names, or on two levels weighed with the linear mip filter;
@@ -2003,8 +2070,8 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 #define PORT_VULKAN_PIXEL_FLOATS (4 * PORT_VULKAN_CORNER_VECTORS)
                                                  /* a corner: the place, the two colours, four coordinates, its
                                                     triangle's four levels of detail and its depth plane (or its
-                                                    plane of 1/w), the fog factor, and its planes of u/w and v/w
-                                                    on the four stages */
+                                                    plane of 1/w), the fog factor, and its planes of each
+                                                    coordinate over w on the four stages */
 
 struct port_vulkan_texture
 {
@@ -2328,9 +2395,11 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 
 /* the image of a sampler's texture: four floats a texel, six layers for a
    cube map (the faces in the order the software path reads them, +x, -x,
-   +y, -y, +z, -z, which is Vulkan's), with every level the sampler found
-   (each half the one before, down to one texel at most: Vulkan's rule for
-   an image's levels too) */
+   +y, -y, +z, -z; the view is of six flat layers, and the fragment shader
+   chooses the layer and the place on it as the software path chooses the
+   face: graphics_lod.h), with every level the sampler found (each half
+   the one before, down to one texel at most: Vulkan's rule for an
+   image's levels too) */
 static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s)
 {
 	VkImageCreateInfo image_info;
@@ -2353,7 +2422,6 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	memset(&image_info, 0, sizeof(image_info));
 	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	image_info.flags = s->cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
 	image_info.imageType = VK_IMAGE_TYPE_2D;
 	image_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
 	image_info.extent.width = s->width;
@@ -2377,7 +2445,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	memset(&view_info, 0, sizeof(view_info));
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	view_info.image = texture->image;
-	view_info.viewType = s->cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
+	view_info.viewType = s->cube ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
 	view_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	view_info.subresourceRange.levelCount = texture->levels;
@@ -2445,9 +2513,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	texture = port_vk_target_texture(s, draw, drawing);
 	if (texture)
 		return texture;
-	/* the levels after level 0 (a flat texture's) */
+	/* the levels after level 0 (of each face) */
 	for (level = 1; level < levels; level++)
-		need += (size_t)s->mips[level].width * s->mips[level].height * 16;
+		need += (size_t)s->mips[level].width * s->mips[level].height * 16 * faces;
 	if (need > PORT_VULKAN_STAGING_BYTES)
 		return NULL;
 	/* any other texture within a render target's memory: what the image
@@ -2463,7 +2531,8 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	for (face = 0; face < faces; face++)
 		hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes, s->size);
 	for (level = 1; level < levels; level++)
-		hash = port_vk_hash(hash, s->bits + s->mips[level].offset, s->mips[level].size);
+		for (face = 0; face < faces; face++)
+			hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes + s->mips[level].offset, s->mips[level].size);
 	if (s->palette)
 		hash = port_vk_hash(hash, (unsigned char const *)s->palette, 256 * sizeof(DWORD));
 	for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
@@ -2514,19 +2583,22 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		regions[0].imageExtent.width = s->width;
 		regions[0].imageExtent.height = s->height;
 		regions[0].imageExtent.depth = 1;
-		/* each later level after the one before, in the ring and in the image */
+		/* each later level after the one before, in the ring and in the
+		   image, its faces one after the other */
 		at = offset + face_texels * faces;
 		for (level = 1; level < levels && level < PORT_SAMPLER_LEVELS; level++)
 		{
-			port_sampler_decode(s, level, 0, (float *)(port_vk_texture_staging_bytes + at));
+			size_t level_texels = (size_t)s->mips[level].width * s->mips[level].height * 16;
+			for (face = 0; face < faces; face++)
+				port_sampler_decode(s, level, face, (float *)(port_vk_texture_staging_bytes + at + face * level_texels));
 			regions[level].bufferOffset = at;
 			regions[level].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 			regions[level].imageSubresource.mipLevel = level;
-			regions[level].imageSubresource.layerCount = 1;
+			regions[level].imageSubresource.layerCount = faces;
 			regions[level].imageExtent.width = s->mips[level].width;
 			regions[level].imageExtent.height = s->mips[level].height;
 			regions[level].imageExtent.depth = 1;
-			at += (size_t)s->mips[level].width * s->mips[level].height * 16;
+			at += level_texels * faces;
 		}
 		vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, regions);
@@ -2579,9 +2651,10 @@ static VkSampler port_vk_sampler_of(struct port_sampler const *s, uint32_t forma
 	int i;
 	if (s->cube)
 	{
-		/* a cube map: the magnifying filter, the faces' edges clamped
+		/* a cube map's face: the stage's filters, the face's edges clamped
 		   (port_sample_cube) */
-		mag = min = port_vk_filter(s->mag_filter);
+		mag = port_vk_filter(s->mag_filter);
+		min = port_vk_filter(s->min_filter);
 		u = v = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	}
 	else
@@ -2847,7 +2920,7 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, float *
 		u[4 * (19 + k / 2) + (k & 1) * 2 + 1] = linear ? 1.0f / (float)s->height : 1.0f;
 	}
 	u[4 * 21] = (float)pixel->alpha_reference;
-	u[4 * 21 + 1] = pixel->depth_near;
+	u[4 * 21 + 1] = pixel->depth_near_test;
 	u[4 * 21 + 2] = pixel->depth_far;
 	/* each stage's eight numbers for its level of detail at a pixel
 	   (port_stage_lod_numbers), two vectors a stage from 22 */
@@ -3039,9 +3112,10 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 		/* the viewport as large as every device takes (4096 wide), whatever
 		   the target's size: the host device cuts a triangle that passes its
 		   viewport's edge and makes new corners there, which the software
-		   path does not, so the fewer triangles reach it the better the two
-		   agree along such a triangle's edges */
-		DWORD half = 2048;
+		   path does not. No triangle reaches that far: the draw's triangles
+		   were cut at the guard lines, a pixel inside it, for both paths
+		   (graphics_raster.c) */
+		DWORD half = PORT_HOST_VIEWPORT_HALF;
 		float scale = 1.0f / (float)half, blend_color[4];
 		size_t corner_bytes = PORT_VULKAN_PIXEL_FLOATS * sizeof(float);
 		unsigned first = 0;
@@ -3087,10 +3161,12 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 				   weighing of w, so the two paths' depths are one number */
 				float plane[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 				/* weighed through 1/w, the level of detail at each pixel of
-				   the stages that are on (-1 in their place in lods): the
-				   plane of 1/w (the same as the depth plane) and the planes
-				   of u/w and v/w, which the shader works as the software
-				   path does (port_pixel_lods_at) */
+				   the flat stages that are on (-1 in their place in lods);
+				   and whatever its w, at each pixel of the stages that read
+				   a cube map or through a dot product: the plane of 1/w (the
+				   same as the depth plane) and the planes of each coordinate
+				   over w, which the shader works as the software path does
+				   (port_pixel_lods_at, port_lookup_lod) */
 				struct port_lod_planes lod_planes;
 				int i, stage_lod;
 				if (pixel->depth == 2)

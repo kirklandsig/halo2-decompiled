@@ -34,6 +34,9 @@
      gets a value from outside the triangle. With one w at all three
      corners (the text, the screen rectangles) the planes above are used,
      as before.
+   - A triangle with a corner far outside the window is cut at the guard
+     lines first, for both paths (port_clip_guard below), so the
+     backend's device is never given one it would cut itself.
    Without the pixel stage each pixel gets the colour; with it (a pixel
    program, a blend, the alpha test, the depth or the stencil test set:
    graphics_pixel.c) the stencil and depth tests come first (after the
@@ -130,6 +133,19 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
    the window the same way. */
 #define PORT_CLIP_PARTS 29   /* x, y, z, w, colour 4, specular 4, textures 16, fog */
 
+/* the order of an edge's two ends, by their places before the division
+   (x, then y, z, w): a cut works a new corner from the end that comes
+   first, so the two triangles that share an edge, which go along it in
+   opposite directions, get the same corner on it and still meet there */
+static int port_clip_before(float const a[PORT_CLIP_PARTS], float const b[PORT_CLIP_PARTS])
+{
+	int k;
+	for (k = 0; k < 4; k++)
+		if (a[k] != b[k])
+			return a[k] < b[k];
+	return 0;
+}
+
 static void port_unproject(struct port_triangle const *t, int i, float const scale[3], float const centre[3],
 	float out[PORT_CLIP_PARTS])
 {
@@ -187,9 +203,11 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 				memcpy(polygon[n++], corner[i], sizeof(corner[i]));
 			if (inside[i] != inside[j])
 			{
-				float along = (near - corner[i][3]) / (corner[j][3] - corner[i][3]);
+				int i_first = port_clip_before(corner[i], corner[j]);
+				float const *first = i_first ? corner[i] : corner[j], *second = i_first ? corner[j] : corner[i];
+				float along = (near - first[3]) / (second[3] - first[3]);
 				for (k = 0; k < PORT_CLIP_PARTS; k++)
-					polygon[n][k] = corner[i][k] + (corner[j][k] - corner[i][k]) * along;
+					polygon[n][k] = first[k] + (second[k] - first[k]) * along;
 				polygon[n][3] = near;
 				n++;
 			}
@@ -200,6 +218,147 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 			port_project(piece, 0, polygon[0], scale, centre);
 			port_project(piece, 1, polygon[i], scale, centre);
 			port_project(piece, 2, polygon[i + 1], scale, centre);
+		}
+	}
+	return made;
+}
+
+/* the guard lines. A triangle with a corner far outside the window (the
+   ground under the eye, cut at the near plane, has corners thousands of
+   pixels out) is cut at four lines, PORT_GUARD pixels either side of the
+   window's first pixel in x and in y. The drawing backend's viewport
+   reaches a pixel further (graphics_vulkan.c), so its host device is never
+   given a triangle it would cut itself, with corners of its own making;
+   both paths draw the pieces made here, from the same corners. The
+   headless device draws them too: the picture does not depend on which
+   path draws, and a corner too far out for the rasteriser's steps
+   (port_snap) no longer drops its triangle.
+
+   The cut is made before the division, as the near plane's is: a corner's
+   x, y and z times its w, and w, and its outputs change evenly along an
+   edge there. A new corner on an edge is worked from the edge's two ends
+   alone and always from the same end first (port_clip_before), so two
+   triangles that share the edge get the same corner and their pieces
+   still meet along it. A
+   triangle with a corner at or behind the eye, or with a place that is no
+   number, is left as it is. */
+struct port_guard_corner
+{
+	float part[PORT_CLIP_PARTS];   /* x w, y w, z w, w, then the outputs as port_unproject lays them */
+	int source;                    /* the triangle's own corner (0 to 2); -1: one the cut made */
+};
+
+/* one line: the side where sign times x (axis 0) or y (axis 1) is at most
+   the guard is kept, which before the division is guard * w - sign * part
+   at least 0. in has n corners, out room for n + 1; how many are left */
+static int port_guard_line(struct port_guard_corner const *in, int n, struct port_guard_corner *out, int axis,
+	float sign, float guard)
+{
+	int made = 0, i, k;
+	for (i = 0; i < n; i++)
+	{
+		struct port_guard_corner const *a = &in[i], *b = &in[(i + 1) % n];
+		float da = guard * a->part[3] - sign * a->part[axis], db = guard * b->part[3] - sign * b->part[axis];
+		if (da >= 0.0f)
+			out[made++] = *a;
+		if ((da >= 0.0f) != (db >= 0.0f))
+		{
+			int a_first = port_clip_before(a->part, b->part);
+			struct port_guard_corner const *first = a_first ? a : b, *second = a_first ? b : a;
+			float df = a_first ? da : db, ds = a_first ? db : da;
+			float along = df / (df - ds);
+			for (k = 0; k < PORT_CLIP_PARTS; k++)
+				out[made].part[k] = first->part[k] + (second->part[k] - first->part[k]) * along;
+			out[made].source = -1;
+			made++;
+		}
+	}
+	return made;
+}
+
+static void port_guard_corner_of(struct port_triangle *piece, int i, struct port_guard_corner const *corner,
+	struct port_triangle const *from)
+{
+	if (corner->source >= 0)
+	{
+		int c = corner->source;
+		piece->x[i] = from->x[c];
+		piece->y[i] = from->y[c];
+		piece->z[i] = from->z[c];
+		piece->w[i] = from->w[c];
+	}
+	else
+	{
+		piece->x[i] = corner->part[0] / corner->part[3];
+		piece->y[i] = corner->part[1] / corner->part[3];
+		piece->z[i] = corner->part[2] / corner->part[3];
+		piece->w[i] = corner->part[3];
+	}
+	memcpy(piece->color[i], &corner->part[4], 4 * sizeof(float));
+	memcpy(piece->specular[i], &corner->part[8], 4 * sizeof(float));
+	memcpy(piece->texture[i], &corner->part[12], 16 * sizeof(float));
+	piece->fog[i] = corner->part[28];
+}
+
+/* whether a triangle is cut at the guard lines: a corner beyond one, every
+   corner before the eye, every place a number */
+static int port_guard_cuts(struct port_triangle const *t, float guard)
+{
+	int beyond = 0, i;
+	for (i = 0; i < 3; i++)
+	{
+		if (!(t->w[i] > 0.0f) || !isfinite(t->w[i]) || !isfinite(t->x[i]) || !isfinite(t->y[i]) || !isfinite(t->z[i]))
+			return 0;
+		if (fabsf(t->x[i]) > guard || fabsf(t->y[i]) > guard)
+			beyond = 1;
+	}
+	return beyond;
+}
+
+unsigned port_guard_count(struct port_triangle const *triangles, unsigned count, float guard)
+{
+	unsigned cuts = 0, t;
+	for (t = 0; t < count; t++)
+		cuts += (unsigned)port_guard_cuts(&triangles[t], guard);
+	return cuts;
+}
+
+unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float guard)
+{
+	unsigned made = 0, t;
+	for (t = 0; t < count; t++)
+	{
+		struct port_triangle const *triangle = &triangles[t];
+		struct port_guard_corner a[8], b[8];
+		int n = 3, i;
+		if (!port_guard_cuts(triangle, guard))
+		{
+			out[made++] = *triangle;
+			continue;
+		}
+		port_pixel_counts.guard_cut++;
+		for (i = 0; i < 3; i++)
+		{
+			a[i].part[0] = triangle->x[i] * triangle->w[i];
+			a[i].part[1] = triangle->y[i] * triangle->w[i];
+			a[i].part[2] = triangle->z[i] * triangle->w[i];
+			a[i].part[3] = triangle->w[i];
+			memcpy(&a[i].part[4], triangle->color[i], 4 * sizeof(float));
+			memcpy(&a[i].part[8], triangle->specular[i], 4 * sizeof(float));
+			memcpy(&a[i].part[12], triangle->texture[i], 16 * sizeof(float));
+			a[i].part[28] = triangle->fog[i];
+			a[i].source = i;
+		}
+		n = port_guard_line(a, n, b, 0, 1.0f, guard);
+		n = port_guard_line(b, n, a, 0, -1.0f, guard);
+		n = port_guard_line(a, n, b, 1, 1.0f, guard);
+		n = port_guard_line(b, n, a, 1, -1.0f, guard);
+		for (i = 1; i + 1 < n; i++)
+		{
+			struct port_triangle *piece = &out[made++];
+			port_guard_corner_of(piece, 0, &a[0], triangle);
+			port_guard_corner_of(piece, 1, &a[i], triangle);
+			port_guard_corner_of(piece, 2, &a[i + 1], triangle);
 		}
 	}
 	return made;
@@ -351,35 +510,53 @@ void port_triangle_depth_plane(struct port_triangle const *triangle, float plane
 	}
 }
 
-/* the planes of u/w and v/w on each stage that is on, with the plane
-   arithmetic above, and the plane of 1/w (port_triangle_depth_plane) */
+/* the planes of each coordinate over w on the four stages, with the plane
+   arithmetic above, and the plane of 1/w (port_triangle_depth_plane): for
+   a triangle weighed through 1/w with a stage on (the flat stages' level
+   at each pixel), and for any triangle with a stage that reads a cube map
+   or through a dot product (its level at each pixel always). Where the
+   corners' w are not all above 0 (and the depth is not on w, which reads
+   the same plane), one over w is taken as 1: the planes are then the
+   coordinates' own. */
 int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes)
 {
 	float fx[3], fy[3], d[3];
-	DWORD stage;
-	int i, k;
+	DWORD stage, reads = 0;
+	int i, k, through_w;
 	planes->stages = 0;
-	if (!port_triangle_perspective(triangle))
-		return 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (state->samplers[stage].on)
-			planes->stages |= 1u << stage;
-	if (!planes->stages)
+			reads |= 1u << stage;
+	planes->needs = port_pixel_lookup_needs(state->texture_modes, reads);
+	if (port_triangle_perspective(triangle))
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if ((reads & (1u << stage)) && !port_pixel_mode_looks_up(state->texture_modes[stage]))
+				planes->stages |= 1u << stage;
+	if (!planes->stages && !planes->needs)
 		return 0;
-	port_triangle_depth_plane(triangle, planes->q);
+	through_w = state->depth == 2 || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	if (through_w)
+		port_triangle_depth_plane(triangle, planes->q);
 	for (i = 0; i < 3; i++)
 	{
 		fx[i] = triangle->x[i] - 0.5f;
 		fy[i] = triangle->y[i] - 0.5f;
-		d[i] = 1.0f / triangle->w[i];
+		d[i] = through_w ? 1.0f / triangle->w[i] : 1.0f;
+	}
+	if (!through_w)
+	{
+		planes->q[0] = 1.0f;
+		planes->q[1] = planes->q[2] = 0.0f;
+		planes->q[3] = fx[0];
+		planes->q[4] = fy[0];
 	}
 	{
 		float dx01 = fx[0] - fx[1], dy01 = fy[0] - fy[1], dx20 = fx[2] - fx[0], dy20 = fy[2] - fy[0];
 		float twice = dx01 * dy20 - dx20 * dy01;
 		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-			for (k = 0; k < 2; k++)
+			for (k = 0; k < 4; k++)
 			{
 				float p0 = triangle->texture[0][stage][k] * d[0], p1 = triangle->texture[1][stage][k] * d[1];
 				float p2 = triangle->texture[2][stage][k] * d[2];
@@ -417,6 +594,16 @@ static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *
 		return 0;
 	}
 	return 1;
+}
+
+/* the check's map of close calls (graphics.h): a bit for a pixel. The
+   drawing threads work on rows of their own, so no two write one byte. */
+unsigned char *port_close_map;
+
+static void port_close_call(long column, long row, unsigned bit)
+{
+	if ((unsigned long)column < PORT_CLOSE_SIDE && (unsigned long)row < PORT_CLOSE_SIDE)
+		port_close_map[(size_t)row * PORT_CLOSE_SIDE + (size_t)column] |= (unsigned char)bit;
 }
 
 #define PORT_RASTER_THREADS 8
@@ -585,7 +772,11 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 						if (pixel->depth == 2)
 						{
 							d = d > 0.0f ? 1.0f / d : 0.0f;
-							if (!(d >= pixel->depth_near && d <= pixel->depth_far))
+							if (port_close_map && fabsf(d - pixel->depth_near_test) <= 1.0f)
+								port_close_call(column, row, PORT_CLOSE_CLIP);
+							if (port_close_map && fabsf(d - pixel->depth_far) <= 1.0f)
+								port_close_call(column, row, PORT_CLOSE_FAR);
+							if (!(d >= pixel->depth_near_test && d <= pixel->depth_far))
 							{
 								pixel->counts->depth_clipped++;
 								continue;
@@ -594,6 +785,8 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 						depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : (DWORD)(d + 0.5f);
 					}
 					depth_word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
+					if (port_close_map && pixel->depth && (depth == (*depth_word >> 8) + 1 || depth + 1 == (*depth_word >> 8)))
+						port_close_call(column, row, PORT_CLOSE_DEPTH);
 					if (!pixel->stencil_late && !port_depth_stencil_test(pixel, depth_word, depth))
 						continue;
 				}
@@ -631,6 +824,12 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 					if (lod_per_pixel)
 						port_pixel_lods_at(pixel, &lod_planes, (float)column, (float)row, pixel->lods);
 					port_pixel_shade(pixel, value, parts, (float const (*)[4])texture, parts[PORT_PIXEL_FOG_PART], shaded);
+					if (port_close_map && pixel->alpha_test)
+					{
+						unsigned close = port_pixel_alpha_close(pixel, shaded);
+						if (close)
+							port_close_call(column, row, close);
+					}
 					if (!port_pixel_finish(pixel, shaded, pixels[column]))
 						continue;
 					memcpy(value, shaded, sizeof(value));

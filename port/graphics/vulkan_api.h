@@ -211,10 +211,69 @@ typedef struct VkInstanceCreateInfo
 	const char *const *ppEnabledExtensionNames;
 } VkInstanceCreateInfo;
 
+/* the start of the device's limits, in the specification's member order,
+   as far as the ones the backend reads: how many vertex inputs a pipeline
+   may have (a pixel stage corner is 23 vectors), and how many parts a
+   vertex shader may pass on and a fragment shader take (22 vectors of
+   four). The two 64-bit members put the later ones where each host's
+   rule for a 64-bit member puts them. */
+typedef struct port_vk_limits_start
+{
+	uint32_t maxImageDimension1D;
+	uint32_t maxImageDimension2D;
+	uint32_t maxImageDimension3D;
+	uint32_t maxImageDimensionCube;
+	uint32_t maxImageArrayLayers;
+	uint32_t maxTexelBufferElements;
+	uint32_t maxUniformBufferRange;
+	uint32_t maxStorageBufferRange;
+	uint32_t maxPushConstantsSize;
+	uint32_t maxMemoryAllocationCount;
+	uint32_t maxSamplerAllocationCount;
+	VkDeviceSize bufferImageGranularity;
+	VkDeviceSize sparseAddressSpaceSize;
+	uint32_t maxBoundDescriptorSets;
+	uint32_t maxPerStageDescriptorSamplers;
+	uint32_t maxPerStageDescriptorUniformBuffers;
+	uint32_t maxPerStageDescriptorStorageBuffers;
+	uint32_t maxPerStageDescriptorSampledImages;
+	uint32_t maxPerStageDescriptorStorageImages;
+	uint32_t maxPerStageDescriptorInputAttachments;
+	uint32_t maxPerStageResources;
+	uint32_t maxDescriptorSetSamplers;
+	uint32_t maxDescriptorSetUniformBuffers;
+	uint32_t maxDescriptorSetUniformBuffersDynamic;
+	uint32_t maxDescriptorSetStorageBuffers;
+	uint32_t maxDescriptorSetStorageBuffersDynamic;
+	uint32_t maxDescriptorSetSampledImages;
+	uint32_t maxDescriptorSetStorageImages;
+	uint32_t maxDescriptorSetInputAttachments;
+	uint32_t maxVertexInputAttributes;
+	uint32_t maxVertexInputBindings;
+	uint32_t maxVertexInputAttributeOffset;
+	uint32_t maxVertexInputBindingStride;
+	uint32_t maxVertexOutputComponents;
+	uint32_t maxTessellationGenerationLevel;
+	uint32_t maxTessellationPatchSize;
+	uint32_t maxTessellationControlPerVertexInputComponents;
+	uint32_t maxTessellationControlPerVertexOutputComponents;
+	uint32_t maxTessellationControlPerPatchOutputComponents;
+	uint32_t maxTessellationControlTotalOutputComponents;
+	uint32_t maxTessellationEvaluationInputComponents;
+	uint32_t maxTessellationEvaluationOutputComponents;
+	uint32_t maxGeometryShaderInvocations;
+	uint32_t maxGeometryInputComponents;
+	uint32_t maxGeometryOutputComponents;
+	uint32_t maxGeometryOutputVertices;
+	uint32_t maxGeometryTotalOutputComponents;
+	uint32_t maxFragmentInputComponents;
+} port_vk_limits_start;
+
 /* the start of the physical device's properties: the backend reads the
-   type and the name. The limits and the sparse properties follow in the
-   specification's structure; they are left as room here (the whole
-   structure is under 1 KB on every host) and never read. */
+   type, the name and one limit. The rest of the limits and the sparse
+   properties follow in the specification's structure; they are left as
+   room here (the whole structure is under 1 KB on every host) and never
+   read. */
 typedef struct port_vk_physical_device_properties
 {
 	uint32_t apiVersion;
@@ -224,7 +283,11 @@ typedef struct port_vk_physical_device_properties
 	uint32_t deviceType;
 	char deviceName[256];
 	uint8_t pipelineCacheUUID[16];
-	uint8_t limits_and_sparse_properties[2048];
+	union
+	{
+		port_vk_limits_start limits;
+		uint8_t limits_and_sparse_properties[2048];
+	} rest;
 } port_vk_physical_device_properties;
 
 typedef struct VkQueueFamilyProperties
@@ -727,6 +790,7 @@ typedef uint64_t VkDescriptorSet;
 
 #define VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT 0x10
 #define VK_IMAGE_VIEW_TYPE_CUBE 3
+#define VK_IMAGE_VIEW_TYPE_2D_ARRAY 5
 #define VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL 5
 #define VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT 0x10
 #define VK_ACCESS_UNIFORM_READ_BIT 0x8

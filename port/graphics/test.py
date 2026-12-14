@@ -86,6 +86,14 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-mstackrealign", "-msse2", "-mfpmath=sse", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-Wall", "-Wextra", "-Wno-unused-parameter",
               "-Iport/platform"]
 
+# the runtime's files the device calls: the block of memory seen at two
+# addresses (port/runtime/host_memory.h; graphics_memory.c maps the video
+# memory with it) and the error word that file sets. They are built with
+# the runtime's own command (port/runtime/test.py's RUNTIME_CC, read as
+# port/link.py reads a folder's) and linked into every test program, as
+# the whole game's link has them; they are no part of the name screens
+RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/errors.c"]
+
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
 # game's build, the probe's include path with --compat's layer), as
@@ -207,6 +215,39 @@ def build_device(log):
             ok = ok and p.returncode == 0 and not p.stderr.strip()
         objs.append(str(obj))
     return ok, objs
+
+
+def runtime_cc():
+    """the command the runtime's own files are built with: the RUNTIME_CC
+    list in port/runtime/test.py (a literal), or the device's command
+    without its float options when that file has none"""
+    import ast
+    path = ROOT / "port" / "runtime" / "test.py"
+    try:
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "RUNTIME_CC"
+                                                    for target in node.targets):
+                return list(ast.literal_eval(node.value))
+    except (OSError, SyntaxError, ValueError):
+        pass
+    return [c for c in RUNTIME_CC if c not in ("-msse2", "-mfpmath=sse")]
+
+
+def build_runtime_files(log):
+    """the runtime's files the device calls, as objects; None when one
+    does not build"""
+    objdir = OUT / "obj"
+    objdir.mkdir(parents=True, exist_ok=True)
+    cc, objs = runtime_cc(), []
+    for name in RUNTIME_FILES:
+        obj = objdir / ("runtime_" + pathlib.Path(name).stem + ".o")
+        p = run(cc + ["-c", name, "-o", str(obj)], log)
+        if p.returncode != 0:
+            print("runtime: %s failed" % name)
+            print(p.stderr.strip()[-3000:])
+            return None
+        objs.append(str(obj))
+    return objs
 
 
 def readable(symbol):
@@ -567,6 +608,12 @@ def main():
         print("device: build failed (build/port/graphics/test.log)")
         return 1
     exports, unused, mismatched = screen_exports(objs, log)
+    runtime_objs = build_runtime_files(log)
+    if runtime_objs is None:
+        (OUT / "test.log").write_text("\n".join(log))
+        print("runtime: the files the device calls did not build (build/port/graphics/test.log)")
+        return 1
+    objs = objs + runtime_objs
     report = ["graphics device: %d names defined for the game (%d calls, %d data)" % (
         len(exports), len([n for n in exports if n not in DATA_NAMES and "m_PushSegmentSize" not in n]),
         len([n for n in exports if n in DATA_NAMES or "m_PushSegmentSize" in n]))]
