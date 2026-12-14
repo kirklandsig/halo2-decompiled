@@ -948,6 +948,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // separate activity 23/23/23.
 // Testing the returned index by sign for models, texts or both scored 27/27/41,
 // returning the number processed so far or zero on exhaustion 17/31/26.
+// M3 lane 15 r226 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23): the bitmap and
+// block-24 definitions as `pane->bitmaps + i` / `pane->blocks_24 + i` 23 (same code); the pane assigned inside the
+// test, `if ((pane = screen->get_current_pane()) != NULL)`, 25 (first +0xb); the model's animation type read through
+// the new child's parent link 24 (417 B: the push base becomes a load of that link); the type read through the screen
+// cast to its base 23 (same code, the EAX copy stays); the model result declared once ahead of the model loop 23 (same
+// code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

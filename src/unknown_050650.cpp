@@ -2256,6 +2256,10 @@ struct s_actor_looking_structure_view
 // term first 4 (both the same code); the three rows computed into named reals and stored after 155 (928 B; 0x296e60
 // 265, 0x146320 63); each row's projection and cross terms grouped in parentheses 67 (0x296e60 332, 0x146320 67); the
 // cross terms declared k, i, j 20 (0x296e60 32, 0x146320 18). Body unchanged.
+// M3 lane 15 r226 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4): the loop's hit test held in a
+// named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
+// direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
+// alignment dot3f with its arguments swapped 4. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
