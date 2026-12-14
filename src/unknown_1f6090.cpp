@@ -154,7 +154,8 @@ void function_1f9450(long actor_index, long value);
 bool function_1f50e0(long actor_index);
 bool function_1fb7e0(short type, long actor_index, s_1fb7e0_data const *data, long target_index, long unknown);
 void function_1e4260(long actor_index);
-extern point2f *g_468778;
+union vector2f;
+extern vector2f *g_468778;
 
 /* marks a jump pending along a direction */
 static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, real distance)
@@ -1621,7 +1622,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			{
 				request.direction = *(point2f *)&actor->unknown290;
 				if (normalize2d(&request.direction) == 0.0f)
-					request.direction = *g_468778;
+					request.direction = *(point2f const *)g_468778;
 			}
 			if (function_e6900(actor->unknown018, (s_unit_request *)&request))
 			{

@@ -1336,7 +1336,7 @@ bool recorded_animation_playing(long object_index);
 bool __stdcall function_1ffa30(s_type_c3b527 const *arg_0, long arg_4, long arg_1, long arg_2, bool arg_3);
 struct s_slot_82;
 void function_1c1080(s_slot_82 *state, long reference);
-extern point2f *g_468778;
+extern vector2f *g_468778;
 
 struct s_25a380
 {
