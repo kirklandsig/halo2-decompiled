@@ -549,7 +549,8 @@ int main()
 		UINT pixels = 99;
 		ULONGLONG timestamp = 99;
 		TEST_CHECK("D3DDevice_EndVisibilityTest", "S_OK", D3DDevice_EndVisibilityTest(5) == S_OK);
-		TEST_CHECK("D3DDevice_GetVisibilityTestResult", "S_OK with no pixels (nothing is drawn)",
+		TEST_CHECK("D3DDevice_GetVisibilityTestResult", "S_OK with no pixels (no draw counted for the test; pixel_test.cpp "
+			"counts drawn ones)",
 			D3DDevice_GetVisibilityTestResult(5, &pixels, &timestamp) == S_OK && pixels == 0);
 	}
 

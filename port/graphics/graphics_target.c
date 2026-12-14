@@ -250,6 +250,18 @@ static DWORD port_write_mask(void)
 	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & 0x01010101u) * 0xffu;
 }
 
+/* the software rasteriser drew a draw: its pixels (those that passed the
+   draw's tests) are counted, and go to a visibility test that counts
+   (graphics_visibility.c): as the test's answer when the software path
+   alone drew the draw, as the check's twin when the backend drew it too */
+static void port_target_drawn(unsigned long pixels, int answer)
+{
+	if (answer)
+		port_visibility_draw(2, 0);
+	port_target_counts.pixels += pixels;
+	port_visibility_software(pixels, answer);
+}
+
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
 {
 	static struct port_triangle *triangles;
@@ -259,6 +271,7 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 	DWORD x0, y0, x1, y1, mask = port_write_mask();
 	unsigned made;
 	int pixel_on;
+	port_visibility_draw(0, 0);
 	if (!count || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target))
 	{
 		port_target_counts.undrawn++;
@@ -319,9 +332,47 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 		memcpy(triangles, cut, (size_t)made * sizeof(*triangles));
 	}
 	made = port_cull(triangles, made, D3D__RenderState[D3DRS_CULLMODE]);
+	port_visibility_draw(1, made);
 	if (!made)
 		return;
 	port_target_counts.triangles += made;
+	/* the triangles with a corner far outside the window are cut at the
+	   guard lines (graphics_raster.c), for both paths alike */
+	{
+		unsigned cuts = port_guard_count(triangles, made, PORT_GUARD);
+		if (cuts)
+		{
+			static struct port_triangle *guarded;
+			static unsigned guarded_room;
+			unsigned needed = made + 4 * cuts;
+			if (guarded_room < needed)
+			{
+				struct port_triangle *more = realloc(guarded, (size_t)needed * sizeof(*more));
+				if (!more)
+				{
+					port_target_counts.undrawn++;
+					return;
+				}
+				guarded = more;
+				guarded_room = needed;
+			}
+			made = port_clip_guard(triangles, made, guarded, PORT_GUARD);
+			if (!made)
+				return;
+			if (room < made)
+			{
+				struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+				if (!more)
+				{
+					port_target_counts.undrawn++;
+					return;
+				}
+				triangles = more;
+				room = made;
+			}
+			memcpy(triangles, guarded, (size_t)made * sizeof(*triangles));
+		}
+	}
 	/* the draw stays within the viewport, as the clear does */
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
 	/* a draw whose pixels need the pixel stage (textures, the pixel
@@ -350,12 +401,13 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 				if (done)
 				{
 					port_target_counts.backend_draws++;
+					port_visibility_draw(2, 0);
 					if (done == 1)
 						return;
 					/* 2: the check wants the same draw in memory, and the
 					   kept copies follow it */
-					port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
-						pixel_on ? &pixel : NULL);
+					port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
+						pixel_on ? &pixel : NULL), 0);
 					port_target_counts.software_draws++;
 					port_vulkan_software_drew(&target, x0, y0, x1, y1, &pixel);
 					return;
@@ -374,23 +426,25 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 					port_vulkan_memory_access(pixel.depth_physical);
 				port_pixel_counts.software_for_backend++;
 			}
-			port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
-				pixel_on ? &pixel : NULL);
+			port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask,
+				pixel_on ? &pixel : NULL), 1);
 			port_target_counts.software_draws++;
 			return;
 		}
 	}
-	if (port_vulkan_on())
 	{
-		int done = port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask);
+		int done = port_vulkan_on() ? port_vulkan_draw(&target, triangles, made, x0, y0, x1, y1, mask) : 0;
 		if (done)
+		{
 			port_target_counts.backend_draws++;
+			port_visibility_draw(2, 0);
+		}
 		if (done == 1)
 			return;
 		/* 2: the check draws in the memory as well */
+		port_target_drawn(port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL), done == 0);
+		port_target_counts.software_draws++;
 	}
-	port_target_counts.pixels += port_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL);
-	port_target_counts.software_draws++;
 }
 
 /* ---- the game's own reads and writes ---- */
@@ -626,26 +680,34 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels the alpha test kept out\t%lu\n", port_pixel_counts.alpha_tested_out);
 	fprintf(file, "triangles the cull mode dropped\t%lu\n", port_pixel_counts.culled);
 	fprintf(file, "draws with a texture of a format not read yet\t%lu\n", port_pixel_counts.formats_unknown);
-	fprintf(file, "draws with a volume texture, or a cube map where a flat one is read (not read)\t%lu\n",
+	fprintf(file, "draws with a volume texture, or a flat one where a cube map is read (not read)\t%lu\n",
 		port_pixel_counts.textures_unknown);
+	fprintf(file, "draws with a cube map where a flat texture is read (its first face read)\t%lu\n",
+		port_pixel_counts.cube_faces_flat);
 	fprintf(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
 	fprintf(file, "draws the drawing backend handed to the pixel stage\t%lu\n",
 		port_pixel_counts.software_for_backend);
 	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
 	fprintf(file, "pixels outside the depth clip planes\t%lu\n", port_pixel_counts.depth_clipped);
 	fprintf(file, "triangles the near plane cut (the depth test on w)\t%lu\n", port_pixel_counts.near_cut);
+	fprintf(file, "triangles cut at the guard lines (a corner far outside the window)\t%lu\n",
+		port_pixel_counts.guard_cut);
 	fprintf(file, "draws with the stencil test on\t%lu\n", port_pixel_counts.stencil_draws);
 	fprintf(file, "pixels the stencil test kept out\t%lu\n", port_pixel_counts.stencil_tested_out);
 	fprintf(file, "triangles weighed through 1/w (colours and texture coordinates)\t%lu\n",
 		port_pixel_counts.perspective);
 	fprintf(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	fprintf(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
+	fprintf(file, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
+		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
 	fprintf(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",
 		port_pixel_counts.fog_reads);
 	fprintf(file, "vertices whose program wrote no fog output (the factor read as 1)\t%lu\n",
 		port_pixel_counts.fog_unwritten);
 	fprintf(file, "triangles that read a texture past level 0 (its mip levels)\t%lu\n",
 		port_pixel_counts.past_level0);
+	fprintf(file, "triangles with the level of detail worked out at each pixel (weighed through 1/w, in memory)\t%lu\n",
+		port_pixel_counts.lod_per_pixel);
 	fprintf(file, "pixels read from two levels weighed (the linear mip filter, in memory)\t%lu\n",
 		port_pixel_counts.mip_weighed);
 	fprintf(file, "draws with a level bias that is no number within 16 levels (read as 0)\t%lu\n",
@@ -676,7 +738,23 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 			c[14]);
 		fprintf(file, "depth buffers one depth step apart at most, the stencils the same (the depth from 1/w)\t%lu\n",
 			c[15]);
+		fprintf(file, "depths more than a step apart: where the alpha test was within a step of its reference, at the "
+			"near plane's test, at the far plane, at a depth test a step apart, where the alpha test was within four "
+			"steps, none of these\t%lu, %lu, %lu, %lu, %lu, %lu\n", c[17], c[18], c[19], c[20], c[21], c[22]);
+		fprintf(file, "pixels of the checked depth buffers the software path decided on such a close call, in the same "
+			"order\t%lu, %lu, %lu, %lu, %lu\n", c[23], c[24], c[25], c[26], c[27]);
 		fprintf(file, "render targets the backend's pixel stage read as textures from their own images\t%lu\n", c[16]);
+	}
+	{
+		/* the visibility tests (graphics_visibility.c) */
+		unsigned long v[PORT_VISIBILITY_COUNTS];
+		port_visibility_counts(v);
+		fprintf(file, "visibility tests ended, results read, ended with no clear before\t%lu, %lu, %lu\n", v[0], v[1],
+			v[7]);
+		fprintf(file, "visibility results whose backend and software counts differed (the check), the largest "
+			"difference\t%lu, %lu\n", v[2], v[3]);
+		fprintf(file, "the backend's pixel count queries made, read, lost (precise)\t%lu, %lu, %lu (%s)\n", v[4], v[5],
+			v[6], port_vulkan_queries_precise() ? "yes" : "no");
 	}
 	if (fclose(file) != 0 || rename(temporary, name) != 0)
 		remove(temporary);
