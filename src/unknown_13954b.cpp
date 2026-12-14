@@ -37,6 +37,20 @@ struct s_4e69d0
 };
 extern s_4e69d0 g_4e69d0[4];
 
+/* The colors of the nine motion-sensor blip types. */
+extern color3f const g_445320[9] =
+{
+	{ 0.0f, 0.0f, 0.0f },
+	{ 1.0f, 0.5f, 0.0f },
+	{ 1.0f, 1.0f, 0.0f },
+	{ 1.0f, 0.0f, 0.0f },
+	{ 1.0f, 1.0f, 0.0f },
+	{ 1.0f, 0.0f, 0.0f },
+	{ 0.5f, 0.5f, 1.0f },
+	{ 1.0f, 1.0f, 0.3f },
+	{ 1.0f, 0.3f, 0.3f },
+};
+
 /* the motion sensor's screen offset for each screen mode */
 struct s_screen_offset
 {

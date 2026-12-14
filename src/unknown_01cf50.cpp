@@ -1841,7 +1841,7 @@ void function_1cda0(s_stream_description const *stream)
         stream->offset, g_43f408[stream->format]);
 }
 
-extern word g_485ac0;
+extern short g_485ac0;
 extern byte g_485ac2;
 byte g_485ac3, g_485ac4, g_485ac5;
 bool g_485ac6;

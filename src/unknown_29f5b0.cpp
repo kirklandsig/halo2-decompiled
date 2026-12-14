@@ -30,6 +30,7 @@
 #include "data_array.h"
 #include "object_markers.h"
 #include "object_queries.h"
+#include "slot_handler.h"
 #include "object_iterator.h"
 #include "unknown_1dacb0.h"
 #include <string.h>
@@ -79,12 +80,6 @@ struct s_object_header
 	byte unknown00[8];
 	s_object *object;
 };
-
-/* the object accessor each file writes for its own view (no retail function) */
-inline s_object *object_get(long object_index)
-{
-	return ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-}
 
 s_object *function_badc0(long object_index, dword type_mask);
 
@@ -542,7 +537,7 @@ bool function_29f6c0(long list_index, short trigger_volume_index, bool all)
 		goto done;
 	while (object_index != NONE)
 	{
-		point3f const *center = object_index == NONE ? NULL : &object_get(object_index)->center;
+		point3f const *center = object_index == NONE ? NULL : &((s_object *)object_get(object_index))->center;
 		if (function_11c470(trigger_volume_index, center))
 		{
 			if (!all)
@@ -603,7 +598,7 @@ long function_29f480(void)
 
 PRIVATE __forceinline bool function_29f5b1(long arg_0, short arg_1)
 {
-	s_object *local_0 = object_get(arg_0);
+	s_object *local_0 = (s_object *)object_get(arg_0);
 	local_0 = (s_object *)((byte *)local_0 + 0x30);
 	return function_11c470(arg_1, (point3f const *)local_0);
 }
@@ -682,16 +677,6 @@ struct s_object_header_29f850
 	s_object *object;
 };
 
-/* the unit an object index names, if it is one (type 0 or 1) */
-inline s_object *unit_try_and_get(long object_index)
-{
-	s_object_header_29f850 *header = (s_object_header_29f850 *)datum_get_inlined(g_4e0300, object_index);
-	s_object *result = NULL;
-	if (header && ((1 << header->type) & 3))
-		result = (s_object *)header->object;
-	return result;
-}
-
 /* whether a unit sees an object (its head, or its center) within an angle */
 // @retail 0x29f7a0
 bool unit_can_see_object(long object_index, long unit_index, real degrees)
@@ -708,7 +693,7 @@ bool unit_can_see_object(long object_index, long unit_index, real degrees)
 		}
 		else
 		{
-			point = object_get(object_index)->center;
+			point = ((s_object *)object_get(object_index))->center;
 		}
 		result = function_cc2b0(unit_index, &point, degrees * DEGREES_TO_RADIANS);
 	}
@@ -822,7 +807,7 @@ void function_2a0310(long object_index, real seconds)
 	if (object_index != NONE)
 	{
 		long ticks = game_seconds_to_ticks_round(seconds);
-		s_object *object = object_get(object_index);
+		s_object *object = (s_object *)object_get(object_index);
 		object->value_104 = (short)PIN(ticks, 0, 0x7ffe);
 	}
 }
@@ -1492,7 +1477,7 @@ void __stdcall function_2a0e40(short function_index, long thread_index, bool ini
 		bool inside = false;
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			point3f *center = &object->center;
 			if (function_11c470(trigger_volume_index, center))
 				inside = true;
@@ -2003,7 +1988,7 @@ void __stdcall function_2a1850(short function_index, long thread_index, bool ini
 		long object_index = arguments[0];
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			word *flags = &object->flags_c0;
 			SET_FLAG(*flags, 10, *(bool *)&arguments[1]);
 		}
@@ -2043,7 +2028,7 @@ void __stdcall function_2a1920(short function_index, long thread_index, bool ini
 		long object_index = arguments[0];
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			byte *flags = &object->flags19;
 			SET_FLAG(*flags, 1, *(bool *)&arguments[1]);
 		}
@@ -2064,7 +2049,7 @@ void __stdcall function_2a19a0(short function_index, long thread_index, bool ini
 		long object_index = arguments[0];
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			byte *flags = &object->flags19;
 			SET_FLAG(*flags, 0, *(bool *)&arguments[1]);
 		}
@@ -2160,7 +2145,7 @@ void __stdcall function_2a1b50(short function_index, long thread_index, bool ini
 		long object_index = arguments[0];
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			word *flags = &object->flags_c0;
 			SET_FLAG(*flags, 7, !*(bool *)&arguments[1]);
 		}
@@ -2300,7 +2285,7 @@ void __stdcall function_2a1e20(short function_index, long thread_index, bool ini
 		long object_index = arguments[0];
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			dword *flags = &object->flags;
 			SET_FLAG(*flags, 17, true);
 		}
@@ -2374,7 +2359,7 @@ void __stdcall function_2a1f90(short function_index, long thread_index, bool ini
 		long object_index = arguments[0];
 		if (object_index != NONE)
 		{
-			s_object *object = object_get(object_index);
+			s_object *object = (s_object *)object_get(object_index);
 			word *flags = &object->flags_10a;
 			SET_FLAG(*flags, 14, *(bool *)&arguments[1]);
 		}
@@ -2589,7 +2574,7 @@ inline void object_set_shield_fraction(long object_index, real fraction)
 {
 	if (object_index != NONE)
 	{
-		s_object *object = object_get(object_index);
+		s_object *object = (s_object *)object_get(object_index);
 		fraction = PIN(fraction, 0.0f, 1.0f);
 		object->shield_vitality = object->maximum_vitality * fraction;
 	}
@@ -2733,7 +2718,7 @@ void __stdcall function_2a2660(short function_index, long thread_index, bool ini
 	{
 		long object_index = arguments[0];
 		if (object_index != NONE)
-			object_get(object_index)->value_104 = 0x7fff;
+			((s_object *)object_get(object_index))->value_104 = 0x7fff;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3426,7 +3411,7 @@ void __stdcall function_2a3320(short function_index, long thread_index, bool ini
 		long unit_index = arguments[0];
 		if (unit_index != NONE)
 		{
-			s_object *unit = object_get(unit_index);
+			s_object *unit = (s_object *)object_get(unit_index);
 			word *flags = &unit->flags_10a;
 			SET_FLAG(*flags, 5, true);
 			function_b7360(unit_index);
@@ -3448,7 +3433,7 @@ void __stdcall function_2a3390(short function_index, long thread_index, bool ini
 		long unit_index = arguments[0];
 		if (unit_index != NONE)
 		{
-			s_object *unit = object_get(unit_index);
+			s_object *unit = (s_object *)object_get(unit_index);
 			word *flags = &unit->flags_10a;
 			SET_FLAG(*flags, 6, true);
 			function_b7360(unit_index);
@@ -3978,7 +3963,7 @@ void __stdcall function_2a3e90(short function_index, long thread_index, bool ini
 
 		if (unit_index != NONE)
 		{
-			s_object *unit = object_get(unit_index);
+			s_object *unit = (s_object *)object_get(unit_index);
 
 			if (unit->parent_index != NONE && ((s_unit *)unit)->index_1fc != NONE)
 				function_e68c0(unit_index, 0x1d);
@@ -4017,7 +4002,7 @@ void __stdcall function_2a3f60(short function_index, long thread_index, bool ini
 		real shield_vitality = *(real *)&arguments[2];
 		real body_vitality = *(real *)&arguments[1];
 		long unit_index = arguments[0];
-		if (unit_index != NONE && !TEST_FIELD_BIT(object_get(unit_index)->flag_10a_2))
+		if (unit_index != NONE && !TEST_FIELD_BIT(((s_object *)object_get(unit_index))->flag_10a_2))
 			function_d5c90(unit_index, &body_vitality, &shield_vitality);
 		hs_thread_return_value(thread_index, 0);
 	}
