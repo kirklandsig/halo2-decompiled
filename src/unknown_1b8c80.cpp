@@ -1489,6 +1489,14 @@ extern "C" void _ReadWriteBarrier(void);
 // time, the same code); the flags test through TEST_FIELD_BIT on `(flags >> 2) & 1` 6 (a repeat of an earlier form); the
 // final 0x450 store through a second lookup 71 (226 B). Diagnostic, not keepable: the state advanced to the point in the
 // flags arm (a second definition) 6, same code. Body unchanged.
+// M3 lane 8 r318 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6). Allocator view on main: the actor
+// is candidate #2 over every block (EAX), the slot #1 over the NONE block and the flags arm only (ECX, priority 10); the
+// barrier-free code differs from retail only where ECX is free for the 0x26c load, so retail's slot is live from entry.
+// Forms aimed at a state pointer defined in the entry block by the busy test itself: the state picked as `busy == NONE ?
+// slot : NULL` after the barrier and tested 57 (215 B); the same pick ahead of the barrier 62 (218 B); the state NULL by
+// default and set to the slot under the busy test, then the barrier, then tested 57 (215 B); the state from the slot and
+// cleared under `busy != NONE`, then the barrier, then tested 59 (216 B); that without the barrier 50 (212 B). Each adds
+// the null test of the state. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3220,6 +3228,11 @@ void function_1f86a0(long actor_index);
 // with EAX busy over it). Forms on main: the default arm with the seat store first 9 (+0x1ca), with the flag update first
 // 139 (+0x51), with the far radius before the near radius 5; the waiting arm's compare written selection object first 5
 // (+0x196); the waiting arm's seat read through the top's unit pointer 256 (842 B). Body unchanged.
+// M3 lane 8 r318 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading on
+// main unchanged: the default arm's object-index load finds EAX and ECX busy and takes EDX. Forms reading the selection's
+// fields through the slot-state record in one place each (0x1ba5c0's spelling): the 0x1ba990 call's two radii 176 (873
+// B, first +0x51); its bit-6 argument 116 (868 B); the post-join object-index test 32 (861 B, +0x51); the waiting arm's
+// 0x26c compare 3 (same code); the 0x1b8c80 argument 3 (same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
