@@ -4467,6 +4467,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `mk=58`, `track_definition` spilled to `[esp+0x54]`/`EDX`) or pointer-walking `++track_definition` (`mk=57`) confirm
 // start, impulse, walk, crossfade, playback, pitch and stop match structurally once `track_definition` loses its
 // fourth callee-saved slot. Body unchanged at 495.
+// M3 lane GB r138 (14 untried compiled fast trials with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050,
+// 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at 2504/2518 B, +0x4, fr=0x3c;
+// body unchanged): on HEAD, `tracks_block` pointer (`count`/`elements` struct view), nested `if (offset != NONE)` in
+// the walk, and that with flipped `impulse_states` branch all tie 495 (same code); existing `real_truncate` on old-end
+// fade 637 (`2518 B, fr=0x40`); single `if/else` setting both `combine_sources` and `lookup_identifier` 670 (`2487 B`);
+// `if (index == NONE)` outer creation guard with `result = index != NONE` and no `goto done` 773 (`2485 B`); `if (index
+// != NONE || ((1 << state) & 3))` creation guard without `goto done` 682 (`2520 B`; + guard-scoped `alternate` 669 at
+// `2504 B, +0x1c`); file-local force-inline pitch helper (`class_pitch` first) 602 (`2508 B`); nested stop fade guard
+// `if (impulse_end || end_definition == NONE)` without `end_flags` 590 (`2518 B`); `if`-assigned stop fade duration 592
+// (`2518 B`); `dword` `impulse_start`/`impulse_alternate` 613 (`2518 B`); `gains[gain_index] * (scale * gain)` 544
+// (`2500 B`); combined `tracks_block` + `if/else` combine + nested walk `offset` + nested stop guard 628 (`2499 B`).
+// Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
