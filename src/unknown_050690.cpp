@@ -474,6 +474,16 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // without local 764; dropping `up`/`left`/`forward` pointer locals on 560 865 (`3678 B`); plain `static inline`
 // point-loop and strip-loop body helpers stay out of line at 1315 (`3038 B`) and 1796 (`2585 B`). Body unchanged at
 // 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GA r142 (15 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls, al=376, mk=88;
+// body unchanged): all 15 trials keep 0x131bb0 expanded inside 0x13be80 (or outline the new helper). `0.0001f >
+// function_30bf0(forward)`, two-use `two_pi` with `angle +=`, `arc->length * tan(arc->cone_angle)`, `angle +=` alone,
+// a 4-use `hit_point` pointer local, and `step * (real)k` all tie 560 (`3694 B`, identical code); `fade <= 0.0f` 561;
+// `bases[0].position` before `scale` 562; direct `payload->first` facing dot with leading `(double)` cast 598;
+// `dot3f(&g_4b9dac, first)` 659 (`3726 B`); hoisting `base_alpha` and `facing` ahead of the `m` loop 704 (`3727 B`);
+// 3-use `liquid_index` local 725; `denom = far_distance - near_distance` 939 (`3678 B`); plain `inline` impact-loop
+// and basis-setup helpers stay out of line at 737 (`3436 B`) and 1160 (`3230 B`). Body unchanged at 560; still
+// BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

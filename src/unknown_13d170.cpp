@@ -1981,6 +1981,26 @@ struct s_physical_block_iterator
 // dispatch `105`, `limit_index <= 0` first `193`, `best_age` ahead of `age` `210`, `candidate_pages` local `229`,
 // explicit `if (age < 0)` clamping `361` (`1196 B`), and alternative case-0 helpers (`else if (==)` `156`, `<`/`>`
 // early-return `183`, scalar-argument `206`, ternary `212`, `==` early-return `226`/`227`). Body unchanged at 201.
+// M3 lane 13 r233 (fast with the file's six functions and 0x13d320, all MATCH; control 201). M3 lane 5 r321's 35 lead
+// rebuilt 35 (1213 B, first difference +0x338; left: EBX and EDI swapped for the scan's maximum and bit and for result
+// and NONE). Allocator reading on it: the scan maximum and the allocated result are coloured into EBX (EDI scores
+// higher for both), so the bit and NONE temporaries fall to EDI. On the lead: the allocation through an `allocated`
+// local 35, the link body as an inline helper taking previous, result, offset and pages 35, both together 35, and
+// `if ((result = record_pool_allocate(...)) != NONE)` 35 (all four the same code); the overlap test with each
+// comparison's operands flipped 39. Body unchanged at 201.
+// M3 lane GB r144 (22 untried compiled fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (6), nested eviction `if` (`actual_count == maximum_count` then `oldest !=
+// NONE`), existing `s_data_datum_iterator`, and nested `else if (!busy)` all tie `201` (same code); nested `MIN`
+// failure-limit update `202` (`1214 B, +0xb4`); `segment_pages` ahead of `segment_time` + `block->offset + block->pages`
+// `207` (`1214 B, +0x143`); block-scoped `bool c0 = candidate->time < best.time; if (!c0 && ...)` `265` (`1181 B,
+// +0x48`). On the held `1213 B` single-`if` duplicated-head helper lead (repro `58` at `1213/1213 B, +0xcc, scEDI=0,
+// resEDI=0`; 16 untried): existing `s_data_datum_iterator`, a file-local `case 2` helper, `limit` pointer ternary,
+// nested eviction `if`, `best_offset` local inside the deletion walk, admission `limit` local, nested `else if
+// (!busy)`, a unified block-lookup helper across all 8 pool reads, `case 2`/`default: __assume(0)`, `if/else if` inside
+// the case-0 helper, `long const &` overlap helper, `dword` ages, and a `skip` flag in place of `continue` all fold to
+// identical `58` (`1213/1213 B, +0xcc, scEDI=0, resEDI=0`); nested `MIN` limit update `59` (`+0xb4`); inline `shift`
+// local page count `96` (`1213 B, +0x338`); `current != NONE` first `378` (`1213 B, +0x11`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

@@ -2709,6 +2709,35 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `0x6d4c0` and `0x73530`): single-exit zero-early-return body 969 (`2944 B`), hand-expanded `0x193300` switch
 // 845 (`2844 B`), + hand-expanded `0x631f0` loop 924 (`2908 B`), + retail `0xb4` tail 894 (`2872 B, fr=0xb4, +0x7,
 // c=7, mk=343` — top `0x192e60` still expands). Still BLOCKED on top `0x192e60` inline. Body unchanged at 855.
+// M3 lane GC r79 (16 untried compiled real fast trials + 1 pragma diag across 2 batches with all 18 matched peers
+// 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
+// 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855
+// at 2796/2828 B, +0x2, fr=0xd0, ret 4; body unchanged): diagnostic `#pragma auto_inline(off)` around the function
+// ties 855 (`2796 B`, same code: LTCG ignores caller-TU `auto_inline(off)` and still expands top `0x192e60`); calling
+// `function_192e60` + two-call `function_1931a0` max together inside the player loop 976 (`2644 B, fr=0xd4`); hand-
+// expanding `0x631f0` alone flips to `ret 8` (874 at `2876 B`, breaking `0x6d4c0` 242 and `0x73530` 8, top `0x192e60`
+// still expands); scoped `machine_ids` + two separate scoped `memset` `long histogram[16]` pointer-cursor blocks 906
+// (`2744 B, fr=0xb0`); scoped `machine_ids` + `memset` `word histogram[16]` 849 (`2780 B, fr=0xd0`, -6 under bar and
+// shorter); unsigned mask shifts, nested `if` in `group_mask`, and C89 top-of-function declarations all tie 855 (same
+// code); result-first fallthrough `ratings_variant_teams` eliminates its 3 jump tables (`976` at `2648 B, fr=0xd4`,
+// identical under `static inline` and `static __forceinline`), + result-first party helpers 989 (`2628 B`), + `memset`
+// `word histogram` 1001 (`2616 B`), + `add_mask` `function_1934b0`/`1934d0` shape 909 (`2712 B, fr=0xd0`), + `if
+// (!balance_teams_by_count)` 917 (`2708 B`), + early opening/excess exits & `sizeof(s_message_identity)` 932 (`2688
+// B`). Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
+// M3 lane GA r143 (19 untried compiled fast trials + 1 repro across 2 batches with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 855 at
+// 2796/2828 B, +0x2, fr=0xd0, ret 4, al=1351, mk=454; body unchanged): non-const `summary`, flipped capacity bounds,
+// file-local inline identity validity/guest helpers, `out->rated_count > 0`, group inner `continue` with positive-arm
+// average, nested `group_mask` party `if`, and `memset` ahead of `result = true` all tie 855 (same code); `if
+// (!balance_teams_by_count)` alone 861 (`2800 B`); early return ahead of `add_mask` 858 (`2796 B`); plain indexed `for`
+// on `word histogram` 902 (`2756 B, fr=0xd4`); dropping `rating` local 919 (`2724 B`); `available` after
+// `out->player_count` 922 (`2724 B, fr=0xd4, ret 8`, breaks `0x6d4c0` 242 and `0x73530` 8); HEAD excess ternary with
+// early `{ result = false; return result; }` or `return false;` 868 (`2776 B`); single `max_imbalance` local 975
+// (`2648 B, fr=0xd4`); direct `out->imbalance > function_193400(variant) && out->imbalance - function_193400(variant) >
+// available` gives 834 with `result = false;` (`2792 B`) and 845 with early return (`2776 B, mk=457`; + `if (!balance)`
+// + `add_mask` early return 865); NOT kept: drops retail's `xor esi, esi; jmp` excess clamp (0x7ea6c) and shrinks body
+// away from retail's 2828 B. Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

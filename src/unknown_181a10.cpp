@@ -1839,6 +1839,40 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `MAX`/`MIN` macros directly on `(long)shape->data` (either nesting) `348` (`1261 B`, still 1 load); non-forceinline
 // `0x182020` clamp `377` (`1212 B`, out of line); `s_query_batch_result *` pointer in the publish block alone `396`
 // (`1192 B`). Body unchanged at 238.
+// M3 lane GA r141 (38 untried compiled fast trials + 1 repro across 3 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH unless noted, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40, mk=97; body unchanged).
+// On HEAD (238, 22 trials): plain non-union 3-float POD struct aggregate copy and an entry node-entity inline helper
+// tie `238` (`1247 B`); non-union POD `origin` via inline/static-above/late-static `z,y,x` `hkVector4` helper (alone
+// or with static-above plane distance), `point3f` static-above `z,y,x` helper, descending `real[3]` loop, and
+// private-field `class` with `z,y,x` setter all score `250` (`1259 B, fr=0x40, mk=83`), while `x,y,z` /
+// `real_point3d_set` static-above helpers (union or non-union) score `251` (`1260 B, fr=0x40, mk=89`, all three
+// static-above converters + aggregate publish `334`); direct `z,y,x` non-union POD `origin` (direct or inline-helper
+// plane reads) and union `z,y,x` writes with `.n[]` reads score `311` (`1247 B, fr=0x40, mk=78`, matching retail's
+// `[eax+0x58]; add eax, 0x50` load sequence while staying contiguous); `__m128` `position_distance`/`normal` on
+// `s_batch_contact` + aggregate publish `315` (`1252 B, fr=0x40`); static-above `batch_shape_pointer` `377`
+// (`1212 B`, out of line); by-value `point3f` plane-distance helper `382`/`391` (`1307`/`1298 B, fr=0x4c`); local
+// `hkVector4` snapshot `412` (`1295 B, fr=0x44`, forces stack alignment and breaks `0x182b90` 164 and `0x181db0` 69).
+// On the `232` base (`0x182020`-style clamp + `get_parent`/`get_shape` accessors, repro `232` at `1244/1243 B,
+// mk=93`; 16 trials): entry node-entity helper (inline or static-above), `s_batch_contact_node` inheriting `s_node`,
+// separate `root->type`/`entity` guards + file-local material-index helper, `radius`-first distance +
+// `plane_distance_to_point`, `0x182020`-style `key` clamp + `(data - 1) * 8`, and `hkVector4` `contact->normal` all
+// tie `232` (`1244 B, mk=93`, -6 under keep bar); `switch (data >> 29)` `case 5`/`case 1`/`default: __assume(0)`
+// `234` (`1243 B`); `(data >> 29) - 1` (alone, normal before `plane.d`, or with `plane_distance_to_point`) `238`
+// (`1243 B`); `fraction <= distance` `303` (`1243 B`); direct `z,y,x` non-union POD `origin` `305` (`1244 B, mk=74`);
+// file-local `0x182020`-clamp exclusion helper `307` (`1247 B`); `case 1`/`case 5`/`default: __assume(0)` `319`
+// (`1224 B, mk=81`); kind-24 `shape` local `321` (`1246 B`). Body unchanged at 238.
+// M3 lane GB r144 (21 untried compiled fast trials + 1 repro across 2 batches with 12 matched peers MATCH, 0 caveats;
+// control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (9), by-value `point3f` (`x,y,z` / `z,y,x` /
+// `__forceinline`) and non-union 3-float POD (`z,y,x`) converters for `origin` score `355`/`354`/`354`/`354`
+// (`1284`/`1283 B, fr=0x40`, contiguous; with `hit` + aggregate publish `394`/`392`); pointer-returning `point3f *`
+// `z,y,x` converter for both + aggregate publish `333` (`1259 B, fr=0x40`); constructor-initialized `z,y,x` `origin`
+// `250` (`1259 B, fr=0x40`); file-local `bool` `[0x1e] != 0xff` helper ties `238` (`1247 B`). On the clean `232` base
+// (`0x182020`-style clamp + node parent/shape accessors, repro `232` at `1244/1243 B`; 12), `bool` `[0x1e]` helper,
+// `parent_shape` local (alone or with `bool` `[0x1e]`), a data-field accessor, full node parent/shape accessors, typed
+// transform with `position` at `+0x50`, a root-entity accessor, and a member root walk all tie `232` (`1244 B`, -6 under
+// bar); constructor-initialized `z,y,x` `origin` `244` (`1256 B`); file-local pointer-returning material-data helper
+// `315` (`1243/1243 B`); by-value `z,y,x` `origin` `348` (`1280 B`, with `hit` + aggregate publish `389`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
