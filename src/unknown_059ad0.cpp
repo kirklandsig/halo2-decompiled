@@ -5382,6 +5382,22 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // (`goto done_ack`, `return same`/`better`, inline `state == 8`, `return result`, `goto ret_kept`) 229..371; and
 // pre-declared `bool handled = false; ... handled = true; result = handled; return handled;` on wrapper and 32-tail
 // bases 247..368. None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GB r139 (26 untried compiled fast trials + 1 `Y0` ref check across 2 batches with all 7 matched peers
+// 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a,
+// fr=0xd8; body unchanged): on clean HEAD (6 untried), `1u << sender` ties 295 (same code), `if (!same && !better) {
+// disconnected: ... } goto done;` 299 (`1265 B`), `const long *recv_l`/`old_l` 311 (`1240 B, al=97, mk=87`),
+// `s_session_member *members = session->members;` 319 (`1264 B`), `ack_obs`+`ack_owner` inside `flag1` 358 (`1264 B`),
+// and shared `observer` across timeout/channel-7/acknowledge 368 (`1273 B, +0x1e`). On the match-only `Y0` (`94`,
+// `al=7, mk=2, xor=0`) / flag base (20 untried): moving `done: return result;` outside `if (!result)` without `accept:`
+// 119 (`1264 B, +0x26, xor=0`), with `ack` `goto done;`, `if (!same && !better)`, `else { done: return result; }`, two
+// `if`s, or `done_false:` all 356 (`1247 B, xor=8`), with `if (result) goto done;` 360, with `ack` split on state 7
+// 363, with `accept:` kept 365, with `ack` `return result;` 366; `if (acknowledge)` ahead of `if (proceed)` falling
+// straight into `done: return result;` 238 (`1264 B, xor=0`), with split disconnect 234, and single-branch diagnostic
+// `if (!same)` 259 (`1245 B`, still no `mov al, 1; mov [esp+0xb], al`); on `Y0`, nested `if (!same) { if (!better) ...
+// }` and `else { goto accept; }` with `done:` outside both tie 94 (`al=7, mk=2, xor=0`), `done_kept:` inside `proceed`
+// 100 (`al=9, mk=4`), dropping `proceed` flag 197 (`1264 B, al=47, mk=25`), `exit_ok: return result;` behind `if
+// (!result)` 243 (`al=21, mk=16`), dropping `acknowledge` flag via `goto` 285, and `switch (state)` 368 (`1275 B,
+// +0x1b`). None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
