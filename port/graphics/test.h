@@ -89,14 +89,28 @@ extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *
    the check found one step apart in a few blended pixels, push words read
    and passed over) */
 extern "C" char const *__cdecl port_backend_name(void);
+/* round 344: whether the device takes a surface's header as a depth target (1) and as a colour target (2) */
+extern "C" int __cdecl port_surface_taken(void const *surface);
 extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
 extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
 extern "C" unsigned int __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned int room);
 extern "C" void __cdecl port_backend_depth_counts(unsigned long counts[5]);
 extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
+/* the drawing backend's images dropped, their pixels not copied back,
+   when the game handed their memory on (the page-protection call;
+   graphics.h) */
+extern "C" unsigned long __cdecl port_vulkan_images_dropped(void);
+/* round 343: draws with a flat texture read as a cube map, a volume read
+   as flat, a flat texture read as a volume; pixels read from a volume (in
+   memory) */
+extern "C" void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
+/* whether the drawing backend is on and its pixel stage weighs a pixel's
+   colours in the software path's steps, so every draw goes through that
+   stage (graphics.h) */
+extern "C" int __cdecl port_vulkan_weighs(void);
 /* how many of those shapes blend a pixel with the target's themselves
    (graphics_vulkan.c; 0 where the host device's blend unit blends) */
 extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
