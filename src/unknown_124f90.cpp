@@ -4479,6 +4479,19 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (`2331 B, fr=0xec`); `!=` bounds on both loops 489 (`2203 B, fr=0xe8`, stops environment unroll). Every trial kept
 // `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0
 // and 0x1427f0.
+// M3 lane GC r73 (14 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, ins=538/538, al=209, mk=105; body unchanged): retail cross-term operand order in `function_1275d8`,
+// `__forceinline function_1275d8` with three scalar output locals, and declaring `local_11`/`local_10` ahead of
+// `local_7`/`local_8`/`local_9` all tie 336 (identical code); `do/while` listener loop 341 (`2297 B, fr=0xe8,
+// al=215, mk=136`); `forward`/`up` pointers on `local_23` with scalar velocity locals 465 (`2308 B, fr=0xec, al=151`),
+// alone 483 (`2320 B, fr=0xec, al=167`); separate `dot`, `2*w`, `dot*2` in single-line `function_1275d8` 477 (`2307 B,
+// fr=0xec`); `s_127401 const &` in both fallbacks 483 (`2320 B, fr=0xec, al=150`); `vector3f const *` for `local_10`
+// in the velocity rows 485 (`2329 B, fr=0xec, al=136, mk=94`); `reverb_tag` local in the environment loop 487 (`2331 B,
+// fr=0xec, al=151, mk=96`); `do/while` environment loop 490 (`2203 B`, stops unrolling), both `do/while` 495; `(word)`
+// handle casts 539 (`2308 B, fr=0xec`); in-place `+=` lerp on `local_9` 577 (`2371 B, fr=0xe8`). Every trial kept
+// `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0
+// and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -4048,6 +4048,10 @@ real g_47ff30 = 2.5f;
 // vector3f_scale masses/end + dot3f + normalize3d + memcpy planar + cross_product2d + real_point3d_set) 662 (3280 B,
 // +0x66, fr=0xfc, 1.0f=XMM7, rt=edx, st=ebx, al=664, mk=235; + transform up after cross3f 675 at mk=222; + rotation
 // helper 661; with vehicle_magnitude friction 776 at fr=0x104, rt=ebx, st=edx). Body unchanged at 672.
+// M3 lane 8 r316 (H2M_FAST with 0x30bf0, 0xba1d0, 0xd1210, 0x142a60 and 0x2056e0, MATCH each run; control 672):
+// the final mass products as two vector3f_scale calls on the mass local 672; the left vector declared beside up
+// 672; the desired transform declared beside the other two transforms 672; the linear velocity renamed 672 (all four
+// the same code); the facing pointer formed right after the definition lookup 676. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5950,6 +5954,10 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // two file-local inline rotation helpers merged 167/183/193 and 3-arm 230/390. Remaining gap on the mk=25 form:
 // high-level CFG merges default's up update into roll before scheduling instead of post-scheduling cross-jumping after
 // up.i * cosine, plus 4 head dot/first-cross operand flips. Body unchanged at 118.
+// M3 lane 8 r316 (H2M_FAST with 0xf4250 and 0x30bf0; the unchanged body reads 117 there, 118 in the full check):
+// the sine declared ahead of the cosine 117; the flag typed `byte` 117; the rotation axis declared at function scope
+// 117; the projection declared at the top with the flag 117 (all four the same code); the up rows, test, fallback
+// and first cross written through facing->up with no up pointer 132 (first +0x49). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
