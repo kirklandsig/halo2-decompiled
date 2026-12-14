@@ -25,7 +25,11 @@
    - XPhysicalProtect changes the protection of part of that memory:
      PAGE_READONLY, PAGE_READWRITE, and PAGE_READWRITE | PAGE_WRITECOMBINE
      for memory the graphics device reads (game_state_lifecycle.cpp,
-     unknown_01e930.cpp); write-combining has no host meaning.
+     unknown_01e930.cpp); write-combining has no host meaning. The game
+     calls it right after it hands memory to a new user, so once the
+     protection has changed the runtime passes the range on to host code
+     that keeps copies of the game's memory, through the call that code
+     gave (port_host_physical_protect_call, host_memory.h).
    - GlobalMemoryStatus: the game reads only the free physical memory
      (+0xc) to size Bink's buffers (bink_update_memory_available).
    - XMemAllocDefault and XMemFreeDefault: the default case of the game's
@@ -593,6 +597,16 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	port_region_add(result, length);
 }
 
+/* the host code's call for memory with a new user (host_memory.h), or
+   NULL; set and read whole, so a change from another thread is seen
+   either before or after */
+static port_host_physical_protected port_physical_protected_call;
+
+void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call)
+{
+	__atomic_store_n(&port_physical_protected_call, call, __ATOMIC_RELEASE);
+}
+
 PORT_EXPORT(XPhysicalProtect, "_XPhysicalProtect@12");
 void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 {
@@ -607,6 +621,12 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 	}
 	if (port_physical_protect(start, end - start, host_protection) != 0)
 		port_set_error(PORT_ERROR_HOST(errno));
+	else
+	{
+		port_host_physical_protected call = __atomic_load_n(&port_physical_protected_call, __ATOMIC_ACQUIRE);
+		if (call)
+			call((void *)start, end - start, protection);
+	}
 }
 
 PORT_EXPORT(MmFreeContiguousMemory, "_MmFreeContiguousMemory@4");

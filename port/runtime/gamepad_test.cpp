@@ -7,9 +7,13 @@
    trigger; digital dpad up, down, left, right, start, back, left and right
    thumb), its sticks up-positive, and the stream's end as a removal.
    test.py runs it with HALO2_PORT_INPUT_DIR set to an empty folder, so the
-   device search finds nothing of the machine's own. */
+   device search finds nothing of the machine's own.
+
+   Rumble (the game's XInputSetState, function_124ee0) goes to the
+   stand-in device of test_rumble.h. */
 
 #include "test.h"
+#include "test_rumble.h"
 #include "host_input.h"
 
 /* the host's own calls */
@@ -269,6 +273,126 @@ int main()
 	pipe(fds);
 	TEST_CHECK("port_evdev_attach", "the freed port is taken again", port_evdev_attach(fds[0]) == 0);
 	XInputClose(second);
+
+	/* rumble, on the stand-in device in port 3 (freed first); none of the
+	   pipes above took it (each is open for reading only) */
+	{
+		TEST_CHECK("XInputSetState", "no effect was uploaded to a stream that does not take rumble",
+			g_device.other_uploads == 0);
+		close(more[2][1]);
+		bool freed = false;
+		for (long i = 0; i < 2000 && !freed; i++)
+		{
+			if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
+				freed = removals == 8;
+			else
+				Sleep(1);
+		}
+		/* a stream open for reading only whose device reports FF_RUMBLE: no
+		   rumble (the start of an effect is an event written to it) */
+		int readonly[2];
+		pipe(readonly);
+		g_device.readonly = readonly[0];
+		bool attached = freed && port_evdev_attach(readonly[0]) == 3;
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		HANDLE quiet = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
+		XINPUT_FEEDBACK asked;
+		test_fill(&asked, 0, sizeof(asked));
+		asked.Rumble.wLeftMotorSpeed = 0x7000;
+		XInputSetState(quiet, &asked);
+		Sleep(100);
+		TEST_CHECK("XInputSetState", "a stream open for reading only gets no effect, whatever its device reports",
+			attached && g_device.readonly_uploads == 0);
+		XInputClose(quiet);
+		close(readonly[1]);
+		freed = false;
+		for (long i = 0; i < 2000 && !freed; i++)
+		{
+			if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
+				freed = removals == 8;
+			else
+				Sleep(1);
+		}
+		g_device.readonly = -1;
+		int pair[2];
+		socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
+		g_device.fd = pair[0];
+		g_device.other = pair[1];
+#ifndef HOST_IOCTL
+		TEST_CHECK("XInputSetState", "test.py names the backend's ioctl (HOST_IOCTL), so the stand-in device answers", false);
+#endif
+		TEST_CHECK("XInputSetState", "the stand-in device plugs into the freed port 3", freed && port_evdev_attach(pair[0]) == 3);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		HANDLE rumbler = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
+		XINPUT_FEEDBACK feedback;
+		unsigned short code = 0;
+		long value = -1;
+
+		test_fill(&feedback, 0, sizeof(feedback));
+		feedback.Rumble.wLeftMotorSpeed = 0x8000;
+		feedback.Rumble.wRightMotorSpeed = 0x1000;
+		XInputSetState(rumbler, &feedback);
+		bool sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "the speeds reach the device: a new rumble effect (EVIOCSFF, id -1), then played (EV_FF, 1)",
+			sent && g_device.uploads == 1 && g_device.last.type == HOST_FF_RUMBLE && g_device.last.id == -1 &&
+			code == 3 && value == 1);
+		TEST_CHECK("XInputSetState", "the left motor is the strong magnitude, the right the weak one",
+			g_device.last.strong_magnitude == 0x8000 && g_device.last.weak_magnitude == 0x1000);
+		TEST_CHECK("XInputSetState", "the effect lasts the length field's largest value (65,535 ms), with no delay",
+			g_device.last.replay_length == 0xffff && g_device.last.replay_delay == 0);
+
+		feedback.Rumble.wLeftMotorSpeed = 0;
+		feedback.Rumble.wRightMotorSpeed = 0x2000;
+		XInputSetState(rumbler, &feedback);
+		sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "new speeds change the same effect (its id) and play it again",
+			sent && g_device.uploads == 2 && g_device.last.id == 3 && g_device.last.strong_magnitude == 0 &&
+			g_device.last.weak_magnitude == 0x2000 && code == 3 && value == 1);
+
+		XInputSetState(rumbler, &feedback);
+		Sleep(100);
+		TEST_CHECK("XInputSetState", "the same speeds again send nothing", !device_event(false, &code, &value) && g_device.uploads == 2);
+
+		feedback.Rumble.wRightMotorSpeed = 0;
+		XInputSetState(rumbler, &feedback);
+		sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "both speeds 0 stop the effect (EV_FF, 0) with no upload",
+			sent && code == 3 && value == 0 && g_device.uploads == 2);
+
+		/* the kernel erases an effect when a copy of its stream is closed:
+		   the next change uploads a new one */
+		g_device.forgotten = true;
+		feedback.Rumble.wLeftMotorSpeed = 0x4000;
+		XInputSetState(rumbler, &feedback);
+		sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "an effect the device no longer has is uploaded anew and played",
+			sent && g_device.refused == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == 4 && value == 1);
+
+		port_gamepad_stop_rumble();
+		sent = device_event(false, &code, &value);
+		TEST_CHECK("port_gamepad_stop_rumble", "the device has the stop when the call returns", sent && code == 4 && value == 0);
+		Sleep(100);
+		TEST_CHECK("port_gamepad_stop_rumble", "and nothing more follows", !device_event(false, &code, &value) && g_device.uploads == 3);
+
+		/* a device that refuses every upload: three sends (each tries the
+		   known effect, then a new one), then no more */
+		g_device.refusing = true;
+		feedback.Rumble.wLeftMotorSpeed = 0x1111;
+		XInputSetState(rumbler, &feedback);
+		Sleep(300);
+		int refusals = g_device.refusals;
+		Sleep(100);
+		TEST_CHECK("XInputSetState", "a device that refuses the speeds three times in a row is not asked again",
+			refusals == 6 && g_device.refusals == 6 && !device_event(false, &code, &value));
+		DWORD rumbler_counter;
+		XInputGetState(rumbler, &g_state);
+		rumbler_counter = g_state.port_unknown00;
+		send_event(pair[1], EV_KEY, BTN_A, 1);
+		report(pair[1]);
+		TEST_CHECK("XInputSetState", "and its buttons go on as before",
+			next_state(rumbler, &rumbler_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff);
+		XInputClose(rumbler);
+	}
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
