@@ -122,6 +122,7 @@ typedef uint32_t VkBool32;
 #define VK_IMAGE_USAGE_SAMPLED_BIT 0x4
 #define VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT 0x10
 #define VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT 0x20
+#define VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT 0x80
 #define VK_IMAGE_ASPECT_COLOR_BIT 0x1
 #define VK_IMAGE_ASPECT_DEPTH_BIT 0x2
 #define VK_IMAGE_ASPECT_STENCIL_BIT 0x4
@@ -135,6 +136,7 @@ typedef uint32_t VkBool32;
 #define VK_BUFFER_USAGE_TRANSFER_SRC_BIT 0x1
 #define VK_BUFFER_USAGE_TRANSFER_DST_BIT 0x2
 #define VK_BUFFER_USAGE_VERTEX_BUFFER_BIT 0x80
+#define VK_BUFFER_USAGE_STORAGE_BUFFER_BIT 0x20
 
 /* render passes */
 #define VK_ATTACHMENT_LOAD_OP_LOAD 0
@@ -745,6 +747,7 @@ typedef struct VkGraphicsPipelineCreateInfo
    uniform buffer) */
 #define VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER 1
 #define VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER 6
+#define VK_DESCRIPTOR_TYPE_STORAGE_BUFFER 7
 typedef struct VkDescriptorSetLayoutBinding
 {
 	uint32_t binding;
@@ -812,30 +815,26 @@ typedef uint64_t VkDescriptorSet;
 #define VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK 2
 #define VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE 4
 
-/* a border colour of the sampler's own, for the colours Vulkan has no
-   fixed one for: the public extension VK_EXT_custom_border_color, which
-   needs the instance extension VK_KHR_get_physical_device_properties2.
-   The backend asks for both where the host names them and goes without
-   where it does not. */
-#define VK_BORDER_COLOR_FLOAT_CUSTOM_EXT 1000287003
-#define VK_STRUCTURE_TYPE_SAMPLER_CUSTOM_BORDER_COLOR_CREATE_INFO_EXT 1000287000
-#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT 1000287002
+/* the colour attachment read by the fragment shader as an input
+   attachment in the order the pixels are drawn (one pixel's later draws
+   see its earlier ones, within a draw too): the public extension
+   VK_EXT_rasterization_order_attachment_access, which needs the instance
+   extension VK_KHR_get_physical_device_properties2. The backend asks for
+   both where the host names them and goes without where it does not. */
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT 1000342000
+#define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT 0x10
+#define VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT 0x1
+#define VK_IMAGE_LAYOUT_GENERAL 1
+#define VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT 10
 
-typedef struct VkSamplerCustomBorderColorCreateInfoEXT
-{
-	uint32_t sType;
-	const void *pNext;
-	VkClearColorValue customBorderColor;
-	uint32_t format;                   /* the format of the view the sampler reads */
-} VkSamplerCustomBorderColorCreateInfoEXT;
-
-typedef struct VkPhysicalDeviceCustomBorderColorFeaturesEXT
+typedef struct VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT
 {
 	uint32_t sType;
 	void *pNext;
-	VkBool32 customBorderColors;
-	VkBool32 customBorderColorWithoutFormat;
-} VkPhysicalDeviceCustomBorderColorFeaturesEXT;
+	VkBool32 rasterizationOrderColorAttachmentAccess;
+	VkBool32 rasterizationOrderDepthAttachmentAccess;
+	VkBool32 rasterizationOrderStencilAttachmentAccess;
+} VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT;
 
 /* an extension the host names */
 typedef struct VkExtensionProperties
@@ -1022,6 +1021,7 @@ typedef struct VkQueryPoolCreateInfo
    count is the 24th */
 #define PORT_VK_FEATURE_WORDS 55
 #define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
+#define PORT_VK_FEATURE_SHADER_FLOAT64 39       /* 64-bit floats in shaders */
 typedef struct port_vk_physical_device_features
 {
 	VkBool32 words[PORT_VK_FEATURE_WORDS];
