@@ -927,6 +927,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // (`206 B`); next start index local ahead of `if` 84 (`222 B`); existing `datum_get_absolute` 87 (`206 B,
 // calls=4`); single sound-pointer assignment in `while` header 109 (`186 B`). `0x11bed0` stayed expanded in all
 // fourteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GC r74 (12 untried compiled fast trials + 1 repro with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0
+// caveats on 0x21a100; control 77 at 217/217 B, +0x1; round 88 datum walk rebuilt 148 at 271 B; body unchanged): on
+// round 88's datum walk (7), a `for` loop with `s_type_5ef569 &`, an inline bitmap scan using existing
+// `bit_vector_test`, an inline audible-predicate method on `s_type_5ef569`, a file-local inline `(data, index)` update
+// helper, and `index != NONE`-first `start` ternary all score 148 (`271 B`); `(word)index` at both element lookup and
+// latch 139 (`265 B`); typed `((s_type_5ef569 *)data->data)[next].salt` in the latch 134 (`261 B`). On HEAD 77 (5):
+// inline bitmap scan via existing `bit_vector_test`, inline audible-predicate method on `s_type_5ef569`,
+// `s_type_99c531 &` before `if`, pre-cleared `sound = 0` at the latch, and separate `s_location *`/`point3f const *`
+// pointers inside `if` all tie 77 (`217 B`). `0x11bed0` stayed expanded (`calls=2`) in all twelve. Still BLOCKED-BY
+// `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

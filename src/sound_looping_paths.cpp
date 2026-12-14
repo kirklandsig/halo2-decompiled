@@ -1958,6 +1958,19 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // with/without bit 9, 413/476 separate, 572/577/470 with the `used` loop); a shared POD stack template across all
 // three lists 861/942 (with `data_datum_iterator_next_inlined` 959/972, fr=0x4e8). Still BLOCKED-BY 0x12aff0 and
 // 0x188f90. Body unchanged at 302.
+// M3 lane GC r74 (16 compiled untried fast trials with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197b0,
+// 0x2197f0, 0x219650 and 0x14b240 all MATCH every run; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68;
+// body unchanged): on HEAD 302, `portal` subtracted inside the ternary, `s_loop_path_target &` reference in build,
+// direct `.value +=` in override, separate `used[0] = 0; used[1] = 0;`, two-return `if` in `loop_path_source`,
+// 3-branch `if/else if/else` raw clamp in `loop_path_logarithmic`, `if (index == NONE) continue;` inside the start
+// arm (dropping the second `if`), nested `if (source != NONE)` in the fade scan, and a 2-use `detail_sound` pointer
+// in the detail tail all tie 302 (identical 3327 B code); `if/else if` value clamp in `loop_path_logarithmic` 314
+// (`al=120, mk=83`); `if (i == 0)` for `target->audible` 464 (`+0x27`); `>=`/`<=` and upper-first `loop_path_pin`
+// 648/649 (`+0x27`); `s_decibels(g_44a0b4).value` in `loop_path_logarithmic` with `s_decibels(0xc2800000ul)` init
+// 722 (`3282 B, fr=0x4e4`; + result-local pin 660 at `3332 B, fr=0x4e4`); reversed `target->tag == ...` in the search
+// loop 281 (`3327 B, al=90, mk=52`, clobbering `EBX` in the search loop drops the `0x100` hoist and emits retail's
+// `used` load/or/store, NOT kept: flipped compare, emits `cmp ebx, [pool]` vs retail `cmp reg, [ebp]`). Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

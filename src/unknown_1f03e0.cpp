@@ -3087,6 +3087,29 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // At 12 the size still follows settings and XMM7 starts with the rise.
 // Held as patches. NOT kept: order, one-use step bit, count dispatch,
 // one-caller helpers, grouped inputs and tangent grouping.
+// On 410, lighting_normalize_ordered for desired / tangent / both 410/428/428.
+// With particle_direction_squared_2b for tangent 425 (zero in XMM6 through
+// 0x1f255d, then direction.i in XMM6 but j on the stack), function_29419d 410.
+// function_294240 for plane / step / relative / all 417/410/410/417. Plane by
+// point_offset_along_vector 474. Normal scaled by -minimum then vector3f_add
+// with vector3f_scale / scripted_vector_scale 409 each, below threshold.
+// scripted_vector_scale for both negative normals / tangent 410 each.
+// Step word with bitfield for query / branches 410/522, with function_1f1462
+// 449/510, with last eligibility saved 410/529. function_2274f1 for motion /
+// desired / both 415/414/419. function_227811 for speed / tangent square with
+// lighting_normalize_ordered / both 410 each. function_227812 for plane / step /
+// relative / all 505/450/499/527. Tangent by cross_k_split_23de50, function_25a131,
+// matrix_cross or cross_out_11ea30 410 each. With function_25a131 only products
+// three and six are reversed in the cross, but the last speed product flips.
+// On the held 4, step word and point in the request with ground and height
+// methods taking the settings slot address / pointer / reference or scalar
+// rise at the last scan 12 each, throughout 560 each. Methods on settings
+// 10/38. Step bitfield for query / branches 12/508. Lift by function_272af3 /
+// flock_move_point 28/401 (caller 103 on 401). Request header copied / passed
+// to origin / copied with height method / returned 134/12/134/130, copy through
+// the point 649 (caller 11). At 10 settings still precede size and z adds to
+// rise. Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
+// record copies and tangent grouping require a match.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

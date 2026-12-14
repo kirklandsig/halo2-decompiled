@@ -1355,6 +1355,40 @@ __forceinline bool function_184448(long arg_0)
 // rotation sums, mixed material reads, tests and marking a duplicate NONE require a match.
 // Spacing still follows zero at +0xc10 and +0x10aa. The first power reloads k, j, i,
 // distance, one, zero at +0xf81 where retail reloads distance, k, one, zero, j, i.
+// AC728. Typed plane, surface, edge and vertex blocks, owner blocks, system blocks or mesh and
+// owner together 973/973/973/973. Typed mesh with bsp3d_get_plane 984, separate instance matrix 968.
+// Parent tag with a nested force block or separate radius records 999/999.
+// Edge via normalize_projection_axis, function_1d3fc1 or its result in cross3f 976/976/968.
+// function_299a36 on both, sample or edge 1003/1008/964. That edge form is held as a patch.
+// NOT kept: it sums i and k squares before j squared.
+// Point differences via function_28e774 or scaled_difference3f 973/982.
+// On the held 6 the three edge forms 6/6/6, function_299a36 557/355/561,
+// function_28e774 or scaled_difference3f 15/450. The first power still restores k, j, i before distance.
+// normalize3d for sample or edge 1008/976. particle_direction_squared_2b with lighting_normalize_ordered
+// on both or sample 985/985. function_29419d on edge or sample 964/1008, function_29ab91
+// and vector3f_scale on both 1102. On 6 the two particle sums or the thresholded length 530/503/1013.
+// Edge and cross straight into plane normals 1106, steps via point_offset_along_vector 1103,
+// stepping on copies 983.
+// On 6 direct output, step copies or both distances from the copies 948/850/871.
+// Both step copies restore the six loads in order. The 850 moves i to +0x2c and the 871 moves
+// distance to +0x14. Edge or cross directly into one plane 891/829, cross from the copied normal
+// or cross3f_staged in place 819/930.
+// Searching by pointer, inserting at the cursor, reading pending faces by pointer or using
+// one moving end for all three operations 982/987/999/988. Pointer scan on 6 gave 716.
+// Cell offsets via slot_random_range, slot_random, projectile_random_range or random_295600
+// 986/986/984/973. On 6 slot_random_range or random_295600 gave 553/541.
+// transform_vertical_plane_163db0 in place 1006, on 6 570.
+// Vertex via sweep_transform_point, transform_parent_point, function_2281a1 or
+// unit_action_point_to_world after scaling 978/978/982/982. From a typed vertex
+// straight into the polygon via sweep_transform_point 1053. On 6 the first and fourth
+// in-place operations gave 14/82.
+// s_tag_reference and s_tag_array 973, nested force record via TAG_GET 973. The latter also ties 6.
+// The particle square sum and lighting_normalize_ordered for the edge alone 989.
+// The edge-only function_29419d form is held as a patch. NOT kept: 964 at 4590 bytes in
+// the plain and full checks costs 0x185be0 its match (2 at +0x21c, xorps xmm6 before the
+// load of 1.0 into xmm4). The edge root stays live for fabs but still loads j before k.
+// The 6 stays held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
+// rotation sums, changed tests and setting a duplicate to NONE require a match.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

@@ -921,6 +921,14 @@ void function_22fba9(c_class_1473c9 *screen)
 // both guards and stepping the returned or separate model index 3/32.
 // Using the returned screen through models after text animation, creation or both 66/66/62.
 // Seeding the common index from the first text position with pane or screen 55/17.
+// AC730 byte-matched this function (0 at 414 bytes) with file-local walk records
+// returned by value (index plus a copy of the pane pointer) for both lists, a by-value
+// record grouping the screen and model element passed to function_22fa5b and read back
+// for the animation type, and the model byte offset seeded from the walk index. HELD as a
+// patch: record copies of pointers bound only to shape the code count as steering, even
+// with a match. Controls: element and screen passed directly 24, positions set at the
+// calls without the records 2, model offset started from a literal zero 1, model index
+// advanced in the loop test 2, a top-tested model loop 33.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
