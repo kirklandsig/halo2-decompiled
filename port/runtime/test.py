@@ -86,10 +86,12 @@ RANKED = [
 # the calls of a backend that reads when asked, and the stop of every
 # motor (the Windows backend's own report, port_windows_gamepad_library,
 # is checked by the Windows run), and from host_memory.h the block seen at
-# two addresses (the graphics memory's), mapped and taken away
+# two addresses (the graphics memory's), mapped and taken away, and the
+# call host code gives the runtime to hear of memory with a new user (the
+# graphics backend's copies; XPhysicalProtect makes it)
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check",
               "port_gamepad_backend_calls", "port_gamepad_stop_rumble",
-              "port_host_map_twin", "port_host_unmap_twin"]
+              "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -110,6 +112,13 @@ GAME_STD = "gnu++11"
 GAME_OPT = "-O1"
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
+
+# a test whose stand-in device answers a runtime object's ioctl calls: the
+# test is linked with the linker's --wrap for the ioctl name that object
+# calls (ioctl, or the C library's name for it with 64-bit times), and is
+# told the name as HOST_IOCTL (test_rumble.h's stand-in rumble device)
+WRAP_IOCTL = {"gamepad_test.cpp": "gamepad_evdev.o", "game_input_test.cpp": "gamepad_evdev.o"}
+IOCTL_NAMES = ("ioctl", "__ioctl_time64")
 
 
 def run(cmd, log, **kw):
@@ -346,12 +355,18 @@ def run_family(name, test, objs, log):
                 print(p.stderr.strip()[-3000:])
                 return {"built": False, "calls": {}}
             game_objs.append(str(compat_obj))
-    p = run(game_cxx() + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    defines, wraps = [], []
+    if test in WRAP_IOCTL:
+        called = [s for s in symbols(str(OUT / "obj" / WRAP_IOCTL[test]), False) if s in IOCTL_NAMES]
+        if called:
+            defines = ["-DHOST_IOCTL=" + called[0]]
+            wraps = ["-Wl,--wrap=" + called[0]]
+    p = run(game_cxx() + defines + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
     if p.returncode != 0:
         print("%s: the test did not compile" % name)
         print(p.stderr.strip()[-3000:])
         return {"built": False, "calls": {}}
-    p = run(LINK + [str(obj)] + game_objs + objs + ["-lpthread", "-o", str(exe)], log)
+    p = run(LINK + wraps + [str(obj)] + game_objs + objs + ["-lpthread", "-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % name)
         print(p.stderr.strip()[-3000:])
