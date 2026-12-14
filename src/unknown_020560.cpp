@@ -2374,6 +2374,23 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `582`, symmetric `first_pos` for `delta` `554` (`2112 B, fr=0x20`), and `s_light_sample const *sample` +
 // `offset.n[0..2]` + `distance_sq3f` `582` (`2140 B, fr=0x2c, +0x9, ox=5`). Left on `402` + `inline` `0x22c30`: only
 // `nearest` vs `opposite` integer colouring (`EDI` vs `[esp+0x10]/[esp+0x14]`). Body unchanged at 418.
+// M3 lane GA r145 (42 untried compiled fast trials + 1 repro across 3 batches with all 5 matched peers/caller 0x22750,
+// 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH throughout, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body
+// unchanged): moving `position` first in `0x22cf0` and both `0x23690` call sites (`__stdcall` or default `/Gr`) keeps
+// `0x23690` MATCH and ties `418` on HEAD, `402` on the `402` lead, `548` on clean `source->entries`, and `398` below;
+// `if (second) { real fraction = ...; ... } else copy_light_sample(first, ...)` gives `416` (`2099 B`) on HEAD (same
+// with `inline` `0x22c30`), `408` (`2124 B, fr=0x2c, ox=5`) on the `402` lead, and on `source->entries` + late `first`
+// ahead of `second` + second difference `length_sq3f` (or `particle_direction_squared_2b`) reaches `398` (`2124/2122 B,
+// +0x9, fr=0x2c, 580/580 insns, al=193, m00=5` with `inline` `0x22c30`, `m00=0` without, spilling `offset.j` at
+// `[esp+0x28]` and matching `lea ebp, [eax+ecx]` without any `-1.0f` workaround; held as a patch, NOT kept: match-only
+// moved `first` ahead of `second` and second difference vector in body; `second` before `first` gives `561`,
+// `distance_sq3f` gives `545`/`546`, `length_sq3f(&offset)` / `particle_direction_squared_2b(&offset)` gives `635`,
+// file-local inline point-distance helper gives `540`, `early_first` gives `540`, inline `memcpy` copy gives `537`,
+// early-return `count <= 0` gives `583`, direct `delta` gives `610`, explicit retail dot gives `567`, `offset.n[0..2]`
+// gives `851`, and `dot3f(&offset, &delta)` / `basis_dot_xzy` / `count == 1` `else` / single loop index / null-init
+// `second` / early `opposite` all tie `398`; reused `closest_distance` + early `fraction` gives `399`). Typed BSP
+// pointer on HEAD ties `418`; pointer-returning file-local point-difference helper on `offset` or `delta` gives `548`;
+// `vector3f_add_scaled(-1.0f)` for `delta` ties `402` (`ox=5`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

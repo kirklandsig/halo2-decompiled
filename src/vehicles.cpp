@@ -516,7 +516,7 @@ void function_eec90(long vehicle_index, real *steering)
 
 /* a pointer to the 2d forward default, the identity's x axis (0x468778, to 0x440b30). unknown_1b0cd0.cpp
    defines a vector2f pointer of the same name and value, which C++ keeps as a separate variable. */
-point2f *g_468778 = (point2f *)&g_440b2c.forward;
+extern vector2f *g_468778;
 
 /* 2d vector math helpers matching vector3f_assign / vector3f_add_scaled */
 PRIVATE inline void vector2f_assign(vector2f *vector, real i, real j)

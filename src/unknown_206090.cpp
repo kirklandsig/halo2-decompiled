@@ -1770,6 +1770,19 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // fr=0x590`), + `local_48` top + ray direction first + direct `return` 1520 (`6354 B`), + `local_48` top + in-place
 // scaled `normal_copy` 1546 (`6396 B`; + `scale_vector_by_double` static 1538; + `vector3f_add_scaled` `local_56` +
 // direct `return` + renamed vectors 1559). Body unchanged at 1291.
+// M3 F601. Frame 0x5cc, component and velocity homes and stepped contact pointers still differ. Gravity field,
+// contact matrix, Boolean states, shared support prefix, typed material row and bit_vector_test all 1291.
+// physics_gravity_get 1359, with component_time_step 1343. real_pin on mass 1331, steering 1388, dead zones 1369,
+// both wheel limits or both plus mass 1384. Five g_45dbd8 tests 1362. Common rolling subtraction 1364, with
+// vector3f_scale 1465, separate scales 1401. Closing square via basis_dot_xzy 1328 or length_sq3f 1327, both
+// load products via basis_dot_xzy 1308, with vector3f_scale 1448.
+// Shared vector math, actual ray, in-place contact velocity, two copied projection inputs, impact_data_set and
+// typed impact list with both load products 1680, square only 1678. On both products, mode before three choices
+// 1590 (three index multiplies), plus early kinetic root 1564. From there real_pin on mass 1574 or a copied
+// vector3f_add_scaled tangent 1579 (both 0x58c and retail velocity homes, first difference +0x62 at the pointer
+// saves, 6051 B). Direct tangent 1618, vector3f_assign for velocity differences 1529.
+// Mass clamp with the original coefficient branch and late root 1677, separate choices in original order 1587.
+// Both steering clamps with mass on the early-root form 1574. Body unchanged at 1291.
 // AC736 still differs at +0x2, frame 0x5cc vs 0x58c. physics_gravity_get 1359. Named gravity field, s_tag_array blocks,
 // common marker rows, contact matrix, shared motion prefix, s_component_impact_view and object_header_get
 // with the impact object record each 1291. bool at +0x82, both mode flags or all five contact flags 1291 each.

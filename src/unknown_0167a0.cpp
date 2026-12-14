@@ -307,7 +307,7 @@ void function_0167a0()
 	}
 }
 
-word g_485ac0;
+extern short g_485ac0;
 dword g_467014 = 0x3c800000, g_467018 = 0x44800000;
 __int64 g_485aa0;
 
