@@ -12,7 +12,8 @@
    the game's own block, the frame's end, a clear, a state or program
    call), as the graphics unit reads the buffer behind the game. What
    draws is run: begin and end, the inline vertex array, and the vertex
-   data words; the rest is counted.
+   data words; so is the visibility tests' pixel count (its clear and its
+   switch); the rest is counted.
 
    Each call says above it what its callers rely on: none reads a result. */
 
@@ -429,6 +430,12 @@ static void port_push_method(DWORD method, DWORD value)
 			port_vertex_end();
 		}
 	}
+	/* the visibility tests' pair (function_20bb0): the pixel count cleared,
+	   then counted (graphics_visibility.c) */
+	else if (method == PORT_PUSH_REPORT_CLEAR)
+		port_visibility_clear(value);
+	else if (method == PORT_PUSH_PIXEL_COUNT)
+		port_visibility_enable(value);
 	else
 	{
 		port_graphics_note("graphics: push words of methods the device does not run yet were passed over: counted");

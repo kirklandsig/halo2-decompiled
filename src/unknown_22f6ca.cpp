@@ -921,6 +921,33 @@ void function_22fba9(c_class_1473c9 *screen)
 // both guards and stepping the returned or separate model index 3/32.
 // Using the returned screen through models after text animation, creation or both 66/66/62.
 // Seeding the common index from the first text position with pane or screen 55/17.
+// AC730 byte-matched this function (0 at 414 bytes) with file-local walk records
+// returned by value (index plus a copy of the pane pointer) for both lists, a by-value
+// record grouping the screen and model element passed to function_22fa5b and read back
+// for the animation type, and the model byte offset seeded from the walk index. HELD as a
+// patch: record copies of pointers bound only to shape the code count as steering, even
+// with a match. Controls: element and screen passed directly 24, positions set at the
+// calls without the records 2, model offset started from a literal zero 1, model index
+// advanced in the loop test 2, a top-tested model loop 33.
+// AC732 without grouped inputs or pointer copies. The text and model clears remain
+// reversed and the last animation push copies ESI. At child completion for models
+// or all single-child lists, returning the next ordinal or consuming the current one
+// scored 23 each. Passing the factory result directly for models or all numbered children,
+// or returning the next ordinal from creating and animating models, texts or both 23 each.
+// Checking the signed index in the complete child step for models, texts or both scored
+// 35/27/46, returning the saved comparison for models or texts 18/58. Returning the next
+// index or NONE at exhaustion 17/31/26, checking the next position after setup 35/52.
+// NOT kept: one-caller helper. The 17 at 414 bytes, held as a patch, tests the model
+// displacement against -0x4c and keeps the screen copy.
+// Direct arguments, literal zero displacements and the model index stepped first scored
+// 23 for both lists or either alone. Both positions after the guard for both lists or
+// models 71/70, both increments in the tests 22, shared offset 26. NOT kept: loop shape.
+// Advancing after creation for models, texts or both 66/32/66. The 66 pushes from ESI
+// but clears earlier offsets from EBX. Passing an optional animation record to each list
+// for models, texts or both 193/82/187, optional parent 187/73/182, live record and
+// separate activity 23/23/23.
+// Testing the returned index by sign for models, texts or both scored 27/27/41,
+// returning the number processed so far or zero on exhaustion 17/31/26.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
