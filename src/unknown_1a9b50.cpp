@@ -1387,6 +1387,13 @@ extern point2f *g_468778;
 // 420 dropping both `local_8` and `local_20`); initializing `local_20` ahead of `local_8` on that base scores 402
 // (`1560 B, ins=411/411`, recovering retail's weight-dot operand order in `xmm4` and Prediction 1's 3-component
 // velocity preload in `xmm1..xmm3`/`xmm5` while evicting `prop` from `EBX`). Body unchanged at 280.
+// M3 lane 3 r385 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B, aligned 101, masked 41). Allocator reading unchanged: the view takes EBX ahead of the prop
+// pointer (44 against 24 in that pass), which then has no register. Pairs of earlier leads on the prop pointer declared
+// with its NULL at the function top (re-measured alone 261 at 1561 B, a moved declaration): with the unit index named
+// only in the field_12 arm 306 (1552 B); with the -0.4 facing dot through the facing pointer 414 (1562 B); with the
+// absent-prop arm first 275 (1560 B); with the direction pointer initialised ahead of the facing pointer 376 (1561 B);
+// with the field_12-arm unit index and the facing dot through the facing pointer 416 (1569 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

@@ -1667,6 +1667,10 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // returning the point by value, assigned at its five calls, 707 (2982 B: the returned point goes through the frame);
 // the loop counter as `dword` 290; the counter declared ahead of the count store 290 (same code each); round 84's
 // three pieces re-measured 288, with the counter declared first 288. Body unchanged.
+// M3 lane 3 r385 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290,
+// aligned 273, masked 122): the cone plane point through the existing point_offset_along_vector 290 (same code); round
+// 84's three pieces re-measured 288 (aligned 247, masked 106), with point_offset_along_vector 288; the sphere arm's face
+// row named once for its four projections 481 (2814 B), on round 84's pieces 479. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
