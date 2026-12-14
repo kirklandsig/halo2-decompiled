@@ -1653,6 +1653,28 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // retail-entry + `goto done` + local `output_count` + `byte value04` base (with `s_avoidance_search::value04` as `byte`,
 // all 12 peers MATCH), explicit `else flags = 0;` 788 (`3007 B, fr=0x1f88, bp=0, ebp0=1, res13=1, al=243, mk=122`) and
 // actor-data pointer local 788 (`al=237, mk=119`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r79 (17 untried compiled single-file fast trials across 2 batches with all 12 matched peers 0x270930,
+// 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 702, and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=393,
+// mk=182; body unchanged): typed cache struct view, typed extra-obstacle struct view, direct `actor_get` head,
+// `i > 0`-first trace segment arm, copy-out `dest` pointer, and `flags |=` bit-OR actor chain all tie 625 (same length;
+// `i > 0`-first trace `al=400, mk=189`; copy-out `dest` / bit-OR `mk=177`); `(g_557c40[...] & (1 << ...)) != 0` 635
+// (`2986 B`), `if (step == count - 1 && flag)` failure scan 641 (`2975 B, ins=775/775, mk=175`), `point2f` transform
+// input 682 (`2961 B, ins=774/775`), stepped `entry` pointer in the node walk 694 (`2986 B`), extra-obstacle counts
+// incremented after field stores (`< 64`) 703 (`2986 B`), default-start `if (step > 0)` override 709 (`2986 B`),
+// positive `if (avoid)` retry arm first 713 (`2986 B`), `prev_dir` pointer local ahead of `function_2c0d60` 719 (`2986 B,
+// +0x1, fr=0x1f8c, mk=168`), `goal_z` local across the node walk 723 (`2961 B, ins=772/775`), ignored-group `point2f`
+// value copy into `obstacle_list_add` 742 (`3009 B, +0x1, fr=0x1f90`), and `actor = NULL` declared before `radius` 745
+// (`2986 B, mk=167`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r81 (12 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702,
+// and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=552, mk=177; body
+// unchanged): literal `0.2f` radius floor, `bit_vector_test(g_557c40, 9)` on the avoid guard, `memcpy` for the
+// previous-direction copy, and a `parent` local in the node walk all tie 625 (identical code); reversed extra-obstacle
+// header clear order 625 (`mk=179`); a settings pointer local 626; nested `last` trace loop with `i + 1` 626;
+// `flag`-first failure scan guard 630; extra-obstacle count guard on the ignored group 707; dropping `goal_node` 712
+// (`2986 B, +0x1, fr=0x1f84`); dropping the `goal` pointer 735; and 10-byte `memset` on the extra-obstacle header 736
+// (`2945 B, ins=773/775, al=538, mk=168`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
