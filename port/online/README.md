@@ -224,17 +224,43 @@ presses its buttons and triggers in a cycle: a jump, a burst of fire
 with a short step forward and back, a grenade, a melee, a reload, the
 other weapon, a crouch; the game must then make objects; the step is
 there because of stop 9), `--actions 2` (every player walks one way without
-end: a fall, a death and a respawn on most maps), `--no-client-stick`
+end: a fall, a death and a respawn on most maps), `--actions 3` (the
+varied actions, below), `--no-client-stick`
 (the clients plug no gamepad in and their players must stand, as before
 round 233), `--no-end` and `--one-game`.
 
-Where they stop, in order (rounds 228 to 234). The game source's fixes
+`--actions 3` (round 235) runs a cycle of forty seconds of game time on
+every gamepad, the same cycle on every copy because each reads the game's
+own tick count. Fourteen seconds on foot: a strafe each way with the
+trigger held, a slow turn, a crouched walk, a running jump, a walk back
+with a fast turn, a look up and a grenade, a melee, the other weapon, the
+zoom. Then nine seconds at a vehicle, if the map has one, in ten tries
+of 0.9 s: at the start of a try the host puts each player that has no
+seat beside a vehicle (with the game's own calls that move a unit,
+`function_b9a50`, 0xb9a50, and `function_b75a0`, 0xb75a0), each copy
+turns its own player to face the nearest vehicle (`function_1874b0`,
+0x1874b0) and holds its X button for 0.6 s. A player's tries go round
+the map's vehicles, and each time round takes the next place of a table
+of sides and distances (0.9, 1.3 or 1.8 from the vehicle's origin; which
+place gets a seat depends on the kind of vehicle). Twelve seconds of driving with turns and the
+triggers, a second of X to leave, four seconds on foot again. A copy
+counts a player as seated while its unit has a parent object (offset
+0x14); the unit's position is then the parent's place plus its own
+(`function_b9dd0`, 0xb9dd0). With a vehicle on the map each copy checks
+that its own player took a seat with its gamepad, and a client checks
+that the host had its player in a seat when the client had (and not when
+it had not). Run it with `--map-seconds 60` or more.
+
+Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
 checker's listings do not see); stops 5 and 6 are answered only in a
 scratch copy of the tree, so on main's tree the game test stops at 5 or
 6 in its first frames in a map. Stop 9 is retail's own behaviour with a
 gamepad that does nothing at all; the test now moves the stick after
-each jump.
+each jump. Stop 10 is written as a patch for the game source's owner and
+is answered only in the scratch copy; with stops 5 and 6 answered and
+that patch not on main, `--actions 3` stops there on a map with
+vehicles.
 
 - **B. The host's connections** (`c_entry_table`'s five front slots) is on
   main, with **3** (`g_502430`'s 16-byte alignment) and **4** (the contact
@@ -279,6 +305,12 @@ each jump.
   the same step of the jump: the physics library puts the player's
   island to sleep there, by retail's own code and constants (below). The
   test's step after each jump wakes it, as a person's thumb would.
+- **10. A ray through a vehicle's shape tree** (the game source, the
+  physics library; found in round 235 with `--actions 3`). When a player
+  stands beside a vehicle, every copy faults in the next tick: the ray
+  cast over a shape tree builds a leaf's shape in a `char` buffer on the
+  stack, the shape holds SSE vectors, and the buffer is not declared
+  aligned (below). Written as a patch in round 235.
 
 ### Stops 2 and 8: tables the source declares too short
 
@@ -327,6 +359,19 @@ could stop the same way (none stops a run of the game test today):
 | `nearest_2edf30` | 0x412970 | 2, 1 | 0x2e67e0 and five more |
 | `c_network_page_allocator` | 0x454980 | 16, 14 | 0x81780 |
 
+Round 235 wrote the first three rows as patches of the same form as
+stops 2 and 8 (`shape-sphere.patch`, `shape-triangle.patch`,
+`shape-placed-child.patch`; for the game source's owner, not on main
+yet): every missing slot is a matched function of the class whose table
+retail's entries come from, added inside `#if GAME_BUILD`. No run builds
+one of the three today: each is made only by the first entry of a class
+operations table (0x412508, 0x412550, 0x413264) that start-up
+registers, and nothing in the source reads that entry. A scratch check
+that builds each shape through its creator and calls every slot passes
+with the patches and faults at the first call of slot 5 without them.
+The audit again, in round 235: 441 tables paired, 15 shorter in the port
+before the three patches and 12 after.
+
 The base tables 0x4553c8 (10 slots) and 0x455388 (16) are also declared
 short by several base classes (`shape_2de750`, `radius_shape_2de750`,
 `c_shape_reference_base`, `radius_base_2dbfc0`); a base's table is
@@ -334,6 +379,42 @@ overwritten by the derived constructor before any call, so those matter
 only while an object is being built. `c_network_page_allocator` is the
 port's own replacement of a library class and is not called through the
 two slots it lacks.
+
+### Stop 10: a shape built in a stack buffer that is not aligned
+
+Seen in round 235 on a map with vehicles, in the first tick after the
+host put the two players beside two of them (24 s into the game): the
+host and the client both report signal 11 with fault address 0 inside
+`c_child_transform::function_2deb20` (0x2deb20), at an aligned SSE read
+(`movaps`) of the transform's fourth column through a pointer that ends
+in 0xb. An aligned read of a misaligned address is what faults there;
+the report's address 0 is how the system reports that fault, not a null
+pointer.
+
+The object sits on the stack. A vehicle's ray
+(`c_bounded_query_world::function_182800`, 0x182800, then `cast_ray`,
+0x30b130) reaches a body whose shape is a tree; the reporting cast over
+the tree (`class_2df670::function_301800`, 0x301800, then
+`function_3009e0`, 0x3009e0) asks the shape for each leaf's shape, which
+is built in the caller's buffer (here a `c_child_transform`), and calls
+that leaf's cast. The buffer is `char buffer[0x100]`. Microsoft's
+compiler happens to place it on a 16-byte boundary in that frame; the
+port's compiler owes a `char` array no alignment and put it on an odd
+address. The library's other shape buffers (nineteen declarations in seven
+files) are all declared `__declspec(align(16)) char buffer[0x100]`; two
+are not, this one and the same buffer in the swept cast over a tree
+(0x301a60, not reached by any run yet).
+
+`stop10-shape-buffers.patch` (round 235, for the game source's owner)
+adds the alignment to both declarations and nothing else. The console
+compiler's listings of the two files are the same before and after, but
+for the source line they quote, so the change needs no guard. With it in
+the scratch copy the same run goes on: both players take their seats,
+drive and leave.
+
+The port's fault report prints a misaligned SSE read as "signal 11,
+address (nil)". Look at the instruction and its base register before
+taking such a report for a null pointer.
 
 ### Stop 9: a player hangs at the top of a jump
 
@@ -608,6 +689,7 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
     python3 port/online/system_link_game_test.py --drive-d DIR --clients 3 --actions 1   # four machines, with the buttons
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --one-game   # another map, one game
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 90 --actions 3   # the varied actions, with a vehicle
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
