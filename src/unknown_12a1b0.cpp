@@ -4524,6 +4524,20 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // (the track then outranks the definition, 100 against 94, and takes EBP, but the definition takes EDI instead of a
 // stack home) 690 (2541 B); the start-fade bool alone 652; the two with `end_flags` dropped 657 (2521 B). Body
 // unchanged.
+// M3 lane GD r82 (21 compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80,
+// 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at 2504/2518 B,
+// +0x4, frame 0x3c, 767/767 insns, aligned 458, masked 127; body unchanged): flat `if (state == 0 && (flags & 1))` /
+// `else if (state != 0)` playback fade, explicit `next_state` ternary stores without reading `field_c_4` back, and
+// `long const *` walk reference all tie 495 (same code); dropping both `tables` and `bounds` locals in pitch ties 495
+// (aligned 461, masked 129); swapping `if (track_definition->flags & 1)` start-fade arms 506 (2503 B); four direct
+// `0.0f` stores clearing `listener_gains` 594 (exact 2518/2518 B, `xorps` stores); short-circuit `track_alternate =
+// alternate && (...)` 616 (2518 B); `bool current_alternate` in stop arm 631 (2518 B); `short i` loop counter 640
+// (2511 B, `track=ESI`, `track_definition=EBP`); hoisted transition-table pointer across walk 658 (2496 B);
+// standalone `(bool)(track_definition->flags & 1)` impulse init 677 (2489 B, `track=ESI`, `track_definition=EBP`);
+// walk without `reference != NULL` check 678 (2479 B, `track=ESI`, `track_definition=EBP`); `long c` `0.0f` clear
+// loop 712 (2518 B); early `if (index == NONE) return false;` 753 (2485 B); all early returns dropping `goto done`
+// 761 (2502 B); re-measured typed raw tracks, chained state, `const` track definition, nested `state == 0` (495 each),
+// no `stored_source` (496), and 4-call `byte_flags_set` impulse (677). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

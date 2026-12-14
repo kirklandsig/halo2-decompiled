@@ -2207,6 +2207,16 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (no-`facing` + `dot3f` `d1` + `shape_dot` `d2`, 4 trials): speed-band `* magnitude` 47 (`3047 B`, masked 12);
 // Arm 2 output pointer 48 (`3047 B`, masked 15); `-d1`/`-d2` in `vector3f_add_scaled` 239 (`3048 B`); history
 // carrier velocity pointer 265 (`3036 B`). Body unchanged at 110.
+// M3 lane GD r82 (18 untried compiled fast trials + 2 repros with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B, +0xd; body
+// unchanged). On HEAD (110, 11 trials): `dword` 1-bit flag bitfields directly on `s_shape_carrier_contact` tie 110
+// (`3047 B`); flag orders `damping, gravity, direct, flying` and `direct, gravity, damping, flying` 124 each (`+0x5`);
+// `vector3f_assign` on flying and low-normal `desired` 286; a grounded flag local 314; shared `left`+`forward` 343
+// (shared `left` alone 431); Arm 3 push `vector3f_add_scaled(..., -0.234f)` 350 (`3039 B`); reversed push-timer
+// subtraction (`game_time - tick >= 0`) 361; a speed-band ratio local 432; Arm 1 in-place `scaled` 625. On held
+// `23` / `55` / `51` leads (7 trials + 2 repros confirming `51`'s +1 B is `movss`/`mulss` vs `movaps`/`mulss` on
+// `normal.i * d2`): shared `left` 262 (`51`) / 485 (`23`); Arm 3 push `vector3f_add_scaled` 311 (`51`) / 312 (`23`);
+// a grounded flag local 603 (`23`) / 586 (`55`) / 599 (`51`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
