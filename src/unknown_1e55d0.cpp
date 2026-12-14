@@ -1166,6 +1166,22 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // helper, `vector3f *vel` + point-offset helper, a file-local velocity-apply helper + point-offset helper, and `byte
 // mode = *state` all tie `34` (`1164 B, +0x175`), and computing `position` inside the move helper scores `38`. Still
 // BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r84 (15 untried compiled single-file fast trials with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH
+// every run, 0 caveats; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (9), an inlined
+// `0xb7430`-exact tail (`bool result` + `long component` re-fetch), two-use `vector3f const *zero = g_4687a4` +
+// `length_sq3f` + input-first position add, `zero` + direct case-6 store + `state[1]--`, and `zero` + double-eval
+// `MAX` capsule clamp all tie 262 (`1192 B`); typed move/output structs (with or without `zero`) 267 (`1196 B`);
+// `zero` + retail ternary shape 275 (`1220 B`); `zero` + plain `(bool)((flags >> 5) & 1)` + store-before-bind
+// `velocity` (or `vel` pointer inside the `0x20` block) 278 (`1204 B`). On the held `1164 B` patch (6 untried, held
+// as a patch): combining the real two-use `vector3f const *zero = g_4687a4` local, plain `(bool)((flags >> 5) & 1)`,
+// store-before-bind `velocity`, a file-local shape-update helper with double-eval `MAX` capsule clamp, and a
+// file-local 2-level move wrapper over `0xb7430`'s exact 9-argument body (re-fetching `object` in the position arm)
+// reaches 0 (`MATCH 1164/1164 B`, all 14 peers `MATCH`, same 0 with a file-local velocity-apply helper; without
+// store-before-bind `velocity` 189 at `1164 B`, 1-level exact copy 98 at `1168 B`, without shape-update helper 235 at
+// `1152 B`, minimal 2-level move helper 214 at `1224 B`), eliminating both the reverted `&physics` temporary and the
+// reverted 1-bit bitfield view from the held match so only the file-local copy of disabled `0xb7430` remains. Still
+// BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
