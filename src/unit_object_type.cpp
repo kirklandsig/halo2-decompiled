@@ -7945,6 +7945,17 @@ public:
 // expanded at the held loop at 515 (`1767 B, al=421, mk=119`); `short i` in the 4-slot loop 546 (`fr=0x44`); indexed
 // `unit->weapon_object_indices[i]` local without the `slot` pointer ties 495. Still BLOCKED-BY 0x106030 and held-pair
 // escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane 2 r230 (H2M_FAST with 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240,
+// 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH each run; control 495 at 1815/1785 B, +0x2,
+// al=352, mk=136): the existing `unit_at_masked_index` at every lookup 490 (1785 B, al=336, mk=129; re-measured, -5
+// under the bar); with the existing `function_101240` for the held weapon's bit-3 test 490 (same code); with the
+// existing `function_101640` for the first held weapon's dual-wield bits 499 (1803 B); with `function_101640` also for
+// the weapon's own `dual_wieldable` 565 (1843 B); `unit_at_masked_index` with the magazine count read from the field at
+// each use (no `magazine_count` local) 488 (1785 B, al=336, mk=130, -7 under the bar); on that 488 form the holder's
+// slot through the existing `unit_action_pool_hand_weapon_get` 505 (1803 B, al=306), as `held_index = NONE; if (index
+// != NONE) ...` 505 (same code), the held total's rounds as if/else 488 (same code), and the held loop's bound read
+// from the field at each use (no `held_count`) 487 (al=379: positional only, and retail keeps that count in a frame
+// cell). Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, where retail calls it).
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9799,6 +9810,18 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // reference all give 386 (`1602 B, +0x7`); named `range` with `real_bounds const &` 111 (`1598 B, +0x417, mk=5`);
 // `!function_138880()` 124 (`1598 B, +0x247`); direct `range` with named `minimum` 102 (`1602 B, +0x478, mk=10`). Body
 // unchanged at 62.
+// M3 lane 2 r230 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0x1c9e10, 0x1e28b0, 0xd0e60 and 0xc86e0
+// MATCH each run; control 62 at 1602/1602 B, +0xc6, al=59, mk=26). Lead rebuilt (match-only: 0xc98a0 as (unit_index,
+// type, value, direction) at its definition, declaration and both calls 56; + the owner stored object first and the
+// type byte first 50 at +0x2fb; + the unit's +0x13c named once for the 0x15cbf0 test and call 50 at +0x478, al=45,
+// mk=16). On that lead: the shake fields read at each use with the damage type word named once at the top 411 (1598 B,
+// fr=0xbc: the type gets a frame cell, the test's range load is reused after the branch); the range named for the test
+// only and re-read in the computation with the minimum named 102 (al=41, mk=13); that with the test written `distance
+// < range` 102 (same code); the range named with the maximum and minimum read at each use 111 (1598 B, +0x417, al=42,
+// mk=9: every row but the shake block's own agrees once registers are masked; ours computes the maximum minus the
+// minimum first and divides by the test's range value held in XMM2, where retail copies the definition to EAX and
+// reads the range again, so its fraction comes first); that expression passed straight to 0x1c9e10 111 (same code).
+// Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

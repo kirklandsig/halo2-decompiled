@@ -1159,6 +1159,24 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // options first, shorts 282/283, longs 293/293. __forceinline on the short return 298/302,
 // four short fields 316/316, texture call from the short / long record 298/299.
 // The 0x40 frame still lacks both zeros. NOT kept: flags, order, grouping and test-set skip.
+// M3 lane GD r75 (18 untried compiled fast trials + 1 repro: 8 in place, 10 screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` and restored; all 13/16 matched peers MATCH every run, 0 caveats on 0x156090; control 274
+// at 1101/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place (8), positive outer admission `if` and storing
+// `copy_flags = 3` ahead of `height` tie `274` (same code); passing `(short)movie->width`/`height` to `function_23e340`
+// `275` (`1103 B`, + `copy_flags` first `276`); direct `g_4e9188.permanent_memory_size` + `direct_sound` local +
+// positive final texture check + `(short)movie->width`/`height` + `copy_flags` first `280` (`1098 B, fr=0x38`);
+// branchy `if (flags & 0x100) size = 0x1400000` (dropping `large`) + `direct_sound` local + positive final texture
+// check + `(short)movie->width`/`height` + `copy_flags` first `263` (`1098/1098 B, +0x1a, fr=0x40, mk=80`; NOT kept:
+// match-only dropping `large`, branchy size, store order, and re-reading `movie->width`/`height`; held as a patch);
+// two-site inline not-loading helper or `s_bink_bitmap &` reference with `direct_sound` local + positive final texture
+// check + `copy_flags` first `273` each (`1099 B, fr=0x3c, mk=82`). Screened in `/arch:SSE` `src/unknown_1564e0.cpp`
+// on the `1087 B fr=0x40` `function_80e14` + format/copy-flags pair lead (repro `294`, `mk=7`, `0xa` in `esi`, `height`
+// in `di`; 10 trials, restored): `s_bink_bitmap &` reference, explicit `(long)` casts on bitmap size, and `real one =
+// 1.0f` tie `294` (`mk=7`, same code); `copy_flags` before `height` `294` (`mk=11`); `(short)movie->width`/`height` to
+// `function_23e340` `289` (`1098 B`); format pair after `movie` check or before `surround` with `copy_flags` first
+// `290`/`267` (`1098/1088 B, fr=0x40`, `0xa` still `esi`); `short h` before `short w` in bitmap tail `295` (`1086 B`);
+// file-local force-inline bitmap-header setter `282` (`1099 B`, folds `0x1358c0`); two-site inline started-true skip
+// helper `294` (`1087 B, mk=9`). Body and flags unchanged at 274.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

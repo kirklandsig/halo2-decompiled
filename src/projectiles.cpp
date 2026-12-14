@@ -1507,6 +1507,12 @@ extern vector3f *g_4687ac;
 // without `else` 142/147, C89 top-of-function declarations 118 (fr 0x30), `up` after subtraction 25, `bool` first-query
 // local 25, inner `origin` pointer 111/120, k/j/i manual subtraction 28 (up) / 59 (g_4687b0, +0xb9), delta pointer local
 // 136. Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 3 r385 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 1025; control 163 at 757 B).
+// Forms: both side vectors by member subtraction as 0x16a040 itself writes them 163 (same code); that with the radius
+// read from the definition at the test and in every product 188 (737 B), with both start points ahead of both end
+// points 182 (741 B); the radius field at every use with the vector helper kept 188 (737 B); the delta declared ahead
+// of the side and the up pointer 163, and filled ahead of the up pointer 163 (same code each). Still BLOCKED-BY
+// 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2917,6 +2923,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // velocity pointer 1048; contrail `> 0` 983. /Ob2 diagnostics automatically expanded 0xfaa30 at sites 1 and 5 and recovered
 // the entry through O[0..76] while keeping all 30 matched file peers MATCH, but also expanded site 4 and 0x24590 (1074 at
 // 37/39 calls; with full inline depth 1121 at 33/39 calls, 4536 B). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 3 r385 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xf87f0 MATCH, 0xfaa60
+// 1125; control 1025 at 4694 B, aligned 786, masked 401: 0xf87f0's match moved this caller from 982). The listing desyncs
+// at retail's first expanded 0xfaa30 site. Forms: a pointer to the target record for the three target reads, as
+// 0xf87f0 writes it, 1025; the aim difference through vector3d_from_points3d as the movement line has it 1025; both
+// 1004 (4682 B, aligned 834, masked 386; the same with other names; plain-confirmed) - a lead, not kept: neither part
+// moves alone and the change lands as a schedule shift in the rotating branch, past the desync; both with the pointer
+// at function scope 1016; the guidance dot summed i, j, k 1025 and the speed through magnitude3d 1025 (same code each).
+// BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
