@@ -75,6 +75,12 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
    port_windows_gamepad_library gives the name of the library in use, or
    NULL (none found, turned off, or not started yet). */
 const char *PORT_HOST_CALL port_windows_gamepad_library(void);
+/* every motor the backend has set going is sent a zero speed at once,
+   with no lock taken: for the ways out that run no exit-time function and
+   may come from a thread that holds one (the Windows start-up's crash
+   report and its time limit call it; port_gamepad_stop_rumble is the
+   exit-time way). Nothing when the backend has not loaded a library. */
+void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
 
 /* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
    naming a plain-text file of timed button presses and stick positions,

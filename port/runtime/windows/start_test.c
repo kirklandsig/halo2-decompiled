@@ -11,8 +11,12 @@
    - no mode: the static constructors ran before main, in their priority
      order (101, 102, then the rest), and the first of them already saw
      the environment; main got the arguments and the environment; on_exit
-     refuses a null function. Then main registers an atexit function (as
-     the game's static destructors are registered, before), an on_exit
+     refuses a null function; the C library DLL the program is linked
+     against (HALO2_PORT_TEST_LIBRARY, which test.py sets) is named and,
+     for ucrtbase.dll, holds the start-up's abort setting: no fault
+     reported to the system (port_library_checks below). Then main
+     registers an atexit function (as the game's static destructors are
+     registered, before), an on_exit
      function and another atexit function (as the port's own are, after),
      and calls exit(7): the later atexit function runs first, then the
      on_exit function with status 7 and its data, then the earlier one,
@@ -232,6 +236,49 @@ static void __cdecl port_place(int status, void *data)
 	printf("exit-time place %d status %d\n", (int)((int *)data - port_places), status);
 }
 
+/* ---- what the C library DLL holds of the start-up's settings ---- */
+
+/* With ucrtbase.dll the start-up has abort report no fault to the system
+   (start_ucrtbase.c). The DLL says what it holds: _set_abort_behavior
+   with a mask of 0 changes nothing and returns the setting (bit 1: write
+   the abort message, bit 2: report a fault). The DLL is the one test.py
+   names in HALO2_PORT_TEST_LIBRARY (Wine's own DLLs may load the other
+   one into the process too), found with LoadLibraryA, which gives an
+   already loaded DLL's handle: the image imports it, so it is loaded
+   before the start-up runs (the test imports only calls that the
+   runtime's files import too, whose import library names carry their
+   argument bytes). Wine's DLL keeps the setting as Microsoft's does, so
+   a start-up that left the call out fails here; what Microsoft's abort
+   then does is for a run on Windows. msvcrt.dll has no such setting, and
+   neither DLL of Wine's says what kind of program it holds (both
+   _query_app_type and __get_app_type end the program there as calls
+   Wine does not have): test.py's trace of the start-up's calls covers
+   the rest */
+static void port_library_checks(void)
+{
+	const char *name = getenv("HALO2_PORT_TEST_LIBRARY");
+	void *library;
+	unsigned int (__cdecl *abort_behavior)(unsigned int flags, unsigned int mask);
+	unsigned int setting;
+	if (!name)
+	{
+		printf("no HALO2_PORT_TEST_LIBRARY: the C library's setting not checked\n");
+		return;
+	}
+	printf("the C library: %s.dll\n", name);
+	if (strcmp(name, "ucrtbase") != 0)
+		return;
+	library = LoadLibraryA("ucrtbase.dll");
+	abort_behavior = library ? (unsigned int (__cdecl *)(unsigned int, unsigned int))GetProcAddress(library,
+		"_set_abort_behavior") : 0;
+	port_check(abort_behavior != 0, "ucrtbase.dll has _set_abort_behavior");
+	if (!abort_behavior)
+		return;
+	setting = abort_behavior(0, 0);
+	port_check((setting & 2) == 0, "ucrtbase.dll's abort reports no fault to the system");
+	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");
+}
+
 /* ---- a crash on a thread of its own ---- */
 
 static void __cdecl port_crash_thread(void *argument)
@@ -342,6 +389,7 @@ int __cdecl main(int argc, char **argv, char **environment)
 			found = 1;
 	port_check(found, "main's environment has the test's variable");
 	port_check(on_exit(0, 0) == -1, "on_exit refuses a null function");
+	port_library_checks();
 	atexit(port_before);
 	port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
 	atexit(port_after);

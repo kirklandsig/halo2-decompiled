@@ -12,8 +12,8 @@
       its address and, for an access violation, the address read or
       written, with the image's callers found on the faulting thread's
       stack (read only inside that stack's bounds), to the standard error,
-      and ends the program with status 3 (rather than starting a debugger
-      or the system's error window);
+      stops the gamepads' motors (below) and ends the program with status
+      3 (rather than starting a debugger or the system's error window);
    2. asks for the system timer's 1 ms period (winmm.dll's
       timeBeginPeriod): the runtime's sleeps are Windows sleeps, which
       otherwise end only on the timer's default period of about 15.6 ms,
@@ -84,6 +84,18 @@
    saying so. port/probe.py's Wine runs use it: the probe never stops a
    Wine process, the program ends itself.
 
+   The gamepads' motors. The runtime stops them at exit (an exit-time
+   function, input.c), and a host may leave a gamepad's motors running
+   after the program that started them has ended. The crash report and
+   the time limit end the program with no exit-time function, so each
+   stops them itself first, through the gamepad backend's
+   port_windows_gamepads_motors_off (gamepad_windows.c), which takes no
+   lock: the thread that crashed may hold one. The name is a weak one
+   here, so an image without the backend (the start-up's own test, the
+   compiler layer's runtime test) links and has nothing to stop. Not
+   after a stack overflow: the filter then runs on what is left of the
+   stack, and only writes its line.
+
    Every Windows call here is one whose name the game does not use, so no
    import clashes with the runtime's own names (host_windows.h). Plain C;
    only the compiler's own headers. Built only for Windows. */
@@ -115,6 +127,17 @@ PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsign
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
+
+/* ---- the gamepad backend's motor stop (port/runtime/gamepad_windows.c;
+   host_input.h): a weak name, null in an image without the backend ---- */
+
+void __cdecl port_windows_gamepads_motors_off(void) __attribute__((weak));
+
+static void port_motors_off(void)
+{
+	if (port_windows_gamepads_motors_off)
+		port_windows_gamepads_motors_off();
+}
 
 /* the image's own first byte, its PE header behind it (the linker's) */
 extern char __ImageBase[];
@@ -225,6 +248,9 @@ static long __stdcall port_crashed(void *information)
 	*at = 0;
 	port_say(text);
 	port_say("\n");
+	/* the motors, but not after a stack overflow (0xc00000fd) */
+	if (record[0] != 0xc00000fdul)
+		port_motors_off();
 	ExitProcess(3);
 }
 
@@ -374,6 +400,7 @@ static void __cdecl port_watchdog(void *seconds)
 	port_say("port windows: still running after ");
 	port_say(at);
 	port_say(" s; the program ends itself\n");
+	port_motors_off();
 	ExitProcess(5);
 }
 

@@ -1228,6 +1228,17 @@ WINDOWS_START_LIBRARY = {"msvcrt": "port/runtime/windows/start_msvcrt.c",
                          "ucrtbase": "port/runtime/windows/start_ucrtbase.c"}
 WINDOWS_ENTRY = "port_windows_start"
 WINDOWS_START_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-w"]
+# lld-link's flags for the whole game's Windows image, the entry point
+# (/ENTRY:WINDOWS_ENTRY) apart: a 32-bit console program; no default
+# library (the start-up above stands in for the static part of Microsoft's
+# C library); no table of safe exception handlers (the game's objects
+# have none); addresses above 2 GB allowed (the game's physical memory at
+# 0x80061000 and the graphics memory's twin views lie there); an 8 MB
+# main thread stack, a Linux main thread's by default (Windows's default
+# is 1 MB); the map's names as the objects have them. windows_link() uses
+# this list, and port/link.py's Windows mode reads it from here
+WINDOWS_LINK_FLAGS = ["/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/NODEFAULTLIB", "/SAFESEH:NO",
+                      "/LARGEADDRESSAWARE", "/STACK:8388608", "/DEMANGLE:NO"]
 
 
 def windows_start_objects(win, run):
@@ -1482,6 +1493,25 @@ def windows_runtime_command(args, obj):
         cmd += ["-idirafter", d]
     return cmd
 
+
+def keep_unit_prefix_map(unit):
+    """[] or one more -fmacro-prefix-map for a keep unit of port/link.py's.
+    A unit includes its game file by the absolute path of the tree link.py
+    ran in. Made in another tree (a scratch tree whose src is a link to
+    this worktree's), its __FILE__ strings name that tree, so their
+    constants' names differ from the game object's and the unit is not
+    used ("lacks N of its file's names"). Mapping that tree's root away,
+    as this worktree's own is, gives the game object's strings again."""
+    try:
+        text = unit.read_text(errors="replace")
+    except OSError:
+        return []
+    m = re.search(r'^\s*#\s*include\s+"(/[^"]*)/src/%s\.cpp"' % re.escape(unit.stem), text, re.M)
+    if not m or m.group(1) == str(ROOT):
+        return []
+    return ["-fmacro-prefix-map=%s/=" % m.group(1)]
+
+
 def windows_link(args, out_dir):
     """--windows-link: the whole game linked as a Windows program. The msvc
     target's COFF objects (out_dir/obj) are linked with lld-link with the
@@ -1627,7 +1657,7 @@ def windows_link(args, out_dir):
 
         def keep_one(unit):
             obj = kout / (unit.stem + ".o")
-            return unit, obj, run(kcmd + ["-c", "-o", str(obj), str(unit)])
+            return unit, obj, run(kcmd + keep_unit_prefix_map(unit) + ["-c", "-o", str(obj), str(unit)])
         with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
             kres = list(pool.map(keep_one, units))
         by_stem = dict((o.stem, o) for o in objects)
@@ -1692,8 +1722,7 @@ def windows_link(args, out_dir):
         response = win / (image.stem + ".rsp")
         starts = [start_objects["start"], start_objects[c_library]]
         response.write_text("\n".join('"%s"' % o for o in list(port_objects) + objects + starts) + "\n")
-        return run([lld, "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
-                    "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/STACK:8388608", "/DEMANGLE:NO",
+        return run([lld] + WINDOWS_LINK_FLAGS + ["/ENTRY:" + WINDOWS_ENTRY,
                     "/MAP:" + str(image.with_suffix(".map")), "/OUT:" + str(image)] + always + list(extra) +
                    ["@" + str(response), str(c_libraries[c_library][0])] + [str(l) for l in system])
 

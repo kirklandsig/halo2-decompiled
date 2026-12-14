@@ -588,7 +588,8 @@ and are not on main yet (2026-12-13; a scratch tree with that lane's
 14 of the graphics folder's files build over the host layer unchanged,
 the hardware backend among them, and the image links with one name
 missing, a game inline function whose keep unit the scratch tree could
-not use (none of the port's). Run under Wine with
+not use (none of the port's; the probe uses such units since
+2026-12-14). Run under Wine with
 `HALO2_PORT_GRAPHICS=vulkan`, the backend loads the host's graphics
 loader through the host layer's `dlopen` and `dlsym` (`vulkan-1.dll`,
 Wine's, which leads to the Linux host's own loader), says "Vulkan backend
@@ -610,9 +611,9 @@ the order of the way out), and the program ends at once with the
 handler's status, with either C library DLL. Without the handler the
 program would end with the same status and neither line.
 
-**What a Windows build of the port needs** (2026-12-13; `port/link.py`
-has no Windows mode yet; `probe.py --windows-link` does all of this in
-`windows_link()`, so a Windows mode can call it or follow it):
+**What a Windows build of the port needs** (2026-12-13; `probe.py
+--windows-link` does all of this in `windows_link()`, and lane 7's
+`port/link.py --windows`, below, follows it):
 
 - the game's objects with the probe's command for the msvc target (COFF),
   and `port/link.py`'s keep units compiled the same way in place of their
@@ -630,11 +631,14 @@ has no Windows mode yet; `probe.py --windows-link` does all of this in
   import named with its argument bytes (`probe.windows_decorated_libraries()`:
   `kernel32`, `ntdll`, `ws2_32`, `winmm`), or a Windows SDK's own on
   Windows;
-- the link: `lld-link /ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
-  /NODEFAULTLIB /SAFESEH:NO /LARGEADDRESSAWARE /STACK:8388608`, the port's
-  objects first, then the game's, then the start-up's two, then the C
-  library's import library and the system's; the one pair of definitions
-  above (the library's method table) kept first;
+- the link: `lld-link` with the probe's `WINDOWS_LINK_FLAGS` (since
+  2026-12-14 a list a Windows mode can read: `/NOLOGO /MACHINE:X86
+  /SUBSYSTEM:CONSOLE /NODEFAULTLIB /SAFESEH:NO /LARGEADDRESSAWARE
+  /STACK:8388608 /DEMANGLE:NO`; the comment beside it says why each) and
+  `/ENTRY:port_windows_start` (`WINDOWS_ENTRY`), the port's objects
+  first, then the game's, then the start-up's two, then the C library's
+  import library and the system's; the one pair of definitions above
+  (the library's method table) kept first;
 - a run: under Wine with the host's address randomisation off (as the
   probe's), its time limit given by `HALO2_PORT_WINDOWS_SECONDS` (the
   program ends itself with status 5), a crash reported on the standard
@@ -645,7 +649,27 @@ has no Windows mode yet; `probe.py --windows-link` does all of this in
 `link/start.cpp` builds and runs as it is: its `main` (the plain symbol
 `main`) is taken through the start-up's alternate name, and `on_exit` and
 `_exit` are there. A link with Microsoft's own start-up instead would
-look for `_main`, the C name of `main` on Windows.
+look for `_main`, the C name of `main` on Windows. Lane 7's round 308
+(2026-12-14) gives `main` its label by object format in `link/start.cpp`:
+the plain `main` in an ELF object, `_main` in a COFF one; the start-up
+takes either.
+
+**`port/link.py --windows`** (lane 7's, round 308, 2026-12-14): after the
+Linux link, the same game and port files linked as a Windows program by
+the recipe above, read from the probe and from `runtime/test.py` rather
+than copied (the probe's tools, DLL folder, import libraries, compiler
+layer and port C commands, the runtime's Windows files and command, the
+start-up's files and entry point; the linker's flags from the probe's
+`WINDOWS_LINK_FLAGS` once lane 7 reads them there). Its options:
+`--windows-library NAME` (msvcrt, ucrtbase; repeatable; default each one
+the DLL folder has), `--windows-dlls DIR` (the 32-bit DLLs whose export
+lists make the import libraries; default a Wine installation's),
+`--windows-source PORTFILE=FILE` (a scratch form of a port file built in
+its place, as the probe's option), and `--windows-run [SECONDS]` (the
+image linked once more with a stand-in for each missing name and run
+under Wine for that long, default 30; the program ends itself, and
+`windows/run.txt` says where it stopped). `port/link/README.md` has the
+details.
 
 **A Windows run, as far as this host allows** (2026-12-12; `probe.py
 --compiler clang --target msvc --runtime --wine` repeats it). The runtime
@@ -777,7 +801,11 @@ DLL's part; a port C file that includes a C or POSIX header is built
 over `runtime/windows`, and the summary counts those files by folder;
 see "Linking"), `--keep-units TAG`
 (with `--windows-link`: `port/link.py`'s units for the inline functions
-other files call, from `build/port/<TAG>/keep`), `--windows-run SECONDS`
+other files call, from `build/port/<TAG>/keep`, or a folder's path; a unit
+made in another tree, which includes its game file by that tree's path,
+is compiled with that tree's root mapped away as this worktree's is, so
+its file-name strings are the game object's and it is used: since
+2026-12-14, after lane 4 found such units left out), `--windows-run SECONDS`
 (with `--windows-link`: run the `msvcrt.dll` image under Wine with a
 stand-in for every missing name; the program ends itself after SECONDS;
 a crash is reported with the function it happened in, or, when it is in
@@ -894,15 +922,19 @@ and the test's 102 checks of them pass under Wine (see "On Windows: the
 runtime's own names" in [runtime/README.md](runtime/README.md)). Twelve
 test programs run as Windows programs: ten of the runtime's Linux tests
 (all but the two that feed the Linux event-device backend), the test of
-the Windows gamepad backend (five runs: against a stand-in for the
+the Windows gamepad backend (seven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
-and with the system's own library) and the host layer's test. Under Wine
-their 503 checks pass, against `msvcrt.dll` and against `ucrtbase.dll`
-(`--windows-library ucrtbase`), and the Windows start-up's own test, four
-more programs in 60 runs, runs as it must ("Linking"; 28 of the runs are
-round 267's: one thread ending the program, and Ctrl+C typed at the
-program's console, a second Ctrl+C, Ctrl+Break and the console's
-closing), and so every check of each of the 76 calls the
+with the system's own library, and two that end the program by a crash
+and by the start-up's time limit with a gamepad's motors running) and
+the host layer's test. Under Wine their 518 checks pass, against
+`msvcrt.dll` and against `ucrtbase.dll` (`--windows-library ucrtbase`),
+and the Windows start-up's own test, four more programs in 68 runs, runs
+as it must ("Linking"; 28 of the runs are round 267's: one thread ending
+the program, and Ctrl+C typed at the program's console, a second Ctrl+C,
+Ctrl+Break and the console's closing; 8 are round 268's: the trace of the
+start-up's calls, under Wine's trace of calls into its DLLs, and the
+status as the system's command shell reads it), and so
+every check of each of the 76 calls the
 runtime exports, with the console's settings and saved games, input and
 the scripted gamepad among them, and of the plain C calls the runtime
 gives the port's other host code (all but the Linux event-device
@@ -1067,10 +1099,16 @@ stands in; the start-up is the runtime's own since 2026-12-13; a run
   none; the backend is tested against a stand-in library and against
   Wine's own with no gamepad), and a run on Windows with Microsoft's own
   DLLs rather than Wine's. That run should check what Wine cannot show:
-  the start-up's argument set-up, `ucrtbase.dll`'s abort setting, the
-  1 ms timer period, and Windows's own delivery of Ctrl+C, Ctrl+Break
-  and the console's closing to the start-up's handler
-  ([runtime/README.md](runtime/README.md) lists each).
+  what Microsoft's DLLs and Windows do with the start-up's requests (the
+  arguments made only when asked, `ucrtbase.dll`'s `abort` with the
+  setting, a sleep under the 1 ms timer period; under Wine the start-up's
+  calls are traced and must be the list in `runtime/test.py`, and
+  `ucrtbase.dll` holds the abort setting, since 2026-12-14), and
+  Windows's own delivery of Ctrl+C, Ctrl+Break and the console's closing
+  to the start-up's handler (under Wine a terminal that goes away ends
+  the program by the host's hang-up signal, with no console event:
+  measured 2026-12-14) ([runtime/README.md](runtime/README.md) lists
+  each).
 
 ## The sort
 

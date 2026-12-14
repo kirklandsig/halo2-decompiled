@@ -411,7 +411,8 @@ WINDOWS_TEST_LIBRARIES = {
     "gamepad_windows_test.cpp": ("port_fake_gamepads.dll", "-DPORT_FAKE_GAMEPAD_LIBRARY",
                                  {"XInputGetState": "_port_fake_get_state@8",
                                   "XInputSetState": "_port_fake_set_motors@8",
-                                  "port_fake_gamepads": "port_fake_gamepads,DATA"}),
+                                  "port_fake_gamepads": "port_fake_gamepads,DATA",
+                                  "port_fake_motor_hook": "port_fake_motor_hook,DATA"}),
 }
 # a Windows test that runs more than once: (what the run shows, its extra
 # environment). SCRIPT stands for a script file test.py writes into the
@@ -428,8 +429,15 @@ WINDOWS_TEST_RUNS = {
         ("a script set", {"HALO2_PORT_TEST_MODE": "script", "HALO2_PORT_GAMEPAD_SCRIPT": "SCRIPT",
                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the system's own library", {"HALO2_PORT_TEST_MODE": "system"}),
+        ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
+                                            "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
+                                          "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
     ],
 }
+# a run that must end with another status than 0, by its mode: the
+# start-up's crash report ends a program with 3, its time limit with 5
+WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5}
 # the script of the gamepad test's script run: one press early, which the
 # test waits for, and a step long after the test has ended, so the
 # script's thread is asleep, neither starting nor ending, when the
@@ -512,11 +520,127 @@ WINDOWS_START_PRESSES = {
     "interrupt-main": ("exit-time function waits for Ctrl+C", 1),
 }
 WINDOWS_START_ARGUMENTS = ["first", "two words"]
+# what the start-up test's own checks (no mode) print about the C library
+# DLL it is linked against, which each run names in HALO2_PORT_TEST_LIBRARY:
+# ucrtbase.dll holds the start-up's abort setting (no fault reported to
+# the system); msvcrt.dll has no such setting
+WINDOWS_START_LIBRARY_LINES = {
+    "msvcrt": ["the C library: msvcrt.dll"],
+    "ucrtbase": ["the C library: ucrtbase.dll", "ok ucrtbase.dll has _set_abort_behavior",
+                 "ok ucrtbase.dll's abort reports no fault to the system",
+                 "ok ucrtbase.dll's abort still writes its message"],
+}
+# The start-up's calls into the system's and the C library's DLLs, as
+# Wine's trace of calls into its DLLs (WINEDEBUG=+relay) shows them in one
+# more run of the start-up test with no mode ("trace"): the calls the
+# image makes on its first thread before the program's own first call (the
+# first constructor's getenv of HALO2_PORT_TEST_VALUE), each as (its name,
+# a pattern its arguments must match, the value it must return, or None
+# for any), in this order and no others. Wine's DLLs make the program's
+# arguments and environment as they load, so a run cannot show that the
+# start-up asks for them (Microsoft's make them only when asked); the
+# trace shows that it does ask, with the arguments as given (msvcrt.dll:
+# no file name patterns expanded; ucrtbase.dll: mode 1), and in the order
+# Microsoft's own start-up has (ucrtbase.dll: _configure_narrow_argv and
+# _initialize_narrow_environment, both 0, before the three calls that read
+# what they made); that the abort setting goes to ucrtbase.dll before main;
+# that the timer's 1 ms period is asked for and given (0); and that the
+# console handler is in place (1) before any constructor runs. What
+# Microsoft's DLLs and Windows then do with each is for a run on Windows.
+WINDOWS_START_TRACE_STOP = ("getenv", r'[0-9a-f]{8} "HALO2_PORT_TEST_VALUE"')
+WINDOWS_START_TRACE = {
+    "msvcrt": [
+        ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("timeBeginPeriod", r"00000001", "00000000"),
+        ("__set_app_type", r"00000001", None),
+        ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
+        ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
+    ],
+    "ucrtbase": [
+        ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("timeBeginPeriod", r"00000001", "00000000"),
+        ("_set_app_type", r"00000001", None),
+        ("_set_abort_behavior", r"00000000,00000002", None),
+        ("_configure_narrow_argv", r"00000001", "00000000"),
+        ("_initialize_narrow_environment", r"", "00000000"),
+        ("__p___argc", r"", None),
+        ("__p___argv", r"", None),
+        ("__p__environ", r"", None),
+        ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
+    ],
+}
+# The status as a Windows parent reads it ("shell", one more run of each
+# program): a batch file beside the program runs it in the "break" mode
+# under the system's command shell (Wine's cmd.exe) and prints the status
+# the shell got (%errorlevel%). The Linux host sees only the status's
+# lowest byte; the shell must see the whole of 0xC000013A, as a signed
+# number. (Under Wine a Ctrl+C typed at a batch file's console ends the
+# shell as well, with no "terminate batch job" question, so that question
+# is for Windows itself.)
+WINDOWS_START_SHELL_MODE = "break"
+WINDOWS_START_SHELL_LINE = "status %d" % (WINDOWS_CONSOLE_EVENT_STATUS - (1 << 32))
+TRACE_CALL_RE = re.compile(r"^([0-9a-f]{4}):Call [\w.-]+\.(\w+)\((.*)\) ret=([0-9a-f]{8})$")
+TRACE_RET_RE = re.compile(r"^([0-9a-f]{4}):Ret  [\w.-]+\.(\w+)\(\) retval=([0-9a-f]{8}) ret=([0-9a-f]{8})$")
 # the system libraries: kernel32 and ws2_32 hold the game's namesakes,
 # ntdll the counter and the compiler's helpers, winmm the timer period the
 # start-up asks for; the C library is msvcrt (--windows-library: the
 # Windows C library DLL the programs are linked against)
 WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32", "winmm")
+
+
+def image_span(exe):
+    """a 32-bit Windows image's load address and size, from its PE header"""
+    data = pathlib.Path(exe).read_bytes()
+    pe = int.from_bytes(data[0x3c:0x40], "little")
+    return int.from_bytes(data[pe + 0x34:pe + 0x38], "little"), int.from_bytes(data[pe + 0x50:pe + 0x54], "little")
+
+
+def traced_calls(text, exe):
+    """the calls an image makes into DLLs on the first thread that makes
+    one, in Wine's trace of calls (WINEDEBUG=+relay): [name, arguments,
+    returned value or None, return address], in order. A call counts as
+    the image's when its return address is inside the image."""
+    base, size = image_span(exe)
+    calls, thread = [], None
+    for line in text.splitlines():
+        m = TRACE_CALL_RE.match(line)
+        if m:
+            if not base <= int(m.group(4), 16) < base + size or (thread is not None and m.group(1) != thread):
+                continue
+            thread = m.group(1)
+            calls.append([m.group(2), m.group(3), None, m.group(4)])
+            continue
+        m = TRACE_RET_RE.match(line)
+        if m and m.group(1) == thread:
+            for call in reversed(calls):
+                if call[0] == m.group(2) and call[3] == m.group(4) and call[2] is None:
+                    call[2] = m.group(3)
+                    break
+    return calls
+
+
+def start_trace_problems(calls, library):
+    """what differs between the image's traced calls before the program's
+    own first one and WINDOWS_START_TRACE[library]"""
+    stop_name, stop_args = WINDOWS_START_TRACE_STOP
+    ends = [i for i, c in enumerate(calls) if c[0] == stop_name and re.fullmatch(stop_args, c[1])]
+    if not ends:
+        return ["the program's own first call (%s of HALO2_PORT_TEST_VALUE) is not in the trace" % stop_name]
+    seen, want = calls[:ends[0]], WINDOWS_START_TRACE[library]
+    problems = []
+    for i in range(max(len(seen), len(want))):
+        if i >= len(seen):
+            problems.append("no call %s where the start-up's call %d should be" % (want[i][0], i + 1))
+        elif i >= len(want):
+            problems.append("an extra call %s(%s)" % (seen[i][0], seen[i][1]))
+        elif seen[i][0] != want[i][0] or not re.fullmatch(want[i][1], seen[i][1]) or \
+                (want[i][2] is not None and seen[i][2] != want[i][2]):
+            problems.append("call %d is %s(%s) returning %s, not %s with %s returning %s"
+                            % (i + 1, seen[i][0], seen[i][1], seen[i][2], want[i][0], want[i][1] or "nothing",
+                               want[i][2] or "anything"))
+    return problems
 
 
 def coff_exports(probe, tools, dll):
@@ -864,7 +988,9 @@ def run_windows(args):
     missing = sorted(n for n in namesakes if n not in calls)
     if missing:
         report.append("  not checked: " + ", ".join(missing))
-    status = status or (1 if bad or missing or code != 0 or "\ndone ok" not in "\n" + output else 0)
+    namesakes_wrong = bool(bad or missing or code != 0 or "\ndone ok" not in "\n" + output)
+    status = status or (1 if namesakes_wrong else 0)
+    windows_wrong = 1 if namesakes_wrong else 0
     if root.exists():
         shutil.rmtree(root)
 
@@ -969,7 +1095,15 @@ def run_windows(args):
                 for s, what in results[n]:
                     if s == "FAIL":
                         report.append("  FAIL %s: %s" % (n, what))
-            status = status or (1 if bad or not checks or code != 0 or "\ndone ok" not in "\n" + output else 0)
+            # a run whose checks all passed can still fail as a whole: the
+            # wrong status, or no "done ok" (it ended before its last line)
+            whole = (["exit %s, not %d" % (code, WINDOWS_TEST_STATUS.get(mode, 0))]
+                     if code != WINDOWS_TEST_STATUS.get(mode, 0) else []) + \
+                (["no line 'done ok'"] if "\ndone ok" not in "\n" + output else [])
+            if whole and not bad:
+                report.append("  FAIL %s%s: %s" % (family, ", %s" % shows if shows else "", "; ".join(whole)))
+            status = status or (1 if bad or not checks or whole else 0)
+            windows_wrong += 1 if bad or not checks or whole else 0
             windows_good.update(good)
             windows_bad.update(bad)
             windows_checks += checks
@@ -1028,7 +1162,9 @@ def run_windows(args):
                 for s, what in results[n]:
                     if s == "FAIL":
                         report.append("  FAIL %s: %s" % (n, what))
-            status = status or (1 if bad or not checks or code != 0 or "\ndone ok" not in "\n" + output else 0)
+            host_wrong = bool(bad or not checks or code != 0 or "\ndone ok" not in "\n" + output)
+            status = status or (1 if host_wrong else 0)
+            windows_wrong += 1 if host_wrong else 0
             windows_checks += checks
             windows_passed += passed
             windows_programs += 1
@@ -1067,7 +1203,7 @@ def run_windows(args):
                 continue
             start_built += 1
             for mode, extra, want_code, want_lines, unwanted, want_err in WINDOWS_START_RUNS:
-                run_env = dict(env, HALO2_PORT_TEST_VALUE="start")
+                run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library)
                 run_env.pop("HALO2_PORT_TEST_MODE", None)
                 run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
                 run_env.update(extra)
@@ -1097,6 +1233,9 @@ def run_windows(args):
                     else:
                         problems.append("no line '%s'%s" % (want, " in its place" if want in lines else ""))
                 problems += ["the line '%s'" % line for line in unwanted if line in lines]
+                if not mode:
+                    problems += ["no line '%s'" % line for line in WINDOWS_START_LIBRARY_LINES[library]
+                                 if line not in lines]
                 if want_err and want_err not in errors:
                     problems.append("no '%s' on the standard error" % want_err)
                 start_runs += 1
@@ -1105,12 +1244,71 @@ def run_windows(args):
                     status = 1
                 else:
                     start_good += 1
+            # the "trace" run: the checks run once more under Wine's trace
+            # of calls into its DLLs, and the start-up's calls before the
+            # program's own first one are WINDOWS_START_TRACE's
+            run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library,
+                           WINEDEBUG="-all,+relay")
+            for name in ("HALO2_PORT_TEST_MODE", "HALO2_PORT_WINDOWS_SECONDS"):
+                run_env.pop(name, None)
+            out_path = out / ("%s.trace.out" % exe.stem)
+            output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, [], out_path,
+                                          env=run_env, timeout=600)
+            log.append("$ WINEDEBUG=-all,+relay %s %s %s (the trace in %s.err)\n%s"
+                       % (wine, exe, " ".join(WINDOWS_START_ARGUMENTS), out_path.name, output))
+            trace = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+            calls = traced_calls(trace, exe)
+            if not calls:
+                report.append("  NOTE the start-up, %s, trace: Wine's trace of calls (WINEDEBUG=+relay) gave no "
+                              "call of the image's here; the start-up's calls are not checked" % exe.stem)
+            else:
+                problems = [] if code == 7 else ["exit %s, not 7" % code]
+                problems += ["failed: " + line[5:] for line in output.splitlines() if line.startswith("FAIL ")]
+                problems += start_trace_problems(calls, library)
+                start_runs += 1
+                if problems:
+                    report.append("  FAIL the start-up, %s, trace: %s" % (exe.stem, "; ".join(problems)))
+                    status = 1
+                else:
+                    start_good += 1
+                # the trace is large; the calls are what the run is for
+                (out / ("%s.trace.calls" % exe.stem)).write_text(
+                    "".join("%s(%s) = %s from %s\n" % tuple(c) for c in calls))
+                pathlib.Path(str(out_path) + ".err").write_text(
+                    "(Wine's trace of calls: %d lines; the image's calls are in %s.trace.calls)\n"
+                    % (trace.count("\n"), exe.stem))
+            # the "shell" run: the status as the system's command shell
+            # reads it, through a batch file beside the program
+            batch = out / ("%s.status.bat" % exe.stem)
+            batch.write_bytes(("@echo off\r\ncd /d \"%%~dp0\"\r\n%s %s\r\necho status %%errorlevel%%\r\n"
+                               % (exe.name, " ".join('"%s"' % a if " " in a else a for a in WINDOWS_START_ARGUMENTS))
+                               ).encode())
+            run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library,
+                           HALO2_PORT_TEST_MODE=WINDOWS_START_SHELL_MODE)
+            run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
+            out_path = out / ("%s.shell.out" % exe.stem)
+            output, code = run_under_wine([wine, "cmd", "/c", "Z:" + str(batch).replace("/", "\\")], log, out_path,
+                                          env=run_env, timeout=600)
+            errors = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+            problems = [] if WINDOWS_START_SHELL_LINE in output.splitlines() else \
+                ["no line '%s' from the shell (%s)" % (WINDOWS_START_SHELL_LINE,
+                                                     ", ".join(l for l in output.splitlines() if l.startswith("status"))
+                                                     or "no status line")]
+            if "port windows: Ctrl+Break; the program ends through exit" not in errors:
+                problems.append("no handler's line on the standard error")
+            start_runs += 1
+            if problems:
+                report.append("  FAIL the start-up, %s, shell: %s" % (exe.stem, "; ".join(problems)))
+                status = 1
+            else:
+                start_good += 1
     windows_programs += start_built
     windows_runs += start_runs
+    windows_wrong += start_runs - start_good
     report.append("the start-up (%s, with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: "
                   "%d programs, %d of %d runs as they must be (%s)"
                   % (WINDOWS_START, start_built, start_good, start_runs,
-                     ", ".join(mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS)))
+                     ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] + ["trace", "shell"])))
     if start_built < 4:
         status = 1
 
@@ -1119,9 +1317,13 @@ def run_windows(args):
     exported = sorted(set(m.group(1) for o in runtime for s in coff_symbols(str(o), True)
                           for m in [re.match(r"^_(\w+)@\d+$", s)] if m))
     passing = [n for n in exported if n in windows_good and n not in windows_bad]
-    report.append("on Windows (%s.dll): %d test programs under Wine (%d runs), %d of %d checks pass; the runtime's "
+    # a run can fail with every check it made passing (a check it never
+    # reached, a wrong status), so the wrong runs are counted apart
+    report.append("on Windows (%s.dll): %d test programs under Wine (%d runs%s), %d of %d checks pass; the runtime's "
                   "Windows objects export %d calls, %d pass every check there%s"
-                  % (c_library, windows_programs, windows_runs, windows_passed, windows_checks, len(exported), len(passing),
+                  % (c_library, windows_programs, windows_runs,
+                     ", %d of them wrong" % windows_wrong if windows_wrong else "",
+                     windows_passed, windows_checks, len(exported), len(passing),
                      "" if len(passing) == len(exported) else
                      "; not passing or not run: " + ", ".join(n for n in exported if n not in passing)))
     return done(status)
