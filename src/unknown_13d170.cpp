@@ -2029,6 +2029,22 @@ struct s_physical_block_iterator
 // single-level iterator helper `211` (`1165 B`), `dword *bitmap` local `373` (`1213 B`), inner `if (index < 0) break`
 // `377` (`resEDI=1`), `MAX`/ternary `candidate->time` `378` (`1213 B`), and `while (... && !(bitmap...))` `386`
 // (`1213 B`, same with `do...while`). Body unchanged at 201.
+// M3 lane GC r86 (20 untried compiled fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (7), `if (type == limit_index && result == NONE)`, De Morgan admission
+// `!(pages >= limit && limit_index > 0)`, nested `if (result == NONE) { if (type == limit_index) ... }`, and
+// in-loop `start`/`end` walk locals all tie `201` (`1214 B`); signed `age_diff`/`best_diff` clamp `212` (`1229 B`);
+// nested `if/else if` `case 0` setting `better = candidate->pages < best.pages` `235` (`1178 B`); nested
+// `if (type == limit_index) { if (result == NONE) ... }` `366` (`1235 B`). On the held two-stage `35` lead (repro
+// `35` at `1213/1213 B, +0x338, scEDI=0, resEDI=0, ret 0xc`; 13): `if (type == limit_index && result == NONE)`,
+// nested `if (result == NONE) { if (type == limit_index) ... }`, De Morgan admission, in-loop `start`/`end` walk
+// locals, block-scoped `bool older` in `case 0` (eliminating the case-0 helper while staying at `35` / `+0x338`),
+// `<=` closing limit ternary, `dword limit_index`, and a `prev = best.previous` insertion local all fold to `35`
+// (`1213 B, +0x338, scEDI=0, resEDI=0`); on the `if (head != tail)` `33` base (`scEDI=1, resEDI=0`), `if (type ==
+// limit_index && result == NONE)` ties `33`, nested `oldest` gives `59` (`1213 B, +0x48, scEDI=1, resEDI=0`), and
+// guarded outer `do...while` gives `395` (`1184 B, scEDI=1, resEDI=0`); on `35`, nested `if (type == limit_index)`
+// gives `370` (`1235 B`) and guarded outer `do...while` gives `394` (`1182 B, scEDI=1, resEDI=0`). Body unchanged at
+// 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
