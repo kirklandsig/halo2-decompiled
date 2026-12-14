@@ -7956,6 +7956,12 @@ public:
 // != NONE) ...` 505 (same code), the held total's rounds as if/else 488 (same code), and the held loop's bound read
 // from the field at each use (no `held_count`) 487 (al=379: positional only, and retail keeps that count in a frame
 // cell). Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, where retail calls it).
+// M3 lane 11 r241 (plain checks only: the reduced image builds this function and 0x159dd0 differently, 516 at 1810 B;
+// control 495). Existing calls where the body writes the callee out: the slot loop's per-magazine rounds through
+// `function_1008f0(m, *slot, true)` 552 (1831 B); the weapon's own dual-wield test through `function_101640` 545
+// (1831 B); both 551 (1831 B); both with the holder's slot through `function_cbd50` 599 (1868 B); the first held
+// weapon's NONE test and dual-wield test as one `held[0] == NONE || !function_101640(held[0])` over one copy of the
+// two stores 510 (1799 B). Body unchanged; still BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9822,6 +9828,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // minimum first and divides by the test's range value held in XMM2, where retail copies the definition to EAX and
 // reads the range again, so its fraction comes first); that expression passed straight to 0x1c9e10 111 (same code).
 // Body unchanged.
+// M3 lane 11 r241 (fast screen; control 62). Reading: retail's stun block reuses the rate it loaded for its test, so
+// loads are shared across blocks there; the shake's computation alone reads through a copy (`mov eax, edx`) that the
+// compiler did not fold into the definition. Forms: the computation through a second block-local pointer copied from
+// the definition 383 (1614 B: the copy is folded, the computation block gives the definition +60 and it ranks 21 for
+// EBX); the three shake fields through a `real const *` to +0x58, indexed, 383 (1610 B, folded as well); 0xc98a0 as
+// (unit_index, type, value, direction) everywhere 56 (re-measured), with a two-use stun rate local 56; that order with
+// both 0x15cbf0 players named ahead of the test 56 (the +0x13c hoist and the stun multiply become retail's, a nop
+// appears ahead of the jump table); that with the shake fields read at each use 385. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
