@@ -962,6 +962,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // the text loop's so 23; the model's value0a index named as a `short` at the model loop body's top 23 (the 23s the
 // same code). Re-measured: the model and text definition pointers stepped in the `for` 33 (412 B) and 44. Body
 // unchanged.
+// M3 lane 8 r319 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the block-18
+// inner count read once into a named `long` ahead of the inner loop 89 (420 B); the bitmap loop's test written
+// `pane->bitmap_count > i` 25; the block-24 loop's so 26; the block-18 loop's so 26 (each only that loop's compare
+// flips); the block-18 inner counter declared ahead of the element pointer 23 (same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

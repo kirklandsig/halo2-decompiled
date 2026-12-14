@@ -1497,6 +1497,14 @@ extern "C" void _ReadWriteBarrier(void);
 // default and set to the slot under the busy test, then the barrier, then tested 57 (215 B); the state from the slot and
 // cleared under `busy != NONE`, then the barrier, then tested 59 (216 B); that without the barrier 50 (212 B). Each adds
 // the null test of the state. Body unchanged.
+// M3 lane 8 r319 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6), aimed at a slot read pinned in
+// the entry block: the state read once through the parameter's own address (`s_slot *const *` bound to `&slot`), first
+// or after the lookup, with the barrier, 6/6 (same code: the address folds away before the load is placed), first with
+// no barrier 44 (208 B); the state through a volatile read of the parameter, first 29 (205 B: the slot loads ahead of
+// the mask but the pool's data folds into the add and ESI is pushed at entry), after the lookup and ahead of the
+// barrier 31 (207 B: retail's load order, pool ECX, data load, slot ECX, but the data takes ESI and the mask and
+// multiply go first), after the barrier 29; the after-lookup read with no barrier 49 (210 B). A forced-ranking search
+// on the 31 form (24 single decisions) gives nothing below 16. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
