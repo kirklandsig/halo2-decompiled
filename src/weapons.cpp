@@ -4980,6 +4980,25 @@ struct s_weapon_projectile_creation
 // One tracer reset, one typed rejection and the active index after projection with function_28f998 give
 // 1132 (0x1e98, first +0x13d, actor kept in EDX). With function_293133 or function_29c9ee 1147/1150.
 // NOT kept: the active index declaration moved, which requires a byte match.
+// Both sides have 1198 instructions. The probe is four bytes over. The unlinked path reloads the actor.
+// The first word store after the event clear goes to +0x22 instead of +0x7c.
+// With the shared slot test, permission from the holder 1114, with the typed walk 1112, with final fields
+// 1159 (all 0x1e98 but tracer at +0x13). Actor result then holder veto 952, link cursor 1145, veto
+// inside the walk 1156, permission by arm 1150, link first at the join 1108, late link result 1149.
+// Holder permission with a single target clear 1164, a single tracer reset 1109, both 1160.
+// The reset restores the shared byte at +0x12, but the unit index stays at +0x58 instead of +0x3c.
+// Transform pointer 734, word turn flag 824, typed turn byte and delay word 734, signed remainder 734,
+// direct word product 846. Location pointer 845, typed event with material constructor or index 845/845,
+// owner from g_440564 on the raw or typed event 998/998. Mean by record 1170, chosen record pointer
+// 1170, outer or both walks by record 1165/1220, marker result by arm 1102.
+// Selection predicate as in 0x1d8f50 1131 (sete, test, je at 0x1044ea), on the held frame with
+// function_28f998 1126 (first +0x13d), with named call inputs 1159.
+// Saving the first typed link too 1085 (both 0x24c adds still missing). Marker name alone 1108.
+// NOT kept: one-caller helper, moved declaration, field pointer and one-use inputs.
+// Creation from the network flag with function_138880 or widened mode 1181/1177, flags derived from
+// the signed kind 1144, kind in the synchronization guard 1149. function_272af3 for the correction 980,
+// bit_vector_test and bit_vector_set on all dword shift tests and masked writes 731.
+// NOT kept: the same three header loads improve, below the eight-point threshold. Held as a patch.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

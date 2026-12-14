@@ -669,6 +669,30 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `2.0f * rate`, ramp `ticks` local, nested `special_mode > 0` with `chance < special_chance`, `!function_cdff0` with
 // pre-decrement `unknown7c4`, and `#pragma inline_depth(1)` (diagnostic; `0x1fe0e0` still inlines) all tie 1101
 // (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r81 (12 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1279,
+// al=866, mk=173; body unchanged): existing `vector3f_scale` for `lead` (keeping `vector3f_add_scaled`), that plus
+// existing `point_offset_along_vector` on follow and lead, and reordered `state == 0 || state == 1 || state == 4 ||
+// changed` ramp-reset test all tie 1101 (`5112 B, fr=0xac`); existing `bit_vector_set` for the four tail `flags810`
+// updates 1102 (`5112 B`); direct `actor->target.prop_reference` with raw pool lookup (no `prop_reference` local) 1105
+// (`5108 B, mk=171`); plain `(long)` cast for `period` 1106 (`5108 B, fr=0xb0`); explicit `if (ticks < 2)` / `else`
+// `shot_delay` store 1113 (`5100 B`), and combined with delayed `fire`/`second_barrel`/`scale` declarations and
+// per-arm `scale = 1.0f` 1104 (`5116 B, al=824, mk=149`); `aim_point_base` pointer with `vector3f_scale` + step-first
+// `vector3f_add` + `aim_point` `vector3f_add` 1117 (`5096 B, al=821, mk=165`); existing `bit_vector_test` in place for
+// `active_clusters` 1124 (`5096 B`); combined State-2 helpers (`vector3f_scale` + `!(1.0f > x) || x > 0.0f` + step-first
+// `vector3f_add` + `aim_point` `vector3f_add` + min-range `vector3f_add_scaled` + `vector3d_from_points3d` for `aim`)
+// 1137 (`5084 B, ins=1279/1279, al=830, mk=140`); `aim_point` pointer with `vector3f_add` + `vector3d_from_points3d`
+// 1186 (`5036 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r83 (14 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1279,
+// al=866, mk=173; body unchanged): 3-use `aim_offset` pointer in State 2 gives 1100 (`5112 B, al=854, mk=170`, -1 under
+// keep bar); `(x < 1.0f ? x : 1.0f) > 0.0f` on follow and lead gives 1102 (`5120 B, ins=1279/1279, mk=167`); existing
+// `moving_object_get` for the three unit lookups, commuted `blend.field_4 + function_1e9700(15)`, `(j + k) + i` and
+// `i + (j + k)` facing dot parenthesizations, `in_range_check = false` at declaration, `else` removing `goto
+// transition` in State 2, `!(actor->target_ticks % period)` modulo test, `else` countdown decrements, follow-only
+// `point_offset_along_vector`, and uncast `sqrt` `adjust` all tie 1101 (`5112 B, fr=0xac`); ternary `rate` doubling
+// 1117 (`5096 B`); uninitialized `allowed` with `default: allowed = true;` in `special_mode` switch 1129 (`5100 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

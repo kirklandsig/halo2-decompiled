@@ -1884,6 +1884,23 @@ struct s_physics_initial_state
 // (1347 B, first +0x1b0); the rotation local const 75 (same code); the side test's flag written `moved_away == true` 76
 // (1386 B); the two crosses as a two-element array local 124 (1391 B, first +0x2); the moved-away flag const 75 (same
 // code). Body unchanged.
+// M3 lane GB r143 (23 compiled untried fast trials + 1 repro dump across 2 batches with all 6 matched peers 0x1e5af0,
+// 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at
+// 1385/1382 B, +0x1f3, al=58, mk=45; body unchanged): dual-phase finding -- defining `s_biped_physics_output` directly as
+// the first parameter (dropping the `state` cast local, shifting the top by -1) paired with `real sine =
+// (real)sin(rotation);` ahead of `state_up` (restoring `state_up` to phase 0 mod 8) ties 75 (`1385 B`) while fixing
+// both `fwd.i * goal.{j,k}` products in `old_cross` (`al=54, mk=41`, down 4 aligned and 4 masked rows; with preset
+// `moved_away` 103 at `1383 B, al=51, mk=38`; with preset + early return 102 at `1383 B, al=71, mk=50`; with `rot_ref`
+// after `state_up` 82; with `sine` after `state_up` 142; with `sine` before `state_up` on the 75 cast-local base 133;
+// with `cosine` before `state_up` 87 at `al=59, mk=46`; with both `sine` and `cosine` + preset + early return 162 at
+// `1382 B`; with `sine` on the no-`state_up` `rot_ref` preset base 153 at `1382 B`). Other untried direct-output forms:
+// `c_animation_channel const *` inside `if (animation->has_graph())` 75 (`al=58, mk=45`, + preset + early return 102);
+// 4-use `rot_ref` after `state_up` 150 (+ preset + early return 144); `rot_ptr` before `state_up` + preset + early return
+// 162 (`1365 B`); preset + early return alone 143; no-`state_up` preset + early return 136 (with `rot_ref` 152 at
+// `1382 B`). On the cast-local base: `vector3f rotated; rotated = state->forward;` before `rotation` 75 (same code; +
+// preset + early return 102); 4-use `rot_ref` after `state_up` 82; no-`state_up` `rate * angle` + preset + early return
+// 108 (`1391 B`); early return on the 93 `rot_ref` or 4-use `rot_ptr` preset base 110 (`1382/1382 B, +0x29a`). Rotation
+// j/k products still load the axis first. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
