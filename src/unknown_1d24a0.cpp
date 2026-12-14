@@ -1584,6 +1584,20 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // 279, all 32 calls on their retail rows but 4264 B. Held as a patch, NOT kept:
 // combination only, 566 and 618 separately. The last multiply of the first wide dot uses
 // ESP+0x80 vs ESP+0x7c at +0x432. Both extra loads at +0x9c3 and +0xaaa remain.
+// F594: sharing the definitions of function_28f500 and dot_product2d_components
+// in vector_products.h gives 279 plain, 4264 B. Third response through vector3f_scale
+// alone or fed to vector3f_add 276, vector3f_add_scaled 515. Component dots for both
+// speeds or all three forward dots 512 each (4259 B with a trailing int3), planar_scale
+// with those dots 572/566. In function_1d24a7 the displacement through vector3d_from_points3d
+// and the component dot gives 275, also chaining the returned scale or nesting the dot.
+// Passing the three wide projections straight to vector3d_from_points3d 279. All four
+// response scales through vector3f_scale 276. Scaling the second direction at last use
+// through function_28f500 279, all three 506. Angular correction through vector3f_add_scaled
+// 442, with the third response 527. All separate scales and adds through vector3f_scale
+// and vector3f_add 267, with the displacement difference and component dot 263 plain
+// and full (4260 B, 982 instructions, all 32 calls on their retail rows). First wide sum
+// back to k,j,i. Extra loads at +0x9c3 and +0xaaa remain. Both 279 and 263 held as
+// patches. Both lose 0x185be0 to xorps and movss trading places at +0x21c (score 2).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
