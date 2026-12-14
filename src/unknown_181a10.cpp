@@ -1862,6 +1862,23 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // (`1243 B`); `fraction <= distance` `303` (`1243 B`); direct `z,y,x` non-union POD `origin` `305` (`1244 B, mk=74`);
 // file-local `0x182020`-clamp exclusion helper `307` (`1247 B`); `case 1`/`case 5`/`default: __assume(0)` `319`
 // (`1224 B, mk=81`); kind-24 `shape` local `321` (`1246 B`). Body unchanged at 238.
+// M3 lane GB r144 (21 untried compiled fast trials + 1 repro across 2 batches with 12 matched peers MATCH, 0 caveats;
+// control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (9), by-value `point3f` (`x,y,z` / `z,y,x` /
+// `__forceinline`) and non-union 3-float POD (`z,y,x`) converters for `origin` score `355`/`354`/`354`/`354`
+// (`1284`/`1283 B, fr=0x40`, contiguous; with `hit` + aggregate publish `394`/`392`); pointer-returning `point3f *`
+// `z,y,x` converter for both + aggregate publish `333` (`1259 B, fr=0x40`); constructor-initialized `z,y,x` `origin`
+// `250` (`1259 B, fr=0x40`); file-local `bool` `[0x1e] != 0xff` helper ties `238` (`1247 B`). On the clean `232` base
+// (`0x182020`-style clamp + node parent/shape accessors, repro `232` at `1244/1243 B`; 12), `bool` `[0x1e]` helper,
+// `parent_shape` local (alone or with `bool` `[0x1e]`), a data-field accessor, full node parent/shape accessors, typed
+// transform with `position` at `+0x50`, a root-entity accessor, and a member root walk all tie `232` (`1244 B`, -6 under
+// bar); constructor-initialized `z,y,x` `origin` `244` (`1256 B`); file-local pointer-returning material-data helper
+// `315` (`1243/1243 B`); by-value `z,y,x` `origin` `348` (`1280 B`, with `hit` + aggregate publish `389`). Body unchanged at 238.
+// M3 lane 3 r386 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670 and 0x182b90, all MATCH every run; control
+// 238): the hit set through real_point3d_set from the contact's three members with the published position an aggregate
+// assignment (the origin unchanged) 309 (1249 B); the hit set that way alone 322 (1262 B); the root entity read into a
+// local ahead of the type test, the property scan taking it, 238; `index` and `other_index` declared in two statements
+// 238; the root guard testing the entity before the type 238 (the three 238s the same code: the type is still compared
+// in memory). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

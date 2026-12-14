@@ -1282,6 +1282,23 @@
 // + `cross3f_staged` on `r`/`s` 685, all four into `c` 686, all four into `w` 685, + `d`-first `vector3f_scale` 685;
 // split `r`-then-`s` staged 622 at `2604 B, al=432, mk=163`; on match-pursuit `wf[4]` with staged `w` 688 at `mk=166`
 // and with `point2f` + separate `c` 671 at `2625 B, +0x16, fr=0x60, mk=155`). Body unchanged at 536.
+// M3 lane GC r80 (15 untried compiled fast trials + 2 re-measures/repros with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH throughout and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54, al=525, mk=198;
+// body unchanged): on HEAD: `case 1:`/`case 2:` in both mode switches 625 (`2630 B`); `switch (source->type)` (`0`/`1`/
+// `default`) 541 (`2627 B`); a file-local staged cross storing `i, k, j` on `c` alone 633 (`2622 B, mk=183`); tail-
+// merging `result->f5c` via a local in switch 2 `case 1` cuts `[eax+0x5c]` stores from 3 to retail's 2 at 585 (`2622 B`,
+// + `default:` first + inline shifts + `d`-first `vector3f_scale` 586, + in-place `*= scale` 586); perspective arm via
+// `cross3f_staged` + `vector3f_add_scaled(&v2, &r, sx, &r)` + `vector3f_scale` re-measured 639 (`2597 B, mk=188`), and
+// with scalar `r.i * k` / `k * s.i` 638 (`2598 B, mk=154`); a file-local inline clamp helper 536 (same code); in-place
+// `d.i *= scale; ...; c.i *= scale; ...` 534 (`2622 B, mk=193`, -2 under keep bar); `p0 = v1; p10 = v1; f0c = 1.0f;`
+// 538 (`2622 B`). On GC r53's held `422` base (repro 422 at `2622 B, fr=0x58, al=287, mk=111, fx3=1`): `f5c` tail-merge
+// 424, + scalar `k * s.i` 424 (`mk=123`), + `switch (source->type)` 438, + `p0/p10` before `f0c` 426; plain `cross3f` on
+// `w` 423. Body unchanged at 536.
+// M3 lane 3 r386 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B): the two zero stores of f2c and f3c chained (`result->f2c = result->f3c = 0.0f;`) in both arms 535 (one point,
+// under the bar); v3 chosen by an if / else-if chain 718 (2680 B); both shape pointers as conditional initialisers 710
+// (2657 B); the wave scales written constant first (`0.03f * s0`, `0.025f * s1`) 536 (same code); the colour level kept
+// in a local and stored to `*mode` once after the three arms 593. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
