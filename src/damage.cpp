@@ -3357,6 +3357,12 @@ struct s_unit_event
 // `if/||` destroy 503 (1880 B, +0xc); 5-flag local + `0xe6900` form 520 (1880 B, +0x5a); `kind` local before `if` 495
 // (1904 B, +0xc; same with `effect_18` local; 514 at 1876 B, +0x5a with 4-flag local); `effect_18` local alone 420
 // (identical code). Body unchanged at 420.
+// M3 lane 13 r234 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60 and 0xd9e70, MATCH each run; control
+// 420 at 1868 B, +0xc). Forms: the parameters declared as 0xdae60's list with the permutation index between the region
+// index and the accumulator (info, object, owner, region, permutation, accumulator), at the definition, the declaration
+// and all six calls, 420 (same code: the permutation still arrives alone in EAX); the seat count read at each use 420;
+// the seat name read at each use 420; the section kind read at each use 425; the section name read at each use 420.
+// Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
