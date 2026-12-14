@@ -1901,6 +1901,17 @@ struct s_physics_initial_state
 // preset + early return 102); 4-use `rot_ref` after `state_up` 82; no-`state_up` `rate * angle` + preset + early return
 // 108 (`1391 B`); early return on the 93 `rot_ref` or 4-use `rot_ptr` preset base 110 (`1382/1382 B, +0x29a`). Rotation
 // j/k products still load the axis first. Body unchanged at 75.
+// M3 lane GD r86 (16 untried compiled fast trials with all 6 matched peers 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0,
+// 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at 1385/1382 B, +0x1f3, 364/364 insns,
+// al=58; body unchanged): on the 75 base, `!(0.0001f > fabs(angle))`, nested `if (c) { if (turning) }`, nested
+// `if (!landing)`, and `dot3f(facing_goal, &rotated) < alignment` all tie 75 (`1385 B, al=58`, identical code);
+// `old_cross` via `cross3f_staged` + `rotate_vector_170d70` 82 (`1385 B, al=70`); inline `(j+k)+i` alignment dot 87
+// (`1391 B, al=66`); full 6-use `rot = &rotated` pointer without `state_up` 123 (`1382 B, al=116`) and with `state_up`
+// 190 (`1363 B`); component-wise `j, k, i` `rotated` copy 190 (`1388 B`); dropping `scale` local on velocity 202
+// (`1395 B`); inline `(i+j)+k` `moved_away` dot 203 (`1382 B, +0x2`); component-wise final store alone 205 (`1386 B,
+// +0x2`) and with component-wise snap copy 203 (`1351 B`). On the direct-output + `sine`-before-`state_up` dual-phase
+// base: `old_cross` via `cross3f_staged` ties 75 (`1385 B, al=54`), `rotate_vector_170d70` 81 (`1385 B, al=61`), and
+// `rotation` before `rotated` 86 (`1384 B, al=69`). Rotation j/k products remain axis-first. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
