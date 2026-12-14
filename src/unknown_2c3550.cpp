@@ -1675,6 +1675,24 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `flag`-first failure scan guard 630; extra-obstacle count guard on the ignored group 707; dropping `goal_node` 712
 // (`2986 B, +0x1, fr=0x1f84`); dropping the `goal` pointer 735; and 10-byte `memset` on the extra-obstacle header 736
 // (`2945 B, ins=773/775, al=538, mk=168`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r84 (15 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702,
+// and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): flipped `radius <`
+// compare, aggregate-initialised `transformed` in both transform loops, and `obstacles->count < 64` all tie 625
+// (identical code); `step + 1 == count` 688 (`2986 B`); existing `normalize2d_fast` and `vector2f_normalize.h`'s
+// `planar_normalize` both 689 (`2986 B`; `delta.k = 0.0f` before `normalize2d_fast` 694); ternary trace `segment_start`/
+// `sector` 690 (`2986 B`); `while (node_index != 0 && !truncated)` 715 (`2986 B, fr=0x1f8c`); `long first_output = 0` at
+// entry 740 (`2986 B`); inline ternary retry start/node 745 (`3009 B`); `(word)actor_index` alone 746 (`2986 B`);
+// ternary `radius` alone 773 (`2961 B`); `if/else` entry `maximum_height` 774 (`2961 B`); and `!truncated` copy-out loop
+// without `break` 797 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane 5 r325 (H2M_FAST with 0x270930, 0x2c0d00 and 0x2c3550, all MATCH each run, and the reduced-image caveat on
+// 0x2c0d60; control 625 at 2986 B). Retail re-reads the state argument from its stack slot at each use after the entry
+// (in EDX first, later EBX, EAX or ECX) where ours keeps it in EDI; its header clears use a zero in EDI where ours
+// uses ESI. Forms: the state read through its own address for the pathfinding read 625 (same code); the state-point
+// add through the existing obstacle_list_add (retail loads the object and radius ahead of the count test) 745 (3009 B,
+// first +0x1); the obstacle list and search chosen by an if/else in the type block (no default) 806 (3025 B); the last
+// flag computed after the out-count exit 685 (first +0x1); the input step pointer declared at the loop top 630. Body
+// unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

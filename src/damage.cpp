@@ -3340,6 +3340,23 @@ struct s_unit_event
 // block 416 (lead, under the keep bar); on that lead: with the per-block datum pointers 416, one pointer fetched again
 // before the second notification 416, the seat loop's unit object named 416, the 0x20000 block's tests through a datum
 // pointer 475; the top's object pointer fetched again for each notification 491. Body unchanged.
+// M3 lane GB r143 (20 compiled untried fast trials + 1 repro across 2 batches with all 17 matched peers 0xd6800, 0xdaa50,
+// 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880, 0x138860, 0xa7a30,
+// 0xb9c60 and 0xe68c0 MATCH unless noted, 0 caveats on 0xda110; control 420 at 1868/1868 B, +0xc, al=204, mk=46; body
+// unchanged): on the two-arm destroy form over the held 29 base (repro 519 at 1852 B, 547/554, +0x5a, al=66, mk=34, where
+// `accumulator` takes ESI purely from the 3-use web across `0x400000` and the two destroy arms and already reads
+// `[esp+0x5c]` in `0x80` and `section`): 5-case section switch, section-block accumulator pointer, keeping the
+// `&region_index` read, a file-local accumulator-flag helper, a file-local seat-event helper, and word-bit vehicle tests
+// all tie 519 (1852 B, al=66, mk=34); `while`-style seat/weapon loops 635 (1704 B, 4 peers lost); `dword` flags local in
+// the 5-flag block 456 (1872 B, 554/554, +0x5a, al=178, mk=63). Replacing `do/while(0)` on the held 29 base with clean
+// `if` + `||` (explicit or un-negated) gives 318 (1884 B, 559/554, +0x76, al=35, mk=15: keeps ESI on `region_state` while
+// duplicating the 5-insn arm-2 destroy tail). On clean HEAD: `dword` flags local in the 5-flag block 536 (1836 B, +0x5a,
+// al=117, mk=56) or in the 4-flag object-type block 536 (1836 B, +0x5a, al=115, mk=52) or across all flag tests 506
+// (1868 B, +0x5a), and reading `region_states` without `state_ptr` while keeping `&region_index` 523 (1852 B, +0x5a,
+// al=110, mk=48) all flip EBP/EBX to retail's exact prologue (`+0x5a`) by dropping `permutation` refs below `region_index`;
+// `if/||` destroy 503 (1880 B, +0xc); 5-flag local + `0xe6900` form 520 (1880 B, +0x5a); `kind` local before `if` 495
+// (1904 B, +0xc; same with `effect_18` local; 514 at 1876 B, +0x5a with 4-flag local); `effect_18` local alone 420
+// (identical code). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4727,6 +4744,28 @@ enum
 // through TEST_FIELD_BIT 309 (same code); the count declared without an initialiser and zeroed in the walk arm 313
 // (1889 B); the kill block's two vitality stores through a second lookup of the object 355 (1902 B); the reported
 // block's larger body damage named before its test 309 (same code). Body unchanged.
+// M3 lane GC r81 (17 compiled untried fast trials across 2 batches with all 12 matched peers including 0x15cd90 MATCH
+// throughout, 0 caveats on 0xd7b80; control 309 at 1885/1880 B, +0x21, al=61, mk=13; body unchanged): reordering
+// `function_15cd90`'s parameters to `(player_index, other_player_index, identifier)` keeps `0x15cd90` MATCH and ties
+// 309 on HEAD (297 with `accumulator.field_4_2->shield_material`, 283 on the `r140` base, 229 at `1881/1880 B, al=32,
+// mk=6` on the rebuilt `229` lead); reading `accumulator.field_4_2` at all pre-damage, shield, body and reported sites
+// (keeping `info` at `node_index`, kill `& 0x80`, and `0xdb210` `& 0x100`) 297 on HEAD (`1882 B, al=44, mk=10`, same
+// with reordered `0x15cd90`, 229 on the `229` lead, mixed read / match-only); `datum_get_inlined` at the `0xdb210` type
+// test alone 515 (`1931 B, al=129, mk=40`); typing `accumulator.unknown14` as `vector3f const *` (with or without
+// reordered `0x15cd90`), block-scoped `s_damage_owner const *owner` inside the damage-active block (HEAD and `229`),
+// `0xd8cb0`-style `(char)(info->flags & 0x80) == 0`, a separate 16-byte-header tag struct member `&->effect` (HEAD and
+// `229`), `TEST_FIELD_BIT` on `body_children`/`shield_children`, and `i = i - 1` on `229` all tie 309 / 229 (same
+// code). Body unchanged at 309.
+// M3 lane GB r146 (17 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH unless noted, 0 caveats;
+// control 309 at 1885/1880 B, +0x21, al=304, mk=228; repro of held `229` lead 229 at 1881/1880 B, +0x32, al=228,
+// mk=174; body unchanged): reordering `function_d9b60` to `(data, object_index, definition, friendly)` breaks
+// `0xd82e0` (2) and ties 309 HEAD / 229 `229`, while `(definition, data, object_index, friendly)` keeps `0xd82e0`
+// MATCH and ties 309 HEAD / 229 `229` (restored); pre-`0xd9b60` `owner` pointer across all 4 owner sites (HEAD/229),
+// `walk_flags` local (HEAD/229), `!i` at all 7 `i == 0` sites (HEAD/229), `object_count++` in the fast-path walk
+// (HEAD), two-step `jpt` definition lookup (`229`), split `accumulator.flags |= 1; |= 0x40;` (`229`), `drop_shield`
+// local (`229`), top-scope `i` `while` loop (`229`), and `real zero = 0.0f` in the kill block (`229`) all tie
+// 309/229 (same code); `if/else` body-vitality clamp (`229`) 251 (`1895 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

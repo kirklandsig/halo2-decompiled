@@ -1389,6 +1389,52 @@ __forceinline bool function_184448(long arg_0)
 // load of 1.0 into xmm4). The edge root stays live for fabs but still loads j before k.
 // The 6 stays held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
 // rotation sums, changed tests and setting a duplicate to NONE require a match.
+// AC737. Start surface still in ESI at +0x1d. Signed short neighbour alone or with bool side
+// 1017/979, widening only the edge cursor or limit 989/985, side selecting the opposite face
+// or all three edge fields 1003/1031. Bool with short and wide cursor get EDI, instance at +0xc0/+0x7c.
+// Vertex scale via function_28f9e1, normalized vectors via function_292220 or function_28f500
+// 973/973/973. Vertex via function_290852 or plane via function_290a16 1034/987. Steps, forces or
+// weights via flock_move_point, flock_add_direction or flock_boundary_clip 979/989/973.
+// function_293d31 on both lengths, plane offsets, vertex dots or all six 978/973/985/967.
+// The last is held as a patch, six points at 4558 bytes. function_1d24a1 lengths 970,
+// function_1d24a2 and function_1d24a3 contributions 1028. Staged start dot, all five projections
+// or projections and lengths 973/974/973. Normal via vector3f_assign or staged dot and vector3f_scale 973/978.
+// Vertex cursor with short or long count 1017/1023. Loop over both projected bounds or offsets
+// 989/1005. Plane loop with d from copy, from input or with bounds loop too 978/994/971.
+// Vertex dots on original axes, d and steps on copies, staging those dots or all six 993/1019.
+// On the held 6, vertex and vector scales 45/6/6, steps, forces or weights 610/627/610.
+// Same four staged dot forms 6/14/534/536, wide lengths or scaled contributions 648/315.
+// Staged start, projections, with lengths or also translation 552/540/540/41.
+// Normal setter or staged dot with scale 68/6. Vertex cursor 625, bounds or offset loop 721/437,
+// the three plane loops 716/866/689. Staged offsets from inputs 812 get all six reloads in order
+// after pow but miss six float reads of copied normals. Vertex dots on originals as above
+// 764/754. Normals built in planes, copies for d and steps, staging offsets, vertex dots
+// or both 871/855/870. All five restore the order but move distance to +0x14 and give 44 XMM
+// instructions from the first root to the loop guard against 47. The 6 stays held as a patch.
+// NOT kept: one-caller axis helper, worklist and setup order, rotation sums and changed tests.
+// AC741. Still +0x1d, starting face in ESI for EDI. Following edge records by pointer gives
+// 999 (instance cleared directly, but at +0xa8 for +0x98). Indexed edge table alone or
+// with a typed vertex table 986/986. Transform from the vertex into the polygon or
+// a separate point via function_184445 1053/1152, in-place translation via function_28f998 973.
+// Each pair below scores the original first, then the held 6. With function_275388 for
+// both segment lengths, passing points 1087/788, passing squares 1039/732, selecting the scaled
+// or raw difference 1047/945. Both norms via function_30bf0 1166/1080 (two calls). Distances via
+// function_1be9e2 1088/1007 or function_29e3b1 1087/788.
+// Vertex via decal_vector_17ef10 1077/923, with function_28f998 1015/828. Scaled vertex via
+// decal_rotate_vector_17fd20 1038/895 or rotate_axis_vector 1095/859. On the original alone,
+// the former on normal or both 1007/1000, the latter 981/1079.
+// Grid and weights via real_pin 973/6, function_2922b3 1011/934, control_pitch_pin 973/6.
+// Weights only via pin_unit 980/920 or clamp_2e9e0 977/949. These and function_206096 for
+// normalization 982/50 give 4590 bytes on the original but keep ESI. Both contributions
+// via function_206096 and function_206095 987/619. Tangent via matrix_cross 988/68 or
+// vector_basis_cross 988/68, cross_11ea30 unresolved. Steps via particle_scale_position
+// and function_28f998 994/431. Draws via random_unit_fraction 991/78, function_180d82
+// 986/310 or filter_random_fraction 986/552. Both projections via function_210d10 1014/1024.
+// On the original the first argument moves to ECX, ret 0xc, both callers 15.
+// The 6 stays held as a patch. NOT kept: one-caller axis helper, worklist and setup order,
+// rotation sums, changed tests and marking a duplicate NONE. The first pow still reloads
+// k, j, i, distance, one, zero. Retail reloads distance, k, one, zero, j, i. The 6 via
+// real_pin also gives 2 at 0x185be0 in preview.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
