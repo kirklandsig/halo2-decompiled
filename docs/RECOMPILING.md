@@ -480,9 +480,10 @@ prints the retail base that the fields pointing into an object imply, how many
 agree on it, and the matching functions whose fields do not. It writes nothing.
 A disagreement in a matching function means the object's layout, or the order
 of the references, differs from retail's; those in unmatched functions are
-only counted, as their fields need not line up. Without a name it lists every
-such symbol that is not named for its address (`check.py` already verifies
-those). Check a line against retail first: the map gives no sizes, so a
+only counted, as their fields need not line up. Without a name it lists only
+the symbols with a disagreement in a matching function, leaving out those named
+for their address (`check.py` already verifies those). Symbols that share a
+name are listed apart, each with its object file. Check a line against retail first: the map gives no sizes, so a
 reference to unnamed data after a symbol also shows as a disagreement.
 
 ### Taking on game-build work
