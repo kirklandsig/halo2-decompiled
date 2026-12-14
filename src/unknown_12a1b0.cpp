@@ -961,6 +961,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // the latch, and `++index` inside `data_next_absolute_index_inlined` all tie 77 (`217 B`, identical code); local
 // `point3f` copy 107 (`241 B`). `0x11bed0` stayed expanded (`calls=2`) in all fifteen. Still BLOCKED-BY `0x11bed0`'s
 // inline decision. Body unchanged at 77.
+// M3 lane GD r84 (12 untried compiled fast trials + 1 diagnostic with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats
+// on 0x21a100; control 77 at 217/217 B, +0x1; body unchanged): on round 88's datum walk (8), open-coded entry and latch
+// scan/salt-pack 139 (`263 B`), open-coded latch only 144 (`265 B`), file-local early-return inline bitmap scan 143
+// (`268 B`), split absolute-index local at entry+latch or entry-only both 148 (`271 B`), 2-case `switch` without
+// `default` and `(audible & 0xf) == 1` both 161 (`281 B`), hoisted `byte *` pool base with `data->size` stride 165
+// (`282 B`). On HEAD 77 (4): `(audible & 0xf) == 1` 80 (`222 B`), file-local early-return inline bitmap scan 83
+// (`223 B`), mixed `index != NONE` guard + `while (sound != 0)` do-while 83 (`206 B`), early return + `while (true)`
+// with `break` 96 (`193 B`). `0x11bed0` stayed expanded in all twelve. Diagnostic (reverted): file-scope `#pragma
+// inline_depth(0)` with open-coded entry/latch walk 100 (`195 B`: keeps `0x11bed0` out of line, but folds away retail's
+// inline-helper `index == NONE` and `start >= 0` checks). Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
