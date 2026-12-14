@@ -2260,6 +2260,12 @@ struct s_actor_looking_structure_view
 // named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
 // direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
 // alignment dot3f with its arguments swapped 4. Body unchanged.
+// M3 lane 3 r386 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4). Second-sort ranks re-read,
+// unchanged (v.i 0x18008 over axis j 0x14008; v.k ties axis j, the first sort having put axis j first). Forms: a pointer
+// to the actor's facing taken ahead of the sector test, used for the forward copy and the loop's copy, 147 (927 B);
+// the trig arguments as `(double)angle` 52 (first +0x15b); forward declared ahead of the sector test 15 (first +0x76);
+// a direction pointer formed after the copy, used by the rotation, the loop's trace and the score, 67 (first +0x55);
+// the angle declared `double` 80 (first +0x55). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
