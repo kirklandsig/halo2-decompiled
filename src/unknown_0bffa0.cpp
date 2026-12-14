@@ -1671,6 +1671,10 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // aligned 273, masked 122): the cone plane point through the existing point_offset_along_vector 290 (same code); round
 // 84's three pieces re-measured 288 (aligned 247, masked 106), with point_offset_along_vector 288; the sphere arm's face
 // row named once for its four projections 481 (2814 B), on round 84's pieces 479. Body unchanged.
+// M3 lane 8 r317 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290 at
+// 2830 B): the sphere arm's reference axis declared bare at the arm's top 290, at the loop body's top 290; the cone
+// arm's plane point and centre declared at the arm's top 290, at the loop body's top 290 (the four the same code); the
+// entry cleared ahead of the bounds copy 305. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
