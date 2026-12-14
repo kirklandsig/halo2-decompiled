@@ -83,7 +83,7 @@ s_bink_bitmap g_55ece8;
 long __stdcall function_12d2f0(long a, long b, long c, long d);
 void function_12c600(void);
 double timing_ticks_to_seconds(__int64 ticks);
-bool function_2148b0(real *a);
+bool function_163870(void);
 struct D3DTexture *function_23e340(long width, long height, short format,
 	void *(__stdcall *allocate)(long size, long alignment), long *size, void **data, struct D3DTexture *header);
 short function_1358c0(short format);
@@ -349,7 +349,7 @@ PRIVATE inline __int64 bink_read_tsc(void)
 	volatile __int64 t = 0;
 	__asm rdtsc
 }
-// score 274 (was 282): earlier 272, 246; frame 0x3c versus 0x40, allocation homes and SSE scheduling differ.
+// score 245 (was 274): earlier 272, 246; frame 0x3c versus 0x40, allocation homes and SSE scheduling differ.
 // MiniMax I (11-05): no new form, no lower score. Our frame is 0x3c against retail's 0x40 because we
 // save esi at the entry, and retail's `movss` stores and `fcompi` timeout compare need /arch:SSE, which
 // this file's flags do not carry (its thirteen other functions match with them). Also tried: /arch:SSE on
@@ -1197,6 +1197,19 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `0xa` to `ecx` and let `height` take `si`); calling `function_155e50()` directly at entry `355` (`1034 B, fr=0x30`,
 // stays out of line). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and
 // `0xa` in `ebp` with `height` in `si` at `fr=0x40`. Body unchanged at 274.
+// F600. function_163870 for admission / skip / both 274/252/252. Both with one direct_sound read
+// 245 (1098 B including two pad bytes). The permission byte is at +0xb instead of +7. With
+// function_80e14 / function_80e13, both checks 261/260, plus one sound read 298/253. Short-circuit
+// skip 280. Typed bitmap 274, paired material scales by copy / axis 279/274, byte arena with
+// function_80e14 291. bit_vector_test alone / with that arena 287/266. NOT kept: parameter address,
+// extra shifts and 1088 B. On the held 55, signed short format / two words / word format / enums
+// 137/131/137/55. Unpack or write short or long format and mask separately, with or without
+// publishing dimensions, all 294. Clear pair / fields / output fields or compose mask 294.
+// Apply mask by pointer / value to zeroed or constructed pair 97/294 and 287/288. Select at open
+// by return or output with local / zero / constructor all 246. Texture setup by value / pointer /
+// method / scalars all 284. Paired scales on held / 0x40 frame 120/285, function_163870 on each
+// 57/294. NOT kept: SSE, grouped outputs, one-caller helpers and order. The two entry stores
+// still need the same status +0x18 slot. The 55 remains held as a patch.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
@@ -1206,7 +1219,7 @@ void function_156090(char const *name, dword flags)
 
 	if (!g_4e9188.initialized)
 		return;
-	if (function_2148b0(0) && !(flags & 0x100))
+	if (!function_163870() && !(flags & 0x100))
 		return;
 
 	g_4e9188.finished = false;
@@ -1216,7 +1229,7 @@ void function_156090(char const *name, dword flags)
 	}
 	else
 	{
-		g_4e9188.unknown03 = !function_2148b0(0);
+		g_4e9188.unknown03 = function_163870();
 	}
 
 	bool large = (flags & 0x100) != 0;
@@ -1261,10 +1274,11 @@ void function_156090(char const *name, dword flags)
 
 	XPhysicalProtect(block, g_4e9188.permanent_memory_size, PAGE_READONLY);
 	function_155e50();
-	if (g_51ebe4->direct_sound)
+	void *direct_sound = g_51ebe4->direct_sound;
+	if (direct_sound)
 	{
 		function_155e50();
-		function_3e0450(function_3e3c90, g_51ebe4->direct_sound);
+		function_3e0450(function_3e3c90, direct_sound);
 		function_155e50();
 	}
 
