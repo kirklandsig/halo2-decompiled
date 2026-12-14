@@ -155,7 +155,11 @@ seconds and reads each thread's call chain, the game's script threads and
 game time, and the frame's picture (samples.tsv, scripts.tsv). A fault's
 report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
-frame rows).
+frame rows). --stand-in NAME gives a game global that nothing in the
+source sets a value before the game's main runs (port/link/stand_ins.cpp,
+one block a name; the names it offers are read from that file), so a run
+passes the point where the game first uses it while the game source's
+question stays open; the game's objects are the same with or without it.
 
 --windows links the same sources as a Windows program too, after the
 port's own link: the game's files and the keep units compiled for the
@@ -337,6 +341,38 @@ PORT_SOURCE_GLOBS = ("port/*/*.c", "port/*/*.cpp")
 # every file there, both sides); --online-native defines it.
 ONLINE_NATIVE_DEFINE = "-DPORT_ONLINE_NATIVE"
 
+# --stand-in NAME: the stand-ins a run may ask for, one block of
+# port/link/stand_ins.cpp each, turned on by its macro (the prefix and the
+# name). The names are read from the file, so a new block needs no change
+# here; with none asked the file compiles to an empty object.
+STAND_INS_FILE = "port/link/stand_ins.cpp"
+STAND_IN_PREFIX = "PORT_LINK_STAND_IN_"
+STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)" + STAND_IN_PREFIX + r"(\w+)", re.M)
+STAND_IN_LINE_RE = re.compile(r"^port link: stand-in: (.*)$", re.M)
+
+
+def stand_ins_offered(root=None):
+    """The names port/link/stand_ins.cpp offers (its PORT_LINK_STAND_IN_
+    blocks), in the file's order; none when the file is missing."""
+    path = (root or ROOT) / STAND_INS_FILE
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return []
+    names = []
+    for n in STAND_IN_RE.findall(text):
+        if n not in names:
+            names.append(n)
+    return names
+
+
+def stand_in_defines(args, src):
+    """The macros --stand-in adds to the stand-ins' own file (and to no
+    other file, so the game's objects are the same with or without it)."""
+    if src != STAND_INS_FILE:
+        return []
+    return ["-D" + STAND_IN_PREFIX + n for n in getattr(args, "stand_in", None) or ()]
+
 
 def is_port_test(rel):
     """A test file of the port's own code, left out of the link: *_test.*
@@ -428,7 +464,7 @@ def build_port_sources(args, compile_cmd, objdir):
             # probe's command)
             cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
         else:
-            cmd = list(compile_cmd)
+            cmd = list(compile_cmd) + stand_in_defines(args, src)
         if src.endswith(".c"):
             # --define reaches the port's C files as well as its C++ files (a
             # switch such as port/online's native one must be on in both)
@@ -4767,7 +4803,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                 no_build[src] = "a Linux backend (not in the runtime's Windows list)"
             elif src.endswith(".cpp"):
                 cmd = wcompile + ([ONLINE_NATIVE_DEFINE] if args.online_native and src.startswith("port/online/")
-                                  else [])
+                                  else []) + stand_in_defines(args, src)
                 jobs.append((src, obj, cmd + source_args(src) + ["-o", str(obj)], "C++, as a game file"))
             else:
                 jobs.append((src, obj, port_c(list(probe.WINDOWS_PORT_CC), src) + source_args(src) +
@@ -5264,11 +5300,23 @@ def main():
                          "missing name and run it under Wine for SECONDS (default 30; the program ends "
                          "itself), in a prefix that needs no update; windows/run.txt says where it "
                          "stopped. The run's drive folders are deleted after it")
+    ap.add_argument("--stand-in", action="append", default=[], metavar="NAME",
+                    help="a stand-in for a game global nothing in the source sets, from "
+                         "port/link/stand_ins.cpp (repeatable; the names it offers: %s); it gives the "
+                         "global a value before the game's main runs and says so on the standard "
+                         "output (run.txt lists it); the game's objects are the same with or without it"
+                         % (", ".join(stand_ins_offered()) or "none"))
     ap.add_argument("--keep-run-files", action="store_true",
                     help="with --run: keep what the run wrote (by default the console drives' "
                          "folders the run made, its cache partitions, saved games and preferences, "
                          "and the frame file are deleted once run.txt has their numbers)")
     args = ap.parse_args()
+    offered = stand_ins_offered()
+    unknown = [n for n in args.stand_in if n not in offered]
+    if unknown:
+        sys.exit("--stand-in: %s not offered by %s (it offers: %s)" % (
+            ", ".join(unknown), STAND_INS_FILE, ", ".join(offered) or "none"))
+    args.stand_in = [n for i, n in enumerate(args.stand_in) if n not in args.stand_in[:i]]
 
     t0 = time.time()
     probe = load_probe()
@@ -5384,6 +5432,8 @@ def main():
         say("port sources: %d built of %d%s (%s)" % (len(port_built), len(port_results),
                                                    ", C files at -O" + args.port_opt if args.port_opt else "",
                                                    ", ".join(r["file"] for r in port_results)))
+    if args.stand_in:
+        say("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
 
     # out-of-line copies of the inline functions other files call: their
     # files compiled through generated units (keep_inline)
@@ -6143,6 +6193,14 @@ def main():
                     else "it never started")
                 for x in pads:
                     run_lines.append(("pad", "", x, "", ""))
+            stands = STAND_IN_LINE_RE.findall(outs + "\n" + errs)
+            if args.stand_in or stands:
+                # --stand-in: what each stand-in said when it set its global
+                run_note += "; stand-ins (--stand-in %s): %s" % (
+                    ", ".join(args.stand_in) or "none asked",
+                    "; ".join(stands) if stands else "none said it set its global")
+                for x in stands:
+                    run_lines.append(("stand-in", "", x, STAND_INS_FILE, ""))
             if sampler is not None:
                 def game_code(fn):
                     return fn[2].startswith("src/") or "/keep/" in fn[2]
@@ -6468,6 +6526,8 @@ def main():
                                               ", ".join(
                          r["file"] + ("" if r["status"] == "built" else " FAILED: " + r["error"])
                          for r in port_results), len(port_resolved)))
+    if getattr(args, "stand_in", None):
+        lines.append("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
     lines.append("link: %s" % link_note)
     if host_note:
         nres = sum(1 for r in host_check if r[3] == "resolved by the host link")

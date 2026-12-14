@@ -860,6 +860,26 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `1562` (`7132 B`, aligned `827`); staged weave rotation + `handled` + `vector3f_scale` `1570` (`7152 B`, `+0x13`,
 // frame `0x1b0`, aligned `752`); `real_truncate` for `unknown620` `1577` (`7132 B`, aligned `758`, masked `349`). Body
 // unchanged at 1509.
+// M3 lane GD r78 (16 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0, 0x146650 and 0xe70b0 all MATCH throughout, plus 0x1f5560 and 0x1a9b50 MATCH in
+// batch 2; control 1509 at 7132/7132 B, +0x2, frame 0x1ac, 79/77 calls, aligned 1193, masked 352; body unchanged):
+// Batch 1 (10, src/unknown_1f6090.cpp): `mode == 0x4000089` / `else if (mode != NONE)` storing `unknown7fc` in both
+// arms 1613 (`7144 B`); standalone `if/else` `*reached` 1644 (`7112 B`); `facing.i * ... + (j*j + k*k)` turning dot
+// 1578 (`7132 B`); De Morgan `0x27`-first `if/else` and `if (scale > ratio)` throttle clamp both tie 1509 (`7132 B`,
+// same code); `bool locked` for `unknown6d1` 1595 (`7116 B`); case 1/6 ternary `lined_up` with nested `surface` guard
+// 1579 (`7132 B, mk=329`); case 5 `request.point`/`type` ahead of `away` lookup 1512 (`7132 B, mk=317`); `ready =
+// !unknown6cc` + `cancel` pending-animation CFG 1583 (`7140 B`); existing helpers combined (`normalize3d`,
+// `function_e70b0` at both `0x346` sites, `function_1f50e0` veto, `vector3f_scale`, `vector3f_add`) 1506 (`7116 B,
+// -3 under bar, al=1176, mk=346`). Batch 2 (6, adding a 16-byte jump union on `s_actor_view` with a cast-free 3-arg
+// `point2f const *` `static inline actor_path_jump_pending` and typed 16-byte tail jump copy): standalone 1616
+// (`7096 B, 79/77 calls, mk=320`, still out of line); + the 5 existing helpers 1602 (`7092 B, mk=327`), without
+// `function_e70b0` 1611 (`7092 B, mk=309`), + per-case `facing.k` 1733 (`6976 B, mk=311`), + single `switch
+// (override_axis)` + case 5 order + nested surface guard 1733 (`6960 B`), + `ready`/`cancel` + case 5 order +
+// per-case `facing.k` 1711 (`6996 B, al=1101`). Body unchanged at 1509.
+// M3 lane 13 r233 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Forms: the once-only request without its unit-index local 1596 (7116 B); the 0x449/0x44a flags
+// as one chained store 1509; `armed` declared at the top of the weapon block 1509; the creation record as a byte array
+// of the same size 1509 (the three the same code); the 0x114b60 call reading the named unit index 1602. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

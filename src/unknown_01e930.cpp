@@ -1177,6 +1177,26 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `290`/`267` (`1098/1088 B, fr=0x40`, `0xa` still `esi`); `short h` before `short w` in bitmap tail `295` (`1086 B`);
 // file-local force-inline bitmap-header setter `282` (`1099 B`, folds `0x1358c0`); two-site inline started-true skip
 // helper `294` (`1087 B, mk=9`). Body and flags unchanged at 274.
+// M3 lane 8 r317 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; control 274
+// at 1101 B): the retry loop through the existing function_80e14 (its header included) 291 (1081 B); both counter
+// reads through the header's function_80e13 282 (1109 B, as listed before); the size and page-count tests as two
+// nested `if`s 274 (same code); the movie-open flags chosen on `flags & 0x100` with `large` kept for the size 280
+// (1100 B); `large` named once at the top for the admission test, the size and the open 288. Body unchanged.
+// M3 lane GC r78 (13 compiled untried fast trials: 7 in place, 6 screened in `/arch:SSE` `src/unknown_1564e0.cpp` and
+// restored; all 16 non-caveat matched peers MATCH every run, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2,
+// fr=0x3c; body and flags unchanged): in place (7), setting `flag1 = true` ahead of `g_4e6389`/`g_4e6388`, calling a
+// file-local inline tail flag helper after `flag1 = true`, and a `for`-loop retry header tie `274` (`1101 B`); flipped
+// `!(flags & 0x200)` `if`/`else` `276` (`1101 B`); `dword large = flags & 0x100` with `(large | 0x40) << 16`, a
+// `direct_sound` local and positive final texture check `276` (`1098 B, fr=0x38`); calling `function_155e50()` directly
+// at entry stays out of line at `352` (`1037 B, fr=0x2c`; with `direct_sound`, positive tail, `(real)` timeout cast and
+// `flag1` first `352` at `1035 B`). Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the `1087 B, fr=0x40`
+// `function_80e14` + `{ long format; dword copy_flags; }` base (`294`, 6 trials, restored): `flag1 = true` first,
+// loading `g_4e9188.height` ahead of the positive final texture `if`, and two sibling non-volatile 28-byte entry structs
+// zeroed at `+0x18` through an inline pointer helper (cleanly DSE'd) all tie `294` (`1087 B, fr=0x40`, `0xa` in `esi`);
+// `{ short format; short copy_flags; }` and `{ byte format; byte copy_flags; }` both `294` (`1087 B, fr=0x40`, fold
+// `0xa` to `ecx` and let `height` take `si`); calling `function_155e50()` directly at entry `355` (`1034 B, fr=0x30`,
+// stays out of line). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and
+// `0xa` in `ebp` with `height` in `si` at `fr=0x40`. Body unchanged at 274.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
