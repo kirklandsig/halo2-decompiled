@@ -267,17 +267,24 @@ the unit's seat is at 0x1fc and the tag's seats at 0x1c8 and 0x1cc
 from that vehicle, 2 apart, facing it (a move long enough to hold on
 every copy, below). The way out is the vehicle's forward, or else the
 first eighth of a turn either side of it, then behind it, with ground
-under the place and a clear line for the game's collision ray (the
-biped's footstep probe, 0x1697c0) from 1.2 above the vehicle's origin to
-0.8 above that ground. On map E nobody was hurt before the line was
+under the place and, to each of the others' places, a clear line for
+the game's collision ray (0x1697c0, with the flags of the projectile's
+path test, 0x2480000f) from 0.4 above the vehicle's origin (where its
+shots begin, below) to 0.5 above the ground there (the point the
+shooter aims at). On map E nobody was hurt before the line was
 tested; with the test, the ray found the line ahead of the vehicle
-blocked in 3 of 4 cycles. For six seconds the shooter's copy turns its player
-to the nearest other player and holds the right trigger, then X takes it
-out again. Every copy keeps each cycle: the shooter's seat, the objects
-made, and each other player's shield and body (the object's vitality at
+blocked in 3 of 4 cycles. For six seconds the shooter's copy turns its
+player to its target and holds the right trigger, then X takes it out
+again. The target is the nearest other player at the fire's first
+frame, held for the whole fire (round 238: picked anew each frame, the
+aim swung between the two, who stand at about the same distance, and a
+turret's gun, which turns only so far a tick, ended between them). Every copy keeps each cycle: the shooter's seat, the objects
+made, the frames in which the vehicle's weapon had a barrel firing, and
+each other player's shield and body (the object's vitality at
 0xf0 and 0xec, `damage.cpp`) at the fire's start and at their lowest, or
 that its unit was killed. With a vehicle on the map, the host checks
-that some shooter sat in one and fired, and that a shooter hurt another
+that some shooter sat in one and fired (a barrel of its weapon fired),
+and that a shooter hurt another
 player from its seat. The host hands its cycles to the clients
 (`host-fire`), and a client checks that it saw every hurt the host saw:
 the same player, in the same cycle. Run it with `--map-seconds 100` or
@@ -286,15 +293,92 @@ round 237's first runs the shooters took the driver's seat of the
 6-seat vehicles on map A, which have no gunner's seat, held the
 trigger for six seconds and made no object at all. From the one gunner's
 seat of the 5-seat ones there, the shooters fired and killed the other
-player in every cycle. Not explained yet: one 1-seat vehicle on map E and one
-on map D, a gunner's seat by its flags, made no object either
-with the trigger held for six seconds, while the other 1-seat vehicle on
-map E fired and killed. A vehicle whose gunner held the trigger
-through a whole fire and made nothing is left out of that copy's later
-cycles, with a line saying so. The client's check stands on the
+player in every cycle. A vehicle whose gunner held the trigger through a
+whole fire and hurt nobody is left out of that copy's later cycles (not
+the last one with a weapon), with a line saying so. The client's check stands on the
 game's own state: an object's replicated state carries its body and
 shield vitality (`function_a69a0`, 0xa69a0, "body-vitality-exists" and
 "shield-vitality-exists").
+
+What round 238 found about the vehicles that hurt nobody (scratch prints
+of the vehicle's weapon each frame of a fire, of every projectile's
+path test, `function_fc030`, 0xfc030, with what the game's ray hit, and
+of the seat facing clamp, 0x187510; not kept in the test):
+
+- The 1-seat vehicles do fire. Their one seat is a gunner's and not a
+  driver's (the vehicle has no driver at 0x248). The weapon's barrel
+  (the weapon object keeps two from 0x1a4, 0x34 bytes each, the state in
+  the second byte) is in its firing state, 1, for the whole fire, and
+  fires every third tick (the barrel update, 0xfdfb0, fires it through
+  0x102fb0, which sets the barrel's timer back to 0). Their projectiles
+  end in the tick that makes them, so no frame ever sees one, and the
+  object count stays flat even for the one on map E that killed both
+  other players. Round 237's "made no object" was that, not silence;
+  the test now counts the barrel's firing frames instead.
+- The other 1-seat vehicle on map E stands on a raised platform. Its
+  shots begin about 0.4 above its origin and hit the platform's edge 3
+  from it (hit type 3), every one. Three things in the test hid that,
+  and all three are changed. The line began 1.2 above the origin and
+  passed over the edge; it begins at 0.4. The shooter aimed at whichever
+  other player was nearer in each frame; the two stand 2 apart at about
+  the same distance, so the aim swung 14 degrees between them, and the
+  gun, which may lead its aim by no more than 5 degrees (the seat's
+  range in 0x187510), moved between the two and hit neither; the
+  target is now held for the fire, and the gun then holds within a
+  degree of it. And the line went to the middle between the two places,
+  0.8 above the ground, where the shooter aims 0.5 above a unit at
+  either place; that line passed the edge while the shots at the
+  farther place hit it. The test now tests the line to each place, at
+  the height the shooter aims at, with the projectile's ray flags; it
+  finds no clear way out from that vehicle, nor from the 5-seat one
+  below, and both are left out after their cycle.
+- On map D, both 1-seat vehicles turn their gunner's aim (the unit's
+  desired aiming vector at 0x15c, the one its replicated state carries)
+  nowhere near the target. For one it stays at a pitch of -85.5 degrees
+  (the player control's lowest, 1.4922565 radians in `function_187510`,
+  0x187510) while the test asks for -23; for the other it swings from
+  76 degrees off the target's heading onto it and back every four
+  seconds, 23 to 53 degrees down where the test asks for 16. Their shots
+  mostly hit the ground within 0.4 of them. The cause is a game-source
+  value the port never sets. 0x187510 bounds a seat's pitch by its
+  camera's range (-50 to 50 degrees for these), moved by how far the
+  vehicle leans: 90 degrees less the angle between the facing, laid
+  flat, and the vehicle's up vector, from `function_11ce20` (0x11ce20,
+  `unknown_11cc90.cpp`). That helper, and its 2D twin 0x11cd20, finds
+  the angle from the half angle and, when the two vectors point apart,
+  takes it from pi: `g_5476c4 - result`. `g_5476c4` (`globals.cpp`) has
+  no value in the port, so it is 0, and every angle over 90 degrees
+  comes out negative (-88.9 for 91.1). The first vehicle leans 10
+  degrees and the test faces it away from its lean, so the angle came
+  out 178.9 where -1.2 is right, both bounds went past -85.5 and were
+  pinned there, and so was the pitch (a scratch print in 0x187510). With
+  `g_5476c4` set to pi on a scratch copy, it aims where it is told
+  (9.7/-22.0 asked, 9.7/-22.0 held; bounds -40.3 to 59.7), and the other
+  holds the target's heading (-90.3/-16.0) and killed in its cycle. The
+  first still hurt nobody: no line from it is clear, and its shots at
+  -22 hit the ground 0.4 from it. The ones on map E stand level, so the
+  angle stays at 90 and their bounds hold. `g_5476c8`
+  (`unknown_11d180.cpp`), the 2 pi that 0x11d790 and the vehicle
+  steering in 0xf4800 subtract a turn of more than a half from, has no
+  value either. Other callers of 0x11ce20 that meet angles over 90
+  degrees: a projectile's impact angle (`projectiles.cpp`, 0xfaa60;
+  every hit on a surface is one), the unit's aiming rate
+  (`unit_object_type.cpp`) and 0x161cd0's approach test; not measured.
+  The fix belongs to the game source (set the two at start-up, as
+  `unknown_0bfd20.cpp` sets `g_547638` and `g_547634`) and is not made
+  here.
+- The 5-seat vehicles on map E are ones their driver fires: the driver's
+  seat has the gunner's flag too, so 0x248 and 0x24c hold the same unit,
+  and the other four seats ride along. Their weapon points where the
+  vehicle points, not where the player aims: in one cycle the shots went
+  2 to 6 degrees off the vehicle's heading, 9 to 10 degrees up (the
+  vehicle stood nose up), and passed over both players 8 ahead; with the
+  others an eighth of a turn off its forward they did not go near them.
+  In the one cycle where such a vehicle hit, a client's stick (it still
+  walks its player) turned and drove the vehicle toward them. The 5-seat
+  vehicle on map D is of the same kind and stood level; it killed in
+  all but one of its cycles in round 238 (the miss had the targets an
+  eighth of a turn off its heading).
 
 Round 237's runs, the scratch copy with stops 5 and 6, 100 to 160 s in
 the map, one game: map A (3 kills in 3 cycles, twice; with three
@@ -304,6 +388,15 @@ machines (2 hurt in 5, one a shield down to 0.80). Every client saw
 every hurt the host saw. In every run the second cycle's shooter, a
 client's player, hurt the host's player: its trigger reached the host
 through the game's networking. No run made an SSE fix-up.
+Round 238's runs, the same scratch copy with the final test, 100 to 160
+s in the map, one game: map A (3 kills in 3 cycles, twice), map D (3
+in 4; the turret with no clear way out, whose aim the zero pi pins, is
+left out after its cycle) and map E with three machines (3 in 5; the
+platform turret and a 5-seat vehicle, with no clear way out, are left
+out after theirs). Every client saw every hurt the host saw, and no
+fire run made an SSE fix-up. On a second scratch copy with `g_5476c4`
+set to pi, map D's turrets aim where they are told, and with the first
+of them left out from the start, map D gave 4 hurt in 4.
 
 Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
@@ -726,9 +819,34 @@ client's player).
 - So the client's machine owns its own player's movement: the host takes
   the client's place for that unit while it is within 2 of the host's.
   This is the game's own networking; the port changes nothing in it.
-  Where the game keeps the 2 (code or a tag value) is not found yet.
-- For the tests: a move of a client's player must be longer than about 3
-  to hold on both copies. The seat tries (round 235's second form) put
+- Where the game keeps the 2 and the 3 (round 238): both are in the code
+  that picks how an object follows a position from another machine,
+  `function_a9f70` (0xa9f70, `src/unknown_0a9f20.cpp`). A client sends its
+  player's motion (the controlled unit's place, forward, up and
+  velocities, or those of the vehicle it drives: `function_828b0`,
+  0x828b0) with each of its actions (`function_847d0`, 0x847d0,
+  `set_data720`). The host takes it from the client's view
+  (`function_69110`, 0x69110) and applies it (`function_82980`, 0x82980)
+  with 0xa9f70 in mode 2: farther than 2 from the host's place for a
+  biped (5 for a vehicle) and it is ignored, so the host's place stands;
+  nearer and the unit is put where the client has it (within the near
+  distance, 0.2, or 0.8 or 1.5 for a unit `function_aa970` picks out,
+  a biped, vehicle or crate is left to its physics instead: selection 2
+  in the source's comment on 0xa9f70). A client applies the host's update of an object
+  (`function_a6430`, 0xa6430) in mode 1 when the object is its own
+  player's unit or the vehicle that player drives (`function_a76b0`,
+  0xa76b0) and mode 0 otherwise. In mode 1 it takes the host's place
+  only when that is farther than 3 for a biped (8 for a vehicle); mode 0
+  puts the object there whenever it is farther than the near distance.
+- Round 238 checked the thresholds with the same scratch cycle, the unit
+  put 0.05 up (map A, two machines). The host kept moves of 2.1, 2.9,
+  2.95, 3.05 and 3.1 and gave up moves of 1.0 and 1.9, and moves that
+  ended within 2 of the client's place. The client followed the moves
+  of 3.05 and 3.1 within a tick, and not those of 2.1, 2.9 and 2.95.
+  Those left the copies 2.1 to 2.9 apart until the next move.
+- For the tests: a move of a client's player must be longer than 3
+  to hold on both copies (and a move of a vehicle a client drives longer
+  than 8). The seat tries (round 235's second form) put
   each try at another vehicle, a long way off; the vehicle fire puts the
   others 8 from a vehicle.
 
@@ -748,6 +866,23 @@ these counters found no call. Nothing in these games casts a shape along
 a path, so no run of these tests reaches that buffer. If one does, the
 fix-up covers its moves, which are the same kind as stop 10's. Round
 235's patch aligns that buffer too.
+
+Round 238 read the source for anything that could start such a cast. The
+library's table of linear-cast handlers (at 0x318c in its dispatcher,
+32 by 32) is called from the handlers in that table themselves (the
+nested shapes: `function_2e63a0`'s file, `unknown_2e6d40.cpp`,
+`function_2ea640`, `function_2ec020`, `unknown_2ecc80.cpp` and 0x301a60's
+own leaf step) and from one entry point: the contact volume's virtual
+`cast_bodies` (0x30b810).
+Nothing in `src/` calls it: the game's own uses of the volume
+(`function_183910`, 0x183910; `function_1c5210`, 0x1c5210;
+`s_havok_component::function_1d48f0`, 0x1d48f0;
+`s_havok_component::function_1d5120`, 0x1d5120) build it, place it and
+ask its closest-point query (`query`), and 0x183910 calls the
+dispatcher's closest-point table (0x218c) directly. So in the port's
+image no game action casts a shape along a path, and 0x301a60 is
+reached by nothing; if retail has a caller, it is among the library's
+functions the source does not have yet (none of them is in the image).
 
 ## Settings
 
