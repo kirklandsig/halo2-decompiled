@@ -2937,6 +2937,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // 679/706/747/779. On the `score 4` base: `1stmt_zyx` 24; `3stmt`/`1stmt_xyz`/plain `inline` `project_112070`/two scoped
 // `projected`/`full_scratch`/`point3f`/`function_0b6760` all tie 4; `ikj` 36, `kji` 45, `jik` 532; `ret_by_val` 630;
 // inline projection sites 525; plain `inline` `bounds_112070` 1107-1122 (outlines). Body unchanged at 677.
+// M3 lane 16 r271 (fast with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660 MATCH, 0x111650 548; control
+// 677 at 3405/3403 B): lane GC r82's held byte match re-measured on a newer main: the plain check gives MATCH (3403 B)
+// with every other function of this file unchanged and 0x111650 still 548, but the layout flipper 0x185be0 again drops
+// to 2 (0x41640 to 4), so it stays held as a patch. Its keepable parts alone (existing members and helpers only:
+// valid(), has_graph(), graph_get(), word_flags_set, bit_vector_test, the typed unit definition, a typed member at
+// control +0x34, function_111651 on the aiming channel, cross3f_staged) 708 (3431 B); the same without cross3f_staged
+// 677 (same code). On the held form: the default angles copied member by member in place of the planar cast 539
+// (3415 B); the tail test as `!(a && b)` in place of `(a && b) == false` 88 (3408 B): the match needs both spellings.
+// Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

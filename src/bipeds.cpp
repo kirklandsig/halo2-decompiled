@@ -3719,6 +3719,13 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // definition fetched at the call 73 (250 B, +0xb). On clean HEAD: `flags_348_bits` clear 1 alone 63 (245 B, same code);
 // high-byte `+1` mask + `bit_vector_set` on clear 1 70 (238 B) or all 3 clears 93 (262 B); `bit_vector_set` +
 // `biped_tick_length()` + a file-local tag-array element helper 73 (236 B). Body unchanged at 63.
+// M3 lane 13 r234 (fast screens with 0xe0d70, 0xe0e00, 0x1c3770, 0x1d5120 and 0xe1a80, MATCH each run; control 63 at
+// 245 B, +0x1a). Reading: retail's second count read is not merged with the test's read, as if it came through another
+// lvalue; a const-typed view of the biped is merged all the same. Forms: the count tested in place and passed through a
+// const-typed view of the biped 82 (253 B: the byte cached in BL, the argument moved to the stack); that with the
+// header's main rigid body getter 99 (266 B); the select reading the char field at each use (no body local) 67 (248
+// B); the body local as a char 67 (248 B); the body count named in a long local for the bound test 63 (same code).
+// Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -8827,6 +8834,12 @@ void __stdcall function_b8600(long object_index, long unknown);
 // (2247 B); component-wise position integration ahead of `current` 542 (2257 B); ternary lean clamps 469 (2249 B, -5
 // under keep bar and diverges from retail's lean block); factored `control_flags & 0x180` lean guard 476 (2256 B). Still
 // BLOCKED-BY 0xb7430. Body unchanged at 474.
+// M3 lane 13 r234 (fast screens with 0xdd300, 0xdd7d0, 0xddfb0, 0xe0dc0, 0x1427f0, 0x1c4a80, 0x1cd8a0, 0x1e67a0 and
+// 0x1c4b00, MATCH each run, 0xe0c70 63; control 474 at 2254 B, +0x3a). Forms: the idle byte's step as one ternary store
+// 618 (2253 B); the lean test's game state read through the typed options view 474 (same code); the unparented move's
+// attachment wake through the existing 0xa7a30 481 (2253 B); the four lean steps through biped_tick_length() 474
+// (same code); the idle pair through the biped's +0x3a8 member 474 (same code). Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
