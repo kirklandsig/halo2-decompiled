@@ -1703,6 +1703,18 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // (1395 B); one parent-object local for the matrix and the flag 45 (1391 B); the flag's default at its declaration
 // and only the pointer's in the else arm 32 (1395 B); the pointer's default at its declaration and only the flag's in
 // the else arm 290 (1404 B). Body unchanged; the held forms above still stand.
+// M3 F611 (control 18 at 1394 B). HELD (byte match, plain and full check: 0xbd090 gained, nothing lost; held as a
+// patch, code back to main, the user's decision like lane 13 r173's record above): the transform view's parent field as
+// a union with a pool key of a 16-bit slot and a signed 16-bit salt, read by value through a file-local inline accessor,
+// with the key's slot passed to both object_get calls, MATCH; the by-value copy is what keeps the tested index in ESI and
+// copies it to EAX, as the one-member record did. Read in place the key stays at 20: through the view for both header
+// subscripts 20, the slot passed to object_get 20, its slot and salt read through the attachment 20, a typed pool key
+// argument 25, the full datum for NONE with an unsigned slot 47 (1387 B), two 16-bit fields in a dword 44 (1390 B),
+// both halves tested for NONE 68 (1417 B), one long index decoded with the mask and arithmetic shift 20. Others: one
+// attachment pointer 20, the attachment by value 47, a pair returned from the view 380, that pair tested for NONE 126,
+// a matrix lookup returning the mirror flag 333, expanded 48 (a call absent in retail), bit_vector_test on the mirror
+// inputs 20, the typed view for the whole no-model transform 20, the shared s_object_definition fields for the type
+// tests and the model 18 (same code). Body unchanged.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {
