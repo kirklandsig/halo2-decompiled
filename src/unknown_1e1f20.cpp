@@ -1877,6 +1877,19 @@ void swarm_leader_detach(long actor_index);
 // `next_idx`/`stride`/`base`, `prop_pool = g_50241c`, `owner_idx` in prop scan, `objs = g_4e0300` in unit detach, late
 // `actor` alias `a`, `aidx` local, and `actors = g_4f55f0` in release all tie 297 (`996 B, fr=0x24`). Body unchanged
 // at 59.
+// M3 lane GD r86 (14 untried compiled fast trials + 2 repros with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at 996/980 B, +0x2, fr=0x24; body
+// unchanged): on handler-named H, dropping one `actor` reference via `actor_get(actor_index)` on `unknown00a[0]`
+// (`219`, `980/980 B, +0xfe, fr=0x20, ins=284/283, al=11`), `unknown07c` (`210`, `980/980 B, +0x11b, fr=0x20,
+// ins=285/283, al=10`), or `first_prop_index` (`173`, `980/980 B, +0x19a, fr=0x20, ins=284/283, al=7`, matching all
+// 111 prefix insns including slot-loop `lea` after `test ecx, ecx` verbatim) each lowers `actor` below the memory-walk
+// pointer and recovers retail's `fr=0x20` layout (though retail reads all three through `ebp`); `long participant` in
+// the memory walk `281` (`980/980 B, fr=0x24`); pointer-bounded `m != actor->memory + 4` memory walk `273` (`996/980 B,
+// fr=0x1c`); `mem_pool` before the memory loop, `while` memory loop, `slot_arg` inside `if (handler->stop)`, raw
+// byte-offset call arg, `s_actor_view &owner`, `for (short i = 0; i < 3; ++i)` counts loop, and `char_index` ahead of
+// `function_1e4990` all tie `297` (`996/980 B, fr=0x24`). On the 4-form, loop-local `table = g_46eeb8` and `long type`
+// both tie `4` (`980/980 B, +0x40, fr=0x20`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
