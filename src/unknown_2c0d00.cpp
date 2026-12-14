@@ -1964,6 +1964,20 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // scaled sphere radius given a descriptive name 702 (same code); the other actor's facing dot tested without its
 // local 865 (3711 B); the object matrix declared at function scope with the marker arrays 702 (same code). Body
 // unchanged.
+// The no-actor jump still skips the store at 0x2c0e9a. Wide test on narrow failure with separate
+// defaults or narrow initially false 907/883, middle band by actor or by default 880/869, narrow
+// test on wide pass 893, wide test guarded by the narrow result 907. Both 907s emit the no-actor
+// store but lose the stores at 0x2c0d99 and 0x2c0e19.
+// scaled_difference3f for vehicle, vehicle with basis_dot_xzy, sphere, bounds, actor, markers or
+// all 900/877/907/913/804/955/1087. dot_product2d_stepwise plus the vertical product for sphere
+// motion, velocities, heading, markers, facing or all 702/710/757/861/704/754.
+// Unit subtype after the type mask, direct team, linked actor, object_get or typed arms
+// 852/862/852/862/852. The 852s fix both marker registers and the two +0x248 reads but leave
+// 920 instructions. Vehicle products named, staged or via vector3f_assign 702/703/865, direction
+// basis on assigned or initialized displacement 703/857. Named products or assigned basis with
+// the subtype 851/852. Sphere or bounds vector initializer and object self dot 702 each.
+// The sphere still reloads position. NOT kept: radius squares 701 (one-use locals), stepwise
+// horizontal square 700 (float grouping), weighted dot 701 (multiply order). Each held as a patch.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
