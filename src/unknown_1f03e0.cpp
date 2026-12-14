@@ -2217,6 +2217,24 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `23` / `55` / `51` leads (7 trials + 2 repros confirming `51`'s +1 B is `movss`/`mulss` vs `movaps`/`mulss` on
 // `normal.i * d2`): shared `left` 262 (`51`) / 485 (`23`); Arm 3 push `vector3f_add_scaled` 311 (`51`) / 312 (`23`);
 // a grounded flag local 603 (`23`) / 586 (`55`) / 599 (`51`). Body unchanged at 110.
+// M3 lane GD r85 (40 untried compiled fast trials + 2 repros across 3 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH except Arm 1 local velocity breaking
+// 0x1f0450, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 22 trials): explicit
+// high-normal 2D dot (j-first or i-first, replacing `dot_product2d`) 107 (`3047 B`, -3 under bar, NOT kept); swapped
+// Arm 2/high-normal `+` terms, `desired.k *= 5.0f` separate store, `left` LHS in flying/low-normal `desired`, nested
+// `else` speed bands, brace-initialized Arm 2 `delta`, swapped `dot_product2d` args, and swapped Arm 2 output `+` all
+// tie 110 (`3047 B`); `input.k` first in flying/low-normal `desired.k` 112; both low-normal dots before projections
+// 194; inline `(k+j)+i` low-normal dots 282 (`3049 B`); explicit `d * normal` low-normal projection 296 (`3053 B`);
+// `((settings >> 2) & 1) == 0` 328 (`3040 B`); two separate `gravity` `if`s 374; pre-initialized `limited = delta` in
+// Arm 3 / Arm 2 383/545; in-place Arm 3 `vector3d_from_points3d` 434 (`3055 B`); combined no-`facing`/inner-gravity/
+// Arm-2-`direction`-first forms 451/433 (`3060 B`); explicit Arm 1 `scaled` 473 (`3058 B`); Arm 1 local `velocity` 641
+// (breaks `0x1f0450`). On held `23`/`55`/`41` leads (repros 23 / 41; 18 untried trials): explicit high-normal 2D dot
+// (j-first or i-first) reaches 31 on `41` (`3047/3047 B, +0x65`, same with forward `shape_dot` on `d2` or swapped
+// `dot3f` on `d1`; 53 with Arm 2 `facing` ptr; 54 with `shape_dot` on `d1`; 58 on `55`; 63 on `23`); on `41`, swapped
+// high-normal `+`, separate `*= 5.0f`, and `point_offset_along_vector` (left or both) tie 41 (`3048 B`); reversed
+// `shape_dot` on `d1` 51; explicit `d2 * normal` on `left` 51 (`3047 B`); Arm 2 `facing` ptr 70 (`3047 B`); both dots
+// before projections 139 (`3047 B`); in-place Arm 3 `vector3d_from_points3d` on `23` 117 (`+0x2c0`); inner-gravity on
+// `41` 400 (`3047 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
