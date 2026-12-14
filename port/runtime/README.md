@@ -45,10 +45,12 @@ objects, links them with the test and the runtime, and the test drives the
 game's functions (create a folder and a file, open, write, read at a
 position, read past the end, truncate, size, modified time, append, the two
 open errors, the folder listing, delete). `game_input_test.cpp` runs the
-game's input layer, `src/unknown_1248b0.cpp`, with a pipe of the kernel's
-input events as its gamepad: the insertion, buttons, sticks and trigger as
-the game's own update counts them, rumble from the game's request to the
-runtime, and the removal. `game_async_test.cpp` runs the game's task queue,
+game's input layer, `src/unknown_1248b0.cpp`, with a stand-in event
+device as its gamepad (`test_rumble.h`: a socket of the kernel's input
+events whose force-feedback calls the test answers): the insertion,
+buttons, sticks and trigger as the game's own update counts them, rumble
+from the game's request to the runtime and on to the device, and the
+removal. `game_async_test.cpp` runs the game's task queue,
 `src/async.cpp` (150 task nodes, two mutexes, a semaphore and the worker
 thread), with its file tasks, `src/unknown_1a08d0.cpp` (create with the
 folders on the way, write and read at a position in 0x40000-byte steps,
@@ -150,6 +152,8 @@ and counts its tests ("C calls for the port's host code").
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 | `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
 | `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
+| `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
+
 
 For the compiler layer, `fopen` becomes:
 
@@ -899,6 +903,61 @@ A report (`SYN_REPORT`) hands the state over; after `SYN_DROPPED` the
 events up to the next report are skipped and the device's keys and axes
 are read again.
 
+**Rumble** (2026-12-14). A gamepad whose device reports the kernel's
+rumble effect (`FF_RUMBLE` among its force-feedback bits) and that opened
+for writing gets the motor speeds the game asks for (the platform's
+set-state call for a gamepad). The
+search opens each device for reading and writing where the user may, and
+for reading alone otherwise (then the gamepad works without rumble). The
+backend's thread looks at the speeds every 8 ms while such a gamepad is
+plugged in (every 250 ms otherwise, as before) and, when they change,
+uploads one rumble effect per gamepad (`EVIOCSFF`) and starts it, or stops
+it when both speeds are 0, with an `EV_FF` event written to the device:
+
+| Game | Kernel |
+| --- | --- |
+| left motor speed, 0 to 65535 (the heavy motor) | the effect's strong magnitude, 0 to 65535 |
+| right motor speed, 0 to 65535 | the weak magnitude |
+| both 0 | the effect stopped (`EV_FF`, value 0); nothing uploaded |
+| a speed held | the effect lasts 65,535 ms on the device (its length field's largest value), so it is sent again every 30 s |
+
+When the kernel no longer has the effect (a device reset, or a copy of
+the stream closed: the kernel erases the effects a file owns when it is
+closed, and a program that starts another program can close a copy), the
+next change uploads a new one. A gamepad whose device refuses the speeds
+three times in a row is left without rumble from then on (one line on the
+standard error says so), so a device that cannot take them is not asked
+every 8 ms; its buttons and sticks go on. `port_gamepad_stop_rumble`
+sends the stops before it returns. The ways out that run no exit-time function need no
+stop of their own on Linux: the kernel's driver header
+(`linux/input.h`, `struct ff_device`) says of the effects' owners that
+"when file handle owning an effect gets closed the effect is
+automatically erased", and a process that ends by any way at all, a crash
+or a signal included, has its files closed. That is the kernel's
+documented rule, not measured here: this host has no gamepad with motors,
+and making an event device that takes force feedback needs privileges.
+
+`gamepad_test.cpp` tests the backend's side with a stand-in device: one
+end of a socket pair carries the input events in and the backend's
+`EV_FF` events out, and the backend's `ioctl` calls on it are answered by
+the test (test.py links the test with the linker's `--wrap` for the
+`ioctl` name the backend's object calls, `__ioctl_time64` with 64-bit
+times, and tells the test the name). Its checks: the new effect (id -1,
+the strong and weak magnitudes, the length), a change of speeds updating
+the same effect, the same speeds sending nothing, both 0 stopping it
+with no upload, an effect the device no longer has uploaded anew, the
+stop of every motor on the device when the call returns, a device that
+refuses every upload asked three times and then left alone (its buttons
+still read), and no upload to a stream that does not take rumble (the
+pipes, open for reading only, even one whose stand-in device reports
+`FF_RUMBLE`). `game_input_test.cpp` has the same stand-in device as its
+gamepad, so the game's own rumble request (function_124a40, sent each
+frame by function_124ee0) is followed to the device: one effect with the
+left speed strong and the right weak, nothing more while the game asks
+the same speeds every frame, and the stop when the game sends zeros.
+Eleven faults put into scratch copies of the backend and the memory call
+were each caught (lane 12's round 269 report).
+
 ### Gamepads on Windows
 
 `gamepad_windows.c` is the host input backend for Windows. The system's
@@ -1078,11 +1137,11 @@ by position need the swap.
   range free again two seconds later). A Windows program cannot turn the
   host's randomisation off, so the probe starts Wine so.
 - **Gamepads:** the backend reads the kernel's gamepad layout. Pads whose
-  driver reports another layout need a map of their own (none yet), and the
-  rumble the game asks for is kept (`port_gamepad_rumble`) but not yet sent
-  to the device's force feedback. No device could be tested here: the tests
-  feed the backend a pipe, and the device search is not tested on a real
-  device.
+  driver reports another layout need a map of their own (none yet). The
+  rumble the game asks for goes to the device's force feedback since
+  2026-12-14 ("Rumble" under "Gamepads"), tested against a stand-in device
+  only. No device could be tested here: the tests feed the backend a pipe
+  or a socket, and the device search is not tested on a real device.
 - **Keyboard and mouse** need the window (the graphics backend's).
 - **Gamepads on Windows:** the backend reads only gamepads the system's
   gamepad library knows (four at most; other kinds of device need a
@@ -1092,16 +1151,18 @@ by position need the swap.
   the program ends through `exit` (since 2026-12-13), and on Windows
   Ctrl+C and the console's other events end it that way (the start-up's
   handler); on Windows the start-up's crash report and its time limit
-  stop them too (2026-12-14). A second Ctrl+C, a stack overflow, a
-  process ended from outside, and on Linux a crash, leave them as they
-  were.
+  stop them too (2026-12-14). On Windows a second Ctrl+C, a stack
+  overflow and a process ended from outside leave them as they were. On
+  Linux every way out stops them: the kernel erases the effects a file
+  owns when the file is closed, as it is when the process ends ("Rumble"
+  under "Gamepads"; the kernel's documented rule, not measured here).
 - **Ctrl+C on Windows itself** has not been tried: the handler is tested
   under Wine as far as Wine goes ("The program's start on Windows" says
   what that leaves out). On Linux Ctrl+C ends the program by the
   system's default, without the exit-time functions; the Linux gamepad
-  backend sends no motor speeds yet (`gamepad_evdev.c` leaves them for
-  later), so no motor is left running there, but a handler will be
-  needed with them.
+  backend's motors stop all the same, since the kernel erases its effects
+  when the process's files are closed, so Linux needs no handler for
+  them.
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.
