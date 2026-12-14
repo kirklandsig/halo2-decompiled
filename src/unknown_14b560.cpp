@@ -3095,6 +3095,19 @@ static __forceinline long player_round_ticks(real value)
 // alone or paired with conditional `local_85417d` recovers retail's `fr=0x74` at 743 (`2689 B, +0x3, mk=186/184`,
 // `0xccd20` still expanded). Still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags. Body
 // unchanged at 649.
+// M3 lane GC r83 (14 compiled untried single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH every run,
+// 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls; body unchanged): `s_player::flags`
+// bitfield bits 4/5 at all 6 flag sites, nested `if (buttons & 0x4000000)` in the seat block, 2-use `melee_target` at
+// `input + 0x30`, `0.9f * 0.9f < z*z + y*y + x*x`, 2-use `vector2f const *throttle` in the idle check, and existing
+// `s_player::field_17c`/`field_17e` fields all tie 649 (`2740 B, fr=0x6c`); byte `0xff` dual-wield check with split
+// `(buttons & 0x10000) || (buttons & 0x4000000)` 650 (`2740 B`); existing `s_unit_seat_definition::flags.bit11`
+// (`units.h`) 660 (`2733 B`); nested `victim` inside `>= 1.0f` alone 663 (`2744 B`); `function_10f690(...) >= 1.0f`
+// 665 (`2729 B`); reusing `ticks` for first/second activity clamps 671 (`2719 B`); passing `player_index` into
+// `player_clear_weapon_view` 691 (`2751 B`); split `||` individual bit checks in `first_activity`/`second_activity`
+// 707 (`2731 B`); reusing entry `player` instead of re-calling `player_get` at the 6 flag sites 871 (`2575 B, fr=0x70`).
+// Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and `0xe68c0`'s file flags. Body unchanged
+// at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
