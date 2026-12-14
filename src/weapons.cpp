@@ -4948,6 +4948,22 @@ struct s_weapon_projectile_creation
 // and new field pointer are match-only. Direct mode test diagnostic only. Each lead held as a patch.
 // Kept (AC r722, machine 3 review): the primary test reads the slot through unit_weapon_view_get and
 // unit_weapon_in_slot, the shared form matched code uses, 845 -> 734 (5197 B); the 845 trials above predate it.
+// AC731. The 0x1e9c frame still has the no-driver reload at +0x14 and tracer at +0x1b instead of +0x12.
+// NOT kept: bit_vector_test on the nine barrel tests or all twelve dword tests 731 each. Only the header loads
+// at 0x10522f, 0x105272 and 0x105295 improve. Three points fall short of the eight required.
+// WEAPON_UNIT_GET at the mark and object_header_get for the sync parent 734 each. unit_has_index_1fc
+// with two clears or one 849 each, function_101f20 for inventory 1220 (one extra call in all three).
+// object_get_or_null for mark, placement, driver loop or unit 1108/925/1097/1084. The unit lookup keeps the actor in
+// EDI but adds a null test. bit_vector_set on the event 734. event_mode_sends 1148 restores the mode movsx
+// but still tests mode 2. With one tracer store, one rejection and active_index after projection, 1145
+// (frame 0x1e98, actor in EDX, dual and tracer at +0x11, first +0xbc). The moved declaration is match-only.
+// Marker sum in place through vector3f_add 1112 (all three multiplies agree), real_point3d_set 846,
+// copy_point_28f8d0 for the seed or function_28f500 for the reciprocal 734 each. function_2922b5 both turns 846.
+// Normalizing the function_11d000 result and using function_1d3fc1 for up 734 each. basis_dot_xzy on motion
+// alone 846, dot3f_kij on both dots 888. point_offset_along_vector on motion or speed 1046/980, flock_add_direction
+// on speed 980. subtract_points3f or the speed scale passed to vector3f_add 734 each, full projection through
+// dot3f, vector3f_scale, subtract_points3f and vector3f_add 840. scaled_difference3f 845, function_1d24a3 on both sums 734.
+// interpolate_linear for the three angle blends or the new object's factor 734 each, timed_effect_interpolate 977.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
