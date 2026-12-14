@@ -545,6 +545,17 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // on the first projection 324/379/400/419. Select the prior output before taking the next bank 440.
 // NOT kept: order. The 324 moves the four past the loop head and still tests DX. Retail sets four
 // before the loop and tests the pass at +0x18, where the original still saves the secondary count.
+// M3 lane GC r85 (14 untried compiled fast trials with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70,
+// 0x14a300 and 0x11cf50 all MATCH every run, 0 caveats; control 381 at 1799/1799 B, +0x4a, 437/432 insns, al=115,
+// mk=68; body unchanged): expanding decal_add_adjacent_17dd80 directly in both walks, a file-local block-element
+// accessor over face/edge/vertex blocks, passing the opposite side explicitly (or via ternary) to
+// decal_add_adjacent_17dd80, 1-D pointer arithmetic on g_55ec10, and testing `iteration == 0` into a flag ahead of
+// polygon_points all tie 381 (same code); `do { ... break; } while (true)` 381 (al=114, mk=65); 0x239b80 valid-flag
+// clip block + next-edge-first latch 397 (1815 B, al=91, mk=45, identical with inline adjacent add or block-element
+// accessor); diagnostic separate parity counter 419 (1821 B, spills iteration to stack while parity takes EDX);
+// dropping decal_project_point_17d9a0 in 0x17dd80 only (point2f_set 365, direct x/y 364, direct y/x 366 at 1799 B,
+// 436/432 insns; NOT kept: collapses retail's by-value bool zero-extend and worsens mk 68 -> 71..73). Still differs:
+// iteration in EDX across the back-edge and XMM hoisting across 0x120790. Body unchanged at 381.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

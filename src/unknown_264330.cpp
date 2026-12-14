@@ -1663,6 +1663,18 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // declared ahead of `sample` 402 (1620 B, under the bar); the tracked-prop test named once and used twice 437 (1620 B,
 // frame 0xa0, still `ret 4`); case 1 as an early break 404; case 2 without the else after its goto 404; the tail as one
 // exit storing the maximum once 404 (the last three the same code). Body unchanged.
+// M3 lane GB r148 (12 untried compiled single-file fast trials with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): case 0
+// `kind` test ahead of `prop_get`, case 3 `g_510c54->rate` first, case 3 `!(... < limit)`, loop-tail
+// `function_25d690(prop_ref_get(index))`, and positive `if (function_25da40(node))` in cases 2 and 3 all tie 404
+// (`1624 B, fr=0xa4`); counter reset ahead of three separate flag stores in the sampling arm 405 (`1624 B`);
+// case 2 `if/else` without `break` 422 (`1632 B, +0x6, fr=0xa0`); cases 0 and 4 `!(*progress < 1.0f)` 432
+// (`1632 B`); case 3 `short decrement = view[0x69] ? 3 : 1` minus 1 on target 435 (`1616 B, +0x6, fr=0xa0`);
+// case 0 `(char)p[0x26] <= 0` first 436 (`1636 B`); case 1 existing `function_1469f0(0.33f)` 448 (`1588 B,
+// fr=0x9c`, called out of line); and `datum_get_inlined(g_4f55f0, actor_index)` 571 (`1720 B`). Every form keeps
+// `ret 4`; blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged.
+// Body unchanged at 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
