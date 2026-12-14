@@ -1849,6 +1849,34 @@ void swarm_leader_detach(long actor_index);
 // stores, `bitmap`/`high_water_index` locals, or early return) all stay 297 (`996 B, fr=0x24`). On main, a bitfield
 // struct with `bool counted` inside `if (definition)` scores 54 (`976 B`, -5 under bar, no byte store). Body unchanged
 // at 59.
+// M3 lane GA r140 (23 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged):
+// on the 4-form (4 trials), `0x1e22d0`/`0x1e23c0`'s sibling `s_slot *slot` local with `&actor->slots[slot_index]` in
+// the call, `for` slot loop with body increment, `for` counts loop, and `s_slot_owner_entry` type cast all tie 4
+// (`980 B, +0x40`, same code). On handler-named H (19 trials): replacing `function_26be00`/`function_26be30` with a
+// direct `prop_index`/`next_prop` walk (`while` / `for` 289 at `996 B, al=29, mk=21`; with `view_index` local 269 at
+// `980 B, al=32`; from cached `actor->first_prop_index` 270 at `980 B`) drops `actor` below `walk_ptr`, placing `lea`
+// after `test ecx, ecx` and matching the entire prologue, slot loop, memory walk, and `0x203fb0`/`0x2694d0` blocks
+// verbatim while spilling `actor` across the manual walk (`fr=0x24`); `prop_index` + `view_index` without `node`
+// scores 295 (`996 B`); `if (actor->unknown007 && ...)` with `else if (!actor->unknown007)` 299; `(1 << unit[0xaa]) &
+// 1` 300 (`998 B`); outer `ref_pool = g_502418` ahead of `prop_walk` 316 (`1012 B`); sibling `s_slot *slot` local,
+// NULL-first slot select, `actor->slots + slot_index`, body-increment `for` on slot and memory loops, Yoda `(short)NONE
+// !=`, outer `node` local, braced `prop_iterator` aggregate init, `char_index` read ahead of `ai_object_get`,
+// `s_slot_owner_entry`/`s_joint_invitation` in the memory walk, and a bitfield struct view for `counted` all tie 297
+// (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GA r142 (19 untried compiled fast trials + 3 repros/overlaps with all 9 matched peers 0xf0fd0, 0x1fb360,
+// 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged):
+// on handler-named H, dropping `node` to call `prop_node_get(prop_walk.index)->view_index` directly at both uses
+// (alone or with `views = g_502414` inside `if`) scores 295 (`996 B, fr=0x24`); `while (remaining-- > 0)` memory
+// countdown with separate `memory_index` 296 (`996 B, fr=0x24`); file-local plain-`inline` iterator step with inner
+// bit-mask or word-shift locals (alone or combined with memory/prop/unit locals) outlines at 304 (`932 B, fr=0x24`);
+// `short memory_type`, `memory_index != 4`, stepped `mem` pointer in the memory walk (comma or body step),
+// `ref_idx`/`refs`/`ref_data` and `abs_idx`/`byte_off` prop-walk locals, file-local inline iterator step naming
+// `next_idx`/`stride`/`base`, `prop_pool = g_50241c`, `owner_idx` in prop scan, `objs = g_4e0300` in unit detach, late
+// `actor` alias `a`, `aidx` local, and `actors = g_4f55f0` in release all tie 297 (`996 B, fr=0x24`). Body unchanged
+// at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

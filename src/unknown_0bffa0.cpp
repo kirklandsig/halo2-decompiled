@@ -1675,6 +1675,10 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // 2830 B): the sphere arm's reference axis declared bare at the arm's top 290, at the loop body's top 290; the cone
 // arm's plane point and centre declared at the arm's top 290, at the loop body's top 290 (the four the same code); the
 // entry cleared ahead of the bounds copy 305. Body unchanged.
+// M3 lane 11 r241 (fast screen; control 290 at 2830 B): the sphere arm's left cross through the header's unstaged
+// cross3f 532 (2796 B), the forward cross through it 579 (2801 B), both 570 (2811 B); the entry pointer declared
+// ahead of the bounds copy 288 (re-measured, statement order: a lead); the entry cleared through `&entries[i]` with
+// the entry pointer declared after the clear 628 (2821 B, first +0x1e). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

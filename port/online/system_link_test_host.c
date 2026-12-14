@@ -3,7 +3,9 @@
    copies of the game use to hand each other the host's session summary
    and to say they are done, a look at the environment for the tests'
    switches and numbers, an end without exit-time destructors, and a
-   fault report (the game test's: where a copy stops). Host code, built for the host's own 32-bit ABI
+   fault report (the game test's: where a copy stops), with a fix-up of
+   aligned SSE moves at addresses not on a 16-byte boundary (stop 10).
+   Host code, built for the host's own 32-bit ABI
    with the online folder's RUNTIME_CC (build_test.py); every function is a
    plain C call with the cdecl convention written out, since the test is
    built as a game file is, with the fastcall default.
@@ -20,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -118,10 +121,14 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 	return end == text ? fallback : (int)value;
 }
 
+/* the aligned moves' fix-up's last line, when it did any (below) */
+static void sse_fixup_summary(void);
+
 /* ends the process with the status once the output is out, without the
    exit-time destructors (the game's never run on the console) */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
+	sse_fixup_summary();
 	fflush(NULL);
 	_exit(status);
 }
@@ -136,6 +143,205 @@ extern char __executable_start[], etext[];
 static char fault_stack[65536];
 static unsigned long stack_ceiling;
 
+/* The fix-up of aligned SSE moves (README.md, stop 10). The console's
+   compiler happens to put some of the game's stack buffers on a 16-byte
+   boundary, and the game's code then reads the objects it builds in them
+   with aligned SSE moves; the port's compiler owes a char array no
+   alignment, so such a move faults (a general protection fault: SIGSEGV
+   with SI_KERNEL and no address). When the faulting instruction is one of
+   the aligned moves below and its memory operand is not on a 16-byte
+   boundary, the handler makes the move itself, unaligned, with the XMM
+   register in the signal frame's FXSAVE image, and the copy goes on after
+   the instruction. Each new place is reported once with its callers (by
+   the frame pointer chain: the game's code is built at -O0), the count
+   at each power of two and at the end. PORT_TEST_SSE_FIXUP=0 turns it
+   off, so the move faults as before. Moves only: 0f 28 and 0f 29 (movaps,
+   movapd with 66), 0f 2b (movntps, movntpd with 66), 66 0f 6f and
+   66 0f 7f (movdqa), 66 0f e7 (movntdq). Memory is read and written with
+   process_vm_readv and process_vm_writev on the process itself, so a
+   move to or from an address that is not mapped fails here and is
+   reported as the fault it is. */
+#define SSE_FIXUP_PLACES 64
+#define SSE_FIXUP_CALLERS 16
+/* in the signal frame's floating point state (the kernel's 32-bit layout):
+   the 16-bit word that is 0 when the FXSAVE image follows, and the first
+   XMM register in that image */
+#define FPSTATE_MAGIC 110
+#define FPSTATE_XMM 272
+
+static int sse_fixup_on;
+static unsigned int sse_fixup_total;
+static unsigned int sse_fixup_place[SSE_FIXUP_PLACES];
+static int sse_fixup_places;
+
+static void fixup_note(const char *text)
+{
+	size_t left = strlen(text);
+	while (left > 0)
+	{
+		ssize_t written = write(2, text, left);
+		if (written <= 0)
+			break;
+		text += written;
+		left -= (size_t)written;
+	}
+}
+
+/* 16 bytes from or to an address of the process; 1 when all were moved */
+static int move_checked(void *local_bytes, unsigned long address, int store)
+{
+	struct iovec local, remote;
+	local.iov_base = local_bytes;
+	local.iov_len = 16;
+	remote.iov_base = (void *)address;
+	remote.iov_len = 16;
+	if (store)
+		return process_vm_writev(getpid(), &local, 1, &remote, 1, 0) == 16;
+	return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == 16;
+}
+
+static int sse_fixup(siginfo_t *info, ucontext_t *state)
+{
+	static const int registers[8] = {REG_EAX, REG_ECX, REG_EDX, REG_EBX, REG_ESP, REG_EBP, REG_ESI, REG_EDI};
+	greg_t *r = state->uc_mcontext.gregs;
+	unsigned char *code = (unsigned char *)r[REG_EIP];
+	unsigned char *fp = (unsigned char *)state->uc_mcontext.fpregs;
+	unsigned int at = (unsigned int)r[REG_EIP], total, low, high;
+	unsigned char modrm, mod, reg, rm, op;
+	unsigned long address;
+	int prefix_66 = 0, store, i;
+	char line[200];
+	if (!sse_fixup_on || info->si_code != SI_KERNEL || !fp || *(unsigned short *)(fp + FPSTATE_MAGIC) != 0)
+		return 0;
+	low = (unsigned int)__executable_start;
+	high = (unsigned int)etext;
+	if (at < low || at + 16 > high)
+		return 0;
+	if (*code == 0x66)
+	{
+		prefix_66 = 1;
+		code++;
+	}
+	if (*code++ != 0x0f)
+		return 0;
+	op = *code++;
+	switch (op)
+	{
+	case 0x28:
+		store = 0;
+		break;
+	case 0x29: case 0x2b:
+		store = 1;
+		break;
+	case 0x6f:
+		if (!prefix_66)
+			return 0;
+		store = 0;
+		break;
+	case 0x7f: case 0xe7:
+		if (!prefix_66)
+			return 0;
+		store = 1;
+		break;
+	default:
+		return 0;
+	}
+	/* the memory operand: ModRM, then SIB and displacement (32-bit
+	   addressing; mod 3 is a register, which never faults this way) */
+	modrm = *code++;
+	mod = modrm >> 6;
+	reg = (modrm >> 3) & 7;
+	rm = modrm & 7;
+	if (mod == 3)
+		return 0;
+	if (rm == 4)
+	{
+		unsigned char sib = *code++;
+		int scale = sib >> 6, index = (sib >> 3) & 7, base = sib & 7;
+		if (base == 5 && mod == 0)
+		{
+			address = *(unsigned int *)code;
+			code += 4;
+		}
+		else
+			address = (unsigned long)(unsigned int)r[registers[base]];
+		if (index != 4)
+			address += (unsigned long)(unsigned int)r[registers[index]] << scale;
+	}
+	else if (rm == 5 && mod == 0)
+	{
+		address = *(unsigned int *)code;
+		code += 4;
+	}
+	else
+		address = (unsigned long)(unsigned int)r[registers[rm]];
+	if (mod == 1)
+	{
+		address += (unsigned long)(long)(signed char)*code;
+		code += 1;
+	}
+	else if (mod == 2)
+	{
+		address += (unsigned long)(long)*(int *)code;
+		code += 4;
+	}
+	address &= 0xffffffffUL;
+	if ((address & 15) == 0 || !move_checked(fp + FPSTATE_XMM + reg * 16, address, store))
+		return 0;
+	total = __sync_add_and_fetch(&sse_fixup_total, 1);
+	/* a new place: noted once with its callers (two threads at two new
+	   places at once may race for a slot; the count stays right) */
+	for (i = 0; i < sse_fixup_places && sse_fixup_place[i] != at; i++)
+		;
+	if (i == sse_fixup_places && i < SSE_FIXUP_PLACES)
+	{
+		unsigned int frame = (unsigned int)r[REG_EBP], words[2];
+		int k;
+		sse_fixup_place[i] = at;
+		sse_fixup_places = i + 1;
+		snprintf(line, sizeof(line), "sse fix-up: place 0x%08x, %s 0x%08lx (%s0f %02x xmm%d), move %u (%u ms)\n",
+			at, store ? "a store to" : "a load from", address, prefix_66 ? "66 " : "", op, reg, total,
+			port_link_test_milliseconds());
+		fixup_note(line);
+		for (k = 0; k < SSE_FIXUP_CALLERS && frame && (frame & 3) == 0; k++)
+		{
+			struct iovec local, remote;
+			local.iov_base = words;
+			local.iov_len = sizeof(words);
+			remote.iov_base = (void *)(unsigned long)frame;
+			remote.iov_len = sizeof(words);
+			if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != (ssize_t)sizeof(words))
+				break;
+			if (words[1] >= low && words[1] < high)
+			{
+				snprintf(line, sizeof(line), "sse fix-up: caller 0x%08x\n", words[1]);
+				fixup_note(line);
+			}
+			if (words[0] <= frame)
+				break;
+			frame = words[0];
+		}
+	}
+	if (total >= 2 && (total & (total - 1)) == 0)
+	{
+		snprintf(line, sizeof(line), "sse fix-up: %u moves so far (%u ms)\n", total, port_link_test_milliseconds());
+		fixup_note(line);
+	}
+	r[REG_EIP] = (greg_t)(unsigned long)code;
+	return 1;
+}
+
+static void sse_fixup_summary(void)
+{
+	char line[160];
+	if (sse_fixup_total == 0)
+		return;
+	snprintf(line, sizeof(line), "sse fix-up: %u aligned moves made unaligned, at %d places\n",
+		sse_fixup_total, sse_fixup_places);
+	fflush(NULL);
+	fixup_note(line);
+}
+
 static void fault_report(int signal_number, siginfo_t *info, void *context)
 {
 	ucontext_t *state = (ucontext_t *)context;
@@ -143,6 +349,8 @@ static void fault_report(int signal_number, siginfo_t *info, void *context)
 	unsigned int *word = (unsigned int *)r[REG_ESP];
 	unsigned int low = (unsigned int)__executable_start, high = (unsigned int)etext;
 	int i;
+	if (signal_number == SIGSEGV && sse_fixup(info, state))
+		return;
 	fprintf(stderr, "fault: signal %d at 0x%08x, address %p\n", signal_number, (unsigned int)r[REG_EIP],
 		info->si_addr);
 	fprintf(stderr, "fault: eax %08x ebx %08x ecx %08x edx %08x esi %08x edi %08x ebp %08x esp %08x\n",
@@ -154,6 +362,7 @@ static void fault_report(int signal_number, siginfo_t *info, void *context)
 		if (word[i] >= low && word[i] < high)
 			fprintf(stderr, "fault: stack +0x%05x 0x%08x\n", i * 4, word[i]);
 	}
+	sse_fixup_summary();
 	fflush(NULL);
 	_exit(99);
 }
@@ -175,6 +384,8 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 				stack_ceiling = end;
 		fclose(maps);
 	}
+	/* the aligned moves' fix-up: on unless the environment says 0 */
+	sse_fixup_on = !(getenv("PORT_TEST_SSE_FIXUP") && strcmp(getenv("PORT_TEST_SSE_FIXUP"), "0") == 0);
 	alternate.ss_sp = fault_stack;
 	alternate.ss_size = sizeof(fault_stack);
 	alternate.ss_flags = 0;

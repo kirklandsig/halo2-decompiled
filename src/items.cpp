@@ -1888,6 +1888,30 @@ struct s_item_flags_view_10b850
 // Full contact fields and shared motion helpers with those branches, early state and scoped ray,
 // then named entry tests and bit_vector_set 880/861 (frame 0x130). NOT kept: grouping, order,
 // lifetime and one-use tests need a byte match.
+// M3 lane GC r78 (12 compiled untried fast trials on the 748 base with all 19 non-caveat matched peers including
+// 0x10b4d0 and 0x146320 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c, eq=130,
+// al=748, mk=473; body unchanged): existing `point_offset_along_vector` on both `0.05f` nudges 747 (`4096 B, eq=131,
+// mk=469`, -1 under bar); existing `vector3f_add_scaled` at all 4 sites, existing `dot3f` at all 5 sites, and `if/else`
+// bounce `correction` (recovers `jbe`) all tie 748 (`4096 B`); `vector3f_scale` on settle `angular` 792 (`4145 B,
+// fr=0x158`); `cross3f` on `matrix.left`+tail `side` 806 (`4100 B`), tail `side` alone 815 (`4110 B`), flow alone 938
+// (`4018 B, fr=0x13c`), flow + SSE ternary abs 926 (`4029 B, fr=0x13c`); `point_offset_along_vector` on all 3 offsets +
+// `vector3d_from_points3d` 806 (`4101 B`); `bit_vector_test` on bit 14 814 (`4101 B`); direct `*(short *)(hit + 0x46)`
+// in settle `default` 865 (`4151 B, fr=0x158`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry dead-byte stores, and
+// double gravity reload. Body unchanged at 748.
+// M3 lane GC r81 (16 compiled untried fast trials on the 748 base with all 18 non-caveat matched items.cpp peers plus
+// 0x146320, 0x170d70 and 0x1ecf50 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c,
+// eq=130, al=748; body unchanged): direct `item->flags_12c` byte RMW without the flag-view cast, explicit `case 4:`
+// falling into `default:` in the settle switch, `TEST_FIELD_BIT` on the four entry and gravity bit tests, and
+// `dt * physics_gravity_get()` all tie 748 (`4096 B`, identical code); `if (collision.type == 1 || collision.type == 3)`
+// settle branch 747 (`4096 B, fr=0x14c, eq=130, al=747`, -1 under bar, retail uses `dec`/`sub` switch); existing
+// `rotate_direction` 800 (`4103 B`), existing `item_cross_product` on `matrix.left` and tail `side` (keeping
+// `cross3f_staged` on `forward`) 806 (`4100 B`), combined with `rotate_direction` 808 (`4104 B`), tail `side` only 815
+// (`4110 B`); existing `point_offset_along_vector` on all three offsets (integration and both nudges) 833 (`4129 B,
+// fr=0x158`); existing `bit_vector_test`/`bit_vector_set` on entry bits 8 and 29 and definition bit 2 861 (`4097 B`);
+// direct `g_510c54->rate` without `dt` local 868 (`4136 B, fr=0x158`); `s_item` word `flag5`/`flag6` directly 870
+// (`4111 B`); SSE ternary `abs` alone in flow 871 (`4114 B, fr=0x148`); `value_13a` outer `(byte)` cast 873 (`4146 B,
+// fr=0x158`) and single-expression ternary 892 (`4133 B, fr=0x158`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
+// dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

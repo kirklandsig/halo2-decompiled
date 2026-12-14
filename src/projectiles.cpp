@@ -1513,6 +1513,12 @@ extern vector3f *g_4687ac;
 // points 182 (741 B); the radius field at every use with the vector helper kept 188 (737 B); the delta declared ahead
 // of the side and the up pointer 163, and filled ahead of the up pointer 163 (same code each). Still BLOCKED-BY
 // 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
+// M3 lane 11 r241 (fast screen; control 163 at 757 B): the radius read from the definition at every use 188 (737 B); the
+// test reading the field with the radius local declared after the normalise and the up vector copied by value 186
+// (766 B); the up vector copied by value alone 201 (780 B); the side through the header's cross3f 163 and through
+// cross3f_staged 163 (same code each). Diagnostic, reverted: 0x16a040's out-of-line declaration dropped, a
+// `__forceinline` declaration here and the three queries as calls 187 (735 B), and matched 0x1c8df0 rises to 450.
+// Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2931,6 +2937,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // moves alone and the change lands as a schedule shift in the rotating branch, past the desync; both with the pointer
 // at function scope 1016; the guidance dot summed i, j, k 1025 and the speed through magnitude3d 1025 (same code each).
 // BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 11 r241 (fast screen; control 1025 at 4694 B). 0xfaa30's body written out at the arming test only (a lead, to
+// test the cause) 1065 (4755 B): the entry is then retail's (the index in EDI, the table offset kept in ESI because the
+// expansion reuses it, the projectile in EBP, the definition in EBX, all four pushes first; frame 0x114 against
+// 0x118); with the predicted site written out too 1077 (4761 B); the predicted site alone 1037 (4700 B). Forms: `armed`
+// initialised true at its declaration with the switch's default dropped 1047; the definition looked up after the
+// tick's rate local 1026. Body unchanged; BLOCKED-BY 0xfaa30.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3670,6 +3682,25 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // retail's `fld` ahead of the random step and `fstp st(0)`; same 1193 with `function_11ce20` arg swap and named
 // fields); single-return `i*i + k*k + j*j` `projectile_normalize` 1223 (4792 B, breaks 0xfa580 and 0xfbd40). Body
 // unchanged at 1125; still BLOCKED-BY 0xfaa30.
+// M3 lane GB r142 (12 untried compiled fast trials with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560,
+// 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control 1125 at
+// 4808/4828 B, +0x2; body unchanged): outer `(real)` falloff cast (with or without inner `(real)sqrt`), `s_projectile`
+// bitfields for drift bit 13 and detonate bit 9, in-place `if/else if` scale clamps, and their combinations all tie 1125
+// (`4808 B`, identical code); 2-step `(j+i)+k` bounce dot ties 1125 (`4808 B`, 4 insns changed in bounce dot); `damage_scale
+// *= (real)(1.0f - ...)` falloff (with `PIN` or `if/else if` clamp) 1147 (`4792 B`); bounce `vector3d_from_points3d` +
+// `vector3f_add` 1170 (`4792 B`); `TEST_FIELD_BIT` response-flag shifts + `vector3f_assign` settle zeroing 1197 (`4808 B`);
+// falloff cast + bitfields + direct `definition + 0x14c` 1206 (`4836 B`). Still BLOCKED-BY 0xfaa30. Body unchanged at 1125.
+// M3 lane GC r81 (16 compiled untried fast trials on the 1125 base with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
+// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control
+// 1125 at 4808/4828 B, +0x2, fr=0x21c, eq=94, al=1105; body unchanged): existing `projectile_normalize` (21 insns
+// changed), `effect_type = NONE` without `goto no_effects;` (4 insns changed in bounce dot), existing
+// `projectile_effect_parameters_reset_fd0e0` (6 init stores reordered), `definition->flag_bits.unknown4`, dropping
+// `response_flags` local, existing `point_offset_along_vector` at water contact, `extra_effect` local (`+0x144`), and
+// `!(detonated || stopped)` all tie 1125 (`4808 B`); single-call `bit_vector_set` at water contact 1137 (`4808 B`);
+// existing `vector3d_from_points3d`, `dot3f`, and `length_sq3f` in falloff each 1142 (`4792 B`); `owner_object` local
+// (`+0xb8`) in settle 1146 (`4808 B`); dropping `mode` local 1169 (`4792 B`); existing `dot3f` for `impact_cosine` 1202
+// (`4840 B`); named falloff `fraction` without `else` 1219 (`4792 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and
+// `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
