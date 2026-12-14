@@ -938,6 +938,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // `s_type_99c531 &` before `if`, pre-cleared `sound = 0` at the latch, and separate `s_location *`/`point3f const *`
 // pointers inside `if` all tie 77 (`217 B`). `0x11bed0` stayed expanded (`calls=2`) in all twelve. Still BLOCKED-BY
 // `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GC r76 (12 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=84, mk=52; body unchanged): on round 88's datum walk (7), a file-local
+// inline helper taking `s_type_5ef569 &`, byte-shift audible test `((byte *)&sound->source)[3] << 4 == 0x10`, and
+// explicit `goto` back-edge loop all score 148 (`271 B, al=68, mk=34`); signed `short` slot cast to `word` 139 (`265
+// B`); existing `s_data_datum_iterator` with `data_datum_iterator_next` 138 (`158 B`, `0x11bed0` still expanded);
+// existing `data_iterator_next_calling` at both steps 134 (`160 B`); `data_next_absolute_index_inlined` at entry too
+// 206 (`313 B`). On HEAD 77 (5): explicit `goto` back-edge loop and the `s_type_5ef569 &` helper both tie 77 (`217 B`,
+// identical code); `data_next_absolute_index_inlined` or `data_find_index` at entry 130 (`256 B`); existing
+// `datum_get_absolute_inlined` at the latch 109 (`242 B`). `0x11bed0` stayed expanded in all twelve. Still BLOCKED-BY
+// `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
