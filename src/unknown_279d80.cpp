@@ -2754,6 +2754,13 @@ void function_27dd10(void)
 // 120); the bit test as `local_2 & 1u` 2 / 2 (same code); re-measured the frame fraction saved ahead of the two frame
 // indices 2 / 2. The split trace still hands pass 0's count and flags pieces their numbers from the same free list.
 // Body unchanged.
+// AC732: the rotation count still reloads before the packet flags. Signed word
+// shifts with bit positions modulo the element width for the map, output mask,
+// both or both through node_flags_test scored 2 each. Bounding the packet by
+// its last bit, testing that bit for a short packet, or testing room for eight
+// scored 389/390/297. Scalar SSE for the decoded translation difference, weight,
+// final add, weighted difference or multiply and add in interpolate_real scored
+// 225/212/226/227/226. The bounds lost four matches and the blends 29 or 30.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3484,6 +3491,13 @@ void function_2818e0(void)
 // 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
 // M3 lane 6 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 39, 2, 2. Body unchanged.
 // M3 lane 8 r315: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2. Body unchanged.
+// AC732: the rotation count still reloads before the packet flags. Signed word
+// shifts with bit positions modulo the element width for the map, output mask,
+// both or both through node_flags_test scored 2 each. Bounding the packet by
+// its last bit, testing that bit for a short packet, or testing room for eight
+// scored 380/384/267. Scalar SSE for the decoded translation difference, weight,
+// final add, weighted difference or multiply and add in interpolate_real scored
+// 218/202/208/220/214. The bounds lost four matches and the blends 29 or 30.
 // @retail 0x281b60
 void function_281b60(void)
 {
