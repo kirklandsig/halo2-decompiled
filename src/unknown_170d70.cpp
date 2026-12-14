@@ -1780,6 +1780,22 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // tail forms: `limit > dot` 303 (`1466 B`); `MAX(dot, limit)` 303 (`1466 B`); `k, j, i` `inv * original.*` diff 201
 // (`1468 B`); in-place scalar `original.* *= inv` diff (`i, j, k` or `k, j, i`) 307 each (`1466 B`). Body unchanged
 // at 199.
+// M3 lane GC r79 (20 untried compiled real fast trials across 2 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and
+// 0x1c3770 MATCH unless noted, plus 0x22850 checked on every shared-header run, 0 caveats on 0x171d90; control 199 at
+// 1468/1464 B, +0x2a, fr=0x50, 359/359 insns, al=187, mk=152; body and header unchanged): shared
+// `rotation_from_axis_sine_cosine` (`include/vector_products.h`, restored): renaming `squares` ahead of `sine_axis`,
+// `sine_axis` after `squares`, or both ahead of `diff` all tie 199 (`1468 B, 0x22850=126`, identical bytes, confirming
+// the second-rotation slot swap comes from scalar spill interference under `j, k, i` axis coloring rather than
+// alphabetical local names); `0x1544e0`-style scalar `ii, jj, kk` + `vector3f sine_axis` on the `199` base 334 (`1471
+// B, fr=0x54, 0x22850=126`); `(t * axis->j) * axis->i` 208 (`1469 B, 0x22850=144`); unparenthesized `axis->j * t *
+// axis->i` and `t * axis->i * axis->j` 324 each (`1470 B, 0x22850=144`, confirming parens prevent reassociation);
+// two-step `tj = t * axis->j; tij = tj * axis->i;` 221 (`1480 B, 0x22850=144`); `vector3f t_axis` 351 (`1473 B,
+// fr=0x5c, 0x22850=200`). Body-only forms: `original` component-wise copy 376 (`1493 B, +0x4`) and `vector3f_assign`
+// 393 (`1503 B, +0x4`, both break `0x1726d0` 1 and `0x170fd0` 442 by moving `view` off `ESI`); `k, j, i` `original.*
+// * inv - view->forward.*` 201 (`1468 B`); Rot-1 forward return pointer into `cross3f` 218 (`1467 B`); renaming `diff`
+// and naming `horizontal_half` both tie 199 (same code); naming `sin_y`/`cos_y` after or before `cross3f` 280 (`1464
+// B`, `sin_y` alone before `cross3f` 219); `cross3f_staged` on the `199` base 205 (`1472 B`); dividing directly by
+// `dot` (`original.* / dot`) 330 (`1468 B`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
