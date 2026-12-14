@@ -1843,6 +1843,25 @@ struct s_item_flags_view_10b850
 // Both slow paths, saturated count and product selection 923, early initializers 912 (frame 0x130).
 // Scaling in each arm with one / two assignments in a flag template 884/884 (four extra calls), scalar
 // helper 912/942. Five contact kinds with case 4 and default alone / on the typed result stack 779/912.
+// M3 lane GD r76 (47 untried compiled fast trials across 4 batches on the 779 base with 0x10b4d0, 0x10b360, 0x10d5f0,
+// 0x10ca80, 0x109a00, 0x10c880, 0x10d710, 0x10b190 and 0x146320 all MATCH each run, 0 caveats; control 779 at
+// 4111/4096 B, +0x2, fr=0x154, 877/877 insns, al=802, mk=353; body unchanged): on 779, single-store value_13a outer
+// cast 863 (4104 B), if-clamp 869 (4108 B); settle-first condition 906 (4150 B); if/else bounce correction 764 (eq 174,
+// al 766, mk 298, aligns marker rotation/cross verbatim, NOT kept: grows body 4111 -> 4155 B and frame 0x154 -> 0x158);
+// byte_flags_set 808 (4096/4096 B, fr=0x148), word_flags_set 892 (4063 B, fr=0x148); flow cross3f + dot3f + SSE abs
+// 918 (4036 B, fr=0x13c), SSE abs alone 858 (4105 B, fr=0x150, al 746, mk 312); typed s_collision_result_1697c0 876
+// (fr=0x148); point_offset_along_vector + collision_test_points 871 (4080 B, fr=0x13c); settle combo 913, + flow 870
+// (mk 234); full clean retail stack without/with point helpers 884 (fr=0x13c) / 873 (4078 B, fr=0x130, al 629, mk 237,
+// zero drift across calls #10..#17 at constant -4; + adjacent carrier bool diag 873 still fr=0x130; + entry
+// bit_vector_test 869 at 4096/4096 B, mk 218); rotate_direction 831, rotate_vector_170d70 830, function_x84d9e8 811;
+// if/else correction combined with byte_flags_set 873, word_flags_set 854 (4096/4096 B, fr=0x14c), SSE abs 889 (al 578,
+// mk 236), outer byte cast 893, cross3f+SSE abs 911, typed collision 893 (+ SSE abs 831), point helpers 823, word/byte
+// flags + SSE abs 862/888 (+ outer byte cast 885), rotate_direction 799, entry test_bit 929, entry bit_vector_test 905;
+// s_item_definition + flag2, typed s_item attach fields, vector3f_add carrier, point_offset_along_vector nudges, dot3f,
+// vector_basis_cross, matrix_cross and game_seconds_to_ticks_round all tie 779 (4111 B); vector3f_scale settle 807,
+// vector3f_add_scaled 794, marker cross3f 784 (al 761), combined clean helpers 807, entry test_bit 858 (fr=0x14c);
+// bit_vector_test on bit 14 scores 761 (4109 B, eq 129, NOT kept: emits identical shr/test at bit 14 and gains only by
+// inline symbol-count phase alignment while raising aligned diffs 802 -> 946).
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

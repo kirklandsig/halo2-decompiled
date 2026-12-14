@@ -645,6 +645,16 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // 2 1182 (`5040 B`); `if/else` cluster test with existing `bit_vector_test` 1262 (`5128 B, fr=0xb0`); plain word `& 2`
 // on weapon `+0x16c` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body
 // unchanged at 1101.
+// M3 lane GD r77 (12 compiled untried clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac,
+// ins=1277/1284, al=866, mk=185; body unchanged): direct pool indexing for `weapon`, `memcpy` for `target.point`/
+// `aim_position`, `word grenade_type`, `else if` gate chain, negated `!(a < b)` range checks (`al=912, mk=187`), and
+// 3-use `aim_dir` pointer (`al=868, mk=183`) all tie 1101 (`5112 B, fr=0xac`); 2-use `dword *seed` in special mode
+// 1098 (`5112 B, al=876`, -3 under bar); 3-use `special_type` 1032 (`5120 B, fr=0xb4, al=873, mk=225`), 3-use
+// `special_mode` 1036 (`5128 B, fr=0xb0, al=891, mk=198`), and `real_truncate` for `period` 1036 (`5116 B, fr=0xb0,
+// al=826, mk=188`, NOT kept: all three grow frame away from retail's `0xa4`, worsen `mk`, and cache fields or add a
+// stack spill absent in retail); State 2 `is_second` bool 1121 (`5096 B, fr=0xb4`); nested `!actor->unknown488` alert
+// chain 1263 (`5112 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
