@@ -2260,6 +2260,12 @@ struct s_actor_looking_structure_view
 // named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
 // direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
 // alignment dot3f with its arguments swapped 4. Body unchanged.
+// M3 lane 3 r386 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4). Second-sort ranks re-read,
+// unchanged (v.i 0x18008 over axis j 0x14008; v.k ties axis j, the first sort having put axis j first). Forms: a pointer
+// to the actor's facing taken ahead of the sector test, used for the forward copy and the loop's copy, 147 (927 B);
+// the trig arguments as `(double)angle` 52 (first +0x15b); forward declared ahead of the sector test 15 (first +0x76);
+// a direction pointer formed after the copy, used by the rotation, the loop's trace and the score, 67 (first +0x55);
+// the angle declared `double` 80 (first +0x55). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2947,6 +2953,16 @@ struct s_actor_looking_turn_request
 // (`2012 B, fr=0xcc`); `bool valid` alone 543 (`2000 B, fr=0xd0`); both `bool valid` and `bool looking_valid` 547
 // (`1996 B, fr=0xd0`); `&actor->forward` pointer local 548 (`1992 B, +0xc`). `0x1fdd90` stayed expanded in all 14 forms.
 // Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane GD r84 (15 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
+// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
+// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
+// fr=0xcc, c=27; body unchanged): separate `other_side` turn bool, split cosine declarations with `forced` first,
+// outer-scope `marker`, De Morgan override and looking case 0-1 guards, flipped nested `if (!allow_turn)`, turn-block
+// `forward` declared before `aiming`, and chained entry forward copies all tie 442 (identical code); `output->
+// attention_selected` 444 (`2016 B`); `output_flags` local 447 (`2016 B`); `request.side = (short)(yaw <= 0.f)` 460
+// (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
+// (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
+// 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

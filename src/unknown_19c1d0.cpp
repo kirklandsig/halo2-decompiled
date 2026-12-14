@@ -1081,6 +1081,32 @@ struct s_flagged_keys
 // with bottom `>=` break 74 (`416 B`); cursor struct constructor with `while (!occupied && next)` 130 (`393 B`, breaks
 // `0x19c190`); local copy with bounds-check helper in a `while` loop 140 (`380 B`, breaks `0x19c190`). Body unchanged
 // at 65.
+// M3 lane GD r82 (14 valid untried compiled fast trials with all 8 matched peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH every run, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on clean 65 base (8), direct `((s_level_datum *)data->data)[datum_index & 0xffff]` indexing,
+// a flagged-elements pointer local, and a post-store flagged bool after `keys[count++]` tie 65 (same code); slot
+// pointer before inc and slot reference with post-inc 66 each (`+0x90`); single `for (long i = 0; table && i <
+// table->count; i++)` 134 (`384 B`); two-statement `flagged.count++; flagged.elements[flagged.count - 1]` and
+// incremented-count `[next - 1]` 152 each (`371 B`). On the one-use key-before-count 51 base (+0x11d, 6): a search-
+// result local, guarded `while` scan, local-copy start helper with plain `while`, and `s_record_pool *&` reference
+// scan all tie 51 (still hoisting `[ebx+0x38]` into `edi`); in-place index start/advance with `do-while` drops GB
+// r133's 49 to 34 (`393/393 B, +0x115`, `test edi, edi` + both `[ebx+0x38]` reads without a local copy, held as a
+// diagnostic lead; plain `while` variant 143 at `382 B`). Body unchanged at 65.
+// M3 lane GD r85 (21 valid untried compiled fast trials across 2 batches with all 8 matched peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH every run, 0 caveats; control 65 at 400/393 B,
+// +0x91; body unchanged): on clean 65 base (11), a 4-byte element struct with `operator=` (plain `inline`,
+// `__forceinline`, split index, or `long const &` parameter) plus an index-adding method, a 2-argument index-and-value
+// setter method, 5-use `long &` to `flagged.count`, 3-use `long (&)[50]` to `flagged.elements`, Loop-2 `<< 3` datum
+// indexing, Loop-2 pointer to `datum->value`, and `c_array_sorter` declared ahead of `qsort` all tie 65 (same code);
+// Loop-1 `if (!(entry->flags & 1))` / `else` scores 101 (`400 B, +0x35`). On Loop 3 (10): a local
+// `s_record_pool_iterator` copy initialized by a file-local `__forceinline` start helper reaches 0 (`MATCH 393/393 B`,
+// all 8 peers `MATCH`) on the one-use key-before-count 51 base with a plain `for` loop and advance helper, a plain
+// `while` loop and advance helper, or a plain `for` loop with inline `++cur.index < cur.data->high_water_index` (and
+// 14 at `393/393 B, +0x91` on the clean 65 base; held as a patch, NOT kept: per-site inline twin of the shared walk,
+// and disproving that a hand-inverted `do-while` is needed); in-place plain `for` start/advance without a local copy
+// hits 49 (`393 B, +0x115`, `index++`) and 34 (`393 B, +0x115`, `index + 1`), while in-place start/advance with a
+// local index reference, a no-copy bounds helper with `do-while`, and a scoped Loop-3 pool local all tie 51 (`gcmp=0`),
+// and peeling the first bit check scores 178 (`429 B, +0x0`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

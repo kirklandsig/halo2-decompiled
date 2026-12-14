@@ -2017,6 +2017,32 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // first 213 (659 B); the closing store as `g_4e647a |= failed;` 187 (652 B, under the bar); the `unscaled` local
 // dropped for `flags & 4` at each use 229 (650 B); the fallback level counter `short` 188 and `waited` initialised
 // false 188 (both the same code). Body unchanged.
+// M3 lane GC r80 (21 untried compiled fast trials + 1 inline-depth diagnostic + 2 repros with all 9 matched peers
+// 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted,
+// 0 caveats; control 188 at 651/658 B, +0x16, al=101, mk=56; body unchanged): on HEAD 188: `0x12c960` assigning
+// `result = texture` in both arms of `(long)texture->Common <= 0` 213 (`661 B`, all 9 peers MATCH); extracting all 5
+// flag bits into bools 238 (`677 B`, breaks `0x12c450` 15); `bool scalable` + `!(bias < bitmap->minimum_scale)` 186
+// (`661 B`, -2 under keep bar, extra `movss`); `0x12de70`-style two-`if` throttle, nested `!(bitmap->flags & 0x80)`,
+// `for (long i = 0; i <= 2; i++)`, and a file-local inline default-texture helper taking `bitmap->type` all tie 188
+// (same code); uninitialised `result` with `if (unscaled) result = NULL; else` 209 (`661 B`); `s_physical_object *`
+// local in `0x12c990`'s `else if` ties 188 (breaks `0x12c990` 8). On single-assignment `E1` + repeated `priority = 2`
+// + `failed = true` switch + loop priority `2` (220, `669 B`): `0x12c960` split-assign 224 (`671 B`, all 9 peers
+// MATCH); 5 flag bools 249 (`686 B`, breaks `0x12c450` 15); `bool scalable` + `!(bias < minimum_scale)` 232 (`679 B`);
+// `0x12de70`-style throttle, `do { ... } while (++i < 3);` loop, and `#pragma inline_depth(1)` diag all tie 220 (same
+// code); `s_physical_object *` local in `0x12c990` ties 220 (breaks `0x12c990` 8). On nested both-arm `result =
+// shared` (repro 152 at `661 B, +0x38, al=41, mk=24`) and delayed `result = shared` + `switch (g_4e6474)` (repro 86
+// at `658/658 B, +0x97, al=45, mk=27`): `NULL, NULL` loop out-pointers, `i <= 2`, and the `bitmap->type` default-
+// texture helper all tie `152` / `86` (same code, `EBX = 0` after `0x12c990` still not coloured); `s_physical_object *`
+// in `0x12c990` ties `152` (breaks `0x12c990` 8). Body unchanged at 188.
+// M3 lane 3 r386 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH unless noted; control 188 at 651/658 B). Retail's scan, the inlined `0x12c990` else arm, masks the
+// block index twice and loads the block time last (into ESI, just before its store), where ours masks once and loads
+// the time into EBX first, which keeps the zero constant out of EBX. Forms with the scan written out by hand instead
+// of the call (each unrolls): the physical block named in its own statement ahead of the time store 306 (738 B,
+// breaks `0x12c450` 12); that with the time read into a local just before the store 306 (same code); the candidate as
+// a conditional expression on the resident flag inside the index test 306 (738 B, breaks `0x12c450` 12); a
+// count-down walk over the three block indices through a `long const *` 320 (758 B, all peers MATCH); the block
+// time stored ahead of the entry lookup 300 (734 B, breaks `0x12c450` 12). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -1983,6 +1983,30 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // on bits 7/4 only 502, zero-fill macro on `used` 508 (`al=102, mk=70`), early-return `loop_path_start` 565
 // (`3280 B`), and complemented `sound_inside_gain` 742 (`3302 B, +0x27`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body
 // unchanged at 302.
+// F598. The distance still takes XMM2 at +0x2a6. portal_path_fraction and interpolate_real with
+// function_10e8e0 or the local cubic 617 (XMM0 only through division), nested 770. function_2922b3
+// on distance, both limits or both with square 771/771/769, on log input or both log limits 314/315.
+// function_22aff2 on distance, both limits or log input 305/305/302. function_22aff5 unresolved.
+// s_tag_reference links or a location view at +0x14 302. byte_flags_set on low flags 454, active
+// set 510, both 525, also the clear 525. data_find_index with data_datum_iterator_set_current
+// on first or both scans 527/530 (NONE in EBX, 3305 B), both with data_next_absolute_index_inlined
+// 305. data_datum_index walking by handle 616/737 or by slot 596/659 for first/both scans.
+// loop_path_get returning NULL for NONE at search, both tag tests, start, level update or all
+// 533/538/534/547/558. s_decibel_constant at pool +0x10 632 (six floor reads), immediate constructor
+// or encoded word 639 (five reads). Plain level in choices 305, targets 302, all three 629, also
+// loop_path_linear input 632. Body unchanged.
+// M3 lane GC r83 (15 compiled untried single-file fast trials with all 9 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 MATCH every run, 0 caveats on 0x18ae80; control 302 at
+// 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): typed 0x24-byte `s_bsp3d_disk *portals` replacing raw `* 0x24`
+// offsets, De Morgan `target->audible`, dropping `scaled` in `loop_path_linear`, and fade `!(bool)((sound->flags >> 9)
+// & 1)` without `(dword)` cast all tie 302 (`3327 B, fr=0x4e0`); 3-use `long &detail_slot` reference 305 (`3327 B`);
+// detail ternary + nested `if (index != NONE)` 449 (`3311 B`); explicit `if/else` for target bits 7 and 4 454 (`3334 B`);
+// direct `type == 0 && source != NONE` without `loop_path_source` 538 (`3304 B`); guarded hoisted override `gain` 623
+// (`3302 B, +0x2e`); `decibels.value = 0.0f` upper clamp in `loop_path_decibels` 638 (`3331 B`); `if (value > 0.0f)` in
+// `loop_path_logarithmic` 640 (`3295 B`); factored smoothstep `f * f * (3.0f - f * 2.0f)` 670 (`3327 B, +0x27`);
+// combined repair mask `sound->flags & 6` 756 (`3302 B`); duplicate `if/break` loop 940 (`3302 B, +0x16`); fade
+// `fabs(0.0f - gain) < 0.0001f` 263 (`3327 B, +0x2a6`, NOT kept: inserts a spurious `fchs` retail does not have, only
+// re-aligning the 1-insn `approach_126660` shift). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -677,6 +677,22 @@ extern s_map_name_193010 const g_444cd0[11] = {
 };
 
 struct s_map_preset_193010 { long preset; long map_id; long weight; };
+/* The two short preset lists serve types 11 and 12, then type 2. */
+extern s_map_preset_193010 const g_445218[5] = {
+    { 2, 10, 8 },
+    { 2, 40, 4 },
+    { 2, 50, 6 },
+    { 2, 30, 1 },
+    { 4, 10, 1 },
+};
+extern s_map_preset_193010 const g_445258[6] = {
+    { 0, 50, 16 },
+    { 0, 80, 12 },
+    { 0, 20, 6 },
+    { 7, 50, 2 },
+    { 9, 50, 1 },
+    { 9, 20, 1 },
+};
 extern s_map_preset_193010 const g_444fc0[14] = {
     { 1, 10, 16 },
     { 1, 50, 14 },
@@ -732,21 +748,6 @@ extern s_map_preset_193010 const g_445188[12] = {
     { 18, 30, 1 },
     { 20, 40, 1 },
     { 27, 70, 1 },
-};
-extern s_map_preset_193010 const g_445218[5] = {
-    { 2, 10, 8 },
-    { 2, 40, 4 },
-    { 2, 50, 6 },
-    { 2, 30, 1 },
-    { 4, 10, 1 },
-};
-extern s_map_preset_193010 const g_445258[6] = {
-    { 0, 50, 16 },
-    { 0, 80, 12 },
-    { 0, 20, 6 },
-    { 7, 50, 2 },
-    { 9, 50, 1 },
-    { 9, 20, 1 },
 };
 
 void function_212f40(long preset, s_game_variant *variant);
