@@ -76,6 +76,12 @@ typedef void (__stdcall *port_library_call)(void);
 PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
 PORT_IMPORT port_library_call __stdcall GetProcAddress(void *library, const char *name);
 PORT_IMPORT int __stdcall FreeLibrary(void *library);
+/* the calling thread's error mode: with these two set, the loader tells
+   only its caller of a library it cannot load, and shows no error window
+   (SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX) */
+PORT_IMPORT unsigned long __stdcall GetThreadErrorMode(void);
+PORT_IMPORT int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *before);
+#define PORT_NO_ERROR_WINDOWS 0x8001ul
 
 /* ---- the C library's (msvcrt.dll) ---- */
 
@@ -928,10 +934,25 @@ int port_host_shared_close(void *block)
 
 /* ---- libraries loaded at run time ---- */
 
+/* A library that cannot be loaded gives NULL and nothing else. Without the
+   error mode, Windows may show a window for a library it finds but cannot
+   load (one of that library's own libraries missing, or a file that is
+   not a library of this kind) and wait for a click there, which a run
+   without a desktop would never get. The mode is the calling thread's
+   own, and is put back after the load. POSIX's NULL name, for the program
+   itself, is not given. */
 void *port_host_dlopen(const char *name, int flags)
 {
+	unsigned long before;
+	void *library;
 	(void)flags;
-	return LoadLibraryA(name);
+	if (!name)
+		return NULL;
+	before = GetThreadErrorMode();
+	SetThreadErrorMode(before | PORT_NO_ERROR_WINDOWS, NULL);
+	library = LoadLibraryA(name);
+	SetThreadErrorMode(before, NULL);
+	return library;
 }
 
 void *port_host_dlsym(void *library, const char *name)
