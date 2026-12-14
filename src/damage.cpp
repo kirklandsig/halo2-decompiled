@@ -4756,6 +4756,16 @@ enum
 // `0xd8cb0`-style `(char)(info->flags & 0x80) == 0`, a separate 16-byte-header tag struct member `&->effect` (HEAD and
 // `229`), `TEST_FIELD_BIT` on `body_children`/`shield_children`, and `i = i - 1` on `229` all tie 309 / 229 (same
 // code). Body unchanged at 309.
+// M3 lane GB r146 (17 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH unless noted, 0 caveats;
+// control 309 at 1885/1880 B, +0x21, al=304, mk=228; repro of held `229` lead 229 at 1881/1880 B, +0x32, al=228,
+// mk=174; body unchanged): reordering `function_d9b60` to `(data, object_index, definition, friendly)` breaks
+// `0xd82e0` (2) and ties 309 HEAD / 229 `229`, while `(definition, data, object_index, friendly)` keeps `0xd82e0`
+// MATCH and ties 309 HEAD / 229 `229` (restored); pre-`0xd9b60` `owner` pointer across all 4 owner sites (HEAD/229),
+// `walk_flags` local (HEAD/229), `!i` at all 7 `i == 0` sites (HEAD/229), `object_count++` in the fast-path walk
+// (HEAD), two-step `jpt` definition lookup (`229`), split `accumulator.flags |= 1; |= 0x40;` (`229`), `drop_shield`
+// local (`229`), top-scope `i` `while` loop (`229`), and `real zero = 0.0f` in the kill block (`229`) all tie
+// 309/229 (same code); `if/else` body-vitality clamp (`229`) 251 (`1895 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

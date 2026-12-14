@@ -902,6 +902,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `vector3f_add`) + target reuse + `!function_210770` 1589 (`7104 B`, masked 316), + `!function_210770` + case 5 order
 // + `vector3d_from_points3d` 1508 (`7120 B`, masked 316), + `vector3d_from_points3d` + `vector3f_add_scaled` + target
 // `dot3f` 1506 (`7116 B`, aligned 1188, masked 345). Body unchanged at 1509.
+// M3 lane 15 r227 (reduced-image screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0 and 0x146650,
+// MATCH each run; control 1509 at 7132 B, frame 0x1ac). Retail keeps the input length in XMM2 from the root to the
+// arrival test (its zero arm copies the zero into it); ours reloads the length's stack cell. Forms: the zero-length
+// input falling back to the facing copy (not a second field read) 1591 (7120 B); the last-entry flag and entry pointer
+// declared at the path block 1658; the scale and threshold declared after the radius 1639; the radius's no-block arm
+// first (test negated) 1508 (an arm swap, not kept); the once-only request testing a unit-index local declared ahead
+// of it 1611. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
