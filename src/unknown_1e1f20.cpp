@@ -1807,6 +1807,24 @@ void swarm_leader_detach(long actor_index);
 // for `actor->unknown00a[0]` or `function_x66da2b`'s second argument, `prop_iterator.data->data +
 // prop_iterator.data->size * prop_iterator.index`, `slots` local inside `if (handler->stop)`, and raw offset memory
 // clear all tie 297 (996 B, fr=0x24). Body unchanged at 59.
+// M3 lane GC r74 (18 untried compiled fast trials + 2 controls with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980 B, fr=0x20; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the
+// 4-form (6 trials), `s_slot (&slots)[4]` array reference and `if ((stop = ...) != NULL)` assignment tie 4 (`980 B,
+// fr=0x20, +0x40`); testing `g_46eeb8[actor->slots[slot_index].type]->stop` then naming `handler` inside `if` 22
+// (`980 B, fr=0x20, +0x31`, `call dword ptr [ecx+0x1c]`, `lea` still ahead of `test`); `t_slot_proc const *` and
+// `t_slot_proc const &` to the `stop` field flip to 299 (`996 B, fr=0x24`, materializing `add eax, 0x1c`); naming
+// `short type` then `handler` inside `if` 300 (`996 B, fr=0x24`). On handler-named H (12 trials): testing
+// `handler->stop` while calling `g_46eeb8[actor->slots[slot_index].type]->stop(...)` snaps back to the 4-form (`4` at
+// `980 B, fr=0x20, +0x40`, proving the second slot-type read makes CSE hoist the slot `lea` before the handler loads);
+// combining `clump_index`, `unit_index`, `other_index` and `view_index` 295 (`996 B, fr=0x24`); `t_slot_proc const *`
+// to `handler->stop` 299 (`996 B, fr=0x24`); combining all five actor-field locals (`unknown00a`, `unknown07c`,
+// `+0x3f4`, `+0x1c`, `unknown018`), `short type` with direct table lookup plus `clump_index`/`unit_index`,
+// `if ((handler = ...)->stop)`, a file-local inline `s_data_datum_iterator` step using
+// `data_next_absolute_index_inlined` (with or without a `prop` local), a typed 12-byte participant array inside the
+// `0xbc`-byte joint entry, `s_slot (&slots)[4]` with `s_actor_view &owner`, `long const &` to `prop_walk.index` with
+// `clump_index`/`unit_index`, and copying `value` into a bool local for both uses all tie 297 (`996 B, fr=0x24`). Body
+// unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

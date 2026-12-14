@@ -2319,6 +2319,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // declared at function scope 418; scan 2's index named `j` 418 (the three the same code); the fallback vector declared
 // at function scope 593 (2082 B); the opposite index and distance declared ahead of the samples local and the delta
 // 593 (2095 B). Body unchanged.
+// M3 lane GB r137 (16 untried compiled fast trials checking 0x22750, 0x22c30, 0x24550, 0x146020 and caller 0x23690 all
+// MATCH unless noted, 0 caveats; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD, stepping a sample
+// pointer in scan 1 alone gives 641 (`2054 B, fr=0x20`, breaks `0x23690` `220`), in scan 2 alone gives 513 (`2025 B`)
+// with `distance_sq3f` and 562 (`1988 B`) with `length_sq3f`; `vector3f_assign` on `fallback` alone 419 (`2094 B`);
+// shared `closest_distance` reset ahead of `delta` (keeping `first` after `second`) 419 (`2094 B`); `first` ahead of
+// `second` with ternary `fraction` 439 (`2088 B`); short-circuit `!second || (fraction = ...) <= 0.0f` tail 425 (`2100 B`);
+// `do...while` loops disable 4x unrolling (scan 1 alone 971 at `1724 B` and both scans 1612 at `1088 B`, both breaking
+// `0x23690` `204`; scan 2 alone 1092 on HEAD, 1093 on `source->entries`, 1119 on the `0x2c` lead with or without early
+// `opposite`); a 3-argument byte-stride inline element getter at all 6 sites with `k,j,i` dot and length-squared gives
+// 640 (`2043 B, fr=0x20`, dual scan-2 walkers, `nearest` in memory); on the `0x2c` lead, `offset.n[0..2]` with single-
+// diff `k,j,i` distance drops the `offset` home (`562`, `2103 B, fr=0x20`), and short-circuit `!second || ...` keeps
+// `fr=0x2c` and 580 insns at 531 (`2136 B, +0x9`, `nearest` still in memory). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
