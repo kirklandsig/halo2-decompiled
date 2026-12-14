@@ -2883,6 +2883,33 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `bool dual_wielding` + `id` locals for `104`/`108`/`10c`/`110` 852 (`3449 B, fr=0xd8`); commuted `bounds_112070` +
 // non-inline `function_0b6760` on all 4 channels 880 (`3353 B, 47 calls, 1 caveat`). Still BLOCKED-BY overlay-loop
 // `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GC r75 (15 compiled untried single-file fast trials with all 6 matched peers 0x10f890, 0x111590, 0x1130f0,
+// 0x113410, 0xb6760 and 0xcd660 MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, fr=0xd4, al=293,
+// mk=143; body unchanged): on 677, typed `s_unit_definition` from `object_tag_definitions.h` and `while (i < 3)`
+// overlay loop tie 677 (identical code); `state->channel_start` at all 5 non-zero sites 679 (`3403 B`, loop
+// `channel_play` still expanded), + `id` copied inside `if` (`do/while` / `for`) 708 / 789 (`fr=0xd0`/`0xcc`,
+// `for` expands `0x11df30` with `channel_play` still expanded); `for (++i)` + two-step ratio 736 (`3346 B, fr=0xd0,
+// 2 fpatan`); `cross3f` / `cross3f_staged` alone 750 / 742 (`fr=0xdc`); single `channel_dc.sample` with local weight
+// 745 (`fr=0xd8`); calling existing `function_1427f0` (`/Ob1`) 1060 (`3039 B`, stays a call). On the held `617` base
+// (`3417 B, fr=0xd4, +0x2b4, 2 fpatan`, match-only): `matrix3x3` 2-stmt `project_112070` (`(k*z + j*y)` then `+= x*i`)
+// ties 617 (`al=30, mk=12`); `state->channel_start` at all 5 non-zero sites + `function_1427f0`-style returning
+// `project_112070` 606 (`3408 B`, confirms retail checks `has_graph()` at single-wield `0x10c`), + `while (i < 3)` 646
+// (`0 fpatan`, confirming only `for`-header step expands `0x11df30`), + `id` copied inside `if` / direct `overlays[i]`
+// 676 / 677 (`fr=0xd0`, loop `channel_play` still expanded). Still BLOCKED-BY overlay-loop `channel_play` expansion
+// and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GA r140 (18 untried compiled single-file fast trials with all 6 matched peers 0x10f890, 0xb6760, 0xcd660,
+// 0x111590, 0x113410 and 0x1130f0 MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// 43/41 calls, 0 fpatan, al=293, mk=146; body unchanged): `do ... while (i != 3)`, Yoda `0.0f > ratio` (with `ratio >
+// 1.0f` or `1.0f < ratio`), `id.valid()` in the overlay loop only (`al=291, mk=149`), `-(real)` cast in
+// `bounds_112070`, and existing `vector2d_from_points2d` on `relative` all tie 677 (`3405 B`); 3-statement overlay
+// ratio (`ratio = raw; ratio *= 0.5f; ratio += 0.5f;`) 656 (`3403 B, al=280, mk=140`, same split-expression code,
+// NOT kept: match-only); ternary `active` clear 669 (`3403 B, al=294, mk=147`, same code as conditional `active =
+// false`, NOT kept: match-only); positive De Morgan `&&` `active` 674 (`3404 B`); `wa = weight - wb` 679; `wb` before
+// `wa` 687; inverted `!active ? 0.1335f : 0.267f` at both slot updates 685; `(control->flags & 2) != 0` 691;
+// `state->has_graph() && state->channel_start` at single-wield `0x10c` only 695 (`3373 B`); a plain inline overlay
+// play-and-sample helper outlines at 729 (`3342 B, 42/41 calls`); `for (i != 3)` (alone or with `0.0f > ratio`) and
+// `for (3 > i)` all 746 (`3350 B, fr=0xd0, 2 fpatan`, loop `channel_play` still expanded). Still BLOCKED-BY
+// overlay-loop `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3443,15 +3470,12 @@ void function_114c60(long arg_0)
     *(real *)((byte *)local_0 + 0x208) += local_12;
 }
 
-struct s_bit_owner;
 long function_10eef0(long arg_0, bool arg_1, bool arg_2);
 void __stdcall function_bf600(long arg_0, real arg_1, s_animation_frame_event const *arg_2);
 void function_e6a20(long arg_0, long arg_1, bool arg_2, bool arg_3);
 void function_e6b00(long arg_0, long arg_1, long *arg_2, long *arg_3);
 bool function_bfc90(long arg_0);
 void c_animation_channel_data_get(c_animation_channel const *arg_0, s_animation_data *arg_1);
-bool function_10eea0(s_bit_owner *arg_0, short arg_1);
-byte *function_10ee70(s_bit_owner *arg_0);
 long bit_vector_count_bits(dword const *arg_0, long arg_1);
 transform4x3f *function_ba160(long arg_0, transform4x3f *arg_1);
 void c_animation_channel_node_position_get(c_animation_channel const *arg_0, point3f *arg_1, real arg_2, short arg_3);
@@ -3489,7 +3513,7 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // control pointer in EAX and the object at +0x20, and retail passes the channel's +0x14/+0x16 words whole to
 // 0xe6a20 where ours passes bools. The frame form scores 681 with a body of 2579 bytes against retail's 2577, so
 // the original stands. BLOCKED-BY 0xe6a20 (its parameters) and 0xe6b00.
-// score 557 (was 566): earlier 566 (was 621), earlier 511 (was 670; 713 before round 92): frame 0x7c versus native 0x80; request/control/tag homes,
+// score 548 (was 557): earlier 566 (was 621), earlier 511 (was 670; 713 before round 92): frame 0x7c versus native 0x80; request/control/tag homes,
 // request-byte normalization and selected validity expansion remain. Both arguments stay on the stack; ret 8 agrees.
 // Earlier 666 (was 666): this round found no gain - the request pointer's three stack re-reads still need a
 // pointer-to-parameter or volatile spelling the lane rules do not allow, and the const-reference spelling
@@ -4044,6 +4068,31 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // all tie 557 (identical code); ternary `local_4`/`local_5` init 693 (`2588 B`); tracking `local_28` inside `if
 // (function_111651)` 696 (`0xdd360` DIFF), with flag `local_30 = false` 707 (`2596 B, fr=0x80, +0x28`). Still
 // BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body unchanged at 557.
+// M3 lane GB r139 (15 untried compiled single-file fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
+// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH every run; control 557
+// at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=178, mk=69; body unchanged): nested request `if`s, pelvis object local,
+// `while` periodic weapon loop, nested periodic resource guard with `stored_names` pointer, and tail `unit_index =
+// arg_0` local across all 13 tail calls all tie 557 (identical code); swapped `!(local_2->unknown6e & 1)` first on
+// main's ternary 557 (`al=180, mk=71`); `is_idle` bool local before clear guard 556 (`2573 B, al=175, mk=69`, -1 under
+// bar); dropping `active_flags` in `channel_9c` and `channel_bc` only 558 (`2575 B, mk=62`); a local for the state
+// mode in the parent arm 603; `local_23` ahead of `local_21` with `(short)local_17 + 1` 615 (`2574 B`); `local_30 =
+// !local_28` with `local_28` kept 615 (`2595 B, +0x28, fr=0x80, 701/703 insns`) and `need_change` + `local_30 =
+// local_6 || !local_28` 633 (`2609 B, +0x28, fr=0x80`); re-fetching `UNIT_ANIMATION_CONTROL` in `channel_9c` only 620
+// (`2586 B`), in `channel_dc`+`channel_9c` 628 (`2588 B`); dropping `local_33` and `local_34` while keeping `local_36`
+// 710 (`2654 B`). Still BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body
+// unchanged at 557.
+// M3 lane 15 r226 (fast screens with 0x10ee70, 0x10eea0, 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760, 0xdd360 and the rest of 0x10ee70's file, all MATCH; control 557 at
+// 2573/2577 B). Kept: 0x10ee70 and 0x10eea0 are members of the animation data record (retail forms the record's
+// address afresh for each of the two calls, as a member call's `this`, although EDI still holds it from the 0x1c7380
+// call), 548 at 2577/2577 B; the same two as free functions taking the record pointer 557 (same code as before). On
+// 548: the three tail guards through the existing field-bit test macro 638 (2595 B); the decision cleared beside
+// `local_29` and set by `if (local_6 || !local_28)` 530 (2582 B, match-only flag); the pool global named once for the
+// entry lookup 546 (retail's base/index order at both lookups; one-use local, match-only); the three tail channel
+// pointers declared together ahead of the first tail guard 613 (2578 B); the 0x10f430 flags argument written
+// `0x401 | local_9` 548 (same code). Left: the decision byte (frame 0x7c against 0x80), the 0xe6a20 word arguments,
+// the tail's EBX (control pointer here, unit index in retail) and NONE kept in ESI from the periodic block on.
+// Still BLOCKED-BY contributor 0xe6a20.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
@@ -4136,9 +4185,9 @@ bool __stdcall function_111650(long arg_0, long *arg_1)
                                 s_animation_data local_18;
                                 c_animation_channel_data_get(&local_2->channels[0], &local_18);
                                 vector3f local_19;
-                                if (function_10eea0((s_bit_owner *)&local_18, (short)local_17))
+                                if (local_18.function_10eea0((short)local_17))
                                 {
-                                    long local_20 = bit_vector_count_bits((dword *)function_10ee70((s_bit_owner *)&local_18), local_17 + 1) - 1;
+                                    long local_20 = bit_vector_count_bits((dword *)local_18.function_10ee70(), local_17 + 1) - 1;
                                     transform4x3f local_21;
                                     function_ba160(arg_0, &local_21);
                                     point3f local_22;

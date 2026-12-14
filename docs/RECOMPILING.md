@@ -760,3 +760,17 @@ second level starts at 376 s (was 571 s). `port/link/README.md` and
 `port/online/README.md` list the open stops; one of them, a shape built in
 a stack buffer that is not declared aligned, is a game-source fix held for
 its owner.
+
+Since #2101 (2026-12-14) the Vulkan backend's frames equal the software
+path's: in the 30 s whole-game check 140 frames are compared, and no pixel
+and no depth buffer is apart (before it, 66 of 146 frames were). The shader
+reads each texel, weighs each pixel's corners and blends in the software
+path's own steps. The online game test's host now does a misaligned
+aligned SSE move itself when one faults, so the held stop passes in the
+test without a game-source change (16 of 16 runs across 6 maps);
+`--no-sse-fixup` brings the fault back. Stop 13, a rare fault at the switch
+to the second level, is traced to the Vulkan backend writing a render
+surface's image back over memory the texture cache had already handed on;
+its fix is the next graphics round. `link.py --stand-in` lets a
+measurement pass one open game-source stop without changing the game
+file.
