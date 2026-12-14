@@ -1955,6 +1955,23 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `661 B` without nested `g_4e6470`): direct `bitmap->hardware_common` in `0x12c960`, `unsigned long i` + `case 2`/
 // `__assume(0)`, `s_record_pool *blocks` local in `0x12c990`, and `long now = g_4e6464->time` in `0x12c990` all tie
 // `151` (all 9 peers MATCH); early-return `0x12c960` `184` (breaks `0x12c960` 26). Body unchanged at 188.
+// M3 lane GC r72 (24 compiled untried fast trials + 1 repro across 2 batches with all 9 matched peers 0x12c960,
+// 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats;
+// control 188 at 651/658 B, +0x16; body unchanged): on HEAD 188: removing the second early return and naming
+// `throttle_mode`/`throttle_type` both tie `188` (`651 B`, same code); `priority = 2` under `if (!restricted)` without
+// the second early return `193` (`645 B`); full single-exit (both `0x200` and shared-return structured) `197` (`661 B`,
+// with `failed = true` switch `198` at `669 B`, same `198` keeping early `0x200`); `if/else if` type fallback with
+// `failed = true` `199` (`670 B`); positive `if (bitmap->flags & 0x200)` single-exit without the second early return
+// `222` (`668 B`); splitting `0x12c960` on `(long)texture->Common > 0` `205` (with `E1`-style priority + `failed = true`
+// `220`, both break `0x12c960` 14). On `E1` (`0x12c960` `result = texture` before build) + repeated `priority = 2` +
+// `failed = true`: removing the second early return `216` (`665 B`), full single-exit `220` (`669 B`), `switch (g_4e6474)`
+// single-assign `223` (`670 B`), `throttle_mode`/`throttle_type` `224` (`671 B`). On the held `65`/`78` leads (match-only:
+// `E1` in `0x12c960`, repeated `priority = 2`, duplicated or delayed `result = shared`, `failed = true` switch): full
+// single-exit on both-arm `result = shared` matches `65` byte-for-byte (`656/658 B, +0x38, 223/223`, keeping retail's
+// early `ret 8` before `push edi`; `waited = false` at top ties `65`, `if/else if` type `72` at `658 B`, `!loaded` first
+// `98`, positive `0x200` single-exit `183`, removing only the second early return `220`, `switch (g_4e6474)` `69` at
+// `656/658 B, +0x97`, restoring retail's `restricted`/`result` slots); full single-exit on after-throttle `result = shared`
+// `78` (`658 B, +0xcd`, with `D3DResource *` switch local `76` at `654 B`, positive `0x200` `182`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
