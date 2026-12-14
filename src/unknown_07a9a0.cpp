@@ -2692,6 +2692,23 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // or 1093 with split capacity bounds: preserves `ret 4` and all 18 peers `MATCH` while `0x63220`/`0x193300` stay calls
 // and top `0x192e60` still expands); caching `long state = session->state` at entry flips to `ret 8` (breaking
 // `0x6d4c0` 242 and `0x73530` 8) at 858 on HEAD and 1056 on the `0x63220` base. Still BLOCKED on top `0x192e60` inline.
+// M3 lane GD r78 (20 untried compiled fast trials + 2 repros across 2 batches with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
+// 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control
+// 855 at 2796/2828 B, +0x2, fr=0xd0, ret 4; body unchanged): clean `ret 4` trials (all 18 peers MATCH): testing
+// guest bits on `summary->players[i]` 858 (`2796 B`); inline `switch (variant->type)` `add_mask` minimum 839
+// (`2828 B, mk=470`, NOT kept: adds a jump table retail does not emit) and with `default: __assume(0)` 855 (same
+// code); `while` mask loops tie 855 (same code); scoped `machine_ids` + `memset` `long histogram[16]` with pointer
+// loops 906 (`2744 B, fr=0xb0, mk=416`); `while` histogram loops 897 (`word`, `fr=0xd4`) / 953 (scoped `long`,
+// `fr=0xb4, +0x8`); `function_1934b0` + `function_1933d0` max + `if (!balance_teams_by_count)` 861 (`2804 B,
+// mk=431`); replacing `ratings_*` with matched `function_193440`/`1934d0`/`1933d0`/`1933a0` ONLY in `teams =` and
+// the two `balance_teams_*` calls 813 (`2792 B, mk=412`, NOT kept: mixed-subset positional steering; replacing each
+// consistently across all sites gives `1933d0` 855 at `mk=356`, `1933a0` 866 at `mk=347`, `1934d0` 855, `193440`
+// 865, all three party helpers 861, all four 866 at `mk=319`, all four + `1934b0` + `if (!balance)` 860 at
+// `mk=288`, all four + `if (!balance)` + excess early return 869 at `al=1097, mk=313`). `ret 8` trials (breaking
+// `0x6d4c0` and `0x73530`): single-exit zero-early-return body 969 (`2944 B`), hand-expanded `0x193300` switch
+// 845 (`2844 B`), + hand-expanded `0x631f0` loop 924 (`2908 B`), + retail `0xb4` tail 894 (`2872 B, fr=0xb4, +0x7,
+// c=7, mk=343` — top `0x192e60` still expands). Still BLOCKED on top `0x192e60` inline. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

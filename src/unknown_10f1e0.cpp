@@ -2897,6 +2897,19 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // (`0 fpatan`, confirming only `for`-header step expands `0x11df30`), + `id` copied inside `if` / direct `overlays[i]`
 // 676 / 677 (`fr=0xd0`, loop `channel_play` still expanded). Still BLOCKED-BY overlay-loop `channel_play` expansion
 // and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GA r140 (18 untried compiled single-file fast trials with all 6 matched peers 0x10f890, 0xb6760, 0xcd660,
+// 0x111590, 0x113410 and 0x1130f0 MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// 43/41 calls, 0 fpatan, al=293, mk=146; body unchanged): `do ... while (i != 3)`, Yoda `0.0f > ratio` (with `ratio >
+// 1.0f` or `1.0f < ratio`), `id.valid()` in the overlay loop only (`al=291, mk=149`), `-(real)` cast in
+// `bounds_112070`, and existing `vector2d_from_points2d` on `relative` all tie 677 (`3405 B`); 3-statement overlay
+// ratio (`ratio = raw; ratio *= 0.5f; ratio += 0.5f;`) 656 (`3403 B, al=280, mk=140`, same split-expression code,
+// NOT kept: match-only); ternary `active` clear 669 (`3403 B, al=294, mk=147`, same code as conditional `active =
+// false`, NOT kept: match-only); positive De Morgan `&&` `active` 674 (`3404 B`); `wa = weight - wb` 679; `wb` before
+// `wa` 687; inverted `!active ? 0.1335f : 0.267f` at both slot updates 685; `(control->flags & 2) != 0` 691;
+// `state->has_graph() && state->channel_start` at single-wield `0x10c` only 695 (`3373 B`); a plain inline overlay
+// play-and-sample helper outlines at 729 (`3342 B, 42/41 calls`); `for (i != 3)` (alone or with `0.0f > ratio`) and
+// `for (3 > i)` all 746 (`3350 B, fr=0xd0, 2 fpatan`, loop `channel_play` still expanded). Still BLOCKED-BY
+// overlay-loop `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
