@@ -2223,6 +2223,43 @@ struct s_actor_looking_structure_view
 // up-axis pointer local between the fraction and the angle 50 (924 B), at the loop body's top 39, after the direction
 // copy 172 (911 B), after the angle 39; the 127 form with the fraction after the angle 127 (same code), and with the
 // up-axis pointer local between the angle and the fraction 50. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run unless noted;
+// control 4). In the shared rotation helper: cross i's second product spelled `axis->j * v->k` 4; that with cross k's
+// first product spelled `axis->j * v->i` 4; the dot spelled axis-first in each product 4 (the three 4s the same code:
+// the operand sort ignores spelling here); the cross terms through the existing cross3f into a local vector 73
+// (0x146320 75, 0x296e60 120); the versine unnamed, `(1.f - cosine) * dot`, 4 (0x146320 6 at 547 B). Body unchanged.
+// M3 lane 2 r227 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run unless noted; control 4). Rank
+// reading of the last sort: the candidate's i, j, k rank 0x18008, 0x14008, 0x14008 and the axis's 0x12008, 0x14008,
+// 0x10008; retail's operand sides need the candidate's k strictly above the axis j while its j stays at or under it
+// (the dot's j product keeps the axis first), so retail ranks the candidate's j and k apart, and its i at or under the
+// axis j. A redundant float pair in the shared helper's dot (diagnostic, moves every caller): on the j product 43
+// (0x296e60 and 0x146320 lost), on the i product 127 (928 B), on the k product 145 (926 B), two pairs on the j product
+// 144 (927 B), three 35, on the j and the k product 135 (927 B). Forms here: the sine named ahead of the call 14; the
+// cosine named ahead of the call 35; the up axis copied into a `vector3f const` local ahead of the loop and passed by
+// address 231 (941 B, frame 0xc0); the fraction declared bare at the array's scope and set to 1 in the loop 4 (same
+// code); a direction pointer stepped beside the counter for the copy, the rotation, the trace and the score 176. Body
+// unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4). Forms: a direction
+// pointer declared at the loop body's top and used only by the path probe and a flat score 127 (928 B); a `const`
+// direction pointer formed after the rotation for the probe and a dot3f score 127 (928 B); the dot3f score with an
+// up-axis pointer local between the angle and the rotation 39, declared beside the direction array 48; the up-axis
+// pointer between the fraction and the angle with a direction pointer for the probe and the grouped score 73.
+// Re-measured: the dot3f score with the up pointer between the fraction and the angle 50. Body unchanged.
+// M3 lane 3 r384 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4): the angle, then the
+// fraction, then the copy at the loop body's top 4 (same code); the loop's hit test read as `(byte)trace.unknown00` 14;
+// both hit tests so 14; the entry test as `object_index == NONE && !(unknown229 || direction_locked)` 4 (same code); the
+// facing copied once into a `vector3f const` local beside the array and copied from it in the loop 223 (940 B). Body
+// unchanged.
+// M3 lane 1 r244 (fast screen with 0x296e60 and 0x146320, MATCH each run unless noted; control 4). Pass-2 operand
+// ranks re-read, unchanged: v.i 0x18008 over axis j 0x14008 (cross k), v.k tying axis j (cross i, axis first from the
+// first sort). In the shared rotation helper: the versine declared ahead of the dot 4; each row written projection
+// term first 4 (both the same code); the three rows computed into named reals and stored after 155 (928 B; 0x296e60
+// 265, 0x146320 63); each row's projection and cross terms grouped in parentheses 67 (0x296e60 332, 0x146320 67); the
+// cross terms declared k, i, j 20 (0x296e60 32, 0x146320 18). Body unchanged.
+// M3 lane 15 r226 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4): the loop's hit test held in a
+// named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
+// direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
+// alignment dot3f with its arguments swapped 4. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2836,6 +2873,80 @@ struct s_actor_looking_turn_request
 // three flag declarations 445; `forced` declared with the three entry flags 445; the four cosine locals declared first
 // 442 (same code); the turn block reading the unit index at each use 442 (same code, as m3 lane 9 r76 measured). Still
 // BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GB r123 (11 untried clean single-file fast trials + 1 restored `/Ob1` diagnostic on 0x1fdd90's file, all 19
+// matched callees MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=417, mk=293):
+// `if (function_2967b0(...)) { valid = true; ... }` in case 2-4 540 (`2036 B, mk=269`), in override arm 535 (`2008 B,
+// mk=291`), in both 531 (`2028 B, mk=266`), + combat `if (0x30bf0 > 0) valid = true` with `long valid` 531 / with `bool
+// valid` 524 (`2020 B, fr=0xd0, mk=278`); `looking_mode` as `if/else-if` 440 (-2 under bar, `mk=316`); aiming stores
+// reversed (`aiming` before `field_xe66477`) 442 (`mk=295`); turn `request.side = desired_side ? 0 : 1` 442 (same code);
+// member-wise `point2f` init for `aiming`/`forward` 450 (`2032 B`); `output` pointer reused for `has_target_point` 445,
+// and for `output_mode` too 459 (`2008 B`). Restored diagnostic (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + both
+// `if (0x2967b0)` arms + `bool valid` 596 (`1948 B, +0x12, fr=0xc8, mk=150`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GB r126 (15 compiled untried clean single-file fast trials + 1 restored `/Ob1` diagnostic, all 19 matched
+// callees MATCH every clean run, 0 caveats on 0x298370; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=356, mk=183):
+// per-path direct `field_x6f2625` writes with a single `if (!looking_valid)` fallback 551 (`2048 B, +0xc, fr=0xc8,
+// mk=156`, same code as `long` or `bool`), + file-local inline override-active helper 529 (`2028 B, +0xc, fr=0xc8,
+// mk=162`), + existing `function_e70b0` 578 (`2056 B, mk=171`), + `bool valid`/`looking_valid` and `function_e70b0`
+// 559 (`2044 B, fr=0xd0, mk=166`); file-local inline override-active helper alone 560 (`1980 B, +0x7, fr=0xc8, al=323,
+// mk=177`); file-local 4-arg inline wrapper around `function_b8d30` 518 (`2020/2020 B, al=344, mk=177`); flipped
+// `if (!valid)` aiming publish 542 (`2000 B`); right-side turn flag `is_right` with `!is_right` 481 (`2020/2020 B`);
+// case 0 without fall-through 569 (`2048 B, +0x7, fr=0xc8, al=338`); nested `if (--timer <= 0)` on both timers and
+// file-local 3-site inline aiming-query wrapper both tie 442 (identical code); top-level `unit_index` local 547
+// (`2000 B, al=337, mk=176`), + override-active helper 561 (`1980 B`); dropping the tail `output` re-fetch and updating
+// `actor->output_flags` directly 590 (`1956 B, fr=0xc4, mk=201`, confirming retail's tail lookup). Restored diagnostic
+// (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + `function_e70b0` + `bool` flags + direct looking writes 563 (`1984 B,
+// +0x12, fr=0xc8, al=308, mk=137`, also drops 0x1fdd90 to 40). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 1 r243 (fast screen with the eighteen listed callees, all MATCH each run; control 442 at 2016/2020 B, +0x2,
+// aligned 355, masked 179; body unchanged, eight new forms, none kept): the looking guard's last term as
+// `(actor->alert_state < 3 || !idle)` 441 (-1, under the bar); case 1's two flag stores swapped (`idle` before
+// `valid`) 442 (same code); the looking publish as `if (looking_valid) ... = direction; else ... = actor->forward;`
+// 579 (2080 B, +0xc); the marker arm's `aiming_cosine = -1.f` ahead of the direction copy 573 (1960 B, 0x1fdd90
+// still expanded); the reference vector's length in a named `real` before the `== 0.f` test 442 (same code); the
+// target-point block ahead of the attention flag 466 (2008 B); the override arm's flag as `forced = valid != 0` 551
+// (1992 B, +0x7, aligned 315, masked 161); the target point stored before its 0x8000 flag 457 (2008 B).
+// Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 11 r240 (H2M_FAST with 0x1fdd90, 0x2973f0, 0x2967b0, 0x2982f0 and 0x2980d0, all MATCH each run; control 442).
+// Retail shares the two unused idle cosines with the direction's slots and first/second with the turn vectors'; this
+// build already shares by lifetime (the unused looking cosine with direction.i, the idle looking cosine with `valid`),
+// so scopes do not move them: the query in a `__forceinline` helper holding the idle cosines 442; the side lookup in a
+// `__forceinline` helper holding first and second 442; both 442; the query in a block of its own with its result in a
+// bool 442; the idle cosines renamed to sort after the kept pair 442 (same code each). Still BLOCKED-BY 0x1fdd90.
+// Body unchanged.
+// M3 lane GD r73 (12 compiled untried clean single-file fast trials with all 19 matched callees 0x297600, 0x2973f0,
+// 0xb8d30, 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630,
+// 0x2b400, 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B,
+// +0x2, fr=0xcc; body unchanged): zeroing `marker.matrix.forward.k` ahead of the copy 436 (`2020 B`, -6 under bar and
+// drops retail's dead k copy); `function_b8d30(...) >= 1` 440 (`2016 B`, -2 under bar, retail uses `test ax, ax; jle`);
+// copying `field_x6f2625` from `field_xe66477`, `0.f < function_30bf0(&direction)` in both arms, nested `if (valid)` in
+// cases 2-4, splitting `if (!function_296d60(...))` inside the `valid && !unrestricted_looking && !forced` block, `if/else`
+// `request.side` store, and placing `case 2:` ahead of `case 0..1` in the `looking_mode` switch all tie 442 (same code);
+// nesting `(!idle || actor->alert_state < 3)` in looking cases 0-1 448 (`2024 B`); `0.f == function_30bf0(...)` on the
+// reference vector 507; `!(fabs(yaw) <= 0.34906584f)` 483; placing `case 2..4` ahead of `case 0..1` in the `aiming_mode`
+// switch 461 (`2036 B`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GC r75 (16 compiled untried clean single-file fast trials with all 19 matched callees 0x297600, 0x2973f0,
+// 0xb8d30, 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630,
+// 0x2b400, 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B,
+// +0x2, fr=0xcc, c=27; body unchanged): four cosines as one `real[4]` array 435 (`2016 B, +0xc, fr=0xc8`, NOT kept: -7
+// under keep bar, grouped array and non-retail layout); file-local inline wrapper around `function_110ab0` at both call
+// sites 518 (`2020/2020 B, c=27`), negated actor-pointer wrapper 442; `switch (animation_state)` on looking block 552
+// (`1992 B, c=27`), on both aiming and looking blocks 538 (`2008 B, c=27`), `if (animation_state != 6)` looking else
+// 552 (`1992 B`); `<= 3` / `> 3` / `<= 2` / `<= 1` short compares 564 (`2056 B, fr=0xc8`); `current_side` declared ahead
+// of raw `first == A || first == B` 488; `override_priority > 0`, nested `if (actor->aiming)` or paired turn-guard ifs,
+// `bool` or `long` local for `function_1fdd90(actor_index)` inside `else`, inverted looking case 0-1 `if/else`, `short`
+// marker count local, and a file-local inline `function_2973f0` wrapper holding the three unused cosines all tie 442
+// (same code, `0x1fdd90` still expanded in all 16 forms). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GD r79 (14 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
+// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
+// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
+// fr=0xcc, ins=531/529, mk=176; body unchanged): turn-side `if (first == 0xf000545) current_side = true; else if (first
+// == 0x10000546) current_side = false; else goto` 431 (`2020/2020 B, ins=529/529, mk=167`, NOT kept: match-only new goto,
+// held as a patch; with `bool valid` 538 at `2004 B, fr=0xd0`); shared `s_unit_request::type2d` (with or without `default:
+// break;` in `looking_mode`), separate looking `direction` local, scoped aiming/looking blocks, `s_actor_looking_view &`
+// reference, and a file-local inline animation-state lookup helper all tie 442 (identical code); `&actor->field_x6f2625`
+// pointer local 465 (`2008 B`); `&actor->field_xe66477` pointer local 519 (`1988 B`); `bool looking_valid` alone 527
+// (`2012 B, fr=0xcc`); `bool valid` alone 543 (`2000 B, fr=0xd0`); both `bool valid` and `bool looking_valid` 547
+// (`1996 B, fr=0xd0`); `&actor->forward` pointer local 548 (`1992 B, +0xc`). `0x1fdd90` stayed expanded in all 14 forms.
+// Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

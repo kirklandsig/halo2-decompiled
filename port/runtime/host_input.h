@@ -1,10 +1,13 @@
 /* port/runtime/host_input.h: the runtime's gamepad slots as plain C calls,
    for host input code: what an input backend calls to plug a gamepad into
    one of the game's four ports, give its state and read the rumble the game
-   asked for, and the Linux event-device backend's own entry point
-   (gamepad_evdev.c). C calling convention on both sides, no platform types
-   (the game's WORD and BYTE are 16 and 8 bits), so host code and a game
-   object (Microsoft ABI, fast call by default) can both include it. */
+   asked for; the call that stops every motor, for the port's way out; the
+   Linux event-device backend's own entry point (gamepad_evdev.c), the
+   Windows backend's report (gamepad_windows.c) and the scripted gamepad's
+   check (gamepad_script.c). C calling convention on both sides, no
+   platform types (the game's WORD and BYTE are 16 and 8 bits), so host
+   code and a game object (Microsoft ABI, fast call by default) can both
+   include it. */
 #ifndef PORT_HOST_INPUT_H
 #define PORT_HOST_INPUT_H
 
@@ -32,6 +35,25 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 /* the motor speeds the game last asked for (function_124ee0) */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);
 
+/* A backend that reads its devices when asked, instead of following a
+   stream of events, gives the runtime two calls (either may be NULL):
+   before_read(port) runs just before the game's XInputGetState copies that
+   port's state, so the game reads the device as it is at that moment (the
+   backend calls port_gamepad_set_state, or port_gamepad_disconnect when it
+   finds the gamepad gone); send_rumble() sends every port's motor speeds
+   to the devices before it returns. Call it before plugging a gamepad
+   in. */
+void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
+	void (PORT_HOST_CALL *send_rumble)(void));
+/* every motor off: zeroes the speeds the game asked for in all four ports
+   and has the backend send them before the call returns. For the way out
+   of the program: a host may leave a gamepad's motors running after the
+   program that started them has ended. The runtime calls it itself when
+   the program ends through exit (the first XInitDevices registers it with
+   atexit, so it runs before the port's end of a run); other ways out (a
+   crash, a stop) may call it. */
+void PORT_HOST_CALL port_gamepad_stop_rumble(void);
+
 /* The Linux event-device backend (gamepad_evdev.c). It starts with the
    game's XInitDevices, finds gamepads among the event devices
    ($HALO2_PORT_INPUT_DIR, default /dev/input; HALO2_PORT_GAMEPADS=0 turns
@@ -41,8 +63,39 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
    took, or -1 (no free port, or a bad stream; the stream stays the
    caller's then). Once attached, the stream is the backend's: it closes it
    when it ends, and the gamepad is taken out. HALO2_PORT_GAMEPAD_SWAP_XY=1
-   when a gamepad is attached swaps its BTN_X and BTN_Y. */
+   when a gamepad is attached swaps its BTN_X and BTN_Y. A stream open for
+   writing whose device reports FF_RUMBLE gets the game's motor speeds as
+   a rumble effect; the kernel erases that effect when the stream is
+   closed, which ends the motors on every way out of the program, so
+   Linux needs no stop of its own for the ways that run no exit-time
+   function. */
 int PORT_HOST_CALL port_evdev_attach(int fd);
+
+/* The Windows backend (gamepad_windows.c; built only for Windows). It
+   starts with the game's XInitDevices, loads the system's gamepad library
+   at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with the same
+   two calls; HALO2_PORT_GAMEPADS=0 turns the backend off), plugs each
+   gamepad the library reports into a free port, reads it when the game
+   does and sends the motor speeds the game asks for.
+   port_windows_gamepad_library gives the name of the library in use, or
+   NULL (none found, turned off, or not started yet). */
+const char *PORT_HOST_CALL port_windows_gamepad_library(void);
+/* every motor the backend has set going is sent a zero speed at once,
+   with no lock taken: for the ways out that run no exit-time function and
+   may come from a thread that holds one (the Windows start-up's crash
+   report and its time limit call it; port_gamepad_stop_rumble is the
+   exit-time way). Nothing when the backend has not loaded a library. */
+void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
+
+/* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
+   naming a plain-text file of timed button presses and stick positions,
+   the game's XInitDevices plugs a gamepad into the first port and replays
+   the file into it, in place of the event-device search (the file's form
+   is in gamepad_script.c and the README). port_gamepad_script_check reads
+   a script without running it and reports each line it cannot read on the
+   standard error: the number of steps it would make (a press is two, its
+   down and its up), or -1 when the file cannot be read. */
+int PORT_HOST_CALL port_gamepad_script_check(const char *path);
 
 #ifdef __cplusplus
 }

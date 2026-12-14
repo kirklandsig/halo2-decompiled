@@ -886,6 +886,50 @@ static inline long bungienet_user_voice_setting(short kind)
 // main: the controller index read from the request at each use 23 (99 B); the old setting compared in place (no local)
 // 4; the changed flag dropped, the notify call under the direct compare 28 (88 B); the controller fetched ahead of the
 // setting 15; the controller index read ahead of the kind 5; the compare written old setting first 5. Body unchanged.
+// M3 lane 13 r229 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing
+// read: the kind local `short const` 4; the selector as `if (kind != 1) setting = 1; else if (available) ... else
+// setting = 1;` 4; the selector's kind parameter a `short const &` 4; the availability helper single-exit through a
+// bool local 4; the controller held as a reference from the lookup 4 (the 4s the same code). Body unchanged.
+// M3 lane 8 r311 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with plain reads (no
+// volatile): the selector as one chain, `if (kind == 1 && available) payload; else if (kind == 6) setting = 1; else
+// setting = 1;`, MATCH (screen, fast check and plain check: in this shape one more result value is enough, where the
+// nested form needs two); that chain with the lookup, compare, store and notify as one file-local inline setter
+// (index, setting) called by all three functions of this file, all three MATCH; the result-6 arm tested first 33
+// (104 B: its compare stays); a two-case switch (case 1 falling into the default when the block is unavailable, and
+// case 6) 33 (100 B); the nested availability with one `else if (kind == 6)` arm 4 (r104's single extra compare,
+// re-measured with 6). The matching chain's last two arms are identical, so it falls under the 2026-12-10 ruling
+// above: not kept, held as a patch for the maintainer (it would also retire the volatile read). Body unchanged.
+// M3 lane 8 r312 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4; main's body with a
+// plain kind read 32 at 95 B). Forms, all with plain reads: the selection in the handler as `if (kind == 1 &&
+// available) payload; else 1;` 32 (95 B); both fields read through a `const &` to the request 32 (95 B); the selector
+// seeded with 1 and the payload set under the nested tests 30 (94 B); the kind read straight into the selector's
+// argument ahead of the index 30 (95 B); the controller looked up ahead of the selector 31 (95 B, first +0x4). Body
+// unchanged.
+// M3 lane 15 r225 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4). Allocator reading on
+// main: the request and the kind both total 20 in the entry block (request two uses, kind its copy and the compare,
+// five values referenced there), the request first on its stamp (8 against 6). Forms, all with the existing read: the
+// notify arm as an early `if (!changed) return true;` 4 (same code); the store ahead of the change test 28 (88 B);
+// `changed` declared between the setting and the controller lookup 4 (same code); a `long *` to the controller's voice
+// field for the read and the store 15 (90 B); the kind, index read and selector in their own block with the index and
+// setting declared above it 4 (same code). Re-measured: `long setting = 1; if (kind == 1 && available) setting =
+// payload;` 15. Body unchanged.
+// M3 lane 5 r324 (reduced-image screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing
+// read: the availability helper testing the flags bit before the header kind 7; the helper taking the pending header by
+// `const &` 4; the header kind as an implicit truth test 4; the change, store and notify as a file-local inline setter
+// (index, setting) 4 (the 4s the same code); that setter shared by the reset and this handler, the index and the
+// selector's result passed straight 23. Body unchanged.
+// M3 lane 8 r315 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), with the existing kind read: the
+// controller index `long const` 4; the request parameter `*const` 4; `changed` declared first, ahead of the kind read, 33
+// (94 B); the old setting read in the compare with no local 4; the old setting `long const` 4 (the 4s the same code).
+// Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read: the
+// selector's kind parameter `short const` 4; the availability flag test as `(flags & 2) != 0` 4; the request record's
+// kind and controller index members const 4 (the three 4s the same code); the selector as one `kind == 1 && available`
+// if/else 11; the lookup, compare, store and notify in a nested block of their own 4. Body unchanged.
+// M3 lane 15 r226 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// `bool result = true;` declared first and returned 4; the six locals declared bare at the top and assigned in order 4;
+// the selector as one nested ternary return 4; the availability helper as one `&&` return expression 4 (the 4s the same
+// code); no controller local, the lookup written at the old-setting read and at the store, 12 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

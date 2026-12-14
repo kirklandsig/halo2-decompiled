@@ -199,7 +199,7 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// score 639 (was 302): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
+// score 302 (was 639): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
 // retail; inside byte now at +0x1f, spill/decibel homes at +0x10/+0x14/+0x18, pool in EDI, 0xfdff in EBP,
 // targets.elements in EBP, g_4e0348 in EBX, both loop_path_start sites single-pointer. Remaining: fraction in XMM2
 // (retail XMM0), portal load ahead of je, used/existing.count tail-merge, 0x100 hoisted into EBX from inlined 0x188f90
@@ -1778,6 +1778,211 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // non-const (diagnostic) 639; the pin's floor bound to a const reference first 615 (a steering local); the gain
 // helper in 0x2197f0's one-else shape 674. On the earlier floor form the kept constant store costs 302 -> 517 (the
 // reloads are then retail's, but the constant is hoisted into EBP): drop it with that patch.
+// At +0x259 unity takes XMM6 for XMM5. The read-only floor still has five reads for fourteen and its bits take EBP.
+// Shared unity 825. Decibel comparisons in the pin 653, on the raw log 582 (frame 0x4e4), with typed results 745,
+// also in the pin 784. Silence as the initial log bound 707, clipping in the result 644, one final pin 839,
+// loop_path_pin or PIN_126660 on the typed log 606/654. Scalar gain and log pins separately or together 639.
+// On this floor the datum walks and paired word_flags_set bit 9 each or together give 639. The separate pin
+// result restores the immediate store at 581, with both walks and flags 610. Direct selection 769, early returns
+// 727. NOT kept: result local, type, combined changes or larger frame.
+// M3 lane 13 r229 (H2M_FAST with 0x18bb80, 0x2195f0, 0x2197b0, 0x2197f0 and 0x219650, all MATCH each run; control
+// 639). Cause: with the floor still in read-only data, this build reloads it after each store through the pool, as
+// retail does, once its address is taken anywhere in the program. The floor bound to a const reference in both
+// decibel helpers 521 (3304 B, +0x2a6, frame 0x4e0, the -64 bits again hoisted into EBP), in the clamp helper only 517,
+// in the log helper only 521; each with the new target's level stored from the floor 361/360/361 (3327 B, first +0x2,
+// frame 0x4e4: the stored level passes through a stack temporary where retail stores the immediate). The reference
+// only in 0x2197b0 (still MATCH) gives 517 and 360 the same way. With that address taken, the level stored as
+// `-64.0f` 595, as `s_decibels(-64.0f)` 592, into its value as `-64.0f` 541, as the floor's value 508. The references
+// are steering locals (match-only), so none is kept; still needed: a natural form that takes the floor's address,
+// plus a constant store that is not hoisted. Body unchanged.
+// M3 lane 6 r317 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 639 at 3218/3327 B, +0x259). Reading: all 34 of retail's references to the floor's word are memory operands
+// (14 in this body), none an immediate address, and the word sits in read-only data like the 1.0f this body loads
+// for unity, so whatever took the floor's address in retail was inlined away. At +0x259 this build holds the floor
+// in XMM5 from the fraction loop on, and unity moves from retail's XMM5 to XMM6 and the fraction from XMM0 to XMM2.
+// Forms: the log helper's gain clamp through the file's loop_path_pin 639 (same code); the decibel pin as one
+// conditional expression 769 (3391 B, first +0x2); the inside gain as one conditional return 790; the decibel pin
+// taking its level by const reference with a return per arm 728 (3247 B, first +0x2e); the linear helper without its
+// pinned local 639 (same code). Body unchanged.
+// M3 lane 8 r311 (reduced-image screen with 0x18bb80, 0x2197b0, 0x2195f0 and 0x2197f0, all MATCH each run; control 639 at
+// 3218/3327 B, +0x259). Retail's 14 floor loads follow one pattern: the floor is held in XMM4 from +0x4be and loaded
+// again right after every store through the sound pool, as for a global whose address has been taken; ours holds it in
+// XMM5 from the top, which is also what moves unity to XMM6 and the fraction to XMM2 at +0x259. In retail's read-only
+// data each of the three -64 copies (0x44a0b4, 0x44a23c and 0x44f710) sits in its own run of constants
+// (ln 10, 0, -64, ln 2), like a header's named constants copied per file. Forms: the log helper's raw clamp written
+// through the file's loop_path_pin, `loop_path_pin(raw, floor, 0.0f)`, 639 (same code); that with loop_path_pin's
+// parameters `real const &` 518 (3304 B, first +0x2a6: the floor is then reloaded after each pool store as retail, the
+// early rows agree up to the fraction's register, but the -64 bits are hoisted into EBP in the target loop where retail
+// holds 0xfdff there); only the bounds by const reference 518 (same code); with the gain clamp through it as well 520
+// (3305 B); the first with the new target's level stored from the floor 361 (3327 B, first +0x2, lane 13 r229's
+// lead). Not kept: the reference parameters are a type picked by score and only take the floor's address (a lead for
+// whoever finds the code that took it in retail). Body unchanged.
+// M3 lane GB r122 (14 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH each run; control 639 at 3218/3327 B, +0x259, al=225,
+// mk=100): KEPT 639 -> 302 (-337 pts, confirmed by full plain check: 12665 matched, 0 lost, 0 other functions changed,
+// exact 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=70): derived s_decibels from s_decibel_constant with a converting
+// constructor `s_decibels(s_decibel_constant const &)` in include/unknown_21e230.h and initialized the new target's
+// decibels from g_44a0b4. Keeps g_44a0b4 in read-only data in sound_level_constants.cpp (no dynamic initializer) while
+// restoring all 14 retail reloads into XMM4, pool=EDI, 0xfdff=EBP, targets=EBP, and g_4e0348=EBX without any steering
+// reference local or cast. Other untried trials: s_decibel_constant conversion to real on 0xc2800000ul 517 (3304 B,
+// +0x2a6, al=185, mk=85), with floor init 357 (3327 B, +0x2, fr=0x4e4, al=102, mk=69), with result-local pin 507
+// (3327 B, +0x2a6, al=95, mk=66, emits immediate 0xc2800000 store); s_decibels `<` operator on s_decibel_constant on
+// 0xc2800000ul 518, with floor init 358 (fr=0x4e4), with 3-return pin 643, with result-local pin 511 (al=99, mk=69);
+// derived s_decibels + `<` operator with floor init 303 / with 0xc2800000ul 518; s_decibel_constant `>` operator 518;
+// on 639 base: inlined override gain call 639, direct detail slot index 642, 3-return pin 727. Still BLOCKED-BY
+// 0x12aff0 and 0x188f90.
+// M3 lane GB r124 (24 compiled untried clean fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0,
+// al=103, mk=68; body unchanged): adding 0x188f90's flag bitfield union to s_loop_path_datum ties 302 for bits 0/1 only,
+// scores 504 (3327 B, fr=0x4e0) for bits 9/7/4 or all bits (puts NONE in EBX and drops the 0x100 hoist, matching
+// `or byte [ecx+5], 1`, while packing bits 9/7/4 into one shift/mask RMW), 522 for bit 9 only, and 525 with fade
+// `(sound->flags & 0x200) == 0`; direct `used[j >> 5] |= 1 << (j & 31)` 305; `0.0f > fraction` + fade `!(bool)((flags >> 9) & 1)`
+// 305; `s_decibels const &` on loop_path_decibels and loop_path_linear 303; `s_decibels decibels` assigned from g_44a0b4
+// in loop_path_logarithmic with s_decibels(0xc2800000ul) new-target init 592 (3298 B; emits immediate 0xc2800000 store
+// without hoisting into EBP while integer-copying decibels in the override loop; with g_44a0b4 init 531, + result-local
+// pin 604, + `const &` helpers 592); `s_decibels(g_44a0b4) > decibels` (or `.value`) inside loop_path_decibels adds a
+// stack temporary (`fr=0x4e4`, `+0x2`, 693..779 across `0ul` / `g_44a0b4` / log / result-local / datum-iterator forms);
+// reused data_datum_iterator_next_inlined (data_iterator.h) with post-increment existing append (no match-only forms) 527
+// (3305 B, al=78, mk=45, NONE in EBX; + word_flags_set bit 9 530; + flag_bits 9/7/4 510). Still BLOCKED-BY 0x12aff0 and
+// 0x188f90. Body unchanged at 302.
+// M3 lane 16 r268 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each run;
+// control 302 at 3327/3327 B, +0x2a6, aligned 103, register-masked 68). The r309 lead without its approach helper
+// (that helper is file-local to a file other lanes hold this round): the existing datum-iterator helper on both pool
+// scans with the existing list appended count-first 302 (aligned 73, masked 41, same length, first difference
+// unchanged); that with the bit-9 set through word_flags_set 302 (74/42); the count-first append alone 509 (3334 B);
+// the bit-9 set alone 307; the iterator form with the target loop's decibel change named ahead of its approach 302
+// (73/41, the same code: a named change does not give the helper's sum order). The two scans share one iterator, so
+// either scan alone does not compile. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged.
+// F574. portal_path_fraction gets XMM0 before limiting but XMM2 after it. Original cubic or function_10e8e0
+// 617, square 621, cube 616, blend limited in place 617, range local 763, distance or both 621. real_pin
+// on both limits 305, with square 302. interpolate_real fixes the portal load at 296 (below threshold),
+// with portal local 302, with real_pin 299 or 296 with square. Static fraction on choice or sound 617,
+// in place 769, raw 771, whole blend 305. On distance and range 762/389/392/448.
+// word_flags_set at start and stops 305, also both bit-9 writes 308. With interpolate_real 299/302,
+// bit-9 set alone 301, both bit-9 writes 298. With interpolate_real, data_datum_iterator_next_inlined
+// on first or both scans 521 (NONE in EBX, 3305 B), fade only 296. Both scans, bit 9 set, count-first
+// append 293/296 for separate/shared iterators, memset first 294/291. Count before memset and saved
+// post-increment index 221 either way, old index for both count and element 221/218. NOT kept: order.
+// On 218, separate clamp result and immediate floor 527 (+0x259, floor hoisted). Typed floor in clamp
+// result 528 (immediate store and XMM4 loads recovered, extra EDI load), on input 529, direct return 566.
+// Start log at floor 577/614, test initial level 659/657, typed zero case 704-706, early return 656, one limit
+// 766/765. portal_path_linear_gain 533, portal_path_decibels_pin or both 581 (immediate 589/596).
+// loop_path_pin on decibels 700-701, with interpolate_real 694-695 (frame 0x4e4), log limits alone 296.
+// Static fraction assigning the limited value before returning, with named square and loop_path_pin or
+// PIN_126660 on the cubic 288/291 (+0x3d2), bound returns same, limiting in place 769. Add interpolate_real
+// 282/285 (+0x658 on 282), direct return 617. In the loop or nested scope 299, original products or
+// function_10e8e0 296. On 218 the static fraction and square give 204/207, on separate iterators with saved
+// index 207/204, with the mask first 277/229. On 204 a static conversion and step 500, gain step 207,
+// both 503 with or without named changes. In loop_path_pin with the square, without/with interpolate_real,
+// lower exit or three returns 305/299, upper or lower assigned 390/384, two or three result cases 291/285,
+// mutable result 769/774. Ternary result alone 620, with square 291, on 218 or 221 with square 207/205.
+// NOT kept: one-use result, one-caller helpers and order. The 204 held as a patch needs the static fraction,
+// split append and count before memset. 3327 B, first jump distance at +0x697, then both starts, immediate
+// floor and gain updates. Body unchanged.
+// M3 lane GB r128 (19 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6,
+// fr=0x4e0, al=103, mk=79; body unchanged): on HEAD 302, an inline append method on s_loop_path_existing, explicit pointer
+// OR-assign on `used[j >> 5]`, `loop_path_start` storing `gain` ahead of `flags |= 1`, and `word_flags_set` bit 0 in
+// `loop_path_start` all tie 302 (same code); `word_flags_set` bit 1 at both stop sites 305; direct `range` (no `range`
+// local) 718 (+0x27); direct detail slot (no `index` local) 416 (al=99, mk=75); `if/else if` fraction pin with
+// `sq`/`(fraction * sq) * 2.0f` and direct `choice->portal` 371 (+0x27); inline 0x12aff0 + smoothstep helpers with
+// `level` and direct `choice->portal` 371 (+0x27); direct `PIN_126660` at the two decibel approaches only 821 (3498 B,
+// fr=0x4e4); `loop_path_decibels` assigning `g_44a0b4` directly 583 (3307 B), or `s_decibels(g_44a0b4)` with
+// `s_decibels(0xc2800000ul)` at new-target init 645 (3305 B; keeps XMM4 floor reloads and emits immediate 0xc2800000);
+// dropping the final `loop_path_decibels` clamp inside `loop_path_logarithmic` 823 (3171 B, fr=0x4dc, proving retail
+// clamps twice); plain-real clamp inside `loop_path_linear` 609 (3312 B, fr=0x4e8); clean `data_datum_iterator_next_inlined`
+// with post-increment `existing` append (no match-only orders) + `word_flags_set` bit 9 at both sites 527 (reused or
+// separate iterator, 3305 B, al=76, mk=54, NONE in EBX), with outer datum pointers 527, with direct `used[j >> 5] |=`
+// 530. Diagnostic on the match-only datum-iterator composite with `s_decibels(0xc2800000ul)` init: 527 (3247 B, +0x259,
+// al=75, mk=33; + inline 0x12aff0 and `sq` 516, al=57, mk=20), showing that on HEAD's `s_decibel_constant` g_44a0b4,
+// replacing the new-target `= g_44a0b4` assignment removes the sole `const &` use of g_44a0b4 and collapses its 14 XMM4
+// reloads to 5 in XMM5. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// For distance and cubic limits, original products / shared square / square with interpolate_real,
+// clamp_2e9e0 and pin_unit each 771/769/774, clamp_11ea30 305/302/296. With the square, the
+// distance limit alone gives 769 for either of the first two (early XMM3 zero, 3302 B), 774 with
+// clamp_2e9e0 and interpolation. Only the cubic through clamp_2e9e0 gives 302.
+// At both limits without/with interpolate_real, particle_clamp_175430 305/299 or 302/296 with the
+// square. With pinned_real 620/620 or 291/285 with the square. The 291 gets the distance in XMM0
+// and square in XMM2, the 285 also gets the portal load. First difference then +0x578 at the
+// override add. NOT kept: combination. The 285 held as a patch needs both the clamp and square,
+// neither gains alone. Interpolation alone saves six.
+// channel_pin_gain at the decibel limit 979, on raw log 1073, final log 898, both 957.
+// channel_linear_gain 1045, with the final log limit 973 or both 1027. All have 12 calls for 5.
+// flag_set on the used word 302, also word_flags_set on both bit 9 writes 304. With both datum
+// scans 527 either way (NONE in EBX, 3305 B). All still OR directly into memory.
+// Limiting only the quotient through clamp_2e9e0, pin_unit and clamp_11ea30 with original products
+// or shared square 450/453, 450/450 and 417/417. All get XMM0 but clear XMM3 before division.
+// Accumulating the blend from the square 305, with interpolate_real 299. Body unchanged.
+// M3 lane GD r70 (13 compiled untried fast trials + 2 repros with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0,
+// 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run, 0 caveats; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0,
+// al=103, mk=70; body unchanged): on HEAD 302, removing the override `gain` local (`+=` or `+`), a 3-use `long *slot`
+// detail pointer, and `if (choices.count == 2) break;` all tie 302 (identical 3327 B code); constant-first cubic
+// (`3.0f * (f*f) - 2.0f * (f*f*f)`) 305 (3327 B, al=106); flat `existing_count` / `existing_elements[64]` array 546
+// (3327 B, fr=0x4dc, +0x2, al=98, mk=62); `loop_path_decibels` assigning `g_44a0b4` directly with `s_decibels(0xc2800000ul)`
+// new-target init 644 (3305 B, preserves all 11 `xmm4` loads and emits immediate `0xc2800000` at init while replacing the 7
+// clamp immediates); both `loop_path_decibels` and `loop_path_logarithmic` assigning `g_44a0b4` with immediate init 600
+// (3297 B, 3 `xmm4` loads); `s_decibels decibels` in `loop_path_logarithmic` with immediate init (592 repro; + `g_44a0b4`
+// init 531 repro) combined with `word_flags_set` bit 9 at both sites 594, with `real level` before `portal` 586, and with
+// `data_datum_iterator_next_inlined` (shared or separate iterator, bit 9 on set / both) 646/646/640 (3287-3291 B, al=197,
+// mk=98-101). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// F588. function_10e8e0 on the limited distance directly 617, with interpolate_real on the result 296
+// or nested 321. With pinned_real before function_10e8e0 620 separate or nested. Limiting only the
+// quotient with pinned_real 417 (same with square, separate distance or function_10e8e0), field reads 741.
+// pinned_real on distance alone 620, with the shared square 291 (+0x3d2), also interpolate_real 285
+// (+0x578). NOT kept: the clamp and square need each other. bit_vector_fill before the count 508/526
+// with record/datum scans, after 475/459. memcpy at the post-increment append 506/471, also both
+// bit-9 writes through word_flags_set 468. On 285 with the later fill, two data_datum_iterator_next_inlined
+// scans and word_flags_set on the active bit, a saved slot, post-increment slot or index copy each give 207.
+// Working levels for both gain updates 282 (one read where retail reads twice), named changes at all
+// four approach_126660 calls 302. On 207 these give 381/204. A target-based helper calling approach_126660
+// or limiting changes with pinned_real 198, returning the sum 384 with or without a separate change.
+// NOT kept: order and one-caller helper. The 198 held as a patch needs the count before the fill and a
+// split append. First difference at +0x697 (jump distance), then both starts, the 0x18b60a store and gain sums.
+// Typed minimum in loop_path_logarithmic 558, with immediate floor 672, typed output 631, typed raw
+// comparison 723. On 207 the minimum, separate clamp result and immediate 605. s_decibel_constant output
+// 646/646 with global/immediate floor, also raw 692, plain input to loop_path_decibels 647, separate
+// result 609. On 198 a separate clamp result and immediate floor 514. Body unchanged.
+// M3 lane GC r71 (36 compiled untried fast trials across 3 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0, 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run; control 302 at 3327/3327 B, +0x2a6,
+// fr=0x4e0, al=106, mk=88; body unchanged): on HEAD 302, toggling `__forceinline` vs `inline` on `loop_path_pin`, the
+// three decibel helpers, or the four small accessors, dropping `pinned` in `loop_path_linear`, `loop_path_pin` in
+// `loop_path_logarithmic`, a POD struct wrapping `used`, and converting the query, repair, choice-build, override, or
+// target loop to `while` all tie 302 (identical 3327 B code); negated `!(fabs(gain) < 0.0001f)` fade swap 298 (-4,
+// under keep bar, worse al=117/mk=99); `__forceinline loop_path_pin` + `sq`, hoisted override attenuation, `muted`
+// after scales (+0x17c), 5-use repair first-choice pointer, and 3-return `loop_path_pin` without `sq` all 305;
+// re-reading the detail slot on 302 419 (al=105); `used` cleared by a 2-step `for` loop 505 (3327 B, al=99, mk=84);
+// fade bit-9 `== 0` test 522 (3312 B); existing search `&& index == NONE` without `break` 534 (3334 B); single target
+// datum lookup across new-target floor and update 567 (3289 B); a POD post-increment method on `s_loop_path_existing`
+// 506 (3334 B, fr=0x4e0, al=79, mk=63: emits retail's exact slot-save/inc/store append and load-or-store used bit,
+// but taking `this` on `existing` with `data_datum_iterator_next_inlined` grows the frame to 0x4e8: 579/579 reused
+// with/without bit 9, 413/476 separate, 572/577/470 with the `used` loop); a shared POD stack template across all
+// three lists 861/942 (with `data_datum_iterator_next_inlined` 959/972, fr=0x4e8). Still BLOCKED-BY 0x12aff0 and
+// 0x188f90. Body unchanged at 302.
+// M3 lane GC r74 (16 compiled untried fast trials with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197b0,
+// 0x2197f0, 0x219650 and 0x14b240 all MATCH every run; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68;
+// body unchanged): on HEAD 302, `portal` subtracted inside the ternary, `s_loop_path_target &` reference in build,
+// direct `.value +=` in override, separate `used[0] = 0; used[1] = 0;`, two-return `if` in `loop_path_source`,
+// 3-branch `if/else if/else` raw clamp in `loop_path_logarithmic`, `if (index == NONE) continue;` inside the start
+// arm (dropping the second `if`), nested `if (source != NONE)` in the fade scan, and a 2-use `detail_sound` pointer
+// in the detail tail all tie 302 (identical 3327 B code); `if/else if` value clamp in `loop_path_logarithmic` 314
+// (`al=120, mk=83`); `if (i == 0)` for `target->audible` 464 (`+0x27`); `>=`/`<=` and upper-first `loop_path_pin`
+// 648/649 (`+0x27`); `s_decibels(g_44a0b4).value` in `loop_path_logarithmic` with `s_decibels(0xc2800000ul)` init
+// 722 (`3282 B, fr=0x4e4`; + result-local pin 660 at `3332 B, fr=0x4e4`); reversed `target->tag == ...` in the search
+// loop 281 (`3327 B, al=90, mk=52`, clobbering `EBX` in the search loop drops the `0x100` hoist and emits retail's
+// `used` load/or/store, NOT kept: flipped compare, emits `cmp ebx, [pool]` vs retail `cmp reg, [ebp]`). Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GA r138 (16 compiled untried single-file fast trials with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0,
+// 0x2197b0, 0x2197f0, 0x219650 and 0x14b240 all MATCH every run, 0 caveats on 0x18ae80; control 302 at 3327/3327 B,
+// +0x2a6, fr=0x4e0, al=104, mk=71; body unchanged): on HEAD 302, 1-argument `loop_path_get(index)` reading `g_4ed28c`
+// inside, byte-offset `loop_path_get` (1-arg or 2-arg), nested `if (candidate != NONE)` in the existing search loop,
+// `20.0f * (real)log10(value)` in `loop_path_logarithmic`, `word` bitfield union on `s_loop_path_datum` for bits 0/1
+// with `TEST_FIELD_BIT` bit-9 read in the fade scan, pre-increment on all `for` loops, `s_loop_path_override const *`
+// with a target pointer in the override loop, and `(fraction - 0.0f) / (range - 0.0f)` with `!(0.0001f > fabs(0.0f -
+// range))` and `0.0f > fraction` all tie 302 (identical 3327 B code); explicit `used[j >> 5] = used[j >> 5] | ...` 305,
+// `(double)scaled * 2.3025851f` in `loop_path_linear` 305, ternary `loop_path_fade_time` 359 (`+0x27`), bitfield union
+// on bits 7/4 only 502, zero-fill macro on `used` 508 (`al=102, mk=70`), early-return `loop_path_start` 565
+// (`3280 B`), and complemented `sound_inside_gain` 742 (`3302 B, +0x27`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body
+// unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -1943,7 +2148,7 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 		if (index == NONE)
 		{
 			index = loop_path_start(g_4ed28c, target->tag, target->gain);
-			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = s_decibels(0xc2800000ul);
+			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = g_44a0b4;
 		}
 		if (index != NONE)
 		{

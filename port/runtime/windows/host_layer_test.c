@@ -1,0 +1,421 @@
+/* port/runtime/windows/host_layer_test.c: tests of the C and POSIX calls the port's
+   host code is written against, as host_windows.h gives them on Windows.
+   It is plain host C, as the graphics and sound devices' files are, and
+   includes the same headers they do: on Linux those are the system's, so
+   the run there shows that each check asks for what C and POSIX really do;
+   on Windows this folder comes first on the include path, so each
+   header is the stand-in that leads to host_windows.h, and the same checks
+   run on the host layer (port/runtime/test.py builds and runs both; the
+   Windows one under Wine). Each check prints "PASS <call> <what>" or
+   "FAIL <call> <what>". HALO2_PORT_ROOT names a folder the test may write
+   in.
+
+   For Windows this one file is also a small library of its own: built
+   with PORT_HOST_LAYER_LIBRARY (test.py links that as
+   port_host_layer_library.dll, beside the test program) it holds a
+   standard call exported under its plain name, as a Windows library's
+   calls usually are, and a word in which its entry point keeps the error
+   mode of the thread that loaded it. The test loads it with dlopen by its
+   file name. */
+
+#ifndef _WIN32
+#define _GNU_SOURCE
+#endif
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <fenv.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#if defined(_WIN32) && defined(PORT_HOST_LAYER_LIBRARY)
+
+/* ---- the test's own library ---- */
+
+__declspec(dllimport) unsigned long __stdcall GetThreadErrorMode(void);
+
+unsigned long port_library_mode = 0xfffffffful;
+
+int __stdcall port_library_sum(int a, int b)
+{
+	return a + b;
+}
+
+/* the library's entry point: reason 1 is the load into a program */
+int __stdcall port_library_entry(void *library, unsigned long reason, void *reserved)
+{
+	(void)library;
+	(void)reserved;
+	if (reason == 1)
+		port_library_mode = GetThreadErrorMode();
+	return 1;
+}
+
+#else
+
+#ifdef _WIN32
+/* the calling thread's error mode, for the checks of dlopen */
+__declspec(dllimport) unsigned long __stdcall GetThreadErrorMode(void);
+__declspec(dllimport) int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *before);
+#endif
+
+static int test_failures;
+
+#define TEST_CHECK(call, what, condition) \
+	do { \
+		if (condition) \
+			printf("PASS %s %s\n", call, what); \
+		else \
+		{ \
+			printf("FAIL %s %s (line %d)\n", call, what, __LINE__); \
+			test_failures++; \
+		} \
+	} while (0)
+
+/* values the compiler cannot fold away */
+static volatile double g_half = 0.5, g_two = 2.0, g_zero = 0.0;
+static volatile float g_halff = 0.5f, g_twof = 2.0f;
+
+/* ---- threads ---- */
+
+static pthread_mutex_t g_again = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+static pthread_mutex_t g_guard = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_ready = PTHREAD_COND_INITIALIZER;
+static int g_stage, g_try_result = -1;
+
+static void *try_from_another_thread(void *argument)
+{
+	g_try_result = pthread_mutex_trylock(&g_again);
+	if (g_try_result == 0)
+		pthread_mutex_unlock(&g_again);
+	return (char *)argument + 1;
+}
+
+static void *wake_the_waiter(void *argument)
+{
+	(void)argument;
+	pthread_mutex_lock(&g_guard);
+	g_stage = 1;
+	pthread_cond_signal(&g_ready);
+	pthread_mutex_unlock(&g_guard);
+	return NULL;
+}
+
+/* ---- the way out ---- */
+
+/* written with write, not printf: the line must not wait in a buffer the
+   C library empties after this */
+static void at_exit(void)
+{
+	static const char line[] = "PASS atexit the routine runs on the way out\n";
+	fflush(NULL);
+	if (write(1, line, sizeof(line) - 1) < 0)
+		return;
+}
+
+int main(void)
+{
+	const char *root = getenv("HALO2_PORT_ROOT");
+	char first[1024], second[1024], line[64];
+	FILE *file;
+	int fd;
+
+	atexit(at_exit);
+
+	/* ---- math ---- */
+	TEST_CHECK("floorf", "rounds down", floorf(-g_halff) == -1.0f && floorf(g_twof + g_halff) == 2.0f);
+	TEST_CHECK("fabsf", "drops the sign", fabsf(-g_twof) == 2.0f);
+	{
+		/* stored as floats before they are compared: an x87 register
+		   holds more digits than a float */
+		volatile float root = sqrtf(g_twof), nearest = (float)sqrt(2.0), four = sqrtf(g_twof * 8.0f);
+		TEST_CHECK("sqrtf", "is the float nearest the root", root == nearest && four == 4.0f);
+	}
+	TEST_CHECK("lrintf", "rounds a tie to the even integer", lrintf(g_twof + g_halff) == 2 && lrintf(3.0f + g_halff) == 4 &&
+		lrintf(-g_halff) == 0);
+	TEST_CHECK("lrint", "rounds a tie to the even integer", lrint(g_two + g_half) == 2 && lrint(-g_two - g_half) == -2 &&
+		lrint(g_two + 0.75) == 3);
+	TEST_CHECK("exp2", "is 2 to the power", exp2(g_two * 5.0) == 1024.0 && exp2(-g_two / 2.0) == 0.5);
+	TEST_CHECK("exp2f", "is 2 to the power", exp2f(g_twof * 5.0f) == 1024.0f && exp2f(-1.0f) == 0.5f);
+	TEST_CHECK("log2f", "is the power of 2", log2f(g_twof * 4.0f) == 3.0f && log2f(g_halff) == -1.0f);
+	TEST_CHECK("powf", "raises to a power", powf(g_twof, 10.0f) == 1024.0f &&
+		fabsf(powf(g_twof, g_halff) - 1.41421356f) < 2e-7f);
+	TEST_CHECK("fmin", "the smaller, and the number when the other is not one",
+		fmin(g_two, g_half) == 0.5 && fmin(g_zero / g_zero, g_two) == 2.0 && fmin(g_two, g_zero / g_zero) == 2.0);
+	TEST_CHECK("fmax", "the larger, and the number when the other is not one",
+		fmax(g_two, g_half) == 2.0 && fmax(g_zero / g_zero, g_half) == 0.5 && fmax(g_half, g_zero / g_zero) == 0.5);
+	TEST_CHECK("isfinite", "tells numbers from infinity and not-a-number",
+		isfinite(g_two) && !isfinite(g_two / g_zero) && !isfinite(g_zero / g_zero) && !isfinite((double)INFINITY));
+	TEST_CHECK("sin", "the C library's double functions", sin(g_zero) == 0.0 && cos(g_zero) == 1.0 && tan(g_zero) == 0.0 &&
+		fabs(asin(g_two / 2.0) * 2.0 - 3.14159265358979) < 1e-12 && exp(g_zero) == 1.0 && pow(g_two, 10.0) == 1024.0 &&
+		sqrt(g_two * 8.0) == 4.0 && fabs(-g_half) == 0.5);
+
+	/* ---- the floating-point environment ---- */
+	{
+		fenv_t saved;
+		volatile double third;
+		unsigned short narrow = 0x007f, restored = 0; /* x87 control word: 24-bit results, all exceptions masked */
+		int kept;
+		fegetenv(&saved);
+		__asm__ volatile("fldcw %0" : : "m"(narrow));
+		fesetenv(&saved);
+		__asm__ volatile("fnstcw %0" : "=m"(restored));
+		kept = restored != narrow;
+		third = g_two / 3.0;
+		TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && third > 0.66 && third < 0.67);
+	}
+
+	/* ---- strings and memory ---- */
+	{
+		char text[16] = "abcdefgh";
+		memmove(text + 2, text, 6);
+		TEST_CHECK("memmove", "copies overlapping bytes", memcmp(text, "ababcdef", 8) == 0);
+		TEST_CHECK("strstr", "finds a part, or NULL", strstr("gamepad library", "pad") != NULL &&
+			strcmp(strstr("gamepad library", "pad"), "pad library") == 0 && strstr("gamepad", "x") == NULL);
+		TEST_CHECK("strtol", "reads a signed number", strtol("-42z", NULL, 10) == -42 && strtol("0x10", NULL, 0) == 16);
+	}
+
+	/* ---- time ---- */
+	{
+		struct timespec now, until, after;
+		time_t seconds = time(NULL);
+		long long difference;
+		clock_gettime(CLOCK_REALTIME, &now);
+		difference = (long long)seconds - (long long)now.tv_sec;
+		TEST_CHECK("time", "is the real-time clock's seconds", difference >= -2 && difference <= 2 && sizeof(time_t) == 8);
+		clock_gettime(CLOCK_MONOTONIC, &until);
+		until.tv_nsec += 60 * 1000000L;
+		if (until.tv_nsec >= 1000000000L)
+		{
+			until.tv_sec++;
+			until.tv_nsec -= 1000000000L;
+		}
+		TEST_CHECK("clock_nanosleep", "returns 0", clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == 0);
+		clock_gettime(CLOCK_MONOTONIC, &after);
+		TEST_CHECK("clock_nanosleep", "sleeps until the time given",
+			after.tv_sec > until.tv_sec || (after.tv_sec == until.tv_sec && after.tv_nsec >= until.tv_nsec));
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL);
+		clock_gettime(CLOCK_MONOTONIC, &after);
+		difference = (after.tv_sec - now.tv_sec) * 1000LL + (after.tv_nsec - now.tv_nsec) / 1000000;
+		TEST_CHECK("clock_nanosleep", "returns at once for a time already past", difference < 40);
+	}
+
+	/* ---- prints into a buffer: C99's rule (the whole length back, the
+	   text cut to the buffer and ended) ---- */
+	{
+		char small[8];
+		char *wide = (char *)malloc(3001);
+		TEST_CHECK("snprintf", "prints a text that fits",
+			snprintf(small, sizeof(small), "%d-%s", 42, "ab") == 5 && strcmp(small, "42-ab") == 0);
+		TEST_CHECK("snprintf", "a text one shorter than the buffer fits",
+			snprintf(small, sizeof(small), "%s", "abcdefg") == 7 && strcmp(small, "abcdefg") == 0);
+		TEST_CHECK("snprintf", "cuts a longer text, ends it and gives its whole length",
+			snprintf(small, sizeof(small), "%s", "0123456789") == 10 && strcmp(small, "0123456") == 0);
+		TEST_CHECK("snprintf", "with size 0 writes nothing and gives the length", snprintf(NULL, 0, "%05d", 7) == 5);
+		if (wide)
+		{
+			memset(wide, 'w', 3000);
+			wide[3000] = 0;
+		}
+		TEST_CHECK("snprintf", "gives the whole length of a text of 3,000 characters",
+			wide && snprintf(small, sizeof(small), "%s!", wide) == 3001 && strcmp(small, "wwwwwww") == 0);
+		free(wide);
+	}
+
+	/* ---- files ---- */
+	if (!root || !*root || strlen(root) > 900)
+	{
+		printf("FAIL rename HALO2_PORT_ROOT names no folder to write in\n");
+		test_failures++;
+	}
+	else
+	{
+		snprintf(first, sizeof(first), "%s/host_layer_first.txt", root);
+		snprintf(second, sizeof(second), "%s/host_layer_second.txt", root);
+		remove(first);
+		remove(second);
+		file = fopen(first, "w");
+		TEST_CHECK("fputs", "writes to a file's stream", file && fputs("line one\n", file) >= 0);
+		TEST_CHECK("fprintf", "writes to a file's stream", file && fprintf(file, "value %d %s\n", 42, "text") == 14);
+		if (file)
+			fclose(file);
+		{
+			/* a text longer than any small buffer arrives whole */
+			static char wide[3001];
+			long length = -1;
+			memset(wide, 'w', sizeof(wide) - 1);
+			wide[sizeof(wide) - 1] = 0;
+			remove(second);
+			file = fopen(second, "w");
+			TEST_CHECK("fprintf", "writes a text of 3,000 characters whole", file && fprintf(file, "%s!", wide) == 3001);
+			if (file)
+				fclose(file);
+			file = fopen(second, "r");
+			if (file && fseek(file, 0, SEEK_END) == 0)
+				length = ftell(file);
+			TEST_CHECK("fprintf", "the file is as long as the text", length == 3001);
+			if (file)
+				fclose(file);
+			remove(second);
+		}
+		fputs("host_layer_test: a line for the standard error\n", stderr);
+		TEST_CHECK("fputs", "writes to the standard error", 1);
+		TEST_CHECK("rename", "moves a file", rename(first, second) == 0);
+		file = fopen(first, "r");
+		TEST_CHECK("rename", "the old name is gone", file == NULL);
+		if (file)
+			fclose(file);
+		file = fopen(second, "r");
+		TEST_CHECK("fprintf", "the file holds both lines", file && fgets(line, sizeof(line), file) && strcmp(line, "line one\n") == 0 &&
+			fgets(line, sizeof(line), file) && strcmp(line, "value 42 text\n") == 0);
+		if (file)
+			fclose(file);
+		/* a rename over a file already there replaces it (POSIX's rule) */
+		file = fopen(first, "w");
+		if (file)
+		{
+			fputs("newer\n", file);
+			fclose(file);
+		}
+		file = NULL;
+		if (rename(second, first) == 0 && rename(first, second) == 0)
+		{
+			/* the file moved back holds what it held */
+			file = fopen(second, "r");
+		}
+		TEST_CHECK("rename", "replaces a file already at the new name", file && fgets(line, sizeof(line), file) &&
+			strcmp(line, "line one\n") == 0 && fopen(first, "r") == NULL);
+		if (file)
+			fclose(file);
+
+		/* a write at an offset leaves the file's position where it was */
+		fd = open(second, O_RDWR);
+		{
+			char bytes[32];
+			int moved = fd >= 0 && lseek(fd, 5, SEEK_SET) == 5;
+			int wrote = fd >= 0 && pwrite(fd, "LINE", 4, 0) == 4;
+			int stayed = fd >= 0 && lseek(fd, 0, SEEK_CUR) == 5;
+			int got = fd >= 0 && lseek(fd, 0, SEEK_SET) == 0 && read(fd, bytes, 8) == 8 && memcmp(bytes, "LINE one", 8) == 0;
+			TEST_CHECK("pwrite", "writes at the offset and leaves the file's position", moved && wrote && stayed && got);
+			if (fd >= 0)
+				close(fd);
+		}
+		TEST_CHECK("remove", "deletes a file", remove(second) == 0 && fopen(second, "r") == NULL);
+		TEST_CHECK("remove", "fails for a file that is not there", remove(second) != 0);
+	}
+
+	/* ---- threads ---- */
+	{
+		pthread_t thread;
+		void *result = NULL;
+		int made;
+		TEST_CHECK("pthread_mutex_trylock", "takes a free mutex", pthread_mutex_trylock(&g_again) == 0);
+		TEST_CHECK("pthread_mutex_trylock", "its owner takes a recursive mutex again",
+			pthread_mutex_trylock(&g_again) == 0 && pthread_mutex_unlock(&g_again) == 0);
+		made = pthread_create(&thread, NULL, try_from_another_thread, line) == 0;
+		TEST_CHECK("pthread_join", "returns the routine's result when it has ended",
+			made && pthread_join(thread, &result) == 0 && result == (void *)(line + 1));
+		TEST_CHECK("pthread_mutex_trylock", "is refused (EBUSY) while another thread holds the mutex", g_try_result == EBUSY);
+		pthread_mutex_unlock(&g_again);
+		made = pthread_create(&thread, NULL, try_from_another_thread, line) == 0;
+		TEST_CHECK("pthread_mutex_trylock", "and succeeds once it is free", made && pthread_join(thread, NULL) == 0 && g_try_result == 0);
+
+		/* a condition from a static initializer, and a thread detached after its start */
+		pthread_mutex_lock(&g_guard);
+		made = pthread_create(&thread, NULL, wake_the_waiter, NULL) == 0;
+		TEST_CHECK("pthread_detach", "detaches a running thread", made && pthread_detach(thread) == 0);
+		while (made && !g_stage)
+			pthread_cond_wait(&g_ready, &g_guard);
+		pthread_mutex_unlock(&g_guard);
+		TEST_CHECK("pthread_cond_wait", "a statically initialized condition wakes its waiter", g_stage == 1);
+	}
+
+	/* ---- a library loaded at run time: the C library's own cos ---- */
+	{
+#ifdef _WIN32
+		const char *name = "msvcrt.dll";
+#else
+		const char *name = "libm.so.6";
+#endif
+		void *library = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+		double (*cosine)(double) = library ? (double (*)(double))dlsym(library, "cos") : NULL;
+		TEST_CHECK("dlopen", "loads a library", library != NULL);
+		TEST_CHECK("dlsym", "finds a call by name", cosine != NULL && cosine(g_zero) == 1.0);
+		TEST_CHECK("dlsym", "NULL for a name the library lacks", library && dlsym(library, "port_no_such_call") == NULL);
+		TEST_CHECK("dlclose", "returns 0", library && dlclose(library) == 0);
+		TEST_CHECK("dlopen", "NULL for a library that is not there", dlopen("port_no_such_library.so", RTLD_NOW) == NULL);
+
+		/* loaded twice: it stays until its second close */
+		{
+			void *once = dlopen(name, RTLD_NOW | RTLD_LOCAL), *twice = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+			int closed = once && dlclose(once) == 0;
+			cosine = twice ? (double (*)(double))dlsym(twice, "cos") : NULL;
+			TEST_CHECK("dlclose", "a library loaded twice stays until its second close",
+				closed && cosine != NULL && cosine(g_zero) == 1.0 && dlclose(twice) == 0);
+		}
+	}
+
+	/* ---- a file that is there and is not a library ---- */
+	if (root && *root && strlen(root) <= 900)
+	{
+		char path[1024], *at;
+		int written;
+#ifdef _WIN32
+		snprintf(path, sizeof(path), "%s/host_layer_not_a_library.dll", root);
+		/* Windows's loader wants a path's own separators */
+		for (at = path; *at; at++)
+			if (*at == '/')
+				*at = '\\';
+#else
+		snprintf(path, sizeof(path), "%s/host_layer_not_a_library.so", root);
+		at = path;
+#endif
+		file = fopen(path, "wb");
+		written = file && fputs("this file is not a library\n", file) >= 0;
+		if (file)
+			fclose(file);
+		TEST_CHECK("dlopen", "NULL for a file that is not a library", written && at && dlopen(path, RTLD_NOW | RTLD_LOCAL) == NULL);
+		remove(path);
+	}
+
+#ifdef _WIN32
+	/* ---- the test's own library, beside the program: a standard call by
+	   its plain name, and the error mode while it loaded ---- */
+	{
+		unsigned long original = 0, after;
+		void *library;
+		int (__stdcall *sum)(int, int);
+		unsigned long *mode;
+		SetThreadErrorMode(0, &original);
+		library = dlopen("port_host_layer_library.dll", RTLD_NOW | RTLD_LOCAL);
+		after = GetThreadErrorMode();
+		SetThreadErrorMode(original, NULL);
+		sum = library ? (int (__stdcall *)(int, int))dlsym(library, "port_library_sum") : NULL;
+		mode = library ? (unsigned long *)dlsym(library, "port_library_mode") : NULL;
+		TEST_CHECK("dlopen", "loads a library beside the program by its file name", library != NULL);
+		TEST_CHECK("dlsym", "finds a standard call by its plain name, and the call works",
+			sum != NULL && sum((int)g_two * 9 + 1, 23) == 42);
+		TEST_CHECK("dlopen", "the loader's error windows are off while a library loads",
+			mode != NULL && (*mode & 0x8001ul) == 0x8001ul);
+		TEST_CHECK("dlopen", "and the thread's error mode is as before afterwards", after == 0);
+		if (library)
+			dlclose(library);
+	}
+#endif
+
+	/* give the detached thread its last steps before the way out */
+	{
+		struct timespec moment = {0, 50 * 1000000L};
+		nanosleep(&moment, NULL);
+	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+#endif

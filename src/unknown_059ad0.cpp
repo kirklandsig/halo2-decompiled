@@ -5251,6 +5251,166 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // Derive success from refusal before the masks 236, at their join 201, after disconnect 258, track
 // acceptance through the version test 276. session_state_is_live 320 on entry or 118 with separate
 // outcomes (extra call), inline depth one 433 (member lookup inlined). NOT kept: flags and order.
+// AC696. Carry the recipient number / member state pointer to the reply
+// on the structured map test. Set success after sending or in an else
+// after the map phase 96/334 each, on deciding to reply 331/334, before
+// sending 233/336. Reply before the map phase 238/348.
+// Return directly after sending 105/342, mark success on setting the
+// reply flag 331.
+// Test acceptance before / after eligibility. Start with known senders
+// 360/412, grant replies only on the two relevant paths, before the host
+// sender check or by default 328 each in either order.
+// At 96 the reply is last but AL tests both flags, success stores an
+// immediate and the disconnect omits the result test. Nine padding bytes.
+// NOT kept: flags, order and one-use field copy.
+// M3 lane GA r126 (32 untried compiled fast trials across 3 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0,
+// 0x75870 and 0x94520 all 7 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8, al=149, mk=133; body unchanged):
+// on clean HEAD (9 untried), `observer` local in the acknowledgement block 293 (`1264 B, al=191, mk=148`, -2 under bar),
+// `result` declared before `state`, dropping both `version`/`old_version` locals, and struct-assigned 0xc0 map copies all
+// tie 295 (same code), negated `identity_differs` (`!= 0`) 296 (`1264 B`), zero-goto `bool valid = true` received block
+// 320 (`1240 B`), separate `bool silent = false` with `if (result) return result; if (silent) { result = true; return
+// result; } return result;` on main 362 (`1241 B`), `observer` local in the host/channel check 373 (`1242 B`), and
+// dropping `host_state` 378 (`1237 B`). On flat-range flag base without `bool invalid`/`owner` (6): two-bool `silent`
+// variants 342/385 (`1230 B`), shared-accept/state-8-accept variants 353..409. On exact `bool invalid` + `owner` flag
+// base (17): separate `bool silent = false` (set on state-8/ch7/host-ack) with `if (result) return result; if (silent)
+// { result = true; return result; } return result;` (`ack` inside/before/`else if`/setting `silent`, `return true`,
+// kept-arm `return result`, single return, or `if (!result)` wrapper) 345..378 (`1223..1239 B, al=32..72, mk=17..48`:
+// collapses the post-disconnect `result` test and folds `ack` to `mov al, 1`); joining `bool silent` with the `if
+// (!result)` wrapper and `accept:` (kept arm `goto exit_check` or `goto done`) 339 (`1245 B, al=31, mk=16`: keeps the
+// unfolded `ack` exit and post-disconnect `test al, al; jne` with no `xor al, al`, while the kept arm still stores
+// immediate 1 instead of carrying `AL = 1` across `same`/`better` and `state == 8` drops its early copy); direct
+// `0x1f7c70`-style `if (!same && !better) goto disconnected; return result;` on the wrapper base 321 (`1264 B`), inline
+// state-8 `return result;` 386 (`1217 B`), `done:` after `accept:` 359 (`1243 B`). Body unchanged at 295.
+// M3 lane GC r62 (24 untried compiled fast trials + 2 repros across 2 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0,
+// 0x62ca0, 0x75870 and 0x94520 all 7 MATCH every run; control 295 at 1264/1264 B, +0x2a, al=147, mk=132; body
+// unchanged): on clean HEAD (4), a typed 0xc0 peer-map struct view 311 (`1240 B, al=137, mk=120`), outer `if (state != 0
+// && state != 10)` with `return result` 295 (same code) or `goto done` 301 (`1267 B`), and `acknowledge:` placed after
+// `done:` 295 (same code). On the match-only three-flag base (11): `result = false;` inside `refused:` 88 (`1264/1264 B,
+// al=23, mk=11, xor=0`: keeps post-disconnect `test al, al; jne` with zero `xor al, al`, but emits the extra store in
+// `refused:` and still stores immediate 1 in the kept arm; on the 32 tail variant 148 at `al=22, mk=10, xor=1`),
+// `result = true;` hoisted before `if (same)` 237 (with `refused:` `result = false;` 244; on 32 tail 240, `+0x8`),
+// dropping `accept:` with `result = true;` in `state == 8` and `acknowledge` 149 (`al=53, mk=42`), `result = true;` set
+// inside each `same`/`better`/`else` arm 240 (`al=37, mk=29`), a block-local acceptance bool copied into `result` at
+// `done_recv:` 219 (`al=31, mk=19`), `if (!result)` false arm returning `result` above `accept:` 385 (`1219 B, xor=7`),
+// and `if (result) return result; if (acknowledge) { ... accept: result = true; return result; } return result;` 350
+// (`1233 B, al=57, mk=46, xor=0`; with the channel-7 exit jumping to `accept:` 351 at `1235 B, al=34, mk=23, xor=0`,
+// dropping post-disconnect `test al, al; jne` and folding `acknowledge` to `mov al, 1`). Two-bool forms (`result` + a
+// second silent-acceptance flag, no `proceed`/`acknowledge` flags, 9): structured `if (!result) { if (silent) result =
+// true; } return result;` 352 (`1264/1264 B, xor=0`: routes the channel-7 exit to `state == 8`'s early accept epilogue
+// and eliminates all `xor al, al` exits, but places `acknowledge` inline and folds it to `mov al, 1`), `if (result)
+// return result; if (silent) ...` with `acknowledge` at the end or inline in `state == 8` (ending in `result = true;
+// return result;`, `goto accept;`, `silent = true; goto exit;`, or `return true;`, with/without `invalid` bool and
+// `sender == NONE` first) 352..372 (`1231..1265 B, xor=0`). None coloured `result` into `AL` across `same`/`better`.
+// Body unchanged at 295.
+// M3 lane 2 r229 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520, MATCH each run;
+// control 295 at 1264/1264 B, first +0x2a, aligned 90 by instruction, register-masked 133 rows in 28 runs). Rebuilt
+// for reference from the notes above: the two-flag base 96 (aligned 14) and lane 6 r301's wrapper lead 94 (first
+// +0x94, aligned 10, 5 without the end padding: only the kept arm's five rows and its jump targets differ).
+// On the wrapper lead, the kept arm (all new, none lower): the kept arms `return result;` 98 (aligned 14: the two
+// jumps reach a separate `mov al, 1` exit laid behind the post-disconnect epilogue, the store stays an immediate and
+// `same` is still tested through AL); `return true;` 98 (the same code); the test negated, `if (!same && !better) goto
+// disconnected; return result;` 98 (the same code); two statements, `if (same) return result; if (better) return
+// result;` 122 (first +0x1c4); the kept arms `goto done;` into the wrapper's own return 94 (the lead's code: the edge
+// is threaded to the accept copy either way); `result = true;` first with both update arms nested under `if (same ||
+// better)` 232 (frame 0xe0, first +0x8); each update arm ending in its own `return result;` 247 (1244 B, frame 0xe0).
+// Reading of the colouring order on the `return result;` form: every 1 in this function is one constant candidate,
+// live from the first flag store to the last and far below zero (about -90), so it is never held in a register;
+// `result` is one candidate over the whole body (about -65). Retail's `mov al, 1` and store from AL ahead of the two
+// kept jumps is therefore neither the constant nor the variable: it is a short-lived value that the store and both
+// returns read, which no form of a literal `true` or of `result` gives here. Body unchanged.
+// M3 lane GC r68 (36 untried compiled fast trials across 5 batches with all 7 matched peers 0x5e3f0, 0x58d90, 0x58d20,
+// 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged):
+// on clean HEAD (4), `long owner = session->value10;` ahead of `network_observer_channel_timed_out` 360 (`1264 B`),
+// zero-goto `bool valid = true;` assigning `result = valid;` 315 (`1264 B`), inverted `if (selected != NONE && selected
+// == ...)` with `else goto refused;` 295 (same code), and duplicating the disconnect inside `if (!same && !better)`
+// without `goto disconnected;` 338 (`1239 B, +0x8`). Testing non-literal kept-arm values (`result = !invalid;`,
+// `bool ok = !invalid; result = ok; if (same || better) return ok;`, `bool valid = true; ... result = valid;` with
+// `goto done;` or `return valid;`, `result |= true;`, `bool r = (result = !invalid); return r;`, block-local
+// `bool accepted = true;`, pre-update `bool handled = false; ... handled = true; result = handled; return handled;`,
+// and inline `if (!same && !better)` disconnect) across four flag-base layouts (early-exit `363`/`358`, nested `state
+// != 9` `364`/`359`, single-exit `357`, and split-range `244`): every single variant still folds `valid`, `!invalid`,
+// `handled`, and `result |= true` into the global constant `1` candidate (`mov byte ptr [esp+0xb], 1`) instead of
+// emitting retail's `mov al, 1; mov [esp+0xb], al` (`363..383` on early-exit, `364..384` on nested, `357..363` on
+// single-exit, `237..244` on split-range). Body unchanged at 295.
+// M3 lane GB r135 (27 untried compiled fast trials + 1 ref check across 2 batches with all 7 matched peers 0x5e3f0,
+// 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a; body
+// unchanged): on clean HEAD (7 untried), `!g_510548 ? GetTickCount() : g_51054c` 294 (`1264 B`), `long owner =
+// session->value10;` inside `acknowledge:` only 294 (`1264 B`), both together 293 (`1264 B, al=303, mk=227`, -2 under
+// bar, not kept), `acknowledge:` inside `state == 8` and `same` declared ahead of `better` both tie 295, `state == 10
+// || !state` 297 (`+0x1b`), and `state == 9` jumping to the state-9 join 299. On the match-only `Y0` (`94`, `al_nopad=7,
+// mk_nopad=2`) and `if (!proceed) goto accept; return result;` wrapper bases (20 untried): `result = true; if (same)
+// return same; if (better) return better;` on `Y0` (alone or with ch7 `goto accept;`) 94 (`1264 B`, routes both kept
+// jumps directly to the bare epilogue without reload/re-store), and paired with `if (!proceed) goto accept; return
+// result;` behind `if (!result)` 94 (`1264/1264 B, +0x94, ins=367/368, al_nopad=7, mk_nopad=2, xor=0`: routes `same`,
+// `better` and the post-disconnect `test al, al; jne` all straight to the bare epilogue with zero reloads, zero
+// re-stores and zero `xor al, al`, leaving only `mov al, 1; mov [esp+0xb], al` vs `mov byte [esp+0xb], 1` and the
+// `state == 8` vs end jump targets; NOT kept: flag base / match-only); kept arms jumping to a label just above `if
+// (!result)` 94 on `Y0` / 100 on the `!proceed` wrapper (same as jumping behind `if (!result)` 100); non-literal
+// `result = (sender != NONE)` 94 (`+ bool r` returning `r` 98; on `!proceed` wrapper 98), `session->state == 9` 95 (`1268 B`), `sender !=
+// session->current_member` 119 (`1271 B`), `(transition->pending & bit) != 0` 222 (`1285 B`), `(bool)(same | better |
+// 1)` 94 (`1266 B`), `(same || better) ? true : true` 115 (`1266 B`); `result = same`/`better` arms 235, split `result
+// = true` returning `same`/`better` 240, `bool ok = same || better; result = true; if (ok) return ok;` 137 (`xor=1`),
+// `if (acknowledge) goto accept; return result;` behind wrapper 243, `accept:` inside `state == 8` + `!proceed` wrapper
+// 335, split `if (same || better) { result = true; return result; }` on `!proceed` wrapper 244. None emitted `mov al,
+// 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r73 (28 untried compiled fast trials across 2 batches with all 7 matched peers 0x5e3f0, 0x58d90, 0x58d20,
+// 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged):
+// on clean HEAD (6 untried), dropping `transition` or `map` locals both tie 295 (`al=143/148`), dropping `state` local
+// 299 (`+0x16`), dropping `remote` 300, dropping `local` 321 (`1280 B`), and `state > 2 && state <= 8` with `else {
+// *reason = 2; goto done; }` 368 (`1247 B`). On the match-only `proceed`/`acknowledge` base (12 untried): setting
+// `result = true;` in both arms of `if (same || better)`, separate `same`/`better` arms, `if (!same && !better)`,
+// `if/else if/else`, or `return (result = true)` jump-threads the store into the update blocks (`311`/`326`, `+0x8`,
+// `xor=0`); `bool ok = true; result = ok; if (same) return ok; if (better) return ok;` 303, kept `return result` 302,
+// and `kept_exit:` label above `accept:` 316 (`xor=0`). On the 3-flag `proceed`/`acknowledge`/`silent` base with
+// `owner` (10 untried, zero `goto accept;`): `if (!result) { if (acknowledge) { ... result = true; } else if (silent)
+// result = true; }` (either arm order) 204 (`1247 B, xor=0`), `acknowledge` setting `silent = true` (inside or ahead of
+// `if (!result)`) 207 (`xor=0`), returning inside `if (!result)` 218/353/343, `state == 8` pre-setting `silent` 352,
+// both-arm `result = true` 248, and without `bool invalid` 356. None emitted `mov al, 1; mov [esp+0xb], al`. Body
+// unchanged at 295.
+// M3 lane GD r77 (42 untried compiled fast trials across 5 batches with all 7 matched peers 0x5e3f0, 0x58d90, 0x58d20,
+// 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged):
+// on clean HEAD (10 untried), `long current = session->current_member` (`al=233, mk=130`) and `s_session_peer_transition &`
+// ref (`al=232, mk=128`) tie 295; `selected >= 0` / `< 0` 297, timeout `return result;` arms 299 (`xor=6`), nested
+// `>=` tie-break 301 (`+0x26`), channel-7 `return true;` only 303 (`1266 B`), `byte *map_bytes` 311 (`1240 B, al=226,
+// mk=120`), `version != old_version` restructure 315, inline disconnect in `refused:` 317 (`1283 B, xor=5`), and
+// `return result;` on reasons 3/5/8 349 (`xor=6`). On match-only flag/silent bases (32 untried): two-bool `silent`
+// with `acknowledge:` placed after `done:` (jumping to `silent_accept:` setting `result = true` or returning `true`,
+// setting `silent = true; goto done;`, or returning inside `if (!result)`) 348..359 (`1264..1273 B`; 404..418 with
+// shared timeout); `acknowledge` flag ahead of `if (!result)` or `if (silent) ... else if (acknowledge)` 353 (`1272 B`;
+// 374 with shared timeout); `while (proceed) { proceed = false; ... }` loop-weight boost on wrapper and 32-tail bases
+// 236..373; `long result` (`0`/`1`) 414/454 (`fr=0xe0`); combined `ack state == 7 -> done_ack` + `!proceed` wrapper
+// (`goto done_ack`, `return same`/`better`, inline `state == 8`, `return result`, `goto ret_kept`) 229..371; and
+// pre-declared `bool handled = false; ... handled = true; result = handled; return handled;` on wrapper and 32-tail
+// bases 247..368. None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GB r139 (26 untried compiled fast trials + 1 `Y0` ref check across 2 batches with all 7 matched peers
+// 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a,
+// fr=0xd8; body unchanged): on clean HEAD (6 untried), `1u << sender` ties 295 (same code), `if (!same && !better) {
+// disconnected: ... } goto done;` 299 (`1265 B`), `const long *recv_l`/`old_l` 311 (`1240 B, al=97, mk=87`),
+// `s_session_member *members = session->members;` 319 (`1264 B`), `ack_obs`+`ack_owner` inside `flag1` 358 (`1264 B`),
+// and shared `observer` across timeout/channel-7/acknowledge 368 (`1273 B, +0x1e`). On the match-only `Y0` (`94`,
+// `al=7, mk=2, xor=0`) / flag base (20 untried): moving `done: return result;` outside `if (!result)` without `accept:`
+// 119 (`1264 B, +0x26, xor=0`), with `ack` `goto done;`, `if (!same && !better)`, `else { done: return result; }`, two
+// `if`s, or `done_false:` all 356 (`1247 B, xor=8`), with `if (result) goto done;` 360, with `ack` split on state 7
+// 363, with `accept:` kept 365, with `ack` `return result;` 366; `if (acknowledge)` ahead of `if (proceed)` falling
+// straight into `done: return result;` 238 (`1264 B, xor=0`), with split disconnect 234, and single-branch diagnostic
+// `if (!same)` 259 (`1245 B`, still no `mov al, 1; mov [esp+0xb], al`); on `Y0`, nested `if (!same) { if (!better) ...
+// }` and `else { goto accept; }` with `done:` outside both tie 94 (`al=7, mk=2, xor=0`), `done_kept:` inside `proceed`
+// 100 (`al=9, mk=4`), dropping `proceed` flag 197 (`1264 B, al=47, mk=25`), `exit_ok: return result;` behind `if
+// (!result)` 243 (`al=21, mk=16`), dropping `acknowledge` flag via `goto` 285, and `switch (state)` 368 (`1275 B,
+// +0x1b`). None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r78 (13 compiled untried fast trials + 1 inline-depth diagnostic with all 14 matched peers/callees MATCH
+// every run, 0 caveats on 0x5e7f0; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged): on clean HEAD (6),
+// `else if (state != 9)`, explicit `else if` ladder over host/timeout/`value4c`/channel-7, named tie-break priority
+// locals, and `if`/`else` for `transition->times[sender]` all tie 295 (`1264 B`); declaring `transition`/`map` ahead
+// of `memcpy` with `local`/`remote` after 303 (`1264 B, +0x22`); `acknowledge` member-state pointer + `channel` local
+// inside `flag1` 304 (`1264 B`). On the match-only `proceed`/`acknowledge`/`invalid`/`owner` flag base (7 untried + 1
+// diagnostic, all `mal1=0`): `if (!result)` wrapper without early `state == 8` return 340 (`1246 B, xor=0`), replacing
+// `proceed` with `bool silent` + `if (!acknowledge && !silent)` 330 (`1264 B, xor=0`), `result = true;` ahead of `same`/
+// `better` updates + outer `done_ret:` 379 (`1222 B, fr=0xe0`), `if (!same && !better) goto disconnected; goto done_ret;`
+// 378 (`1224 B`), `if (!same && !better) goto disconnected; return result;` and comma `if (result = true, same || better)
+// return result;` both 374 (`1228 B`), zero-goto duplicated disconnect 436 (`1185 B, fr=0xe0`), and diagnostic dropping
+// `#pragma inline_depth(0)` 418 (`1310 B, fr=0x100, xor=0, mal1=0`). None emitted `mov al, 1; mov [esp+0xb], al`. Body
+// unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

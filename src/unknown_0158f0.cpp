@@ -783,6 +783,113 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // call takes its size as a pushed argument, still out of line); the index copied into a local slot 99; the result
 // and flag held in a two-member local record 99; the failure arm storing the NULL palette itself 99 (all 77). The
 // creation stays out of line in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 8 r309 (fast screens with 0x1d3f0, 0x158f0, 0x159b0 and 0x15a60; control 99 at 30/95 B, 0x1d3f0 77): a flag
+// started false and set on a non-NULL palette, then `*out = created ? palette : NULL;` 90 at 39 B (96; branch padding,
+// creation still out of line); the result as a conditional on the palette and the flag from the result 103 at 26 B
+// (96); `return NULL != (*out = palette);` 99 (96); the flag as `!!palette` with the palette cleared when it is false
+// 101 at 28 B (77); the result and flag preset with an empty NULL arm and the success arm in the else 99 (77); a
+// restrict-qualified `out` does not compile with this compiler. The creation stays out of line in each: still
+// BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 16 r266 (fast screens with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five peers MATCH
+// each run; control 99 at 30/95 B, 0x1d3f0 77). Plain statement blocks (no loop) around the creation: the creation and
+// the NULL test in their own braces with the result and flag declared outside 99 (77); the whole body in one block 99
+// (77); the early-return tail inside such a block 103 at 26 B (77); the result pointer holding the call with the flag
+// set in an if/else 101 at 28 B (96); that inside a block 101 at 28 B (96). A block alone does not lift the call: only
+// the one-pass loop form (held) does. Still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 3 r382 (fast screens with 0x1d3f0 and the peers; control 99 at 30/95 B, 0x1d3f0 77). Empty compiled-out
+// statements (`do {} while (false);`, the release form of a checking statement used elsewhere in the tree) do not lift
+// the creation: two at the top 99; one at the top 99; one after the creation 99; one at the top of each NULL-test arm
+// 99; one before and one after the creation 99 (all 77). Only the one-pass block around the call itself (held) expands
+// it. Still BLOCKED by the creation's inline rating. Body unchanged.
+// M3 lane GC r57 (10 compiled untried fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged):
+// calling the palette creator inside a local struct destructor, a copy constructor, an `operator[]`, a guarded
+// constant-bool inline helper, a default-argument inline helper, a single top-level comma chain, and a
+// pointer/status union with the out-parameter wrapper all stay `99` (`30/95 B`, `0x1d3f0` `77`); inside `operator
+// bool() const` stays `99` (`30/95 B`, `0x1d3f0` `68`); a force-inline function-pointer getter `98` (`31/95 B`, `77`);
+// a member-initializer list computing all three fields `101` (`28/95 B`, `96`). The palette creation stays out of line
+// in every straight-line form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane 1 r242 (H2M_FAST with 0x1d3f0, 0x158f0, 0x159b0 and 0x15a60; control 99 at 30 B, 0x1d3f0 77; the three
+// texture siblings read 3 each on the reduced image as before): the result and flag as two conditional expressions on
+// the pointer 103 at 26 B (96); the creation through the device's status-returning inline entry into a local pointer,
+// a success-and-pointer test storing the pointer and returning true, else storing it and returning false, 87 at 42 B (77;
+// status-code padding); diagnostics re-measured after the program's growth (the inlining limit rises with program
+// size): a constant palette size 104 at 25 B (88), the one-pass loop around the call still the only form that expands
+// it, 3 at 95 B (65; held, a dead loop). Repeats of listed forms, measured before the note was checked: the flag as
+// `palette == NULL ? false : true` with a conditional store 93 (96), the status test and pointer test into one flag
+// with one store 85 at 44 B (77), the size through a const reference to its table element 99 (77). Still BLOCKED by the
+// link-wide inlining threshold. Body unchanged.
+// M3 lane GC r61 (10 compiled untried straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280,
+// 0x122c0, 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B,
+// 0x1d3f0 77; body unchanged): wrapping the palette creation call in `if (true)`, `switch (1)`, or after a
+// forward `goto`, calling it through a union member method, a class-template functor, or a file-local void
+// pointer-reference helper, testing a wrapper struct via `operator!` or `operator==`, and committing through an
+// `operator<<` sink all stay 99 (30/95 B, 0x1d3f0 77); a CRTP base-template creator gives 93 (36/95 B, 0x1d3f0
+// 97: wrapper-object padding, call still out of line, NOT kept). The palette creation stays out of line in every
+// non-loop form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane 11 r239 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70; control 99 at 30/95 B, 0x1d3f0
+// 77; the three texture siblings read 3 on the reduced image unless the allocation and free overrides 0x12280 and
+// 0x122c0 are screened with them, then MATCH): a two-entry local array `{ NULL, palette }` indexed by the NULL test
+// for the store 80 at 49 B (0x1d3f0 96: selection padding, the call still out of line, NOT kept); the table declared
+// again at block scope ahead of the call 99 (77); the NULL test as a relational compare against a null pointer 99
+// (77); the two arms as a `switch` on the NULL test 99 (77); the store through `memcpy` 99 (77). The palette
+// creation stays out of line in every straight-line form; still BLOCKED by the link-wide inlining threshold. Body
+// unchanged at 99.
+// M3 lane 6 r319 (reduced-image screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five matched
+// peers MATCH every run; control 99 (0x1d3f0 77)): the SDK's status-returning creation with the flag preset false and
+// set by one `if` on success with a non-NULL palette, then one store, 88 at 41 B (77); the store, then the success and
+// non-NULL tests returned 78 at 51 B (96: the status code's padding, as r242's 78); the failure test with the flag
+// taken from the NULL test in the else arm 88 at 41 B (77); an `__assume` of the index range ahead of the plain body
+// 99 (77); the 78 form with the noinline declaration dropped 78 at 51 B (0x1d3f0 96 at 148 B). The SDK call stays out
+// of line in each: still BLOCKED by the link-wide threshold. Body unchanged.
+// M3 lane GD r72 (10 untried compiled fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats on 0x15b10; control 99 at 30/95 B,
+// 0x1d3f0 77; body unchanged): `D3DDevice_CreatePalette` with `FAILED(hr) || palette == NULL` 2-arm tail 83 (`46 B`),
+// directly into `out` with `FAILED(hr) || *out == NULL` early return or 2-arm tail 83/83 (`46 B`), `FAILED(hr)` alone
+// 2-arm tail via `D3DDevice_CreatePalette` or `IDirect3DDevice8_CreatePalette` 87/87 (`42 B`, all status-code padding
+// with creation still out of line, NOT kept); pre-clearing `*out = NULL` ahead of `D3DDevice_CreatePalette2` with
+// early return 99 (`30 B`) or preset locals 93 (`36 B`, branch padding, NOT kept); `memset(out, 0, sizeof(*out))` ahead
+// of the call 99 (`30 B`); ignoring the `HRESULT` of `IDirect3DDevice8_CreatePalette` or `D3DDevice_CreatePalette`
+// with the 2-arm NULL tail 99/99 (`30 B`, all `0x1d3f0` 77). Still BLOCKED by the link-wide inlining threshold. Body
+// unchanged at 99.
+// M3 lane GC r70 (11 untried compiled fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at 30/95 B, 0x1d3f0 77;
+// body unchanged): the device palette create wrapper with a `NULL` device pointer (2-arm tail 99 at 77; direct `out`
+// return 99 at 96), a two-level `__forceinline` size-and-create chain 99 (77), a `__forceinline` index-and-flag-pointer
+// creator 99 (77), a `__forceinline` dual-output-pointer helper 99 (77), a `long const *` base pointer with a named
+// palette size enum and success-first two-return tail 99 (77), `if (palette = ...)` declared in the condition with flag-first single
+// exit 99 (77), and `long const` raw table read with a cast to the palette size enum and `!palette` flag-first tail 99
+// (77); the palette create call with an out-of-memory status compare and early return 103 (26 B, 77), `hr >= 0` early success 87
+// (42 B, 77, spurious status-code padding, NOT kept), and `== S_OK` with preset failure locals 90 (38 B, 72, branch
+// padding, NOT kept). The inner palette create helper stays out of line in every straight-line form; still BLOCKED by the
+// link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GC r72 (12 compiled untried fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at 30/95 B, 0x1d3f0 77;
+// body unchanged): nested 3-arm `SUCCEEDED(hr)` with `D3DDevice_CreatePalette`, two separate failure returns on
+// `D3DDevice::CreatePalette`, direct `out` `SUCCEEDED(hr) && *out != NULL` early return via `D3DDevice_CreatePalette`
+// or `IDirect3DDevice8_CreatePalette`, and direct `out` `bool created = SUCCEEDED(hr) && *out != NULL` with
+// `if (!created) *out = NULL` on `D3DDevice::CreatePalette` all score 83 (`46 B`, `0x1d3f0` 77: status-code padding
+// with creation still out of line, NOT kept); nested 3-arm `hr == S_OK` on `IDirect3DDevice8_CreatePalette`, `*(out + 0)`
+// with `(unsigned long)index` pointer-add and success-first flag-first tail, advancing a local `D3DPALETTESIZE const *`
+// pointer, preset failure locals with success-first 2-arm override, and a file-local `__forceinline` table-index-output
+// helper all stay 99 (`30 B`, `0x1d3f0` 77); per-arm `*out` stores with preset `created = false` 97 (`32 B`, 77) or
+// preset `created = true` 101 (`28 B`, 77). The palette creation stays out of line in every straight-line form; still
+// BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GA r141 (12 compiled untried straight-line fast trials with 0x1d3f0 and all 8 matched peers 0x12280,
+// 0x122c0, 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at
+// 30/95 B, 0x1d3f0 77; body unchanged): a file-local plain `inline` four-argument void helper taking table, index,
+// output pointer and flag reference, a two-method local struct separating creation and commit, a local struct
+// holding a six-entry table reference member, a plain `inline` two-argument `long` table getter with flag declared
+// before result, the out-parameter palette creation call with pointer-first non-null and zero-status two-arm tail,
+// the device-pointer palette creation call with pointer-first null-or-negative-status two-arm tail, a plain
+// `inline` bool helper taking size and slot reference, a local struct storing a `const` palette pointer in its
+// constructor with a commit method, a `const` palette pointer declared in the `if` condition with single-exit
+// two-arm tail, and a file-local struct static method taking index and slot reference all stay 99 (`30/95 B`,
+// `0x1d3f0` 77); a slot reference with preset failure locals and flag-first single success `if` scores 90 (`38 B`,
+// `0x1d3f0` 72: branch/push padding, call still out of line, NOT kept); the out-parameter palette creation call
+// straight into `out` with pointer-first non-null and non-negative-status early return scores 93 (`36 B`, `0x1d3f0`
+// 77: status/reload padding, call still out of line, NOT kept). The palette creation stays out of line in every
+// straight-line form; still BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

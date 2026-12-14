@@ -13,12 +13,20 @@ call, and links it with port/link.py's generated stand-ins three times:
   stop     the first call stops the run with port/link.py's exit status and
            names the function and its caller
   fault    a read of a global nothing defines faults; the stand-ins'
-           handler reports the signal and the address 0
+           handler reports the signal, the address 0 and the processor's
+           error code, which port/link.py's fault_note reads as a read
+           (and, with the globals left at 0, names them)
+  chain    a null write under a function whose frame is 2 KB: the fault
+           report's stack words end inside that frame, and the frame
+           pointer chain the handler follows names every caller up to main
   globals  the same read with port/link.py's zero-filled stand-ins for the
            missing globals, sized from their declarations (a plain one by
            sizeof, an array declared without a bound by its element, one
            whose type the first file leaves incomplete in the next file
-           that uses it): the read gives zero and the run ends normally
+           that uses it): the read gives zero and the run ends normally;
+           then a write 0x14 bytes past a pointer the program holds as zero
+           faults, and fault_note names it a write past a null pointer, not
+           a missing global (none is left at 0 in that image)
   objects  in the run that goes through, the creating calls (an argument
            declared as a pointer to a pointer, on the stack or in a
            register) hand back fresh zero-filled blocks (--fake-objects)
@@ -30,7 +38,77 @@ call, and links it with port/link.py's generated stand-ins three times:
            every call);
            port/link.py links renamed copies of the objects
   time     a run still going at the time limit is stopped by a signal the
-           stand-ins' handler reports, with where the run was
+           stand-ins' handler reports, with where the run was; and a run
+           waiting in a system call at the time limit: port/link.py's
+           snapshot of its threads shows the main thread waiting, with the
+           caller (main) on its stack
+  traps    a fault with no address, named from the faulting instruction:
+           the compiler's trap for unreachable code (ud2, an invalid
+           instruction) and an aligned SSE store to an address that is not
+           16-byte aligned (a general protection fault), whose operand's
+           address is named from the registers the handler reports: the
+           global it falls in, and how far past a 16-byte boundary
+  abort    a run that stops itself (abort, signal 6) after the port
+           runtime's refusal of a release: the handler reports it as it
+           does a fault; the refused address is named as the image's global
+           and the caller as the image's function, and where it stopped
+           (outside the image's code) by the run's memory map
+  stopped  a main thread still running at the time limit, read again with
+           the run stopped: where it was
+  sample   a run sampled while it goes (--sample): the main thread, three
+           calls deep and running, read with the run stopped each time: its
+           place and its call chain, innermost first, with no stale entry;
+           and the game's script threads, from a stand-in laid out as the
+           game's headers lay out the script runtime: the game time, the
+           sleeping thread, its script and the function its frame evaluates;
+           and the watched values (--watch): a field through a global's
+           pointer, a global's own value, and a name the image lacks
+  alignment every global keeps its object's alignment in the image
+           (port/link.py's alignment.tsv), a 16-byte aligned one listed
+  files    port/link.py's file trace (--trace-files): a traced run's opens
+           of files in its drive folders, by drive, with failed opens and
+           opens for writing (skipped without strace)
+  exit     port/link/start.cpp's end of a run: the game's main exits with a
+           status after registering an exit-time function; the status
+           stays, that function runs (as the runtime's own, which stops
+           the gamepad's motors, is registered and runs), and a static
+           object's destructor (which the console never runs) does not;
+           with a plain main it does (the control)
+  standin  --stand-in: port/link/stand_ins.cpp compiled as link.py
+           compiles it, with and without the stand-in asked, and linked
+           with a game file that declares the global as the game does and
+           port/link/start.cpp: asked, the global points at a zero-filled
+           record when the game's main runs and the run's line is one
+           link.py reads; not asked, the object defines nothing and the
+           global stays null; and a name the file does not offer is
+           refused
+  portopt  --port-opt: the port's C command with its optimisation level
+           replaced (one -O flag, the rest kept in order), and the software
+           pixel stage's file compiles with its folder's command at -O3
+  progress what a run reached (--run's progress.tsv): a program that
+           counts frames and draw calls in the graphics device's own state
+           record, built with port/graphics's C command, is read while it
+           runs; and the summary's mixer line (the first move after the
+           mixer's first value, or none)
+  pad      the scripted gamepad (--press, port/link/pad.c) linked with a
+           stand-in for the runtime's gamepad calls: it plugs one gamepad
+           in, presses each button of its script at its time for its hold,
+           in the order of the times, and leaves out an entry it cannot read
+  cleanup  what a run leaves (--keep-run-files keeps it): the drive
+           folders the run made are deleted, a folder that was there before
+           and one a HALO2_PORT_DRIVE_<LETTER> folder stands in for are
+           not, and so is the frame file; frame_numbers reads a made-up
+           frame's size, pixels not black and distinct colours
+  windows  the Windows mode's own parts (--windows; no Windows program is
+           run): a COFF name as the ELF objects spell it, the linker's map
+           read back, what a tree without the recipe's pieces is told; the
+           Windows run's stand-ins compiled for a COFF target define each
+           missing name exactly and import only the write and the exit
+           they use; port/link/start.cpp defines main in an ELF object and
+           _main in a COFF one (skipped without clang's Windows target)
+  output   run.log keeps the last part of a long standard output; the
+           whole of it goes to run-stdout.txt byte for byte, and a later
+           run whose output fits deletes that file
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -84,10 +162,126 @@ struct port_test_left { long same(); };
 struct port_test_right { long same(); };
 long port_test_left::same() { return 2; }      /* the other in SECOND_SOURCE */
 
+/* the port runtime's refusal (port/compat/msvc_runtime.c's operator delete
+   of an address its new did not return), as it says it and stops */
+extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
+extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
+extern "C" void __cdecl abort(void);
+extern "C" int __cdecl usleep(unsigned long microseconds);
+
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 static volatile long port_test_spin_count;
+static long *volatile port_test_null;      /* a pointer the program holds as zero */
+static char port_test_bytes[64] __attribute__((aligned(16)));
+/* globals of two alignments, after a byte: each keeps its object's in the image */
+char port_test_byte = 1;
+long port_test_aligned[4] __attribute__((aligned(16))) = {1, 2, 3, 4};
+long port_test_plain[3] = {5, 6, 7};
+
+static void __attribute__((noinline)) port_test_refuse(void *block)
+{
+	char message[192];
+	int n = snprintf(message, sizeof(message), "port runtime: operator delete of 0x%08lX, called from 0x%08lX: "
+	                 "operator new did not return this address. Stopping.\n",
+	                 (unsigned long)block, (unsigned long)__builtin_return_address(0));
+	write(2, message, (unsigned long)n);
+	usleep(600000);                     /* the run's memory map is read meanwhile */
+	abort();
+}
 
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
+
+/* the game's script runtime as its headers lay it out (include/hs_scheduler.h,
+   include/data_array.h, include/globals.h, include/hs.h), which port/link.py's
+   --sample reads: a record pool's size at 0x24, its high-water index at 0x38
+   and its records at 0x44; a thread's salt, kind, script, sleep and top
+   frame (0x10), its bottom frame at 0x18; a frame's next and node; a node's
+   function index (+2), flags (+6), next (+8) and value (+0x10, a call's
+   name node, whose next is the first argument); the game time at +8 */
+struct port_test_pool
+{
+	char name[0x20];
+	long maximum_count;
+	long size;
+	char unknown28[0x10];
+	long high_water;
+	char unknown3c[8];
+	unsigned char *data;
+	long bitmap;
+};
+struct port_test_time { char unknown00[8]; long game_time; };
+struct port_test_function { short return_type; unsigned short flags; void (*evaluate)(void); };
+static void __attribute__((noinline)) port_test_evaluate(void) { port_test_spin_count++; }
+static port_test_function port_test_function_3 = {0, 0, port_test_evaluate};
+port_test_function *g_4744e0[4] = {0, 0, 0, &port_test_function_3};
+static unsigned char port_test_threads[2 * 0x418];
+static unsigned char port_test_nodes[6 * 0x14];
+static port_test_pool port_test_thread_pool, port_test_node_pool;
+static port_test_time port_test_clock;
+port_test_pool *g_4f9384 = &port_test_thread_pool;
+port_test_pool *g_4f9394 = &port_test_node_pool;
+port_test_time *g_510c54 = &port_test_clock;
+
+/* one script thread (the second record): script 5, sleeping until tick 100
+   at game time 40, its one frame evaluating node 2, a call of function 3
+   whose one argument (node 3) is a call of function 3 with the value 7 */
+static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
+{
+	unsigned char *n = port_test_nodes + index * 0x14;
+	*(short *)n = (short)(0x70 + index);
+	*(short *)(n + 2) = function_index;
+	n[6] = flags;
+	*(long *)(n + 8) = next;
+	*(long *)(n + 0x10) = value;
+}
+static void port_test_scripts(void)
+{
+	port_test_thread_pool.size = 0x418;
+	port_test_thread_pool.high_water = 2;
+	port_test_thread_pool.data = port_test_threads;
+	port_test_node_pool.size = 0x14;
+	port_test_node_pool.high_water = 6;
+	port_test_node_pool.data = port_test_nodes;
+	port_test_clock.game_time = 40;
+	unsigned char *t = port_test_threads + 0x418;
+	*(short *)t = 0x1234;
+	*(long *)(t + 4) = 5;
+	*(long *)(t + 8) = 100;
+	*(unsigned char **)(t + 0x10) = t + 0x18;
+	*(long *)(t + 0x1c) = 2;
+	port_test_node(2, 3, 0, -1, 1);      /* the call; its name is node 1 */
+	port_test_node(1, 3, 1, 3, 0);       /* the name; the first argument is node 3 */
+	port_test_node(3, 3, 0, -1, 4);      /* a call; its name is node 4 */
+	port_test_node(4, 3, 1, 5, 0);
+	port_test_node(5, 0, 1, -1, 7);      /* a value, the last argument */
+}
+
+/* three frames deep, still running at the time limit (--sample) */
+static void __attribute__((noinline)) port_test_deep_b(int n)
+{
+	for (;;)
+		port_test_spin_count += n;
+}
+static int __attribute__((noinline)) port_test_deep_a(int n)
+{
+	port_test_deep_b(n + 1);
+	return n;
+}
+
+/* a null write under a function whose frame is larger than the fault
+   report's stack words reach: its callers come from the frame pointer chain */
+static int __attribute__((noinline)) port_test_chain_inner(int n)
+{
+	port_test_null[5] = n;
+	return n;
+}
+static int __attribute__((noinline)) port_test_chain_outer(int n)
+{
+	volatile char block[0x800];     /* under a page: no stack probe is called */
+	block[0] = (char)n;
+	block[sizeof(block) - 1] = (char)n;
+	return port_test_chain_inner(n) + block[0];
+}
 
 static int __attribute__((noinline)) port_test_calls(int fault)
 {
@@ -97,6 +291,31 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 	if (fault == 2)
 		for (;;)
 			port_test_spin_count++;     /* still going at the time limit */
+	if (fault == 4)
+		for (;;)
+			__asm__ __volatile__("int $0x80" : : "a"(29));   /* waits in a system call (pause) */
+	if (fault == 8)
+		return port_test_deep_a(fault);
+	if (fault == 9)
+		return port_test_chain_outer(fault);
+	if (fault == 3)
+	{
+		port_test_null[5] = 7;          /* a write 0x14 bytes past a null pointer */
+		return 0;
+	}
+	if (fault == 5)
+		__asm__ __volatile__("ud2");    /* the compiler's trap for unreachable code */
+	if (fault == 7)
+	{
+		port_test_refuse(port_test_bytes + 16);    /* a release the runtime refuses */
+		return 0;
+	}
+	if (fault == 6)
+	{
+		/* an aligned SSE store 4 bytes past a 16-byte boundary */
+		__asm__ __volatile__("xorps %%xmm0, %%xmm0\n\tmovaps %%xmm0, (%0)" : : "r"(port_test_bytes + 4) : "memory");
+		return 0;
+	}
 	if (fault)
 		return (int)(port_test_global + port_test_array[5]);
 	PORT_TEST_SP(before); port_test_c(1); PORT_TEST_SP(after); bad |= (before != after) << 0;
@@ -127,12 +346,24 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 
 extern "C" int __cdecl port_test_main(int argc, char **argv)
 {
-	(void)argv;
 	port_test_left left;
 	port_test_right right;
 	if (left.same() != 2 || right.same() != 3)
 		return PORT_TEST_SAME_STATUS;    /* the two functions became one */
-	int bad = port_test_calls(argc > 2 ? 2 : argc > 1);
+	if (argc > 1 && argv[1][0] == 'u')
+		return port_test_calls(5);      /* "unreachable" */
+	if (argc > 1 && argv[1][0] == 'a')
+		return port_test_calls(6);      /* "aligned" */
+	if (argc > 1 && argv[1][0] == 'r')
+		return port_test_calls(7);      /* "refused" */
+	if (argc > 1 && argv[1][0] == 'd')
+	{
+		port_test_scripts();
+		return port_test_calls(8);      /* "deep" */
+	}
+	if (argc > 1 && argv[1][0] == 'c')
+		return port_test_calls(9);      /* "chain" */
+	int bad = port_test_calls(argc > 4 ? 4 : argc > 3 ? 3 : argc > 2 ? 2 : argc > 1);
 	if (argc > 1)
 		return 0;
 	for (int i = 0; i < 16; i++)
@@ -165,6 +396,168 @@ extern port_test_shape port_test_shaped;
 long port_test_shape_word() { return port_test_shaped.words[4]; }
 """
 
+# the end of a run: the game's main (the name port/link/start.cpp calls)
+# registers an exit-time function, as the port's sound device does, and
+# exits with a status; a static object's destructor is registered by the
+# static constructors before main. With port/link/start.cpp the status
+# stays, the later function runs and the destructor does not (the console
+# never runs it); with a plain main (the control) the destructor runs.
+EXIT_SOURCE = r"""
+// generated by port/link/link_test.py
+extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+extern "C" void __cdecl exit(int status);
+struct port_test_static
+{
+	port_test_static() {}
+	~port_test_static() { write(2, "port test: destructor ran\n", 26); }
+};
+port_test_static port_test_object;
+static void __cdecl port_test_later(void)
+{
+	write(2, "port test: later ran\n", 21);
+}
+void function_12190()
+{
+	atexit(port_test_later);
+	exit(PORT_TEST_EXIT_STATUS);
+}
+"""
+EXIT_PLAIN_MAIN = r"""
+// generated by port/link/link_test.py: a main without port/link/start.cpp's end
+void function_12190();
+extern "C" int __cdecl port_test_plain_main(int argc, char **argv) __asm__("main");
+extern "C" int __cdecl port_test_plain_main(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	function_12190();
+	return 0;
+}
+"""
+EXIT_STATUS = 7
+
+# the stand-ins (--stand-in): a game file that declares the solver's scratch
+# pointer as src/unknown_31c100.cpp does and reports it when the game's main
+# runs; linked with port/link/stand_ins.cpp and port/link/start.cpp
+STANDIN_SOURCE = r"""
+// generated by port/link/link_test.py
+#include <stdio.h>
+struct scratch_31c100
+{
+	unsigned char unknown00[8];
+	char *data;
+	long size;
+	unsigned char active;
+};
+scratch_31c100 *g_484b38;
+void function_12190()
+{
+	if (!g_484b38)
+		printf("port test: scratch null\n");
+	else
+		printf("port test: scratch set, data %s, size %ld, active %d\n", g_484b38->data ? "set" : "null",
+			g_484b38->size, (int)g_484b38->active);
+	fflush(0);
+}
+"""
+
+# the file trace (port/link.py --trace-files): a host program that opens
+# files by host path, as the port's runtime does: a file on d: twice, a
+# file that is not there, and a file it writes on z:
+FILES_SOURCE = r"""
+/* generated by port/link/link_test.py */
+#include <fcntl.h>
+#include <unistd.h>
+int main(int argc, char **argv)
+{
+	int fd;
+	if (argc < 4)
+		return 2;
+	fd = open(argv[1], O_RDONLY);
+	if (fd >= 0)
+		close(fd);
+	fd = open(argv[1], O_RDONLY);
+	if (fd >= 0)
+		close(fd);
+	fd = open(argv[2], O_RDONLY);
+	if (fd >= 0)
+		close(fd);
+	fd = open(argv[3], O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	if (fd >= 0)
+	{
+		if (write(fd, "x", 1) != 1)
+			return 3;
+		close(fd);
+	}
+	return 0;
+}
+"""
+
+PROGRESS_SOURCE = r"""
+/* generated by port/link/link_test.py: counts in the graphics device's
+   state record as the device does, 20 ms a frame, a draw call from frame 10,
+   then waits 0.3 s before it ends */
+#define _POSIX_C_SOURCE 199309L
+#include <time.h>
+#include "graphics.h"
+struct port_graphics_state port_graphics;
+int main(void)
+{
+	struct timespec step = { 0, 20000000 };
+	int i;
+	for (i = 0; i < 60; i++)
+	{
+		port_graphics.swaps++;
+		if (i == 10)
+			port_graphics.draws = 7;
+		nanosleep(&step, 0);
+	}
+	/* the reader reads every 0.1 s: the last counts stay for it */
+	step.tv_nsec = 300000000;
+	nanosleep(&step, 0);
+	return 0;
+}
+"""
+
+# the scripted gamepad (port/link/pad.c) with a stand-in for the runtime's
+# gamepad calls: each state change written with its time, then 1.5 s for
+# the script to finish
+PAD_SOURCE = r"""
+/* generated by port/link/link_test.py */
+#define _POSIX_C_SOURCE 199309L
+#include <stdio.h>
+#include <time.h>
+static struct timespec pad_test_start;
+static double pad_test_now(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)(t.tv_sec - pad_test_start.tv_sec) + (double)(t.tv_nsec - pad_test_start.tv_nsec) / 1e9;
+}
+int port_gamepad_claim(void)
+{
+	return 2;
+}
+void port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	int i, a = -1;
+	for (i = 0; i < 8; i++)
+		if (analog[i])
+			a = i;
+	printf("state %d %#x %d %d %.2f\n", port, buttons, a, left_x | left_y | right_x | right_y, pad_test_now());
+	fflush(stdout);
+}
+int main(void)
+{
+	struct timespec wait = { 1, 500000000 };
+	clock_gettime(CLOCK_MONOTONIC, &pad_test_start);
+	nanosleep(&wait, 0);
+	return 0;
+}
+"""
+
 CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_std",
               "port_test_cpp_fast", "port_test_cpp_float", "member", "std_member", "fast_member",
               "port_test_wide", "port_test_small", "port_test_make", "port_test_cpp_make",
@@ -182,6 +575,489 @@ def load_link():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def check_exit(link, compile_cmd, out, drv, rename):
+    """The end of a run: the game's main exits with EXIT_STATUS after
+    registering an exit-time function; linked with port/link/start.cpp the
+    status stays, that function runs and the static object's destructor
+    does not; linked with a plain main the destructor runs (the control).
+    The number of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    cmd = list(compile_cmd) + ["-DPORT_TEST_EXIT_STATUS=%d" % EXIT_STATUS]
+    (out / "exit-game.cpp").write_text(EXIT_SOURCE)
+    (out / "exit-plain-main.cpp").write_text(EXIT_PLAIN_MAIN)
+    sources = (("game", out / "exit-game.cpp"), ("plain", out / "exit-plain-main.cpp"),
+               ("start", ROOT / "port" / "link" / "start.cpp"))
+    objs = {}
+    for key, src in sources:
+        obj = out / ("exit-%s.o" % key)
+        q = link.run(cmd + ["-c", "-o", rel(obj), rel(src)])
+        if q.returncode != 0:
+            print("FAIL exit: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
+            return 1
+        objs[key] = obj
+    got = {}
+    for mode, parts in (("start", ("start", "game")), ("plain", ("plain", "game"))):
+        objects = [objs[p] for p in parts]
+        if rename:
+            keys = [rel(o) for o in objects]
+            tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+            names, _ = link.link_name_map(tables)
+            if names:
+                objects, _ = link.rename_objects(objects, keys, tables, names, out / ("exit-objects-" + mode), 1)
+        image = out / ("exit-%s.elf" % mode)
+        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects])
+        if q.returncode != 0 or not image.exists():
+            print("FAIL exit: the %s link failed: %s" % (mode, q.stderr[-500:]))
+            return 1
+        r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        err = r.stderr.decode("latin-1")
+        got[mode] = (r.returncode, "later ran" in err, "destructor ran" in err)
+    if got["plain"][2] is not True:
+        print("FAIL exit: the control (a plain main) ran no static destructor %s, so the check shows nothing" % (
+            got["plain"],))
+        return 1
+    if got["start"] != (EXIT_STATUS, True, False):
+        print("FAIL exit: with port/link/start.cpp: exit %s, the later exit-time function %s, the static "
+              "destructor %s (expected exit %d, ran, did not run)" % (
+                  got["start"][0], "ran" if got["start"][1] else "did not run",
+                  "ran" if got["start"][2] else "did not run", EXIT_STATUS))
+        return 1
+    print("ok   exit: with port/link/start.cpp the run ends with exit %d, the exit-time function registered "
+          "after main started runs (as the runtime's own, which stops the gamepad's motors, is), and the "
+          "static object's destructor does not run (a plain main runs it)" % EXIT_STATUS)
+    return 0
+
+
+def check_standin(link, compile_cmd, out, drv, rename):
+    """--stand-in: port/link/stand_ins.cpp with and without its stand-in for
+    g_484b38, linked with a game file that declares the global as the game
+    does and with port/link/start.cpp. The number of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    offered = link.stand_ins_offered()
+    if "g_484b38" not in offered:
+        print("FAIL standin: %s offers %s, not g_484b38" % (link.STAND_INS_FILE, offered))
+        return 1
+    (out / "standin-game.cpp").write_text(STANDIN_SOURCE)
+    game, start = out / "standin-game.o", out / "standin-start.o"
+    for src, obj in ((out / "standin-game.cpp", game), (ROOT / "port" / "link" / "start.cpp", start)):
+        q = link.run(list(compile_cmd) + ["-c", "-o", rel(obj), rel(src)])
+        if q.returncode != 0:
+            print("FAIL standin: %s does not compile: %s" % (rel(src), q.stderr[-500:]))
+            return 1
+    got = {}
+    for mode, names in (("asked", ["g_484b38"]), ("not", [])):
+        ns = type("args", (), {"stand_in": names})()
+        obj = out / ("standin-%s.o" % mode)
+        defines = link.stand_in_defines(ns, link.STAND_INS_FILE)
+        if link.stand_in_defines(ns, "port/link/start.cpp"):
+            print("FAIL standin: the stand-in macros reach a file other than %s" % link.STAND_INS_FILE)
+            return 1
+        q = link.run(list(compile_cmd) + defines + ["-c", "-o", rel(obj), link.STAND_INS_FILE])
+        if q.returncode != 0:
+            print("FAIL standin: %s (%s) does not compile: %s" % (link.STAND_INS_FILE, mode, q.stderr[-500:]))
+            return 1
+        defined = [n for n, t, size in link.read_symbols(obj) if t not in link.UNDEF_TYPES and t not in "tbdr"]
+        objects = [start, game, obj]
+        if rename:
+            keys = [rel(o) for o in objects]
+            tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+            nmap, _ = link.link_name_map(tables)
+            if nmap:
+                objects, _ = link.rename_objects(objects, keys, tables, nmap, out / ("standin-objects-" + mode), 1)
+        image = out / ("standin-%s.elf" % mode)
+        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects])
+        if q.returncode != 0 or not image.exists():
+            print("FAIL standin: the %s link failed: %s" % (mode, q.stderr[-500:]))
+            return 1
+        r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        text = r.stdout.decode("latin-1")
+        got[mode] = (r.returncode, link.STAND_IN_LINE_RE.findall(text),
+                     [l for l in text.splitlines() if l.startswith("port test:")], defined)
+    asked, notasked = got["asked"], got["not"]
+    want = ["port test: scratch set, data null, size 0, active 0"]
+    if asked[0] != 0 or len(asked[1]) != 1 or "g_484b38" not in asked[1][0] or asked[2] != want:
+        print("FAIL standin: asked: exit %s, stand-in lines %s, the game saw %s (expected exit 0, one line "
+              "naming g_484b38, %s)" % (asked[0], asked[1], asked[2], want))
+        return 1
+    if notasked[0] != 0 or notasked[1] or notasked[2] != ["port test: scratch null"] or notasked[3]:
+        print("FAIL standin: not asked: exit %s, stand-in lines %s, the game saw %s, the object defines %s "
+              "(expected exit 0, none, the pointer null, nothing)" % notasked)
+        return 1
+    p = subprocess.run([sys.executable, str(ROOT / "port" / "link.py"), "--stand-in", "port_test_none",
+                        "--tag", "link-test-standin"], capture_output=True, text=True, timeout=60)
+    if p.returncode == 0 or "not offered" not in p.stderr:
+        print("FAIL standin: an unoffered name was not refused (exit %d: %s)" % (p.returncode, p.stderr[-300:]))
+        return 1
+    print("ok   standin: asked, g_484b38 points at a zero-filled record when the game's main runs and the "
+          "run says so (%s); not asked, the object defines nothing and the pointer stays null; an unoffered "
+          "name is refused" % asked[1][0][:40])
+    return 0
+
+
+def check_files(link, out, cc):
+    """port/link.py's file trace: a traced run of FILES_SOURCE in a fresh
+    drive root lists, by drive, the file on d: (two opens), the missing one
+    (a failed open) and the one written on z:. Skipped without strace. The
+    number of failures (0 or 1)."""
+    if not (link.find_tool("strace") or link.shutil.which("strace")):
+        print("skip files: strace is not installed")
+        return 0
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    src = out / "files.c"
+    src.write_text(FILES_SOURCE)
+    image = out / "files.elf"
+    q = link.run(cc + ["-o", rel(image), rel(src)])
+    if q.returncode != 0:
+        print("FAIL files: the test program does not build: %s" % q.stderr[-500:])
+        return 1
+    root = out / "files-root"
+    if root.exists():
+        link.shutil.rmtree(root)
+    (root / "d" / "maps").mkdir(parents=True)
+    (root / "z").mkdir()
+    (root / "d" / "maps" / "test.map").write_bytes(bytes(100))
+    # the run's drives are the test's own, whatever the caller's environment names
+    saved = dict((k, v) for k, v in os.environ.items() if k.startswith("HALO2_PORT_DRIVE_"))
+    for k in saved:
+        del os.environ[k]
+        link.ENV.pop(k, None)
+    try:
+        trace = out / "files-trace.txt"
+        if trace.exists():
+            trace.unlink()
+        status, outs, err = link.run_image(image, out, 20, [str(root / "d" / "maps" / "test.map"),
+                                                             str(root / "d" / "maps" / "missing.map"),
+                                                             str(root / "z" / "out.bin")],
+                                           env={"HALO2_PORT_ROOT": str(root)}, trace=trace)
+        rows, other = link.traced_files(trace, root)
+    finally:
+        os.environ.update(saved)
+        link.ENV.update(saved)
+    want = [("d", "maps/test.map", 2, 0, 0, "", 100, "file"), ("d", "maps/missing.map", 1, 1, 0, "ENOENT", -1,
+                                                                    "missing"),
+            ("z", "out.bin", 1, 0, 1, "", 1, "file")]
+    if status != 0 or rows != want:
+        print("FAIL files: exit %s, traced %s, expected %s" % (status, rows, want))
+        return 1
+    print("ok   files: the traced run's opens by drive: %s (%d other host paths)" % (
+        link.files_summary(rows), other))
+    return 0
+
+
+def check_progress(link, out):
+    """port/link.py's progress readout: PROGRESS_SOURCE's counts read from
+    the running program (frames presented 60, draw calls 7 from about
+    0.2 s); then progress_summary's mixer line on made-up rows. The number
+    of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    src = out / "progress.c"
+    src.write_text(PROGRESS_SOURCE)
+    image = out / "progress.elf"
+    cc = [f for f in (link.folder_c_command("port/graphics") or
+                      ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS) if f != "-c"]
+    q = link.run(cc + ["-Iport/graphics", "-no-pie", "-o", rel(image), rel(src)])
+    if q.returncode != 0:
+        print("FAIL progress: the test program does not build: %s" % q.stderr[-500:])
+        return 1
+    fields, note = link.progress_fields(image, out)
+    rows = []
+    status, outs, err = link.run_image(image, out, 20, progress=(fields, rows))
+    line, firsts = link.progress_summary(fields, rows)
+    got = dict((f[0], (f[1], f[2])) for f in firsts)
+    draws = got.get("draw calls", (None, 0))
+    ok = status == 0 and got.get("frames presented", (None, 0))[1] == 60 and draws[1] == 7 and \
+        draws[0] is not None and 0.05 < draws[0] < 1.5 and "mixer frame" in note
+    mix = [("mixer frame", 0, "<Q")]
+    moved = link.progress_summary(mix, [(0.0, [0]), (0.1, [20]), (0.5, [20]), (0.6, [5000])])[1][0][1]
+    never = link.progress_summary(mix, [(0.0, [0]), (0.1, [20])])[1][0][1]
+    if not ok or moved != 0.6 or never is not None:
+        print("FAIL progress: exit %s, %s (%s); mixer moved %s, never %s" % (status, line, note, moved, never))
+        return 1
+    print("ok   progress: %s (%s); the mixer line: first move at %.1f s, or none" % (line, note, moved))
+    return 0
+
+
+def check_pad(link, out):
+    """The scripted gamepad: port/link/pad.c built with the port's C
+    command and PAD_SOURCE (a stand-in for the runtime's two gamepad calls),
+    run with a script given out of order and with a bad entry: the start
+    button at 0.2 s for 0.3 s, the A button at 0.6 s for the default 0.5 s.
+    The number of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    src = out / "pad-host.c"
+    src.write_text(PAD_SOURCE)
+    image = out / "pad.elf"
+    cc = [f for f in (link.folder_c_command("port/link") or
+                      ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS) if f != "-c"]
+    q = link.run(cc + ["-pthread", "-o", rel(image), rel(src), "port/link/pad.c"])
+    if q.returncode != 0:
+        print("FAIL pad: the test program does not build: %s" % q.stderr[-500:])
+        return 1
+    script = link.pad_script(["a-button@0.6", "start-button@0.2/0.3,nonsense@1"])
+    status, outs, err = link.run_image(image, out, 20, env={"HALO2_PORT_LINK_PAD": script})
+    states = [(int(p), int(b, 16), int(a), int(s), float(t)) for p, b, a, s, t in
+              re.findall(r"^state (\d+) (0x[0-9a-f]+|0) (-?\d+) (-?\d+) ([0-9.]+)$", outs, re.M)]
+    want = [(2, 0x10, -1, 0, 0.2), (2, 0, -1, 0, 0.5), (2, 0, 0, 0, 0.6), (2, 0, -1, 0, 1.1)]
+    pads = link.PAD_LINE_RE.findall(err)
+    ok = status == 0 and len(states) == len(want) and all(
+        g[:4] == w[:4] and abs(g[4] - w[4]) < 0.08 for g, w in zip(states, want)) and \
+        any(x.startswith("plugged into port 2") for x in pads) and \
+        any(x.startswith("entry left out: nonsense") for x in pads) and \
+        sum(1 for x in pads if " down at " in x) == 2
+    if not ok:
+        print("FAIL pad: exit %s, states %s (expected about %s), pad lines %s" % (status, states, want, pads))
+        return 1
+    print("ok   pad: %s: %s" % (script, "; ".join(x for x in pads if " at " in x)))
+    return 0
+
+
+def check_sample(link, out, image, unlink):
+    """--sample: the test program three calls deep, spinning (its 'deep'
+    mode), sampled every 0.2 s for 1.5 s: each sample stops the run and
+    finds the main thread in port_test_deep_b, called from port_test_deep_a,
+    port_test_calls and main, in that order and with nothing between them;
+    the stand-in script runtime gives game time 40 and one thread (script
+    5, until tick 100, evaluating function 3, port_test_evaluate, whose
+    expression is a call of function 3 with a call of function 3 with the
+    value 7); and the samples' files and run.txt lines are written."""
+    sampler = link.Sampler(image, 0.2, unlink, {}, watch=["g_510c54->8:4", "g_4f9384", "port_test_absent:2"])
+    status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler)
+    code = sampler.code
+    want = ["port_test_deep_a", "port_test_calls", "main"]
+    bad = []
+    for seconds, rows, scripts, picture in sampler.samples:
+        main_r = [r for r in rows if r[1]]
+        if not main_r:
+            bad.append("%.1f s: no main thread" % seconds)
+            continue
+        tid, is_main, nr, sp, pc, chain = main_r[0]
+        at = code.function(pc) if pc is not None else None
+        names = [code.function(a - 1) for a, how in chain]
+        got = [n[1] for n in names if n]
+        if nr != -1 or not at or "port_test_deep_b" not in at[1] or len(got) < 3 or \
+                any(w not in g for w, g in zip(want, got)) or any(how == "indirect" for a, how in chain[:3]):
+            bad.append("%.1f s: %s at %s, calls %s" % (seconds, nr, at[1] if at else pc,
+                                                         [(g, h) for g, (a, h) in zip(got, chain)]))
+        gt, threads = scripts if scripts else (None, [])
+        if gt != 40 or len(threads) != 1 or threads[0][0] != (0x1234 << 16 | 1) or threads[0][2:4] != (5, 100) or \
+                len(threads[0][5]) != 1 or threads[0][5][0][:2] != ("function", 3) or \
+                not code.function(threads[0][5][0][2] or 0) or \
+                "port_test_evaluate" not in code.function(threads[0][5][0][2])[1] or \
+                len(threads[0][5][0]) < 4 or threads[0][5][0][3] != (
+                    "call", 3, threads[0][5][0][2], [("call", 3, threads[0][5][0][2], [("value", 0, 7)])]):
+            bad.append("%.1f s: script threads %s at game time %s" % (seconds, threads, gt))
+    sdir = out / "sample"
+    sdir.mkdir(exist_ok=True)
+    note, lines = link.write_samples(sdir, sampler, lambda a: "0x%08x" % a, lambda fn: "port_test" in fn[1])
+    # --watch: the game time through the pointer the global holds, the
+    # global's own value (the pool's address), and a name the image lacks
+    if sampler.watch_bad != ["port_test_absent:2"] or not sampler.watched or \
+            any(v[0] != 40 or not v[1] for t, v in sampler.watched) or \
+            "g_510c54->8:4 changed 0 times" not in note or not (sdir / "watch.tsv").exists():
+        bad.append("watched %s, not found %s" % (sampler.watched[:2], sampler.watch_bad))
+    if len(sampler.samples) < 3 or bad or "port_test_deep_b" not in note or \
+            "until tick 100 (+60)" not in (sdir / "scripts.tsv").read_text() or \
+            "port_test_evaluate (function 3)[port_test_evaluate (function 3)[0x7]]" not in \
+            (sdir / "scripts.tsv").read_text():
+        print("FAIL sample: %d samples (exit %s); %s; %s" % (len(sampler.samples), status, bad[:2], note[:300]))
+        return 1
+    tid, is_main, nr, sp, pc, chain = [r for r in sampler.samples[0][1] if r[1]][0]
+    print("ok   sample: %d samples, each with the run stopped: in %s, called from %s; the script thread: script "
+          "5 until tick 100 at game time 40, evaluating %s, its expression read through two calls to the value 7; "
+          "watched: the game time 40 through its pointer" % (
+              len(sampler.samples), code.function(pc)[1], " <- ".join(
+                  code.function(a - 1)[1] + " (%s)" % how for a, how in chain[:3]),
+              code.function(sampler.samples[0][2][1][0][5][0][2])[1]))
+    return 0
+
+
+def check_cleanup(link, out):
+    """What a run leaves: remove_run_files deletes the drive folders a run
+    made and the frame file with its counts file, and keeps a folder that was there before and
+    one a HALO2_PORT_DRIVE_<LETTER> folder stands in for; frame_numbers
+    reads a made-up 4 x 2 frame. The number of failures (0 or 1)."""
+    root = out / "cleanup-root"
+    if root.exists():
+        link.shutil.rmtree(root)
+    (root / "u").mkdir(parents=True)
+    (root / "u" / "kept.bin").write_bytes(b"x")
+    before = set(os.listdir(root))
+    for d in ("z", "n", "q"):
+        (root / d).mkdir()
+        (root / d / "made.bin").write_bytes(b"y")
+    frame = out / "cleanup-frame.bmp"
+    # 4 x 2 pixels, rows bottom up: three black, two of one colour, three others
+    px = [0, 0, 0, 0x00102030, 0x00102030, 0x00ff0000, 0x0000ff00, 0xff0000ff]
+    frame.write_bytes(b"BM" + link.struct.pack("<IHHI", 54 + 32, 0, 0, 54) +
+                      link.struct.pack("<IiiHHIIiiII", 40, 4, 2, 1, 32, 0, 32, 0, 0, 0, 0) +
+                      link.struct.pack("<8I", *px))
+    numbers = link.frame_numbers(frame)
+    counts = link.companion_file(frame)
+    counts.write_text("frame\t1\n")
+    saved = os.environ.get("HALO2_PORT_DRIVE_Q")
+    os.environ["HALO2_PORT_DRIVE_Q"] = str(out)
+    try:
+        note = link.remove_run_files(root, before, [frame, counts])
+    finally:
+        if saved is None:
+            del os.environ["HALO2_PORT_DRIVE_Q"]
+        else:
+            os.environ["HALO2_PORT_DRIVE_Q"] = saved
+    left = sorted(os.listdir(root))
+    if numbers != (4, 2, 5, 5) or left != ["q", "u"] or frame.exists() or counts.exists() or \
+            not (root / "u" / "kept.bin").exists() or "z:" not in note or "frame file" not in note:
+        print("FAIL cleanup: frame numbers %s (expected (4, 2, 5, 5)), left %s (expected ['q', 'u']), "
+              "note %r" % (numbers, left, note))
+        return 1
+    link.shutil.rmtree(root)
+    print("ok   cleanup: %s; a made-up frame: %d x %d, %d pixels not black, %d colours" % ((note,) + numbers))
+    return 0
+
+
+def check_portopt(link, out):
+    """--port-opt: with_port_opt leaves a port C command as it is without a
+    level, and with one gives the command with one -O flag (the level
+    asked), every other flag in its order; the software pixel stage's file
+    (port/graphics/graphics_pixel.c) compiles with its folder's command at
+    -O3. The number of failures (0 or 1)."""
+    base = link.folder_c_command("port/graphics") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    made = link.with_port_opt(base, "3")
+    rest = [f for f in base if not re.fullmatch(r"-O[0-3sz]?", f)]
+    levels = [f for f in made if re.fullmatch(r"-O[0-3sz]?", f)]
+    if link.with_port_opt(base, None) != base or levels != ["-O3"] or made[:-1] != rest:
+        print("FAIL portopt: the command at -O3 is %s (from %s)" % (made, base))
+        return 1
+    obj = out / "portopt-pixel.o"
+    q = link.run(made + ["-c", "-o", os.path.relpath(obj, ROOT), "port/graphics/graphics_pixel.c"])
+    if q.returncode != 0 or not obj.exists():
+        print("FAIL portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
+        return 1
+    print("ok   portopt: the port's C command at -O3 has one -O flag and keeps the rest in order (%d flags); "
+          "the software pixel stage compiles at -O3" % len(rest))
+    return 0
+
+
+def check_windows(link, out):
+    """The Windows mode's own parts, without a Windows program run:
+    windows_elf_name (a COFF object's name as the ELF objects spell it),
+    windows_map and windows_where on a made-up map, windows_owners on a
+    tree with no probe, the stand-ins' report read back by
+    WINDOWS_MISSING_RE; then, with clang's Windows target and an nm that
+    reads COFF, the stand-ins object (each missing function and global
+    under its exact name, only the write, the exit and the image base
+    undefined) and port/link/start.cpp's main under each object format's
+    name. The number of failures (0 or 1)."""
+    names = [("_memcpy", "memcpy"), ("_Sleep@4", "_Sleep@4"), ("@port_fast@8", "@port_fast@8"),
+             ("?port_test@@YAXXZ", "?port_test@@YAXXZ"), ("__imp__Sleep@4", "_Sleep@4"),
+             ("__imp__printf", "printf"), ("__imp_?port_test@@YAXXZ", "?port_test@@YAXXZ")]
+    wrong = [(c, link.windows_elf_name(c), e) for c, e in names if link.windows_elf_name(c) != e]
+    if wrong:
+        print("FAIL windows: COFF names as ELF names: %s" % wrong)
+        return 1
+    map_file = out / "windows-test.map"
+    map_file.write_text(" Address  Publics by Value              Rva+Base       Lib:Object\n\n"
+                        " 0001:00000000       _port_first                00401000     first.obj\n"
+                        " 0001:00000040       ?port_second@@YAXXZ        00401040     second.obj\n"
+                        " 0002:00000000       _port_data                 00402000     first.obj\n")
+    rows, owner = link.windows_map(map_file)
+    keys = [a for a, n in rows]
+    where = link.windows_where(rows, keys, {"?port_second@@YAXXZ": "void port_second(void)"}, 0x401044)
+    if len(rows) != 3 or owner.get("_port_data") != "first.obj" or where != "void port_second(void)+0x4" \
+            or "outside" not in link.windows_where(rows, keys, {}, 0x400000):
+        print("FAIL windows: the map read back: %s, %s, %s" % (rows, owner, where))
+        return 1
+    rt, lacking = link.windows_owners(None)
+    if rt is not None or not lacking:
+        print("FAIL windows: a tree with no probe: %s, %s" % (rt, lacking))
+        return 1
+    said = "port link: missing platform: port_test(long) [?port_test@@YGXJ@Z]\n" \
+           "port link: called from 0x00401234 (image base 0x00400000)\n"
+    m = link.WINDOWS_MISSING_RE.search(said)
+    if not m or m.group(1, 2, 3, 4, 5) != ("platform", "port_test(long)", "?port_test@@YGXJ@Z", "00401234",
+                                           "00400000"):
+        print("FAIL windows: the stand-ins' report is not read back: %s" % (m.groups() if m else None))
+        return 1
+    nm = link.find_tool("llvm-nm")
+    functions = [("_port_missing_c", "port_missing_c", "platform"),
+                 ("_port_missing_std@8", "port_missing_std", "platform"),
+                 ("?port_missing@@YIXJ@Z", "void __fastcall port_missing(long)", "game-no-source")]
+    globals_ = [("?port_missing_global@@3JA", 16), ("_port_missing_array", 4096)]
+    src, obj = out / "windows-stand-ins.c", out / "windows-stand-ins.obj"
+    src.write_text(link.windows_standins_text(functions, globals_))
+    q = link.run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-w", "-c", str(src), "-o", str(obj)]) \
+        if nm else None
+    if q is None or (q.returncode != 0 and re.search(r"unknown target|No available targets", q.stderr)):
+        print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
+              "lacks (%d names); the stand-ins and the start-up for a COFF target: skipped (no %s)" % (
+                  len(names), len(lacking), "llvm-nm" if not nm else "Windows target in clang"))
+        return 0
+    if q.returncode != 0:
+        print("FAIL windows: the stand-ins do not compile: %s" % q.stderr[-500:])
+        return 1
+    defined, undefined = link.coff_symbols(nm, obj)
+    want = set(n for n, d, g in functions) | set(n for n, size in globals_)
+    allowed = set(["__write", "__imp__ExitProcess@4", "___ImageBase"])
+    if not want <= defined or not undefined <= allowed:
+        print("FAIL windows: the stand-ins object defines %s of %s and leaves %s undefined (allowed: %s)" % (
+            sorted(want & defined), sorted(want), sorted(undefined), sorted(allowed)))
+        return 1
+    mains = {}
+    for key, target in (("ELF", "i686-linux-gnu"), ("COFF", "i686-pc-windows-msvc")):
+        sobj = out / ("windows-start-%s.o" % key)
+        # the host's C headers stand in for Windows's, as in the probe's msvc targets
+        dirs = [f for d in link.host_include_dirs() if "/lib/gcc/" not in d for f in ("-idirafter", d)]
+        q = link.run(["clang++", "--target=" + target, "-fms-extensions", "-w"] +
+                     (dirs if key == "COFF" else []) + ["-c", "port/link/start.cpp", "-o", str(sobj)])
+        if q.returncode != 0:
+            print("FAIL windows: port/link/start.cpp does not compile for %s: %s" % (target, q.stderr[-500:]))
+            return 1
+        d, _ = link.coff_symbols(nm, sobj)
+        mains[key] = sorted(n for n in d if n in ("main", "_main"))
+    if mains != {"ELF": ["main"], "COFF": ["_main"]}:
+        print("FAIL windows: port/link/start.cpp's main by object format: %s" % mains)
+        return 1
+    print("ok   windows: COFF names as ELF names (%d), the map read back, a tree with no probe told what it "
+          "lacks (%d names); the stand-ins for a COFF target define %d functions and %d globals under their "
+          "names and leave only %s undefined; port/link/start.cpp defines main in an ELF object, _main in a "
+          "COFF one" % (len(names), len(lacking), len(functions), len(globals_), ", ".join(sorted(undefined))))
+    return 0
+
+
+def check_output(link, out):
+    """run.log and the whole-stream files (write_run_log): a standard
+    output longer than run.log keeps is written whole, byte for byte, with
+    run.log holding its end and naming the file; a short standard error
+    stays in run.log alone; a later run whose output fits deletes the whole
+    file. The number of failures (0 or 1)."""
+    root = out / "output-root"
+    if root.exists():
+        link.shutil.rmtree(root)
+    root.mkdir(parents=True)
+    lines = ["line %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 8)]
+    long_out = "".join(lines)
+    note = link.write_run_log(root, "head", long_out, "short error\n")
+    whole = root / "run-stdout.txt"
+    log = (root / "run.log").read_bytes()
+    ok = whole.exists() and whole.read_bytes() == long_out.encode("latin-1") and \
+        log.startswith(b"head\n") and log.endswith(b"# standard error\nshort error\n") and \
+        lines[-1].encode("latin-1") in log and lines[0].encode("latin-1") not in log and \
+        b"run-stdout.txt" in log and not (root / "run-stderr.txt").exists() and \
+        ("run-stdout.txt (%d lines)" % len(lines)) in note
+    note2 = link.write_run_log(root, "head", "short\n", "")
+    ok = ok and not whole.exists() and note2 == ""
+    link.shutil.rmtree(root)
+    if not ok:
+        print("FAIL output: note %r, then %r" % (note, note2))
+        return 1
+    print("ok   output: %s; a later short run deleted it" % note)
+    return 0
 
 
 def main():
@@ -400,14 +1276,109 @@ def main():
 
         # fault: a missing global is at address 0
         status, err = run(image, "fault")
-        f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})", err)
+        f = link.FAULT_RE.search(err)
         if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or int(f.group(3), 16) >= 0x1000:
             print("FAIL fault: exit %s, standard error %r" % (status, err[:300]))
             failures += 1
         else:
             syms = [(a, unlink.get(n, n)) for a, n in link.text_symbols(image)]
             name, off = link.symbol_at(syms, int(f.group(2), 16))
-            print("ok   fault: signal 11 in %s+0x%x, address 0x%s" % (name, off, f.group(3)))
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, len(data))
+            if link.fault_access(sig, ferr, ftrap) != "read" or "missing global" not in note:
+                print("FAIL fault: error 0x%s, trap 0x%s read as %r" % (f.group(4), f.group(5), note))
+                failures += 1
+            else:
+                print("ok   fault: signal 11 in %s+0x%x: %s" % (name, off, note))
+
+        # traps without an address: the compiler's unreachable trap and an
+        # aligned SSE store to an address that is not aligned, named from
+        # the faulting instruction
+        for mode, sig_want, trap_want, op_want, words in (
+                ("unreachable", 4, link.INVALID_OPCODE_TRAP, "ud2", "unreachable"),
+                ("aligned", 11, link.PROTECTION_TRAP, "movaps", "16-byte aligned")):
+            status, err = run(image, mode)
+            f = link.FAULT_RE.search(err)
+            if status != link.STOP_EXIT or not f:
+                print("FAIL %s: exit %s, standard error %r" % (mode, status, err[:300]))
+                failures += 1
+                continue
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            insn = link.instruction_at(image, ip)
+            note = link.fault_description(link.RunNames(image, unlink), err, f)[2]
+            # the aligned store's operand: named from the registers the
+            # handler reports, 4 bytes into the 16-byte aligned array
+            if mode == "aligned" and not ("port_test_bytes+0x4 " in note and "4 bytes past a 16-byte" in note):
+                words = "port_test_bytes+0x4 (4 bytes past a 16-byte boundary)"
+            if sig != sig_want or ftrap != trap_want or not insn or insn.split()[0] != op_want or \
+                    words not in note:
+                print("FAIL %s: signal %d, trap %s, instruction %r read as %r" % (mode, sig, ftrap, insn, note))
+                failures += 1
+            else:
+                print("ok   %s: signal %d, trap %d at `%s`: %s" % (mode, sig, ftrap, insn, (
+                    note[:90] if mode != "aligned" else note[note.index("the operand"):])))
+
+        # abort: a run that stops itself (the port runtime's refusal of a
+        # release) is reported with its stack, the address it refused named
+        # as the image's global, the caller as the image's function, and
+        # where it stopped (outside the image's code) by the run's memory map
+        maps = []
+        status, outs, err = link.run_image(image, out, 10, ["refuse"], maps=maps)
+        f = link.FAULT_RE.search(err)
+        if status != link.STOP_EXIT or not f or int(f.group(1), 16) != link.ABORT_SIGNAL:
+            print("FAIL abort: exit %s, standard error %r" % (status, err[-300:]))
+            failures += 1
+        else:
+            rn = link.RunNames(image, unlink, {}, maps)
+            sig, ip, note = link.fault_description(rn, err, f)
+            at = rn.where(ip)
+            if "stopped itself" not in note or "port_test_bytes+0x10 " not in note or \
+                    "port_test_calls" not in note or "outside the image's code: in " not in at:
+                print("FAIL abort: %r, stopped at %s (%d mappings read)" % (note, at, len(maps)))
+                failures += 1
+            else:
+                words = [int(w, 16) for w in re.findall(r"port link: stack 0x([0-9a-f]{8})", err)]
+                hf = [re.sub(r"^.*the host library (\S+)\+0x[0-9a-f]+ \(after its exported (\S+?)\+.*$", r"\1 \2", h)
+                      for h in rn.host_frames(words)]
+                print("ok   abort: %s; stopped in %s%s" % (
+                    note[note.index("refused"):].split(" (the return")[0], at.split(": in ", 1)[1][:-1],
+                    "; host frames: " + ", ".join(hf) if hf else ""))
+
+        # chain: a null write under a function with a 2 KB frame. The
+        # stack's top words end inside that frame; the frame pointer chain
+        # the handler follows names every caller up to main
+        status, err = run(image, "chain")
+        f = link.FAULT_RE.search(err)
+        rn = link.RunNames(image, unlink)
+        chain = [link.short_place(w).split("+")[0] for w in link.frame_chain(rn, err)]
+        in_words = [link.short_place(rn.where(a - 1)).split("+")[0] for a in
+                    (int(w, 16) for w in re.findall(r"port link: stack 0x([0-9a-f]{8})", err))
+                    if rn.in_code(a - 1) and any(lo < a <= hi for lo, hi in rn.ranges)]
+        want = ["port_test_chain_outer", "port_test_calls", "main"]
+        if status != link.STOP_EXIT or not f or chain != want or "port_test_calls" in in_words:
+            print("FAIL chain: exit %s, the frame pointer chain %s (expected %s), the stack words' code %s" % (
+                status, chain, want, in_words))
+            failures += 1
+        else:
+            print("ok   chain: a fault under a 2 KB frame: the %d stack words name %s, the frame pointer chain "
+                  "%s" % (link.STACK_WORDS, ", ".join(in_words) or "no caller", " <- ".join(chain)))
+
+    # alignment: every global at its object's alignment in the image, the
+    # 16-byte aligned one listed (port/link.py's alignment.tsv)
+    image, why = build("stop")
+    if image is not None:
+        arows, achecked, aobjs = link.alignment_check(image, [(obj, "calls.cpp"), (obj2, "second.cpp")], unlink)
+        table = link.object_alignments(obj)
+        al = dict((link.demangle_all([r[0]]).get(r[0], r[0]), r) for r in arows)
+        hit = [r for n, r in al.items() if "port_test_aligned" in n]
+        plain = [a for n, a in table.items() if "port_test_plain" in link.demangle_all([n]).get(n, n)]
+        if not hit or hit[0][3] != 16 or not hit[0][5] or hit[0][4] % 16 or any(not r[5] for r in arows) or \
+                not plain or plain[0][0] < 4:
+            print("FAIL alignment: rows %s, port_test_plain %s" % (arows, plain))
+            failures += 1
+        else:
+            print("ok   alignment: %d globals checked; port_test_aligned at 16 bytes in its object and at 0x%x in "
+                  "the image; none moved off its object's alignment" % (achecked, hit[0][4]))
 
     # globals: with their stand-ins the same read gives zero
     image, why = build("globals")
@@ -424,11 +1395,27 @@ def main():
             failures += 1
         else:
             print("ok   globals: the reads give zero with %s" % ", ".join("%d bytes" % b for n, b in gl))
+        # null: no missing global is at 0 here, so a low address is a null pointer's
+        status, err = run(image, "fault", "null", "write")
+        f = link.FAULT_RE.search(err)
+        if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or int(f.group(3), 16) != 0x14:
+            print("FAIL null: exit %s, standard error %r" % (status, err[:300]))
+            failures += 1
+        else:
+            sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
+            note = link.fault_note(sig, ip, addr, ferr, ftrap, 0)
+            if link.fault_access(sig, ferr, ftrap) != "write" or "past a null pointer" not in note or \
+                    "no missing global" not in note:
+                print("FAIL null: error 0x%s, trap 0x%s read as %r" % (f.group(4), f.group(5), note))
+                failures += 1
+            else:
+                print("ok   null: %s" % note)
 
     # time: a run still going at the time limit reports where it was
     image, why = build("stop")
     if image is not None:
-        status, outs, err = link.run_image(image, out, 2, ["fault", "spin"])
+        spin = []
+        status, outs, err = link.run_image(image, out, 2, ["fault", "spin"], threads=spin)
         f = re.search(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8})", err)
         syms = [(a, unlink.get(n, n)) for a, n in link.text_symbols(image)]
         name = link.symbol_at(syms, int(f.group(2), 16))[0] if f else None
@@ -438,6 +1425,57 @@ def main():
             failures += 1
         else:
             print("ok   time: at the time limit the run was in %s" % name)
+        # a thread running at the time limit gives no registers; read again
+        # with the run stopped, it gives where it was
+        main_s = [t for t in spin if t[1]]
+        pname = link.symbol_at(syms, main_s[0][4])[0] if main_s and main_s[0][4] is not None else None
+        if not main_s or main_s[0][2] != -1 or \
+                "port_test_calls" not in (link.demangle_all([pname]).get(pname, pname) if pname else ""):
+            print("FAIL stopped: the running main thread read as %s" % (main_s[0][:5] if main_s else None,))
+            failures += 1
+        else:
+            print("ok   stopped: the main thread, running at the time limit, read with the run stopped: in %s" %
+                  link.demangle_all([pname]).get(pname, pname))
+        snaps = []
+        status, outs, err = link.run_image(image, out, 2, ["fault", "wait", "in", "a", "call"], threads=snaps)
+        main_t = [t for t in snaps if t[1]]
+        found = []
+        if main_t and main_t[0][5]:
+            data = main_t[0][5]
+            for i in range(0, len(data) - 3, 4):
+                a = int.from_bytes(data[i:i + 4], "little")
+                n, off = link.symbol_at(syms, a - 1)
+                if n and off < 0x10000 and any(lo < a <= hi for lo, hi in link.exec_ranges(image)):
+                    found.append(link.demangle_all([n]).get(n, n))
+        if status is not None or not main_t or main_t[0][2] != 29 or "main" not in found:
+            print("FAIL threads: exit %s, main thread %s, code on its stack %s" % (
+                status, main_t[0][:5] if main_t else None, found[:6]))
+            failures += 1
+        else:
+            print("ok   threads: at the time limit the main thread was %s, with %s on its stack (%d threads)" % (
+                link.WAIT_WORDS.get(main_t[0][2]), ", ".join(found[:3]), len(snaps)))
+
+    # sample: a run sampled while it goes (--sample)
+    if image is not None:
+        failures += check_sample(link, out, image, unlink)
+    # exit: the end of a run skips the game's exit-time destructors (port/link/start.cpp)
+    failures += check_exit(link, compile_cmd, out, drv, ms_names and not args.no_rename)
+    # standin: a stand-in for a global nothing in the source sets (--stand-in)
+    failures += check_standin(link, compile_cmd, out, drv, ms_names and not args.no_rename)
+    # files: the file trace of a run (--trace-files)
+    failures += check_files(link, out, asm)
+    # progress: what a run reached, read from the devices' counters (--run)
+    failures += check_progress(link, out)
+    # pad: the scripted gamepad (--press)
+    failures += check_pad(link, out)
+    # portopt: the port's own C files at another optimisation level (--port-opt)
+    failures += check_portopt(link, out)
+    # windows: the Windows mode's own parts (--windows), with no Windows program run
+    failures += check_windows(link, out)
+    # output: a long standard output kept whole beside run.log
+    failures += check_output(link, out)
+    # cleanup: the run's generated files deleted once read, and the frame's numbers
+    failures += check_cleanup(link, out)
     print("%d failures" % failures)
     return 1 if failures else 0
 

@@ -1778,6 +1778,40 @@ void function_1e3b60(long actor_index);
 // body cut to its two entry calls plus a release-and-notify pair 1985 (73 B), where 0x262ba0 takes the index in EAX
 // (`mov ebx, eax`) and this function MATCHES: the block is only 0x262ba0's colouring of its parameter. 25 here in the
 // other forms. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 11 r236 (reduced-image screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x264330, 0x265680,
+// 0x264210 and 0x2641c0, MATCH each run; control 25): the global index store ahead of the actor lookup 25; the actor
+// pointer `byte const *` 25; the swarm flag read into a named bool 25; the short field's NONE store cast `(short)` 25;
+// the parameter `long const` 25 (all the same code; 0x262ba0 404 in each, still taking the index on the stack). The
+// callee has this function as its only caller, so the push is its own colouring of the parameter. Body unchanged;
+// still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r266 (reduced-image screen with 0x262ba0, control 404 at 1624 B in every run; control 25). 0x262ba0 is now
+// a contributor's finished function, so only caller forms: the active test written `!= 0` 25; the closing NONE store
+// written in each arm of the active test (an else arm added) 26; the actor pointer as `char *` 25; the swarm field test
+// written `!= 0` 25; the second lookup and the reset in their own braces 25 (the 25s the same code). The index is
+// still pushed for 0x262ba0. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 1 r241 (fast screen; control 25, the one difference the index pushed for 0x262ba0 where retail passes it in
+// EAX). Caller forms: the reset's lookup assigned back to `actor` (no second pointer) 84 (first +0x1); the swarm tests
+// read through the reset's pointer 84; the global's actor store moved inside the active test 28 (+0x23); the reset's
+// two NONE stores as one chained store, the long first 25 (same code); the reset through a fresh lookup at each of its
+// three stores 69 (276 B). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r311 (full check: 25 at 269/269 B, first +0x2b): the listing differs only at the 0x262ba0 call (`push ebx`
+// for retail's `mov eax, ebx`); every other differing row is a call displacement one byte behind it. That register
+// is 0x262ba0's own colouring of its parameter (404 there, this function its only caller), and 0x262ba0 is a
+// contributor's finished function, so no body form there is ours to try; the caller forms are listed above. No new
+// form this round. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r317 (fast screens with 0x262ba0, whose body is now this machine's, and 0x263210, 0x264330 and 0x265680,
+// MATCH each run; 25 here in every run): eight forms of 0x262ba0's walk aimed at the register argument (listed in its
+// note) leave the index pushed. With the node fetched from `next` first (the three flags then in stack bytes, as
+// retail) the walk index (40) still takes EBX ahead of the whole actor index (17); with the sampling test also reading
+// a second actor lookup (a diagnostic only) the frame is retail's 0xa0 and the actor row offset gets retail's saved
+// slot, but the walk index (72) still outranks the actor index (37). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r233 (fast screens with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210 and 0x25c820, MATCH
+// each run; 25 here in every run). Allocator reading of 0x262ba0: the node 634 (EBP), the case-3 view 156 (EDI), the
+// walk index 118, `update` 30 (EBX, its loop-top clear worth 44), the whole actor index 17, never coloured. Forms in
+// 0x262ba0 (listed in its note): `update` at loop scope cleared after its test 428 (1616 B), its clear at the loop
+// end 428, declared beside `sampled_one` 430, with a `short` prior state 429; a diagnostic with 0x25c820 called at both
+// sites as well 451 (1580 B). With `update` off EBX the walk index takes it; the actor index stays a stack argument.
+// Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

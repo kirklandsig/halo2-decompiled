@@ -1824,6 +1824,66 @@ struct s_physics_initial_state
 // (1385 B: every rotation product changes, none to retail's sides). Forms: the side-dot product with its two dots in
 // the other order 75; the moved-away dot with its vectors swapped 75; the sine and cosine named ahead of the rotation
 // 75 (the same code each); the turn test as `turning && c` 77. Body unchanged.
+// F561 (75). Still loads the axis first in four j/k products at the rotation.
+// Retain the memcpy destination from the initial up, forward or velocity store
+// 203/144/205, forward and up 202, all three 141. Forward restores both old-cross
+// products with forward.i. Up gives eight axis memory multiplies where retail has four.
+// has_graph, animation_id.valid or both 75 each, first channel pointer 133.
+// Stored animation at each use with fields or both methods 118/118, read once before
+// the guard with direct channel or pointer 129/137. Existing function_293133 with
+// local angle, product at call, sample scaled in place or direct axis 185/194/194/178.
+// NOT kept: destination pointers and alternate rotation.
+// M3 lane 11 r238 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B). Sign-equivalent cross spellings (a negated cross flips its side dot; the side product
+// keeps its sign when both are negated, or the test turns to `>= 0.0f` when one is): both crosses as (vector, goal)
+// 125 (1386 B); only the old cross so, test `>= 0.0f`, 106 (1386 B); only the new cross so, test `>= 0.0f`, 96 (1387
+// B); both so with the moved-away dot as (rotated, goal) 125 (1386 B); both so through the existing cross3f_staged 125
+// (1386 B). Body unchanged.
+// M3 lane GC r59 (23 compiled untried fast trials across 2 batches with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 each run; control 75 at 1385/1382 B,
+// +0x1f3, al=95, mk=58; body unchanged): on the 75 base, `memcpy` for the eight initial vector/point copies, five
+// inline flag-setting methods plus bit-6 set/clear methods on the state struct, asymmetric side dots `(old, up) *
+// (up, new)` and `(up, old) * (new, up)`, and direct `s_biped_physics_output` parameter with a 3-use byte pointer to
+// `physics` all tie 75 (`1385 B, al=95, mk=58`); 3-use byte pointer to `physics`, 2-use const reference to
+// `channels[0]`, both together, and the flag methods with the `physics` pointer all score 133 (`1382 B`, shifting
+// `state_up` off `0 mod 8` so all six `[ebp]` products load `[ebp]` first; + preset `moved_away` 163); `goal` pointer
+// from initial store through turn block 135 (`1382 B`); `rotated` declared before angle guard 98 (`1385 B`);
+// `vector3f_assign` velocity with `has_graph()` + `animation_id.valid()` or with direct output + `physics` pointer 77
+// (`1385 B, al=93, mk=56`), with `physics` pointer alone 196 (`1382 B, +0x2`), with bit-0 assign (`= 1`/`= 0`) 126
+// (`1382 B`); bit-0 assign alone (or with direct output + `physics` pointer) 116 (`1382 B`); six inline flag methods
+// 307 (`1373 B, +0xbf`); five flag methods + inline animation-readiness and tick-rate helpers 116 (`1382 B`), +
+// `rotate_vector_170d70` 82 (`1385 B`); inline member initialization function on the state struct 1621 (`125 B`, stays
+// out of line) and `__forceinline` member 188 (`1398 B`). None turns the four rotation j/k products to copy-first.
+// M3 lane GB r125 (22 compiled untried single-file fast trials across 2 batches with all 6 matched peers 0x1e5af0,
+// 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at
+// 1385/1382 B, +0x1f3, ins=364/364, al=58, mk=45; body unchanged): `scale * movement.{i,j,k}` and `g_510c54->rate *
+// angle` both tie 75 (identical code); `real rate = g_510c54->rate;` 137 (`1382 B`), with direct
+// `s_biped_physics_output` parameter 129 (`1371 B`); `bool snapped` single-exit on `state_up` base 92 (`1385 B`);
+// `moved_away ||` first with preset `moved_away` 109 (`1375 B`); `scale * movement` + `rotate_vector_170d70` + preset
+// `moved_away` 110 (`1383 B, mk=42`); existing `rotate_direction` form (dot3f without `vector_k`) + preset `moved_away`
+// 103 (`1383 B, al=55, mk=42`); `s_havok_component::flag1` via `havok_component_get` 340 (`1383 B, +0x3a`);
+// `vector3f &rot_ref = rotated` without `state_up` + preset `moved_away` 93 (`1382/1382 B, +0x29a, 364/364 insns`,
+// reproducing 46/47 side-dot/exit insns verbatim while `[ebp+8]` still outranks `rotated.{j,k}`), same 93 with swapped
+// `moved_away`/side dots or `havok_component_get`, 109 (`+0x29a`) with `new_cross = cross3f_staged`, 149 with
+// `rotate_direction` form, 151 with both `cross3f_staged`, 168 with direct output + `rate` local, 172 with
+// `component_time_step()`, and 188 (`1367 B`) with `vector3f_assign` velocity (same with `rotate_vector_170d70`);
+// `rotated_ptr` with `up_ref` or between `rotation` and `state_up` + preset 160 (`1374 B`), with `state_up` at top of
+// anim block + preset 165 (`1382 B`). Body unchanged at 75.
+// M3 lane 2 r229 (fast screen with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, MATCH each run;
+// control 75 at 1385/1382 B, +0x1f3, aligned 41). Rank reading re-taken: the axis' j and k loads 0x14008, its i load
+// 0x10008, the copy's i, j, k 0x11f00, 0x11f60, 0x11fa0, the goal's loads 0x18008. Diagnostic, restored: 33, 35, 37,
+// 38, 39, 40, 41, 43, 45 and 47 unused initialised locals at the top 75, 134, 129, 133, 142, 75, 77, 134, 134, 142
+// (the period of 8 goes on past 31, the first difference stays at +0x1f3 and no count puts the copy's j and k above
+// the axis loads with its i below). Forms: the angle guard through fabsf, re-measured on this body, 221 (1338 B); that
+// with sinf and cosf for the rotation 134 (1371 B); with the moved-away flag preset false and set in its test 221
+// (1336 B); with the rotation angle computed ahead of the copy 233 (1337 B); with the turn test as `turning && c` 221
+// (1338 B); the guard as `fabs((double)angle)` 80 (1385 B). Body unchanged.
+// M3 lane 16 r269 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, +0x1f3: the rotation's j and k products still load the axis first). Forms: the sampled
+// movement written straight into the state's velocity and scaled there by the scale local (no movement local) 244
+// (1347 B, first +0x1b0); the rotation local const 75 (same code); the side test's flag written `moved_away == true` 76
+// (1386 B); the two crosses as a two-element array local 124 (1391 B, first +0x2); the moved-away flag const 75 (same
+// code). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

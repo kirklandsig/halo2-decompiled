@@ -2936,6 +2936,152 @@ static __forceinline long player_round_ticks(real value)
 // assigned 0x101340's result under `weapon != NONE` 680 (2715 B), and with `moving` also started false and set by its
 // three-test `if` 773 (2663 B); that weapon flag form alone on main's body 649 (same code); a block-scoped player
 // record pointer at each of the four 0x10 flag sets 656 (2727 B). Body unchanged.
+// M3 F545 (fast, control 649 at 2740 B including 3 pad bytes). Left at +2, frame 0x6c for 0x74.
+// Two unit_weapon_view_get reads with unit_weapon_in_slot as in 0x152660, or slot via object_get_unchecked,
+// 660 each. Primary via unit_get_current_weapon 648 (2747 B, one point). Existing hand helper passing its
+// unit or a fresh one to unit_weapon_in_slot 662/660. Typed slot pair test 649, with the two reads 660.
+// Named slots to 0xcbd50 directly or through player_current_weapon 676 each (2719 B, 33 calls but still
+// 0xb8540 in the expanded 0xccd20). Movement refined after magnitude or first two tests, or exhaustive after
+// magnitude 649 each. Angle window first 657. Start false and assign the window or last bound 686 each
+// (0x74, idle bytes reversed). Request mode through dispatch 652. On the 660 pair, both early idle flags
+// 663, TEST_FLAG activity bits 759, both 692, then separate action guards and direct candidates 670, then
+// split button tests and victim under progress 566. NOT kept: 648 gains one. The 566 needs order and conditional flags and is
+// 19 B long at 2759 B (0x74 frame, +0x5a, flags address in place of the record add). Held as a patch.
+// M3 lane 2 r227 (reduced-image screen with 0x14e970, 0xccd20, 0x151b80, 0x151aa0 and 0xcbd50, MATCH each run; control
+// 649 at 2740 B, 696 instructions against retail's 714). The call sequence is now retail's (33 calls, 0xccd20 out of
+// line). Retail pushes all four saved registers on entry and keeps the unit's pool offset (index times 12) in EBX from
+// the entry block (stored, then reloaded at the later unit lookups), 0xfffd in ESI and the candidate formed at each
+// call; ours keeps the candidate in ESI, the offset in EAX and pushes EBX late for 0xfffd. Forms on main: the unit
+// looked up ahead of the player 658 (2735 B); the action, button and candidate references declared ahead of the two
+// lookups 649; the player and unit initialised at their declarations 649; the three 0xfffd masks written `&= ~2` 649
+// (the three the same code); the candidate written `input + 0x28` at each of the four calls, re-measured on today's
+// body, 656. Body unchanged.
+// M3 lane GB r123 (14 untried clean fast trials + 2 restored conditional-flag diagnostics across 2 batches with all 11
+// matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690 and
+// 0x1520f0 MATCH every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, al=532, mk=255): retail
+// uses two distinct melee booleans (lunge in BL for the request argument, cooldown flag at [esp+0x12] for player+0x3f).
+// On today's 649 body: two melee bools 677 (2758 B, al=523, mk=250); + `lunge ? 2 : 1` 682 (2761 B, mk=244); + split
+// `(buttons & 0x20) || (buttons & 0x40)` + `victim` in `>= 1.0f` 695 (2778 B, al=435, mk=228); split + victim + `lunge
+// ? 2 : 1` (single bool) 651 (2753 B, al=439, mk=231); word `actions` masks (`~4/~0x80/~6`) 650 (2740 B); branch-free
+// bitwise `|` activity chains 723 (2767 B, al=489, mk=233); two bools + split + victim + `lunge ? 2 : 1` + bitwise `|`
+// 740 (2808 B, al=392, mk=201), + direct candidate & separate action guards 701 (2808 B, al=338, mk=187), +
+// `unit_weapon_view_get`/`unit_weapon_in_slot` 821 / 699 (2854 B, al=184, mk=110: matches retail's prologue, EBX offset
+// and melee block verbatim, frame still 0x6c because dead arg homes hold the two live idle temps), + `function_cbd50`
+// 745 (2790 B); two bools + split + victim + `lunge ? 2 : 1` + `function_cbd50` + direct candidate & separate guards
+// 641 (2761 B, al=292, mk=202; NOT kept: 21 B over retail and parts regress alone); same without second melee bool 636
+// (2736 B, al=296, mk=205; without direct candidate 676; NOT kept: parts regress alone and length moves off 2740 B).
+// Restored diagnostics (NOT kept: conditional idle flags `moving = false` at idle top + `if (weapon != NONE)`): on the
+// 699 typed-weapon form 614 at +0x5a (2787 B, fr=0x74, al=165, mk=95: three simultaneously live idle temps force 0x74
+// out of dead arg homes), with `function_cbd50` 621 at +0x5a (2723 B, fr=0x74, al=263, mk=154). Body unchanged; still
+// BLOCKED-BY 0xccd20 (contributor) and 0xe68c0's file flags.
+// M3 lane 16 r268 (H2M_FAST with 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20 and
+// 0xcbd50, all MATCH each run; control 649 at 2740 B, aligned 584, register-masked 210). Forms: the first melee arm's
+// slot compare ahead of the cooldown test 649 (masked 216); the distance terms declared x, y, z 649 (aligned 586); the
+// seat's accept flag set true in the mode-4 arm in place of its initialiser 649 (same code); the seat test with the
+// seat index first 649 (masked 214); the second melee arm's `allowed` assigned from its two tests, as the first arm's
+// is, 658 (2742 B, aligned 499, masked 198: a positional loss). Body unchanged; still BLOCKED-BY 0xccd20 and 0xe68c0's
+// file flags.
+// M3 lane GC r64 (15 clean + 3 conditional-idle-flag diagnostic compiled untried fast trials across 2 batches with all
+// 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690,
+// 0x1520f0 and 0x101240 MATCH every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls,
+// al=490, mk=207; body unchanged): calling existing matched `function_101240(weapon)` in place of the hand-written
+// `0x12c >> 3` test ties 649 (identical code, expands inline); a view-entry flag-clearing member method, typed
+// `s_player_action *` keeping `candidate`, `!(progress < 1.0f)`, `function_101240` + the clearing member method, and
+// melee `unit_position`/`victim_position` swap with `x, y, z` all tie 649 (identical code); typed `s_player_action *`
+// direct target 656 (same with `function_101240` + the clearing member method, `al=488, mk=204`); `function_101240` +
+// the clearing member method + `s_player *record` flag sets 656 (`2727 B, al=460, mk=199`); `progress >= 1.0f` 665
+// (`2729 B`); `function_101240` + `function_cbd50` 676 (`2719 B, al=378, mk=173`); `TEST_FLAG` bitwise `|` activity
+// chains in descending bit order (28,0 and 26,17,16,5,4,0) alone or with `function_101240` 714 (`2756 B, al=466,
+// mk=179`: reproduces retail's exact six-shift `or` chain); combined clean structural (`function_101240` + clearing
+// member method + `function_cbd50` + two melee bools + split buttons + bitwise `|`) with `s_player_action *` 710
+// (`2765 B, al=264, mk=137`) or with `TEST_FLAG` + `x*x+y*y+z*z` + `record` flag sets + direct candidate 707 (`2765 B,
+// fr=0x6c, al=297, mk=97`). Restored diagnostics (conditional idle flags): adding two early conditional idle-activity
+// booleans reaches `fr=0x74` and matches the opening verbatim to `+0x81` (36 consecutive insns, including `add eax,
+// edi` and the flag-clear `lea` before `test`), cutting masked diffs to `mk=84` (`702` at `2698 B` with
+// `function_cbd50`) and `mk=82` (`697` at `2711 B` with `unit_weapon_view_get`/`unit_weapon_in_slot`; `710` at `+0x5a,
+// mk=124` with `s_player_action *`), held as a patch. Still BLOCKED-BY contributor `0xccd20` expanding here (calling
+// `0xb8540` instead of `0xccd20`) and `0xe68c0`'s flags.
+// M3 lane GC r66 (14 untried compiled fast trials + 1 pragma diagnostic across 2 batches with all 12 matched peers
+// 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and
+// 0x101240 MATCH every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, al=647,
+// mk=207; body unchanged): on today's 649 body, typing `s_player *player`, dropping all five references with `s_player
+// *player`, `((byte *)g_4ed284 + 0x14) + user*0x94` in `player_clear_weapon_view`, `g_510c54->rate * ++target_age`,
+// early-return target latch, `vector3d_from_points3d` + `length_sq3f` melee distance, flattened `actions & 2` ifs,
+// `rest = 0` before `idle` in both clamp arms with `else { idle = 0; rest = 0; }` (`mk=205`), and `#pragma
+// inline_depth(1)` (diagnostic) all tie 649 (all still expand `0xccd20` into `0xb8540`); `ready`/`progress` local for
+// `function_10f690` 654 (`2740 B, mk=206`); `limit = first + second` in `else` + `if (ticks < 0) ticks = 0;` 659
+// (`2731 B, mk=203`). With `player_current_weapon` calling existing `function_cbd50`: + view-address order + `s_player
+// *` + rate-first 676 (`2719 B, mk=173`), + `rest = 0` first + flattened `actions & 2` 718 (`2723 B, mk=183`). Held
+// match-only leads (NOT kept: moved block-scoped request declarations, direct candidate, flattened `actions & 2`; held
+// as a patch): 623 (`2741 B, fr=0x6c, al=622, mk=188`) on HEAD and 637 (`2723 B, fr=0x6c, al=544, mk=163`) with
+// `function_cbd50`, both still expanding `0xccd20`. Body unchanged at 649; still BLOCKED-BY contributor `0xccd20`
+// expanding here and `0xe68c0`'s file flags.
+// M3 lane GB r132 (14 untried compiled fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0,
+// 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats on
+// 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls; body unchanged): existing `distance_sq3f`
+// (`0x24550`, either argument order; expands inline with `x,y,z` order), existing `real_to_long` replacing
+// `player_round_ticks`, nesting the `actions & 4`/`0x20`/`0x80` and `buttons & 0x10` guards, using entry `unit` in
+// place of the fresh `current` lookup at the dual-slot test, and a `can_lock` bool in the target latch all tie 649
+// (`2740 B, fr=0x6c`); ternary melee `target` 654 (`2740 B`); `else` `limit = first + second` with `rest = 0` first
+// 655 (`2735 B`); `lunge = z*z+y*y+x*x > 0.81f` 664 (`2745 B`); dropping `activity` copy 682 (`2719 B`); splitting
+// mode-4 seat exit without `accepted` 695 (`2733 B`); `actions & 2` as `else if` 714 (`2722 B`); reading `decay`
+// directly from `settings` at both uses reaches retail's `fr=0x74` at 739 (`2693 B, +0x3, al=574`; + `distance_sq3f`
+// 737). Body unchanged at 649; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane GD r74 (13 untried compiled fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0,
+// 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats on
+// 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 696/714 insns, al=647, mk=207; body unchanged): reordering
+// existing `function_151940` to `(player_index, primary, candidate)` or `(primary, player_index, candidate)` (keeping
+// `0x151940` MATCH; `push` still precedes `mov ecx, esi`), melee `x*x + y*y + z*z` (fixes `xmm2/xmm1/xmm0` to retail's
+// `z/y/x` subtraction order), `victim_position - unit_position` `x*x + y*y + z*z`, `dot3f(&delta, &delta)` melee test,
+// target latch split into `target_age++; if (...)` (with or without early `return;`), typed `s_player_action *input`
+// parameter dropping `actions`/`buttons` references, `second + first` idle clamp, reversed chained idle-else clear
+// (`+0x17e = +0x17c = 0`), and `can_exit` bool in the seat-exit guard all tie 649 (`2740 B, fr=0x6c`); byte-indexed
+// player flag `|= 0x10`/`0x20` 690 (`2751 B`); two-lookup single-exit file-local slot-weapon helper 676 (`2719 B,
+// al=612, mk=173`, still expands `0xccd20` into `0xb8540`). Body unchanged at 649; still BLOCKED-BY contributor
+// `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane 2 r230 (H2M_FAST with 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50,
+// 0x10f690, 0x1520f0 and 0x101240 MATCH each run; control 649 at 2740/2740 B, +0x2, al=584, mk=210): the lunge count
+// as `lunge ? 2 : 1` 645 (2740 B, al=583: retail's `xor; test; setne; inc`, a gain of four, under the bar); the 0x60
+// block entered on `(buttons & 0x20) || (buttons & 0x40)` 665 (2743 B, al=574, mk=197); both 667; the idle clamp's
+// `first + second` named once as `long limit` in an `else` block 655 (2735 B); the armed-weapon flag as `weapon !=
+// NONE ? function_101340(weapon) : false` 656 (2734 B: the result byte stored directly, but in an if/else layout); the
+// lunge ternary with the decayed tick count clamped by `if (ticks < 0) ticks = 0;` 648 (2736 B, al=609). Body
+// unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane GC r74 (15 untried compiled fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0,
+// 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats on
+// 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, al=490, mk=209, 33/33 calls; body unchanged): existing
+// `word_flags_set` on the six player flag sets, setting the `0x1b` request target before lunge, combined seat-exit
+// `if`, single-`if` melee second arm, single-`if` `function_101240` dual-wield guard, `0.0f > remaining` with
+// `!(remaining < ...)` clamp (`al=491, mk=210`), `rest = 0` ahead of the idle clamp (`al=488, mk=213`), reversed upper
+// idle-angle compare, post-increment idle counters, `!moving` first (`al=491, mk=210`), a bitfield struct for the
+// weapon `+0x12c` flags, and inlining `player_ticks_to_seconds` all tie 649 (`2740 B, fr=0x6c`); `word_flags_set` on
+// the three action-bit clears 650 (`2740 B`); pre-initialized melee `target` cleared on failure 654 (`2740 B, al=452,
+// mk=218`); typed unit/seat/settings structs dropping raw offsets 663 (`2741 B, al=487, mk=208`). Still BLOCKED-BY
+// contributor `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r138 (14 untried compiled single-file fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats
+// on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/715 insns, al=585, mk=214; body unchanged):
+// `!(function_10f690(unit_index, NULL) < 1.0f)`, signed-char melee cooldown store with `!(1.0f > *(real *)(unit +
+// 0x1e4))`, `short hand` on `player_current_weapon`, `ticks >= 0 ? ticks : 0`, `!(unit[0xaa] == 0 &&
+// function_e4050(unit_index))`, a target-latch homing bool chain, a typed view-slot struct in
+// `player_clear_weapon_view`, and `byte` melee `lunge`/`allowed` flags all tie 649 (`2740 B, fr=0x6c`); `if
+// (second_activity) ... else if (first_activity)` 650 (`2740 B`); nested `first_activity` cap `if` 653 (`2736 B,
+// mk=207`); outer `long limit = first + second` 655 (`2735 B`); `exit_ok` + `real progress` local 661 (`2751 B`);
+// `TEST_FLAG` on seat bit 11 and weapon `+0x12c` bits 12 and 3 669 (`2724 B`); calling `function_e68c0(unit_index,
+// 0x16)` directly 799 (`2594 B, fr=0x4c`, stays out of line). Still BLOCKED-BY contributor `0xccd20` expanding here
+// and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r140 (14 untried compiled single-file fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH except as noted, 0
+// caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/714 insns, al=490, mk=207; body
+// unchanged): passing `short user_index` to `player_clear_weapon_view` under a caller `!= NONE` check, `SET_FLAG` at
+// all 6 player flag sites, a two-use `grenade_index` local in the `0xccd20` block, swapped melee position declarations,
+// nested `if (lunge)` after `function_e6900`, `accepted = false` init, `0 > ticks` with `first < idle`, reordered
+// `first_activity`/`second_activity` `||` operands (`al=496, mk=213`), `bool moving` declared at idle-block top with
+// direct assignment, `TEST_FLAG` in `state == 2` and target latch, and a two-site file-local inline weapon-flag helper
+// all tie 649 (`2740 B, fr=0x6c`, `0xccd20` still expanded); melee arm-3 direct `allowed` assignment 658 (`2742 B,
+// al=388, mk=195`); idle `max_angle` local 658 (`2731 B`); dropping `__forceinline` on `player_clear_weapon_view` and
+// `player_round_ticks` outlines them at 776 (`2663 B, 35/33 calls`, breaks `0x14d3a0`). Still BLOCKED-BY contributor
+// `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

@@ -17,8 +17,12 @@ source.
 | `online_native.cpp` | Native networking, built only with `PORT_ONLINE_NATIVE`: start-up and the link, the title address, the socket calls, the secure network layer's keys, addresses and connections, the quality-of-service probes between machines, and the online service's start-up (33 names with the console's socket set, 32 with the host's). Built as a game file is built, so each definition has the game's declaration and decorated name. |
 | `online_host.h` | The boundary between the two sides of the native code: plain C calls, with the convention written out, and two structures with the same layout in both ABIs (an address, and the header in front of each datagram). |
 | `online_host.c` | The host side: the same calls carried out on the host's POSIX sockets, the port's network settings (see below), and the host's random source. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
-| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on. It runs 152 checks with the console's socket set and 151 with the host's. With `PORT_ONLINE_NATIVE` it runs 119, checking that every family not yet native still answers offline. |
-| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 130 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 125, checking that every family not yet native still answers offline. |
+| `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
+| `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
+| `online_native_test.cpp`, `online_native_test_host.c` | The native test: 142 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes and the system link broadcasts. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -113,15 +117,532 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   after 2 seconds, so a lookup always completes. Round trips count to the
   frame an answer is read in. The port measures no bandwidth: a result
   gives the lookup's rate up and the target's rate down.
+- **Broadcasts.** The game broadcasts on its port 1001 to
+  255.255.255.255: the system link search's query, and a host's answer.
+  The port sends each to the host's broadcast address for its network
+  instead (the loopback network's, 127.255.255.255, when the host address
+  is a 127 one), marked plain, once for its own base and once for each
+  other base the settings list, so copies of the port on one machine hear
+  each other. It succeeds when one of them is sent. The game's socket must
+  allow broadcasts, as its own does.
 - **The online service's start-up and clean-up** succeed. Every other
   online call still answers offline, so sign-in fails and nobody is
-  signed in.
+  signed in (next section).
 
 Everything else still answers offline: the online service past its
 start-up (including the address of its servers and its own probe) and
 voice. With the switch on and a host address, the game
 starts its transport, and system link play between copies of the port
 reaches the native code.
+
+## The online service past start-up
+
+With the switch on, the transport starts, so the online service calls the
+game makes after start-up reach the stand-ins, where offline they never
+did. Each stand-in's comment in `online_offline.cpp` names the game
+functions that read its answer and what they do with it. What the game
+does after start-up, as `online_service_test.cpp` checks it:
+
+- **Its frames** (the network update, which runs the online tasks' update
+  every frame) make no online service call: the tasks' update runs only
+  with a sign-in task.
+- **Sign-in** (the slot profile's sign-in, `function_6c8b0`) calls
+  the online sign-in call, which fails and hands back no task. The game frees the
+  task slot it took, keeps no sign-in task and returns NONE, so the
+  profile runs its "sign-in failed" path. Pressing it again does the same;
+  nothing piles up. Sign-out needs a sign-in task and makes no call.
+- **Accounts and users**: the gamertag screen's account list is empty
+  (the account list call: success, 0 accounts), the signed-in users are four cleared
+  records (the signed-in users call: null), and no invitation was accepted
+  outside the game (the start prompt screen).
+- **Presence**: a game's name shows as "?", and no friend's, presence
+  record's or message's game is this one, so an invitation is never "to
+  this game". The presence task, the notifications and the presence
+  state are behind the sign-in test and make no call.
+- **The services** (friends, messages, mute lists, feedback, new content,
+  statistics, arbitration, the server list, address translation, the
+  service connection) are all behind the sign-in test and make no call.
+  Storage asks for its server path first, which fails, so its helpers
+  return their error 1 and start no task.
+
+After all of it nobody is signed in, no online task is in use and the
+transport is still up.
+
+The record: each online service stand-in notes its own address the first
+time it is called and counts every call. `port_online_offline_calls` (a C
+function, the host's convention) copies the record out and can empty it;
+`online_service_calls.h` names the addresses. It adds no name to the
+objects but that function.
+
+## A system link game, as far as it goes
+
+`system_link_game_test.py` runs three copies of the whole game, each with
+the game's maps on its `d:` drive, its own port base and its own drive
+folders (deleted after the run). All three take the game's own way in:
+the main menu is loaded first (`--way-in direct` leaves it out, as round
+228 had to). The connections keep the game's own clients. Each copy paces
+its frames by the port's 60 Hz blank count as the game's main loop does
+(30 ticks a second; before round 231 the test slept 16 ms a frame and the
+game ran twice as fast).
+
+In the map, each copy runs `--map-seconds` of frames (10 by default) and
+samples every player's unit position each frame. Every copy plugs a
+gamepad in (`port/runtime`'s scripted gamepad slot 0) and walks its own
+player, the first of its local players (`g_4e8c20`): the stick still for
+a second, then forward, right, back and left for two seconds each on the
+host; on a client right, forward, left and back, each pushed for a second
+and let go for a second. A client's stick reaches the host only through
+the game's own networking. Each copy checks that its
+game time advances and that no player hangs in the air at the end (a
+unit that stood still for the last second has the ground within 0.5
+under it). The host checks that its own player walks on the ground (more
+than 2 across on steps that rise or drop no more than they go across)
+and that every other player walks there too (more than 1 across, on its
+one unit), then writes its samples to the shared folder. A client reads
+them and checks that it has the players where the host has them (within
+0.25 of the host's path, a quarter second either side, at nine in ten
+samples), that it sees the host's player walk on the ground (at least
+three quarters of what the host has), that its own player walks on its
+own ground, and that the host has that walk too. The game runs
+distributed (the host's world in mode 5, a client's in mode 4,
+`g_4e6948`), so a client takes the host's game state for each player's
+unit, not the host's inputs; the synchronous block counters stay 0.
+
+After the frames the host ends the game for everyone as the pause menu's
+choice does (`function_19a1bd`, 0x19a1bd): the game's own finish
+countdown (`game_finish`, 0x1388e0, 210 ticks), then on every copy the
+session's post-game state (owner state 4, session type 5), the main
+menu's map loaded again and the members kept. The host then takes the
+session back to the lobby as the post-game screens do (`function_19a942`,
+0x19a942; owner state 1, session type 1) and the copies play a second
+game with the same members. Options: `--clients N` (1 to 3; the session
+then has N + 1 machines and every client checks its own player),
+`--variant N` (the default game variant's type: 0 slayer, 1 oddball, 2
+juggernaut, 3 king of the hill, 4 capture the flag, 5 assault, 6
+territories), `--actions 1` (after ten seconds every gamepad also
+presses its buttons and triggers in a cycle: a jump, a burst of fire
+with a short step forward and back, a grenade, a melee, a reload, the
+other weapon, a crouch; the game must then make objects; the step is
+there because of stop 9), `--actions 2` (every player walks one way without
+end: a fall, a death and a respawn on most maps), `--actions 3` (the
+varied actions, below), `--no-client-stick`
+(the clients plug no gamepad in and their players must stand, as before
+round 233), `--no-end` and `--one-game`.
+
+`--actions 3` (round 235) runs a cycle of forty seconds of game time on
+every gamepad, the same cycle on every copy because each reads the game's
+own tick count. Fourteen seconds on foot: a strafe each way with the
+trigger held, a slow turn, a crouched walk, a running jump, a walk back
+with a fast turn, a look up and a grenade, a melee, the other weapon, the
+zoom. Then nine seconds at a vehicle, if the map has one, in ten tries
+of 0.9 s: at the start of a try the host puts each player that has no
+seat beside a vehicle (with the game's own calls that move a unit,
+`function_b9a50`, 0xb9a50, and `function_b75a0`, 0xb75a0), each copy
+turns its own player to face the nearest vehicle (`function_1874b0`,
+0x1874b0) and holds its X button for 0.6 s. A player's tries go round
+the map's vehicles, and each time round takes the next place of a table
+of sides and distances (0.9, 1.3 or 1.8 from the vehicle's origin; which
+place gets a seat depends on the kind of vehicle). Twelve seconds of driving with turns and the
+triggers, a second of X to leave, four seconds on foot again. A copy
+counts a player as seated while its unit has a parent object (offset
+0x14); the unit's position is then the parent's place plus its own
+(`function_b9dd0`, 0xb9dd0). With a vehicle on the map each copy checks
+that its own player took a seat with its gamepad, and a client checks
+that the host had its player in a seat when the client had (and not when
+it had not). Run it with `--map-seconds 60` or more.
+
+Where they stop, in order (rounds 228 to 235). The game source's fixes
+for stops 2, 7 and 8 are on main (as game-build changes, or changes the
+checker's listings do not see); stops 5 and 6 are answered only in a
+scratch copy of the tree, so on main's tree the game test stops at 5 or
+6 in its first frames in a map. Stop 9 is retail's own behaviour with a
+gamepad that does nothing at all; the test now moves the stick after
+each jump. Stop 10 is written as a patch for the game source's owner;
+since round 236 the test also answers it on the port's side, with the
+game source as it is: a copy makes the faulting aligned SSE moves
+unaligned and goes on (`--no-sse-fixup` leaves that out, and then, with
+stops 5 and 6 answered and that patch not on main, `--actions 3` stops
+there on a map with vehicles).
+
+- **B. The host's connections** (`c_entry_table`'s five front slots) is on
+  main, with **3** (`g_502430`'s 16-byte alignment) and **4** (the contact
+  listener's `slot_1` argument). With them the game's own clients work,
+  and the test's own-client stand-in is gone.
+- **2. The host's player motion** (the game source, the physics library's
+  capsule). The capsule that 0x2de0a0 builds (`c_z_capsule_temp`,
+  `include/unknown_0a9f20.h`) declares 5 virtual slots, but retail's
+  table for it (0x455458) has the 16 of `c_part_c`
+  (`include/physics_part_tables.h`); the placed shape's constructor
+  (0x312800) calls slot 5, the shape's type, and the host calls address
+  0 in its first frames in the map. Round 233 wrote the change as two
+  patches (the stack capsule and the heap capsule that 0x2de750 builds
+  with the same table); they are on main now, inside `#if GAME_BUILD`
+  (below).
+- **5. The physics solver's scratch area** (the game source):
+  `function_31c100` writes through `g_484b38`, which retail's start-up
+  makes through a registration (record 0x466dd8, create function
+  0x3724b0) that the source does not have; in some runs.
+- **6. The physics solver's licence check** (a decision for the
+  maintainers): the solver (0x31c940) checks it once, and
+  `function_31c7d0` reads the licence data the source leaves out on
+  purpose (null); both copies stop there in some runs.
+- **7. The players fall through the level's ground** (both copies, every
+  run). Found in round 232: the cause is a type in the game source that
+  Microsoft's compiler and the port's compiler read differently. The fix
+  is the game source's and is on main (below); nothing in the port's
+  runtime or layouts is wrong, and the port's compiler has no switch for
+  it.
+- **8. Four pair agents with one-slot tables** (the game source, the
+  physics library; found in round 233 on two multiplayer maps). The
+  library makes an agent for each pair of shapes that may touch; every
+  agent's table has 8 slots in retail, and four of the agent types the
+  source creates declare only the destructor (below). The host faults in
+  its first frames on one of them; both copies fault about 12 s into a
+  game on the other. Written as a patch in round 233; on main now.
+- **9. A player hangs at the top of a jump** (found in round 233,
+  answered in round 234; not a gap in the port or the game source). A
+  standing jump by a player whose gamepad does nothing else can stop
+  three frames past its top and stay there until that player's stick
+  moves. Each machine that simulates the player stops it on its own, at
+  the same step of the jump: the physics library puts the player's
+  island to sleep there, by retail's own code and constants (below). The
+  test's step after each jump wakes it, as a person's thumb would.
+- **10. A ray through a vehicle's shape tree** (the game source, the
+  physics library; found in round 235 with `--actions 3`). When a player
+  stands beside a vehicle, every copy faults in the next tick: the ray
+  cast over a shape tree builds a leaf's shape in a `char` buffer on the
+  stack, the shape holds SSE vectors, and the buffer is not declared
+  aligned (below). Written as a patch in round 235.
+
+### Stops 2 and 8: tables the source declares too short
+
+Both stops are the same kind of gap: a class whose table of virtual
+functions has more slots in retail than the game source declares. A
+build from source then ends the table early, and a call of a later slot
+reads whatever follows it. The checker does not see it, because the
+functions that store the table's address match either way.
+
+Round 233 wrote both as patches with their evidence (retail's table
+entry by entry, who stores it, which matched functions the change
+touches, and what was checked); machine 3 applied them to main after a
+full check and a game build, as one change:
+
+- `stop2-capsule.patch`: `c_z_capsule_temp` (0x2de0a0), 16 slots.
+- `stop2-heap-capsule.patch`: `two_point_2de750` (0x2de750, created by
+  0x2df320), the same table.
+- `stop8-pair-agents.patch`: `bounded_2e9530` (created by 0x2e9620, table
+  0x412a98), `bounded_2fb0f0` (0x2fb0f0, 0x412fb0), `indexed_2f28b0`
+  (0x2f28b0, 0x412df0, the agent of two capsules) and `pair_2ed810`
+  (0x2ed8b0, 0x412be4), 8 slots each. Every entry of the four tables is a
+  matched function the source already has; each new slot hands the call
+  to it.
+
+Every added line sits inside `#if GAME_BUILD`, so the checker's build
+compiles the text it compiled before (the console compiler's listings of
+the patched files are the same before and after), and the port's build,
+which defines it, gets the full tables.
+
+Round 233 also compared every table's slot count in the port's image
+with retail's, pairing each class with its retail table through the
+functions that store it. Of 446 tables paired, these are still shorter
+in the port with stops 2 and 8 answered, and each is a place where a call
+could stop the same way (none stops a run of the game test today):
+
+| Class (source) | Retail's table | Slots: retail, port | Stored by |
+| --- | --- | --- | --- |
+| `radius_only_2deff0` (a sphere made in code) | 0x455418 | 16, 1 | 0x2def90, 0x2deff0 |
+| `triangle_2fcaf0` (a triangle made in code) | 0x455e78 | 16, 2 | 0x2fcaf0 |
+| `placed_child_2dec70` (a placed child shape) | 0x4553f0 | 10, 1 | 0x2de890, 0x2dec70 |
+| `memory_stream_2d9f00` | 0x411eac | 7, 1 | 0x2d9e40, 0x2d9f00, 0x2d9f80 |
+| `listeners_30d1b0`'s `part_a_30d250` part | 0x4138dc | 5, 1 | 0x30d1b0, 0x3101c0 |
+| `second_30c4b0` | 0x45a78c | 3, 2 | 0x277840, 0x2dacf0, 0x30c4b0 |
+| `first_hit_2eded0` | 0x412980 | 2, 1 | 0x2e6780 and five more |
+| `flipped_collector_2ec580` | 0x412978 | 2, 1 | 0x2e6a20 and five more |
+| `nearest_2edf30` | 0x412970 | 2, 1 | 0x2e67e0 and five more |
+| `c_network_page_allocator` | 0x454980 | 16, 14 | 0x81780 |
+
+Round 235 wrote the first three rows as patches of the same form as
+stops 2 and 8 (`shape-sphere.patch`, `shape-triangle.patch`,
+`shape-placed-child.patch`; for the game source's owner, not on main
+yet): every missing slot is a matched function of the class whose table
+retail's entries come from, added inside `#if GAME_BUILD`. No run builds
+one of the three today: each is made only by the first entry of a class
+operations table (0x412508, 0x412550, 0x413264) that start-up
+registers, and nothing in the source reads that entry. A scratch check
+that builds each shape through its creator and calls every slot passes
+with the patches and faults at the first call of slot 5 without them.
+The audit again, in round 235: 441 tables paired, 15 shorter in the port
+before the three patches and 12 after.
+
+The base tables 0x4553c8 (10 slots) and 0x455388 (16) are also declared
+short by several base classes (`shape_2de750`, `radius_shape_2de750`,
+`c_shape_reference_base`, `radius_base_2dbfc0`); a base's table is
+overwritten by the derived constructor before any call, so those matter
+only while an object is being built. `c_network_page_allocator` is the
+port's own replacement of a library class and is not called through the
+two slots it lacks.
+
+### Stop 10: a shape built in a stack buffer that is not aligned
+
+Seen in round 235 on a map with vehicles, in the first tick after the
+host put the two players beside two of them (24 s into the game): the
+host and the client both report signal 11 with fault address 0 inside
+`c_child_transform::function_2deb20` (0x2deb20), at an aligned SSE read
+(`movaps`) of the transform's fourth column through a pointer that ends
+in 0xb. An aligned read of a misaligned address is what faults there;
+the report's address 0 is how the system reports that fault, not a null
+pointer.
+
+The object sits on the stack. A vehicle's ray
+(`c_bounded_query_world::function_182800`, 0x182800, then `cast_ray`,
+0x30b130) reaches a body whose shape is a tree; the reporting cast over
+the tree (`class_2df670::function_301800`, 0x301800, then
+`function_3009e0`, 0x3009e0) asks the shape for each leaf's shape, which
+is built in the caller's buffer (here a `c_child_transform`), and calls
+that leaf's cast. The buffer is `char buffer[0x100]`. Microsoft's
+compiler happens to place it on a 16-byte boundary in that frame; the
+port's compiler owes a `char` array no alignment and put it on an odd
+address. The library's other shape buffers (nineteen declarations in seven
+files) are all declared `__declspec(align(16)) char buffer[0x100]`; two
+are not, this one and the same buffer in the swept cast over a tree
+(0x301a60, not reached by any run yet).
+
+`stop10-shape-buffers.patch` (round 235, for the game source's owner)
+adds the alignment to both declarations and nothing else. The console
+compiler's listings of the two files are the same before and after, but
+for the source line they quote, so the change needs no guard. With it in
+the scratch copy the same run goes on: both players take their seats,
+drive and leave.
+
+The port's fault report prints a misaligned SSE read as "signal 11,
+address (nil)". Look at the instruction and its base register before
+taking such a report for a null pointer.
+
+**The port's side (round 236).** What was tried, with the game source
+unchanged:
+
+- *A stack realignment option* (`-mstackrealign`, `-mstack-alignment=16`)
+  cannot help. `function_3009e0`'s frame is already realigned on entry
+  (`and $-16, %esp`, for its 16-byte locals), and the port's compiler
+  gives the buffer an alignment of 1 (`alloca [256 x i8], align 1`) and
+  puts it at 0x17b from the realigned stack pointer, so its address
+  always ends in 0xb. Only the 64-bit x86 targets align a local array of
+  16 bytes or more (their ABI's rule); no 32-bit target does, no compiler
+  option sets it, and `#pragma clang attribute` refuses `aligned`.
+  `port/link.py` has no flags or forced headers for single files.
+- *`-fmax-type-align=8`* (through `port/link.py --flag`) tells the
+  compiler not to assume more than 8-byte alignment through a pointer to
+  a type whose alignment is not written in its declaration. It changes
+  1401 `movaps` into `movups` in the image and nothing else (the same
+  size, addresses and data). The run then gets one step further and
+  faults in `rotate_2da450`, called by `s_extent_transform::compose`
+  with the child's transform cast to `__m128 const *`: `__m128` is
+  declared aligned (port/compat/xmmintrin.h), so reads through it keep
+  their aligned moves. `c_vertex_shape` reads its own vertices the same
+  way. Not enough on its own.
+- *A fix-up in the fault handler* answers it. `system_link_test_host.c`
+  takes the general protection fault (SIGSEGV, `SI_KERNEL`, no
+  address), and when the instruction is an aligned SSE move (`movaps`,
+  `movapd`, `movdqa`, the non-temporal stores) and its address is not on
+  a 16-byte boundary, it makes the move itself with the XMM register in
+  the signal frame and the copy goes on after the instruction. Each
+  place is reported once with its callers (`fixups.txt` beside the
+  copy's `output.txt`, named by the script), with the count at the end.
+  The memory is read and written with `process_vm_readv` and
+  `process_vm_writev` on the process itself, so a bad address is still
+  reported as the fault it is. `PORT_TEST_SSE_FIXUP=0`
+  (`--no-sse-fixup`) turns it off.
+
+With the fix-up, the round's runs on a map with vehicles pass with the
+game source unchanged (stops 5 and 6 aside). Every place made unaligned
+is on stop 10's chain and nowhere else: 8 reads of the transform's
+columns in `function_2deb20` and 6 in `rotate_2da450` through
+`compose`, all from `function_182800`'s vehicle ray. A copy made from
+about 300 to about 35000 such moves in 90 s in a map, by map; each takes
+a few microseconds (4 to 9 us measured), so at most about 0.4% of the
+copy's time. With round 235's source patch the same runs make none.
+
+It covers this whole class of fault in the port's build. The game's
+code is compiled at -O0, where the compiler reads memory into a register
+with a move before it computes. The only SSE arithmetic that reads
+memory in the image is the compat intrinsics, reading the copies their
+callers make on their own (aligned) stack, and the port's own constants.
+An optimised build would fold reads into arithmetic, which the fix-up
+does not decode.
+
+The game source's patch is still the better answer: it costs nothing at
+run time, and the port's own runtime (`port/link.py`'s run image and
+`port/runtime`) has no such fix-up, so the game run outside these tests
+still faults there.
+
+### Stop 9: a player hangs at the top of a jump
+
+Seen in round 233 with `--actions 1` in 12 of 24 games of a run over
+the twelve multiplayer maps, always a client's player, on the host and
+on the client that owns it alike (in a four-machine run the other
+clients had it land). Round 234 printed the player's physics state
+every tick on both machines (a scratch build with reports from the
+biped's physics callback 0xdd990, the island's sleep test 0x316b30 and
+every change of a body's deactivator) and found the cause. It is
+retail's own code throughout: every function below is matched but one
+(0xe24f0, whose wake test is retail's, read from its bytes), and the
+constants come from retail's bytes.
+
+Which machine stops it, and when: each machine that simulates the
+player stops it on its own. The owning client's copy stops it 26 ticks
+after its jump (tick 340 in the narrowed script); the host, which runs
+the client's jump one tick later, stops it 26 ticks after that (tick
+341). Nothing about the stop passes between them; the two simulations
+reach the same state at the same step of the jump.
+
+Why:
+
+1. Each tick the biped's physics callback (0xdd990) runs the character
+   physics only if one of its rigid bodies is simulating, or it jumps
+   this tick, or its object has no physics bit (`flags_c0` bit 6). At
+   tick 340 the body stops simulating while it falls at 0.54 a second:
+   its island has gone to sleep. From then on the callback skips the
+   character physics, the object's at-rest bit (`flags_c0` bit 8,
+   0x100) is set each tick by 0xbc5e0, and the player stays where it
+   is.
+2. The island sleeps through the library's own test (0x316b30 from the
+   world's step 0x30fef0): every 0.2 s (the world's defaults, 0x3111d0)
+   it asks each body's deactivator whether the body has moved, and after
+   five "no" answers it puts the island to sleep. The count is not reset
+   by a "yes", so once it has reached five, the next "no" sleeps the
+   island at once.
+3. The game gives every body its own deactivator when it adds the body
+   to the world (0x1d1540: the class of 0x1d1820, table 0x455950). It
+   asks the library's test only when the object is not a biped that has
+   been in the air for 0.18 s (0x1d1910, 0xe5240, 0xe4050), so a jumping
+   player cannot sleep. But the game also registers the library's
+   island listener (0x1c2d40, when the byte at 0x47f07d is 1, as it is
+   in retail): when an island sleeps it gives its bodies the library's
+   shared deactivator of kind 1 (0x278da0), and when it wakes it gives
+   them a new plain one of kind 2 (0x278b60 through 0x311690, the class
+   of 0x314710). After a player's first rest of about a second, its body
+   has the plain deactivator, and the game's check is gone.
+4. The plain deactivator (0x3144b0) answers "not moved" when the body is
+   within 0.01 of where it was at the last "moved" answer and has not
+   turned (retail's constructor 0x314710 stores 0.01, 0.005, 0.1 and
+   0.2). At the top of a standing jump, one of the six possible phases
+   of the 0.2 s test puts two tests on either side of the top: in the
+   narrowed script the body was at 1.9028 at one test and 1.8931 at the
+   next, 0.0097 apart. That is the "no" that sleeps the island.
+5. Nothing wakes it but the player's own stick. The biped's update wakes
+   a body that is at rest when the biped "moves" (0xe24f0 through
+   0xddfb0), but a biped in the air counts as moving only if it is not
+   at rest (0xe4050 tests the at-rest bit first), so only a pushed stick
+   (the control vector, 0xddfb0) does it. Aiming does not: the body does
+   not turn with the player's aim.
+
+Why only a client's player: the test's client stick is pushed for a
+second and let go for a second, so the client's player rests long
+enough to sleep once and get the plain deactivator before the actions
+begin; the host's stick never rests during the walk, so the host's
+player still has the game's deactivator when it jumps. Why a third
+machine sees it land: its copy of that player has its own history of
+sleeps, and in the runs read it still had the game's deactivator (not
+checked frame by frame).
+
+Checks, each with the narrowed script (only the client jumps, half a
+second after its stick is let go, one game on one map, the gamepads
+doing nothing else):
+
+| Run | Result |
+| --- | --- |
+| as main's code has it (with stops 5 and 6 answered) | hangs in 2 of 3 runs, at tick 340 (client) and 341 (host); in the third the player spawned elsewhere and its jump was cut short four ticks before the top |
+| the island listener left out (the byte at 0x47f07d set to 0, scratch only) | lands in 4 of 4; at the same test (tick 340, count at five) the game's deactivator answers "moved" |
+| the client's left stick also pushed for 0.3 s at 3 s | hangs in 3 of 4 at tick 340 and falls in each as soon as the stick moves (tick 388); the fourth did not hang |
+| the client's right stick also turning the player all the time | hangs at tick 340 (1 run), as without it |
+
+By the code, then, a person playing the console would see it only by
+jumping in place with both thumbs off the sticks, once the player has
+stood still for a second since it spawned, at one of six moments; the
+first touch of the stick ends it (not tried on a console). The test's
+gamepad is that still, so `--actions 1` now steps forward and back for
+0.15 s each a second and a half after each jump starts; the hang check
+stays, and a player still hanging at the end is one its own stick did
+not wake.
+
+### Stop 7: where the contact is lost, and the fix
+
+What the game expects holds all the way down to one byte. Each tick the
+narrow phase (0x317950) runs the pair of a unit's body and the level's
+body through the welding agent (0x2fa2f0). The agent asks the level's
+tree for the polygons near the unit and gets the right ones: for a unit
+0.06 above a flat floor polygon of seven corners, that polygon, with its
+corners where the level has them. The unit's shape is a swept shape
+(`c_2dbfc0`, type 23) around a capsule (`c_part_c`: ends at 0.175 and
+0.55 above the unit's origin, radius 0.175), and both answer the
+support and corner queries right. The contact listener and its
+registration on each unit are retail's (round 231). The contact is lost
+in the convex pair's closest-point search (`convex_pair_2dae40`
+0x2daf70, the search 0x3048a0), which answers that pair with a distance
+of 1.32 and a sideways direction. The pair keeps that answer as its
+separation and skips the search on the next ticks, while the unit falls
+through the polygon.
+
+The search goes wrong because of how its state starts.
+`pair_state_2fefd0::start` (0x2fefd0) and `function_2ff0c0` (0x2ff0c0),
+both in `src/unknown_2fefd0.cpp`, store each shape's corner limit for
+the search: the answer of the shape's slot 15, which is 1 for a sphere,
+2 for a capsule, 3 for a triangle and -1 (no limit) for a box, a hull,
+the swept shape and the level's polygons. That file's view of the shape
+class declares slot 15 as returning `bool`, and keeps the two answers in
+a `bool` and an `unsigned char`. Retail stores the callee's low byte as
+it is (`mov byte ptr [esi + 0xa], al` at 0x2ff0a7, and `[esi + 0xb]` at
+0x2ff0b2), and Microsoft's compiler builds exactly that from this
+source. The port's compiler reads a `bool` by its lowest bit, so -1
+becomes 1 (and a capsule's 2 becomes 0). With a limit of 1 on both sides
+the search compares one corner of the capsule with one corner of the
+polygon and never takes a second corner of either. The few contacts
+round 231 counted were corner against corner.
+
+The fix (on main since round 233's batch; the physics library file
+`src/unknown_2fefd0.cpp`, both functions matched): declare slot 15 in
+that view with the type
+the shape classes give it, a count (`signed char` there, or `long` as
+`include/physics_part_tables.h` has it with the conversion written out),
+and make `first_flag` and `second_flag` signed bytes, which is how the
+search reads them (`counts[10]` and `counts[11]` in
+`src/unknown_303110.cpp`). `include/convex_pair_2ee2e0.h` has a second
+copy of the structure with the same two fields. Checked in a scratch
+copy: with slot 15 as `signed char` and both fields `signed char`, the
+console compiler's listings of both functions are the same as before,
+line for line (84 and 102 lines, with retail's two byte stores; the file
+is built without link-time code generation, `/GL-`). The full check has
+to confirm it, as for any change to the game source.
+
+With that change in a scratch copy (and stops 2, 5 and 6 answered there
+too), units stand and walk. In a minute in the map the host's player
+walks 78.7 across, all of it on the ground, each player keeps its one
+unit, and the client has both players within 0.25 of the host's path at
+every sample (1798 and 1797 samples, the farthest 0.056). The whole
+test passes: menu 3 of 3, host 20 of 20, client 19 of 19.
+
+The same hazard holds for any `bool` in the game source that carries a
+byte other than 0 or 1: Microsoft's compiler copies and tests the whole
+byte, the port's compiler only its lowest bit. Three more places are
+known (round 232), none of them a stop yet:
+
+- `class_3115a0::function_3115a0` (0x3115a0, `src/unknown_311570.cpp`)
+  copies a body's motion kind (slot 6 of its motion: 4 to 7) into a
+  description's byte through a view that declares slot 6 as `bool`
+  (`include/motion_description_3115a0.h`); retail stores the byte whole
+  (`mov byte ptr [edi + 0xb4], al` at 0x3115e5). Found by reading; the
+  test's host and client do not reach it (a print there in a scratch
+  build showed nothing in a run). With slot 6 as `signed char` the
+  console compiler's listing of the function is the same as before,
+  line for line (66 lines); main now declares it `char`.
+- `function_18bf90` (0x18bf90, `src/unknown_18c250.cpp`) tests a sound
+  slot's `active` field, a `bool` that holds 255 in the test's runs, and
+  `function_126bd0` (0x126bd0, `src/unknown_124f90.cpp`) tests a sound
+  definition's `has_pitch_ranges`, a `bool` that holds 3. Both values
+  are odd, so both tests come out as retail's; an even value would not.
+  A build of the test with the compiler's check of `bool` values
+  (`-fsanitize=bool`, scratch only) found these two and no other in a
+  run of all three copies.
 
 ## Settings
 
@@ -138,6 +659,15 @@ time the secure layer starts up:
   are 31000 to 31006 on the host.
   Copies of the port that play together need the same base, unless they
   only reach each other through secure addresses, which carry the base.
+- `PORT_ONLINE_BROADCAST`: where a broadcast goes, an IPv4 address in
+  dotted form. Without it: 127.255.255.255 when the host address is a
+  127 one, otherwise the broadcast address of the interface that has the
+  host address (255.255.255.255 if it has none), looked up at most once a
+  second.
+- `PORT_ONLINE_LINK_BASES`: the bases of other copies of the port on the
+  same network, a comma list (for copies on one machine, which each need
+  a base of their own). A broadcast goes to each of them as well as to the
+  copy's own base. Entries that are not numbers up to 65535 are skipped.
 
 ## The socket set
 
@@ -160,6 +690,43 @@ given (the port's compiler uses the console build's fast-call default). The
 calls between `online_native.cpp` and `online_host.c` are plain C calls
 with the cdecl convention written out.
 
+## On Windows: the host side's names
+
+Nothing here is built for Windows yet except the offline file, which the
+runtime's Windows test links (`port/runtime/test.py --windows`). The rule
+for the day the host side (`online_host.c`) gets a Windows backend is the
+runtime's (`port/runtime/README.md`, "On Windows: the runtime's own
+names"), and it follows from how the game's objects name these calls.
+
+- The game calls five of its socket calls with C linkage: the sockets'
+  start-up, clean-up and last error, and a socket's close and control
+  call (`xtl_net.h` declares them inside `extern "C"`). To the linker each
+  is `_Name@N`, the same symbol a Windows system library's import library
+  defines for its own function of that name. The port's objects define
+  them (`online_offline.cpp`, or `online_native.cpp` with the switch), and
+  the game must get the port's.
+- So a Windows backend never imports those five. It reaches the host's
+  functions through other names, or looks them up at run time (the
+  system's library handle and `GetProcAddress`), and calls them through
+  pointers. An object that imported one would pull the system library's
+  member into the link beside the port's definition, and the link stops
+  with a duplicate symbol.
+- The game's other socket calls (open, bind, connect, send and receive,
+  the options, shutdown, the wait, the byte order calls) keep C++ linkage
+  in `xtl_net.h`, so their symbols are C++ names that no system library
+  defines; a Windows backend may import the host's functions of those
+  names as usual.
+- The same holds for the 41 system calls the runtime gives the game
+  (files, threads, waits, the clock, the last error, memory): host code
+  here must not import those either. Of what `online_host.c` calls today,
+  the clock, the environment, the random source and the interface list
+  need Windows calls the game does not use.
+
+`build_test.py --native` checks the rule on every build: it lists what
+each host object refers to (`host-names.txt`) and fails if one of them is
+a C name the game side defines. Today the host objects refer to none of
+the 114.
+
 ## Running the tests
 
     python3 port/online/build_test.py                    # the port's compiler (clang, msvc-elf)
@@ -169,7 +736,33 @@ with the cdecl convention written out.
     python3 port/online/build_test.py --native           # the native families too
 
 The native test sets its own settings (127.0.0.1, and a base per
-process); it needs no network beyond the loopback interface. The clang
+process); it needs no network beyond the loopback interface.
+
+    python3 port/online/system_link_test.py              # link the game, build, run five copies
+    python3 port/online/system_link_test.py --reuse      # keep an earlier link (build/port/online-system-link)
+    python3 port/online/system_link_test.py --no-join    # discovery only
+    python3 port/online/online_service_test.py           # the online service past start-up (one copy)
+    python3 port/online/online_service_test.py --reuse   # on the same link as the system link test
+    python3 port/online/system_link_game_test.py --drive-d DIR --reuse   # a system link game (the maps in DIR/maps)
+    python3 port/online/system_link_game_test.py --drive-d DIR --way-in direct   # without the main menu (round 228's way)
+    python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
+    python3 port/online/system_link_game_test.py --drive-d DIR --clients 3 --actions 1   # four machines, with the buttons
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --one-game   # another map, one game
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 90 --actions 3   # the varied actions, with a vehicle
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 60 --actions 3 --no-sse-fixup   # stop 10 as it faults
+
+The system link test runs every copy on 127.0.0.1 with a base of its own
+and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
+to 127.255.255.255 and nothing leaves the machine. Its join mode stands
+in for two pieces of the port build that a join needs and discovery does
+not: the network's memory stage (`function_81780`, the first entry of the
+stage table) and the message types address that
+`network_stream_allocate` stores as retail's (0x528588). Each stand-in
+goes when its cause is fixed; a third, for five globals retail keeps
+inside the network configuration, went when the game source made them the
+configuration's fields, and a fourth, eight slots for a connection's own
+client, went in round 231 with `c_entry_table`'s slots on main. Output goes to
+`build/port/online-system-link/system-link/`. The clang
 modes need `port/probe.py`. The stand-ins need the system
 services header (`port/platform/xtl.h`) for the base status codes. Add
 `--host-headers` when the compiler layer reaches the host's C headers.

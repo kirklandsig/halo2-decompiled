@@ -650,6 +650,177 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `||` expression over the null test and the two body tests 1079 (3691 B); the fixed maximum update after the
 // damageable block 837; the effective impulse computed ahead of the other component lookup 945 (3643 B). Body
 // unchanged.
+// The damage bound still uses a register. Keep counts for insertion but stop at an end pointer in
+// the final damage, force or both walks 806/806/799. NOT kept: extra address calculations in place
+// of retail's countdown. Counts after construction with the earlier flag split 848/848/867.
+// On the original setup / counts after construction, prepare the force record before the search.
+// Adjust in place 899/884, select both speeds 913/815, search on the stored target 898/838, fill all
+// but position 905/861. Keep recency through the scan and select the speeds with one branch
+// 916/871 or two conditionals 920/888. NOT kept: 815 still has a 0xc58 frame and needs order.
+// Original / 0xc5c setup, share the impulse or contact index across outer walks or the candidate
+// across searches 822/825 each, share the strongest pair 825/833. In the damageability test,
+// complement before shifting 906/1051 or after shifting 896/810. The latter folds all four +0x14
+// adds and reaches 3691 bytes but differs at +0xd9 in the speed squares, still spills the impulse
+// and compares the damage count in a register. NOT kept: order. On 0xc5c, positive active test
+// 1072, named exclusion 836, scope the active path 825, defer the exclusion return 1444.
+// M3 lane GB r121 (14 untried compiled single-file fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0,
+// 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats each
+// run; control 822 at 3659/3691 B, +0x2, fr=0xc58, al=355, mk=115, im=2; body unchanged): on 822, `object_speed <
+// other_speed`, `while` tail loops, `<` search-impulse compares, `adjusted_fixed_impulse = max_fixed_impulse +
+// unknown14`, `sqrt(dot3f)` for `other_speed`, and `damage_entries + damage_entry_count` all tie 822 (identical code);
+// `object_definition_is_damageable` with `((flags >> 5) ^ 1) & 1` 822 (`mk=117`), `!(bool)((flags >> 5) & 1)` 823
+// (`mk=119`); `speed_a` stored before `speed_b` 822 (`mk=114`); separate `adjusted_effective_impulse` assigned from
+// `effective_impulse + unknown14` 872 (`3675 B, +0x29, fr=0xc5c, mk=111`). On the held `0xc5c` declaration-order lead
+// (match-only): `^ 1` damageable 837 (`3707 B, +0x2e, al=181, mk=50`), `!(bool)` shift 836 (`3707 B, +0x2e, al=177,
+// mk=46`), `adjusted_effective_impulse` from originals 833 (`3707 B, fr=0xc60, al=176, mk=61`), and `(~(flags >> 5)) & 1`
+// with `adjusted_effective_impulse` 1008 (`3723 B, fr=0xc60`); none moves `1.0f` off `xmm3` or compares `damage_entry_count`
+// in memory.
+// M3 lane 13 r231 (fast screens with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0, all MATCH each run; control 822 at 3659/3691 B, +0x2, aligned 350; body
+// unchanged). Const references, a form that settled operand-order ties elsewhere: the speed bonus as `real const &bonus
+// = component->unknown14;` at the five own-component reads, bound after the object index read or just ahead of the
+// speed, 823 each (aligned 354; the recent-block and tail adds still load the field first); the tail damage entry as a
+// const reference 834 (3646 B, the element-pointer code); the last tail loop's entry as one 823. The early return as one
+// negated conjunction 822 (same code). What is left is still the four causes lane 1 r228 lists.
+// M3 lane GB r125 (14 compiled single-file fast trials, 13 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0
+// caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=246, mk=105; body unchanged):
+// reversed tail-loop compares (`damage_entry_count > damage_i`, `force_entry_count > force_i`), `__forceinline` on
+// `contact_effective_impulse`, `__forceinline` on `collision_damage_recent_inlined`, and `sqrt(length_sq3f)` for both
+// speeds all tie 822 (identical code); `owner_object_index` stored ahead of `owner_player_index` 823 (`al=246,
+// mk=105`); `s_collision_force_entry &entry` non-const reference in Loop 2 891 (`3659 B`); `valid_index_u16` as
+// `return index >= 0 && index < 16;` 894 (`3675 B, fr=0xc58`), as `return (dword)index < 16;` 953 (`3675 B, fr=0xc64`),
+// with single-return `object_definition_is_damageable` 954 (`3675 B, fr=0xc64`; single-return damageable alone
+// re-measured 954); `contact_effective_impulse` with `/ total_mass` and no `impulse` local 935 (`3643 B, fr=0xc54`);
+// `type == 0` early-return test 947 (`3659 B`); `havok_rigid_body_clamped_mass` via single-call `real mass` local
+// (`mass > 1.0f` or `1.0f > mass`) 1485 (`3275 B`, confirming retail uses the double-call `MAX` macro). Body unchanged
+// at 822.
+// M3 lane GA r129 (26 compiled single-file fast trials across 2 batches, 21 untried, with all 12 matched peers
+// 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and
+// 0xbc5e0 MATCH and 0 caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=419,
+// mk=135; body unchanged): on 822, a file-local inline bonus getter on the left of `+` at all 6 sites, a 2-return
+// `object_definition_is_damageable` with `(~flags >> 5) & 1` (`mk=137`), a 2-return 1-bit bitfield view for
+// `definition->flags` bit 5, a file-local inline byte object-type getter, separate `havok_component_rigid_body_get`
+// calls for `m_fixed` and `kind_code() == 6`, splitting `if` around `function_1da550` or all three damage-append
+// checks, a file-local inline damage-append helper taking `long &`, and explicit `sqrt(i*i + j*j + k*k)` for
+// `other_speed` all tie 822 (`3659 B, im=2`); file-local inline contact-field getters 823; a file-local force-inline
+// inner-search helper 828 (`3659 B, im=2, al=443, mk=160`); plain `word` bit-2 mask in place of `TEST_FIELD_BIT` at
+// `0x10a` 849 (`3659 B, ins=1070/1073`, confirming retail uses the bitfield read); a separate adjusted effective
+// impulse declared and updated ahead of `adjusted_fixed_impulse` 872 (`3675 B, +0x29, fr=0xc5c, ins=1073/1073`);
+// 2-return `(~(flags >> 5)) & 1` without byte cast 906 (`3659 B`); 1-return 1-bit bitfield view 954 (`3675 B,
+// fr=0xc64, im=0`). On the held `0xc5c` declaration-order lead (`825`, `3707/3691 B, +0x2e, fr=0xc5c, al=266, mk=61`,
+// match-only): 2-return 1-bit bitfield view and file-local inline `long &` damage-append helper both tie 825 (still
+// loading `eax` before `cmp`); file-local force-inline inner-search helper 836 (`3675 B, fr=0xc58`); 1-return
+// `(~(flags >> 5)) & 1` 913 (`3723 B, fr=0xc68, im=0`); 2-return `(~(flags >> 5)) & 1` without byte cast 1054
+// (`3723 B`, emits `xor eax, eax; shr eax, 5`; + split damage `if` 1054, + explicit `other_speed` `sqrt` 1054, + two
+// `havok_component_rigid_body_get` calls 1047, + adjusted effective impulse first and struct-layout `force_entries`
+// stores 1008). Body unchanged at 822.
+// M3 lane GC r65 (15 compiled untried single-file fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0,
+// 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats every
+// run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=382, mk=118; body unchanged): on 822,
+// `(mass / total_mass) * impulse` keeping `impulse` local, direct `component->object_index` in the early return with
+// `object_index` declared after, `linear_velocity` pointer local, and a file-local inline `sqrt(i*i+j*j+k*k)` length
+// helper all tie 822 (`3659 B`, identical code); `other_component_index` local before `other_object_index` 823;
+// separate `adjusted_effective_impulse` and `adjusted_fixed_impulse` updated from originals with struct-layout
+// `force_entries` stores 872 (`3675 B, +0x29, fr=0xc5c, ins=1073/1073`); dropping `impulse` local (`mass * (1/total)
+// * contact->impulse` or `(1/total) * mass * contact->impulse`) 881 (`3675 B, fr=0xc54`); `MAX(getMass(), 1.0f)` 1145
+// (`3579 B`, + no `impulse` local 1123, confirming `MAX(1.0f, getMass())`); `MAX(effective_impulse, max_fixed_impulse)`
+// and `if (effective_impulse > max_fixed_impulse)` 814 (`3659 B, al=552, mk=423`, NOT kept: flips `comiss` away from
+// retail's `max_fixed_impulse > effective_impulse` and worsens `al`/`mk`). On the held `0xc5c` declaration-order lead
+// (match-only): direct early `component->object_index` 844 (`3707 B, +0x2e, fr=0xc5c, al=277, mk=63`, bonus adds still
+// load field first); `MAX(getMass(), 1.0f)` 1000 (`3627 B`); all three (`t01 + t05 + t06`) 866 (`3643 B, fr=0xc60`).
+// M3 lane GC r67 (14 compiled untried fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0, 0x184060,
+// 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats every run;
+// control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=382, mk=118; body unchanged): reordering existing
+// `function_1da6d0` to `(object_index, impulse, position, other_object_index, speed_b, speed_a)` fixes the `xmm0`/`xmm1`
+// setup order at both call sites while keeping `0x1da6d0` MATCH 820 (`3659 B, al=380, mk=114`, -2 under keep bar; same
+// 820 with an unused `vector3f const *` direction parameter); three file-local inline contact-flag and rigid-body-state
+// helpers with direct unsigned `< 16` bounds and branchless `(flags & 0x20) == 0` reproduces retail's memory compare
+// `cmp [esp+...], 0x10; jae` at both sites but re-enables main-loop strength reduction 953 (`3675 B, fr=0xc64, im=0`;
+// same 953 with single-return `(~(byte)(flags >> 5)) & 1`); keeping `object_definition_is_damageable` with those three
+// helpers, nesting the damage bound, five nested force-guard `if`s, and interleaved Loop-3 declarations all tie 822
+// (identical code); two-return `(~(byte)(flags >> 5)) & 1` 906 (`3659 B`); guarded `> 0` tail loops 823 (`al=386,
+// mk=121`). On the held `0xc5c` declaration-order lead (match-only): five nested force-guard `if`s 825 (`3707 B, +0x2e,
+// fr=0xc5c, al=257, mk=41`); three helpers + direct bounds + branchless damageable 904 (`3723 B, fr=0xc68, im=0`,
+// both memory compares; same 904 with single-return byte complement and reordered `0x1da6d0`, `mk=96`); two-return byte
+// complement 1054 (`3723 B, fr=0xc5c, mk=68`). Body unchanged at 822.
+// M3 lane GC r69 (14 compiled single-file fast trials, 13 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH every
+// clean run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=100, im=2; body unchanged): on 822,
+// passing `(component, rigid_body_index)` to `havok_rigid_body_clamped_mass`, dropping `contact_effective_impulse`
+// while keeping the raw-impulse local inline at all three sites, a 7-site file-local inline contact-element getter,
+// two-return `((flags >> 5) & 1) == 0` in `object_definition_is_damageable`, and a named `best_object` pointer local
+// all tie 822 (identical code); dropping `contact_effective_impulse` with direct `contact->impulse` 881 (`3675 B,
+// fr=0xc54, al=729, mk=136`); passing `object_index` instead of `component->object_index` to `0x1da550`/`0x1da6d0`/
+// `0x1da9e0` 823 (`ins=1070, mk=104`); commuting `0.35f * field_2_3` and dropping `game_time` in
+// `collision_damage_recent_inlined` 841 (and breaks matched `0x1da9e0` to 110). On the held `0xc5c` declaration-order
+// lead (`825`, `3707 B, +0x2e, fr=0xc5c, al=367, mk=28`, match-only): dropping `contact_effective_impulse` with direct
+// `contact->impulse` 765 (`3691 B, fr=0xc58, al=675, mk=86`, positional only); the 7-site contact-element getter,
+// two-return `((flags >> 5) & 1) == 0`, renaming the five 4-byte locals to retail's slot order (proving those homes
+// do not sort by name), and byte-offset object-type addressing (diagnostic: bonus adds stay field-first) all tie 825
+// (`mk=28`). Body unchanged at 822.
+// M3 lane GD r74 (19 compiled fast trials across 2 batches, 18 untried, with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0
+// caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=105, im=2; body unchanged):
+// on clean 822, two-return `((byte)~(byte)flags >> 5) & 1` and `(byte)~((byte)(flags >> 5)) & 1` in
+// `object_definition_is_damageable` both fold all four `+0x14` bonus adds cleanly into `[reg + 0x14]` without a dead
+// clear at 896 (`3643 B, mk=101/99`), while `~((byte)flags >> 5) & 1` and byte-pointer shift-then-not score 906 (`3659
+// B`, no fold); reordering existing `function_1da6d0` to `(object_index, impulse, position, speed_b, speed_a,
+// other_object_index)` keeps `0x1da6d0` MATCH and fixes the `xmm0`/`xmm1` call setup at 820 (-2 under bar, `al=544`);
+// a two-site file-local inline velocity-address helper, explicit byte-offset component/object lookups, dropping the
+// `object_headers` local, and struct-order `force_entries` stores all tie 822. On the held `0xc5c` declaration-order
+// and immovable-branch lead (`825`, `3707 B, +0x2e, fr=0xc5c, al=367, mk=34`, match-only): `((byte)~(byte)flags >> 5)
+// & 1` folds all four `+0x14` bonus adds and reaches retail's exact `3691/3691 B` at 800 (`+0xf0`, first 68 insns exact,
+// `ins=1074/1073, mk=30`), and with reordered `function_1da6d0` reaches 799 (`3691 B, +0xf0, mk=30`, held as a patch;
+// match-only parts: the `0xc5c` declaration order and immovable branch); `(byte)~((byte)(flags >> 5)) & 1` gets
+// retail's exact `shr al, 5; not al` order and folds all four `+0x14` adds at 810 (`3691 B, +0xd9, mk=36`, flipping
+// `object_speed`'s x87 sum order); `~((byte)flags >> 5) & 1` / byte-pointer shift-not 1054; reordered `0x1da6d0` alone,
+// explicit top byte offsets, and `j*j + k*k + i*i` for `other_speed` tie 825. Body unchanged at 822.
+// M3 lane 2 r230 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550,
+// 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH each run; control 822 at 3659/3691 B, +0x2, al=349, mk=115): the other object's
+// damageable flag set `true` in an `else` arm with no initialiser 700 (3659 B, al=349, mk=116: positional only, and an
+// initialiser in the else is match-only); `bool other_damageable = true;` right after the immovable flag's declaration
+// 892 (3707 B, +0x29, al=190, mk=77) and at the top of the contact loop body 923 (3707 B, al=191, mk=78), both
+// declaration moves (match-only); the tail immune-bit test ahead of the impulse thresholds 881 (al=641); the
+// fixed-contact entry guard testing the object's damageable flag ahead of the immovable flag 822 (al=352; retail
+// tests immovable first). The two tail loops differ only in scratch order around the register argument (retail loads
+// the 0x184060 surface index into EAX and reloads EAX for the first argument after the pushes). Body unchanged.
+// M3 lane GC r75 (18 compiled untried single-file fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0,
+// 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats
+// every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=246, mk=105; body unchanged): on 822,
+// `valid_index_u16(long const &)`, direct `(dword)` `< 16` bounds paired with five file-local 2-return inline helpers
+// (contact damage flag, fixed/keyframed body tests, 0.001f threshold and optional component lookup; keeps `im=2`
+// without `valid_index_u16` while `damage_entry_count` still CSE-loads into `eax` before `cmp`, proving `im=2` itself
+// triggers the `eax` load), `if (other_immovable && !(max_fixed_impulse > effective_impulse))`, plain `inline`
+// `havok_rigid_body_clamped_mass`, and swapped force-block `+0x14` adds all tie 822 (`al=246..247`); direct
+// `damage_entry_count` bound only with three 2-return helpers 823; 2-stmt `contact_effective_impulse` (`scaled *
+// impulse`) 823; nested `if (!(max_fixed_impulse > effective_impulse))` 827 (`al=463`); byte-shift `0x10a` immune bit
+// 849 (`ins=1070`); `((byte)~(byte)flags >> 5) & 1` with `valid_index_u16(long const &)` or with the direct-bound
+// 2-return helpers both 896 (`3643 B, mk=101`); 2-return `if` `havok_rigid_body_clamped_mass` 900 (`3707 B`). On the
+// held `0xc5c` + `((byte)~(byte)flags >> 5) & 1` lead (`800`, `3691 B, +0xf0, al=144, mk=30`, match-only):
+// `valid_index_u16(long const &)` and direct `(dword)` bounds with the five 2-return helpers both tie 800 (`im=2`,
+// `eax` still loaded before `cmp eax, 0x10`); adding nested `if (!(max_fixed_impulse > effective_impulse))` 798
+// (`3691 B, +0xf0, ins=1075, mk=31`); 2-return `havok_rigid_body_clamped_mass` 856 (`3723 B`); direct
+// `damage_entry_count` only with three 2-return helpers 811 (`+0xd9`); on the `810` `shr/not` lead, naming the
+// velocity pointer before `magnitude3d` with `valid_index_u16(long const &)` ties 810 (`3691 B, +0xd9, mk=36`). Body
+// unchanged at 822.
+// M3 lane GA r140 (18 untried compiled single-file fast trials + 1 repro with all 12 matched peers 0x20670, 0xd66d0,
+// 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0
+// caveats every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=246, mk=100; body unchanged):
+// on clean 822 (10 trials), `__forceinline` on `valid_index_u16` and `object_definition_is_damageable`,
+// `damage_entry_count++`/`force_entry_count++`, `+= 1` on both counts, and explicit `sqrt(j*j + k*k + i*i)` for
+// `other_speed` all tie 822 (identical code); 2-arg `valid_index_u16(index, 16)` 823 (`al=250, mk=104`); declaring
+// `best_contact_impulse`/`best_contact_index` after the Loop-2 recency check 827; `bool applied_other_force = false;
+// if (best_object_index != NONE) applied_other_force = ...;` 835 (`3645 B`); 2-return signed `index >= 0 && index <
+// 16` in `valid_index_u16` 893 (`3675 B, im=2`); `mass` before `impulse` in `contact_effective_impulse` 917 (`3691 B,
+// fr=0xc54`); flipped 2-return `(dword)index >= 16` in `valid_index_u16` 953 (`3675 B, fr=0xc64, im=0`, emitting both
+// memory compares while re-enabling main-loop strength reduction). On the held `800` lead (`0xc5c` declaration order +
+// immovable branch + `((byte)~(byte)flags >> 5) & 1`, repro 800 at `3691/3691 B, +0xf0, fr=0xc5c, im=2, al=144,
+// mk=28`, match-only; 8 trials): post-increment counts, `damage_entries + damage_entry_count`, and explicit
+// `other_speed` `sqrt(j*j + k*k + i*i)` all tie 800 (`mk=28`); 2-arg `valid_index_u16(index, 16)` 811 (`+0xd9`);
+// `applied_other_force` `if` 816 (`3675 B`); Loop-2 search locals after recency 824 (`3675 B, fr=0xc58`); 2-return
+// signed `valid_index_u16` 834 (`3707 B, im=2`); flipped 2-return `(dword)index >= 16` 887 (`3707 B, fr=0xc68, im=0`,
+// both memory compares). Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

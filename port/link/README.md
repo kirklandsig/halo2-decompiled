@@ -25,7 +25,215 @@ From any checkout, with Python 3 and the compilers (no Wine):
     python3 port/link.py                                          # GCC, the probe's own command
     python3 port/link.py --compiler clang --compare TAG           # what changed since an earlier run
     python3 port/link.py --tag one --files src/actors.cpp         # a few files while working
+    python3 port/link.py --compiler clang --windows               # the same sources as a Windows program too (below)
     python3 port/link/link_test.py                                # link.py's own test (also --compiler gcc, --target linux)
+
+With the game's own files (the user's copy of the disc's maps folder, read
+only, never part of this repository):
+
+    HALO2_PORT_DRIVE_D=/path/to/copy python3 port/link.py --compiler clang --run 60 \
+        --trace-files --stack-words 512 --port-root /scratch/root
+    HALO2_PORT_DRIVE_D=/path/to/copy python3 port/link.py --compiler clang --run 260 --frame \
+        --press start-button@8/6,a-button@50/3,start-button@100/3   # past the title screen (below)
+    HALO2_PORT_DRIVE_D=/path/to/copy python3 port/link.py --compiler clang --run 760 --frame \
+        --sample 1 --press ...                                    # where the time goes, and the game's scripts (below)
+
+`d:` is then the user's folder, and the game's other drives go to the
+scratch root (`--port-root`): the start-up copies its fonts to `z:` and makes
+its cache partitions and saved-game buffers on `z:` and `n:` (about 1.5 GB
+nominal, sparse). Since round 303 link.py deletes them itself once `run.txt`
+has their numbers: every drive folder the run made (one a
+`HALO2_PORT_DRIVE_<LETTER>` folder stands in for, and one that was there
+before the run, are never touched), and the frame file; `--keep-run-files`
+keeps them. `files.tsv` says which files the run opened on each drive, and
+none for writing on `d:`; the summary gives no byte total for a drive the
+user's folder stands in for.
+
+**The scripted gamepad (`--press`, `--pad-script`).** A run has no input
+device (the runtime's search of the host's event devices finds none a user
+can open without a seat), and the title screen waits for the start button.
+With `--press BUTTON@SECONDS[/HOLD]` (repeatable, or a comma list) a
+scripted gamepad is plugged in at the start and presses each button at its
+time for its hold (default 0.5 s). Since round 305 it is the port
+runtime's own (`port/runtime/gamepad_script.c`, lane 12's): link.py writes
+the presses as the runtime's script, one `SECONDS press BUTTON HOLD` line
+each, to `run/gamepad-script.txt` and names it in
+`HALO2_PORT_GAMEPAD_SCRIPT`; the runtime then plugs its gamepad in at the
+game's input start-up and replays the script into it, and its times count
+from there (a fraction of a second after the run's start). `--pad-script
+FILE` hands the runtime a script file of its own format as it is (sticks,
+held buttons, unplugging). In a tree whose runtime has no scripted gamepad,
+`port/link/pad.c` presses the buttons instead, through the runtime's
+backend calls (`port/runtime/host_input.h`: `port_gamepad_claim`,
+`port_gamepad_set_state`), its times from the run's start. The buttons are
+the game's own names (its text parser's list): `a-button`, `b-button`,
+`x-button`, `y-button`, `black-button`, `white-button`, `left-trigger`,
+`right-trigger`, `dpad-up`, `dpad-down`, `dpad-left`, `dpad-right`,
+`start-button`, `back-button`, `left-thumb`, `right-thumb`. The host's own
+gamepad search is turned off for such a run (`HALO2_PORT_GAMEPADS=0`)
+unless the environment sets it. `run.txt` lists each step as the runtime
+wrote it, with the second of the run its line came in (the run's standard
+error is read as it comes for these lines), so a sample, a frame and a
+press can be put in one order. While the pixel stage runs in software a
+menu frame takes about a second and a title frame about three, so leave
+about 20 s between presses and hold each for a few seconds.
+
+**Samples (`--sample SECONDS`).** Every SECONDS while the run goes,
+link.py stops it for a moment (a stop signal; a continue signal after),
+reads it and lets it go on. link.py is the run's parent, so it may read the
+run's memory and its threads' registers from `/proc`; a sampler started
+beside link.py may not (the host's trace scope lets only a parent or a
+debugger read another process's memory). Each sample has:
+
+- each thread's place (its instruction pointer, or what it waits in) and
+  its **call chain**, innermost first. The game's code is built without
+  optimisation and so keeps a frame pointer in every function: the frame
+  pointer chain is followed from the lowest stack slot that starts one (a
+  slot that holds a higher stack address, with a return address after
+  it, for at least three links), and every link is a return address that
+  a call instruction ends just before. Below that slot (the port's own
+  code is built with optimisation and keeps no frame pointer) the stack's
+  return addresses are taken whose call goes to the function the frame
+  before is in; a call through a register or memory cannot be checked
+  so, and such an entry is marked `?` (it may be stale). So the chain
+  lists no stale entry the way the time limit's stack words do;
+- **the game's script threads** and the game time, when the image has the
+  script runtime (`g_4f9384`, `g_4f9394`, `g_510c54`, `g_4744e0`), read as
+  `include/hs_scheduler.h`, `include/data_array.h`, `include/globals.h`
+  and `include/hs.h` lay them out (each layout asserted there; a record
+  pool whose record size is not the header's is not read): each live
+  thread's kind, its script's index, its sleep (a game tick, dormant,
+  waiting for its command script, finished) and what each of its frames
+  evaluates: a script function, named by its evaluator in the image (the
+  function table's entry), a call of another script, or a value. Script
+  names come from the map's data and are not read;
+- with `--frame`, the frame file's picture: a checksum of its pixels and
+  how many are not black, so a picture seen again shows;
+- with `--watch NAME[+OFFSET|->OFFSET...][:SIZE]` (repeatable), SIZE bytes
+  (default 4, at most 8) read from a global of the game's source: `+OFFSET`
+  adds to the address, `->OFFSET` reads the pointer there and adds OFFSET to
+  it, so `NAME->0x44->0x2c` follows two pointers. A pointer that is null or
+  points outside the run's memory gives no value.
+
+`samples.tsv` has one row a thread a sample (with the game time and the
+picture on the main thread's row), `scripts.tsv` one row each time a
+script thread shows, changes (its kind, script, sleep or frames) or goes,
+with the innermost frame's expression as the runtime walks it (a call's
+name node, then its arguments by their next links;
+`include/hs_scheduler.h`): each call by its evaluator and script function
+index with its arguments in brackets, a script call, a global or a
+constant, four levels and 48 nodes at most, so a thread that waits shows
+what it tests,
+`watch.tsv` one row each time a watched value changes (with the game
+time), and `run.txt` a line each: the functions the main thread's chain held, by
+share of samples, and the innermost game function; the game time's first
+and last values and every step back (the game restarting or reverting a
+level); the script threads' changes; the pictures seen again. A traced
+run (`--trace-files`) is read without the stop (its tracer would take it),
+so a thread that is running then gives no place.
+
+**The frame file (`--frame [N]`).** The graphics device writes presented
+frame N, or without N the newest at most once a second
+(`HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, port/graphics/README.md),
+to the run's folder; `run.txt` gives its numbers (size, pixels not black,
+distinct colours), `frame-counts.tsv` keeps the counts the drawing layer
+writes beside it (the same name with `.txt` added), and both files are
+deleted unless `--keep-run-files`.
+
+**The Windows image (`--windows`, round 308).** After the port's own
+link, the same sources are linked as a Windows program, following the
+recipe lane 12 wrote and measured (`port/README.md`, "What a Windows build
+of the port needs"; `port/probe.py --windows-link` is the same recipe in
+the probe). link.py keeps none of the recipe's facts of its own where an
+owner exposes them, so it follows the owners when they change:
+
+- the game's files are compiled with the probe's command for its `msvc`
+  target (COFF objects; link.py's own command builder with the target
+  changed, so `--define`, `--flag`, `--game-build` and the rest apply as
+  they do to the ELF objects), and each generated keep unit (`keep/*.cpp`)
+  is compiled the same way and takes its file's place when it defines
+  every name that file's object did;
+- the port's own code: the compiler layer's runtime with the probe's
+  `windows_runtime_command()`, the runtime's Windows files (the list
+  `WINDOWS_RUNTIME` and the command `WINDOWS_CC` of `port/runtime/test.py`),
+  every other port C file with the probe's `WINDOWS_PORT_CC`, and once
+  more over the runtime's stand-in headers (`WINDOWS_HOST_HEADERS`) when
+  it lacks a C or POSIX header, and the port's C++ files as game files. A
+  file that builds neither way has no Windows build yet and is listed with
+  the reason (`windows/port-files.tsv`); `--port-opt`, `--define` and
+  `--online-native` reach these files as they do on Linux;
+- the start-up is the port's Windows one (`port/runtime/test.py`'s
+  `WINDOWS_START` and, for each C library DLL, `WINDOWS_START_LIBRARY`),
+  and the entry point its `WINDOWS_ENTRY`;
+- the import libraries come from the probe (`windows_import_libraries()`
+  and `windows_decorated_libraries()`), made from the export lists of a
+  folder of 32-bit Windows DLLs (`--windows-dlls`, by default a Wine
+  installation's; only export tables are read);
+- `lld-link` links one image for each C library DLL the folder has
+  (`--windows-library` chooses), the port's objects first, then the
+  game's, then the start-up's two, then the libraries. The linker's flags
+  are the one thing copied (`WINDOWS_LINK_FLAGS` in link.py, from the
+  recipe's text: the probe keeps them inside its own link call). Missing
+  names are allowed and listed. A name that one port file and one game
+  file both define is linked with the first definition kept, the port's,
+  as the Linux link keeps the strong one; any other pair is a duplicate.
+
+The summary gives, for each C library DLL, the image's size, the names
+missing by group (the groups of the Linux link: a name a port file defines
+on Linux but which has no Windows build yet is the platform's, with the
+file and the reason), the names defined twice and which definition was
+kept, and how many of the console's namesakes in the system DLLs (the
+names such as `Sleep` that the game calls and a system DLL also exports)
+the port's own objects define, with any the image imports in their place.
+
+`--windows-run [SECONDS]` links the first library's image once more with a
+stand-in for every missing name (generated C: a function says its name
+and its caller in the Linux stand-ins' words and ends the program with
+their status; a global is zero-filled) and runs it under Wine as the probe
+runs its own programs: only in a prefix that needs no update (the probe's
+`wine_ready()`; link.py never starts `wineboot` and never stops a Wine
+process), with the host's address randomisation off, the output in files,
+`HALO2_PORT_ROOT` a fresh folder, and the start-up's own time limit
+(`HALO2_PORT_WINDOWS_SECONDS`: the program ends itself). `windows/run.txt`
+says where it stopped: the first missing function and its caller by the
+image's map, the start-up's crash report with the image's addresses on
+its stack, or still going at the time limit. `--press`, `--pad-script`,
+`--frame` and the `HALO2_PORT_DRIVE_<LETTER>` folders reach the run as
+they do on Linux. `--windows-source PORTFILE=FILE` builds a scratch form
+of a port file in its place, to measure a file that has no Windows build
+yet without changing it.
+
+A tree whose probe or runtime test lacks one of the names above gets one
+line saying which, and no Windows link (main before lane 12's round 266
+lands: `windows_decorated_libraries` and the three start-up names). The
+mode needs the port's compiler (`--compiler clang`, the msvc-elf target),
+whose keep units and groups it uses. `link_test.py`'s windows check covers
+the mode's own parts with no Windows program run.
+
+Round 308's numbers, in a preview tree (main with lane 12's round 266
+port files laid over it): 1,826 game objects, 46 keep units in place of
+their files' objects, 49 of the port's 52 files built for Windows; both
+images link (7,828,992 bytes); **31 names missing with either C library**,
+all the platform's: 14 that `port/graphics/graphics_memory.c` defines on
+Linux (it needs `<sys/mman.h>`) and 17 that
+`port/graphics/graphics_vulkan.c` does (its size checks of the backend's
+structures fail for the Windows target); 1 name defined twice, by a port
+file and a game file (the network page allocator's table of virtual
+functions, the port's kept); 46 of 46 namesakes defined by the port's
+objects, none imported. The run under Wine finishes the start-up, enters
+the game's main function and stops 0.4 s in at the first missing function:
+`port_format_linear_of`, called from the graphics device's frame buffer
+creation. The third port file with no Windows build, the runtime's Linux
+gamepad backend, is not in the runtime's Windows list and has a Windows
+twin.
+
+**The run's own output.** `run.log` keeps the last 20,000 characters of
+the run's standard output and of its standard error. A stream longer than
+that is also written whole, `run-stdout.txt` or `run-stderr.txt`, each
+byte as the run wrote it, and `run.txt` names the file with its count of
+lines. That is how a scratch root's measurement prints (round 306: a line
+for each biped physics step with the unit's contacts) come back from a
+long run.
 
 The compile command is the probe's (`port/probe.py`'s `command()`, with its
 defaults: gnu++11, the fastcall default and the whole game's build,
@@ -42,9 +250,21 @@ files), `--flag` (to measure a proposed flag, C++ files only), `--compare
 TAG`, `--no-keep-inline`, `--online-native` (port/online's native families
 too; the same as `--define PORT_ONLINE_NATIVE`), `--run [SECONDS]`,
 `--run-through`, `--fake-objects`, `--port-root DIR` (below),
-`--no-global-stand-ins`, `--no-rename` (to measure what the renamed link
-fixes), `--no-host-link`, `--no-types`, `--reuse`. Without port/probe.py it
-uses a copy of the probe's GCC command.
+`--trace-files` (the run under strace: every file it opens, by drive,
+`files.tsv`), `--stack-words N` (how many stack words a fault report lists,
+default 64), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (above),
+`--keep-run-files`, `--port-opt LEVEL` (the port's own C files, the
+graphics device's software pixel stage among them, at `-O<LEVEL>` in place
+of the `-O1` their folders' commands name; the game's files keep the
+probe's command; for long data runs, below),
+`--no-global-stand-ins`, `--stand-in NAME` (a stand-in for a game
+global nothing in the source sets, from `port/link/stand_ins.cpp`:
+below, "Stand-ins a run asks for"), `--no-rename` (to measure what the
+renamed link fixes), `--no-host-link`, `--no-types`, `--reuse`,
+`--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
+`--windows-source PORTFILE=FILE` and `--windows-run [SECONDS]` (the
+Windows image, below). Without port/probe.py it uses a copy of the
+probe's GCC command.
 
 What it writes under `build/port/<tag>/`:
 
@@ -52,14 +272,15 @@ What it writes under `build/port/<tag>/`:
 | --- | --- |
 | `obj/` | one object and one log per file; `obj/port/` the port's own code |
 | `keep/`, `keep.tsv` | the generated units that keep inline-only functions, and which function each kept, in which form (below) |
-| `link-objects/` | Microsoft-named links: the objects as linked, their names' `@` replaced (below) |
+| `link-objects/` | the objects as linked whose names carry `@`, with it replaced (below): every object in a Microsoft-named link, the port's own objects that name a Microsoft name in a Linux-named one |
 | `undefined.tsv` | every name the image lacks: symbol, objects that reference it, group, where it is or is not defined |
-| `platform-todo.tsv` | the platform names ranked by how many objects reference them, with the calling convention the game calls each with |
+| `platform-todo.tsv` | the platform names ranked by how many objects reference them, with the calling convention the game calls each with, and (in a Linux-named link) the Microsoft name under which the port's own code already defines each |
 | `platform-by-header.tsv` | the same names by the port header that declares them |
-| `duplicates.tsv` | names two or more objects define, with sizes and definition sites |
+| `duplicates.tsv` | names two or more objects define (strongly; weak data of two sizes; weak data a strong definition of another size overrides), with sizes, definition sites and the size the image kept |
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
+| `alignment.tsv` | every global at 16 bytes or more in its object, and any global whose image address does not keep its object's alignment (below, "Data alignment"), with its file, section and image address |
 | `port-resolved.tsv` | names the game needs that the port's own code defines |
 | `shadows.tsv` | names a game object or the port's code defines that the host's runtime also defines |
 | `image.elf`, `link.log` | the image, objects only |
@@ -67,9 +288,16 @@ What it writes under `build/port/<tag>/`:
 | `stand-ins.s`, `image-run.elf`, `run-link.log` | the third link (the second plus a stand-in for every missing function and global) |
 | `globals.tsv`, `globals/` | the missing globals: each one's size, how it was sized (and in which file, when the first file that uses it leaves its type incomplete), and the declaration a game file using it sees; the units that measured them |
 | `fake-objects.tsv` | with `--fake-objects`: the creating calls and where their pointer-to-pointer arguments are |
-| `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter) |
-| `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (and the code addresses on its stack), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
+| `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter; the drive folders the run made are deleted once `run.txt` has their numbers, unless `--keep-run-files`) |
+| `run/frame.bmp`, `frame-counts.tsv` | with `--frame`: the frame file and its counts file, deleted once `run.txt` has their numbers unless `--keep-run-files`; a copy of the counts |
+| `run/gamepad-script.txt` | with `--press`: the presses as the runtime's scripted gamepad reads them |
+| `samples.tsv`, `scripts.tsv`, `watch.tsv` | with `--sample`: each thread's place and call chain at each sample (with the game time and the picture), the game's script threads' changes, and (`--watch`) the watched values' changes |
+| `run-stdout.txt`, `run-stderr.txt` | with `--run`, when a stream is longer than `run.log` keeps (its last 20,000 characters): the whole of it, each byte as the run wrote it (the prints a scratch root adds to the game's code); deleted by a later run of the tag whose stream fits |
+| `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
+| `progress.tsv`, `progress/` | with `--run`: what the run reached, read from the port's devices while it ran: frames presented, clears, immediate primitives, draw calls (lane 4's device) and the sound mixer's frame (lane B's), a row each time one changed; and the helpers that measured the fields' offsets |
+| `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone |
+| `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log` and `run.txt` |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
 Groups, decided only by where each name is or is not defined:
@@ -87,14 +315,24 @@ or compiler-helper must be resolved by it and every other name must not;
 
 The port's own code joins every link: every `*.c` and `*.cpp` file of
 every folder of `port/` (the compiler layer, the platform layer, the
-runtimes and devices, `port/runtime` and `port/graphics` today,
-`port/online` and `port/link`), so a new folder joins without a change to
-link.py. Tests are left out: `*_test.*` and their helpers `*_test_*.*`
+runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
+`port/library` today, `port/online` and `port/link`: its start-up
+`start.cpp`, the scripted gamepad `pad.c` and the stand-ins
+`stand_ins.cpp`, empty unless `--stand-in` asks), so a new folder
+joins without a change to link.py (lane B's sound device and library
+calls joined this way when they reached main: 42 port files in all).
+Tests are left out: `*_test.*` and their helpers `*_test_*.*`
 (port/online's `online_native_test_host.c`). C files are built for the
 host's ABI with the compiler and flags their folder names (a `RUNTIME_CC`
-list in one of the folder's Python files, as port/runtime, port/graphics
-and port/online have), or else clang (GCC with `--compiler gcc`) and the
-runtime's flags; C++ files as a game file is. `--define` reaches both;
+list in one of the folder's Python files, the command the folder's own
+`test.py` builds its code with, as port/runtime, port/graphics,
+port/sound, port/library and port/online have), with its warnings left
+out, or else clang (GCC with `--compiler gcc`) and the runtime's flags;
+C++ files as a game file is. port/sound's command names a generated
+include folder (`build/port/sound/include`) that holds a C view of the
+sound header only while that header needs one; it does not exist since
+the header compiles as C, and a stale one left by an older run of the
+sound test would be read first. `--define` reaches both;
 `--online-native` adds port/online's `PORT_ONLINE_NATIVE` to that folder's
 files, as its README says, so its native families replace their offline
 answers (round 298's link.py gave `--define` to the C++ files only, and
@@ -113,6 +351,39 @@ device's vertical blank); on this host's C library it changes nothing.
 `port/link/start.cpp` is the port's `main`. The host's start-up code runs
 the game's static constructors and then `main`, which calls the game's own
 start, `function_12190` (the console build's main), and returns 0.
+
+**The end of a run.** The console never runs the game's exit-time
+destructors (its game ends by rebooting), but the host's C library runs
+every exit-time function when the process exits: on the port's dashboard
+launch, which ends the program, and on a return from `main`. The game's
+static objects register their destructors while the static constructors
+run, before `main` (29 in 22 files on main, the network observer among
+them, whose destructor faulted after a system link join). So `main` first
+registers an exit-time function of its own that ends the process at once
+with the exit status. Exit-time functions run in the reverse order of their
+registration, so the port's own ones, registered later (the sound device's
+output, the push buffer recorder), still run first, and the game's
+destructors never run. Before it ends the process, that function writes
+out the C library's streams. `link_test.py`'s exit check shows all of it,
+with a plain `main` as the control.
+
+The gamepad's motors need no call there (round 307 made one; round 308
+took it out). A host may leave a gamepad's motors at the last speed the
+game set once the program that set it has ended, so the runtime stops them
+itself from an exit-time function of its own (`port/runtime/input.c`),
+which the game's first input start-up call registers. That is later than
+`main`'s registration, so on every way into the C library's exit the
+runtime's function has run by the time the port's ends the process; and
+before that first call no motor has been set. A second stop in the port's
+function would cover no exit the runtime's misses. Ways out that run no
+exit-time function at all skip both: a stand-in's stop and the fault
+report of `--run` (they end the process with a system call of their own),
+and on Windows the start-up's crash report and its time limit.
+
+`main`'s object name. `start.cpp` gives `main` the name the start-up code
+calls: the plain label `main` in an ELF object, and `_main`, the C name as
+a COFF object spells it, elsewhere, which is the name the port's Windows
+start-up calls.
 
 `--run` links a third image, `image-run.elf`: the host link plus
 `stand-ins.s`, generated assembly with one stand-in for each missing
@@ -160,12 +431,106 @@ game found none of its own files, which the port does not supply (below).
   Virtual tables and type information are left at 0 (a zeroed table would
   only move the fault). `--no-global-stand-ins` leaves every global at 0.
 - A fault handler, installed before the static constructors run, reports
-  the signal, the faulting function, the address it touched and the code
-  addresses among the stack's top 24 words (the calls that led there, and
-  some stale ones), and exits with 99. At the time limit the run gets
-  SIGTERM, which the handler reports the same way (passed on to the main
-  thread when another thread catches it), so `run.txt` says where a run
-  that does not end was.
+  the signal, the faulting function, the address it touched, the
+  processor's error code and trap number, the general registers, and the
+  code addresses among the stack's top 64 words (the calls that led there,
+  and some stale ones), and exits with 99. Since round 304 it also takes
+  signal 6, a run that stops itself (abort): the port runtime's refusals
+  and a host library's own checks end that way, and before round 304
+  link.py said only that the run ended by signal 6. Such a report names
+  the stack like a fault's, and when the port runtime said why it stopped
+  (port/compat/msvc_runtime.c: `operator delete` refuses an address its
+  `operator new` did not return, or one released before, and gives that
+  address and the return address of the call), both addresses are named
+  through the image's map: the first as the image's global and offset (an
+  object in a pool: the global that holds the pool) or what holds it
+  outside the image, the second as the function that released it (the
+  deleting destructor) and offset. Game objects take no sort from the
+  host's C library either: the port's runtime has one stable sort of its
+  own (port/README.md, "The sort"). An address in the lowest 64 KB, which the host never
+  maps, is named from the error code: a read, a write, or a call or jump
+  through a null pointer, with the offset past it (the field a null
+  object's read or write reaches), and a missing global only when the run
+  image leaves some at address 0 (how many). Before round 300 such a fault
+  was put down to a missing global left at 0 even in an image that left
+  none there (lane B's voice fault on main, a read through a null effects
+  record whose global the link defines). A fault with no address is named
+  from the faulting instruction, read from the image: a general protection
+  fault (trap 13) at an SSE instruction that needs its memory operand
+  16-byte aligned (the console build aligns a type or global this build
+  does not), and an invalid instruction (trap 6) at `ud2`, the compiler's
+  trap for code it treats as unreachable (a switch's `__assume(0)` default
+  reached with a value outside its cases). Before round 301 both read as
+  "address 0x0 (a null pointer)". Since round 304 an aligned SSE fault
+  also names its operand's address, computed from the reported registers:
+  the image's global and offset that hold it and how far past a 16-byte
+  boundary it is (or a stack, the heap, a host library), so the global
+  the image misplaces is named by the run itself. `--stack-words` widens
+  the window: the data run's callers sit past 64 words, under functions
+  with large frames (a 512-word window can end a report early on a thread
+  whose stack ends sooner).
+- **The frame pointer chain** (round 308). A window of stack words ends
+  under a function with a large frame however wide it is: the draw that
+  sorts its records, `function_3bc30`, keeps 2,560 of them in its frame
+  (about 61 KB), so a fault below it listed no caller above it in 512
+  words, and a word of its frame that happened to hold a function's
+  address read as a caller. The game's code is built without optimisation
+  and every function keeps a frame pointer, so the handler now also
+  follows the saved frame pointers from the faulting frame (at most 64
+  links, each above the last and within 1 MB of it, word-aligned) and
+  writes each frame's return address; link.py names them (`run.txt`'s
+  `frame` rows, innermost first; the summary gives the first 16). The
+  chain ends at the first frame whose return address is outside the
+  image's code (the host's start-up code above `main`, or a host library
+  that keeps no frame pointer). `link_test.py`'s chain check faults under
+  a 2 KB frame: the 64 stack words end inside that frame and the chain
+  names every caller up to `main`.
+- An address outside the image's code (where a fault or a signal stopped
+  the run, a thread's place at the time limit, the frames above the
+  image's on a stack) is named by what holds it in the run's memory map,
+  read from `/proc` every 0.5 s while the run goes and again at the time
+  limit (a run that ends by itself is gone before it can be read, so the
+  last map read while it went is used): a host library (its file name,
+  the offset from its load address and the exported function at or before
+  it), the kernel's system call entry (the vdso), code the run made at run
+  time (an anonymous executable mapping, as a JIT compiler makes), a stack
+  or the heap. Before round 304 such an address read only "outside the
+  image's code".
+- With `--trace-files` the run goes under strace (when it is installed),
+  which records each file the run opens by name, with its flags and result,
+  and nothing a file holds. `files.tsv` lists the ones in a console drive's
+  folder, by drive, in the order the run first opened them, and run.txt
+  sums them up (files, folders listed, not found, opened for writing). The
+  time limit's snapshot and signal go to the image, strace's child.
+- At the time limit, just before its signal, link.py reads every thread of
+  the run from `/proc` (the run is its child, so no debugger is needed):
+  what each was waiting in (a futex, a sleep, a poll) and the image's code
+  on its stack, 16 KB from the stack pointer up (innermost first; some
+  entries are stale). A thread that is running at that moment gives no
+  registers, so a main thread caught between two waits is read again, up to
+  25 times 20 ms apart; since round 304 a thread still running after that
+  is read once more with the run stopped (SIGSTOP, then SIGCONT; not under
+  the file trace, whose tracer would take the stop), which gives where it
+  was: a game function, the port's code or a host library, and the host
+  library frames above the image's. `run.txt` lists them, and the summary
+  names the main thread's. Then the run gets SIGTERM, which the handler reports as it does
+  a fault (passed on to the main thread when another thread catches it). A
+  thread waiting in the host's C library has the library's and the device's
+  frames above the game's, deeper than the handler's 64 words, so the
+  snapshot is what says where a paced frame loop was.
+- While the run goes, link.py reads what it reached from the port's
+  devices every 0.1 s, through `/proc` as above: lane 4's frames presented,
+  clears, immediate primitives and draw calls (draws from vertex streams
+  and index lists), and lane B's mixer frame, whose first move after its
+  start-up value is the game's sound update driving the device's work.
+  Each field's offset and size come from a small helper built with the
+  device folder's own C command (`progress/`), so a change in a device's
+  record is followed, and a field the helper cannot measure is named
+  instead of read. `progress.tsv` has a row each time a counter changed,
+  and run.txt's progress line, also in the summary, gives each counter's
+  last value and when it first moved. The last read is just before the
+  time limit's signal; a run that ends by itself may change a counter
+  after the last read (0.1 s).
 
 When the compiler keeps Microsoft's conventions (clang reads the keywords;
 lane 12's GCC layer maps them to GCC's attributes), a Linux name, which
@@ -176,42 +541,531 @@ does).
 
 `link_test.py` builds small objects with Microsoft-named calls of each
 convention, links them with link.py's stand-ins and checks: the stop, the
-fault report, the run-through (each call reported once, in order, with the
+fault report (a read at address 0, named a missing global when the globals
+are left there), the run-through (each call reported once, in order, with the
 stack pointer unchanged across the calls), the stand-in objects (in a
-register and on the stack), the global stand-ins and their sizes, two
+register and on the stack), the global stand-ins and their sizes, a write
+0x14 bytes past a null pointer in the image whose globals all have stand-ins
+(named a write past a null pointer, no missing global), two
 classes' member functions of one name defined in two objects (the renamed
-link), and the time-limit report. It builds at -O0: with optimisation the
+link), the time-limit report, the thread snapshot of a run waiting in a
+system call at the time limit (the main thread waiting, `main` on its
+stack), the two faults with no address (`ud2`, and an aligned SSE store 4
+bytes past a 16-byte boundary), the file trace (a small host program's opens
+on `d:` and `z:` in a scratch root, with any `HALO2_PORT_DRIVE_*` of the
+caller's cleared, so the test never reads the user's data and passes with
+none present), the end of a run (`start.cpp`), and the progress readout (a
+small program that counts frames and draw calls in lane 4's device record,
+built with port/graphics's command, read while it runs; and the mixer
+line's first move), the scripted gamepad (`pad.c` with a stand-in for the
+runtime's two gamepad calls: each press at its time for its hold, in the
+order of the times, and a bad entry left out) and the clean-up after a run
+(the drive folders the run made and the frame file deleted, a folder that
+was there before and one a `HALO2_PORT_DRIVE_*` folder stands in for kept,
+and a made-up frame's numbers). Since round 304 it also checks the aligned
+store's operand named from the reported registers (the test's array, 4
+bytes past a 16-byte boundary), a run that stops itself after a refusal
+in the port runtime's words (signal 6 reported, the refused address named
+as the image's global, the caller as the image's function, and where it
+stopped, the system call entry, by the run's memory map), a main thread
+still running at the time limit read with the run stopped (its function),
+and every global at its object's alignment in the image. Since round 305
+it also samples a run (`sample`: a stand-in for the game's script runtime
+and a thread spinning three calls deep; the main thread's chain with each
+link checked, the stand-in script thread's script, sleep and the function
+its frame evaluates, the game time read through a pointer with `--watch`,
+and a watched name the image lacks) and checks that the frame file's
+counts file goes too. Round 305: 25 checks pass with the
+port's compiler, 20 pass and 1 skips with GCC and with clang linux, 0
+failures. It builds at -O0: with optimisation the
 compiler may defer a caller's argument pops, so the stack check would not
 show a stand-in's mistake. `--no-rename` shows the names check failing.
 
+### Stand-ins a run asks for (`--stand-in NAME`)
+
+Some game globals are set by nothing in our source, and a run that gets
+far enough stops on them (stop 8 below). Until the game source answers
+them, `--stand-in NAME` gives such a global a value before the game's
+main runs, from `port/link/stand_ins.cpp`: one block of that file for each
+name, turned on by its own macro (`PORT_LINK_STAND_IN_<NAME>`), which
+link.py defines for that file only. So:
+
+- the game's objects, and every list the link writes, are the same with
+  or without it; the game file keeps its own definition, and the stand-in
+  only stores into it (from a static constructor, before main);
+- with no stand-in asked the file compiles to an empty object;
+- a stand-in that sets its global says so on the standard output
+  (`port link: stand-in: ...`), and run.txt lists each line (`stand-in`
+  rows and the run's summary);
+- link.py reads the names the file offers from the file itself, lists them
+  in `--help`, and refuses a name it does not offer.
+
+| Name | Stop | What the stand-in gives |
+| --- | --- | --- |
+| `g_484b38` | 8: the physics solver's scratch block (`src/unknown_31c100.cpp:20`) | a zero-filled record of its own (64 bytes; the game's is 0x14): no buffer and a size of 0, so each physics step lays its workspace out from the allocator's stack area, the step's own fallback |
+
+Stop 9's stand-in is not here: how the port's build passes the physics
+solver's validation (data the source leaves out on purpose) is the
+maintainers' decision, so it stays a scratch change for measurement only.
+link_test.py's `standin` check covers the file and the option.
+
 ### Where the run stops (the port's compiler)
 
-On main (the layers as merged: lane 12 at 74639df52, lane 4 at 8292a5ea3,
-lane 14 at cb24a7e5e), and in a preview that adds lane 4's headless
-graphics device (port/graphics, lane 4's f78e0912a) and lane 14's newer
-port/online (7e6ba5c8b), read-only over main's game source:
+On main as of round 304 every port lane's layer is merged, every game file
+compiles with the port's compiler, the image lacks no name, and the game
+source answers every layout question the data runs of rounds 301 to 303
+found: the loading text's vertex format, the 8,000-byte block and the
+orientations storage's alignment (round 301), the main menu's world view
+(round 302) and, since 2026-12-12, round 303's stop 7 (`function_32350`'s
+light shape is 0x7c bytes). No run needs a stand-in:
 
 | Build | Missing functions the run goes through | Where it ends |
 | --- | --- | --- |
-| main, `--run` | 0 | the graphics device's creation (`function_12490`, `src/unknown_01cf50.cpp`) |
-| main, `--run-through --fake-objects` | 11 (9 platform) | a null pointer in `voice_xhv_get_runtime_parameters` (`src/network_voice.cpp:127`): the sound effects are not set up, because `looping_sound_controllers_initialize` (in `src/unknown_12a1b0.cpp`, which does not compile) has a stand-in that returns false, so `function_1253d0` never starts the sound driver |
-| main, the same with `--no-game-build` | 9 (8 platform) | a null pointer in `function_1a6ea0` (`src/unknown_1a58b0.cpp:325`): the AI start-up reads a behaviour handler's children, which `g_47e548` has only under `#if GAME_BUILD` (`src/actor_behavior.cpp:179`) |
-| preview, `--run` | 0 | `looping_sound_controllers_initialize` (not compiled): the whole graphics start-up runs on the device, and the first missing function is no longer a platform call |
-| preview, `--run-through --fake-objects` | 4 (2 platform) | the same voice fault as on main |
-| preview, and the two files that do not compile changed in a scratch copy | 33 (32 platform: 28 sound calls, the video library's memory hooks, two library functions, a library class's constructor; and the page allocator, which has no source) | still going at the time limit, in the frame loop (below) |
+| main, `--run`, no game data | 0: the host link leaves no name undefined | still going at the time limit, in the frame loop (below) |
+| main, `--run-through --fake-objects` | 0 | the same |
+| main, the game's data on `d:` | 0 | still going at 120 s: the title screen, waiting for the start button (below) |
+| main, the data and the scripted gamepad (`--press`) | 0 | through the profile, the main menu and the campaign's screens into the first campaign level's load, past round 303's stop 7: at 392.7 s a null write in the level's first physics step (stop 8, below) |
+| a scratch fix root with stop 8 answered | 0 | the same screens and load: at 389.8 s a null read in the physics solver (stop 9) |
+| a scratch fix root with stops 8 and 9 answered (round 304: also stop 10, answered on main since 2026-12-13) | 0 | past the load: **the first level's opening draws** (about 6 frames a second in software); still going at the time limit (760 s in round 305), but the level restarts about every 16.5 to 18 s: its player's unit falls through the floor from the first ticks (below) |
+| the same with the floor change (round 306: slot 15 of the physics library's convex shape and the pair's two corner limits as `signed char`, the coordinator's commit on machine 3's branch, applied in the scratch root only) | 0 | the player's unit stands on the floor from tick 9 and the restart cycle is gone: **the first level's opening plays to its end** (game time 5,732 at 566.8 s); then **stop 11**: the old map's disposal never ends (below) |
+| the same with stop 11 answered (measurement only) | 0 | the map changes and **the second level starts** (551.5 s); its player's unit stands too; from 747.6 s (tick 912) to the time limit (1,200 s, tick 3,026) the picture does not change and one script thread tests a condition each tick: the player's look, input the console would wait for too (below) |
+| the same with a `--pad-script` that looks and walks (round 306) | 0 | the look tests and the walk test pass and the tutorial goes on; at 1,047.4 s (game time 2,781), as the player's unit walks up to the level's other biped, **stop 12**: a return 12 bytes low in the physics library's bounding-volume agent, a jump into the heap (below) |
+| main since 2026-12-13 (the floor change, stop 11 and the four pair agents' tables, commit 389edf997, all in the game source), a scratch root with stops 8 and 9 answered and the same `--pad-script` (round 307) | 0 | the second level from 570.9 s; the walk test passes and, at 1,176 s (game time 2,539), with the player's unit about 0.8 from where round 306 found the level's other biped, the bounding-volume agent makes its child agent: `create[22][23]`, `function_2ed8b0`, a `pair_2ed810` with its table's seven slots; **no stop 12**: still going at the time limit (1,300 s, game time 2,989), the tutorial's script polling its next test every tick (function 259 of an object against 1.0; item 14) |
+| the same with the Vulkan backend (`HALO2_PORT_GRAPHICS=vulkan`), `--port-opt 3` and the menu presses 25 s apart (round 307, seven runs) | 0 | the second level from about 363 to 377 s, at 21 to 28 ticks a second; in six runs no fault to the time limit (420 to 1,000 s), in one **stop 13** (item 15): a null read in a draw (`function_16b90`) in the second level's first frame; round 308's 37 runs at these settings passed it, round 309's 120 hit it once, and that run showed the cause: the backend writes a stale, zero-filled image over the shader's parameters; the tutorial's look tests lead to the walk test in some runs and to a look-at-a-marker test in others (item 13) |
 
-**The frame loop on the headless device.** In the last row the game runs
-its frame loop: in 60 s it presents about 4.2 million frames, each cleared
-and none with anything drawn (about 70,000 a second: it does not wait for
-the vertical blank in this state). It is looking for its own files and
-finds none: the run's `d:` drive is empty, and the game asks again and
-again for its main menu, shared and single-player shared maps and its font
-table (`d:\maps\...`). Stopped at the limit it was in the map name and
-image code (`src/unknown_213760.cpp`, `src/unknown_213d20.cpp`) or in the
-texture cache's call to the platform runtime's memory protection
-(`function_12d520`). The port does not ship the game's files; to go further
-a run needs them on its `d:` drive (`HALO2_PORT_DRIVE_D`, a folder holding
-the user's own copy of the disc's files), and then the sound device.
+**Without the game's data.** The sound start-up runs on lane B's device
+and the game reaches its frame loop: lane 4's device presents 60 frames a
+second, each cleared and none with anything drawn. At the time limit the
+main thread waits in the device's paced swap, called from the game's
+present (`function_13f10`), from `function_223240`, one loop pass
+(`function_12b450`), `function_137c20`, the main loop (`function_12b690`)
+and the game's main (`function_12190`).
+
+**With the game's data (rounds 304 and 305).** The user's copy of the disc's maps
+folder on `d:` (`HALO2_PORT_DRIVE_D`, read only; nothing of it is in this
+repository, and no map is named here). In the order the run meets them,
+on main (times from runs without the file trace; a traced run is about
+0.1 s later at the start and up to 40 s later in the menus):
+
+- 0.1 s: the font table and its fonts are read and copied to `z:`; the
+  loading screen.
+- 0.15 s to 2.2 s: the first map is read.
+- 2.3 s: the main menu's session starts (the physics world, a second map,
+  the structure's index). **The first sound update**: the mixer moves
+  from then on (2.41 s).
+- 2.8 s: **the first draw call. The world view draws on main**. From
+  frame 136 **the title screen**: the logo, its "press start" line and
+  the 3D scene behind them, drawn by lane 4's pixel stage in software, so
+  a title frame takes about 3 s (228 and 233 frames in 120 s in round
+  305's traced Start and End runs). The game waits there for the start button; a run has no input
+  device.
+
+With the scripted gamepad (`--press start-button@8/6,a-button@50/3,
+start-button@100/3,a-button@140/3,a-button@185/3,a-button@215/3,a-button@300/3`)
+the game's own screens follow, in order (the times are the presses'; each
+screen shows 10 to 25 s after its press, up to 50 s with the file trace,
+since a menu frame takes about 1 s):
+
+1. 8 s, start: **choose profile** ("Create New Profile", and a "Default"
+   entry the dpad did not select).
+2. 50 s, A on "Create New Profile": **the profile name keyboard**, with the
+   game's default name.
+3. 100 s, start ("done"; the A press at 140 s lands on the keyboard too
+   when the run is slower): the profile is written to `u:` (2 files) and
+   **the main menu** follows (campaign, Xbox Live, split screen, system
+   link, settings).
+4. 185 s, A on "campaign": **campaign options** (new campaign,
+   cooperative).
+5. 215 s, A on "new campaign": "saving game" (3 files on `u:`), then
+   **choose difficulty** ("normal").
+6. 300 s, A on "normal": **the first campaign level's load**: the loading
+   screen, its percentage rising. Round 303's stop 7 (the light shape's
+   buffer in `function_32350`) is answered on main, and the run passes
+   that point with no fix root.
+7. **Stop 8** (owner: the game source; Codex lane B's game-build work),
+   392.7 s on main: a write at address 0x10 in `function_31c100`
+   (`src/unknown_31c100.cpp`, `scratch->active = 1`), from
+   `class_3193c0::integrate` (`src/lane_a_motion_leaves.cpp`),
+   `class_31ad80::integrate` (`src/unknown_31a8c0.cpp`) and
+   `simulation_316a20::function_316a20` (`src/unknown_316a20.cpp`): the
+   level's first physics step. Its scratch block `g_484b38`
+   (`src/unknown_31c100.cpp:20`) is null: nothing in our source writes it
+   (port/online/README.md, item 6: retail's start-up makes it through a
+   registration the source does not have). With it pointing at a
+   zero-filled record of its own (no buffer, so each step lays its
+   workspace out from the allocator's stack area; the game source is never
+   changed). Since round 309 that is
+   `--stand-in g_484b38` (above); rounds 304 to 308 changed a scratch
+   copy of the game file instead. The run goes on to:
+8. **Stop 9** (owner: the maintainers' decision), 389.8 s: a read at
+   address 0 in the physics solver, of data the source leaves out on
+   purpose (docs/RECOMPILING.md). The scratch fix root goes past it for
+   measurement only; how the port's build should is the maintainers'
+   decision. The run goes on to:
+9. **Stop 10** (answered on main since 2026-12-13: `include/render_memory.h`
+   makes `g_487b18` the arena's field at +8, every function still
+   matched), 383.7 s in round 304, at
+   "LOADING 95%": a read of an address past the image in
+   the graphics device's vertex shader constant setter (`port/graphics/graphics_state.c`;
+   the device reads the constants the game passes), from `function_152a0`
+   (`src/unknown_01cf50.cpp:2517`), `function_4d830`, `function_4daa0`,
+   `function_4d9c0`, `function_4d0b0` and `function_3bc30`.
+   `function_152a0` finds its transform table with `table_entry_data`
+   (`src/unknown_023540.cpp:994`, retail 0x1d6b0): `g_487b10.data` plus
+   the handle. The handles come from `render_memory_allocate`
+   (`include/render_memory.h`), which hands out pieces of `g_487b18.data`,
+   and the table is written there (`src/unknown_01cf50.cpp:6895`,
+   `src/unknown_03f2b0.cpp:1157`). Retail's 0x487b18 is 0x487b10 + 8: the
+   render memory (its size, then 0x27000 bytes) is the arena's `field_08`
+   and `data` (at +0xc), and the frame's reset of either is a reset of
+   both (`function_2b5d0` clears `g_487b18.size`,
+   `src/unknown_023540.cpp:564`; `function_01d660` clears the same field
+   under the arena's name, `:601`). Until 2026-12-13 our source defined
+   two globals (`g_487b10`, an `s_487b10_arena`, in
+   `src/unknown_023540.cpp`; `g_487b18`, an `s_matrix_workspace`, in
+   `src/unknown_03f2b0.cpp`), so the lookup read the arena's own bytes,
+   not the table: the row index it read there sent the pointer 1.27 MB
+   past the arena, beyond the image. With `g_487b18` the arena's field at
+   +8 (round 304's fix root; on main `g_487b10` is defined at
+   `src/unknown_023540.cpp:538` and `g_487b18` names its field,
+   `include/render_memory.h:35`), the run goes on to:
+10. **The first level's opening**: from about 365 s, when the draw calls
+    start to climb again after the load, the level's own pictures draw
+    (the scene, its models and the chapter caption), about 6 frames a
+    second in software; still going at the time limit (720 s and 1,500 s
+    in round 304, 760 s in round 305). Round 304's frame samples repeated
+    one cycle of about 17.5 s from about 415 s to the end. **Round 305's
+    samples (`--sample`, `--watch`) say what the cycle is: the level
+    restarts, because its player's unit falls through the floor.** In the
+    scratch fix root (stops 8 and 9 answered with stand-ins, measurement
+    only):
+    - The game time steps back to 0 about every 16.5 to 18 s of the run,
+      each time from about tick 182 to 198 (some 6.5 s of game time at 30
+      ticks a second; while the level draws in software the run gives it
+      about 11 to 12 ticks a second, against 30 in the menus).
+    - The players' record pool holds one player, and it has its unit from
+      tick 1. From then on the unit falls straight down: its height
+      goes from 25.3 to -49.8 by tick 182 in the first level, and from 3.5
+      through the floor that the level's other objects rest on (2.9, at
+      about tick 18) to -85.5 by tick 198 in the next. Its x and y move
+      by less than 0.01. The heights fit one constant acceleration from
+      tick 3 to the end, 0.00467 units a tick squared (4.2 units a second
+      squared; the residual stays under 0.05), so nothing ever holds the
+      unit up: a free fall under the game's gravity from its starting
+      point. The biped's physics mode (`physics_mode`, +0x3dc in
+      `src/bipeds.cpp`) is 1, the mode it starts in, for the whole fall
+      and 3 once it is dead: the physics step never reports ground.
+    - Between tick 23 and tick 50 the falling unit dies:
+      `function_d9640` (`src/damage.cpp`, the damage a report brings)
+      calls `function_ca0b0` (`src/unit_object_type.cpp`, the unit's
+      response to damage), which calls `function_caa60` (the unit's
+      death), and the player lets go of its unit there
+      (`function_14cad0` with no unit; read in a scratch copy of its file
+      that keeps its three callers in a scratch global, read with
+      `--watch`).
+    - From the next tick the players' census (`function_152340`,
+      `src/unknown_1502e0.cpp`) finds every player without a unit and
+      with no respawn flag (`g_4e8c20` +4 and +5, `include/game_loop.h`'s
+      `revert_requested`), so the revert countdown
+      (`game_revert_countdown_update`, `src/game_loop.cpp:342`, called
+      from the game tick, `game_loop_run_ticks`, `src/game_loop.cpp:76`,
+      in each loop pass, `function_12b450`) starts at 5 s of game time
+      (150 ticks; `g_4e6948`'s `revert_ticks_left`, seen counting down
+      from 148) and at zero asks the main loop to revert
+      (`main_globals.unknown6f`).
+    - The loop pass (`function_12b450`) reverts (`function_12ba30`,
+      `function_123f60`): with no saved game state to go back to it asks
+      for a level restart (`main_globals.reset_map`,
+      `src/unknown_123b30.cpp:303`), which `function_12ba90` makes
+      (`function_18e700`): game time 0, the scripts' threads made again,
+      the unit given again at its starting location, and the fall again.
+      The first time, in the first level, the restart goes through 16 s
+      of "LOADING 0%" and comes back with another set of script threads
+      (6 instead of 92); from then on each restart takes under a second.
+    So the cinematic waits on nothing: the scripts sleep until their own
+    game ticks (`scripts.tsv`) and never get past tick 198. No fault and
+    no missing name stops the run. (Round 306's watches correct one point:
+    the 16 s "LOADING 0%" after the first revert loads **the second map**.
+    The first level's player unit is record 0x36 of the object table; from
+    then on it is record 0xa6, with the second level's physics bodies, and
+    the 16.5 to 18 s cycle is the second level's restart.)
+11. **The fall's cause and the floor change** (round 306). Lane 14's round
+    232 traced the units' fall to two functions of
+    `src/unknown_2fefd0.cpp` (0x2fefd0 and 0x2ff0c0) that keep each
+    shape's slot-15 answer, the closest-point search's corner limit (-1,
+    1, 2 or 3), in a `bool`; the port's compiler reads a `bool` by its
+    lowest bit, so the search starts with the wrong limits and finds no
+    contact. The coordinator's change (slot 15 and the pair's two fields
+    as `signed char`, in that file and `include/convex_pair_2ee2e0.h`;
+    every function still matches) is on machine 3's branch. Applied in the
+    scratch fix root only, with a measurement print at each biped physics
+    step (`function_1e55d0`, `src/unknown_1e55d0.cpp`: the unit's physics
+    component's contact list, count at +0x8c, entries of 0x48 bytes with
+    a height at +0x24 and a normal at +0x28):
+    - Without the change: the first level's player unit (physics
+      component 0xe1950016) has 0 contacts on each of its 181 ticks and
+      falls from 24.94 to below -33; the second level's falls from 3.11
+      in the same way on every pass.
+    - With it: the same unit has 0 contacts on ticks 1 to 4 (it starts
+      0.05 above the floor), 1 contact on ticks 5 to 49 (height 24.89, the
+      normal straight up), and from tick 9 on it rests at 24.888 for the
+      rest of the level (5,731 ticks); from tick 50 its contact list is
+      empty while it stays where it is (the body at rest). The census
+      never finds the player without a unit, there is no revert, and the
+      game time runs 0 to 5,732 with no step back. In the second level the
+      player's unit (component 0xe1d3006b) lands by tick 9 at 3.06 and
+      has 2 or 3 contacts on every one of its 3,028 ticks; the level's
+      other biped lands at 3.01 with 4 contacts for its first 214 ticks.
+    - So stops 8 and 9's stand-ins were not why the unit fell: the
+      physics step with them finds the floor once the corner limits are
+      read whole.
+12. **Stop 11** (answered on main since 2026-12-13, commit e8b671ec0;
+    it was a declaration question of the game source), 566.8 s with the
+    floor change: the first level's opening
+    plays to its end (game time 5,732), the script threads go, and the
+    main loop changes maps (`function_18e810`, `function_18e8b0`,
+    `function_18eb80`, `function_137d00`, `function_18edb0`). In
+    `texture_cache_dispose_from_old_map` (`src/unknown_12c0d0.cpp`),
+    `function_12d0a0` gives back every block the texture cache lent,
+    calling the first lent block's release until the list is empty; the
+    first block's release, `function_1db90` (`src/unknown_01dcc0.cpp`,
+    for entry 18 of `g_4b4b58`), frees only the block the entry holds, so
+    a block lent for entry 18 that the entry does not hold stays first in
+    the list and the loop never ends (every main-thread sample from 567 s
+    to the time limit, 153 s, is in those two functions; game time
+    stays at 5,732). Such a block was lent by `function_13b90`
+    (`src/unknown_01cf50.cpp:1896` on main): its test, then written
+    `(g_4b5690 || function_1dc40(18, 640, 480))`, lent a block for entry
+    18 each time a timed effect started unless `g_4b5690` was set, and
+    `function_1df20` refuses to put it in an entry that already has one.
+    In retail 0x4b5690 and 0x4b569d are entry 18's `data` and `flag95`
+    (0x4b4b58 + 18 x 0x98 + 0x88 and + 0x95; the other functions that
+    test entry 18, `function_1de50`, `function_25960` and
+    `function_34420`, name them that way and compile to the same
+    addresses); our source defined them as two globals of their own
+    (`dword g_4b5690; byte g_4b569d;`, in `src/unknown_01fbb0.cpp`),
+    which nothing set. Round 306 measured the answer in a scratch root
+    (the two names made views of entry 18's fields); main now reads the
+    fields themselves, `g_4b4b58[18].data` and `.flag95`, in the four
+    functions that named the globals (`src/unknown_01cf50.cpp:1896` and
+    `:9180`, `src/unknown_01fbb0.cpp:74-77`,
+    `src/unknown_29f5b0.cpp:9812-9813`). Entry 18 then holds the block
+    its lock describes, the list is empty after the disposal, and the run
+    goes on to:
+13. **The second level** (from 551.5 s in that root): "LOADING 0%", the
+    profile's update, the chapter caption in a letterboxed opening; the
+    player's unit stands (item 11). From tick 912 (747.6 s) to the time
+    limit (1,200 s, tick 3,026) the picture does not change and no script
+    thread changes: one (script 76) has tested a condition every tick
+    since tick 524 (`sleep` until the current tick, evaluating
+    `function_2081e0`, script function 6, inside `function_2089b0`,
+    function 21), the others are dormant or wait until another wakes
+    them. `scripts.tsv`'s expression column names the test:
+    `function 6[function 112[function 28, 7, 3.0], function 500]`: a unit
+    of the players (`function_29f480`) sees object 7 within 3 degrees
+    (`function_29f850`, `src/unknown_29f5b0.cpp:720`), or the player's
+    unit looks down past a threshold (`function_2a9430`: the pitch of its
+    facing, `function_187f30`, `src/unknown_187ec0.cpp:104`, against
+    `g_54e880`). **The level waits for the player to look; it is not a
+    stop of the port.** With the scripted gamepad's look stick (a
+    `--pad-script` file) pushed up and down in turn the tests pass one
+    after another (object 7 or looking down; object 10 within 5 degrees
+    or looking up, function 499; then object 7 again), and from tick 1,009
+    script 76 waits in a `sleep_until` whose test is `if (not (function
+    33[trigger volume 1, the players])) ...`: the level now waits for the
+    player to walk (still going at 1,250 s, tick 3,125, no fault). With
+    walks added (forward 10 s at a time, a quarter turn and A between
+    them) the walk test passes at 806.1 s and script 76 goes on through
+    the tutorial's next tests (ticks 1,033 to 2,259), until stop 12.
+14. **Stop 12** (owner: the game source; the physics library's agents):
+    at 1,047.4 s (game time 2,781), with the player's unit 1.5 from the
+    level's other biped, a jump to 0xf4765bec (the heap). The fault's
+    registers and stack words say how: the stack pointer is 4 above the
+    pairs' time search's (`function_317950`, `src/unknown_3163c0.cpp:356`)
+    own at its call of a pair's agent (slot 4, four arguments), the words
+    there are that call's arguments, the target is the second body and
+    ebp the input. That is the agent's epilogue (`pop` esi, edi, ebx, ebp,
+    `ret $0x10`) run 12 bytes low: ebp from the slot of the caller's esi,
+    the return from the slot of its edi. ecx holds the base pair
+    collector's table, which only its constructor and destructor load; the
+    agent that fits is `lane_b_bv_agent::process_collision`
+    (`src/unknown_2e6d40.cpp:86`), whose last call is its local overlap
+    collector's destructor. On the bounding volumes' first overlap it
+    creates its child agent (`table->create[first][second]`) and calls
+    `child_agent->slot_4(...)` with four arguments; a slot-4 function that
+    pops 4 bytes leaves the stack 12 low. No direct call in the run image
+    differs from its callee that way. A second run with a print there did
+    not walk to the other biped (no child agent was made, no fault), so
+    the created agent's class is the open question: which create function
+    the table holds for the pair and which table of virtual functions the
+    object it returns has.
+
+    **Named and answered (round 307).** A print in a scratch root's copy
+    of the agent (once a pair of shape types, in its constructor, when the
+    two bodies first meet, and at each child agent it makes) gives one pair
+    in the whole run: the bounding volume is shape type 8, the shape inside
+    it type 22, the other body's shape type 23 (the bounding volume's own
+    agent comes from `create[8][23]`, `function_2dae40`). The child agent
+    comes from `create[22][23]`: `function_2ed8b0` (retail 0x2ed8b0,
+    `src/unknown_2ed770.cpp`, which `function_2ed9b0` registers for type 22
+    against any type, both ways round), and it returns a `pair_2ed810`.
+    Retail's table for that class (0x412be4, as the source records it) has,
+    after the destructor, seven slots; its slot 4 is 0x2ed7f0, an empty
+    function of four arguments (matched, 3 bytes: `ret 0x10`), so slot 4
+    really takes the four arguments `process_collision` passes. In round
+    306's image the class's table held its destructor alone, so slot 4 was
+    read from the table after it: the list agent's deleting destructor
+    (`list_2eda30`, one argument, `ret 4`), 12 bytes short. Main's commit
+    389edf997 (2026-12-13, found by lane 14's system link test; after round
+    306's last run) gives this class and three more pair agents
+    (`bounded_2e9530`, `indexed_2f28b0`, `bounded_2fb0f0`, the other three
+    one-slot tables of round 306's image) retail's seven slots in the game
+    build. With it the run makes the same child agent at 1,176 s (game time
+    2,539), as the player's unit walks up to the other biped, and goes on
+    to its time limit (1,300 s) with no fault. In this round's image every
+    object a registered create function returns, and the dispatcher's
+    default, has a table whose slot 4 pops 16 bytes (each create
+    function's constructor read from the image's code, its table's slots
+    and the bytes each slot's function pops).
+15. **Stop 13** (intermittent; round 309 caught it with its cause, below:
+    the port's Vulkan backend writes a stale, zero-filled image over the
+    second level's tag block; the fix is in the graphics layer, lane 4):
+    in one of seven runs with the Vulkan backend, `--port-opt 3` and the
+    25-s presses (round 307), a read at address 0 in `function_16b90`+0x37
+    (`src/unknown_0167a0.cpp:179`, matched): `*(long const *)parameters`
+    with `material_parameters(tag)` null. It did not come back in round
+    308 (37 more runs at those settings and 5 with the
+    background map copy made faster: 1 of 44 at the settings).
+    - **The faulting draw** (the kept run's stack words): the tag is
+      0xec190aa4, entry 0xaa4 of the tag table; the call's indexes are 0,
+      3, 0, 0; it is the one record (source 1, key 0x0aa4) of a mode 3
+      call of `function_3bc30`, after a call whose record had key 0x006e.
+    - **The tag is the second level's own shader.** A scratch print of
+      entry 0xaa4 at each new tag table: in the first level it is a `wgit`
+      tag (datum 0xec1c0aa4), in the second a `shad` tag with datum
+      0xec190aa4 and its data at 0x8074a2fc, an address the faulting stack
+      also holds. In passing runs the second level's first draw is tag
+      index 0x6e and the first draw of 0xec190aa4 follows with indexes 0,
+      3, 0, 0. So the fault was in the second level's first frame, not a
+      draw during the switch, and not a record left from the first level.
+    - **One word read 0.** The shader's parameters pointer, at 0x8074a320,
+      reads 0x8074a3a0 in every passing run. The tag table and the tags
+      lower in the block were right. The tag block is 5,656,576 bytes in
+      the first level and 7,397,376 in the second, both from 0x80061000,
+      so the word is in the part the first level did not use as tag data.
+    - **Ruled out by reading the game's code**: a short or early read
+      (`cache_files_load_map` checks the byte count; the read task seeks
+      before each 256 KB piece and reports done only at the full count;
+      one worker thread); a copy reported done too soon (count and
+      checksum of every chunk, flush, header, and only then is the map
+      open); the port's file calls (`lseek`, `read`, `write` on one
+      descriptor, no buffer); a late read of the old level (the map's
+      close waits for categories 2 to 6). Ruled out by runs: which way the
+      switch takes (the blocking wait in the plain runs, a direct load
+      when the copy is made faster: both pass), a world draw during the
+      switch (none: `function_3bc30`'s only caller is the world pass), a
+      failed copy (none seen). The stack's `async_copy_file` words are the
+      font files' copy (`src/font_loading.cpp:381`), not a map's.
+    - **Two late writers tested in runs, neither seen.** The switch's
+      wait (`function_18f100`) puts a temporary texture cache over all
+      free physical memory, from 0x80061000 up, where the next tag block
+      is then read. (1) The map copy's buffer is memory that cache lends
+      (`function_12d2f0`, a header just under the buffer that
+      `function_12d520` writes through): in five runs with a print it is
+      1 MB at 0x80062000 and is taken back before the load's first read,
+      its header whole each time. (2) A texture read asked by a loading
+      frame and served after the load's own reads (priority 6 against 2,
+      5 and 7; nothing waits for category 3 between the wait and the
+      load): in three runs with a print of every read into that range no
+      texture read is asked during the wait, and only the load's three
+      reads land in the tag block.
+    - **Where the word is.** 0x2c3320 into the load's second read
+      (3,047,424 bytes at 0x80487000), in its last 256 KB piece; that
+      read ends at the end of the map's file, so it is also in the last
+      chunk the copy wrote, about a millisecond before the load read it
+      in the plain runs. Left to test after round 308 (round 309's
+      answers below), in order: the cache file's tail
+      when the load reads it; a write after the read by the port's
+      graphics layer into memory the temporary cache had handed out (the
+      fault came with the Vulkan backend); the read delivering other
+      bytes than the file holds.
+    - **The prints** are scratch patches for a measurement root, kept
+      outside the repository. The deciding one keeps a copy of the tag block as the
+      load read it and, when a tag's parameters are null, prints the
+      tag's bytes three ways: memory now, as read, and the file now.
+    - **Round 309: the file and the read are right; the port's Vulkan
+      backend writes a stale, zero-filled image over reused memory.** In
+      120 runs at the same settings stop 13 came back once (2 of 164 in
+      rounds 307 to 309). In every run, every map copy's cache file
+      equals its source byte for byte when the copy ends, and every load's
+      two reads equal the cache file. But the backend
+      (`port/graphics/graphics_vulkan.c`) keeps up to 8 images of render
+      targets by physical address and copies an image's pixels back into
+      its memory when the game samples a texture inside it
+      (`port_vk_texture_of`), touches it, or retires it while it is newer.
+      Render surface 18 (`function_1dc40(18, 640, 480)`,
+      `src/unknown_01dcc0.cpp`; 1,228,800 bytes) is memory the texture
+      cache lends (`function_12d400`); the game draws into it in the first
+      level, and the cache takes it back at the switch (its release,
+      `function_1db90`, then `function_12d520`). Nothing tells the
+      backend, so its image stays. After the second level's load the first
+      texture sampled inside that range has the backend write the image
+      over it: in each of the 114 runs with the print, once, 45 to
+      1,518 ms after the second level's map wait ends (its first frames).
+      The image is mostly zero (all 1,228,800 bytes in 50 of the 72 runs
+      that counted, 1,202,159 in 21, 541,577 in one), so the write-back
+      clears that memory.
+    - **Where the surface sits decides it.** The cache picks a lend's
+      place by the age of the blocks it would push out
+      (`function_13d370`). At the first level's start the cache lends
+      4,186,112 bytes for a moment and then the surface: given back
+      first, the surface takes its place (52 to 60 KB up); still held, the
+      surface goes above it. That lend was at 0x79d000 in 117 of the 120
+      runs and at 0x7b3000 in two, so the surface sat at 0x7ab000,
+      0x7c0000 or 0xbac000, above the second level's tag block (0x61000
+      to 0x76f000); the write-back cleared 438,155 to 1,205,397 bytes of
+      other level data and nothing faulted. In one run (b17a) the lend
+      went to 0x6fb000 and the surface to 0x70a000 to 0x836000, over the
+      tag block's tail and the word at 0x74a320. There the load's tag data
+      was right as read and as the first draw read it; 45 ms after the
+      map wait's end the write-back changed 246,600 bytes, 213,657 of them
+      in the tag block (from 0x70a004); the next draw of shader
+      0xec190aa4 found its parameters null, and the run stopped at a read
+      of address 0 in `function_16b90`. Round 308's three-way print then
+      showed the tag's bytes zero in memory and right both as read and in
+      the file now (101 pages of the block all zero, none as read).
+    - **A candidate fix, tried in a scratch root** (lane 4's and lane 12's
+      files there changed, never in the tree): the game calls
+      its physical-memory protect call (port/runtime/memory.c) with write access on memory it is about to fill
+      or has handed back (the cache's lend, `src/unknown_12c0d0.cpp:533`,
+      and give-back, `:973`; a render surface's lend,
+      `src/unknown_01dcc0.cpp:258`; the tag block,
+      `src/unknown_122870.cpp:118`); the runtime then tells the graphics
+      layer, which drops every image over that range without copying it
+      back. In 30 runs the backend dropped the surface's image twice a run,
+      when the cache took the memory back, and no write-back came after
+      the second level's load (every run without the fix has one); no
+      stop 13 (too few runs to show it gone), and the runs reached the
+      second level and played on as the runs without the fix do (230 to
+      950 ticks by 440 s, by when the switch came and the machine's
+      load).
+
+At the time limit the snapshot says where the time goes: the main thread
+waits in the host C library's condition wait under the graphics device's
+raster (`port_raster`, from `port_target_draw`), and the raster threads
+run in the pixel stage (`port_pixel_shade`, `port_raster_band`) and in the
+host's maths library (`libm.so.6`, at its `floorf`, from the pixel stage's
+texture sampler).
+
+The network page heap: the network configuration's initializer writes its
+two sizes (1 MB and 64 KB), and the network stage start takes 1 MB and
+places the heap at 0x82638000, inside the console's physical range the
+runtime reserves; no global is missing, so no stand-in is involved.
+
+In every report a caller's or a stack entry's offset is the call
+instruction's last byte (the return address minus one), so it names the
+call, not the instruction after it (`function_1253d0+0x1ef` returns to
+`+0x1f0`).
 
 Before the renamed link (`--no-rename`) the run went to the wrong function
 after the second missing call: the game's graphics device release went to
@@ -234,6 +1088,71 @@ name uses (`~` today), puts the same names in its stand-ins, and turns
 every name it reads back from the link back into the real one. The game's
 objects and every list keep the real names.
 
+A Linux-named link (GCC, clang's linux target) renames the same way when
+any object names a Microsoft name. The port's runtimes are written for the
+port's compiler, so they define and call Microsoft names, which in a
+Linux-named link only the port's own objects carry (238 in 23 objects with
+GCC). Since lane B's library joined the link its page allocator calls the
+Microsoft-named `operator delete`, which only clang's build of port/compat
+defines; with GCC nothing defines it, and ld.lld stopped at that one name:
+round 300's Start GCC link failed (0 bytes), and the linker's own offset
+table name it would have defined fell into the platform group (the host
+check disagreed). Renamed, the link succeeds and the name is listed as
+missing like any other.
+
+### Weak and strong definitions of one name
+
+The game's network page allocator writes its derived class's table pointer
+after the library constructor returns, and the game's own file
+(`src/unknown_081780.cpp`) emits that table as a weak one-slot table, while
+the other files call slots up to 13. port/library defines the same table
+strongly, with the slots the game uses (56 bytes). The linkers keep a strong
+definition over weak ones wherever each comes in the link, so the image
+holds the library's table; `duplicates.tsv` lists every such pair (weak
+data a strong definition of another size overrides) with the size the
+image kept, so a link that took the weak one would show. One such pair in
+the port's link (that table, 4 and 56 bytes, the image keeps 56), and one
+more in clang's linux link: the class `c_2def90` is defined in six places
+(five files and a header) with four different base lists, and under the host's layout the file that defines its
+first virtual function out of line (`src/unknown_2e8240.cpp`) emits its
+table strongly (36 bytes) over another file's weak one (16 bytes); the
+port's compiler emits it only where the console build does.
+
+## Data alignment
+
+Every global keeps the alignment its object gives it: the compiler puts
+it at an offset in its section that is a multiple of its alignment, and
+the linkers place each section at a multiple of the section's own
+alignment. link.py has nothing to restore there; since round 304 it checks
+it after every link, against the image the run uses (the run image, else
+the host link's): `alignment.tsv` lists every global at 16 bytes or more
+in its object (its offset in its section, at most the section's
+alignment) and any global whose image address does not keep its object's
+alignment, and the summary counts them (round 304's end, the port's compiler: 4,386 globals
+of 1,876 objects checked, 425 at 16 bytes or more, 0 not at their
+object's alignment; clang linux 3,404 of 1,872, 19, 0; GCC 169 of 389,
+31, 0).
+
+The client's animation pass (`function_288bd0`, lane 14's system link run)
+faulted on an aligned SSE load of `g_502430` (`src/unknown_279d80.cpp`, 255
+transforms), which retail places at a multiple of 16. In round 303's
+objects the declaration had no alignment, so its object put it at offset
+0xe4 of a 16-byte aligned `.bss` (a multiple of 4 only), and the image
+kept exactly that: 4 bytes past a 16-byte boundary in round 303's run
+image. The game source gives it `__declspec(align(16))` since 2026-12-12
+(line 444): its object now puts it at 0xf0 and the image at a multiple of
+16. The change moves no other global: the object's `.bss` keeps its size
+(0x2110 bytes; the 12 bytes come out of the padding in front of the next
+16-byte aligned global) and every other global in the object keeps its
+offset, so nothing after it in the image moves either.
+
+Such a global cannot be found by reading the image's instructions: the
+game passes its address to the function that loads it, so it reaches the
+aligned load in a register. The run names it instead: an aligned SSE
+fault's report gives the operand's address, from the registers, as the
+image's global and offset and how far past a 16-byte boundary it is
+(above, "Start-up and the run").
+
 ## Inline-only functions
 
 A function that is inline (`inline`, `__inline`, `__forceinline`) in its own
@@ -255,93 +1174,160 @@ missing as not emitted: two drafts other files call and one global, all
 inside `#if GAME_BUILD`. No compiler flag does what the units do
 (`-femit-all-decls` still misses 16, measured in round 297).
 
+With optimisation (`--port-flags=-O1` or `-O2`) more functions are
+inline-only, since the files' own calls to them are expanded: 100 in 71
+files. Until round 302 the units kept 1 of them at -O1: the optimiser
+expanded the function that uses them, and dropped each address the typed
+templates do not read, so nothing named the inline functions any more. The
+function that uses them, and the templates it passes their addresses to,
+are now compiled unoptimised and never expanded (clang's `optnone`, GCC's
+`optimize("O0")`), whatever the level, so every address and call stays: 100
+of 100 are kept at -O1 and at -O2 (the host link then leaves no name
+undefined), and the -O0 link is unchanged.
+
 On clang's linux target three inline constructors stay missing: the Linux
 ABI names a constructor twice (complete and base object), and clang emits
 an inline one's complete-object name as an alias it drops when nothing in
 the file uses it. The port's compiler (one name per constructor) does not
 meet this.
 
-## Current numbers (2026-12-11, 1,824 game files)
+## Current numbers (2026-12-14, 1,826 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
-lane 4's system services, sound and graphics headers and runtime, lane
-14's networking, online and voice headers and port/online). The "preview"
-rows add lane 4's headless graphics device and lane 14's newer port/online
-from their branches, read-only.
+lane 4's system services, graphics device and runtime, lane B's sound
+device and library calls, lane 14's networking, online and voice), and
+every game file compiles with the port's compiler. No fix root is needed
+for a run without data, and with the data and a scripted gamepad the run
+reaches the first level's first physics step on main and, with stops 8
+and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
+root), the second level (above). Rounds 308 and 309 measured the rows
+marked (308) at their starts and ends: round 307's counts, which were
+round 306's with one more runtime name in each, `fputc`, which main's
+Vulkan backend (`port/graphics/graphics_vulkan.c`) calls. The others are round 302's, and
+each would now count 13 more runtime names, all host C library calls the
+host links resolve: `fputc`, and since round 303 those of `port/link/pad.c` (`clock_gettime`,
+`nanosleep`, `pthread_detach`, `qsort`, `strtod`, `strtok_r`), and since
+round 304 those of main's drawing threads (`port/graphics/graphics_raster.c`:
+`fegetenv`, `fesetenv`, `pthread_cond_signal`, and `strtol` under the C
+library's newer name) and its scripted gamepad file
+(`port/runtime/gamepad_script.c`: `fgetc`, `strerror`; GCC also `fgets`).
 
-| Tree, compiler | Objects | Undefined | not compiled | not emitted | no source | platform | runtime | helper | Duplicates | The run (`--run`) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) | 1,822 | 307 | 17 | 0 | 2 | 162 | 120 | 6 | 0 | stops at the graphics device's creation |
-| the same with `--no-game-build` | 1,822 | 310 | 17 | 3 | 2 | 162 | 120 | 6 | 0 | (see the run table) |
-| main, clang linux | 1,818 | 423 | 45 | 3 | 2 | 238 | 129 | 6 | 3 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) | 337 | 413 | 247 | 0 | 3 | 50 | 105 | 8 | 0 | stops at `function_12190` (not compiled) |
-| preview, clang msvc-elf | 1,822 | 222 | 17 | 0 | 2 | 71 | 126 | 6 | 0 | stops at `looping_sound_controllers_initialize` (not compiled) |
-| the same with `--online-native` | 1,822 | 238 | 17 | 0 | 2 | 71 | 142 | 6 | 0 | |
-| preview, the two files changed in a scratch copy | 1,824 | 205 | 0 | 0 | 2 | 71 | 126 | 6 | 0 | (see the run table) |
-| preview, clang linux | 1,818 | 424 | 45 | 3 | 2 | 227 | 135 | 6 | 3 | stops at an inline constructor |
-| preview, GCC | 337 | 419 | 247 | 0 | 3 | 50 | 111 | 8 | 0 | stops at `function_12190` (not compiled) |
+| Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler) (308) | 1,826 | 157 | 0 | 0 | 0 | 0 | 0 | 151 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
+| the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
+| the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
+| main, clang linux (308) | 1,822 | 431 | 28 | 23 | 3 | 0 | 211 | 159 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) (308) | 338 | 460 | 249 | 4 | 0 | 2 | 48 | 148 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
-failures in any row), every run links (the port's compiler: a 9.0 MB run
-image), and in every run the host link agrees with the groups. The port's
-own code defines 254 names main's msvc-elf objects need (lane 14's
-port/online 148, lane 4's runtime and lane 12's C runtime the rest), and
-345 in the preview, where lane 4's graphics device adds 91.
+failures in any row), every image links (the port's compiler: a 9.6 MB run
+image, 5.4 MB at -O1 in round 302), and in every run the host link agrees
+with the groups. The port's own code defines 419 names main's msvc-elf
+objects need. With the port's compiler the host link leaves no name
+undefined: the 157
+are the host's C and C++ library names and the compiler's helpers, which
+the host's libraries supply. The weak name a strong one overrides is the
+network page allocator's table of virtual functions (lane 14's
+`port/library/pages.c` and `src/unknown_081780.cpp`; the image keeps the
+port's). At -O1 three inline virtual members of `c_child_transform`
+(`include/child_transform.h:47-55`) are emitted in two files with
+different sizes (`src/unknown_2de7b0.cpp`, where they call the member they
+forward to, and `src/unknown_2de890.cpp`, which defines that member and
+expands it): one source body, either copy is right.
 
-**The two files that do not compile with the port's compiler** hold all 17
-of its missing game names, among them `looping_sound_controllers_initialize`,
-which the sound start-up needs (the run table):
+The same sources as a Windows program (`--windows`, round 308, in a
+preview tree with lane 12's round 266 port files): 1,826 COFF objects, both
+C library DLLs' images link, and 31 names are missing, all the platform's
+and all from two graphics files that have no Windows build yet ("The
+Windows image", above).
 
-| File | First error | What it needs |
-| --- | --- | --- |
-| `unknown_12a1b0.cpp:2466` (16 names) | an `inline` declaration after the function's definition (three such lines, 2466 to 2468) | a game-source question |
-| `unknown_2d7aa0.cpp:27` (1 name) | a `FILE *` compared with 0 by `>` (again at line 59) | a game-source question (port/README.md) |
+In the Linux-named links (clang linux, GCC) every platform name, and the
+library functions grouped "other signature", are names the port's own code
+already defines, under the Microsoft name the port's compiler gives them
+(`_Name@N`, `@Name@N`, `?Name@...`); `platform-todo.tsv` says which. Those
+links would need the runtimes built with the game's own conventions and
+names for a Linux target, not new platform code.
 
 ## The platform layer's work
 
-No name the system-service, networking, online or voice headers declare is
-missing from the port compiler's link any more: lane 4's runtime and lane
-14's port/online define every one the game's objects call. With lane 4's
-graphics device (the preview) no graphics name is missing either. The
-names left are ranked by how many objects reference each in the generated
-`platform-todo.tsv`; the run's `run-order.tsv` gives the order in which the
-start-up reaches them. By header (`platform-by-header.tsv`):
+No platform name is missing from the port compiler's link: lane 4's
+runtime and graphics device, lane B's sound device and library calls and
+lane 14's port/online define every one the game's objects call (the
+generated `platform-todo.tsv` is empty for it). What the platform layer
+still has to do is behaviour, not names, and with the game's own data the
+run now reaches both (above):
 
-| Header | Names on main | Objects | Names in the preview | Objects |
-| --- | --- | --- | --- | --- |
-| graphics_device.h | 48 | 41 | 0 | 0 |
-| graphics_push.h | 17 | 8 | 0 | 0 |
-| graphics_setup.h | 15 | 1 | 0 | 0 |
-| sound_device.h | 55 | 8 | 55 | 8 |
-| no port header: library functions the game declares itself (config/functions.csv) | 14 | 6 | 14 | 6 |
-| no port header: other names the game declares itself, or none does | 13 | 7 | 2 | 2 |
-
-The two left in the last row in the preview are the video library's memory
-hooks and one sound library counter the game declares itself.
+- Drawing: since lane 4's round 336 the pixel stage draws textures, the
+  game's pixel programs, blending and the depth test, and the stream draws
+  read the game's vertex streams, so the title screen, the menus and the
+  level's loading screen are drawn from the game's own pictures; in
+  software a title frame takes about 3 s and a menu frame about 1 s.
+- Input: a run has no input device (the runtime's search finds no event
+  device a user can open without a seat); `--press` drives the runtime's
+  own gamepad calls instead (above).
+- Sound: the game's sound update drives lane B's device from the session's
+  start (2.3 s).
 
 ## Declaration questions for the game source
 
 A Microsoft name carries the type, so the port's compiler links these as
 the console does; a Linux-named link (GCC, clang's linux target) gets one
-symbol for each:
+symbol for each (`type-clashes.tsv`, `duplicates.tsv`):
 
-- `g_45dbc0`: `extern const real g_45dbc0 = 1.f;` (`src/unknown_141590.cpp:322`,
-  declared so at `src/unknown_12efb0.cpp:78`) and `PRIVATE real const volatile
-  g_45dbc0 = 1.0f;` (`src/unknown_1887d0.cpp:128`): two definitions.
 - `g_468778`: `vector2f *` (`src/unknown_1b0cd0.cpp:72`, declared at
   `src/unknown_0de080.cpp:45`) and `point2f *` (`src/vehicles.cpp:519`,
   declared in six more files): two definitions.
 - `g_485ac0`: `word` (`src/unknown_0167a0.cpp:310`, declared at
-  `src/unknown_01cf50.cpp:1961`) and `short` (`src/unknown_12b070.cpp:143`,
+  `src/unknown_01cf50.cpp:1844`) and `short` (`src/unknown_12b070.cpp:143`,
   declared in three more files): two definitions.
-- `object_get(long)`: inline, returning `s_object *` (`src/unknown_29f5b0.cpp:83`)
+- `object_get(long)`: inline, returning `s_object *` (`src/unknown_29f5b0.cpp:84`)
   and `s_slot_object_view *` (`include/slot_handler.h:466`, 73 objects).
 - `unit_try_and_get(long)`: inline, returning `s_object *`
-  (`src/unknown_29f5b0.cpp:687`) and `s_unknown_225f80_unit *`
+  (`src/unknown_29f5b0.cpp:686`) and `s_unknown_225f80_unit *`
   (`src/unknown_225f80.cpp:90`).
 
 The last two bodies agree today, so a Linux link that keeps one copy
-works.
+works. (`g_45dbc0`, two definitions in round 301, has one on main.)
+
+The data runs add questions of layout, which matter to the port's compiler
+too, since its image does not place globals at retail's addresses and its
+frames are not retail's. Rounds 301 to 304's are answered on main except
+round 303's second (the fourth of round 301, the Havok pools' life cycle,
+is not met there) and these two, in the order the first campaign level's
+load meets them (above):
+
+- `g_484b38` (`src/unknown_31c100.cpp:20`): the physics solver's scratch
+  block, which nothing in our source writes; `function_31c100` writes
+  through it at the level's first physics step (stop 8). A zero-filled
+  record of its own passes the stop in a scratch root. The units' fall in
+  that root was not the stand-in's doing: with the floor change (item 11
+  above) the same root's units stand. Retail's block, or what fills it,
+  is still the question.
+- The data the physics solver reads at the level's first physics step
+  (stop 9), which the source leaves out on purpose (docs/RECOMPILING.md).
+  How the port's build passes that point is the maintainers' decision.
+
+Round 304's third, `g_487b18` as the field at +8 of the arena `g_487b10`
+(stop 10), is answered on main since 2026-12-13. Round 306 added two, met
+in the scratch root past the first level:
+
+- The corner limits of the physics library's convex pair (slot 15 of the
+  convex shape in `src/unknown_2fefd0.cpp`, and the pair's two fields
+  there and in `include/convex_pair_2ee2e0.h`) as `signed char`, not
+  `bool` (item 11 above): **answered on main since 2026-12-13** (the
+  coordinator's change).
+- `g_4b5690` and `g_4b569d`, which are in retail the `data` and `flag95`
+  fields of entry 18 of `g_4b4b58` (`s_unknown_01dcc0 g_4b4b58[39]`,
+  `src/unknown_01dcc0.cpp`; 0x4b4b58 + 18 x 0x98 + 0x88 = 0x4b5690 and
+  + 0x95 = 0x4b569d), not globals of their own: **answered on main since
+  2026-12-13** (commit e8b671ec0). Their four readers, 0x13b90
+  (`src/unknown_01cf50.cpp:1896`), 0x141c0 (`:9180`), 0x1fcd0
+  (`src/unknown_01fbb0.cpp:74-77`) and 0x2ab370
+  (`src/unknown_29f5b0.cpp:9812-9813`), now read `g_4b4b58[18].data` and
+  `.flag95`, and the two separate globals are gone. Stop 11 (item 12
+  above) was the port meeting them.
 
 ## Toolchain notes
 
@@ -378,17 +1364,47 @@ works.
 
 ## What the link needs next
 
-In order of what each brings in (the port's compiler, the lanes' layers):
+In order of what each brings in (the port's compiler):
 
-1. Answers to the two files above: with them (measured on a scratch copy)
-   the sound start-up runs, and with lane 4's graphics device the run
-   reaches the frame loop after 33 missing functions.
-2. The game's own files on the run's `d:` drive: without its maps and font
-   table the frame loop presents empty frames and asks for them again.
-3. The sound device in `run-order.tsv`'s order (creating it, its caps and
-   listener, the effects image, streams, buffers and their settings), then
-   the video library's memory hooks, the two library functions the
-   decompression code calls, and a library class's constructor.
-4. Lane 4's graphics device merged (it takes the platform names from 162
-   to 71).
-5. The declaration questions (needed by any Linux-named link).
+1. Stops 8 and 9 (above), answered in the game source (stop 8) and by the
+   maintainers (stop 9). Until then a run passes stop 8 with
+   `--stand-in g_484b38` (since round 309; no game file changed) and stop
+   9 with a scratch change for measurement only; with both the run goes
+   past the load into the first level and on to the second. They are the
+   only stand-ins a run to the second level still needs: the floor change
+   (item 11), stop 11 (item 12) and stop 12 (item 14: the four pair
+   agents' tables) are in the game source since 2026-12-13.
+2. The second level's input (item 13): the level waits for the player's
+   look and walk, as the console would; a `--pad-script` that looks and
+   walks takes the run through the tutorial's tests, past the place of
+   stop 12, to the time limit (1,300 s in round 307). The look tests do
+   not always lead to the walk test: in some runs (round 307, at the fast
+   settings) the next test is the view on a marker (a cond of function 112
+   tests, object 9 first), so a script in fixed seconds follows one branch
+   only; steps keyed to the waiting test scripts.tsv names would follow
+   both. Stop 13 (item 15) comes in the level's first frame in two fast
+   runs of 164 (rounds 307 to 309); round 309 caught it with its cause
+   (the Vulkan backend writes a stale, zero-filled render surface image
+   over the second level's tag block), and the change that removes it
+   belongs in the graphics layer (lane 4). Each new place a run stops
+   past that is listed with its owner as before.
+3. Speed. With round 304's presses and the software pixel stage a run
+   reaches the second level at 570.9 s (round 307: the menus to 367.6 s,
+   the first level's opening at real time, 5,732 ticks in 203 s) and
+   plays it at about 4.1 ticks a second; the main thread spends about 99%
+   of its samples in the port's graphics (the software pixel stage:
+   `port_sample`, `port_raster`, `port_pixel_shade`, the combiner), under
+   1% in the game's own code, so building the game's files optimised
+   would not help. Measured in round 307 (one run at a time; other lanes'
+   runs share the machine): the title screen draws in 90 s 229 frames and
+   25,383 draws as built now, 258 and 34,284 with `--port-opt 3`, 329 and
+   43,199 with the Vulkan backend (`HALO2_PORT_GRAPHICS=vulkan`, the
+   host's software Vulkan device), 384 and 56,529 with both. Each menu
+   screen shows 5 to 15 s after its press, so the seven presses can come
+   25 s apart (start@8, A@33, start@58, A@83, A@108, A@133, A@158, the
+   same buttons in the same order). With both and those presses **the
+   second level starts at 375.7 s** (the menus end at 184.3 s; the
+   opening still plays at real time, 5,715 ticks in 191 s) and plays at
+   about 21 ticks a second (5,862 ticks in 274 s). A press during the
+   opening (A) does not shorten it.
+4. The declaration questions (needed by any Linux-named link).
