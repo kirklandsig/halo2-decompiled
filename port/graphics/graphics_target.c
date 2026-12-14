@@ -110,11 +110,20 @@ int port_target_describe(struct D3DPixelContainer const *surface, struct port_ta
 int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
-	if (!surface || !surface->Size || !surface->Data || ((surface->Format >> 8) & 0xff) != PORT_DEPTH_FORMAT ||
-		!port_container_level(surface, 0, 0, &level))
+	DWORD format;
+	if (!surface || !surface->Size || !surface->Data)
 		return 0;
+	/* 0x2a, and since round 344 the game's own depth surface, 0x2e (the
+	   shadow map, entry 9: PORT_SHADOW_FORMAT), whose word is the same */
+	format = (surface->Format >> 8) & 0xff;
+	if ((format != PORT_DEPTH_FORMAT && format != PORT_SHADOW_FORMAT) || !port_container_level(surface, 0, 0, &level))
+		return 0;
+	/* where a colour target may be (round 344: the game's own depth
+	   surface, entry 9, lies in its physical memory, as its colour
+	   targets do; a scratch print in the game found it at 0x02b1b000,
+	   below the device's window, which this test refused before) */
 	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
-		!port_video_contains(surface->Data, (size_t)level.pitch * level.height))
+		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
 		return 0;
 	out->physical = surface->Data;
 	out->bits = (BYTE *)port_video_pointer(surface->Data);
@@ -124,6 +133,16 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	out->format = PORT_DEPTH_FORMAT;
 	out->depth = 1;
 	return 1;
+}
+
+/* for the tests (round 344): whether the device takes a surface's
+   header as a depth target (1) and as a colour target (2); the memory is
+   not touched */
+int port_surface_taken(void const *surface)
+{
+	struct port_target target;
+	return (port_depth_describe((struct D3DPixelContainer const *)surface, &target) ? 1 : 0) |
+		(port_target_describe((struct D3DPixelContainer const *)surface, &target) ? 2 : 0);
 }
 
 DWORD port_depth_of(float z)
@@ -636,6 +655,22 @@ static int port_frame_write(char const *path, unsigned char const *pixels, DWORD
 	return ok;
 }
 
+/* a notes line of the numbers counted (round 344): "number: count"
+   for each one counted, else "none" */
+static void port_frame_unread(FILE *file, char const *what, unsigned long const *counts, unsigned n)
+{
+	unsigned i;
+	int any = 0;
+	fprintf(file, "%s\t", what);
+	for (i = 0; i < n; i++)
+		if (counts[i])
+		{
+			fprintf(file, "%s%u: %lu", any ? ", " : "", i, counts[i]);
+			any = 1;
+		}
+	fprintf(file, "%s\n", any ? "" : "none");
+}
+
 static void port_frame_notes(char const *path, struct port_target const *target)
 {
 	char name[1024], temporary[1040];
@@ -657,6 +692,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "copies of the backend's image to the memory\t%lu\n", port_target_counts.downloads);
 	fprintf(file, "the game's memory handed on (its page-protection calls), the backend's images dropped then, "
 		"not copied back\t%lu, %lu\n", port_target_counts.memory_handed_on, port_target_counts.images_dropped);
+	fprintf(file, "of them, images whose pixels were newer than the memory (a write-back the drop kept out)\t%lu\n",
+		port_target_counts.images_dropped_newer);
 	fprintf(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	fprintf(file, "frames checked against the memory\t%lu\n", port_target_counts.frames_checked);
 	fprintf(file, "frames that differed\t%lu\n", port_target_counts.frames_different);
@@ -701,8 +738,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels the alpha test kept out\t%lu\n", port_pixel_counts.alpha_tested_out);
 	fprintf(file, "triangles the cull mode dropped\t%lu\n", port_pixel_counts.culled);
 	fprintf(file, "draws with a texture of a format not read yet\t%lu\n", port_pixel_counts.formats_unknown);
-	fprintf(file, "draws with a volume texture where a cube map is read (not read)\t%lu\n",
-		port_pixel_counts.textures_unknown);
+	fprintf(file, "draws with a volume texture where a cube map is read (its first slice read as every face)\t%lu\n",
+		port_pixel_counts.volume_as_cube);
 	fprintf(file, "draws with a cube map where a flat texture is read (its first face read)\t%lu\n",
 		port_pixel_counts.cube_faces_flat);
 	fprintf(file, "draws with a flat texture where a cube map is read (read as every face)\t%lu\n",
@@ -711,6 +748,10 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 		"a volume is read (read as one slice)\t%lu, %lu\n", port_pixel_counts.volume_as_flat,
 		port_pixel_counts.flat_as_volume);
 	fprintf(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
+	/* round 344: which modes and formats those were (number: draws) */
+	port_frame_unread(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
+	port_frame_unread(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
+		port_pixel_unread.formats, 256);
 	fprintf(file, "draws the drawing backend handed to the pixel stage\t%lu\n",
 		port_pixel_counts.software_for_backend);
 	fprintf(file, "pixels the depth test kept out\t%lu\n", port_pixel_counts.depth_tested_out);
@@ -725,6 +766,8 @@ static void port_frame_notes(char const *path, struct port_target const *target)
 	fprintf(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	fprintf(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
 	fprintf(file, "pixels read from a volume\t%lu\n", port_pixel_counts.volume_lookups);
+	fprintf(file, "draws that read a depth texture through the shadow compare, pixels so read\t%lu, %lu\n",
+		port_pixel_counts.shadow_draws, port_pixel_counts.shadow_lookups);
 	fprintf(file, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
 		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
 	fprintf(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",

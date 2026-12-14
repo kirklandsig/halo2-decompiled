@@ -86,6 +86,7 @@
 #include "graphics.h"
 
 struct port_pixel_counts port_pixel_counts;
+struct port_pixel_unread port_pixel_unread;
 
 /* ---- texture formats ---- */
 
@@ -105,6 +106,8 @@ enum port_texel_kind
 	PORT_TEXEL_A8,         /* 0x19, 0x1f: an alpha alone (white) */
 	PORT_TEXEL_A8Y8,       /* 0x1a, 0x20: alpha above a grey */
 	PORT_TEXEL_P8,         /* 0x0b: an index into the stage's palette */
+	PORT_TEXEL_DEPTH24,    /* 0x2e (round 344): a 24-bit depth above the stencil byte, read through the
+	                          shadow compare (port_shadow_test) */
 	PORT_TEXEL_DXT1,       /* 0x0c: 4 x 4 blocks of 8 bytes */
 	PORT_TEXEL_DXT3,       /* 0x0e: 4 x 4 blocks of 16 bytes, explicit alpha */
 	PORT_TEXEL_DXT5        /* 0x0f: 4 x 4 blocks of 16 bytes, interpolated alpha */
@@ -125,6 +128,7 @@ static enum port_texel_kind port_texel_kind(DWORD format)
 	case 0x19: case 0x1f: return PORT_TEXEL_A8;
 	case 0x1a: case 0x20: return PORT_TEXEL_A8Y8;
 	case 0x0b: return PORT_TEXEL_P8;
+	case PORT_SHADOW_FORMAT: return PORT_TEXEL_DEPTH24;
 	case 0x0c: return PORT_TEXEL_DXT1;
 	case 0x0e: return PORT_TEXEL_DXT3;
 	case 0x0f: return PORT_TEXEL_DXT5;
@@ -260,6 +264,33 @@ static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, flo
 	out[3] = (float)alpha / 255.0f;
 }
 
+/* the shadow compare of a depth texel (round 344): the texel's 24-bit
+   depth against the read's reference, under D3DRS_SHADOWFUNC's function
+   (the public OpenGL numbers, as the game's other compare states: 0x200
+   never to 0x207 always; any other value never), 1 where it holds. The
+   texel's depth is on the left: the game draws its shadow map with the
+   depth cleared to 1.0, the largest depth, and a depth offset of 550 and
+   a slope of 2 (function_0495e0), and reads it in the light's pass
+   (render mode 11, which adds the light) under 0x204, greater: so a place
+   nothing stands in front of, where the texel holds the clear or the
+   offset depth of the place itself, gives 1, lit (a choice the game's
+   own passes support; see the README) */
+static int port_shadow_test(DWORD function, DWORD depth, float reference)
+{
+	float d = (float)depth;
+	switch (function)
+	{
+	case 0x201: return d < reference;
+	case 0x202: return d == reference;
+	case 0x203: return d <= reference;
+	case 0x204: return d > reference;
+	case 0x205: return d != reference;
+	case 0x206: return d >= reference;
+	case 0x207: return 1;
+	}
+	return 0;
+}
+
 /* one texel's bytes at p (a format that is not compressed) */
 static void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
 {
@@ -309,6 +340,16 @@ static void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float 
 	case PORT_TEXEL_A8Y8:
 		out[0] = out[1] = out[2] = (float)p[0] / 255.0f;
 		out[3] = (float)p[1] / 255.0f;
+		break;
+	case PORT_TEXEL_DEPTH24:
+		v = p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24);
+		/* the drawing backend's image: the depth itself (24 bits: a float
+		   holds it whole), which its shaders compare */
+		if (s->shadow_function == PORT_SHADOW_RAW)
+			out[0] = out[1] = out[2] = out[3] = (float)(v >> 8);
+		else
+			out[0] = out[1] = out[2] = out[3] = port_shadow_test(s->shadow_function, v >> 8, s->shadow_reference) ?
+				1.0f : 0.0f;
 		break;
 	case PORT_TEXEL_P8:
 		if (s->palette)
@@ -515,18 +556,13 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	if (s->kind == PORT_TEXEL_NONE)
 	{
 		port_pixel_counts.formats_unknown++;
+		port_pixel_unread.formats[format]++;
 		port_graphics_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
 		return;
 	}
 	/* the header's dimensions: 3 a volume (graphics_resources.c's
 	   creation, the game's bitmaps of type 1) */
 	volume_texture = ((texture->Format >> 4) & 0xf) == 3;
-	if (cube && volume_texture)
-	{
-		port_pixel_counts.textures_unknown++;
-		port_graphics_note("graphics: a volume texture where the mode reads a cube map: not read, counted");
-		return;
-	}
 	/* a cube map on a stage whose mode reads a flat texture (the whole
 	   game draws so, with a program whose combiners take the stage's
 	   texel): read as the flat texture its header describes without the
@@ -537,17 +573,24 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	   apart); a volume where the mode reads a flat texture is its first
 	   slice, with each level's first slice; a flat texture where the mode
 	   reads a volume is a volume one slice deep (a cube map there: its
-	   first face so). */
+	   first face so). Since round 344 the last of them, a choice too: a
+	   volume where the mode reads a cube map is its first slice on every
+	   face (the two rules above together; each level's first slice). */
 	if (kind != 1 && (texture->Format & PORT_FORMAT_CUBEMAP))
 		port_pixel_counts.cube_faces_flat++;
-	if (cube && !(texture->Format & PORT_FORMAT_CUBEMAP))
+	if (cube && volume_texture)
+	{
+		flat_as_cube = 1;
+		port_pixel_counts.volume_as_cube++;
+	}
+	else if (cube && !(texture->Format & PORT_FORMAT_CUBEMAP))
 	{
 		flat_as_cube = 1;
 		port_pixel_counts.flat_as_cube++;
 	}
 	if (kind == 0 && volume_texture)
 		port_pixel_counts.volume_as_flat++;
-	if (kind == 2 && !volume_texture)
+	if (kind == 2 && !volume_texture && ((texture->Format >> 8) & 0xff) != PORT_SHADOW_FORMAT)
 		port_pixel_counts.flat_as_volume++;
 	if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
 		return;
@@ -556,7 +599,9 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	   (port_texel reads slice 0 in it), so its whole bytes are read */
 	s->depth = volume_texture ? level.depth : 1;
 	s->slice = level.slice;
-	if (kind == 2)
+	/* a depth texture under mode 2 (round 344) is the shadow compare's
+	   flat read, not a volume (port_sample_shadow) */
+	if (kind == 2 && format != PORT_SHADOW_FORMAT)
 	{
 		s->volume = 1;
 		s->address_w = D3D__TextureState[stage][D3DTSS_ADDRESSW];
@@ -590,6 +635,19 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	s->size = level.size;
 	s->levels = (texture->Format >> 16) & 0xf;
 	s->linear = port_format_linear(format);
+	/* a depth texture (round 344): linear where its header has a size
+	   word, as entry 9's (function_1df20 sets it for a linear surface
+	   alone; function_1d6f0 gives the format to both kinds); its
+	   coordinates are then in texels (the light's vertex constants scale
+	   them by the map's 512, function_0494b0). One level, and the shadow
+	   function the stage reads it under */
+	if (s->kind == PORT_TEXEL_DEPTH24)
+	{
+		s->linear = texture->Size != 0;
+		s->levels = 1;
+		s->shadow_function = D3D__RenderState[D3DRS_SHADOWFUNC];
+		port_pixel_counts.shadow_draws++;
+	}
 	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
 	s->address_v = D3D__TextureState[stage][D3DTSS_ADDRESSV];
@@ -724,13 +782,18 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
 
 /* the counts of the texture kinds read as another kind and of the
    volume reads (round 343), for the tests: flat as a cube map, a volume
-   as flat, flat as a volume, pixels read from a volume */
-void port_pixel_kind_counts(unsigned long counts[4])
+   as flat, flat as a volume, pixels read from a volume; and a volume as
+   a cube map, and the draws and pixels that read a depth texture through
+   the shadow compare (round 344) */
+void port_pixel_kind_counts(unsigned long counts[7])
 {
 	counts[0] = port_pixel_counts.flat_as_cube;
 	counts[1] = port_pixel_counts.volume_as_flat;
 	counts[2] = port_pixel_counts.flat_as_volume;
 	counts[3] = port_pixel_counts.volume_lookups;
+	counts[4] = port_pixel_counts.volume_as_cube;
+	counts[5] = port_pixel_counts.shadow_draws;
+	counts[6] = port_pixel_counts.shadow_lookups;
 }
 
 int port_pixel_mode_looks_up(DWORD mode)
@@ -841,6 +904,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 			}
 			if (!known)
 			{
+				port_pixel_unread.modes[mode]++;
 				state->texture_modes[stage] = 0;
 				port_pixel_counts.texture_modes_unknown++;
 				port_graphics_note("graphics: a pixel program's texture mode the pixel stage does not run yet: "
@@ -877,6 +941,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 		{
 			state->texture_modes[2] = 0;
 			port_pixel_counts.texture_modes_unknown++;
+			port_pixel_unread.modes[11]++;
 		}
 	}
 	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
@@ -1235,6 +1300,25 @@ static void port_sample_lod(struct port_pixel_state const *state, struct port_sa
 	}
 }
 
+/* a depth texture read through the shadow compare (round 344): at the
+   first two coordinates over q (in texels for a linear map, as entry 9
+   is) through the stage's filter and address modes, each texel compared
+   with the third coordinate over q (port_shadow_test), on a copy of the
+   sampler that carries it (one level). The game reads its maps so under
+   mode 2 (its light passes' programs, PSTextureModes 0x22); mode 1 reads
+   them the same */
+static void port_sample_shadow(struct port_pixel_state const *state, struct port_sampler const *s,
+	float const coordinates[4], float lod, float out[4])
+{
+	struct port_sampler compare;
+	float q = coordinates[3] != 0.0f ? coordinates[3] : 1.0f;
+	memcpy(&compare, s, offsetof(struct port_sampler, mips));
+	compare.mip_levels = 1;
+	compare.shadow_reference = coordinates[2] / q;
+	port_sample_lod(state, &compare, 0, coordinates[0] / q, coordinates[1] / q, lod, out);
+	state->counts->shadow_lookups++;
+}
+
 /* a volume at u, v, w (fractions of its size; u and v in texels for a
    linear texture) through the stage's level of detail, as port_sample_lod
    reads a flat texture: the level of detail is the flat texture's, from
@@ -1420,18 +1504,28 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 		case 1:
 			if (s->on)
 			{
-				/* a 2D texture: the coordinates over q */
+				/* a 2D texture: the coordinates over q (a depth texture:
+				   the shadow compare, round 344) */
 				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
-				port_sample_lod(state, s, 0, texture[stage][0] / q, texture[stage][1] / q, state->lods[stage], t);
+				if (s->kind == PORT_TEXEL_DEPTH24)
+					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+				else
+					port_sample_lod(state, s, 0, texture[stage][0] / q, texture[stage][1] / q, state->lods[stage], t);
 			}
 			break;
 		case 2:
 			if (s->on)
 			{
-				/* a volume (round 343): the three coordinates over q */
+				/* a volume (round 343): the three coordinates over q; a
+				   depth texture (round 344): the shadow compare, as the
+				   game's light passes read their map (PSTextureModes 0x22:
+				   the map on stage 0 under this mode) */
 				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
-				port_sample_volume(state, s, texture[stage][0] / q, texture[stage][1] / q, texture[stage][2] / q,
-					state->lods[stage], t);
+				if (s->kind == PORT_TEXEL_DEPTH24)
+					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+				else
+					port_sample_volume(state, s, texture[stage][0] / q, texture[stage][1] / q, texture[stage][2] / q,
+						state->lods[stage], t);
 			}
 			break;
 		case 3:

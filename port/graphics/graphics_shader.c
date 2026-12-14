@@ -440,6 +440,11 @@ struct port_fragment
 	                                slices as layers, round 343) */
 	uint32_t image_types[2];     /* the images in them, which the texel reads fetch from */
 	uint32_t t_ivec2, t_ivec3, t_bvec4, half4, byte4;   /* two types and two constants of the texel reads */
+	uint32_t one4, zero4;        /* a texel that passes the shadow compare, and one that fails it (round 344) */
+	/* the read being made through the shadow compare (round 344): its
+	   function (0 none: every other read) and the reference's id */
+	DWORD shadow_function;
+	uint32_t shadow_reference;
 	/* the corners' buffer (with key->weigh): the variable, a pointer to a
 	   float in it */
 	uint32_t corners, p_corner_float;
@@ -663,6 +668,34 @@ static uint32_t port_address_ids(struct port_fragment *f, uint32_t mode, uint32_
    view of its format) gives its byte over 255 as the host device works it
    out: the byte is taken back and divided as the software path divides
    it. The border colour where a coordinate lands on the border. */
+/* the shadow compare of a fetched texel (round 344, graphics_pixel.c's
+   port_shadow_test): its depth (the image holds it whole, PORT_SHADOW_RAW)
+   on the left, the reference on the right; 1 in all four parts where the
+   function holds, else 0. Not-equal is the unordered compare, as C's !=
+   (it holds with a NaN); the ordered ones fail with a NaN, as C's do */
+static uint32_t port_shadow_tap_ids(struct port_fragment *f, uint32_t texel)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t depth, passes, r = f->shadow_reference;
+	switch (f->shadow_function)
+	{
+	case 0x207: return f->one4;
+	case 0x201: case 0x202: case 0x203: case 0x204: case 0x205: case 0x206: break;
+	default: return f->zero4;
+	}
+	depth = port_extract(s, texel, 0);
+	switch (f->shadow_function)
+	{
+	case 0x201: passes = port_cmp(s, OP_FLESS, depth, r); break;
+	case 0x202: passes = port_cmp(s, OP_FEQUAL, depth, r); break;
+	case 0x203: passes = port_cmp(s, OP_FLESSEQUAL, depth, r); break;
+	case 0x204: passes = port_cmp(s, OP_FGREATER, depth, r); break;
+	case 0x205: passes = port_cmp(s, OP_FNOTEQUAL + 1, depth, r); break;     /* FUnordNotEqual */
+	default: passes = port_cmp(s, OP_FGREATEREQUAL, depth, r); break;
+	}
+	return port_vselect(f, passes, f->one4, f->zero4);
+}
+
 static uint32_t port_tap_ids(struct port_fragment *f, int cube, uint32_t image, uint32_t layer, uint32_t level,
 	uint32_t x, uint32_t y, uint32_t inside_x, uint32_t inside_y, uint32_t bytes, uint32_t border)
 {
@@ -673,6 +706,10 @@ static uint32_t port_tap_ids(struct port_fragment *f, int cube, uint32_t image, 
 	else
 		PORT_OP(s, &s->code, OP_CONSTRUCT, f->t_ivec2, place, x, y);
 	PORT_OP(s, &s->code, OP_IMAGE_FETCH, s->t_vec4, texel, image, place, 2, level);     /* Lod */
+	/* a depth texture's texel compared before anything weighs it (round
+	   344): the border colour is not compared (port_sample's order) */
+	if (f->shadow_function)
+		texel = port_shadow_tap_ids(f, texel);
 	if (cube)
 		return texel;
 	whole = port_id(s);
@@ -846,6 +883,21 @@ static void port_read_ids(struct port_fragment *f, DWORD stage, int cube, uint32
 static void port_sample_flat_ids(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
 {
 	port_read_ids(f, stage, 0, u, v, 0, out);
+}
+
+/* a depth texture through the shadow compare (round 344, graphics_pixel.c's
+   port_sample_shadow): at the first two coordinates over q (in texels for
+   a linear map) through the stage's filters and address modes, as a flat
+   texture of one level, each texel compared with the third coordinate
+   over q before the filter weighs them */
+static void port_sample_shadow_ids(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t q,
+	uint32_t out[4])
+{
+	struct port_spirv *s = &f->s;
+	f->shadow_function = f->key->shadow_functions[stage];
+	f->shadow_reference = port_div(s, coord[2], q);
+	port_sample_flat_ids(f, stage, port_div(s, coord[0], q), port_div(s, coord[1], q), out);
+	f->shadow_function = 0;
 }
 
 /* ---- the colours and coordinates at a pixel, weighed as the software
@@ -1506,10 +1558,18 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		f->byte4 = port_id(s);
 		PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, s->t_vec4, f->byte4, byte, byte, byte, byte);
 	}
+	{
+		uint32_t one = port_f(s, 1.0f), nought = port_f(s, 0.0f);
+		f->one4 = port_id(s);
+		PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, s->t_vec4, f->one4, one, one, one, one);
+		f->zero4 = port_id(s);
+		PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, s->t_vec4, f->zero4, nought, nought, nought, nought);
+	}
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		DWORD mode = key->modes[stage];
-		int cube = mode == 2 || mode == 3 || mode == 11 || mode == 12;
+		/* a depth texture under mode 2 (round 344) is a flat image */
+		int cube = (mode == 2 && !key->shadow_functions[stage]) || mode == 3 || mode == 11 || mode == 12;
 		if ((mode == 1 || mode == 2 || mode == 3 || mode == 9 || mode == 11 || mode == 12) &&
 			(key->reads & (1u << stage)))
 		{
@@ -1673,17 +1733,26 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 				if (!reads)
 					break;
 			{
+				/* a depth texture: the shadow compare (round 344) */
 				uint32_t q = port_select(s, port_cmp(s, OP_FNOTEQUAL, coord[3], zero), coord[3], port_f(s, 1.0f));
-				port_sample_flat_ids(f, stage, port_div(s, coord[0], q), port_div(s, coord[1], q), t);
+				if (key->shadow_functions[stage])
+					port_sample_shadow_ids(f, stage, coord, q, t);
+				else
+					port_sample_flat_ids(f, stage, port_div(s, coord[0], q), port_div(s, coord[1], q), t);
 				break;
 			}
 			case 2:
 				if (reads)
 				{
-					/* a volume (round 343): the three coordinates over q */
+					/* a volume (round 343): the three coordinates over q; a
+					   depth texture (round 344): the shadow compare, as the
+					   game's light passes read their maps */
 					uint32_t q = port_select(s, port_cmp(s, OP_FNOTEQUAL, coord[3], zero), coord[3], port_f(s, 1.0f));
-					port_read_ids(f, stage, 2, port_div(s, coord[0], q), port_div(s, coord[1], q),
-						port_div(s, coord[2], q), t);
+					if (key->shadow_functions[stage])
+						port_sample_shadow_ids(f, stage, coord, q, t);
+					else
+						port_read_ids(f, stage, 2, port_div(s, coord[0], q), port_div(s, coord[1], q),
+							port_div(s, coord[2], q), t);
 				}
 				break;
 			case 3:
@@ -1890,6 +1959,14 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 			key->reads |= 1u << i;
 		key->dot_mappings[i] = state->dot_mappings[i];
 		key->input_textures[i] = state->input_textures[i];
+		/* a depth texture through the shadow compare (round 344): modes 1
+		   and 2 read it so (graphics_pixel.c's port_pixel_shade) */
+		if (state->samplers[i].on && state->samplers[i].format == PORT_SHADOW_FORMAT &&
+			(state->texture_modes[i] == 1 || state->texture_modes[i] == 2))
+		{
+			DWORD function = state->samplers[i].shadow_function;
+			key->shadow_functions[i] = function >= 0x201 && function <= 0x207 ? function : 0x200;
+		}
 	}
 	key->combiners = state->definition.PSCombinerCount;
 	for (i = 0; i < 8 && i < (key->combiners & 0xff); i++)

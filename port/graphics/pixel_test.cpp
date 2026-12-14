@@ -2061,7 +2061,7 @@ int main()
 				D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
 				sampler_states(0, 1);
 				float const plus_x[4][4] = { { 1.0f, 0.25f, -0.25f, 1.0f } }, minus_z[4][4] = { { 0.5f, 0.25f, -1.0f, 1.0f } };
-				unsigned long kinds[4], kinds_after[4];
+				unsigned long kinds[7], kinds_after[7];
 				port_pixel_kind_counts(kinds);
 				coordinate_quad(20, 110, 28, 118, plus_x);
 				expect_rectangle(20, 110, 28, 118, 0xffffffffu, cube_texel(0, 2, 1));
@@ -2108,7 +2108,7 @@ int main()
 				D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
 				sampler_states(0, 1);
 				D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 3);
-				unsigned long kinds[4], kinds_after[4];
+				unsigned long kinds[7], kinds_after[7];
 				port_pixel_kind_counts(kinds);
 				/* the point filter at texel centres, over q = 2 too */
 				static DWORD const at[5][3] = { { 0, 0, 0 }, { 3, 1, 2 }, { 1, 2, 3 }, { 2, 3, 1 }, { 3, 3, 3 } };
@@ -2184,6 +2184,30 @@ int main()
 					"flat texture on a stage whose mode reads a volume as one slice (each draw counted)",
 					same && (port_pixel_kind_counts(kinds_after), kinds_after[1] == kinds[1] + 1) &&
 					kinds_after[2] == kinds[2] + 1);
+				/* round 344: a volume on a stage whose mode reads a cube
+				   map is its first slice on every face: the flat texture
+				   test's two directions (the +x face at 0.625, 0.375, texel
+				   2, 1; the -z face at 0.25, 0.375, texel 1, 1) read slice
+				   0's texels of the swizzled 4 x 4 x 4 volume */
+				port_pixel_kind_counts(kinds);
+				plain_program(3, 8);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
+				{
+					float const plus_x[4][4] = { { 1.0f, 0.25f, -0.25f, 1.0f } },
+						minus_z[4][4] = { { 0.5f, 0.25f, -1.0f, 1.0f } };
+					coordinate_quad(240, 110, 248, 118, plus_x);
+					expect_rectangle(240, 110, 248, 118, 0xffffffffu, volume_texel(2, 1, 0));
+					coordinate_quad(250, 110, 258, 118, minus_z);
+					expect_rectangle(250, 110, 258, 118, 0xffffffffu, volume_texel(1, 1, 0));
+				}
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("volume on a cube stage");
+				port_pixel_kind_counts(kinds_after);
+				TEST_CHECK("pixel", "a volume on a stage whose mode reads a cube map is read as its first slice on every "
+					"face: the +x face's and the -z face's places read slice 0's texels (each draw counted)",
+					same && kinds_after[4] == kinds[4] + 2 && kinds_after[0] == kinds[0]);
+				plain_program(2, 8);
 				/* a volume's levels: the first two coordinates changing r
 				   texels a pixel read level log2 r (the point mip filter),
 				   each level its own depth deep */
@@ -2207,6 +2231,141 @@ int main()
 				D3DResource_Release(flat);
 				D3DResource_Release(volume);
 				D3DResource_Release(levels);
+				plain_program(3, 8);
+			}
+			{
+				/* round 344: a shadow map, as the level's light passes make
+				   and read one. Over the memory of a 64 x 32 linear texture,
+				   the headers function_1df20 builds over entry 9 (format
+				   0x12e29: function_1d6f0's alternate kind, 0x2e, linear,
+				   with the packed size word) and the colour target
+				   function_14bc0 puts over the same memory (g_484f50:
+				   format 0x11229, entry 9's size word). Render mode 10: the
+				   depth cleared to 1.0, colour writes off, a quad drawn at w
+				   4000 over the map's left half (the depth test on w, less
+				   or equal, written). Render mode 11: the map on stage 0
+				   under D3DRS_SHADOWFUNC 0x204 (function_0496f0) and mode 2
+				   (the game's light programs: PSTextureModes 0x22), read at
+				   the coordinates in texels and the third coordinate (over
+				   q) in depth units; the last read under mode 1 */
+				D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+				static D3DSurface depth_surface, colour_surface;
+				static D3DTexture map;
+				DWORD const size_word = (3u << 24) | (31u << 12) | 63u;
+				memset(&depth_surface, 0, sizeof(depth_surface));
+				memset(&colour_surface, 0, sizeof(colour_surface));
+				memset(&map, 0, sizeof(map));
+				depth_surface.Common = 0x50001;
+				depth_surface.Data = memory ? memory->Data : 0;
+				depth_surface.Format = 0x12e29;
+				depth_surface.Size = size_word;
+				colour_surface.Common = 0x50001;
+				colour_surface.Data = depth_surface.Data;
+				colour_surface.Format = 0x11229;
+				colour_surface.Size = size_word;
+				map.Common = 0x40001;
+				map.Data = depth_surface.Data;
+				map.Format = 0x12e29;
+				map.Size = size_word;
+				unsigned long kinds[7], kinds_after[7];
+				port_pixel_kind_counts(kinds);
+				D3DDevice_SetRenderTarget(&colour_surface, &depth_surface);
+				set_viewport(0, 0, 64, 32);
+				D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
+				D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+				D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+				D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+				D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+				D3DDevice_SetTexture(0, NULL);
+				plain_program(0, 4);
+				quad(0, 0, 32, 32, 4000, 4000, 0xffffffff);
+				D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+				D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+				D3DDevice_SetRenderTarget(g_back, g_depth);
+				set_viewport(0, 0, g_width, g_height);
+				/* the depth words in the memory: 4000 where the quad was
+				   drawn, the clear's 0xffffff elsewhere, the stencil 0 */
+				bool words = false;
+				if (memory)
+				{
+					D3DLOCKED_RECT locked;
+					D3DTexture_LockRect(memory, 0, &locked, NULL, 0);
+					DWORD const *row10 = (DWORD const *)((BYTE const *)locked.pBits + 10 * locked.Pitch);
+					DWORD const *row20 = (DWORD const *)((BYTE const *)locked.pBits + 20 * locked.Pitch);
+					words = row10[10] == (4000u << 8) && row10[31] == (4000u << 8) && row10[32] == 0xffffff00u &&
+						row20[50] == 0xffffff00u;
+					D3DTexture_UnlockRect(memory, 0);
+				}
+				TEST_CHECK("pixel", "a shadow map: the depth surface of the game's own format (0x2e) is drawn into with "
+					"colour writes off, through a colour target over the same memory: its words hold the quad's depth "
+					"and the clear's", memory != NULL && words);
+				{
+					/* the game's own entry 9 lies in its physical memory,
+					   below the device's window, as its colour targets do (a
+					   scratch print in the game: 128 x 128 at 0x02b1b000 in
+					   the menus); only the headers are read here */
+					static D3DSurface game_depth, game_colour;
+					memset(&game_depth, 0, sizeof(game_depth));
+					game_depth.Common = 0x50001;
+					game_depth.Data = 0x02b1b000;
+					game_depth.Format = 0x12e29;
+					game_depth.Size = 0x0707f07f;
+					game_colour = game_depth;
+					game_colour.Format = 0x11229;
+					TEST_CHECK("pixel", "a shadow map's depth surface in the game's own physical memory (entry 9's "
+						"place in the game, below the device's window) is taken as a depth target, as a colour target "
+						"there is", port_surface_taken(&game_depth) == 1 && port_surface_taken(&game_colour) == 2);
+				}
+				plain_program(2, 8);
+				sampler_states(0, 1);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)&map);
+				D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x204);
+				static float const reads[8][4] = {
+					{ 10.5f, 10.5f, 3000.0f, 1.0f },        /* in front of the quad's 4000: lit */
+					{ 10.5f, 10.5f, 5000.0f, 1.0f },        /* behind it: 0 */
+					{ 50.5f, 20.5f, 16777000.0f, 1.0f },    /* nothing drawn there, before the clear's depth: lit */
+					{ 50.5f, 20.5f, 16777215.0f, 1.0f },    /* at the clear's depth: not greater, 0 */
+					{ 21.0f, 21.0f, 6000.0f, 2.0f },        /* over q = 2: 10.5, 10.5 at 3000, lit */
+					{ 31.75f, 10.5f, 5000.0f, 1.0f },       /* linear: a quarter of texel 32 (lit), 0.25 */
+					{ 10.5f, 10.5f, 3000.0f, 1.0f },        /* the function never (0x200): 0 */
+					{ 10.5f, 10.5f, 3000.0f, 1.0f } };      /* greater again, under mode 1: lit */
+				static DWORD const colours[8] = { 0xffffffffu, 0, 0xffffffffu, 0, 0xffffffffu, 0x40404040u, 0,
+					0xffffffffu };
+				for (int i = 0; i < 8; i++)
+				{
+					if (i == 7)
+					{
+						D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x204);
+						plain_program(1, 8);
+					}
+					if (i == 5)
+						sampler_states(0, 2);
+					if (i == 6)
+					{
+						sampler_states(0, 1);
+						D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
+					}
+					float const place[4][4] = { { reads[i][0], reads[i][1], reads[i][2], reads[i][3] } };
+					coordinate_quad(262.0f + 8.0f * (float)i, 110, 268.0f + 8.0f * (float)i, 118, place);
+					expect_rectangle(262 + 8 * i, 110, 268 + 8 * i, 118, 0xffffffffu, colours[i]);
+				}
+				D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("shadow map");
+				port_pixel_kind_counts(kinds_after);
+				/* each draw counted; each pixel the software path reads
+				   counted (none with the backend alone: its shaders
+				   compare, round 344) */
+				TEST_CHECK("pixel", "a shadow map read under D3DRS_SHADOWFUNC: the texel's depth greater than the third "
+					"coordinate over q gives 1, else 0, compared at each texel before the linear filter weighs them, and "
+					"the function never gives 0, under mode 2 as the game reads it and under mode 1 (each draw counted, "
+					"and each pixel the software path reads)",
+					same && kinds_after[5] == kinds[5] + 8 &&
+						(drawing && !checking ? kinds_after[6] == kinds[6] : kinds_after[6] >= kinds[6] + 8 * 36));
+				D3DDevice_SetTexture(0, NULL);
+				if (memory)
+					D3DResource_Release(memory);
 				plain_program(3, 8);
 			}
 
@@ -2867,16 +3026,20 @@ int main()
 		{
 			/* the backend's pixel stage: with the backend on every draw
 			   through the pixel stage is the backend's, none left to the
-			   software path; only frame 5's off-grid glyphs one step apart,
+			   software path but the shadow map's quad (round 344: its
+			   colour target lies over its depth buffer; the eight reads of
+			   the depth texture are the backend's, its shaders comparing
+			   each texel); only frame 5's off-grid glyphs one step apart,
 			   and those only where the host device blends (none where the
 			   shaders blend themselves) */
 			unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
 			unsigned long blending = port_vulkan_blending_shapes();
 			port_vulkan_pixel_counts(c);
 			TEST_CHECK("pixel", drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
-				"blends, the alpha, depth and stencil tests, 1/w), leaving none to the software path" :
+				"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path "
+				"but the shadow map's quad (its targets over one memory)" :
 				"without the backend no draw goes through its pixel stage",
-				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 : c[0] == 0);
+				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[5] == 0 && c[4] == 1 : c[0] == 0);
 			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
 				"where the host device blends, none where the shaders blend themselves (and weigh: some where the "
 				"host device weighs); no depth buffer a depth step apart (the test's depths come out exact)",

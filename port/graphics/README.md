@@ -97,6 +97,16 @@ lines (each a parallelogram of two triangles) and points (each a square,
 the program's point size across, with the game's point sprite
 coordinates on stage 3).
 
+Since round 344 the device draws into the game's own depth surface
+(format 0x2e, the level's shadow map) and reads it back as a texture
+through the shadow compare, in both paths (the backend's shaders
+compare each texel as the software path does); a volume on a stage whose mode reads a cube map is
+read as its first slice on every face; and the notes list, by number,
+the texture modes and formats the pixel stage does not read yet. The
+whole game's runs now reach the second level (lane 7's two stand-ins,
+below), where the image drop of round 343 is shown in the game: no run
+with it stopped at stop 13.
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 bands of four rows dealt round in turn, each thread going through every
@@ -198,7 +208,8 @@ files are byte-identical with 8 threads and with 1.
    levels weighed, no mip filter, the largest level, the level bias, a
    texture laid out as the game's own), the levels of a cube map and of
    the dot-product reads at each pixel, a cube map on a flat stage (and,
-   since round 343, a flat texture on a cube stage and volumes: below),
+   since round 343, a flat texture on a cube stage and volumes, and since
+   round 344 a volume on a cube stage and a shadow map: below),
    triangles with corners far outside the window, border colours of the
    stage's own and fog; its ninth (round 342) reads texels of random
    bytes through both filters and the four address modes at places
@@ -264,7 +275,7 @@ run: no Windows host ran the image this round.)
 | `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the stencil operations, the blend; the texel decoder the backend's texture images are made with |
 | `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), the check |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
-| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane, step for step as `graphics_pixel.c` works them |
+| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane, step for step as `graphics_pixel.c` works them |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package) |
 | `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks |
 | `graphics_visibility.c` | 2 calls: ending a visibility test and reading its result; the pixel count the game's own push words clear and turn on, the draws' pixels added to it (the software path's, and the backend's occlusion queries'), the log of a run's tests |
@@ -277,7 +288,7 @@ run: no Windows host ran the image this round.)
 | `record_test.cpp` | the push recorder's test |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is |
-| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is |
+| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
 
 ## How the game's objects find the device
@@ -1289,6 +1300,68 @@ draws through the backend's pixel stage, none left to the software path,
 mode reads a flat texture, each read as the first face; 437,382
 triangles cut at the guard lines and 1.4 million at the near plane.
 
+**Round 344 in the whole game** (the same scripted gamepad with its
+presses 30 s apart, Vulkan on `llvmpipe`, `--port-opt 3`, up to six
+runs at once, each with its own scratch port root; lane 7's two stand-ins, for
+measurement only and never in the tree: `--stand-in g_484b38` for stop
+8, and a scratch-only stand-in for stop 9, which stays the maintainers'
+decision). The game time steps back when a map starts: the title's menus
+first, then the campaign's first level, then its second level (the
+third column: when the second level started, where a run reached it;
+the check runs present about half as many frames a second, fewer
+still under load, and with other lanes' runs loading the machine some
+never left the menus before the scripted presses ended):
+
+| Code | Runs | Second level from | Frames presented | Page-protection calls, images dropped (newer than the memory) | Draws set up to read a depth texture; pixels the software path read so | Left to the software path | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| the survey (the unread counts; 0x2e not read) | 6, 720 s | 449 to 454 s | 2,608 to 2,735 | 87 to 89, 2 (not counted yet) | 3,125 to 3,556 counted as format 0x2e not read | 0 | |
+| the control: the drop's registration left out | 4, 720 s | 429 to 444 s | 2,736 to 2,964 | none heard, 0 | 2,919 to 3,939 not read | 0 | |
+| the survey with the check | 2, 900 s | 728 s; the other stayed in the menus | 2,040; 621 | 89, 1; 39, 0 | 1,607 not read; none | 0 | 2,038, 0; 1,576, 0. 620, 0; 620, 0 |
+| shadow maps in the software path | 4, 720 s | 445 s | 2,712 to 2,786 | 89, 1 to 2 (1 to 2) | 2,625 to 2,762; 13.5 to 14.5 million | 1,410 to 1,492 (the reads) | |
+| the same with the check | 2, 1,000 s | 718 and 769 s | 2,101; 2,013 | 89, 1 (0); 89, 0 | 1,519 and 1,715; 6.5 and 8.5 million | 907; 1,015 | 2,099, 0; 1,597, 0. 2,012, 0; 1,526, 0 |
+| the shaders' compare | 4, 720 s | 505 to 596 s | 2,068 to 2,428 | 89, 1 to 2 (1 to 2) | 2,492 to 2,799; 0 | 0 | |
+| the same with the check | 2, 1,000 s | neither: both stayed in the menus | 684; 664 | 39, 0; 39, 0 | none | 0 | 683, 0; 683, 0. 663, 0; 663, 0 |
+| the same with the check, A pressed every 30 s to 698 s | 2, 1,000 s | neither: one ran the first level from 809 s (about 190 s, 15 s of game time short of the second), the other stayed in the menus | 817; 542 | 72, 1 (0); 39, 0 | 1,435, the software path's 4.2 million (the check draws both); none | 0 | 816, 0; 423, 0. 540, 0; 540, 0 |
+| the same with the check, A pressed every 30 s to 2,378 s | 1, 2,400 s | 895 s (about 1,500 s of it) | 3,782 | 90, 1 (0) | 1,685, the software path's 7.5 million | 0 | 3,781, 0; 3,314, 0 |
+| the light passes' depth surface taken in the game's memory (the round's last change) | 2, 600 s | 419 and 429 s | 2,574; 2,693 | 89, 2 (2); 89, 2 (2) | 3,519 and 3,694; 0 | 3,146 and 3,275 (the casters: their colour target lies over their depth buffer) | |
+
+No run stopped: each ended at its time limit, 0 missing functions. The
+draws set up to read a depth texture are more than those drawn: the
+pixel state is set up before the near plane's cut and the cull, which
+leave some draws with nothing to draw. In every run the texture modes
+and formats not read are none once 0x2e is read, and no volume was read
+on a cube stage. The shaders' compare took the software path's 1,410 to 1,492 draws a
+run off it (its drawing threads, busy in the samples before, idle after);
+its four runs reached the second level later than the software path's
+four, but other lanes' game runs and builds loaded the machine then
+(load 85 on 32 threads) and the main thread waited on the host device
+in both batches, with no device function new to the round in the
+samples. Run side by side, one of each for 600 s under the same load,
+the shaders' compare presented 2,217 frames and reached the second level
+at 465 s, the software path 1,915 frames and 531 s (one pair: the menus'
+pace follows the scripted presses, so a run's time to the level varies).
+
+Every run above but the last two ran with the light passes' depth
+target refused (the shadow maps' section below: it lies in the game's
+own memory), so the maps held no casters and the reads compared
+whatever the memory held: of the long check run's first 4 million
+software reads, 3.05 million gave 0, 177 a weighed part and 0.95
+million 1. The two paths still agreed, which is what the check
+compares. In the last two runs the maps of the first level hold the
+casters (scratch prints at every 300th read: from 104,652 to all of the
+262,144 words off the clear, the least depth 4.2 to 5.6 million, or none
+off it), and the clears are all done (0 not done, against 96
+before); in the second level every sample from about the 2,400th read
+on had all its words off the clear and the least depth 0, not explained
+yet.
+
+Stop 13: no run met it, with the drop or without it (the control), so
+these runs do not show the drop curing it; what they show is that the
+drop holds: in each plain run one or two of the images the game's
+page-protection calls dropped held pixels newer than the memory (drawn
+by the backend and not yet copied back), the write-backs that stop 13
+was, kept out.
+
 Without the check: 177 frames in 30 s (the headless device: 157), 38,817
 draws, none left to the software path; 6 copies of the memory to the
 images and 60 back; 559,638 triangles read past level 0.
@@ -1503,8 +1576,9 @@ round 343, a flat texture on a stage whose mode reads a cube map read
 as every face of it, a volume on a stage whose mode reads a flat texture
 read as its first slice (each level's first slice), a flat texture (or
 a cube map's first face) on a stage whose mode reads a volume read as a
-volume one slice deep, and a volume on a stage whose mode reads a cube
-map not read (counted); a volume's level of detail from the changes of
+volume one slice deep, and (since round 344; before, not read and
+counted) a volume on a stage whose mode reads a cube map read as its
+first slice on every face (each level's first slice); a volume's level of detail from the changes of
 its first two coordinates alone, as a flat texture's, each level its own
 depth deep; a dot-product vector's bytes
 are rounded to the nearest; where two parts of a cube map's direction
@@ -1520,7 +1594,134 @@ parts as floats, the colour word's bytes over 255; the sizes of the staging ring
 texture images' room (256, 768 MB) and of the uniform buffer (1,024
 slots of 1,024 bytes since round 343, 768 before), the host's and not
 the game's; a volume as a layered flat image, a layer a slice, each
-level filling as many layers as it is deep.
+level filling as many layers as it is deep. Since round 344: a depth
+texture's (format 0x2e) compare with the texel's depth on the left of
+the shadow compare function, one level, linear where its header has a
+size word, its border the stage's border colour with no compare,
+compared at each texel before the linear filter weighs the four, read
+so under modes 1 and 2 (under any other mode compared with 0, the
+backend leaving those draws to the software path: none in the game), a
+function outside 0x201 to 0x207 passing nothing; the
+game's 0x2e depth target worked on with 0x2a's word; the backend's
+image of a depth texture holding each texel's 24-bit depth as a float
+(a whole number below 2 to the 24th, so exact), compared in the
+shaders.
+
+### Shadow maps: the game's own depth surface (round 344)
+
+**What the game's code shows.** `function_1d6f0` builds a surface's
+format word, and for the surfaces the game calls alternate it gives the
+format 0x2e, linear or not. `function_1d770` makes entry 9 of the
+render surfaces that way: `function_1db10(9, 512, 512, 1, true)`, 512 x
+512 words of four bytes from the low physical allocator, a linear
+header with its packed size word (`function_1df20`). The level's light
+passes use it (`include/selected_source_pass.h`, `function_30ed0` for
+each light): render mode 10 binds target 9 (`function_14bc0`: the
+colour target `g_484f50`, format 0x12, over the same memory, and entry
+9 as the depth target), clears the depth to 1.0 (`function_14b60(0x60,
+0, 1.0f, 0)`), sets a depth offset of 550 and a slope of 2
+(`function_0495e0`) and draws the light's casters; render mode 11 sets
+the shadow compare function to 0x204 (`function_0496f0`) and draws the light,
+whose pixel program reads entry 9 as a texture; `function_049740` sets
+the function back to 0x200 after. A scratch print in the whole game
+(round 344, not kept) showed the read: the map on stage 0 under texture
+mode 2 (the program's `PSTextureModes` 0x22: stage 0 mode 2, stage 1
+mode 1), the border address mode and the linear filter, the header
+`function_1df20` builds with format 0x2e; in the menus' 3D scene entry 9
+is 128 x 128 (`function_01ddd0` sizes it per pass), and its first
+combiner's alpha is the constant's alpha times the texel's plus one
+less the constant's alpha: the texel weighs how much of the light is
+kept. The light's vertex constants
+(`function_0494b0`) scale the map's coordinates by its 512 texels and the
+third by 16777215, the largest 24-bit depth. In the second level's
+first minutes the pixel stage meets about 3,000 to 3,600 draws that
+read a texture of format 0x2e (the notes' format line, below), and
+nothing else it does not read.
+
+**What both paths do.** A depth target of format 0x2e is worked on as
+0x2a's: the depth in the top 24 bits of each word, the stencil in the
+low 8 (`port_depth_describe`; `PORT_SHADOW_FORMAT`), so mode 10's clear
+and draws write the map. A depth target may lie where a colour target
+may (`port_target_memory`): in the device's window or in the game's own
+physical memory, 0x61000 up to the window, where entry 9 lies (a
+scratch print in the game, not kept, found the menus' 128 x 128 map at
+0x02b1b000 with the header 0x12e29 and the size word 0x0707f07f).
+Until the round's last change the device took a depth target in its
+window alone, so in the game the light passes' depth target was refused:
+mode 10's clear was not done, its casters were drawn with no depth test
+and wrote no depth, and every read compared whatever the memory held
+(a scratch print of the map at every 300th read: every word other than
+the clear's, the least depth 0, in the menus' map and the level's 512 x
+512 one). The pixel test had put its map in the device's window, so it
+did not see that; it now also checks the game's header. A texture of format 0x2e is read through the
+shadow compare under modes 2 (the game's) and 1 (`graphics_pixel.c`'s
+`port_sample_shadow` and `port_shadow_test`), not as a volume: each texel's
+24-bit depth against the read's third coordinate over q, under the
+function the shadow compare state holds (the public OpenGL numbers, as the
+game's other compare states: 0x200 never to 0x207 always), 1 in all
+four parts where it holds and 0 where it does not; the linear filter
+weighs the four texels' results (the public descriptions of the
+graphics unit's shadow maps compare at each texel before the filter).
+Its coordinates are in texels where the header has a size word (entry
+9's; the game's own list of linear formats, `function_1d4b0`, does not
+name 0x2e, since `function_1d6f0` gives it to both kinds), one level.
+The backend leaves the mode 10 draws to the software path, because
+their colour target lies over their depth buffer (a rule since round
+338), and draws the mode 11 reads itself: `port_vk_texture_of` makes
+the map's image from the memory through a copy of the sampler whose
+function is `PORT_SHADOW_RAW` (the texel read then gives the depth
+itself, as a float, with no compare), after bringing the backend's
+depth image to the memory if it is newer, as for any target read as a
+texture; the shader key carries each stage's function
+(`shadow_functions`, under modes 1 and 2 alone: the backend leaves a
+depth texture under any other mode to the software path, the notes'
+"texture" reason), and `graphics_shader.c`'s `port_sample_shadow_ids`
+reads the map as a flat texture of one level with
+`port_shadow_tap_ids` comparing each fetched texel with the third
+coordinate over q before the filter weighs it (the border colour not
+compared, as in the software path; not-equal unordered, as C's `!=`).
+
+**A choice: which side of the compare the texel's depth is on.** The
+public descriptions found do not say. The texel's depth is on the left
+(greater: the texel's depth greater than the reference), so a place
+nothing stands in front of reads 1: the map is cleared to the largest
+depth and the casters are drawn with a depth offset pushing them away
+from the light, so the place that drew a texel, and any place where no
+caster was drawn, compares greater, and mode 11 is the pass that adds
+the light, whose first combiner keeps all of the light where the texel
+is 1 and one less the constant's alpha of it where the texel is 0. The
+other side would light exactly the shadowed places. Under the border
+address mode a read outside the map is the stage's border colour, as
+for any texture, with no compare (a choice too).
+
+`pixel_test.cpp`'s seventh frame checks it: the headers `function_1df20`
+and `function_14bc0` build, over a 64 x 32 texture's memory (format
+0x12e29 with its size word, and a 0x11229 colour target over it); the
+depth cleared to 1.0 and a quad drawn at w 4000 with colour writes off,
+whose words must be 4000 and the clear's in the memory; the game's own
+header for entry 9, in its physical memory below the device's window,
+taken as a depth target as the colour target's header there is taken
+as a colour target (`port_surface_taken`: the headers alone, the memory
+not touched); then eight reads
+under 0x204 and mode 2: in front of and behind the quad's depth, before
+and at the clear's, over q = 2, between two texels under the linear
+filter (a quarter of the lit one: 0x40 in each byte), under 0x200 (0),
+and in front again under mode 1. Each
+is the test's own copy in every run; with the backend the eight draws
+are the backend's (the check on the backend's draws counts the one left
+to the software path: the quad), and with the backend alone the
+software path reads none of their pixels (the count stays). Fault
+injection: the compare's sides swapped, no division by q, 0x200
+passing, the map read in the swizzled order, the filter's texels read
+by the point filter, 0x2e refused as a depth target, a depth target
+taken in the device's window alone, and mode 2 reading the map as a
+volume each fail the checks; in the shaders, greater
+compared as greater or equal, the reference not over q, the compare
+made once on the weighed depth instead of at each texel, and the
+backend's image made through the compare (no raw depth) each fail the
+shadow check with the backend alone and the frame check with the check
+on (the later checks fail with them: the test's expected frame builds
+on the earlier draws).
 
 ### Volumes and a flat texture read as a cube map (round 343)
 
@@ -1567,13 +1768,23 @@ chooses and the place on it are read from the one texture, in both
 paths (the backend makes a cube image of six copies). Before round 343
 both were counted and not read (the stage's texel 0).
 
+Since round 344 a volume on a stage whose mode reads a cube map, the
+last mix of kinds left, is read by the two rules together: its first
+slice (in a swizzled volume, the slice's texels in the volume's order),
+as every face, each level's first slice for the levels. A choice: the
+game's code shows no value for it, and the whole game's runs into the
+second level met none (the notes' line counts them). Before, it was
+counted and not read. The backend makes a cube image of six copies of
+the slice, keyed apart from the same volume read as a volume.
+
 `pixel_test.cpp`'s seventh frame checks them: a flat texture on a cube
 stage read at the +x face's and the -z face's places; a swizzled 4 x 4 x
 4 volume through the point filter at five places (one over q = 2), the
 linear filter half-way between two slices, the third address mode
 clamping, wrapping, mirroring and giving the border colour; a volume on
-a flat stage (its first slice) and a flat texture on a volume stage; an
-8 x 8 x 8 volume's levels at half a texel, 2 and 4 texels a pixel. Each
+a flat stage (its first slice) and a flat texture on a volume stage; a
+volume on a cube stage at the same two places as the flat texture
+(slice 0's texels; round 344); an 8 x 8 x 8 volume's levels at half a texel, 2 and 4 texels a pixel. Each
 is the test's own copy in every run, the backend's frame too, with no
 draw left to the software path. In the whole game's first 330 s (the
 title and the menus) no volume and no flat texture on a cube stage is
@@ -1775,8 +1986,11 @@ game writes are counted, not read.
 
 - Pixels beyond what is drawn so far: texture modes other than those
   above (since round 343 volumes, a flat texture where a mode reads a
-  cube map, points and lines are drawn; a volume where a mode reads a
-  cube map is not); linear 32-bit targets only. The software pixel stage is slow: with one thread the title's
+  cube map, points and lines are drawn, and since round 344 a volume
+  where a mode reads a cube map); linear 32-bit targets only. Since round 344 the backend leaves the
+  shadow map's own draws (render mode 10: their colour target lies over
+  their depth buffer) to the software path, and its shaders read the
+  depth texture through the shadow compare. The software pixel stage is slow: with one thread the title's
   3D scene took 3 to 4 s a frame on the host (155 frames presented in
   the first 75 s, 55 million pixels through the pixel stage); with the
   drawing threads (8) close to a second (217 frames and 238 million

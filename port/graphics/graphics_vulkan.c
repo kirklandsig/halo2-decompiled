@@ -2631,9 +2631,20 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	uint64_t hash = 0xcbf29ce484222325ull;
 	struct port_vulkan_texture *texture = NULL, *slot = NULL;
 	struct port_vulkan_image *held;
+	struct port_sampler raw;
 	int i;
 	if (!s->on || !s->bits || !s->width || !s->height)
 		return NULL;
+	/* a depth texture read through the shadow compare (round 344): its
+	   image holds each texel's depth itself (PORT_SHADOW_RAW), which the
+	   shaders compare before the filter weighs the texels
+	   (graphics_shader.c's port_sample_shadow_ids) */
+	if (s->format == PORT_SHADOW_FORMAT)
+	{
+		memcpy(&raw, s, sizeof(raw));
+		raw.shadow_function = PORT_SHADOW_RAW;
+		s = &raw;
+	}
 	/* a render target read from its own image */
 	texture = port_vk_target_texture(s, draw, drawing);
 	if (texture)
@@ -3104,6 +3115,13 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 		if (!(shape->reads & (1u << stage)) ||
 			!(mode == 1 || mode == 2 || mode == 3 || mode == 9 || mode == 11 || mode == 12))
 			continue;
+		/* a depth texture: the shaders compare it under modes 1 and 2
+		   alone (round 344); the software path reads it under the rest */
+		if (pixel->samplers[stage].format == PORT_SHADOW_FORMAT && !shape->shadow_functions[stage])
+		{
+			reason = PORT_VKP_TEXTURE;
+			goto out;
+		}
 		textures[stage] = port_vk_texture_of(&pixel->samplers[stage], draws, target->physical);
 		if (!textures[stage])
 		{
@@ -3557,6 +3575,8 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 		if (image->used && image->physical < end &&
 			physical < (uint64_t)image->physical + (uint64_t)image->pitch * image->height)
 		{
+			if (image->image_newer)
+				port_target_counts.images_dropped_newer++;
 			port_vk_image_destroy(image);
 			dropped++;
 		}

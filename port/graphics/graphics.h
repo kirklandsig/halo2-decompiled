@@ -437,6 +437,12 @@ struct port_sampler
 	DWORD mag_filter, min_filter;
 	DWORD border;                /* D3DTSS_BORDERCOLOR */
 	DWORD const *palette;        /* the stage's palette, for the palette format */
+	/* round 344: a depth texture (PORT_SHADOW_FORMAT) is read through the
+	   shadow compare: D3DRS_SHADOWFUNC (the game's 0x204 in function_0496f0,
+	   0x200 after it in function_049740) and the reference the read is made
+	   at (the stage's third coordinate over q, in depth units) */
+	DWORD shadow_function;
+	float shadow_reference;
 	/* the mip levels: D3DTSS_MIPFILTER (0 level 0 alone, 1 the nearest
 	   level, 2 two levels weighed: function_47ea0 sets 1 or 2, function_21a80
 	   0), D3DTSS_MIPMAPLODBIAS and D3DTSS_MAXMIPLEVEL (0 wherever the game's
@@ -630,7 +636,7 @@ unsigned port_pixel_alpha_close(struct port_pixel_state const *state, float cons
 int port_pixel_depth_passes(struct port_pixel_state const *state, DWORD depth, DWORD word);
 /* the counts of textures read as another kind and of volume reads, for
    the tests (round 343) */
-void port_pixel_kind_counts(unsigned long counts[4]);
+void port_pixel_kind_counts(unsigned long counts[7]);
 /* the stencil test against the depth target's word there (its low byte):
    1 when it passes */
 int port_pixel_stencil_passes(struct port_pixel_state const *state, DWORD word);
@@ -647,7 +653,8 @@ struct port_pixel_counts
 	unsigned long alpha_tested_out;     /* pixels the alpha test kept out */
 	unsigned long culled;               /* triangles the cull mode dropped */
 	unsigned long formats_unknown;      /* draws with a texture of a format the stage does not read */
-	unsigned long textures_unknown;     /* draws with a volume texture where a cube map is read */
+	unsigned long volume_as_cube;       /* draws with a volume texture where a cube map is read (round 344: its
+	                                       first slice as every face; before it, not read) */
 	unsigned long texture_modes_unknown;/* draws with a stage in a texture mode the stage does not run */
 	unsigned long software_for_backend; /* draws the drawing backend handed to this path */
 	unsigned long depth_tested_out;     /* pixels the depth test kept out */
@@ -674,8 +681,22 @@ struct port_pixel_counts
 	unsigned long flat_as_cube, volume_as_flat, flat_as_volume;
 	unsigned long volume_lookups;
 	unsigned long guard_cut;            /* triangles cut at the guard lines (a corner far outside the window) */
+	/* round 344: draws that read a depth texture through the shadow
+	   compare, and the pixels so read */
+	unsigned long shadow_draws, shadow_lookups;
 };
 extern struct port_pixel_counts port_pixel_counts;
+/* round 344: what the pixel stage does not read yet, by its number (the
+   draws a stage's texture mode, 0 to 31, or a texture's format code, 0
+   to 255, was counted for), for the frame notes; the draw's own thread
+   sets the pixel state, so these are not shared with the drawing
+   threads */
+struct port_pixel_unread
+{
+	unsigned long modes[32];
+	unsigned long formats[256];
+};
+extern struct port_pixel_unread port_pixel_unread;
 /* a triangle's corner to the fixed-point step both rasterisers work in:
    1/256 of a pixel, the pixel's centre at the whole step (the window's
    coordinate less a half, to the nearest step) */
@@ -708,6 +729,22 @@ struct port_target
    function_12490 asks for and function_128c0 asks for unless g_485ac8 is
    set (then 0x2b, the floating-point depth, which the device counts only) */
 #define PORT_DEPTH_FORMAT 0x2a
+/* round 344: the depth surface the game makes itself, 0x2e:
+   function_1d6f0 gives it for its "alternate" surfaces, and function_1d770
+   makes entry 9 so (function_1db10(9, 512, 512, 1, true): 512 x 512, a
+   linear surface of four bytes a pixel). The level's light passes draw a
+   shadow map into it (render mode 10, function_14bc0's target 9: g_484f50,
+   format 0x12, over the same memory as the colour target, entry 9 as the
+   depth target, the depth cleared to 1.0) and read it back as a texture
+   under D3DRS_SHADOWFUNC (render mode 11, function_0496f0). The device
+   takes its word as 0x2a's: the depth in the top 24 bits, the stencil in
+   the low 8 */
+#define PORT_SHADOW_FORMAT 0x2e
+/* a shadow function no game value takes (round 344): the texel read gives
+   the texel's depth itself, a whole number, in all four parts, with no
+   compare (the drawing backend's image of a depth texture: its shaders
+   compare each texel themselves) */
+#define PORT_SHADOW_RAW 0x10000u
 /* a depth word: the depth in the top 24 bits, the stencil in the low 8 */
 #define PORT_DEPTH_MAX 0xffffffu
 #define PORT_DEPTH_WORD(depth, stencil) (((DWORD)(depth) << 8) | ((DWORD)(stencil) & 0xffu))
@@ -719,6 +756,8 @@ DWORD port_depth_of(float z);
 int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out);
 /* the same for the depth and stencil buffer (format 0x2a) */
 int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out);
+/* for the tests (round 344): 1 taken as a depth target, 2 as a colour target */
+int port_surface_taken(void const *surface);
 /* the triangles of an immediate primitive (D3DDevice_End), into the
    render target within the viewport: in memory, or by the drawing backend
    on its image */
@@ -768,6 +807,9 @@ struct port_target_counts
 	   back (port_vulkan_handed_on) */
 	unsigned long memory_handed_on;
 	unsigned long images_dropped;
+	/* round 344: of them, images whose pixels were newer than the memory
+	   (what the backend would have written back over the next user's) */
+	unsigned long images_dropped_newer;
 };
 extern struct port_target_counts port_target_counts;
 
@@ -879,6 +921,10 @@ struct port_shader_key
 	DWORD combiners;
 	DWORD stage_rgb_in[8], stage_rgb_out[8], stage_alpha_in[8], stage_alpha_out[8];
 	DWORD final_abcd, final_efg;
+	/* each stage's shadow function where it reads a depth texture through
+	   the shadow compare under mode 1 or 2 (round 344): 0x201 to 0x207, or
+	   0x200 for every other value (no texel passes); 0 where it does not */
+	DWORD shadow_functions[PORT_TEXTURE_STAGES];
 	/* 1: the colours and coordinates at a pixel are weighed by the shader
 	   itself as the software rasteriser weighs them, from the corners in
 	   the storage buffer, in core SPIR-V alone; 0: the host device's own
