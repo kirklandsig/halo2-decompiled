@@ -992,6 +992,19 @@ void function_11bed0(s_location *location, point3f const *point);
 // of `if` ties 77 (`217 B`); the derived `s_sound_position` member method 72 (`217 B, al=85, mk=55`, -5 under bar and
 // one-caller helper, not kept). `0x11bed0` stayed expanded in all fourteen. Still BLOCKED-BY `0x11bed0`'s inline
 // decision. Body unchanged at 77.
+// M3 lane GC r88 (14 untried compiled fast trials + control + repro with all 12 matched peers 0x11bed0, 0x11be90,
+// 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every
+// run, 0 caveats on 0x21a100; control 77 at 217/217 B, +0x1, al=84, mk=52; round 88 datum walk repro 148 at 271 B; body
+// unchanged): on round 88's datum walk (10), a file-local enum constant, a file-local in-out pointer step helper,
+// `s_type_5ef569 &` with `while` and `data_find_index`, a local 4-bit bitfield view struct, and a `for` loop with
+// `data_datum_index(data, function_16bc00(data, 0))` and `data_find_index` all score 148 (`271 B`); a C++ operator
+// iterator class (`operator bool`/`operator++`/`operator->`) and dropping `sound` with `data_find_index` both 150
+// (`281 B, mk=28`); `(index & 0xffff) < data->high_water_index` in `while` 164 (`282 B`); hoisting only `high_water`
+// ahead of an inline bitmap latch 166 (`282 B`); a file-local template inline updater 88 (`197 B, mk=9`, template
+// helper outlines under `/Ob1`). On HEAD 77 (4): a file-local inline element-or-null getter and the byte-shift audible
+// test both tie 77 (`217 B`); `index < data->high_water_index` in `while` 79 (`222 B`); a file-local template inline
+// updater 171 (`122 B`, helper outlines under `/Ob1`). `0x11bed0` stayed expanded at every direct call site. Still
+// BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
