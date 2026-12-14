@@ -1507,6 +1507,12 @@ extern vector3f *g_4687ac;
 // without `else` 142/147, C89 top-of-function declarations 118 (fr 0x30), `up` after subtraction 25, `bool` first-query
 // local 25, inner `origin` pointer 111/120, k/j/i manual subtraction 28 (up) / 59 (g_4687b0, +0xb9), delta pointer local
 // 136. Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 3 r385 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 1025; control 163 at 757 B).
+// Forms: both side vectors by member subtraction as 0x16a040 itself writes them 163 (same code); that with the radius
+// read from the definition at the test and in every product 188 (737 B), with both start points ahead of both end
+// points 182 (741 B); the radius field at every use with the vector helper kept 188 (737 B); the delta declared ahead
+// of the side and the up pointer 163, and filled ahead of the up pointer 163 (same code each). Still BLOCKED-BY
+// 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2917,6 +2923,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // velocity pointer 1048; contrail `> 0` 983. /Ob2 diagnostics automatically expanded 0xfaa30 at sites 1 and 5 and recovered
 // the entry through O[0..76] while keeping all 30 matched file peers MATCH, but also expanded site 4 and 0x24590 (1074 at
 // 37/39 calls; with full inline depth 1121 at 33/39 calls, 4536 B). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 3 r385 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xf87f0 MATCH, 0xfaa60
+// 1125; control 1025 at 4694 B, aligned 786, masked 401: 0xf87f0's match moved this caller from 982). The listing desyncs
+// at retail's first expanded 0xfaa30 site. Forms: a pointer to the target record for the three target reads, as
+// 0xf87f0 writes it, 1025; the aim difference through vector3d_from_points3d as the movement line has it 1025; both
+// 1004 (4682 B, aligned 834, masked 386; the same with other names; plain-confirmed) - a lead, not kept: neither part
+// moves alone and the change lands as a schedule shift in the rotating branch, past the desync; both with the pointer
+// at function scope 1016; the guidance dot summed i, j, k 1025 and the speed through magnitude3d 1025 (same code each).
+// BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3642,6 +3656,20 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // the response flags local typed `dword` 1193; the response selection as one conditional expression initialising the
 // type 1125 (same code); the game mode local typed `char` (the field's type) 1169 (4792 B); the direction declared
 // bare and assigned from the velocity 1125 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane GC r71 (22 compiled untried fast trials across 2 batches with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560,
+// 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 all MATCH except the projectile_normalize trial, 0xf8eb0 982, 0 caveats;
+// control 1125 at 4808/4828 B, +0x2, fr=0x21c, al=619, mk=419; body unchanged): impact velocity-noise multiply order
+// (and unary minus), bounce `velocity += reflected - displacement`, `bit_vector_set` on impact parameters and on
+// settle bits 4/14, `word` response/potential-response fields with `short response_type`, inline `(real)` falloff
+// cast, typed struct fields in place of raw byte offsets, `vector3f_add_scaled` bounce parallel, `4 || 5` bounce test,
+// and loop-scoped `dword i` all tie 1125 (4808 B, same code except `4 || 5` al=620); retail sound-request store order
+// 1125 (al=672); bounce `dot3f` (either arg order) 1142 (4792 B, al=609); `mode` local at all four checks 1145
+// (fr=0x220); falloff `*=` then `PIN` 1152 (4792 B); reusing `settled` at the second check 1155 (4784 B, fr=0x220);
+// combined bounce `reflected` without separate parallel/perpendicular scales 1165 (4792 B); `projectile_random_range`
+// or `function_259d0` with `0.0f` lower bound for impact velocity noise 1193 (4808 B, `function_259d0` al=614: matches
+// retail's `fld` ahead of the random step and `fstp st(0)`; same 1193 with `function_11ce20` arg swap and named
+// fields); single-return `i*i + k*k + j*j` `projectile_normalize` 1223 (4792 B, breaks 0xfa580 and 0xfbd40). Body
+// unchanged at 1125; still BLOCKED-BY 0xfaa30.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

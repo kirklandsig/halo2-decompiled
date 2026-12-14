@@ -863,6 +863,18 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (42 B, 77, spurious status-code padding, NOT kept), and `== S_OK` with preset failure locals 90 (38 B, 72, branch
 // padding, NOT kept). The inner palette create helper stays out of line in every straight-line form; still BLOCKED by the
 // link-wide inlining threshold. Body unchanged at 99.
+// M3 lane GC r72 (12 compiled untried fast trials with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout, 0 caveats; control 99 at 30/95 B, 0x1d3f0 77;
+// body unchanged): nested 3-arm `SUCCEEDED(hr)` with `D3DDevice_CreatePalette`, two separate failure returns on
+// `D3DDevice::CreatePalette`, direct `out` `SUCCEEDED(hr) && *out != NULL` early return via `D3DDevice_CreatePalette`
+// or `IDirect3DDevice8_CreatePalette`, and direct `out` `bool created = SUCCEEDED(hr) && *out != NULL` with
+// `if (!created) *out = NULL` on `D3DDevice::CreatePalette` all score 83 (`46 B`, `0x1d3f0` 77: status-code padding
+// with creation still out of line, NOT kept); nested 3-arm `hr == S_OK` on `IDirect3DDevice8_CreatePalette`, `*(out + 0)`
+// with `(unsigned long)index` pointer-add and success-first flag-first tail, advancing a local `D3DPALETTESIZE const *`
+// pointer, preset failure locals with success-first 2-arm override, and a file-local `__forceinline` table-index-output
+// helper all stay 99 (`30 B`, `0x1d3f0` 77); per-arm `*out` stores with preset `created = false` 97 (`32 B`, 77) or
+// preset `created = true` 101 (`28 B`, 77). The palette creation stays out of line in every straight-line form; still
+// BLOCKED by the link-wide inlining threshold. Body unchanged at 99.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

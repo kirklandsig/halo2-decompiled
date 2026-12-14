@@ -2313,6 +2313,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `source->entries` + early `first`, and ties the rebuilt 402 lead (`2124 B, fr=0x2c`, both scans or scan 2 alone);
 // direction interpolation via `vector3d_from_points3d` + `point_offset_along_vector` ties 418 on HEAD. Body unchanged
 // at 418.
+// M3 lane 1 r244 (fast screen with 0x22750, 0x22c30, 0x24550 and the caller 0x23690, MATCH each run; control 418 at
+// 2094/2122 B, frame 0x1c). A forced-ranking search (16 single decisions): best 409 (one scratch pick), every one
+// keeps the frame 0x10 short of retail's. Forms: the offset declared at the top of scan 2's loop body 418; the delta
+// declared at function scope 418; scan 2's index named `j` 418 (the three the same code); the fallback vector declared
+// at function scope 593 (2082 B); the opposite index and distance declared ahead of the samples local and the delta
+// 593 (2095 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -776,6 +776,15 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // retail's exact `shr al, 5; not al` order and folds all four `+0x14` adds at 810 (`3691 B, +0xd9, mk=36`, flipping
 // `object_speed`'s x87 sum order); `~((byte)flags >> 5) & 1` / byte-pointer shift-not 1054; reordered `0x1da6d0` alone,
 // explicit top byte offsets, and `j*j + k*k + i*i` for `other_speed` tie 825. Body unchanged at 822.
+// M3 lane 2 r230 (H2M_FAST with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550,
+// 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH each run; control 822 at 3659/3691 B, +0x2, al=349, mk=115): the other object's
+// damageable flag set `true` in an `else` arm with no initialiser 700 (3659 B, al=349, mk=116: positional only, and an
+// initialiser in the else is match-only); `bool other_damageable = true;` right after the immovable flag's declaration
+// 892 (3707 B, +0x29, al=190, mk=77) and at the top of the contact loop body 923 (3707 B, al=191, mk=78), both
+// declaration moves (match-only); the tail immune-bit test ahead of the impulse thresholds 881 (al=641); the
+// fixed-contact entry guard testing the object's damageable flag ahead of the immovable flag 822 (al=352; retail
+// tests immovable first). The two tail loops differ only in scratch order around the register argument (retail loads
+// the 0x184060 surface index into EAX and reloads EAX for the first argument after the pushes). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
