@@ -2738,6 +2738,17 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // available` gives 834 with `result = false;` (`2792 B`) and 845 with early return (`2776 B, mk=457`; + `if (!balance)`
 // + `add_mask` early return 865); NOT kept: drops retail's `xor esi, esi; jmp` excess clamp (0x7ea6c) and shrinks body
 // away from retail's 2828 B. Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
+// F606: +0x2 frame and expanded opening lookup remain. Output player list, group record or group
+// pointer, input machine list, roster or roster pointer, shared hopper fields all 855. Team record
+// pointers in the three selectors 852 (2808 B, gain 3, held as a patch). Type 5 bounds through
+// function_193340/193370, spread through function_193400, or all three 926/855/926. Eligibility
+// through function_1934d0 for bounds, spread, all limits or all with team calls 880/855/880/977.
+// Word request flags, availability bit, guest number field or XOnlineUserGuestNumber all 855.
+// Start false, set true and scan on acceptance, then rate on success 968, both lookups as calls
+// 968, also max with function_1931a0 918. Two dword histogram clears with that max or the shared
+// player call 876/876, also variant_upper_place 976. Capacity result before scan 945, exit before
+// or after scan 900/904. Dword clears recover frame 0xb4 at +0x44, but all nine acceptance forms
+// give ret 8 and lose 0x6d4c0 and 0x73530.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
