@@ -3173,6 +3173,28 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // z adds the radius from memory, but in XMM0 with an extra address add.
 // Held as patches. Order, dispatch, one-use step bit, one-caller helpers,
 // tangent grouping and grouped inputs require a match.
+// With count and collected split, both unsigned 410, short count / slot / both
+// 415/410/415, byte slot / count 416/467. Array header with cursor / indices
+// 495/555, live bounds 495/553, also function_1f087b 495/554. Horizontal pair by
+// dot_product2d_components for desired square / candidate / tangent / all
+// 414/410/425/428. function_293d31 for speed / tangent square / both 410 each,
+// tangent projection / all 425 each. function_11c471 for preferred / fallback /
+// both normals 410 each, tangent 425, plane / all 468 each. At 425 zero starts
+// in XMM6 but direction.j stays on the stack.
+// On the held 4, function_293d31 for direct / separate speed or tangent square
+// alone 6 each, square with either speed 4 each. Horizontal pair throughout by
+// dot_product2d_components 51. Typed state and request with fields / point / z
+// address / movement reference / scalar references / point and radius 10/10/10/
+// 14/10/10. Loop initializer sum / increment with index before the bit 115/117,
+// after it 4/6. Header with saved z / movement / point / radius or bit in header
+// 12/10/383/12/115. Bit read with z / radius / point returning either 12/12/383,
+// updating z 6. Bit inside sum with z / radius / movement / either address
+// 8/8/6/4. Live size between z and radius in either order around the bit 12,
+// between pointer and sum 10. Center by point_out_11ea30 with unit axis /
+// displacement / in place / separate scale 6/97/401/103. At 97 z reaches XMM7
+// but radius goes through XMM0. At 4 movement still precedes size at 0x1f290f
+// and XMM7 starts with radius. Held as patches. NOT kept: order, count dispatch,
+// one-use step bit, one-caller helpers and tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

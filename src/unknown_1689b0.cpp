@@ -3183,6 +3183,20 @@ real magnitude3d(vector3f const *v);
 // (`2884 B, fr=0xb964, cur=ebx, rel=0xe8`); 3-statement `k,j,i` `side` dot + 3-statement `i,k,j` `amount` (with
 // `cross3f` or `a`-first `i,j,k` `perpendicular`) 590 each (`2893 B, fr=0xb964, cur=ebx, rel=0xec`). Body unchanged
 // at 343.
+// M3 lane GA r143 (18 untried compiled fast trials + 2 repros with same-file peers 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH every run, 8-peer control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8, al=205, mk=75,
+// 0 caveats; body unchanged): on HEAD (6 trials): unary `-` on `distance`/`amount`/`radius` and declaring `face_hit`
+// ahead of `hit` both tie 343 (same code); flipped `vector3d_from_points3d(&middle, &positive, &half)` 331 (`2887 B`,
+// NOT kept: against retail's `middle - positive` and worsens `al=221, mk=94`); `vector3f_add` for `face_sum` and
+// `edge_sum` tallies 490 (`2880 B, rel=0xec`); shared `vector3f ray` 640 (`2919 B, fr=0xb958`); `short index` outer
+// prism loop 646 (`2933 B, +0x13`). On held `112` (repro 112 at `2875/2882 B, al=148, mk=24`), `T13`, and `164` (repro
+// 164 at `2867/2882 B, fr=0xb964, rel=0xec, ek=xmm0, al=137, mk=35`; 12 trials): on `112`, `vector3f_add` tallies 191
+// (`2863 B`), shared `ray` 601 (`fr=0xb958`), `short index` 614 (`+0x13`); on `T13`, retail-operand `i,j,k`
+// `perpendicular` ties 466 (`2875 B, ek=xmm2`), pre-evaluating `n.j * edge.k` (alone `580`, or with `edge.k * n.i`
+// `590`, also `590` with 3-statement `j,k,i` `side` dot) still keeps `ek=xmm2`; on `164`, unary `-basis_dot_xzy` ties
+// 164, 3-statement `j,k,i` `side` dot 172 (`al=145`), `cross3f(&relative, &edge, &side)` with `> 0.0f` 177 (`al=153`),
+// 2-statement `along` 568 (`2880 B, ek=xmm0`), and both `point2f const &` vertex refs 593 (`2843 B, fr=0xb960, cur=ebp`).
+// Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

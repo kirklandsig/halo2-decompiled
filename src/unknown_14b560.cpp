@@ -3082,6 +3082,19 @@ static __forceinline long player_round_ticks(real value)
 // al=388, mk=195`); idle `max_angle` local 658 (`2731 B`); dropping `__forceinline` on `player_clear_weapon_view` and
 // `player_round_ticks` outlines them at 776 (`2663 B, 35/33 calls`, breaks `0x14d3a0`). Still BLOCKED-BY contributor
 // `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r142 (16 untried compiled single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH every run,
+// 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/714 insns; body unchanged):
+// conditional `bool local_85417d = false; if (weapon != NONE) ...`, dropping the `seat_index` local, scoping only
+// `request_16` or only `request_1b`, `!(first + second > remaining)`, storing `rest = 0` ahead of `idle` in the
+// activity block, and dropping the three target references all tie 649 (`2740 B, fr=0x6c`); unifying all action clears
+// to 16-bit `actions &=` 650 (`2740 B`); calling existing `function_cd660(unit_index)` 650 (`2740 B, 34/33 calls`,
+// stays out of line); `if (idle > first) idle = first;` 653 (`2736 B`); unifying all clears to 8-bit `input[0x1c] &=`
+// 658 (`2731 B`); dropping the `victim` local 663 (`2744 B, mk=185`); two melee bools (`lunge`/`apply_cooldown`) 677
+// (`2758 B`); bitwise `|` `first_activity` 702 (`2736 B`); conditional `bool moving = false; if (...) moving = true;`
+// alone or paired with conditional `local_85417d` recovers retail's `fr=0x74` at 743 (`2689 B, +0x3, mk=186/184`,
+// `0xccd20` still expanded). Still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags. Body
+// unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
