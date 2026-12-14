@@ -1655,6 +1655,14 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // (`1628 B`); case 3 unified sum `short decrement` 451 (`1600 B, fr=0xa0, +0x6`). Every form keeps `ret 4` (`0x1e34e0`
 // 25); blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body
 // unchanged at 404.
+// M3 lane 15 r227 (reduced-image screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210 and
+// 0x2641c0, MATCH each run; control 404 at 1624 B). The allocator splits the actor index into five pieces; the loop's
+// piece has a negative register benefit (every use there is a push, which can read the stack), so it is never
+// coloured and the index stays a stack argument whatever holds EBX; in retail's expanded sampler the actor row offset
+// is the entry one kept in a stack cell, so the expansion adds no arithmetic use of the index either. Forms: `update`
+// declared ahead of `sample` 402 (1620 B, under the bar); the tracked-prop test named once and used twice 437 (1620 B,
+// frame 0xa0, still `ret 4`); case 1 as an early break 404; case 2 without the else after its goto 404; the tail as one
+// exit storing the maximum once 404 (the last three the same code). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
