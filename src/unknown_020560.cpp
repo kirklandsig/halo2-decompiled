@@ -2391,6 +2391,17 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `second` / early `opposite` all tie `398`; reused `closest_distance` + early `fraction` gives `399`). Typed BSP
 // pointer on HEAD ties `418`; pointer-returning file-local point-difference helper on `offset` or `delta` gives `548`;
 // `vector3f_add_scaled(-1.0f)` for `delta` ties `402` (`ox=5`). Body unchanged at 418.
+// M3 lane 16 r271 (fast with 0x22750, 0x22c30, 0x24550, 0x146020 and the caller 0x23690, MATCH each run; control
+// 418 at 2094/2122 B): the 398 form (scan 2 and the tail on `source->entries`, a second difference vector summed by
+// length_sq3f, `if (second) ... else` tail, `inline` on 0x22c30) re-measured 398 (2124 B, frame 0x2c, scan 2 walks
+// two sample pointers as retail does); on it, the best-update assignments swapped in both scans 399, `nearest != i`
+// 398, one `distance` local shared by both scans 398, both vectors declared together 398, scan 2 skipping the nearest
+// sample with `continue` 398; the one-vector form on `source->entries` 635 (2051 B, frame 0x20). The 399 form (samples
+// local, second vector, add_scaled delta) re-measured 399 at 2108 B. Reading: the two-pointer scan is what costs
+// `nearest` its register (in memory on every `source->entries` form): the allocator ranks it -15 in its first pass
+// (+122 referenced, -137 live but unreferenced over 25 blocks), where this body's one-pointer scan leaves it at 24 with
+// EDI (its loop-end reload counts +9 where the two-pointer loop end counts -14); a forced-ranking search on the 398
+// form (16 single decisions) found nothing better than 397. Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

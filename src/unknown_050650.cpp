@@ -2963,6 +2963,16 @@ struct s_actor_looking_turn_request
 // (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
 // (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
 // 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane 13 r234 (fast screens with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442 at 2016/2020 B, +0x2). Reading: retail's aiming arms all end in jumps straight into the
+// valid-true path (0x2984b2) or the valid-false path (0x298555), so the shared `test bl, bl` is reached only from the
+// marker arm, which falls into it; ours lets the case 2-4 state-7 arm fall into the shared test, and the join is laid
+// out after the last arm. A noinline declaration of 0x1fdd90 in this file only (diagnostic, reverted) leaves it
+// expanded (442, same code); in its own file (diagnostic, reverted) 591 at 1952 B, as before. Forms: case 1's two
+// stores as `valid = idle = true;` 442; case 2-4's cosine stored ahead of allow_turn 442; the unrestricted block's
+// flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
+// looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
+// 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

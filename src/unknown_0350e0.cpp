@@ -7108,6 +7108,17 @@ void function_32ce0(long object_index, real opacity)
 // the two colour copies as separate vector3f assignments 293. Still differs: the rectangle's shared widened copies,
 // the two default blocks laid out inline where retail puts them after the return (0x4a68f, 0x4a703, jumping back to
 // 0x4a647 and 0x4a677), the index in eax with the frame in edx, and the clamp registers.
+// AC744, opening 303. Calling clamp_4a1e0 in each mapping with the projected x fields and reversed y values
+// 286, with x copies 287. PIN there 289 either way, with direct screen fields 298. PIN on the fields before
+// mapping 306, on the edge locals 303, x in place 307. One-use offsets or mapped results 290 each, held as
+// patches. Named clip extents 285 held as a patch (two reciprocal multiplies per axis replace four divides).
+// Long or real screen spans 310/311, box2f or two real_bounds 303, x clamped in place 306, origin first in
+// the sums or clip offset first in the products 303. Paired scale loop 307, function_28f500 304,
+// scale_particle_vector_2b 304. Typed 0x110 entries, 0x88 frame, both, shape halfword or color3f pair 303.
+// Low-word subscript 349 and copying corresponding channels together 362 fix the 0x31170 setup but give
+// movzx in the lookup or lose the EBX save. Unsigned slot at +0x54 346, second colour with intensity 337,
+// reading the fade or its cap once 348 each. The 286 clamp_4a1e0 form was not kept at review:
+// a helper with one caller is kept only inside a byte match.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

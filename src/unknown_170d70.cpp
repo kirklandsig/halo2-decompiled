@@ -1803,6 +1803,24 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // at use, with planar_scale to a separate vector or in place 341/352/343 or 327/352/361.
 // All eleven raise 0x22850. Copy the final forward from the field or transform result 382/382,
 // with dot3f 374/374. Start the residual with that direction 347, with dot3f and vector3f_scale 331.
+// M3 lane GA r146 (23 untried compiled fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and
+// 0x1c3770 MATCH every run plus 0x22850 on shared-header trials, 0 caveats on 0x171d90; control 199 at 1468/1464 B,
+// +0x2a, fr=0x50, 359/359 insns, al=195, mk=129; body and header unchanged): in shared `rotation_from_axis_sine_cosine`
+// (`include/vector_products.h`, restored): `axis->i * (t * axis->j)` 208 (`0x22850` 144), `axis->j * (t * axis->i)`
+// 199 (`0x22850` 126), `t * (axis->i * axis->j)` 210 (`0x22850` 144), `axis->n[0..2]` 199 (`0x22850` 126),
+// `forward.j` before `left.i` 201 (`1470 B, 0x22850` 126; + `axis->i/j * tk` 201, `0x22850` 126), and moving
+// `real tk = t * axis->k` ahead of `matrix->left.j` with `forward.j` before `left.i` 191 (`1472 B, al=183, mk=98,
+// 0x22850` 126; NOT kept: match-only statement order and +4 B away from retail). Single-file follow-ups on a file-local
+// copy of `rotation_from_axis_sine_cosine`: moving `real tk = t * axis->k` ahead of `matrix->left.j` alone 179 (`1470 B,
+// 360/359, al=173, mk=86`: fixes the second-rotation `squares`/`sine_axis` stack-slot swap while keeping the first
+// rotation's `left.i`-first order; NOT kept: match-only declaration move and +2 B away from retail, held as a patch);
+// adding `forward.k` before `up.i` 249 (`1464 B`), `left.k` before `up.j` 199 (`1470 B, mk=92`), all three store swaps
+// 257 (`1471 B`), `tk` and `tki` before `left.j` 226, `tkj` before `up.k` 310 (`+ forward.j` first 307), and `k,j,i`
+// diff on the 191 form 193. Body-only forms: two scalar angles instead of `point2f angles` 287 (`1465 B, fr=0x54`),
+// double `tan((double)(...)) / view->aspect` 357 (`1494 B`), Rot-2 `(real)sin`/`(real)cos` 294 (`1464 B`),
+// `vector3f_assign` for `diff` 274 (`1464 B`), a file-local inline deviation helper taking the saved forward vector by
+// value 376 (`1495 B`), a file-local matrix-vector helper summing `up`, `left`, then `forward` 199 (same code), and one
+// taking the matrix by const reference 282 (`1472 B`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
