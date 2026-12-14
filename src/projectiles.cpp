@@ -3412,6 +3412,19 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // (`+0xb8`) in settle 1146 (`4808 B`); dropping `mode` local 1169 (`4792 B`); existing `dot3f` for `impact_cosine` 1202
 // (`4840 B`); named falloff `fraction` without `else` 1219 (`4792 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and
 // `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
+// M3 lane GC r83 (15 compiled untried fast trials across 2 batches with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
+// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control
+// 1125 at 4808/4828 B, +0x2, fr=0x21c; body unchanged): inner `(real)(1.0f - ...)` falloff cast inside `PIN`, double
+// `mode == 4` check in effects guard, and unary-minus `i,j,k` `impact_cosine` all tie 1125 (`4808 B`); existing
+// `bit_vector_set` on `damage.flags` bit 3 1131 (`4808 B`); `vector3f_add_scaled` bounce parallel + combined
+// `parallel * parallel_scale - perpendicular * perpendicular_scale` 1131 (`4828 B, fr=0x228`); zero-init `position` +
+// `const` response + explicit empty cases 2/4/5 in tail switch 1150 (`4868 B`); existing `bit_vector_test` on
+// definition/projectile flags 1154 (`4792 B`); combined bounce `reflected` keeping `parallel_scale`/`perpendicular_scale`
+// 1165 (`4792 B`); multi-use falloff `scale` local inside `PIN` 1170 (`4792 B`; with `else` 1210 at `4844 B`);
+// multi-use `point` / `normal` pointer locals 1172 / 1196 (`4828 B`); `c_type_47f957 material` local 1198 (`4840 B`);
+// multi-use falloff `fraction` inside `PIN` 1233 (`4776 B`); existing `function_1895f0` in sound loop 1250 (`4692 B`,
+// stays out of line under `/Ob1`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize`
+// `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
