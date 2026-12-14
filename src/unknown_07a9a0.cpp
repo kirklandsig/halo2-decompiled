@@ -2671,6 +2671,14 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // add_mask minimum tie 855 (same code; + `function_1934b0`/`1934d0`/`1933d0` 859 at `2804 B, al=769, mk=432`); group
 // `rating` local + `function_1934b0` inner guard 880 (`2780 B, fr=0xd4, al=754`). Still BLOCKED on the cross-TU inline
 // split (`0x192e60` expanded at top while `0x193300` and `0x631f0`/`0x63220` stay out of line). Body unchanged at 855.
+// M3 lane 1 r244 (fast screen with 0x631f0, 0x63220, 0x73530, 0x1932c0, 0x193300 and 0x192e60, MATCH each run; control
+// 855 at 2796/2828 B, +0x2): adjusted rating seeded from the rating local 855 (same code); team count and size declared
+// ahead of the party block 842 (2808 B, a declaration move); first/last declared in the other order 855; rated count
+// bumped before the sum 855; party-count test ahead of the spread test 831 (2792 B, statement order, mostly frame-slot
+// shifts); the group loop's inner bound read from the summary's player count 841 (2808 B, retail reads the output's
+// count at +0xc); those two leads with the early team pair 838; total count bumped first 855; histogram clear ahead of
+// first/last 855; adding-group flag declared at the top 843 (2812 B). All gains are order or second-read forms, none
+// kept. Still BLOCKED on the cross-TU inline split. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
