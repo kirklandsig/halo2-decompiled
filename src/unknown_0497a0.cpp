@@ -1294,6 +1294,11 @@
 // 538 (`2622 B`). On GC r53's held `422` base (repro 422 at `2622 B, fr=0x58, al=287, mk=111, fx3=1`): `f5c` tail-merge
 // 424, + scalar `k * s.i` 424 (`mk=123`), + `switch (source->type)` 438, + `p0/p10` before `f0c` 426; plain `cross3f` on
 // `w` 423. Body unchanged at 536.
+// M3 lane 3 r386 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B): the two zero stores of f2c and f3c chained (`result->f2c = result->f3c = 0.0f;`) in both arms 535 (one point,
+// under the bar); v3 chosen by an if / else-if chain 718 (2680 B); both shape pointers as conditional initialisers 710
+// (2657 B); the wave scales written constant first (`0.03f * s0`, `0.025f * s1`) 536 (same code); the colour level kept
+// in a local and stored to `*mode` once after the three arms 593. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

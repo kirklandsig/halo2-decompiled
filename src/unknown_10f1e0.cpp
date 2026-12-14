@@ -2910,6 +2910,33 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // play-and-sample helper outlines at 729 (`3342 B, 42/41 calls`); `for (i != 3)` (alone or with `0.0f > ratio`) and
 // `for (3 > i)` all 746 (`3350 B, fr=0xd0, 2 fpatan`, loop `channel_play` still expanded). Still BLOCKED-BY
 // overlay-loop `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GC r82 (full-check verified BYTE MATCH 0 at 3403/3403 B, 0 differing targets, 0 demoted, all 6 matched peers
+// 0x10f890/0xb6760/0xcd660/0x111590/0x113410/0x1130f0 MATCH and 0x111650 unchanged at 548, HELD AS A PATCH because it
+// loses the known layout flipper 0x185be0 at score 2 — zero other losses across all 12,678 matched functions; 0x1c4590,
+// 0x24cf66, 0x214ac0 and 0x214b80 all stay MATCH; body unchanged at 677). Control 677 (3405/3403 B, +0x24, fr=0xd4,
+// 43/41 calls, 0 fpatan, al=293, mk=143). Three structural findings close 677 -> 0 without pragmas, dummy locals or new
+// helpers: (1) passing a local channel pointer (`c_animation_channel *overlay_channel = &channel;` inside the overlay
+// block, two uses) removes VC7.1's `&local` inlining bonus and keeps overlay-loop `channel_play` (0x1cb490) out of line
+// with retail's exact 41 calls and 2 fpatan (`755` on clean HEAD with `for`, `531` on the held 2-statement ratio base);
+// (2) replacing the hand-written `matrix.left` cross product with existing `cross3f_staged(&matrix.up, &matrix.forward,
+// &matrix.left)` (`include/vector_products.h`) plus 2-statement `x,y,z` `project_112070` removes both extra `left.k`
+// reloads and all `xmm7` uses, hitting score 4 in both fast and plain checks (`3403/3403 B, +0x631, fr=0xd4, 849/849
+// insns, al=0, mk=0`, differing only in `j*j` before `i*i` inside inlined `function_11df30`); (3) replacing raw
+// expressions with existing repo helpers and typed fields (`s_unit_definition`, `state->graph_get()`,
+// `state->has_graph()`, `c_type_709360::valid()` including typed `periodic_animation` at control+0x34, `word_flags_set`
+// x4, `bit_vector_test` x2, `function_111651(&channel)`, `unit_weapon_view_get`, and a `model` local for the nested
+// `TAG_BYTES` lookup, plus the hand-expanded `/Ob1` `0xcd660` check via `unit_weapon_view_get`'s `current_weapon_index`
+// and `next_weapon_index` fields) advances VC7.1's `OPadd` reassociation symbol counter past its +195-symbol wrap
+// threshold (`i*i` before `j*j`, periodic width ~341, same mechanism as `0xc7840`), yielding exact MATCH 0 without
+// editing `function_111651` or using `vector2d_from_points2d` (held as a patch due to layout flipper `0x185be0`).
+// Other trials: on clean HEAD (`677`): `word_flags_set`, `bit_vector_test`, `channel_start_out_of_line` at `0x10c`,
+// `overlay_channel` with `do/while`, `fabs(0.5f - ratio)` and `half = 0.5f` all tie 677; `switch` on `0xe0000c2`,
+// early-return/goto tail, `periodic_animation`, inline `PIN`, `0x10c` OR flags and Yoda `0.9999f` weights all tie 677;
+// `cross3f_staged` alone on HEAD 742 (3454 B, fr=0xdc, also with `s_unit_definition` 742); `active` switch/if clear 669
+// (NOT kept: flag set inside test); outer `!(ratio < 0.0f)` 676; tail flags `if/else` 687; `channel_start` at `0x10c`
+// 679/706/747/779. On the `score 4` base: `1stmt_zyx` 24; `3stmt`/`1stmt_xyz`/plain `inline` `project_112070`/two scoped
+// `projected`/`full_scratch`/`point3f`/`function_0b6760` all tie 4; `ikj` 36, `kji` 45, `jik` 532; `ret_by_val` 630;
+// inline projection sites 525; plain `inline` `bounds_112070` 1107-1122 (outlines). Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

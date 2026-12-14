@@ -3213,6 +3213,28 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // but radius goes through XMM0. At 4 movement still precedes size at 0x1f290f
 // and XMM7 starts with radius. Held as patches. NOT kept: order, count dispatch,
 // one-use step bit, one-caller helpers and tangent grouping.
+// function_292220 on negative normals / desired scale / plane / tangent / both
+// projections / all 410/410/468/425/468/468. At 425 zero reaches XMM6 but
+// direction.j still comes from the stack. function_28f500 on desired / tangent /
+// direction copied from tangent 410/447/516. function_28e774 on step / relative /
+// both / plane 410/410/410/468. flock_add_direction on step / relative / both /
+// plane / all 410/410/410/417/417. With function_292220 on tangent, plane by
+// flock_add_direction / signed normal in direction / scaled normal subtracted
+// in direction / separate signed correction 427/440/468/440. function_184442
+// on tangent alone / with function_292220 415/362. The 362 adds x87 stack
+// products and pops, 2093 bytes. NOT kept: both parts regress alone, changed
+// precision and length. Held as a patch. With function_292220, function_29419d
+// alone / with function_1f087b / function_1f087b with normalize3d 425/424/424.
+// dot_product2d / dot_product2d_stepwise for tangent 425/425, all three
+// horizontal-first sums 430/428.
+// On the held 4, function_28f998 into center / offset by initializer 97/16,
+// real_point3d_set 107/10 or function_28f9e1 97/14. Raising the set center
+// in place 103/107/103, copied center with function_28f9e1 402. Vertical
+// component after function_28f9e1 with direct / set / copied base 103/103/402.
+// Pointers or references to the movement slot with point / point through
+// query and slope / z 383/383/10 each. At 10 movement still precedes count
+// and z adds to radius. Held as patches. NOT kept: order, count dispatch,
+// one-use step bit, one-caller helpers, grouped inputs and tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

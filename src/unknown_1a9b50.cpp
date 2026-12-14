@@ -425,7 +425,7 @@ bool unit_submit_entry_request(short fallback_index, short entry_index, long uni
 long function_1469f0(real arg_0);
 real function_30bf0(vector3f *arg_0);
 real normalize2d(point2f *arg_0);
-extern point2f *g_468778;
+extern vector2f *g_468778;
 
 struct s_1aa751
 {
@@ -575,7 +575,7 @@ bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 				{
 					*local_18 = *(point2f *)&local_0->unknown290;
 					if (normalize2d(local_18) == 0.0f)
-						*local_18 = *g_468778;
+						*local_18 = *(point2f const *)g_468778;
 				}
 				if (function_e6900(local_0->unknown018, &local_17))
 				{
@@ -777,7 +777,7 @@ bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 					{
 						*local_29 = *(point2f *)&local_1->unknown290;
 						if (normalize2d(local_29) == 0.0f)
-							*local_29 = *g_468778;
+							*local_29 = *(point2f const *)g_468778;
 					}
 					if (function_e6900(local_1->unknown018, &local_28))
 					{
