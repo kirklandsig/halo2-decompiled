@@ -3070,6 +3070,18 @@ static __forceinline long player_round_ticks(real value)
 // `TEST_FLAG` on seat bit 11 and weapon `+0x12c` bits 12 and 3 669 (`2724 B`); calling `function_e68c0(unit_index,
 // 0x16)` directly 799 (`2594 B, fr=0x4c`, stays out of line). Still BLOCKED-BY contributor `0xccd20` expanding here
 // and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r140 (14 untried compiled single-file fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH except as noted, 0
+// caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/714 insns, al=490, mk=207; body
+// unchanged): passing `short user_index` to `player_clear_weapon_view` under a caller `!= NONE` check, `SET_FLAG` at
+// all 6 player flag sites, a two-use `grenade_index` local in the `0xccd20` block, swapped melee position declarations,
+// nested `if (lunge)` after `function_e6900`, `accepted = false` init, `0 > ticks` with `first < idle`, reordered
+// `first_activity`/`second_activity` `||` operands (`al=496, mk=213`), `bool moving` declared at idle-block top with
+// direct assignment, `TEST_FLAG` in `state == 2` and target latch, and a two-site file-local inline weapon-flag helper
+// all tie 649 (`2740 B, fr=0x6c`, `0xccd20` still expanded); melee arm-3 direct `allowed` assignment 658 (`2742 B,
+// al=388, mk=195`); idle `max_angle` local 658 (`2731 B`); dropping `__forceinline` on `player_clear_weapon_view` and
+// `player_round_ticks` outlines them at 776 (`2663 B, 35/33 calls`, breaks `0x14d3a0`). Still BLOCKED-BY contributor
+// `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

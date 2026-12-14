@@ -1965,6 +1965,22 @@ struct s_physical_block_iterator
 // `case 2`/`default: better = false` `206`, `better = !have_best` `231`, 3-return case-0 `212`, inline `max` `204`,
 // `if`-clamped ages `361` (`scEDI=1`), `limit_index = type` clamp `63`, early `return result` `349`, `if (pages < limit)`
 // closing clamp `347`, and `pages <= candidate->pages` `58`. Body unchanged at 201.
+// M3 lane GA r139 (35 untried compiled fast trials across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD, two-stage insertion without helpers gives 212 (`1227 B`, single-`if`
+// duplicated-head) / 215 (`1228 B`, split-stage) and 227 / 226 with dual `MAX(x, 0)`, a `candidate_pages` local
+// gives 213 (`1213 B`), `pages <= candidate->pages` and `limit_index == 0` admission give 202 each, and nested
+// `candidate->time == best.time` case 0 gives 284 (`1182 B`). On the two-stage helper leads (`60` at `+0xcc` with
+// single-`if` duplicated-head insertion and `tail = head = 0`, `65` at `+0x2f9` with split-stage insertion and direct
+// pool lookup, both `1213/1213 B`, `scEDI=0, resEDI=0, ret 0xc`): embedded `(candidate->pages += segment_pages) >=
+// pages`, a `page_size` local in the page-count helper, `bool better = true` without `!have_best ||`, a `block_offset`
+// local or negated `!(>=) && !(<=)` overlap test, outer `next` stepped in the `for` header, an inline `next()` method
+// on the block-iterator struct, adding a `physical` parameter to the case-0 helper, `dword`-returning page-count
+// helper, and passing `long const &page_shift` to the page-count helper all fold to identical `60` / `65`; `limit_index
+// == 0` gives `61`, `pages <= candidate->pages` `62`, `tail = head = 0` after `offset` `87`, `if/else if/else` state
+// dispatch `105`, `limit_index <= 0` first `193`, `best_age` ahead of `age` `210`, `candidate_pages` local `229`,
+// explicit `if (age < 0)` clamping `361` (`1196 B`), and alternative case-0 helpers (`else if (==)` `156`, `<`/`>`
+// early-return `183`, scalar-argument `206`, ternary `212`, `==` early-return `226`/`227`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
