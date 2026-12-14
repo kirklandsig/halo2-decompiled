@@ -4517,6 +4517,29 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // local and 2-use `objects = g_4e0300->data` local both 487 (`2331 B, fr=0xec`). Every trial kept `local_4` spilled
 // and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body
 // unchanged at 336.
+// M3 lane GD r79 (12 untried compiled single-file fast trials with all 14 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and 0x18c060 MATCH
+// every run; control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=314, mk=105; body unchanged): `cross3f_staged`
+// on `&local_8, &local_7`, `quaternionf`/`vector3f` `.n[]` indexing in `function_1275d8`, non-const pointers on
+// `function_1275d8`, `k+j+i` velocity dot term order (alone or with `cross3f_staged`), and `(local_4 & 0xffff) != 0`
+// all tie 336 (identical code); `local_4 >= 1` 336 (`al=315, mk=106`); `z,y,x` position zeroing 338 (`2297 B, fr=0xe8`);
+// dropping `local_17` 472 (`2283 B, fr=0xe8, 536/538`); `(byte)` shift cast 473 (`2306 B, fr=0xec`); a 2-site file-local
+// inline fallback-copy helper 589 (`2164 B, fr=0xec, 498/538`, stays out of line); loop-top stepped `local_1` pointer
+// 614 (`2364 B, fr=0xf0`). Every trial kept `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill /
+// loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GD r81 (14 untried compiled single-file fast trials across 2 batches with all 14 matched peers 0x125b40,
+// 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0
+// and 0x18c060 MATCH every run; control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=105; body
+// unchanged): existing `real_point3d_set` zeroing alone 428 (`2314 B, fr=0xe8, al=342, mk=103`); early `continue` on
+// `!function_14ddc0(local_0)` 448 (`2292 B, fr=0xe8, 538/538`); existing `vector3f_scale` on `local_10` 477 (`2299 B,
+// fr=0xe8`); existing `dot3f` velocity rows 485 (`2327 B, fr=0xec`); 2-use `short seat_index` local 488 (`2331 B,
+// fr=0xec, al=314, mk=92`); existing `vector3d_from_points3d` + `point_offset_along_vector` lerp 492 (`2296 B,
+// fr=0xec`); `function_1275d8` via existing `cross3f` + `vector3f_scale` + `vector3f_add_scaled` (`__forceinline`
+// cross-first 494 at `2259 B, fr=0xdc`, v-first 515 at `2328 B, fr=0xec`; plain `inline` stays out of line at 1018 /
+// 1014 / 1013 with velocity helpers); `local_6` ahead of `local_14` 532 (`2300 B, al=343`); dropping `local_14` 536
+// (`2303 B`); ternary `local_6` in both arms 555 (`2339 B, fr=0xe4`: recovers `local_4` in `EBX` with `test bx, bx`
+// and immediate `-1` compares, but replaces both `cmovne`s with `sete/dec/and` and shifts `EDI` to the state array).
+// Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

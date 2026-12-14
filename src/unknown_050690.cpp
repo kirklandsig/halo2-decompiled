@@ -463,6 +463,17 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // `fraction` clamp with `const` arc/strip/draw pointers 742 (`3694 B`); `k`-loop width and amount ahead of colour/pack
 // 761 (`3677 B`); fade `far_d`/`near_d` multi-use locals 924 (`3662 B`). Body unchanged at 560; still BLOCKED-BY
 // 0x131bb0's expansion at the colour-curve site.
+// M3 lane GA r140 (14 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls, al=133, mk=89;
+// body unchanged): all 14 trials keep 0x131bb0 expanded inside 0x13be80 (or outline the loop body). `real radius` on
+// the 560 body scores 561 (`3694 B, al=129, mk=84`); `memcpy` for `bases[1]`, commuted `radius`-first trig with
+// `angle +=`, a file-local inline colour-curve helper, a file-local staged cross with `b`-first subtractions plus
+// `memcpy`, and `fade` `if/else if/else` with an inner return all tie 560 (`3694 B`, identical code); `k != count`
+// (`al=135, mk=91`) and all four `!=` loops (`al=141, mk=97`) tie 560 (still 24/25 calls); direct all-double
+// `payload->first` facing dot 600; kind-1 distance ahead of endpoint copy 717 (`3661 B`); nested `arc->effect_tag_index`
+// without local 764; dropping `up`/`left`/`forward` pointer locals on 560 865 (`3678 B`); plain `static inline`
+// point-loop and strip-loop body helpers stay out of line at 1315 (`3038 B`) and 1796 (`2585 B`). Body unchanged at
+// 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {

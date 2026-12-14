@@ -21,7 +21,7 @@ source.
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
 | `online_native_test.cpp`, `online_native_test_host.c` | The native test: 142 checks on the loopback interface, making the calls the way the game's callers do, including a session's host and a client in two processes and the system link broadcasts. The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings and starts the second process. |
-| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses). |
+| `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with stand-ins for two pieces the port build lacks (named in the test and below). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below). |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC`. It links them with the host's C library, runs the tests, and lists the names defined. |
 
@@ -257,10 +257,12 @@ checker's listings do not see); stops 5 and 6 are answered only in a
 scratch copy of the tree, so on main's tree the game test stops at 5 or
 6 in its first frames in a map. Stop 9 is retail's own behaviour with a
 gamepad that does nothing at all; the test now moves the stick after
-each jump. Stop 10 is written as a patch for the game source's owner and
-is answered only in the scratch copy; with stops 5 and 6 answered and
-that patch not on main, `--actions 3` stops there on a map with
-vehicles.
+each jump. Stop 10 is written as a patch for the game source's owner;
+since round 236 the test also answers it on the port's side, with the
+game source as it is: a copy makes the faulting aligned SSE moves
+unaligned and goes on (`--no-sse-fixup` leaves that out, and then, with
+stops 5 and 6 answered and that patch not on main, `--actions 3` stops
+there on a map with vehicles).
 
 - **B. The host's connections** (`c_entry_table`'s five front slots) is on
   main, with **3** (`g_502430`'s 16-byte alignment) and **4** (the contact
@@ -415,6 +417,63 @@ drive and leave.
 The port's fault report prints a misaligned SSE read as "signal 11,
 address (nil)". Look at the instruction and its base register before
 taking such a report for a null pointer.
+
+**The port's side (round 236).** What was tried, with the game source
+unchanged:
+
+- *A stack realignment option* (`-mstackrealign`, `-mstack-alignment=16`)
+  cannot help. `function_3009e0`'s frame is already realigned on entry
+  (`and $-16, %esp`, for its 16-byte locals), and the port's compiler
+  gives the buffer an alignment of 1 (`alloca [256 x i8], align 1`) and
+  puts it at 0x17b from the realigned stack pointer, so its address
+  always ends in 0xb. Only the 64-bit x86 targets align a local array of
+  16 bytes or more (their ABI's rule); no 32-bit target does, no compiler
+  option sets it, and `#pragma clang attribute` refuses `aligned`.
+  `port/link.py` has no flags or forced headers for single files.
+- *`-fmax-type-align=8`* (through `port/link.py --flag`) tells the
+  compiler not to assume more than 8-byte alignment through a pointer to
+  a type whose alignment is not written in its declaration. It changes
+  1401 `movaps` into `movups` in the image and nothing else (the same
+  size, addresses and data). The run then gets one step further and
+  faults in `rotate_2da450`, called by `s_extent_transform::compose`
+  with the child's transform cast to `__m128 const *`: `__m128` is
+  declared aligned (port/compat/xmmintrin.h), so reads through it keep
+  their aligned moves. `c_vertex_shape` reads its own vertices the same
+  way. Not enough on its own.
+- *A fix-up in the fault handler* answers it. `system_link_test_host.c`
+  takes the general protection fault (SIGSEGV, `SI_KERNEL`, no
+  address), and when the instruction is an aligned SSE move (`movaps`,
+  `movapd`, `movdqa`, the non-temporal stores) and its address is not on
+  a 16-byte boundary, it makes the move itself with the XMM register in
+  the signal frame and the copy goes on after the instruction. Each
+  place is reported once with its callers (`fixups.txt` beside the
+  copy's `output.txt`, named by the script), with the count at the end.
+  The memory is read and written with `process_vm_readv` and
+  `process_vm_writev` on the process itself, so a bad address is still
+  reported as the fault it is. `PORT_TEST_SSE_FIXUP=0`
+  (`--no-sse-fixup`) turns it off.
+
+With the fix-up, the round's runs on a map with vehicles pass with the
+game source unchanged (stops 5 and 6 aside). Every place made unaligned
+is on stop 10's chain and nowhere else: 8 reads of the transform's
+columns in `function_2deb20` and 6 in `rotate_2da450` through
+`compose`, all from `function_182800`'s vehicle ray. A copy made from
+about 300 to about 35000 such moves in 90 s in a map, by map; each takes
+a few microseconds (4 to 9 us measured), so at most about 0.4% of the
+copy's time. With round 235's source patch the same runs make none.
+
+It covers this whole class of fault in the port's build. The game's
+code is compiled at -O0, where the compiler reads memory into a register
+with a move before it computes. The only SSE arithmetic that reads
+memory in the image is the compat intrinsics, reading the copies their
+callers make on their own (aligned) stack, and the port's own constants.
+An optimised build would fold reads into arithmetic, which the fix-up
+does not decode.
+
+The game source's patch is still the better answer: it costs nothing at
+run time, and the port's own runtime (`port/link.py`'s run image and
+`port/runtime`) has no such fix-up, so the game run outside these tests
+still faults there.
 
 ### Stop 9: a player hangs at the top of a jump
 
@@ -690,6 +749,7 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/system_link_game_test.py --drive-d DIR --clients 3 --actions 1   # four machines, with the buttons
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --one-game   # another map, one game
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 90 --actions 3   # the varied actions, with a vehicle
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 60 --actions 3 --no-sse-fixup   # stop 10 as it faults
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go

@@ -7956,6 +7956,12 @@ public:
 // != NONE) ...` 505 (same code), the held total's rounds as if/else 488 (same code), and the held loop's bound read
 // from the field at each use (no `held_count`) 487 (al=379: positional only, and retail keeps that count in a frame
 // cell). Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, where retail calls it).
+// M3 lane 11 r241 (plain checks only: the reduced image builds this function and 0x159dd0 differently, 516 at 1810 B;
+// control 495). Existing calls where the body writes the callee out: the slot loop's per-magazine rounds through
+// `function_1008f0(m, *slot, true)` 552 (1831 B); the weapon's own dual-wield test through `function_101640` 545
+// (1831 B); both 551 (1831 B); both with the holder's slot through `function_cbd50` 599 (1868 B); the first held
+// weapon's NONE test and dual-wield test as one `held[0] == NONE || !function_101640(held[0])` over one copy of the
+// two stores 510 (1799 B). Body unchanged; still BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9822,6 +9828,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // minimum first and divides by the test's range value held in XMM2, where retail copies the definition to EAX and
 // reads the range again, so its fraction comes first); that expression passed straight to 0x1c9e10 111 (same code).
 // Body unchanged.
+// M3 lane 11 r241 (fast screen; control 62). Reading: retail's stun block reuses the rate it loaded for its test, so
+// loads are shared across blocks there; the shake's computation alone reads through a copy (`mov eax, edx`) that the
+// compiler did not fold into the definition. Forms: the computation through a second block-local pointer copied from
+// the definition 383 (1614 B: the copy is folded, the computation block gives the definition +60 and it ranks 21 for
+// EBX); the three shake fields through a `real const *` to +0x58, indexed, 383 (1610 B, folded as well); 0xc98a0 as
+// (unit_index, type, value, direction) everywhere 56 (re-measured), with a two-use stun rate local 56; that order with
+// both 0x15cbf0 players named ahead of the test 56 (the +0x13c hoist and the stun multiply become retail's, a nop
+// appears ahead of the jump table); that with the shake fields read at each use 385. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -11022,6 +11036,17 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // typed weapon def): i-first or aim-first ray sums 17 (`RAA`), incremental `+=` j-first 13 / i-first 8 (`RAR`),
 // top-scoped weapon def 2 (`RAA`), and `UNIT_DEFINITION_GET(unit)` collapses to the same 381 (`AAA`) / 522 (`ARR`).
 // Body unchanged at 127.
+// M3 lane GB r142 (13 untried compiled fast trials with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090 all MATCH
+// every run, 0 caveats; control 127 at 2229/2229 B, +0xf, 522/522 insns, al=38, ps=RRR; body unchanged): shifted
+// weapon-melee substruct bases at `+0x1ac`, `+0x1a8` and `+0x1a4` all score 123 (`2229 B, al=34, ps=RAA`), + two-use
+// forward pointer for `0x11d000` and `cross3f` 119 (`al=32, ps=RAA`), + forward pointer in `ray.i` 121 (`al=34,
+// ps=ARR`), and `+0x1b0` substruct with `direction_scale` reading `local_67e06b + 0x1b0/+0x1b4` and forward in `ray.i`
+// 130 (`al=48, ps=ARR`, because single-use scale fields do not add a CSE temp ahead of the reach load); `+0x1b0`
+// substruct with `hit_seat` read after `function_cafc0` 121 (`al=40, ps=RAA`, -6 under bar and moves a read past a
+// call); brace-initialized `s_damage_owner` (as in sibling `function_d03e0`) ties 127 (same code); named boarding
+// parent and seat locals 129 (`RRR`); post-join `can_apply` bool 317 (`2242 B`); `case 4` `better` bool 443 (`2220 B`);
+// melee switch slot-index form 407 (`2237 B`); `clamped_scale` local 333 (`2224 B`). Still BLOCKED-BY 0xcbd50
+// (contributor) for the entry. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

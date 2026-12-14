@@ -5398,6 +5398,19 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // 100 (`al=9, mk=4`), dropping `proceed` flag 197 (`1264 B, al=47, mk=25`), `exit_ok: return result;` behind `if
 // (!result)` 243 (`al=21, mk=16`), dropping `acknowledge` flag via `goto` 285, and `switch (state)` 368 (`1275 B,
 // +0x1b`). None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r78 (13 compiled untried fast trials + 1 inline-depth diagnostic with all 14 matched peers/callees MATCH
+// every run, 0 caveats on 0x5e7f0; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged): on clean HEAD (6),
+// `else if (state != 9)`, explicit `else if` ladder over host/timeout/`value4c`/channel-7, named tie-break priority
+// locals, and `if`/`else` for `transition->times[sender]` all tie 295 (`1264 B`); declaring `transition`/`map` ahead
+// of `memcpy` with `local`/`remote` after 303 (`1264 B, +0x22`); `acknowledge` member-state pointer + `channel` local
+// inside `flag1` 304 (`1264 B`). On the match-only `proceed`/`acknowledge`/`invalid`/`owner` flag base (7 untried + 1
+// diagnostic, all `mal1=0`): `if (!result)` wrapper without early `state == 8` return 340 (`1246 B, xor=0`), replacing
+// `proceed` with `bool silent` + `if (!acknowledge && !silent)` 330 (`1264 B, xor=0`), `result = true;` ahead of `same`/
+// `better` updates + outer `done_ret:` 379 (`1222 B, fr=0xe0`), `if (!same && !better) goto disconnected; goto done_ret;`
+// 378 (`1224 B`), `if (!same && !better) goto disconnected; return result;` and comma `if (result = true, same || better)
+// return result;` both 374 (`1228 B`), zero-goto duplicated disconnect 436 (`1185 B, fr=0xe0`), and diagnostic dropping
+// `#pragma inline_depth(0)` 418 (`1310 B, fr=0x100, xor=0, mal1=0`). None emitted `mov al, 1; mov [esp+0xb], al`. Body
+// unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
