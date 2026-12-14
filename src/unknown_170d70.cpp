@@ -1796,6 +1796,15 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // and naming `horizontal_half` both tie 199 (same code); naming `sin_y`/`cos_y` after or before `cross3f` 280 (`1464
 // B`, `sin_y` alone before `cross3f` 219); `cross3f_staged` on the `199` base 205 (`1472 B`); dividing directly by
 // `dot` (`original.* / dot`) 330 (`1468 B`). Body and header unchanged at 199.
+// F602. The ratio store still splits the saved direction at +0x2a. The second cross uses XMM2/0/1.
+// g_45dbc0 for the reciprocal 325. Double dot, double reciprocal or scale_vector_by_double 383/360/345.
+// vector3f_negate_ab and vector3f_add with an aggregate projection, separate or in-place vector3f_scale,
+// nested scale or three distinct vectors 325/351/365/365/362. Only subtraction reads j and k via EAX.
+// In rotation_from_axis_sine_cosine, widen t, tk, both, the three mixed products or all five
+// 388/424/733/744/744. The last three lose both callers. Weight j,k or i,k by the cosine complement
+// at use, with planar_scale to a separate vector or in place 341/352/343 or 327/352/361.
+// All eleven raise 0x22850. Copy the final forward from the field or transform result 382/382,
+// with dot3f 374/374. Start the residual with that direction 347, with dot3f and vector3f_scale 331.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
