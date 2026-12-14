@@ -46,9 +46,12 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
 	void (PORT_HOST_CALL *send_rumble)(void));
 /* every motor off: zeroes the speeds the game asked for in all four ports
-   and has the backend send them before the call returns. For the port's
-   way out of the program: a host may leave a gamepad's motors running
-   after the program that started them has ended. */
+   and has the backend send them before the call returns. For the way out
+   of the program: a host may leave a gamepad's motors running after the
+   program that started them has ended. The runtime calls it itself when
+   the program ends through exit (the first XInitDevices registers it with
+   atexit, so it runs before the port's end of a run); other ways out (a
+   crash, a stop) may call it. */
 void PORT_HOST_CALL port_gamepad_stop_rumble(void);
 
 /* The Linux event-device backend (gamepad_evdev.c). It starts with the
@@ -72,6 +75,12 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
    port_windows_gamepad_library gives the name of the library in use, or
    NULL (none found, turned off, or not started yet). */
 const char *PORT_HOST_CALL port_windows_gamepad_library(void);
+/* every motor the backend has set going is sent a zero speed at once,
+   with no lock taken: for the ways out that run no exit-time function and
+   may come from a thread that holds one (the Windows start-up's crash
+   report and its time limit call it; port_gamepad_stop_rumble is the
+   exit-time way). Nothing when the backend has not loaded a library. */
+void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
 
 /* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
    naming a plain-text file of timed button presses and stick positions,

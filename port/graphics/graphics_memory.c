@@ -26,18 +26,15 @@
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
+#ifdef __linux__
 #include <sys/personality.h>
 #include <unistd.h>
+#endif
 
 #include "graphics.h"
-
-#ifndef MAP_FIXED_NOREPLACE
-#define MAP_FIXED_NOREPLACE 0x100000
-#endif
+#include "../runtime/host_memory.h"
 
 /* ---- the window ---- */
 
@@ -58,24 +55,42 @@ struct port_video_block
 static struct port_video_block port_video_blocks[PORT_VIDEO_BLOCKS];
 static int port_video_block_count;
 
-static void *port_map_at(uintptr_t address, int fd)
+/* The window's two views are one block of the host's memory, which the
+   runtime's host layer maps at both addresses (port_host_map_twin,
+   port/runtime/host_memory.h: an in-memory file mapped twice on Linux, a
+   section with two views on Windows, where the block starts 0x5000 bytes
+   lower so both views sit on 64 KB boundaries; the addresses the device
+   hands out are the same on both). 0 when both views are in place, else
+   what the call gave: PORT_HOST_TWIN_TAKEN when something already sits
+   at one of the addresses, -1 for any other failure. */
+#define PORT_VIDEO_FIRST ((void *)(uintptr_t)(PORT_VIDEO_CACHED | PORT_VIDEO_PHYSICAL_START))
+#define PORT_VIDEO_SECOND ((void *)(uintptr_t)(PORT_VIDEO_WRITE_COMBINED | PORT_VIDEO_PHYSICAL_START))
+
+static int port_video_map_views(void)
 {
-	void *wanted = (void *)address;
-	void *result = mmap(wanted, PORT_VIDEO_LENGTH, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0);
-	if (result == MAP_FAILED)
-		return NULL;
-	if (result != wanted)
+	int result = port_host_map_twin(PORT_VIDEO_FIRST, PORT_VIDEO_SECOND, PORT_VIDEO_LENGTH);
+	if (result == 0)
 	{
-		/* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
-		munmap(result, PORT_VIDEO_LENGTH);
-		return NULL;
+		port_video_cached = PORT_VIDEO_FIRST;
+		port_video_write_combined = PORT_VIDEO_SECOND;
 	}
 	return result;
 }
 
+/* without the second view: the first alone (the device then has its
+   memory, and port_video_has_write_combined_view says that the locked
+   bits' view is missing) */
+static void port_video_map_first_alone(void)
+{
+	if (port_host_map_twin(PORT_VIDEO_FIRST, NULL, PORT_VIDEO_LENGTH) == 0)
+		port_video_cached = PORT_VIDEO_FIRST;
+}
+
+#ifdef __linux__
+
 /* the host's address randomisation can put the C library or the loader
    inside the 0xf3145000 window (a 32-bit process's libraries land
-   anywhere from about 0xf0000000 up; one run in twenty in this round's
+   anywhere from about 0xf0000000 up; one run in twenty in round 332's
    samples). Then the program runs itself again, once, with randomisation
    off for that run, where the libraries sit above 0xf4000000. Called
    before main and before anything is written to the console. */
@@ -91,30 +106,35 @@ static void port_video_run_again(char **argv, char **envp)
 	personality((unsigned long)persona);  /* the run goes on without the view */
 }
 
-/* mapped when the program starts, before the game's constructors and its
-   large VirtualAllocs can take the addresses (as port/runtime reserves the
-   game's own range); the C library passes a constructor the program's
-   arguments and environment */
+/* mapped when the program starts, after the runtime has reserved the
+   game's own range (its start-up function has priority 101) and before
+   the game's constructors and its large VirtualAllocs can take the
+   addresses; the Linux C library passes a start-up function the
+   program's arguments and environment */
 __attribute__((constructor(102))) static void port_video_map(int argc, char **argv, char **envp)
 {
-	int fd = memfd_create("halo2-port-video", 0);
-	int taken = 0;
-	if (fd < 0)
-		return;
-	if (ftruncate(fd, PORT_VIDEO_LENGTH) == 0)
-	{
-		port_video_cached = port_map_at(PORT_VIDEO_CACHED | PORT_VIDEO_PHYSICAL_START, fd);
-		taken = !port_video_cached && errno == EEXIST;
-		if (port_video_cached)
-		{
-			port_video_write_combined = port_map_at(PORT_VIDEO_WRITE_COMBINED | PORT_VIDEO_PHYSICAL_START, fd);
-			taken = !port_video_write_combined && errno == EEXIST;
-		}
-	}
-	close(fd);
-	if (taken)
+	int result = port_video_map_views();
+	(void)argc;
+	if (result == PORT_HOST_TWIN_TAKEN)
 		port_video_run_again(argv, envp);
+	if (result != 0)
+		port_video_map_first_alone();
 }
+
+#else
+
+/* on any other host (Windows): a program's load address is fixed when it
+   is linked, so nothing of the host's is at the two addresses and no
+   second run is needed; a start-up function gets no arguments there. The
+   same priority: after the runtime's reservation, whose last part the
+   block takes over (host_memory.h), and before the game's constructors */
+__attribute__((constructor(102))) static void port_video_map(void)
+{
+	if (port_video_map_views() != 0)
+		port_video_map_first_alone();
+}
+
+#endif
 
 int port_video_has_write_combined_view(void)
 {
