@@ -706,6 +706,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `aim_point_base` + `aim_offset` pointers in State 2 1108 (`5104 B, al=420, mk=340`); `long next_state` 1112 (`5108
 // B`); flat `if/else if` target `type` selection 1119 (`5116 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
 // /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 F610 (body unchanged at 1101): every timed transition written as a state or NONE scored 1088 (5128 B), NOT kept
+// at review: next_state is already NONE there, so each NONE arm is a dead store that only shapes the code, and
+// cases 2 and 4 then use SETE/LEA and NEG/SBB where retail branches and stores constants. Other trials from 1101:
+// One target_type read 1039 (NOT kept: AX replaces two memory compares), evaluated point pointer 1068 (NOT kept:
+// replaces a byte flag, frame 0xb4), real_pin on both weights 1087 (NOT kept: third compare, frame 0xb4).
+// State 4/2 test results for may_advance 1094, once after proximity 1117, from range 1122, eligibility 1113,
+// proximity result 1221, allowed by default 1270. evaluated from positive type 1237, from 0x1ffbd0 1164,
+// direct reset on failure 1099, changed from type inequality 1176. Both clear results 1105, fire from pending
+// 1096, from rate 1099, second barrel from pending 1104, unit_flags_set 1102. real_pin on ramp 1111, positive
+// weights alone 1131. ai_distance_squared3d, shape_dot or shape_dot_reverse on separation, and carrying the
+// 0x210850 base result each 1108. Both facing dot helpers, vector3f_assign on aim, game_seconds_to_ticks_round,
+// shared grenade settings, actor_get, named parent tag, dword object flags, byte entry mask, one gate state read,
+// typed prop state, typed 0x1fe0e0 result and bool first on 0x1e4220 each 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
