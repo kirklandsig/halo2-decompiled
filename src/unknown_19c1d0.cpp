@@ -1038,6 +1038,37 @@ struct s_flagged_keys
 // scan into the existing shared `data_find_index` in `include/data_array.h` with `data_datum_iterator_next_inlined` in
 // `0x19c7e0` matches `0x19c7e0` (`0`) and keeps `0x293830`, `0x123970`, `0x152450`, `0x18d290` and `0x17b850` matched,
 // but breaks `0x1406b0` to 59 (restored). Body unchanged at 65.
+// M3 lane 8 r316 (H2M_FAST with every function of this file, all others MATCH each run; control 65 at 400/393 B,
+// +0x91). Forms, all 65 with the same code: the walk as `for (;;)` with the datum declared in the body and a
+// `break` on NULL; loop 1's key store and count increment as two statements; loop 2's store through a named datum
+// pointer; `__forceinline` on the datum accessor; `__forceinline` on the table and entry accessors. Body unchanged.
+// M3 lane GB r138 (17 valid untried compiled fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at
+// 400/393 B, +0x91; body unchanged): on 65 base, comma-operator Loop-1 test, plain `static inline` on table/entry
+// accessors, 1-bit `TEST_FIELD_BIT` entry flag, early `continue` on missing key or clear flag, literal `4`/`NULL`/`1`
+// sort and flag forms, and `s_data_datum_iterator` with `data_datum_iterator_next_inlined` all tie 65. On the
+// one-use key-before-count 51 base (+0x11d): `s_data_datum_iterator` with `data_datum_iterator_next_inlined` and an
+// iterator-pointer local both tie 51; direct `while` over `data_next_absolute_index_inlined` or `data_find_index`
+// 55 (`403 B`), `for` over `data_find_index` 122 (`449 B`); inline pointer-indirected cursor and direct iterator scan
+// without a start helper 136/131 (`383/384 B`, breaking `0x19c190` to 6); moving the local-copy start scan into
+// shared `data_iterator_next_inlined` outlines as plain `inline` (82, breaking `0x291670` to 116) and as
+// `__forceinline` matches `0x19c7e0` (`0`, keeping `0x13d170`, `0x173b90`, `0x225f80`) but breaks `0x291670` to 61;
+// moving it into shared `data_datum_iterator_next_inlined` as `__forceinline` matches `0x19c7e0` (`0`, keeping
+// `0x14b560`, `0x293070`) but breaks `0x1406b0` to 59 (both headers restored). Body unchanged at 65.
+// M3 lane GB r140 (14 valid untried compiled fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at
+// 400/393 B, +0x91; body unchanged): on 65 base, `s_table_c`/`s_entry_c` member accessors (3 callers), embedded key
+// sub-struct in `s_entry_c` (3 callers), `memset(&flagged.count, 0, sizeof(flagged.count))`, and initializing
+// `iterator.data` ahead of `record_pool_release_all` for Loops 2-3 all tie 65 (same code); `keys` inc-before-store
+// 132 (`401 B, +0x12`); Loop 1 bound via `get_table_c()->count` 129 (`401 B, +0x0`). On the one-use key-before-count
+// 51 base (+0x11d): `iterator.data` across Loops 2-3, a file-local start helper directly on `&iterator` (`for`) or
+// `*iterator` by reference (`do-while`, no local copy), and a local `s_record_pool_iterator` copy with a start helper
+// and either a `for` loop or a `while` loop all tie 51 (still hoisting `[ebx+0x38]`), whereas the local copy with a
+// reference start helper and a `do-while` loop reaches 0 (`MATCH 393/393 B`, all 8 peers `MATCH`; held as a patch, NOT
+// kept: hand-inverted loop + per-site twin + one-use key), confirming the local-copy reload needs the hand-inverted
+// `do-while` shape; moving the `for`-loop local-copy start scan (`__forceinline` or plain `inline` start) into shared
+// `data_next_absolute_index_inlined` outlines `data_iterator_next_inlined` at 82 (`368 B`, breaking `0x123970` to 63,
+// `0x291670` to 120, `0x293830` to 101; header restored). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

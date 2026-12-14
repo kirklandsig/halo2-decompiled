@@ -637,6 +637,7 @@ struct s_player_sample
 {
 	long game_time;
 	long unit_mask;		/* bit i: player i has a unit */
+	long seat_mask;		/* bit i: player i's unit rides in something (a vehicle's seat) */
 	real position[SAMPLED_PLAYERS][3];
 };
 
@@ -655,21 +656,67 @@ struct s_host_samples
 static s_host_samples own_samples;
 static s_host_samples host_samples;
 
+/* the game's own calls for an object's place, as its teleporters use them
+   on a player's unit (teleporters.cpp): where an object is in the world,
+   also when it rides in another (0xb9dd0); taking it off what it stands
+   on (0xb9a50) and putting it somewhere (0xb75a0, with the world's up
+   vector g_4687b0); and a local player's facing (0x1874b0) */
+point3f *function_b9dd0(long object_index, point3f *result);
+void __stdcall function_b9a50(long unit_index);
+struct s_location;
+void function_b75a0(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
+	s_location const *location, bool unknown);
+void function_1874b0(long player_index, vector3f const *forward);
+
+/* an object's own data (the header's pointer at 8), or NULL */
+static byte *object_data(long object_index)
+{
+	byte *header = g_4e0300 && object_index != NONE ? datum_get_inlined(g_4e0300, object_index) : NULL;
+	return header ? *(byte **)(header + 8) : NULL;
+}
+
+/* a player's unit, and what that unit rides in (the object's parent at
+   0x14, teleporters.h's s_teleporter_object: NONE unless it sits in a
+   vehicle's seat); NONE when the player slot is free or has no unit */
+static long player_unit(long player_index, long *parent)
+{
+	if (parent)
+		*parent = NONE;
+	if (!g_4e8c24 || !g_4e0300)
+		return NONE;
+	byte *player = datum_get_absolute_inlined(g_4e8c24, player_index);
+	if (!player)
+		return NONE;
+	long unit_index = ((s_player_datum *)player)->unit_index;
+	byte *object = object_data(unit_index);
+	if (!object)
+		return NONE;
+	if (parent)
+		*parent = *(long *)(object + 0x14);
+	return unit_index;
+}
+
 /* the position of a player's unit (the object's position at 0x64, as the
-   object code reads it: unknown_0b7740.cpp); false when the player slot is
+   object code reads it: unknown_0b7740.cpp; for a unit that rides in a
+   vehicle that field is its place in the vehicle's frame, and the game's
+   own call gives its place in the world); false when the player slot is
    free or has no unit */
 static bool player_unit_position(long player_index, real *position)
 {
-	if (!g_4e8c24 || !g_4e0300)
+	long parent = NONE;
+	long unit_index = player_unit(player_index, &parent);
+	if (unit_index == NONE)
 		return false;
-	byte *player = datum_get_absolute_inlined(g_4e8c24, player_index);
-	if (!player)
-		return false;
-	byte *header = datum_get_inlined(g_4e0300, ((s_player_datum *)player)->unit_index);
-	byte *object = header ? *(byte **)(header + 8) : NULL;
-	if (!object)
-		return false;
-	memcpy(position, object + 0x64, sizeof(real) * 3);
+	if (parent != NONE && object_data(parent))
+	{
+		point3f world;
+		function_b9dd0(unit_index, &world);
+		position[0] = world.x;
+		position[1] = world.y;
+		position[2] = world.z;
+		return true;
+	}
+	memcpy(position, object_data(unit_index) + 0x64, sizeof(real) * 3);
 	return true;
 }
 
@@ -731,8 +778,11 @@ static void sample_players(void)
 		long unit_index = NONE;
 		if (player_unit_position(i, sample->position[i]))
 		{
+			long parent = NONE;
 			sample->unit_mask |= 1 << i;
-			unit_index = ((s_player_datum *)datum_get_absolute_inlined(g_4e8c24, i))->unit_index;
+			unit_index = player_unit(i, &parent);
+			if (parent != NONE)
+				sample->seat_mask |= 1 << i;
 			if (unit_index != sampled_units[i])
 				ground_under(i, unit_index, sample->position[i]);
 		}
@@ -775,7 +825,11 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
    a unit under it. Called right after those frames, while the world is as
    the last sample has it. (Round 233 found players that stop just past
    the top of a jump and stay there, README.md's stop 9; the walking
-   checks do not see that.) */
+   checks do not see that. Round 234 found why: the physics library puts
+   the player's island to sleep at the top of a standing jump when its
+   gamepad does nothing at all, as retail's code does, and only the stick
+   wakes it; the actions now step after each jump, so a player still
+   hanging here is one its own stick did not wake.) */
 static void none_hangs(void)
 {
 	if (own_samples.count < 31)
@@ -792,6 +846,11 @@ static void none_hangs(void)
 		}
 		if (!still)
 			continue;
+		if (last->seat_mask & (1 << i))
+		{
+			printf("%splayer %ld sits still in a vehicle's seat\n", who, i);
+			continue;
+		}
 		real height = 0.0f;
 		bool ground = height_above_ground(sampled_units[i], last->position[i], &height);
 		if (ground && height <= 0.5f)
@@ -863,6 +922,36 @@ static real fallen(const s_host_samples *samples, long player_index, long *units
 		last = here;
 	}
 	return result;
+}
+
+/* how many of a player's samples have its unit in a seat, and how far it
+   went across while it sat (the steps between two such samples, of half a
+   unit at most, as walked counts them) */
+static long seated_samples(const s_host_samples *samples, long player_index, real *rode)
+{
+	const real *last = NULL;
+	long count = 0;
+	*rode = 0.0f;
+	for (long i = 0; i < samples->count; i++)
+	{
+		const s_player_sample *sample = &samples->samples[i];
+		if (!(sample->unit_mask & sample->seat_mask & (1 << player_index)))
+		{
+			last = NULL;
+			continue;
+		}
+		const real *here = sample->position[player_index];
+		++count;
+		if (last)
+		{
+			real flat_here[3] = {here[0], here[1], 0.0f}, flat_last[3] = {last[0], last[1], 0.0f};
+			real step = separation(flat_here, flat_last);
+			if (step <= 0.5f)
+				*rode += step;
+		}
+		last = here;
+	}
+	return count;
 }
 
 /* the players no stick moves: each must keep the one unit it has and drop
@@ -1003,18 +1092,30 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
 /* the actions (round 233; PORT_TEST_ACTIONS, 0 by default): after the
    first ten seconds, which are the walk, each stick is let go and its
    gamepad goes through a cycle of sixteen seconds, over and over: the A
-   button, the right trigger held for two seconds, the right stick down,
-   the left trigger with the stick still down, the stick back up, then B,
-   X, Y, the right trigger again, the left stick's button, and the white
-   and black buttons. In the game's default layout that is a jump, a burst
-   of fire, a grenade at the player's own feet, a melee, a reload, the
-   other weapon and a burst from it, a crouch, and the two last buttons.
+   button, the right trigger held for two seconds (with the left stick
+   pushed forward and then back for 0.15 s each, half a second in), the
+   right stick down, the left trigger with the stick still down, the stick
+   back up, then B, X, Y, the right trigger again, the left stick's
+   button, and the white and black buttons. In the game's default layout
+   that is a jump, a burst of fire (and a step there and back), a grenade
+   at the player's own feet, a melee, a reload, the other weapon and a
+   burst from it, a crouch, and the two last buttons. The step is there
+   for round 234's stop 9: a standing jump with a gamepad that does
+   nothing else can stop at its top, because the physics library puts the
+   player's island to sleep there (retail's own code: the island's
+   listener swaps the game's deactivator, which keeps a biped in the air
+   awake, for the library's plain one after the player's first rest), and
+   nothing but the stick wakes it; a person's thumb always does.
    milliseconds counts from the cycle's start */
 static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 {
 	unsigned int c = milliseconds % 16000;
 	if (c < 300)
 		pad->analog[0] = 255;
+	if (c >= 1500 && c < 1650)
+		pad->left_y = 32767;
+	if (c >= 1650 && c < 1800)
+		pad->left_y = -32767;
 	if (c >= 1000 && c < 3000)
 		pad->analog[7] = 255;
 	if (c >= 3000 && c < 6000)
@@ -1039,14 +1140,324 @@ static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 		pad->analog[4] = 255;
 }
 
+/* ---- the varied actions (round 235; PORT_TEST_ACTIONS 3): the gamepads
+   strafe, crouch, turn and fire on foot, then each player is put beside a
+   vehicle, if the map has one, and its gamepad asks for a seat, drives and
+   leaves again. The cycle is forty seconds and follows the game time, which
+   every copy has alike, from tick 300 on (the walk's ten seconds):
+
+     0 to 14 s   on foot: a strafe right with fire; a strafe left with fire
+                 and a slow turn; a crouched walk forward with a turn; a
+                 running jump; a walk back with fire and a fast turn; the aim
+                 raised, a grenade, the aim lowered; a melee on the move; the
+                 other weapon, a strafe with fire and the zoom
+     14 to 23 s  the seat: ten tries of 0.9 s, each the X button held for
+                 0.6 s, until the player's unit rides in something
+     23 to 35 s  the drive (a player with no seat strafes and jumps): the
+                 left stick forward, the right stick to one side and the
+                 other, the right trigger, the A button
+     35 to 36 s  the X button again, to leave the seat
+     36 to 40 s  a walk forward with a turn, and a jump ---- */
+
+enum
+{
+	MAXIMUM_VEHICLES = 16,
+	VARIED_CYCLE = 40000,	/* milliseconds of game time */
+	VARIED_SEAT_FROM = 14000,
+	VARIED_SEAT_TO = 23000,
+	VARIED_TRY = 900,	/* one try for a seat: 27 ticks */
+	VARIED_TRY_PRESS = 100,	/* the X button goes down this far into a try */
+	VARIED_TRY_LET_GO = 700,	/* and up again here */
+	VARIED_DRIVE_TO = 35000,
+	VARIED_LEAVE_TO = 36000
+};
+
+/* where the varied cycle is, in milliseconds, by the game time; before
+   tick 300 it is at its start */
+static unsigned int varied_phase(void)
+{
+	long ticks = g_510c54 ? g_510c54->game_time : 0;
+	if (ticks < 300)
+		return 0;
+	return (unsigned int)((ticks - 300) % (VARIED_CYCLE * 30 / 1000)) * 1000 / 30;
+}
+
+/* the map's vehicles on this copy: the objects of type 1 (teleporters.h:
+   units are types 0 and 1, and a biped is 0) that ride in nothing; each
+   element of the object headers starts with its salt and holds the
+   object's pointer at 8 */
+static long find_vehicles(long *vehicles)
+{
+	long count = 0;
+	if (!g_4e0300)
+		return 0;
+	for (long i = 0; i < g_4e0300->maximum_count && count < MAXIMUM_VEHICLES; i++)
+	{
+		byte *header = g_4e0300->data + i * g_4e0300->size;
+		word salt = *(word *)header;
+		byte *object = salt ? *(byte **)(header + 8) : NULL;
+		if (object && object[0xaa] == 1 && *(long *)(object + 0x14) == NONE)
+			vehicles[count++] = (long)(((dword)salt << 16) | (dword)i);
+	}
+	return count;
+}
+
+/* the gamepad in the varied cycle; seated is whether this copy's own
+   player rides in something */
+static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
+{
+	if (c < 2000)
+	{
+		pad->left_x = 32767;
+		pad->analog[7] = 255;
+	}
+	else if (c < 4000)
+	{
+		pad->left_x = -32767;
+		pad->right_x = 12000;
+		pad->analog[7] = 255;
+	}
+	else if (c < 6000)
+	{
+		pad->buttons |= 0x40;
+		pad->left_y = 32767;
+		pad->right_x = -16000;
+	}
+	else if (c < 7000)
+	{
+		pad->left_y = 32767;
+		if (c < 6300)
+			pad->analog[0] = 255;
+	}
+	else if (c < 9000)
+	{
+		pad->left_y = -32767;
+		pad->right_x = 32767;
+		pad->analog[7] = 255;
+	}
+	else if (c < 10500)
+	{
+		if (c < 9500)
+			pad->right_y = 32767;
+		else if (c < 9800)
+			pad->analog[6] = 255;
+		else if (c >= 10000)
+			pad->right_y = -32767;
+	}
+	else if (c < 11000)
+	{
+		pad->left_y = 32767;
+		if (c < 10800)
+			pad->analog[1] = 255;
+	}
+	else if (c < VARIED_SEAT_FROM)
+	{
+		if (c < 11300)
+			pad->analog[3] = 255;
+		if (c >= 11500 && c < 13000)
+		{
+			pad->left_x = 32767;
+			pad->analog[7] = 255;
+		}
+		if (c >= 12000 && c < 12300)
+			pad->buttons |= 0x80;
+	}
+	else if (c < VARIED_SEAT_TO)
+	{
+		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
+		if (!seated && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
+			pad->analog[2] = 255;
+	}
+	else if (c < VARIED_DRIVE_TO)
+	{
+		unsigned int d = c - VARIED_SEAT_TO;
+		if (seated)
+		{
+			pad->left_y = 32767;
+			pad->right_x = (d / 3000) % 2 ? -20000 : 20000;
+			if (d >= 6000 && d < 8000)
+				pad->analog[7] = 255;
+			if (d >= 9000 && d < 9300)
+				pad->analog[0] = 255;
+		}
+		else
+		{
+			pad->left_x = (d / 1500) % 2 ? -32767 : 32767;
+			pad->right_x = 10000;
+			if (d % 3000 < 300)
+				pad->analog[0] = 255;
+			if (d >= 6000 && d < 8000)
+				pad->analog[7] = 255;
+		}
+	}
+	else if (c < VARIED_LEAVE_TO)
+	{
+		if (seated && c < VARIED_DRIVE_TO + 700)
+			pad->analog[2] = 255;
+	}
+	else
+	{
+		pad->left_y = 32767;
+		pad->right_x = -12000;
+		if (c >= 37000 && c < 37300)
+			pad->analog[0] = 255;
+	}
+}
+
+/* the host, while the gamepads ask for a seat: at the start of each try
+   every player whose unit rides in nothing is put beside a vehicle, facing
+   it, the way the game's own teleporters move a unit (teleporters.cpp:
+   0xb9a50, then 0xb75a0 with the world's up vector). A player's tries go
+   round the map's vehicles, player i starting at vehicle i, and each time
+   round takes the next place of the table: a side (eighths of a turn from
+   the vehicle's left) and a distance from its origin, the places that got
+   a seat in round 235's runs first. A try at another vehicle is a long
+   way off, which matters for a client's player: in one of those runs the
+   host's short moves of one (0.7 round the same vehicle) did not hold,
+   the unit was back at its place in the next frame (why is not known) */
+static long placed_try[SAMPLED_PLAYERS];
+static long placed_count[SAMPLED_PLAYERS];
+static real placed_where[SAMPLED_PLAYERS][3];
+static long vehicles_seen;
+
+static void place_by_vehicles(unsigned int c)
+{
+	static const struct { byte side; real distance; } places[24] =
+	{
+		{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
+		{2, 0.9f}, {0, 1.8f}, {1, 0.9f}, {5, 1.3f}, {6, 1.3f}, {2, 1.8f}, {4, 1.8f}, {1, 1.8f},
+		{7, 0.9f}, {3, 0.9f}, {5, 0.9f}, {6, 0.9f}, {3, 1.8f}, {5, 1.8f}, {6, 1.8f}, {7, 1.8f}
+	};
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles);
+	long ticks = g_510c54 ? g_510c54->game_time : 0;
+	/* which try this is, counted from the game's start: one a VARIED_TRY */
+	long this_try = (ticks - 300) / (VARIED_CYCLE * 30 / 1000) * 16 + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
+	if (count > vehicles_seen)
+		vehicles_seen = count;
+	if (!count)
+		return;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		long unit_index = player_unit(i, &parent);
+		if (unit_index == NONE || parent != NONE || placed_try[i] == this_try)
+			continue;
+		long k = placed_count[i];
+		long vehicle = vehicles[(i + k) % count];
+		byte *object = object_data(vehicle);
+		if (!object)
+			continue;
+		point3f centre, place;
+		vector3f forward;
+		real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
+		if (k && placed_try[i] == this_try - 1 && player_unit_position(i, now))
+			off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
+				(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
+		function_b9dd0(vehicle, &centre);
+		const real *vehicle_forward = (const real *)(object + 0x70);
+		long side = places[(k / count) % 24].side;
+		real distance = places[(k / count) % 24].distance;
+		double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
+			(double)side * 0.7853982;
+		place.x = centre.x + distance * (real)cos(angle);
+		place.y = centre.y + distance * (real)sin(angle);
+		place.z = centre.z + 0.3f;
+		forward.i = -(real)cos(angle);
+		forward.j = -(real)sin(angle);
+		forward.k = 0.0f;
+		function_b9a50(unit_index);
+		function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+		if (k < 6 || k % 8 == 0)
+			printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
+				who, i, (unsigned long)vehicle, (i + k) % count, count, centre.x, centre.y, centre.z, side,
+				distance, ticks, k, off);
+		placed_where[i][0] = place.x;
+		placed_where[i][1] = place.y;
+		placed_where[i][2] = place.z;
+		placed_try[i] = this_try;
+		placed_count[i]++;
+	}
+}
+
+/* this copy's own player, as it asks for a seat: turned towards the
+   nearest vehicle within 3 of its unit (the facing its machine keeps, as
+   the game's teleporters set it for a local player) */
+static void face_nearest_vehicle(long own, long local_index)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles);
+	real position[3];
+	if (count > vehicles_seen)
+		vehicles_seen = count;
+	if (own == NONE || local_index == NONE || !player_unit_position(own, position))
+		return;
+	real best = 3.0f;
+	vector3f forward;
+	bool found = false;
+	for (long k = 0; k < count; k++)
+	{
+		point3f centre;
+		function_b9dd0(vehicles[k], &centre);
+		real dx = centre.x - position[0], dy = centre.y - position[1];
+		real d = (real)sqrt((double)(dx * dx + dy * dy));
+		if (d < best && d > 0.01f)
+		{
+			best = d;
+			forward.i = dx / d;
+			forward.j = dy / d;
+			forward.k = 0.0f;
+			found = true;
+		}
+	}
+	if (found)
+		function_1874b0(local_index, &forward);
+}
+
+/* this copy's own player: the first local player slot that holds one
+   (g_4e8c20's entries, local_players.h: a player's index with its salt in
+   the high half), as an index into the players; NONE while there is none.
+   local_index, if given, gets the slot */
+static long own_player(long *local_index = NULL)
+{
+	if (local_index)
+		*local_index = NONE;
+	if (!g_4e8c20)
+		return NONE;
+	for (long i = 0; i < 4; i++)
+		if (g_4e8c20->entries[i] != NONE)
+		{
+			if (local_index)
+				*local_index = i;
+			return g_4e8c20->entries[i] & 0xffff;
+		}
+	return NONE;
+}
+
 /* this copy's gamepad for a frame that many milliseconds into the map: the
    walk, and after ten seconds the actions when they are asked for (the
-   client's half a second behind the host's) */
+   client's half a second behind the host's; the varied ones by the game
+   time on every copy) */
 static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 {
 	s_pad_state pad;
 	memset(&pad, 0, sizeof(pad));
-	if (acting == 2 && milliseconds >= 10000)
+	if (acting == 3 && milliseconds >= 10000)
+	{
+		unsigned int c = varied_phase();
+		long local_index = NONE, parent = NONE;
+		long own = own_player(&local_index);
+		bool seated = own != NONE && player_unit(own, &parent) != NONE && parent != NONE;
+		if (c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO)
+		{
+			if (hosting)
+				place_by_vehicles(c);
+			if (!seated)
+				face_nearest_vehicle(own, local_index);
+		}
+		pad_varied(c, seated, &pad);
+	}
+	else if (acting == 2 && milliseconds >= 10000)
 	{
 		/* one way without end: the host forward, the client to the right */
 		if (hosting)
@@ -1068,19 +1479,6 @@ static void pad_release(void)
 	s_pad_state pad;
 	memset(&pad, 0, sizeof(pad));
 	port_gamepad_set_state(0, pad.buttons, pad.analog, 0, 0, 0, 0);
-}
-
-/* this copy's own player: the first local player slot that holds one
-   (g_4e8c20's entries, local_players.h: a player's index with its salt in
-   the high half), as an index into the players; NONE while there is none */
-static long own_player(void)
-{
-	if (!g_4e8c20)
-		return NONE;
-	for (long i = 0; i < 4; i++)
-		if (g_4e8c20->entries[i] != NONE)
-			return g_4e8c20->entries[i] & 0xffff;
-	return NONE;
 }
 
 /* the player a second stick moves: the one that went farthest across among
@@ -1121,6 +1519,9 @@ static void in_the_map(const char *directory)
 		seconds = 1;
 	if (hosting || client_walks)
 		port_gamepad_connect(0);
+	memset(placed_try, 0, sizeof(placed_try));
+	memset(placed_count, 0, sizeof(placed_count));
+	vehicles_seen = 0;
 	own_samples.count = 0;
 	own_samples.walker = NONE;
 	own_samples.walker_on_ground = 0;
@@ -1161,11 +1562,35 @@ static void in_the_map(const char *directory)
 	check(after > before, "the game runs in the map (the game time advances, g_510c54)");
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
-	if (acting == 1 && has_pad && seconds > 13)
+	if ((acting == 1 || acting == 3) && has_pad && seconds > 13)
 	{
 		printf("%sthe actions: %ld objects when they began, %ld at most after\n", who, objects_before, objects_most);
 		check(objects_before >= 0 && objects_most > objects_before,
 			"the game makes objects while the gamepad acts (more at some frame than when the actions began: shots, a grenade)");
+	}
+	if (acting == 3 && has_pad && seconds > 33)
+	{
+		/* the seats (the first seat window ends 33 s into the map): on a
+		   map that has a vehicle, this copy's own player must have sat in
+		   one */
+		long own_seat = 0;
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		{
+			real rode = 0.0f;
+			long sat = seated_samples(&own_samples, i, &rode);
+			if (sat)
+				printf("%splayer %ld sat in a vehicle for %ld samples and went %.3f across in it; it was put beside one %ld times\n",
+					who, i, sat, rode, placed_count[i]);
+			if (i == own)
+				own_seat = sat;
+		}
+		printf("%sthe vehicles: %ld on this copy when the gamepads asked for a seat\n", who, vehicles_seen);
+		if (vehicles_seen > 0)
+		{
+			if (!own_seat)
+				printf("%sstop: this copy's player %ld got no seat in a vehicle (put beside one, its X button held)\n", who, own);
+			check(own_seat > 0, "this copy's own player takes a seat in a vehicle with its gamepad (put beside one, the X button held)");
+		}
 	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
@@ -1344,6 +1769,15 @@ static void in_the_map(const char *directory)
 				printf("%sstop: the host did not see the client's player walk (%.3f on the ground there)\n", who, host_has);
 			check(host_has > 1.0f && host_has * 4.0f >= my_ground * 3.0f,
 				"the host has the walk the client made (the same player, on the ground there, at least three quarters of the client's)");
+			if (acting == 3 && seconds > 33)
+			{
+				real rode_here = 0.0f, rode_there = 0.0f;
+				long here = seated_samples(&own_samples, mine, &rode_here);
+				long there = seated_samples(&host_samples, mine, &rode_there);
+				printf("%sthe client's player %ld sat in a vehicle for %ld samples here (%.3f across) and %ld on the host (%.3f across)\n",
+					who, mine, here, rode_here, there, rode_there);
+				check((here > 0) == (there > 0), "the host has the client's player in a seat when the client has it there (and not when it has not)");
+			}
 		}
 		return;
 	}

@@ -23,11 +23,14 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-13)
+## Latest whole-game build (2026-12-14)
 
-`python tools/game_build.py` on `main` at `737bc253b` (batch r1485, batch
-622, #2085). The 2026-12-13 column is this measurement. Since batch r1474
-(batch 612, #2071, and the port merge #2072) one more object compiles:
+`python tools/game_build.py` on `main` at `39a1cb5f8` (batch r1494, batch
+631, #2095). The 2026-12-14 column is this measurement. It reads the same as
+the 2026-12-13 column, measured at batch r1485 (batch 622, #2085): the
+batches since then add matches but change nothing the build reaches. On
+2026-12-13, since batch r1474 (batch 612, #2071, and the port merge #2072),
+one more object compiles:
 #2063 by DigitalEpidemic moves 0x25dc0 unchanged into its own file, built
 with `/Ob1` as retail's two out-of-line calls to it show. Three more
 functions with source are reachable: batch 620 (#2083) gives the game build
@@ -43,14 +46,14 @@ batch r1446 the column read 1887 objects, 17 unreachable functions, 3 of
 went from 2732 to 2741 because Codex lane P's rounds 738 to 740 give shared
 strings and tables their own named globals at retail's addresses:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile |
-| Link with the stub files | links | links | links | links | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1889 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2738 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2738 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -77,19 +80,20 @@ replaces it.
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
 Of the 2738 named `g_` globals in the game image, 2635 hold retail's starting
 value, 89 match except for a pointer value that is not verified yet, 7
-differ, and 7 are zero where retail's value is not (2026-12-13, batch r1485).
+differ, and 7 are zero where retail's value is not (2026-12-14, batch r1494;
+the same since batch r1485).
 The two named globals fewer than at batch r1474 (2740, 2637 at retail's
 value) are the texture table entry's two fields that batch 622 (#2085) reads
 through the table.
@@ -734,3 +738,39 @@ them as two separate globals, so in the game build the loop that releases
 the table's textures never saw the entry emptied and kept waiting. The four
 functions that read them (0x13b90, 0x141c0, 0x1fcd0 and 0x2ab370) now read
 the entry's fields and still match.
+
+Since #2088 (2026-12-13) every draw that needs the pixel stage goes to the
+Vulkan backend, and the pixel test's frame on Vulkan is byte for byte the
+software path's. In a 30 s whole-game run on Vulkan the game draws 182
+frames instead of 159. The opening of the first level plays to its end:
+the player's unit fell through the floor until two matched functions stopped
+keeping a signed corner limit in a bool, which the port's compiler reads by
+its lowest bit. The whole game also links for Windows and runs under Wine,
+and its frame 1,000 is byte for byte the Linux build's. The system link game
+test runs two to four machines through a whole game and back to the lobby.
+
+Since #2097 (2026-12-14) the Windows link misses no names (it missed 152
+before #2088) and has the port's own start-up, and the Windows image ran
+150 s under Wine with the game's data, step for step with the Linux build.
+The device counts the pixels of the game's visibility tests in all three
+modes, draws depth-only and stencil-only passes, and works out the texture
+level of detail at each pixel; the Vulkan backend draws every pixel-stage
+draw itself. Built at optimisation level 3 with the Vulkan backend, the
+second level starts at 376 s (was 571 s). `port/link/README.md` and
+`port/online/README.md` list the open stops; one of them, a shape built in
+a stack buffer that is not declared aligned, is a game-source fix held for
+its owner.
+
+Since #2101 (2026-12-14) the Vulkan backend's frames equal the software
+path's: in the 30 s whole-game check 140 frames are compared, and no pixel
+and no depth buffer is apart (before it, 66 of 146 frames were). The shader
+reads each texel, weighs each pixel's corners and blends in the software
+path's own steps. The online game test's host now does a misaligned
+aligned SSE move itself when one faults, so the held stop passes in the
+test without a game-source change (16 of 16 runs across 6 maps);
+`--no-sse-fixup` brings the fault back. Stop 13, a rare fault at the switch
+to the second level, is traced to the Vulkan backend writing a render
+surface's image back over memory the texture cache had already handed on;
+its fix is the next graphics round. `link.py --stand-in` lets a
+measurement pass one open game-source stop without changing the game
+file.
