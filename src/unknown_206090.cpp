@@ -1796,6 +1796,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // also storing velocity in the contact 1513. Both keep the six stores but miss the velocity offsets.
 // Speed limit separate from the coefficient pair 1323, at comparison 1321, there with independent coefficient
 // tests 1327 (1327 with bool fields). Vector choice per friction arm 1503. Body unchanged.
+// M3 lane 15 r227 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, MATCH each run; control 1291 at 6238 B,
+// frame 0x5cc). Ours uses 16 more 4-byte stack cells than retail below the impact array (0x40, the frame gap); retail's
+// magnitude reads its input in place at every site (the planar pick's root loads the projection's own cells). The
+// magnitude helper without its input copy re-measured 1596 (5996 B, frame 0x590, 37 fewer instructions, the missing code
+// spread over the contact loop's blocks). Forms: the ray length named once and used for the scale and the hit fraction
+// 1358 (6238 B); the second threshold difference as the negated first 1412 (6249 B); the contact definition's bit 1 as
+// a mask test 1291 (same code); the tangent projection's dot reusing the earlier normal dot 1408 (6185 B: retail
+// recomputes it); the stored length and its local in one chained assignment 1291 (same code). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

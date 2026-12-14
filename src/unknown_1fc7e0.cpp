@@ -693,6 +693,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `point_offset_along_vector`, and uncast `sqrt` `adjust` all tie 1101 (`5112 B, fr=0xac`); ternary `rate` doubling
 // 1117 (`5096 B`); uninitialized `allowed` with `default: allowed = true;` in `special_mode` switch 1129 (`5100 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
 // (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r86 (16 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run, 1 reduced-image global caveat; control 1101 at 5112/5128
+// B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=396; body unchanged): `switch (actor->state)` for the State 4 / State 2
+// aim block 1083 (`5128/5128 B, fr=0xb4, ins=1285/1284, al=458, mk=432`, NOT kept: grows frame away from retail's
+// `0xa4`, replaces retail's `cmp 4 / cmp 2` chain, and worsens aligned/masked counts); both `special_mode` switches as
+// `if/else if` 1098 (`5116 B, al=483, mk=421`, -3 under bar and worsens `al`/`mk`); named `span`/`denom` in ramp
+// update 1100 (`5112 B, al=446, mk=386`, -1 under bar and one-use locals); `visibility == 1 || visibility == 0`,
+// `target_type != 0` at both sites, `unit->unknown2c4 < 1.0f`, split 6-way entry gate `if`s, combined entry/unit gate,
+// split post-eval guards, reversed `<=` range bounds, `if`-initialized `difficulty`, `shot_delay <= 0` with `2 > ticks`,
+// and `flags810 |=` before `scale = 1.0f` with `second_scale = first_scale` all tie 1101 (`5112 B, fr=0xac`); combined
+// `aim_point_base` + `aim_offset` pointers in State 2 1108 (`5104 B, al=420, mk=340`); `long next_state` 1112 (`5108
+// B`); flat `if/else if` target `type` selection 1119 (`5116 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
