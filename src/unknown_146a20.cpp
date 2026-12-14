@@ -1294,6 +1294,13 @@ void function_146de0(void)
 // with final rounding 140 (size EBP and block EDI, extra sign correction). Round past the preceding
 // byte after the loop or on success 146/137. Count complete groups plus the tail from the block or
 // handle 150/150, deduct only the missing bytes of a partial tail 145. The update remains a call.
+// F612. Type 2 via function_12d400 inlines the retry but leaves the update call and stores
+// 5 and 2 in the pump slot. It scores 123 at 411 B, or 139 with post-loop rounding (size EBP,
+// block EDI). Typed placement in the second fixed slot 120. Long/word page counts 155/145,
+// page-relative alignment 144, 64-bit bounds 140. First 16-byte unit by unsigned/signed
+// division 144/135, signed remainder 138. On success, signed quotient 129, remainder applied
+// to capacity by sign 126, double remainder 123, positive offset 129. Short signed remainder
+// 116 puts the block in EDI but still spills size. NOT kept: four better, 388/411 B.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

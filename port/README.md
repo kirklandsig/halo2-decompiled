@@ -13,7 +13,7 @@ voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged; the port's compiler reads all 1,826 files, see "Current
+merged; the port's compiler reads all 1,827 files, see "Current
 numbers"), an
 object-code survey of the files that pass it, the port's C
 runtime with a test that runs (its own stable sort and an allocator that
@@ -155,7 +155,7 @@ ELF host (a Windows build takes them from Microsoft's library); a zero
 divisor stops the program with the host's divide error. Of the game's
 objects, `unknown_223b60.cpp` calls `_alldiv` and `unknown_0805e0.cpp`
 `_aulldiv` (at -O0 and -O1); no game file calls a remainder helper today
-(all 1,826 compiled), nor do the stubs in `src/stubs/`. The runtime test
+(all 1,827 compiled), nor do the stubs in `src/stubs/`. The runtime test
 calls all four.
 
 **The allocation functions and the game's pools.** The game keeps most of
@@ -468,7 +468,7 @@ the 46 names the game's objects share with them decorated as a Windows
 SDK's import library has them (`_Sleep@4`), so the system libraries do
 offer each of them. The objects:
 
-- all 1,826 game files compiled by the probe's msvc target at -O0 (COFF),
+- all 1,827 game files compiled by the probe's msvc target at -O0 (COFF),
   with `port/link.py`'s generated units (`build/port/<tag>/keep/*.cpp`, the
   out-of-line copies of the 63 inline functions other files call) compiled
   for the msvc target in place of their 46 files' objects;
@@ -894,18 +894,21 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-14, 1,826 files)
+## Current numbers (2026-12-14, 1,827 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
 
 | Compiler | Game source files that compile |
 | --- | --- |
-| GCC 13, the probe's command | 338 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,817 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,826**: every file, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,826**: every file, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,822 |
+| GCC 13, the probe's command | 339 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,818 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | **1,827**: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | **1,827**: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,823 |
+
+(Main's `src/view_limits.cpp`, new on 2026-12-14, is the 1,827th; it
+compiles in every mode. The failing files are the same as before it.)
 
 The platform layer now declares the member form of the graphics call that
 `src/unknown_01cf50.cpp` (the file with the game's main function) uses
@@ -927,11 +930,11 @@ calls by itself in the runtime (`_chkstk`, `_alldiv`, `_aulldiv`,
 in all, 46 names from the host's C library at -O1 (45 at -O0, where clang
 does not turn `pow(2, x)` into `exp2`), 331 console library calls, and no
 console library function called under two conventions. Its last group,
-C++ names that no game object defines, has 120 names at -O0 and 157 at
--O1: 57 that the port's own code defines (in `port/online`, `port/library`
-and `port/graphics`; see "Linking") and game inline functions that no
-object keeps a copy of (63 at -O0 and 100 at -O1, where clang expands more
-calls; `port/link.py` keeps them through generated units). The COFF survey
+C++ names that no game object defines, has 119 names at -O0 and 156 at
+-O1 (2026-12-14, 1,827 files): those that the port's own code defines (in
+`port/online`, `port/library` and `port/graphics`; see "Linking") and game
+inline functions that no object keeps a copy of (more at -O1, where clang
+expands more calls; `port/link.py` keeps them through generated units). The COFF survey
 (msvc, -O0) finds the same less what a Windows build takes from
 Microsoft's library: `_chkstk`, `_alldiv`, `_aulldiv` and `_fltused` as
 compiler support.
@@ -963,7 +966,7 @@ by the port's own object and none imported,
 and the test's 102 checks of them pass under Wine (see "On Windows: the
 runtime's own names" in [runtime/README.md](runtime/README.md)). Twelve
 test programs run as Windows programs: ten of the runtime's Linux tests
-(all but the two that feed the Linux event-device backend), the test of
+(all but the three that feed the Linux event-device backend), the test of
 the Windows gamepad backend (seven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
 with the system's own library, and two that end the program by a crash
@@ -985,7 +988,13 @@ backend's), the graphics memory's twin views and the call that hears of
 memory with a new user among them (`runtime/host_memory.h`). On Linux
 the event-device backend sends the game's rumble to a device that takes
 it since 2026-12-14, tested against a stand-in device, the game's own
-input layer's request included (`runtime/README.md`, "Gamepads").
+input layer's request included (`runtime/README.md`, "Gamepads"), and
+reads pads whose driver does not follow the kernel's layout through a
+line in SDL's game controller mapping format, so a pad's line from the
+library's community database works as it is (`HALO2_PORT_GAMEPAD_MAP`,
+`HALO2_PORT_GAMEPAD_MAP_FILE`, and the library's own variables, its
+device lists included; `runtime/README.md`, "Maps for pads with another
+layout"; 42 checks against stand-in devices, 2026-12-14).
 
 The whole game's Windows link (see "Linking"; lane 12's round 269 Start,
 2026-12-14), with the port's code that builds for Windows (53 files, 33
@@ -1018,7 +1027,7 @@ The game cannot run without that view (it writes through it), so on
 Windows the graphics memory file should stop with a message when it
 cannot be had.
 
-`port/link.py`, with this compiler layer, builds 1,826 game objects, its
+`port/link.py`, with this compiler layer, builds 1,827 game objects, its
 host link leaves no name undefined, and its run is still going at the
 time limit. The graphics device (lane 4's, [graphics/README.md](graphics/README.md))
 weighs colours and texture coordinates through 1/w, runs the stencil

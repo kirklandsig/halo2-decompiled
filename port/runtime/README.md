@@ -70,7 +70,10 @@ that includes it and takes their addresses, so the compiler emits them, as
 lane 7's link does for the whole game.
 
 test.py runs every test with `HALO2_PORT_INPUT_DIR` set to an empty folder,
-so the gamepad backend never picks up a gamepad of the machine's own. It
+so the gamepad backend never picks up a gamepad of the machine's own, and
+without the variables the backend reads gamepad maps and device lists
+from ("Maps for pads with another layout"), so the user's own settings
+change no test. It
 runs `memory_test.cpp` on Linux with the host's address randomisation off
 (`personality`, as `setarch -R` does): the test maps the twin views at
 0xf3145000 (below), and with randomisation on the loader puts a library
@@ -865,7 +868,7 @@ the C library's file calls through `port_host_path` (above).
 | memory | memory.c | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
 | console | console.c | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc, XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XFindFirstContent, XFindNextContent, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | input.c | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
-| gamepads | gamepad_evdev.c | the host's event devices behind the input calls (no game name of its own) |
+| gamepads | gamepad_evdev.c | the host's event devices behind the input calls, with maps for pads of other layouts (no game name of its own) |
 | Windows gamepads | gamepad_windows.c | the system's gamepad library behind the input calls, on Windows (no game name of its own) |
 | scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port (`HALO2_PORT_GAMEPAD_SCRIPT`; no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
@@ -957,6 +960,118 @@ left speed strong and the right weak, nothing more while the game asks
 the same speeds every frame, and the stop when the game sends zeros.
 Eleven faults put into scratch copies of the backend and the memory call
 were each caught (lane 12's round 269 report).
+
+### Maps for pads with another layout
+
+(2026-12-14.) A pad whose driver does not follow the kernel's layout (a
+plain HID pad reports `BTN_TRIGGER`, `BTN_THUMB` and so on, and axes of
+its own) is read through a map: a line in the format of the game
+controller mappings of SDL, the open-source input library. Its
+community's database has lines for most pads, so a pad's Linux line from
+there works as it is:
+
+    GUID,name,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
+
+| Where the lines come from (read once, when the backend starts) | |
+| --- | --- |
+| `SDL_GAMECONTROLLERCONFIG_FILE` | a file of lines (the library's own variable) |
+| `SDL_GAMECONTROLLERCONFIG` | lines (the library's own variable, which a program that offers a virtual pad sets) |
+| `HALO2_PORT_GAMEPAD_MAP_FILE` | a file of lines, such as the database's file |
+| `HALO2_PORT_GAMEPAD_MAP` | lines |
+
+A later line for the same pad wins, so the port's own variables come
+last. Lines for another platform, comments (`#`) and lines whose
+condition does not hold (`hint:[!]NAME:=DEFAULT`: the environment's
+`NAME` read as yes or no, `DEFAULT` when it is not set) are left out. A
+device with a line is a gamepad even without `BTN_A`, and a line rules a
+pad that follows the kernel's layout too (the line says where its
+buttons are). `SDL_GAMECONTROLLER_IGNORE_DEVICES` (vendor/product pairs,
+`0x045e/0x028e,...`) leaves those devices out of the search, and
+`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` every device it does not list,
+as the library does: a program that offers a virtual pad in place of a
+real one sets them, so the real one is not plugged in twice. A stream
+host code hands to `port_evdev_attach` is not checked against them. Each
+pad that follows a line says so on the standard error, with the line's
+name and the number of elements bound.
+
+What a line's numbers mean is the library's numbering of a Linux event
+device, and the GUID is the library's:
+
+| In a line | On the device |
+| --- | --- |
+| button `bN` | the N-th key code the device reports, counting from `BTN_JOYSTICK` up, then from code 0 up to `BTN_JOYSTICK` |
+| axis `aN` | the N-th axis code it reports, the four hats' codes (`ABS_HAT0X` to `ABS_HAT3Y`) not counted |
+| hat `hN.M` | the N-th hat it reports (either of its two axes), direction M: 1 up, 2 right, 4 down, 8 left |
+| GUID | 16 bytes: the bus, the CRC-16 of the device's name, the vendor, the product and the version as 16-bit little-endian words, a zero word after each of the last three (or, when the vendor or the product is 0, the name's first 11 bytes after the check) |
+
+A line fits a device when the bus and the vendor and product (or the
+name) agree and its last two bytes are 0 (other values are the library's
+other drivers). Of the lines that fit, one whose version agrees ranks
+first, then one whose name check is 0 or the device name's; of equals,
+the last read. The library's own name check is of a name it may tidy
+first, so a line with a check of another name still fits, ranked lower.
+
+| Element | What it does |
+| --- | --- |
+| an axis | scaled from the device's range to -32768 to 32767; `+aN` and `-aN` are its halves (0 to either end), `aN~` reverses it |
+| an axis bound to a button | down past the middle of its range or half |
+| a button bound to an axis | the output's end when down, its other end when up |
+| `+leftx`, `-leftx` | the halves of an output |
+| an axis that moves from one binding's range to another's | the first output put back at rest (a combined trigger axis: `lefttrigger:-a2,righttrigger:+a2`) |
+| `a`, `b`, `x`, `y` | the game's A, B, X, Y (the library names them by place on an Xbox pad) |
+| `leftshoulder`, `rightshoulder` | white, black (as the kernel's layout: the port's choice) |
+| `lefttrigger`, `righttrigger` | the triggers, 0 to 255 |
+| `dpup` and the rest, `start`, `back`, `leftstick`, `rightstick` | the pad's bits, start, back, the thumbs |
+| `leftx`, `lefty`, `rightx`, `righty` | the sticks (y positive down in the line, as on the device; up for the game) |
+| `guide`, `misc1`, `paddle1` to `paddle4`, `touchpad` | nothing: the console's pad has none |
+
+`HALO2_PORT_GAMEPAD_SWAP_XY` does not apply to a mapped pad: its line says
+where `x` and `y` are. After `SYN_DROPPED` a mapped pad reads its keys and
+axes again through its line.
+
+`gamepad_map_test.cpp` tests them with stand-ins whose ioctl calls the
+test answers (the linker's `--wrap`, as the rumble test): for the device
+search, links in the search's folder to character devices any user may
+open (a pty master, which gives no events, stays plugged in; `/dev/null`,
+`/dev/fuse` and `/dev/net/tun`, whose reads end at once, would be
+plugged out again at once if plugged in by mistake), each known to the
+test by the file its descriptor names; for `port_evdev_attach`, a socket
+pair. Its 39 checks: the search takes a pad with no `BTN_A` that has a
+line and none of the three others (one the ignore list names, one the
+except list does not, one with neither `BTN_A` nor a line); a plain HID
+pad's buttons, triggers as buttons, the pad as a hat, the sticks from a
+0 to 255 range, codes the line does not bind, the read after
+`SYN_DROPPED`; a kernel-layout pad with a line, a key below
+`BTN_JOYSTICK`, an axis past the hats' codes, the second hat as `h0`,
+halves, reversal, a combined trigger axis, an axis as buttons and buttons
+as an axis; which line a pad gets (the version, the order of the four
+places, the name check, the platform, conditions, a line without a
+platform, a GUID of 31 digits, a name's GUID, the bus); a pad with no
+line on the kernel's layout; and, last, a stream that never runs dry
+(`/dev/zero`) beside another pad: the other plugs in and is read, and
+the stop of the motors returns. 22 faults put into scratch copies of the
+backend (the numbering of buttons, axes and hats, each rank, each
+filter, the device lists, the resets, the thresholds, the reversal, the
+re-read, the search, the y, the halves, the cap on reads) were each
+caught, with no compiler warning; the last by the test's own alarm (two
+minutes; the test takes seconds), as the test would otherwise wait for
+good (lane 12's round 270 report). test.py takes the seven variables
+above out of every test's environment, so the user's own settings
+change no test.
+
+**A stream that never runs dry.** The backend's thread reads at most 16
+buffers (1,024 events) of a stream each time it wakes, then lets go of
+its lock and polls again, which comes back to the stream at once. A
+device's kernel buffer runs dry long before that; a pipe whose writer
+never waits would not, and before this cap (2026-12-14) it kept the lock
+for good: no other pad could be plugged in, and the stop of the motors
+at the program's end waited for ever.
+
+Not tried: a real pad with a line (this host has none), and the
+library's own numbering of the same device (the library is not on this
+host to compare with): the numbering here follows the library's Linux
+driver as published, and a line from its database on a real pad is the
+check that counts.
 
 ### Gamepads on Windows
 
@@ -1136,8 +1251,11 @@ by position need the swap.
   off (Wine's trace: the second view refused as an address in use, the
   range free again two seconds later). A Windows program cannot turn the
   host's randomisation off, so the probe starts Wine so.
-- **Gamepads:** the backend reads the kernel's gamepad layout. Pads whose
-  driver reports another layout need a map of their own (none yet). The
+- **Gamepads:** the backend reads the kernel's gamepad layout, and pads
+  whose driver reports another layout through a line in SDL's mapping
+  format (since 2026-12-14, "Maps for pads with another layout"; no line
+  ships with the port: the user gives them, from the library's community
+  database or their own, and no real pad was tried with one). The
   rumble the game asks for goes to the device's force feedback since
   2026-12-14 ("Rumble" under "Gamepads"), tested against a stand-in device
   only. No device could be tested here: the tests feed the backend a pipe
