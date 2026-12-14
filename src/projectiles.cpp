@@ -1211,367 +1211,64 @@ bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const 
 real function_30bf0(vector3f *v);
 extern vector3f *g_4687ac;
 
-// MiniMax A (11-12): no new form, no lower score (163): our frame is still 0x48 against retail 0x34, and the last argument of the 0x1697c0 call rides in ebp here and in edx in retail, so the pushed arguments and the returned point slot differ; that callee lives in src/bipeds.cpp, which this lane may not edit, so its register convention cannot be moved from here. BLOCKED-BY 0x1697c0.
 /* whether a projectile's path to a point hits anything: the line from it,
    and for projectiles with a radius the two lines either side of it */
-// MiniMax I (11-20): no new form, no lower score (163): our frame is still 0x48 against retail's 0x34 and the three ray
-// queries still inline 0x16a040, whose defining file is not this lane's: BLOCKED-BY 0x16a040.
-// MiniMax B (11-19): no new form kept, no lower score (163): our frame is still 0x48 against retail's 0x34 and the three ray
-// queries still inline 0x16a040, whose defining file is not this lane's: BLOCKED-BY 0x16a040. The permuter ran 112 tries in
-// 1233 s (--fast --anneal --jobs 1) and its best was 159 in both the reduced and the full image, but that variant swaps the
-// ignore-object and ignore-unit arguments of the first function_1697c0 query and reads the radius through a word pointer,
-// so it changes behaviour; it is dropped and the body stands.
-// MiniMax R (11-16): no new form, no lower score (163): our frame is 0x48 against retail's 0x34; retail keeps the definition in EBP and builds the query arguments in the outgoing area, while this build spills the definition to the frame and holds both endpoint pairs; using one endpoint pair for the opposite query gives 286, a named negative radius gives 184, and moving the opposite pair after the first call with one shared pair gives 220.
-// MiniMax A (11-14): no new form, no lower score (163): the frame is 0x48 against retail's 0x34, so the local homes do
-// not fit retail's shape, and the model entry and the collision point are taken in the other order afterwards.
-// MiniMax H (11-14): no new form, no lower score (163): this round re-read the diff: the zero test still compares against a memory constant where retail reuses a zeroed register for its negation, and the cross product's products are still multiplied in the other order, so the frame and the register plan have to move together.
-// MiniMax D (11-14): no new form, no lower score (163): the frame is still 0x48 against retail 0x34 because the three queries are still calls to 0x16a040, which retail inlines; that callee is in src/unknown_1689b0.cpp: BLOCKED-BY the callee.
-// MiniMax B (11-13): no new form, no lower score (163): the frame is 0x48 against retail's 0x34, so this build's local homes do not fit retail's shape, and the model entry and the collision point are taken in the other order afterwards; the frame follows from the locals, so the body has to be respelled together.
-// MiniMax H (11-12): no new form, no lower score (163): retail's return-true block still sits right after the first call and jumps back to it where ours puts the merged block last, and the collision pointer is still loaded into ebp.
-// MiniMax G (11-11): no new form, no lower score (163); the frame is 0x48 against retail's 0x34 and the three ray queries still
-// inline 0x16a040, whose defining file this lane may not edit; the radius at each use, the collision pointer read through its
-// own address, the side queries joined as one expression and an early return for the radius test all score 163 or higher.
-// MiniMax H (11-11): no new form, no lower score (163); the frame is 0x48 against retail's 0x34 and the three ray queries still expand 0x16a040, whose defining file is not this lane's.
-// MiniMax R (11-10): no new form, no lower score (163); the frame stays 0x48 against retail's 0x34 and the three ray queries still inline 0x16a040, whose defining file is not this lane's.
-// MiniMax A (11-11): no new form, no lower score (163); the frame is 0x48 against retail's 0x34 and the prologue
-// order differs with it: retail reads the tag table's base, the projectile's radius and the object pool before the
-// four endpoint pairs are formed, ours keeps the radius and the vector in the frame. The endpoint pairs computed
-// together, the radius read at each use and the collision pointer read through its own address all leave the frame
-// at 0x48 and the same 163 differences, and the forms with fewer live values (a shared offset vector, a side vector
-// in the frame) score no lower; the three ray queries still inline 0x16a040, whose defining file is not this lane's.
-// The original body is kept.
-// MiniMax I (11-10): no new form, no lower score (163); the frame stays 0x40 against retail's 0x34 and the three ray queries still inline 0x16a040, whose defining file is not this lane's.
-// MiniMax H (11-04): no new form, no lower score; the three ray queries have to inline 0x16a040, whose defining file is not this lane's.
-// MiniMax A (11-03): no new form, no lower score.
-// MiniMax C (11-14): no new form, no lower score (163): the simultaneous endpoints give retail's 757/756 bytes, but the frame is
-// 0x48 against retail's 0x34 and the endpoint and query homes still differ; the shared input differences ride on the same
-// contributor, so no spelling of this body alone reaches retail.
-// MiniMax I (11-15): no new form, no lower score (163): the frame is 0x48 against retail's 0x34 and the endpoint and query homes differ, and the three ray queries still inline 0x16a040, whose defining file is not this lane's.
-// MiniMax S (11-15): no new form, no lower score (163): the simultaneous endpoints give retail's 757/756 bytes, but the frame is 0x48 against retail's 0x34 and the three ray queries still inline 0x16a040, whose defining file is not this lane's.
-// score 163 (was 163): simultaneous offset endpoints recover 757/756 bytes; frame 0x48
-// versus 0x34 and endpoint/query homes still differ. Shared input differences 220;
-// radius at use 224; both 233; simultaneous endpoints 163 plain (kept); endpoints with
-// radius reads 181, plus shared differences 188; shared ray displacement 189, with
-// shared cross product 189; first-ray scope 165, with radius reads 173.
-// Round 212: shared negative radius 173; plain endpoint loop 204; side producer
-// scope 163; negative/loop 204; negative/scope 173; loop/scope and all three 204.
-// Negative with initial-ray scope 175 (frame 0x3c); consistent radius at use with
-// initial scope alone/side scope/endpoint loop 173/173/201. Frame and ray homes remain.
-// Original-producer all-ray vector reuse 163; side/query workspace reuse 163; complete
-// vector reuse 166 (756 bytes, frame 0x3c); with shared inputs 165, radius reads 179,
-// both 189; complete reuse with early admission 183, plus shared inputs 186. Restored.
-// Round 279: all four endpoints through existing point setters, with query-vector reuse
-// and result-first exit combinations 163/184/163/183; existing scaled-vector sums on the
-// same graphs 180/177/181/178. Original body/include set restored; frame/tag/query homes remain.
-// Round 266: native aggregate producers for all four endpoints, initial ray,
-// lateral displacement/cross output and all seven subsets 163 each; complete
-// endpoint aggregates with the negative pair first 186. Original body restored.
-// Round 173: native position/ignore/radius fields with external object/tag pointer or reference
-// receivers, mutable or read-only, all eight combinations 163. Original layout and body restored.
-// Round 226: positive/negative endpoint names, reversed declarations and full displacement roles 163/163/163;
-// with bounded direct ray 165, live radius 181, both 173; actual call results 172, all together 179.
-// Original body restored; frame 0x48/0x34 and tag/query ownership remain.
-// Round 397: immutable positive/negative/both endpoint pairs 163 each; each with
-// bounded initial ray 165; positive/both with original query reuse 163 each. Actual
-// initial displacement retained after the read-only query 180; with shared cross,
-// later query reuse or both 180 each. Original body restored; frame/tag/query homes remain.
-// DL176: Whole actual query-result lifetime in bool/byte/short/long 182/177/172/168; with
-// consistent radius-field reads 198/193/179/185. Full-width result reaches 756 bytes but
-// regresses. Original result exits, cached radius, simultaneous endpoints and body restored;
-// frame/tag/query homes remain.
-// Round 430: complete repeated positive/negative offsets, native products or existing scale producer,
-// with actual long query result and bounded first-ray combinations 168/170/167/169 each.
-// All reach 756 bytes; unbounded/bounded frames 0x3c/0x30 still miss 0x34. Original body restored.
-// Round 213: existing staged cross with original/shared input differences and original/bounded
-// initial ray 163/163/165/165; consistent radius-field counterparts 181/188/173/180.
-// Original body restored; tag EBP and native frame 0x34 endpoint/query overlap remain.
-// Round 42: normalized side consumed as final negative endpoint 164 (frame 0x3c);
-// complete scalar cross input, direct up fields and both 163 each; endpoint reuse with
-// scalar input/direct up/both 164 each, with bounded first ray 166. Uniform radius
-// fields on endpoint reuse alone/all-input graph 181, with bounded first ray 173 each.
-// All original executable source restored; frame 0x34 and tag/query allocation remain.
-// Round 10 (m3 lane 2): retail computes each endpoint product twice (no common side * radius between
-// the start and end points: separate radius copies, as an inlined two-point ray test's parameters
-// give); block scopes give the slot sharing but not the products. Each query vector in its own block
-// 166 (frame 0x30); the two side query vectors only 164; all three with the radius read again inside
-// the radius block 171; endpoints through vector3f_add_scaled with 0 - radius / -radius 180/180 (769
-// bytes). Body restored.
-// Lane 15 round 18: retail inlines the two-point ray test 0x16a040 for all three queries (its
-// vector homes give retail's sharing: first query/start, both offset queries). With 0x16a040
-// made `inline` (noinline declaration dropped): three calls 187 (frame 0x3c); radius field at
-// each use 166 (integer registers and opening as retail; end.z spilled into end's home); block
-// radius local 188/170; origin-side endpoints first 174 (frame 0x30); endpoints through
-// vector3f_add_scaled 158 (F0 spill as retail); with a named negative radius 159; offset queries
-// joined by || 158. Not kept: 0x1c8df0 then inlines three of its 0x16a040 calls (170 -> 457).
-// Round 22 (m3 lane 15, one-file harness exact at 163, radius form 181 in --fast too): radius field at each use
-// 181 (definition in EBP as retail); single-exit result 184, with the radius at use 187; first query vector through
-// vector3d_from_points3d 163, with the radius at use 188; side delta through it 163, with the radius 181, both 188;
-// endpoint declarations at the block top 163; first query vector reused for both offset queries 163, with the
-// radius 180; a separate opposite query vector 164; opposite endpoints computed first 186.
-// Round 34 (m3 lane 11): BLOCKED-BY 0x16a040's noinline declaration (kept out of line for 0x1c8df0's calls): retail's
-// three queries are that test inlined. The three queries as calls to it 328 (611 bytes, out of line); the query
-// vectors renamed 163 and the endpoints renamed 163 (same code, so slot order here does not follow names); the side
-// delta computed k, j, i (retail's load order) 166; the radius read from the field in the test and into a block
-// local 184 (the collision pointer keeps EBP).
-// Round 36 (m3 lane 11): the three queries as calls to 0x16a040 with a __forceinline redeclaration here 328
-// (the defining file's noinline wins); with that noinline declaration dropped 187 (inlined, frame 0x3c;
-// 0x1c8df0 170 -> 457, 0xcf040/0x24da18/0x24e59f stay matched); on that, endpoints through vector3f_add_scaled
-// 173, radius compared from the field and read in the block 170, radius field at every use 158 (definition in
-// EBP as retail; frame 0x40 vs 0x34 and the shared return-true block remain). All restored.
-// Round 229: complete origin/target/both point values, native or library copies,
-// 196/181/221 in each family; both with bounded initial ray 221, shared query vector 218.
-// Every original input observation and executable body restored; native frame/tag/query homes remain.
-// Round 2 of #1061: logic walk against retail, no behaviour difference found: first query
-// (flags 0x2480000f, origin, point - origin, projectile+0x140, projectile index), radius test `0.0001 > radius`
-// then `+0xc4 != NONE`, side = cross(up, delta) in retail's component order, normalise and the g_4687ac fallback,
-// the four endpoints (side * radius, `0 - radius` for the negative pair; the negative products take radius first
-// on x and the side first on y, z), flags 0x4800008, ignore NONE for both side queries, the offset vector as end
-// - start. Retail's return-true block sits right after the first call and later hits jump back to it; ours puts
-// the merged block last. New forms: collision pointer read through its own address 163 (the load is still hoisted
-// into EBP), with the radius at each use 181 (745 bytes; EBP is then the definition and ESI reloads the
-// collision for the side queries as retail, but the frame stays 0x48 and the end points are still stored);
-// a local __forceinline helper with 0x16a040's body for the three queries 187 (735 bytes, frame 0x3c); side
-// queries joined as one `||` expression 163; early `return false` for the radius/tag test 181 (767 bytes).
-// Permuter (25 min on #1061, about 1140 variants): 160 only with vector3d_from_points3d's two points swapped; not kept.
-// MiniMax A (11-13): no new form, no lower score (163): our frame is 0x48 against retail's 0x34, so every later offset is shifted;
-// the permuter ran 78 tries in 600 s and kept the baseline, and this round's run (4 tries in 394 s) kept it again.
-// This round: moving the opposite-point block after the first call scores 220, and re-reading the radius after the calls scores
-// 184; both are reverted.
-// the permuter ran 78 tries in 600 s and kept the baseline.
-// MiniMax S (11-16): no new form, no lower score (163): the frame is still 0x48 against retail's 0x34 and the three ray queries still inline 0x16a040, whose defining file is not this lane's: BLOCKED-BY 0x16a040.
-// MiniMax C (11-16): no new form, no lower score (163): the frame is still 0x48 against retail's 0x34, so every later offset is
-// shifted, and the three ray queries still inline 0x16a040, whose defining file is not this lane's: BLOCKED-BY 0x16a040.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (163): the frame is still 0x48 against retail's 0x34, so every later offset is
-// shifted, and the three ray queries still inline 0x16a040, whose defining file is not this lane's: BLOCKED-BY 0x16a040.
-// MiniMax E (11-17): no new form, no lower score (163): retail's frame is 13 dwords and its slots are the negated radius (one),
-// the side (three), the opposite start (three), the start (three, which is also where the first query's vector lives) and the
-// offset (three, reused by the second query); retail keeps no end point at all (it computes it in a register and subtracts the
-// start) and its opposite end lands in the side's slots, so this build's 0x48 frame, with the end and the opposite end
-// materialised, cannot be 13 dwords; dropping the end point and computing the offset inline measures 182 to 191 with a 0x3c
-// frame, and the opposite end does not take the side's slots here.
-// MiniMax G (11-20): no new form, no lower score (163): the frame is still 0x48 against retail's 0x34, because this
-// build keeps the end point and the opposite end as locals of their own where retail computes the end in registers
-// only and lands the opposite end in the side's slots; the three ray queries still inline 0x16a040, whose defining
-// file is not this lane's: BLOCKED-BY 0x16a040.
-// MiniMax R (11-20): re-checked, no new form and no lower score (163): the frame is 0x48 against retail's 0x34, so every home is out by a different amount, and the tag table is loaded before the unit entry where retail loads it after: BLOCKED-BY 0x16a040.
-// Endpoint/query homes and tag residency still differ. Early positive displacement
-// with its original declaration, scoped end, scoped aggregate or existing point setter:
-// 184 each. Reload radius after normalization on the same forms: 195 each.
-// NOT kept: all shrink the frame to 0x3c and raise the score.
-// Stage the cross in place over the lateral displacement or up-vector copy, with
-// original or bounded initial ray, 177/179 and 189/191. Consuming the same local for
-// the negative endpoint gives the same scores. NOT kept: frame, extent and score
-// do not agree with the retail allocation.
-// M3 lane 14 r178 (h2m fast; control 163; aligned = rows paired by a sequence diff, masked = registers and stack
-// offsets masked: 291 / 111). Reading from the frame packer: ours packs six 12-byte slots (0x48) because the first
-// query vector and `end` are function-scope address-taken locals that interfere with everything after them;
-// retail's 0x34 is a 4-byte spill of the negated radius plus four 12-byte slots (side shared with opposite_end,
-// opposite_start, start shared with the first query vector, the offset vector), the layout three inlined two-point
-// ray tests give, each with its own vector, and `end` is never stored. The definition is never an integer candidate
-// here (it lives in the collision parameter's home) and the collision pointer takes EBP at priority 32; retail
-// gives EBP to the definition and re-reads the collision pointer from its stack home. Forms (blocks are kept only
-// with a match): each query vector in a block of its own 166 (frame 0x30, retail's slot grouping; aligned 160,
-// masked 101); that with the offset vectors written from the end fields 166 (same code, `end` still stored); with
-// no `end` local (offset = side * radius + point - start) 185 (741 B); that plus the radius read from the field in
-// the test and again after the normalize 195 (735 B); the block form with only the radius re-read after the
-// normalize 186 (743 B, masked 97); that with the four endpoints through vector3f_add_scaled 175 (762 B). A
-// forced-ranking search on the block form: best single decisions 168 (aligned 156); the negated radius's spill
-// slot is not a ranking. Lead: the block form plus whatever raises the XMM pressure enough to spill the negated
-// radius (retail computes each endpoint product twice, with a second copy of the radius). Body unchanged.
-// M3 lane 8 r264 (fast with 0xf8eb0 1013, 0x16a040 and 0x1c8df0 MATCH): kept, the same code (163, listing identical):
-// the first query vector and the side's delta through the existing vector3d_from_points3d in place of two hand-written
-// copies of its body. Same code as well: the side through the existing cross3f(up, &delta, &side) 163 (left out: this
-// file does not expand that helper yet), with both differences 163; the first query's result named 163.
-// M3 lane 6 r274 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0 and 0x1697c0; control 163 at 757 B, aligned rows 150).
-// Retail reads the radius field twice (the 0.0001 test against [definition + 0xc8] with the definition in EBP, then
-// once after the side's normalise) and lays the first query's return-true block right after its call. Forms: the
-// first offset vector computed ahead of the opposite pair 184 (740 B, aligned 120); `end` in a block of its own around
-// the first offset query 182 (741 B); `origin` as a pointer to const 163 (same code); the radius field read at each
-// use with no local 188 (737 B); the first query negated with the radius block inside it and `return true` last 164
-// (757 B, aligned 119; the return-true block still goes last). BLOCKED-BY 0x16a040 (retail expands it here; its
-// noinline declaration stays for 0x1c8df0's calls at this link's inline threshold).
-// M3 lane 16 r225 (H2M_FAST with 0x16a040 and 0x1c8df0 MATCH; control 163). Retail forms the normalise test's zero in
-// XMM7 (`xorps`, then `ucomiss xmm0, xmm7`) and keeps it for the `0 - radius` products; ours compares against a memory
-// constant and forms the zero again later. Forms: `!function_30bf0(&side)` 163 (same code); the zero on the left of
-// the test 167 (756 B, retail's length: the zero is then a register, but the compare's operands are the other way
-// round); a `real const zero` for the test and the four negated radii 163 (same code); the radius read from the field
-// in the test and into a local after the normalise 193 (735 B), that with `!` 193, with the named zero 184 (743 B).
-// Still BLOCKED-BY 0x16a040 (retail expands it here; its out-of-line declaration is in another lane's file).
-// M3 lane 3 r351 (H2M_FAST with 0x16a040 and 0x1c8df0 MATCH; control 163 at 757 B, frame 0x48). Frame reading: ours
-// packs six 12-byte objects (side with the side queries' vector, opposite start, opposite end, start, the first
-// query's vector, end); retail's 0x34 is the negated radius, side sharing with the opposite end, opposite start,
-// start and one vector cell for all three queries, as three expanded copies of 0x16a040 give it. The return-true
-// block: with three `return true` statements our build keeps the block at the last one and sends the first query's
-// hit forward to it; retail keeps it after the first call and sends the later hits back. Forms: both side vectors
-// formed ahead and `return first_side || second_side` 192 (743 B, frame 0x3c: the block is then after the first call,
-// but the expression's result is formed in EAX with its own two exits); a `bool result` set by the two side queries
-// with the second in the first's else and `return result` 166 (756 B, frame 0x50: the block after the first call, the
-// result a stack byte); the result set only by the last side query 172; the radius block as a file-local inline
-// function returning the side queries' result, as `return helper(...)` 722 and as `if (helper(...)) return true` 726
-// (217/213 B: called, not expanded; diagnostic). None kept. Still BLOCKED-BY 0x16a040's out-of-line declaration,
-// whose file another lane holds this round. Body unchanged.
-// M3 lane 8 r277 (H2M_FAST with 0xf8eb0 and 0x30bf0; control 163 at 757 B). Retail re-reads the collision pointer
-// from its stack home for each query and gives EBP to the definition; ours holds it in EBP. Diagnostics, reverted at
-// once (volatile, not keepable): the collision parameter declared volatile in the definition 165 (756 B); that on the
-// block form (each query vector in a block of its own, re-measured 166) 153 (756 B, the first difference moves from
-// +0x2 to +0x2d), so the pointer's home accounts for about 13 of the count; a volatile negated radius 183, with the
-// volatile parameter 187. Real forms: the four endpoints as one four-element array 182 (769 B), on the block form 185;
-// the block form with `end` scoped into the first side query's block 185 (741 B); with one block vector shared by both
-// side queries 166; with a plain named negated radius 166. Still BLOCKED-BY 0x16a040 (retail expands it three times;
-// its out-of-line declaration is in a file another lane holds). Body unchanged.
-// M3 lane 13 r203 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0; control 163, aligned 145). Same
-// code (163, fast): the start and end points through the existing point_offset_along_vector and the side through the
-// existing cross3f(up, &delta, &side), in place of hand-written copies of their bodies. Held by machine 3 with this
-// round's 0xcd7b0 form: the batch full check with both lost the layout-sensitive 0x185be0. Body unchanged. The opposite pair stays written out: retail's x product takes the negated radius first,
-// and the helper there gives 180 (769 B), for all four points 180. The side formed from the first query's vector
-// (no delta) 180 (747 B). Still BLOCKED-BY 0x16a040 (retail expands it three times; its out-of-line declaration is
-// in a file another lane holds this round).
-// M3 lane 13 r208 (fast screens with 0xf8eb0 982 and 0x16a040, 0x1c8df0, 0x1697c0, 0xcf040, 0x24da18, 0x24e59f, 0x30bf0
-// MATCH; control 163 at 757/756 B, frame 0x48 against 0x34; body unchanged). Diagnostics with 0x16a040's out-of-line
-// declaration dropped (reverted at once: 0x1c8df0 then goes MATCH -> 450 at 1285/1175 B in every one of them, three
-// more of its sites expand; its first site as a call instead of the hand-written copy is the same code). This
-// function is unchanged by that alone (163). With the three queries written as 0x16a040 calls: 187 (735 B, frame
-// 0x3c, the collision pointer in EBP and the definition spilled); the side queries joined by `||` the same code.
-// On that three-call form, by how the radius is read (the test always on the field):
-// - one local read after the normalise 188 (736 B), at the head of the block 182, with a named negated radius 180,
-//   through the existing point_offset_along_vector 188, with a second local copied from it 193 (731 B): in all of
-//   these the collision pointer still takes EBP. Allocation reading: the collision's priority is 38 against the
-//   definition's 31 (one reference each in the entry block; the definition once in the test and once in the radius
-//   block, the collision in both side-query blocks), so one field read after the normalise is not enough.
-// - the field at each use 166 (742 B, aligned rows 291 -> 135): the definition takes EBP and the collision pointer is
-//   re-read from its home for the first query and once for both side queries, as retail has it; the head is retail's
-//   through the first call. The field is loaded four times there (retail once).
-// - the field for the start and a local for the rest 159 (749 B), a local for the start and the field for the rest
-//   159 (750 B, aligned 122), start and end through point_offset_along_vector with the field 159 (750 B).
-// - two locals with the same field initialiser after the normalise, one for the start and one for the end and the
-//   negation (either order, declared at the block head or at the reads, product operands either way round: the same
-//   code) 177 (732 B, aligned 122): one field load and a register copy as in retail, the definition in EBP. With a
-//   named negated radius 168 (741 B, aligned 141); the negation reading the field again 173 (736 B).
-// - the radius local at function scope for the test and read again after the normalise, a second local for the
-//   start 189 (720 B, aligned 122): the end products then take the side component first as retail does. Operand-rank
-//   reading: a product leads with the operand first referenced later (the side's i, j, k are numbered 14, 17, 19, a
-//   local first read after the normalise 20 and up); retail leads with the side component in all six start and end
-//   products and with the negated radius only in the two x products of the opposite pair. Both locals at function
-//   scope 176 (732 B, aligned 146); the function-scope local alone read again after the normalise 192 (731 B, the
-//   collision back in EBP).
-// - the return shape on the field-at-each-use form: `return first_side || second_side` 148 (763 B, aligned 134: the
-//   return-true block sits right after the first call as in retail, but the expression has its own two exits); one
-//   result variable through all three queries 190 (717 B).
-// With the declaration kept: the field in the test and one local after the normalise 193 (735 B).
-// Left on the best three-call form: the start products' operand order, the negated radius's stack slot (frame 0x30
-// against 0x34: retail forms the x product in the negated radius's register and reloads it), the return-true block
-// (ours keeps the last one, retail the first) and 24 bytes. Still BLOCKED-BY 0x16a040's out-of-line declaration,
-// which 0x1c8df0's match needs at this link's inline threshold. Nothing kept.
-// M3 lane 4 r317 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0, all MATCH; control 163 at 757 B, aligned 111).
-// Retail tests the radius as `comiss xmm0, [ebp + 0xc8]` straight from the definition in EBP, where ours spills the
-// definition into the collision parameter's home and the radius into a dead argument home. Forms: the up vector global
-// read at each use 163 (same code); the radius test as `radius >= 0.0001f` 174 (756 B); the definition looked up after
-// the first query 185 (749 B); the ignored object index read once into a named local for the three queries 183 (736 B,
-// aligned 101); that with the radius field in the test and a local after the normalise 195 (729 B, aligned 95). Still
-// BLOCKED-BY 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
-// M3 lane 8 r308 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 982; control 163 at 757 B).
-// Retail's end point never reaches memory (its vector is formed in registers straight after it), where ours stores
-// it. Forms: `inline` on 0x16a040's definition with its noinline declaration kept and the three queries as calls
-// 328 (611 B, still called; 0xcf040, 0x1c8df0, 0x24da18 and 0x24e59f MATCH); the ignore-object argument through the
-// typed field 163 (same code); the radius local as `real const` 163 (same code); the up pointer declared at
-// function scope ahead of the first query 176 (763 B). Re-measured: the `__forceinline` redeclaration 328, the
-// opposite pair after the first side query 220. Still BLOCKED-BY 0x16a040. Body unchanged.
-// M3 lane GC r58 (12 compiled untried fast trials with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xfaa60 1125 and
-// 0xf8eb0 982 except where noted; control 163 at 757/756 B, +0x2, fr 0x48, al 295, mk 109): direct typed fields dropping
-// `origin` 194 (`738 B`, raises `0xf8eb0` to `1030`); `vector3f_scale` + `vector3f_add` for both offset pairs 169
-// (`749 B`, fr 0x3c); single `vector3f_scale` offset added/subtracted 200 (`722 B`, fr 0x3c); nested radius `if` with
-// radius local inside inner `if` ahead of `side` 169 (`760 B`, mk 110); unary `-radius`, all six negative products side
-// first, all six radius first, and `side_length` local all tie 163 (same code each); direct `return` on third query 174
-// (`762 B`, al 272; with scoped side-query vectors 175 at fr 0x3c, mk 110); two side vectors with `return ... || ...` 192
-// (`743 B`, fr 0x3c, al 183); computing both start points before both end points 182 (`741 B`, fr 0x3c). Body unchanged;
-// still BLOCKED-BY 0x16a040.
-// M3 lane 8 r313 (reduced-image screen with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 982; control 163).
-// On lane 3's block form (each query vector in a block of its own, 166, frame 0x30): the first side query's vector
-// formed right after its two points, ahead of the opposite pair, 186 (740 B); the side's delta written k, j, i 169; the
-// side through cross3f(up, &delta, &side) with the normalize test written `0.0f == ...` 170 (756 B, retail's length,
-// frame 0x30, the collision pointer still in EBP); that with the radius read from the field in the test and into a
-// local after the normalize 192 (738 B, the definition then spilled); that cross through cross3f_staged 170. This file
-// is /Ob1, so retail's three expansions of 0x16a040 here need an `inline` declaration of it. Still BLOCKED-BY 0x16a040.
-// Body unchanged.
-// M3 lane GA r131 (84 untried fast trials across 6 batches with 0xf8eb0 982 and 0x16a040, 0x1c8df0, 0x1697c0, 0x30bf0,
-// 0xcf040 and 0x24da18 all MATCH each run; control 163 at 757/756 B, +0x2, fr 0x48): on the clean 163 base, typing the
-// radius field at offset 0xc8 tied 163; block-scoped query vectors with field-at-use radius and g_4687b0 direct hit fr
-// 0x34 and 756/756 B at 162 (al 75, mk 47; -1 under bar). Match-pursuit lead (held as a patch; NOT kept: match-only
-// file-local inline two-point ray helper copying 0x16a040's body, up pointer local and `if (q1) return true; else { ... }`
-// layout): typing the 0xc8 radius field read at each use + cross3f_staged (or cross3f with plain-inline manual subtraction
-// in the ray helper) + point_offset_along_vector + passing `&projectile->position` directly reached score 25 (756/756 B,
-// 183/183 insns, +0xa0, fr 0x34, al 11, mk 10, `return true` at 0xfc0b4, all 117 insns after the cross byte-exact; only
-// `delta.k/j` load order and `up->k * delta.{j,i}` operand order remain). Also tried on that lead: g_4687b0 direct 139
-// (184/183 insns, puts both up->k and up->j on the left), `return q2 || q3` 92 (with origin) / 124 (without), `if/if`
-// without `else` 142/147, C89 top-of-function declarations 118 (fr 0x30), `up` after subtraction 25, `bool` first-query
-// local 25, inner `origin` pointer 111/120, k/j/i manual subtraction 28 (up) / 59 (g_4687b0, +0xb9), delta pointer local
-// 136. Body unchanged; still BLOCKED-BY 0x16a040.
-// M3 lane 3 r385 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0 MATCH, 0xf8eb0 1025; control 163 at 757 B).
-// Forms: both side vectors by member subtraction as 0x16a040 itself writes them 163 (same code); that with the radius
-// read from the definition at the test and in every product 188 (737 B), with both start points ahead of both end
-// points 182 (741 B); the radius field at every use with the vector helper kept 188 (737 B); the delta declared ahead
-// of the side and the up pointer 163, and filled ahead of the up pointer 163 (same code each). Still BLOCKED-BY
-// 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
-// M3 lane 11 r241 (fast screen; control 163 at 757 B): the radius read from the definition at every use 188 (737 B); the
-// test reading the field with the radius local declared after the normalise and the up vector copied by value 186
-// (766 B); the up vector copied by value alone 201 (780 B); the side through the header's cross3f 163 and through
-// cross3f_staged 163 (same code each). Diagnostic, reverted: 0x16a040's out-of-line declaration dropped, a
-// `__forceinline` declaration here and the three queries as calls 187 (735 B), and matched 0x1c8df0 rises to 450.
-// Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
-	point3f *origin = (point3f *)((byte *)projectile + 0x64);
-	vector3f vector;
-
-	vector3d_from_points3d(origin, point, &vector);
-	if (function_1697c0(0x2480000f, origin, &vector, *(long *)((byte *)projectile + 0x140), projectile_index, collision))
-		return true;
-
-	real radius = *(real *)((byte *)definition + 0xc8);
-
-	if (!(0.0001f > radius) && *(long *)((byte *)projectile + 0xc4) != NONE)
+	point3f const *origin = &projectile->position;
+	bool hit;
 	{
-		vector3f side;
-		vector3f const *up = g_4687b0;
-		vector3f delta;
+		long ignore_object_index = projectile->ignore_object_index;
+		vector3f vector;
 
-		vector3d_from_points3d(origin, point, &delta);
-		side.i = delta.k * up->j - up->k * delta.j;
-		side.j = up->k * delta.i - up->i * delta.k;
-		side.k = up->i * delta.j - delta.i * up->j;
-		if (function_30bf0(&side) == 0.0f)
-			side = *g_4687ac;
-
-		point3f start;
-		point3f end;
-		point3f opposite_start;
-		point3f opposite_end;
-		vector3f offset_vector;
-
-		start.x = side.i * radius + origin->x;
-		start.y = side.j * radius + origin->y;
-		start.z = side.k * radius + origin->z;
-		end.x = side.i * radius + point->x;
-		end.y = side.j * radius + point->y;
-		end.z = side.k * radius + point->z;
-		opposite_start.x = (0.0f - radius) * side.i + origin->x;
-		opposite_start.y = side.j * (0.0f - radius) + origin->y;
-		opposite_start.z = side.k * (0.0f - radius) + origin->z;
-		opposite_end.x = (0.0f - radius) * side.i + point->x;
-		opposite_end.y = side.j * (0.0f - radius) + point->y;
-		opposite_end.z = side.k * (0.0f - radius) + point->z;
-		vector3d_from_points3d(&start, &end, &offset_vector);
-		if (function_1697c0(0x4800008, &start, &offset_vector, *(long *)((byte *)projectile + 0x140), NONE, collision))
-			return true;
-		vector3d_from_points3d(&opposite_start, &opposite_end, &offset_vector);
-		if (function_1697c0(0x4800008, &opposite_start, &offset_vector, *(long *)((byte *)projectile + 0x140), NONE, collision))
-			return true;
+		vector3d_from_points3d(origin, point, &vector);
+		hit = function_1697c0(0x2480000f, origin, &vector, ignore_object_index, projectile_index, collision);
 	}
-	return false;
+	if (hit)
+		return true;
+	else
+	{
+		if (!(0.0001f > *(real *)((byte *)definition + 0xc8)) && projectile->unknownc4 != NONE)
+		{
+			vector3f side;
+			vector3f delta;
+
+			vector3d_from_points3d(origin, point, &delta);
+			cross3f_staged(g_4687b0, &delta, &side);
+			if (function_30bf0(&side) == 0.0f)
+				side = *g_4687ac;
+
+			point3f start;
+			point3f end;
+			point3f opposite_start;
+			point3f opposite_end;
+
+			point_offset_along_vector(&projectile->position, &side, *(real *)((byte *)definition + 0xc8), &start);
+			point_offset_along_vector(point, &side, *(real *)((byte *)definition + 0xc8), &end);
+			point_offset_along_vector(&projectile->position, &side, -*(real *)((byte *)definition + 0xc8), &opposite_start);
+			point_offset_along_vector(point, &side, -*(real *)((byte *)definition + 0xc8), &opposite_end);
+			{
+				long ignore_object_index = projectile->ignore_object_index;
+				vector3f vector;
+
+				vector3d_from_points3d(&start, &end, &vector);
+				if (function_1697c0(0x4800008, &start, &vector, ignore_object_index, NONE, collision))
+					return true;
+			}
+			{
+				long ignore_object_index = projectile->ignore_object_index;
+				vector3f vector;
+
+				vector3d_from_points3d(&opposite_start, &opposite_end, &vector);
+				if (function_1697c0(0x4800008, &opposite_start, &vector, ignore_object_index, NONE, collision))
+					return true;
+			}
+		}
+		return false;
+	}
 }
 
 void function_1763a0(point3f const *point, vector3f const *direction, s_effect_marker *markers,
@@ -2717,7 +2414,7 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // the projectile index in EBX where retail keeps it in EDI; the range check's 0xfaa30 call is emitted at all five of our uses
 // where retail inlines it at two of them and calls it twice, and the merged inline on magnitude3d expands that helper at our
 // second use.
-// score 1013 (was 1030; 946 noted earlier, was 1131): frame 0x114 versus 0x118, input/working registers, action-setter expansion and x87/SSE scheduling remain.
+// score 976 (was 1025): guidance basis crosses via existing cross3f_staged (plain-confirmed 4682/4682 B); frame 0x114 versus 0x118, input/working registers, action-setter expansion and x87/SSE scheduling remain (earlier 1013, was 1030; 946 noted earlier, was 1131).
 // Shared guidance producers 1149; shared basis crosses 1152; point producers 1131; common forward/up 1050; plus crosses 1046;
 // role names 1131/1131; direct current field 1149; shared magnitude 1131; shared rotation crosses 1180; common left 1096;
 // common rotated output 1096; both common 1069; existing state helper 1050/1131; complete guidance/roll inputs 994,
@@ -2943,6 +2640,46 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // 0x118); with the predicted site written out too 1077 (4761 B); the predicted site alone 1037 (4700 B). Forms: `armed`
 // initialised true at its declaration with the switch's default dropped 1047; the definition looked up after the
 // tick's rate local 1026. Body unchanged; BLOCKED-BY 0xfaa30.
+// M3 lane GA r144 (24 untried compiled fast trials + 1 diagnostic across 2 batches with 0xfaa30, 0x24590, 0x30bf0,
+// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0 and 0xf8db0 all MATCH every run, 0 caveats; control 1025 at
+// 4694/4682 B, +0x2, fr 0x114, al 1147, mk 441): existing projectile_pin_real on speed curve 1026 (4693 B; with forward
+// copied ahead of clamp mk 441 -> 397); nested !unknown3 / moved 1025 (same code, magnitude3d still inlined); nested
+// guidance rate 1025 (same code); nested collision_count != 10 / action != 2 1024 (with projectile_pin_real 1018, -7,
+// under bar and match-only flipped compare; with projectile_object_predicted result bool 1035); existing
+// rotate_vector_170d70 or function_x84d9e8 at roll only 1019 (4682 B, fr 0x110, -6, under bar; with nested collision and
+// clamp 1032), at all three orientation sites 1052/1062 (with nested collision and clamp 1053/1067). Separate guidance
+// and movement forward/up scopes with existing rotate_vector_170d70 or function_x84d9e8 at three orientation sites 1018
+// (4646 B, fr 0x11c, mk 378; with clamp and nested collision 1058), at all four rotation sites 1029/1048 (mk 324/286);
+// separate forward/up with in-place k,j,i rotating branch 1009 (4694 B, fr 0x120, mk 362; held as a patch, NOT kept:
+// match-only moved declarations and scalar copies; without separate forward/up 1126; with clamp and nested collision
+// 1069). Diagnostic, reverted: dropping /Ob1 on HEAD 1099 (4778 B, 37/39 calls, over-inlines site 4 and 0x24590).
+// Body unchanged at 1025; still BLOCKED-BY 0xfaa30.
+// M3 lane GB r147 (96 compiled fast trials across 8 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
+// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030 all MATCH every run, 0 caveats; control 1025 at 4694/4682 B, +0x2,
+// fr 0x114, al 792, mk 411; plain- and full-confirmed): KEPT existing cross3f_staged on the two guidance basis crosses
+// -> 976 (-49, 4682/4682 B, 1056/1055 insns, mk 411 -> 387, 0xfaa60 unchanged at 1125, zero new symbols, all 32 file
+// peers and 0x24cf66/0x185be0/0x1c4590/0x214ac0/0x214b80 MATCH). Possible fix against retail (NOT kept in closer body):
+// function_1ca690's second argument passes &collision where retail 0xf9941 passes &collision.point (+0x8; 1025 alone,
+// 1007 with both cross3f). Other /Ob1 trials on 1025: existing cross3f guidance only 976 (same code), movement only 1025,
+// both 1006 (4682 B, fr 0x118, mk 381; + b9c60 1006; + flag5 bit_vector_set 1042; all 3 crosses 1069); cross3f_staged
+// movement only 1025, both 1006, all 3 1069; single-return projectile_object_predicted 1042 (+ b9c60 + &collision.point
+// 1042); function_b9c60 alone 1025; magnitude3d head + vector3f_add_scaled speed curve 1025; point_offset_along_vector
+// end point 1025; clean all-helpers with function_x84d9e8 / rotate_vector_170d70 1015 / 1024 (mk 359 / 343). On kept 976:
+// length_sq3f, dot3f, magnitude3d head, function_b9c60, collision bit_vector_set, object_flags bitfield, direct collision.t,
+// and case-1 break all tie 976; point_offset_along_vector 976 (mk 405); combined helpers 980; range_step 1003 (mk 371);
+// avg vector3f_add+scale 1020; pin if/else-if 1021 (mk 376); roll rotate_vector_170d70/function_x84d9e8 1021; projectile_pin_real
+// 1023; gravity ternary 1026; manual collision lerp 1026; to_aim vector3d_from_points3d 1028; speed-curve vector3f_add_scaled
+// 1028; guidance rotate_vector_170d70 1034; flag5 bit_vector_set 1049; axis cross3f_staged 1052; definition flag bitfield 1054;
+// spin / all-4 rotate_vector_170d70 1091 / 1106 (mk 325). Match-pursuit /Ob2 lead (NOT kept: flag, held as a patch; retail
+// auto-inlines 0xfaa30 at 0xf8ff7 and 0xfa0a1 while calling it at 0xf96c0, 0xf97b4/0xf97ca and 0xf9975, and calls 0x24590 at
+// 0xf9665 and 0xf9a13): dropping /Ob1 + bit_vector_set flag 5 + ternary action condition in the while loop + separate
+// guidance/movement forward/up + if/else-if speed clamp + nested collision != 10 / action != 2 + &collision.point +
+// single-return predicted + function_b9c60 + cross3f recovers all 39/39 retail call sites (2/5 0xfaa30 inlined, 1/3 0x24590
+// inlined) and reaches 891 (function_x84d9e8, 4657 B) / 892 (rotate_vector_170d70, 4654 B) / 894 (cross3f_staged + to_aim,
+// 4682 B, mk 252) / 935 (rotate_vector_170d70 + cross3f, 4651 B, al 553, mk 222: entry+loop 1, move+basis 3, roll 3,
+// phys+contrail 0, spin 48, tail 65) and with to_aim vector3d_from_points3d recovers exact fr 0x118 and +0x2d first diff
+// (918, al 577, mk 263, entry+loop 0; 0xfaa60 moves 1125 -> 1138 under /Ob2); file-local in-place rotation helpers
+// (staged j/k cross terms, dot+cross3f/cross3f_staged, and copy-based) 930..1952, 0xfaa60 long collision_count 943 (0xfaa60 1166).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3057,12 +2794,8 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 					vector3f left;
 
 					function_30bf0(&forward);
-					left.i = up.k * forward.j - forward.k * up.j;
-					left.j = forward.k * up.i - up.k * forward.i;
-					left.k = up.j * forward.i - forward.j * up.i;
-					up.i = left.j * forward.k - left.k * forward.j;
-					up.j = left.k * forward.i - forward.k * left.i;
-					up.k = forward.j * left.i - left.j * forward.i;
+					cross3f_staged(&forward, &up, &left);
+					cross3f_staged(&left, &forward, &up);
 					function_30bf0(&up);
 					function_b75a0(projectile_index, NULL, &forward, &up, NULL, false);
 				}
@@ -3690,6 +3423,30 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // *= (real)(1.0f - ...)` falloff (with `PIN` or `if/else if` clamp) 1147 (`4792 B`); bounce `vector3d_from_points3d` +
 // `vector3f_add` 1170 (`4792 B`); `TEST_FIELD_BIT` response-flag shifts + `vector3f_assign` settle zeroing 1197 (`4808 B`);
 // falloff cast + bitfields + direct `definition + 0x14c` 1206 (`4836 B`). Still BLOCKED-BY 0xfaa30. Body unchanged at 1125.
+// M3 lane GC r81 (16 compiled untried fast trials on the 1125 base with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
+// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control
+// 1125 at 4808/4828 B, +0x2, fr=0x21c, eq=94, al=1105; body unchanged): existing `projectile_normalize` (21 insns
+// changed), `effect_type = NONE` without `goto no_effects;` (4 insns changed in bounce dot), existing
+// `projectile_effect_parameters_reset_fd0e0` (6 init stores reordered), `definition->flag_bits.unknown4`, dropping
+// `response_flags` local, existing `point_offset_along_vector` at water contact, `extra_effect` local (`+0x144`), and
+// `!(detonated || stopped)` all tie 1125 (`4808 B`); single-call `bit_vector_set` at water contact 1137 (`4808 B`);
+// existing `vector3d_from_points3d`, `dot3f`, and `length_sq3f` in falloff each 1142 (`4792 B`); `owner_object` local
+// (`+0xb8`) in settle 1146 (`4808 B`); dropping `mode` local 1169 (`4792 B`); existing `dot3f` for `impact_cosine` 1202
+// (`4840 B`); named falloff `fraction` without `else` 1219 (`4792 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and
+// `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
+// M3 lane GC r83 (15 compiled untried fast trials across 2 batches with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
+// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control
+// 1125 at 4808/4828 B, +0x2, fr=0x21c; body unchanged): inner `(real)(1.0f - ...)` falloff cast inside `PIN`, double
+// `mode == 4` check in effects guard, and unary-minus `i,j,k` `impact_cosine` all tie 1125 (`4808 B`); existing
+// `bit_vector_set` on `damage.flags` bit 3 1131 (`4808 B`); `vector3f_add_scaled` bounce parallel + combined
+// `parallel * parallel_scale - perpendicular * perpendicular_scale` 1131 (`4828 B, fr=0x228`); zero-init `position` +
+// `const` response + explicit empty cases 2/4/5 in tail switch 1150 (`4868 B`); existing `bit_vector_test` on
+// definition/projectile flags 1154 (`4792 B`); combined bounce `reflected` keeping `parallel_scale`/`perpendicular_scale`
+// 1165 (`4792 B`); multi-use falloff `scale` local inside `PIN` 1170 (`4792 B`; with `else` 1210 at `4844 B`);
+// multi-use `point` / `normal` pointer locals 1172 / 1196 (`4828 B`); `c_type_47f957 material` local 1198 (`4840 B`);
+// multi-use falloff `fraction` inside `PIN` 1233 (`4776 B`); existing `function_1895f0` in sound loop 1250 (`4692 B`,
+// stays out of line under `/Ob1`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize`
+// `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

@@ -1898,6 +1898,45 @@ struct s_item_flags_view_10b850
 // `vector3d_from_points3d` 806 (`4101 B`); `bit_vector_test` on bit 14 814 (`4101 B`); direct `*(short *)(hit + 0x46)`
 // in settle `default` 865 (`4151 B, fr=0x158`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry dead-byte stores, and
 // double gravity reload. Body unchanged at 748.
+// M3 lane GC r81 (16 compiled untried fast trials on the 748 base with all 18 non-caveat matched items.cpp peers plus
+// 0x146320, 0x170d70 and 0x1ecf50 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c,
+// eq=130, al=748; body unchanged): direct `item->flags_12c` byte RMW without the flag-view cast, explicit `case 4:`
+// falling into `default:` in the settle switch, `TEST_FIELD_BIT` on the four entry and gravity bit tests, and
+// `dt * physics_gravity_get()` all tie 748 (`4096 B`, identical code); `if (collision.type == 1 || collision.type == 3)`
+// settle branch 747 (`4096 B, fr=0x14c, eq=130, al=747`, -1 under bar, retail uses `dec`/`sub` switch); existing
+// `rotate_direction` 800 (`4103 B`), existing `item_cross_product` on `matrix.left` and tail `side` (keeping
+// `cross3f_staged` on `forward`) 806 (`4100 B`), combined with `rotate_direction` 808 (`4104 B`), tail `side` only 815
+// (`4110 B`); existing `point_offset_along_vector` on all three offsets (integration and both nudges) 833 (`4129 B,
+// fr=0x158`); existing `bit_vector_test`/`bit_vector_set` on entry bits 8 and 29 and definition bit 2 861 (`4097 B`);
+// direct `g_510c54->rate` without `dt` local 868 (`4136 B, fr=0x158`); `s_item` word `flag5`/`flag6` directly 870
+// (`4111 B`); SSE ternary `abs` alone in flow 871 (`4114 B, fr=0x148`); `value_13a` outer `(byte)` cast 873 (`4146 B,
+// fr=0x158`) and single-expression ternary 892 (`4133 B, fr=0x158`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
+// dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
+// M3 lane GA r145 (15 compiled untried fast trials across 2 batches on the 748 base with all 21 non-caveat matched
+// peers MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged): early
+// `settled = false` and `collision.unknown24 = NONE` ahead of `function_109a00` gives 747 (`4096/4096 B, fr=0x14c`, -1
+// under keep bar); `dot3f` at flow's two `i,j,k` dot sites only and typed `s_item` support/`+0x112` fields both tie
+// 748 (`4096 B`); scoped ray with `ignore_object_index` local and `vector3d_from_points3d` gives 845 (`4140 B,
+// fr=0x14c`), and paired with `cross3f` and SSE ternary `abs` in flow (with or without flow `dot3f`) gives 922
+// (`4032 B, fr=0x130`; flow `cross3f` + `dot3f` + SSE `abs` alone 926 at `4029 B, fr=0x13c`); `cross3f` on
+// `matrix.left` alone 815 (`4110 B`); existing `rotate_vector_170d70` / `function_x84d9e8` at all 4 spin sites 813 /
+// 854 (`4112 / 4136 B`); explicit `case 4:` without `default:` in settle switch 858 (`4101 B`); `word_flags_set` on
+// 748 base 864 (`4105 B`); fully typed `s_collision_result_1697c0` dropping `byte *hit` and refs 885 (`4068 B,
+// fr=0x144`); settle-first condition + single-store `value_13a` + `if/else` correction 906 (`4162 B, fr=0x158`); full
+// clean combo (scoped ray + typed collision + early `settled`/`unknown24` + settle-first + `word_flags_set` +
+// `cross3f`/`dot3f`/SSE `abs` flow) 913 (`4038 B, fr=0x130`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
+// dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
+// M3 lane 16 r271 (fast with 0x10b4d0, 0x10b360, 0x10c880, 0x10d5f0 and 0x10d710, MATCH each run; control 748 at
+// 4096/4096 B): `bool surface = false;` ahead of the 0x10c880 call 855 (4102 B); the bit-29 setter as a nested test
+// 748 (same code); the two entry tests through one bool local 797 (4098 B; the bool folds, no byte store); early
+// `settled` and `collision.unknown24` ahead of 0x109a00 747 (re-measured, under the bar); the bit-29 test and setter
+// as file-local inline getter/setter helpers taking the object index (diagnostic, a second copy of a helper) 870
+// (4111 B): retail's flag re-read (`mov ecx, [ebp + 4]`) and memory `or dword [ebp + 4], 0x20000000` then match, so the
+// entry is an inlined getter and setter pair; the setter exists only file-local in src/bipeds.cpp (lead: share it from
+// a header with a getter when that file is open). Frame reading: ours holds three 12-byte vectors around the
+// collision record where retail holds one (the by-value cross product's temporary, `side`/`flow` apart from the ray,
+// and the ray kept live to the block's end because its address is taken) plus an x87 cell for `fabs(along_side)`.
+// Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

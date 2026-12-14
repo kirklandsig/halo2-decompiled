@@ -474,6 +474,37 @@ long __stdcall function_516d0(bool reduced, dword seed,
 // without local 764; dropping `up`/`left`/`forward` pointer locals on 560 865 (`3678 B`); plain `static inline`
 // point-loop and strip-loop body helpers stay out of line at 1315 (`3038 B`) and 1796 (`2585 B`). Body unchanged at
 // 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GA r142 (15 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls, al=376, mk=88;
+// body unchanged): all 15 trials keep 0x131bb0 expanded inside 0x13be80 (or outline the new helper). `0.0001f >
+// function_30bf0(forward)`, two-use `two_pi` with `angle +=`, `arc->length * tan(arc->cone_angle)`, `angle +=` alone,
+// a 4-use `hit_point` pointer local, and `step * (real)k` all tie 560 (`3694 B`, identical code); `fade <= 0.0f` 561;
+// `bases[0].position` before `scale` 562; direct `payload->first` facing dot with leading `(double)` cast 598;
+// `dot3f(&g_4b9dac, first)` 659 (`3726 B`); hoisting `base_alpha` and `facing` ahead of the `m` loop 704 (`3727 B`);
+// 3-use `liquid_index` local 725; `denom = far_distance - near_distance` 939 (`3678 B`); plain `inline` impact-loop
+// and basis-setup helpers stay out of line at 737 (`3436 B`) and 1160 (`3230 B`). Body unchanged at 560; still
+// BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GC r83 (12 compiled untried single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0, 0x131e50,
+// 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25 calls; body
+// unchanged): all 12 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls). Existing `vector3d_from_points3d` +
+// `basis_dot_xzy` in `kind == 1` distance (23 insns changed), `n`-loop two-use `effect_index`/`sound_index` locals,
+// cone `sin(angle) * -radius`, `TEST_FIELD_BIT` on `arc->flags` bits 0/2/3, and `(real)payload->opacity * (1/255)`-
+// first alpha all tie 560 (`3694 B`); unsigned `dword n` loop 561 (`3694 B`); `bases[0].up` in facing dot 659
+// (`3699 B`); `&bases[1].position` self-offset before `j` loop 738 (`3694 B`); `function_13bb90` inside
+// `function_13be80` 786 (`3805 B, fr=0x19a8`); `&bases[0].up` in both `point_offset_along_vector` calls 853
+// (`3646 B`); `c_type_47f957 material` in `s_liquid_collision` 950 (`3710 B`); multi-use `arc_count` local 974
+// (`3694 B, fr=0x19a8`). Body unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
+// M3 lane GB r148 (13 untried compiled single-file fast trials with 0x50690, 0x507e0, 0x516d0, 0x131bb0,
+// 0x131e50, 0x13bb90 and 0x13be80 all MATCH every run; control 560 at 3694/3578 B, +0x19, fr=0x19a4, 24/25
+// calls, al=133, mk=89; body unchanged): all 13 trials keep 0x131bb0 expanded inside 0x13be80 (24/25 calls).
+// `definition->near_distance < definition->far_distance`, explicit `!= 0`/`== 0` on `arc->flags` bits 0/2/3,
+// kind-1 `end_pos` pointer, nested `if (effect_tag != NONE)` collision guard, `0.0001f < function_30bf0(&ray)`,
+// and fade-first `alpha` with `draw->reals[1] + (real)m` all tie 560 (`3694 B`, identical code); cone `cos_r`/
+// `sin_r` real locals ties 560 (`al=132, mk=87`); facing dot in `k, j, i` order 559 (`3694 B, al=135, mk=91`,
+// -1 under bar); `base0`/`base1` pointers 665 (`3678 B`); all four outer/inner loops as `do...while` 714
+// (`3643 B`, still `24/25` calls); 2-use cone `cone_length` local 786 (`3710 B, fr=0x19a8`); 2-use `strip_count`
+// local 836 (`3695 B, fr=0x19a8`); and dropping `up`/`left` pointers on the 560 base 874 (`3694 B`). Body
+// unchanged at 560; still BLOCKED-BY 0x131bb0's expansion at the colour-curve site.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
