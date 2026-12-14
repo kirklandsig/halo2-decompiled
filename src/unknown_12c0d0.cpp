@@ -2034,6 +2034,15 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // at `658/658 B, +0x97, al=45, mk=27`): `NULL, NULL` loop out-pointers, `i <= 2`, and the `bitmap->type` default-
 // texture helper all tie `152` / `86` (same code, `EBX = 0` after `0x12c990` still not coloured); `s_physical_object *`
 // in `0x12c990` ties `152` (breaks `0x12c990` 8). Body unchanged at 188.
+// M3 lane 3 r386 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH unless noted; control 188 at 651/658 B). Retail's scan, the inlined `0x12c990` else arm, masks the
+// block index twice and loads the block time last (into ESI, just before its store), where ours masks once and loads
+// the time into EBX first, which keeps the zero constant out of EBX. Forms with the scan written out by hand instead
+// of the call (each unrolls): the physical block named in its own statement ahead of the time store 306 (738 B,
+// breaks `0x12c450` 12); that with the time read into a local just before the store 306 (same code); the candidate as
+// a conditional expression on the resident flag inside the index test 306 (738 B, breaks `0x12c450` 12); a
+// count-down walk over the three block indices through a `long const *` 320 (758 B, all peers MATCH); the block
+// time stored ahead of the entry lookup 300 (734 B, breaks `0x12c450` 12). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
