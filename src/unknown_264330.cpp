@@ -1675,6 +1675,18 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // fr=0x9c`, called out of line); and `datum_get_inlined(g_4f55f0, actor_index)` 571 (`1720 B`). Every form keeps
 // `ret 4`; blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged.
 // Body unchanged at 404.
+// M3 lane GB r150 (12 untried compiled single-file fast trials with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4, ins=435/443, al=306,
+// mk=321; body unchanged): typed `s_prop_datum`/`s_type_f95cd3`/`s_type_5cfb45` fields across the loop, explicit
+// `progress = progress + function_2683f0(...)` in cases 0 and 4, `if/else` case 3 `decrement`, case 1 reusing `view`
+// (dropping `tracking`), and `actor_prop_view_get` at entry and `next` all tie 404 (`1624 B`, identical code); case 3
+// flipped `< 2` check ties 404 (`al=311, mk=326`); switch case order `0/4/2/1/3` on HEAD 412 (`1628 B, al=233,
+// mk=173`); case 2 `&function_25d690(node)->position` pointer 416 (`1624 B`); `MAX` macro for `maximum` 421 (`1628 B`);
+// post-switch `tracking_get` null check before `&t->view` 427 (`1628 B`); reading `next` from the entry `actor`
+// pointer 442 (`1616 B`); and inlining the release calls without `goto` 488 (`1680 B`). Every form keeps `ret 4`;
+// blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged
+// at 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
