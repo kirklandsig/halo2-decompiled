@@ -2609,6 +2609,20 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // (loses 0x3db00/0x3dfe0, 0xd4080 485). On the held retail-order + scale0 accumulation base (match-only diagnostics):
 // reflected + vector3f_scale(2.0f) base*lm / lm*base 480 / 449; a file-local late-cross_i rotation helper on plain blend /
 // reflected blend 371 (al=122, mk=67) / 476 (al=238, mk=82). Body unchanged at 450.
+// Both bits of the indexed flags through test_bit 745 (0x3db00 and 0x3dfe0 lost). Query length via
+// component_surface_length 450. contact_normalize on direction0 445 restores the three length
+// slots but loads j, i, k. On the normal, projectile_normalize / function_29419d / function_206094 /
+// function_184442 450/450/565/547. Stepped squares via function_2274f1 on the query / direction0 /
+// both 514/531/448. function_294240 into the reflection or into color2 starting from the direct
+// or reflected term 610/553/552. flock_add_direction into the reflection / color2 611/553.
+// render_range_156b60 on all four samples 525, render_clamp_156b60 on the first luminance 452.
+// particle_property_evaluate 445 stores value1c before remapping. Local result 529, paired scales 517.
+// On the grouped 79, dot_11ea30 and cross_out_11ea30 with axis first, cosine first or two
+// separate vector products 317/318/505. Axis first with flock_add_direction 318.
+// render_range_156b60 / render_clamp_156b60 302/75. NOT kept: order. The 75 held as a patch
+// needs the guarded countdown, moved inputs, square, pins and scales and changed product order
+// and grouping. 2190 B, exit distance at +0x19, then the rotation starts at i instead of k.
+// The first multiplies of direction0 and color1.red still differ.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

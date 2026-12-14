@@ -4964,6 +4964,22 @@ struct s_weapon_projectile_creation
 // on speed 980. subtract_points3f or the speed scale passed to vector3f_add 734 each, full projection through
 // dot3f, vector3f_scale, subtract_points3f and vector3f_add 840. scaled_difference3f 845, function_1d24a3 on both sums 734.
 // interpolate_linear for the three angle blends or the new object's factor 734 each, timed_effect_interpolate 977.
+// At 734 the frame is 0x1e9c. The actor reload at the no-driver join and separate dual and tracer bytes remain.
+// With the shared slot test, unit_weapon_view_get and TAG_GET on the links 734, walking the current record
+// with unit_weapon_view_get or object_get 843 each. Combined aim permission with actor_moving_get 1149.
+// Typed barrel counts and second entry, tracer fields, real_bounds, interpolate_real, bit_vector_set on both
+// flags, bit_vector_test on projection and object_get for the effect owner 734 each. One object_header_get
+// for type and seat 734, with one rejection 1109. Testing mode 5 for creation 1174 (match only).
+// Typed projectile with WEAPON_GET or object_header_get, projectile tag via TAG_GET, aim record alone,
+// embedded in s_weapon_unit or also using that unit for both owners 734 each. function_c7100 leaves a call,
+// retaining the initial fields 1114, fetching all fields afterwards 1170 (frame 0x1e98, first +0x75).
+// function_28f998 for the average gives the three in-place multiplies, 1112 with or without function_28f9e1,
+// scale alone 734. Both turns via function_293133 or function_29c9ee 1014/977, marker up as direct input 1187.
+// function_292220 or function_28e774 on velocity 734 each, function_294240 for the correction 980.
+// function_11d580 with both outputs or just the perpendicular 1066/1078 (match only, dot grouping).
+// One tracer reset, one typed rejection and the active index after projection with function_28f998 give
+// 1132 (0x1e98, first +0x13d, actor kept in EDX). With function_293133 or function_29c9ee 1147/1150.
+// NOT kept: the active index declaration moved, which requires a byte match.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
