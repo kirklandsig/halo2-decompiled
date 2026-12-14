@@ -1873,6 +1873,21 @@ struct s_item_flags_view_10b850
 // Typed result, both gravity conditions, early state, scoped ray, both slow paths and shared vector
 // operations, then product branches, named tests and one gravity condition 867/876/866/875.
 // NOT kept: moved initializers, ray lifetime and one-use results require a byte match.
+// Typed point and locations with both offsets 761, plane with three dot3f projections 878.
+// Prediction / query vector helpers separately 834/859. Face and material fields alone / with
+// s_item_impact reads 833/820, byte_flags_set 892. Fluid dot3f / shared vector adds 748/748.
+// Fluid dots with ordered magnitude 871 (23 mulss), also staged cross and shared adds 918.
+// Object flag members with bit_vector_set 854, component_time_step at both reads 806, typed item tag 748.
+// Object and node fields, also support fields, or direct index at the header 816/816/776.
+// s_object_header_datum / carries_objects 748/748. Both with the direct index 728 at 4110 bytes,
+// held as a patch. NOT kept: only the combination gains, starting at the marker rotation.
+// Direct object and node reads throughout, alone / with typed header, tag bit and support 788/788.
+// rotate_vector_170d70 / function_x84d9e8 813/854, cross3f / item_cross_product on both bases 810/810.
+// Product branches 748 recover jbe, with both slow paths and one count store 874 (products
+// 104 instructions apart vs 105). Point and displacement in s_vehicle_ray 867 (frame 0x10c).
+// Full contact fields and shared motion helpers with those branches, early state and scoped ray,
+// then named entry tests and bit_vector_set 880/861 (frame 0x130). NOT kept: grouping, order,
+// lifetime and one-use tests need a byte match.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
