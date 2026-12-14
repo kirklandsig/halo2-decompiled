@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-14: 11208 functions match
+
+```
+matched 11208 of 11326 game functions (2542724 of 2786206 bytes, 91.26%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 643 (#2112): no new matches.
+
+## 2026-12-14: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2546501 of 2786206 bytes, 91.40%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 638 (#2106): `0xfc030` match.
+
+## 2026-12-14: 11208 functions match
+
+```
+matched 11208 of 11326 game functions (2545745 of 2786206 bytes, 91.37%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 637 (#2105): no new matches.
+
+## 2026-12-14: 11209 functions match
+
+```
+matched 11209 of 11326 game functions (2546571 of 2786206 bytes, 91.40%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 635 (#2102): `0x1aa0d0` match.
+
 ## 2026-12-13: 11208 functions match
 
 ```

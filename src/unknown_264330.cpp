@@ -1619,6 +1619,62 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // (1628 B, 0x264210 MATCH: the declaration still applies to every call). Lead: the expanded sampler with the walk is
 // retail's shape; a match still needs 0x2641c0 expanded here but called from 0x264210, and the actor index in EBX.
 // Body unchanged.
+// M3 lane 8 r317 (fast screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330 and 0x265680, MATCH each run; control
+// 404 at 1624 B). On the node fetched from `next` ahead of `long index = next;` (re-measured 438 at 1616 B, frame 0x9c,
+// the three flags in stack bytes): the prior state `short` 442 (1620 B); the sampler's failure arm clearing the flag
+// (`if (!0x2641c0(...)) sample = false; else if (...)`) 435 (1632 B), with the short state as well 435; `sample =
+// true; update = true;` as two statements 438; `update` declared at function scope 438 (the two the same code). A
+// forced-ranking search on the 438 form (20 decisions) found nothing below 438. Diagnostics, not kept (a second path
+// to the actor): the sampling test reading a fresh actor lookup 455 (1640 B); the same on the 438 form 462 (1644 B,
+// retail's 0xa0 frame, first difference +0x6, the actor row offset in a saved slot as retail's), the walk index (72)
+// still ranking above the whole actor index (37). Body unchanged.
+// M3 lane 13 r233 (fast screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210 and
+// 0x25c820, MATCH each run; control 404 at 1624 B). `update` declared once before the walk and cleared inside the
+// sampling block after its test 428 (1616 B, frame 0xa0): its rank drops below the actor index's, but the walk index
+// then takes EBX and the whole actor index is still left uncoloured; that cleared at the end of the loop body 428;
+// declared beside `sampled_one` 430; with a `short` prior state 429; diagnostic, not kept: the first form with both
+// 0x25c820 calls kept out of line 451 (1580 B), the actor index still a stack argument. Body unchanged.
+// M3 lane GC r78 (12 compiled untried fast trials with all 12 matched peers/callees MATCH every run, 0x1e34e0 25, 0
+// caveats on 0x262ba0; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): `for`-loop `next` walk, case
+// 0 `awareness` pointer, case 3 `timer` pointer, case 2 `!(x * x + y * y > 1.0f)`, and explicit `if (tracking_index !=
+// NONE)` at the post-switch state-change check all tie 404 (`1624 B, fr=0xa4, ret 4`); `long volatile maximum = 1`
+// alone 407 (`1624 B`); shared `target` local across the two tail checks 409 (`1616/1616 B`); calling
+// `function_25d690(node)` directly at the loop tail 430 (`1616/1616 B`, release-site `0x25c820` expansion still saves
+// `index & 0xffff` at `fr=0xa4`); plain non-volatile `long maximum = 1` (stays in its stack dword with 16-bit compare
+// and 32-bit store), plain `dword maximum = 1`, `long maximum` + `bool reset` tail, and `long maximum` + explicit
+// post-switch `if` all 432 (`1620 B, fr=0xa4, ret 4`). Every form keeps `ret 4`; blockers (`0x2641c0` noinline,
+// release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged at 404.
+// M3 lane GD r84 (14 compiled untried fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264940, 0x265050,
+// 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control
+// 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): case 1 state store after `if (tracking)` 401 (`1620 B,
+// fr=0xa4`, -3 under bar and statement-order move, NOT kept); case 0/4 `real *progress`, case 3 weapon lookup ahead of
+// ternary `limit`, case 1 commuted `0.33f *`, case 2 `x` declared before `y`, loop-tail `state > 0`, 6-use `short
+// &counter` reference, `node`/`p` declared ahead of the walk, and 3-level nested sampler `if` all tie 404 (`1624 B,
+// fr=0xa4`); single outer tail `if (*(long *)(actor + 0x338) != NONE)` 409 (`1616/1616 B, fr=0xa4`); case 2 existing
+// `vector2d_from_points2d` 416 (`1624 B`); cases 0/2/3 `>= 1` 418 (`1620 B`); post-switch `function_25d740` on HEAD 427
+// (`1628 B`); case 3 unified sum `short decrement` 451 (`1600 B, fr=0xa0, +0x6`). Every form keeps `ret 4` (`0x1e34e0`
+// 25); blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body
+// unchanged at 404.
+// M3 lane 15 r227 (reduced-image screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210 and
+// 0x2641c0, MATCH each run; control 404 at 1624 B). The allocator splits the actor index into five pieces; the loop's
+// piece has a negative register benefit (every use there is a push, which can read the stack), so it is never
+// coloured and the index stays a stack argument whatever holds EBX; in retail's expanded sampler the actor row offset
+// is the entry one kept in a stack cell, so the expansion adds no arithmetic use of the index either. Forms: `update`
+// declared ahead of `sample` 402 (1620 B, under the bar); the tracked-prop test named once and used twice 437 (1620 B,
+// frame 0xa0, still `ret 4`); case 1 as an early break 404; case 2 without the else after its goto 404; the tail as one
+// exit storing the maximum once 404 (the last three the same code). Body unchanged.
+// M3 lane GB r148 (12 untried compiled single-file fast trials with all 12 matched peers 0x263210, 0x264330,
+// 0x265680, 0x264b50, 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 MATCH,
+// 0x1e34e0 25, and 0 caveats every run; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): case 0
+// `kind` test ahead of `prop_get`, case 3 `g_510c54->rate` first, case 3 `!(... < limit)`, loop-tail
+// `function_25d690(prop_ref_get(index))`, and positive `if (function_25da40(node))` in cases 2 and 3 all tie 404
+// (`1624 B, fr=0xa4`); counter reset ahead of three separate flag stores in the sampling arm 405 (`1624 B`);
+// case 2 `if/else` without `break` 422 (`1632 B, +0x6, fr=0xa0`); cases 0 and 4 `!(*progress < 1.0f)` 432
+// (`1632 B`); case 3 `short decrement = view[0x69] ? 3 : 1` minus 1 on target 435 (`1616 B, +0x6, fr=0xa0`);
+// case 0 `(char)p[0x26] <= 0` first 436 (`1636 B`); case 1 existing `function_1469f0(0.33f)` 448 (`1588 B,
+// fr=0x9c`, called out of line); and `datum_get_inlined(g_4f55f0, actor_index)` 571 (`1720 B`). Every form keeps
+// `ret 4`; blockers (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged.
+// Body unchanged at 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

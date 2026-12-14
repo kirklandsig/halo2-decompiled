@@ -1601,6 +1601,130 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // through rotate_vector_170d70 140 (884 B); the rate read straight from the field in the time product, no rate
 // local, 163 (881 B); the angle computed inside the frame-count branch 165 (888 B); the gust step written
 // `0.3f * wave` 114 (same code). Body unchanged.
+// M3 lane GA r138 (39 compiled untried fast trials + 2 repros across 5 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0, 0x1ecf50 and 0x1eb640 all MATCH unless noted, plus 0x29c860, 0x259d0, 0x146650, 0x146320, 0x2551f0 and
+// file peers on their trials, 0 caveats except 1 on function_x84d9e8; control 114 at 884/880 B, +0x2, fr=0x1c,
+// al=87, mk=42; body unchanged). New opening lead (held as a patch, match-only: writing `(real)cos(time * 0.005f)`
+// at both uses instead of the named `oscillation` local, plus moving `time` ahead of `fraction`): `real time =
+// (real)function_146650() * g_510c54->field_2_3;` (or `short`/`long rate` with `g_510c54->game_time`) ahead of
+// `fraction` with `fraction * (real)cos(time * 0.005f) * (real)cos(time * 0.005f) * 0.15f` (or double `cos` cast
+// whole) drops to 103 (`884/880 B, +0x2, fr=0x1c, al=77, mk=31`), reproducing all 68 opening instructions verbatim
+// (`mov esi, [g_4e7408]` between pushes, direct `movsx edx`, `fild`, interleaved seed step, `fimul`, and `fstp/fld
+// [esp+8]`); paired with both draws via `random_unit_vector` or existing cross-TU `rotate_vector_146320` 108 (`887 B,
+// al=61, mk=26`), with `function_x84d9e8` 107 (`888 B`), and with a file-local rotation helper copying `vector->j`
+// after `cross_i` 101 (`883/880 B, +0x4d, fr=0x20, al=56, mk=27`, NOT kept: also a one-caller helper). Non-duplicated
+// checks on `function_146650() * field_2_3` ahead of `fraction`: keeping `oscillation` 121 (`al=89, mk=44`; dropping
+// `wave` 126 at `880 B`), file-local inline/forceinline square helpers 121/126, inline `fraction` with/without
+// `oscillation` 191/146 (`880 B`), direct `game_time * field_2_3` (either order) without `oscillation` 129 (`al=70,
+// mk=33`), `pow(cos(...), 2)` 252 (`922 B`, breaks `0x118140`). Other trials on 114: swapping parameters `(wind,
+// index)` (updating `0x118140`), dropping `oscillation` on HEAD, `__forceinline` on `surface_record`/
+// `surface_definition`, and file-local `n[0..2]`-indexed or axis-first rotation helpers all tie 114; returning `wind`
+// 129 (`886 B`), existing cross-TU `function_29c9ee` 134 (`882 B`), `function_259d0(0, 0.15f)` 121 (`887 B`), record
+// before fraction + definition after 233 (breaks `0x118140`), time-first + double `oscillation` 148, time-first
+// inline draw without `oscillation` 146 (`880 B`); file-local rotation helpers with `vector3f` cross (`j, k` only,
+// forceinline or inline `119` at `887 B, fr=0x28, mk=37`; all three `j, k, i` `147` at `880 B`; `j, k` + `vj` `148` at
+// `fr=0x20`), `vj`+`vk` or `vj`+`vk`+`aj`+`ak` after `dot3f` `148`/`148` (`886 B, fr=0x20`), `aj`+`ak` after `dot3f`
+// `146` (`880 B, fr=0x1c`), `cj`, `vj`, `ck`, `ci` `115` (`885 B, fr=0x20, al=63, mk=37`), and parallel/perpendicular
+// decomposition `145` (`888 B, fr=0x28`). Body unchanged at 114.
+// M3 lane GB r140 (22 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x1eb640 all MATCH throughout, plus 0x29c860, 0x2551f0 and 0x146320 on their trials, 0 caveats; control
+// 114 at 884/880 B, +0x2, fr=0x1c; body unchanged): on HEAD, rate-first `(real)g_510c54->field_2_3 *
+// (real)function_146650()` before `fraction` keeping `oscillation` 121 (`884 B`), ternary clamp 114 (same code),
+// `vector3f_scale` for `wind` 119 (`887 B`), inline `wave` 119 (`880 B`), `real strength` 114 (same code). Clean
+// non-duplicated `oscillation` ahead of `fraction` after `time`: with `function_146650()` or `game_time * rate` 187
+// (`880 B`, `fcos` runs before the seed step), with inline `fraction` 191, with `function_x84d9e8` 200, with
+// `rotate_vector_146320` 201. Pairing the held match-only opening (`function_146650() * field_2_3` ahead of `fraction`
+// with duplicated `cos`, 103) with rotation forms: hand-expanded `0x177d10` rotation keeping `random_unit_vector` 71
+// (`880/880 B, +0x2, fr=0x1c`, held as a patch, NOT kept: expands existing `rotate_direction` by hand + match-only
+// opening); existing `rotate_vector_170d70` 129 (`884 B`), cross-TU `function_29c9ee` 123 (`882 B`); file-local
+// force-inline rotation helpers with `j,k,i` dot and inline `cross_i`: no component copies 129 (`fr=0x1c`, same
+// axis-first or vector-first), `aj`/`ak` copies only 103 (`884 B, fr=0x1c`), direct in body without helper 146
+// (`880 B, fr=0x1c`), five component copies including `vi` (inline or named `cross_i`) 155 (`880 B, fr=0x1c`), `vj`+`vk`
+// copies 130 (`880/880 B, +0x118, fr=0x20`, matching all 75 opening instructions and all 56 tail instructions including
+// `[esp+0x18]` byte for byte), and `vj`+`vk`+`aj`+`ak` copies (plain or separate `dot` + two-step `cross_k`) 136
+// (`893 B, +0x118, fr=0x20`, matching retail's `axis.j`/`axis.k`/`axis.i` dot order and both cross spills, differing
+// because `v->i` is hoisted early and reloaded from memory while `axis.i` stays in `XMM3`). Body unchanged at 114.
+// M3 lane GC r79 (30 untried compiled fast trials + 2 repros across 2 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0, 0x1ecf50 and 0x1eb640 all MATCH throughout, plus 0x146320 and 0x146650 on their trials, 0 caveats; control
+// 114 at 884/880 B, +0x2, fr=0x1c; body unchanged): on HEAD (3 trials): existing cross-TU `rotate_vector_146320` 119
+// (`887 B`), `function_146650()` after `fraction` + `double oscillation` 120 (`887 B`), and file-local inline seed
+// getter + `function_146650()` 119 (`887 B`). On the held `103` verbatim opening (`function_146650() * field_2_3`
+// ahead of `fraction` + duplicated `cos`, 27 trials + 2 repros: `vj`+`vk` repro 130 at `880 B, +0x118, fr=0x20`, `vj`
+// after `cross_i` repro 101 at `883 B, +0x4d, fr=0x20`): `rotate_vector_146320` + both `random_unit_vector` 135 (`880 B,
+// fr=0x1c`); file-local rotation helpers: `vj` after `cross_i` returning `vector3f *` chained into `function_117c80`
+// ties 101 (`883 B, +0x4d, fr=0x20`), `vj` at top + two-step `cross_k` + `cross_j/k/i` 103 (`881 B, +0x4d, fr=0x20,
+// 209 insns`), clean two-statement `(j+k)+i` dot with named `cross_i/j/k` 103 (`884 B, fr=0x1c, al=99, mk=45`) or
+// inline `cross_i` 129 (`884 B, fr=0x1c`), `vj` after `j,k,i` dot + two-step `cross_k` + inline `cross_i` 131 (`881 B,
+// +0x118, fr=0x20`), two-statement `(j+k)+i` dot + `vk` + late `vi` 132 (`880/880 B, +0x118, fr=0x20`), `vj`+`vk` with
+// named `cross_j/k/i` / exact retail ops + two-step `cross_k` / two-statement `(j+k)+i` dot 136 each (`893 B, +0x118,
+// fr=0x20`), `vj`+`ak` + `cross_j/k/i` 136 (`880 B, fr=0x1c`), `vj`+`vk` or `vk`+`vj` with named `cross_i/j/k` 138
+// each (`886 B, fr=0x20`), `vector3f out` 149 (`890 B, fr=0x24`, + `vj` after `cross_i` 170 at `fr=0x28`), `vj`+`vk`
+// after `dot3f` 151 (`894 B, fr=0x24`), `ri/rj/rk` scalars 161 (`890 B, fr=0x1c`), and two-statement `(j+k)+i` dot with
+// late `vi` (`vi` alone 153 at `863 B`, `vj`+`vi` 157, `vj`+`vk`+`vi` / `vk`+`vj`+`vi` / two-step `cross_k` / named
+// `cross_i/j/k` / plain `inline` / + `aj`+`ak` 155..156 at `880/880 B, fr=0x1c`). Body unchanged at 114.
+// M3 lane GA r143 (44 untried compiled fast trials + 2 repros across 4 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0, 0x1ecf50 and 0x1eb640 all MATCH every run, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c, 209/209
+// insns, al=140, mk=41; body unchanged): on HEAD (4 trials): `0.15f`-first `angle` ties 114 (same code); inline
+// `function_x82e52f` with a file-local force-inline squaring helper scores 164 (`880 B, fr=0x1c`, same with `short
+// rate` or `function_146650()`, 191 with squaring ahead of draw). On the held `103` verbatim opening (repro `vj+vk`
+// `136` at `893 B, +0x118, fr=0x20, mk=27`, 40 untried trials): declaring `vk = v->k` after `cross_i` in a file-local
+// rotation helper (plain `inline` or `__forceinline`, with `dot3f`, 1-statement or 2-statement `(j+k)+i` dot, retail
+// ops, or `vj` after `cross_k`) drops to **75** (`884/880 B, +0x118, fr=0x20, 209/209 insns, al=110, mk=38`; **87**
+// at `+0x35, fr=0x20` on HEAD's opening; held as a patch, NOT kept: one-caller helper + mixed direct/local reads of
+// `v->k` + match-only opening); `cross_i` ahead of `proj` with `vk` after `cross_i` 98 (`+0x118, fr=0x20`); `vk` after
+// `dot`/`proj` with inline `cross_i` 97 (`880/880 B, +0x118, fr=0x20, mk=35`, same for `dot3f` or `(j+k)+i` dot; named
+// `cross_i` 134); `vk` after `cross_j` 108 (`887 B, fr=0x1c, mk=25`); `cj`/`vk`/`ck` + inline `cross_i` 130 (`880 B,
+// +0x118, fr=0x20`); `vk`+`vj` top forms 136 (`+0x118, fr=0x20, al=98..111, mk=27`); `vk` top + `vj` after `cross_i`
+// 139 (`+0x4d, fr=0x20, mk=32`); `vj`-only no-`dot` helper 138 (`880 B, fr=0x1c`); `vj`+`vk` split across `dot`/`ci`/
+// `cj` 128..161 (`fr=0x24`); `vj`+`vk`+`vi` (early or late `vi`, with or without `aj`/`ak`, retail rows, named `ci`,
+// two-step `ck`) 155..156 (`880 B, fr=0x1c`, reordering `v->i` store ahead of `cj`/`ck`); early `vi` alone 153 (`863
+// B, fr=0x1c`); `vector3f old = *v` 152 (`fr=0x24`, `176` with `vector3f c` at `fr=0x28`). Body unchanged at 114.
+// M3 lane GB r146 (50 untried compiled fast trials + 1 repro across 3 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0, 0x1ecf50 and 0x1eb640 all MATCH every run, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c, 209/209
+// insns, al=110, mk=63; repro of held `75` lead 75 at 884/880 B, +0x118, fr=0x20, 209/209, al=71, mk=33; body
+// unchanged): on HEAD (8 clean trials): `real time = (real)function_146650() * g_510c54->field_2_3` or `long rate`
+// before `fraction` with `double oscillation` 122 (`884 B`; cast before `0.15f` 183; with `short rate` 127), `double
+// oscillation` with `(oscillation * oscillation)` 189, `(double)` angle factors 119, outer `(real)` wave cast and
+// `(real)` gust step both tie 114; `vk` at top with `dot` local on HEAD 119 (`887 B`). On the held `103` verbatim
+// opening (41 untried trials): `vj` at top + `dot` local + `cross_i/j/k` or `cross_j/k/i` (or with `axis` at function
+// scope) scores 106 (`880/880 B, +0x118, fr=0x20`, matching all 115 opening+dot+cross_j instructions 0x117dd0..0x117fa7
+// except `v->j`/`v->k` swapped on `xmm4`/`xmm5` and `axis.i` ranking above `vj`/`projected`, keeping `axis.i` in
+// `[esp+0x1c]` for `v->i` and `v->k`; + `versine` 136, no `dot` local or inline `cross_i` 138 at `fr=0x1c`); `vj` after
+// `dot3f` / `projected` / `cross_j` with `cross_i/j/k` or `cross_j/k/i` 102..103 (`881..887 B, +0x4d, fr=0x20, 209/209`,
+// inline `cross_i` 139 at `fr=0x1c`); `vj` after `cross_i` + `vk` after `cross_j` 101 (`883 B, +0x4d, fr=0x20`);
+// `vk` at top + `dot` local (`cross_i/j/k`, `cross_j/k/i`, `dot3f`, `(j+k)+i` dot, plain `inline`, `axis` at top, or
+// returning `vector3f *`) 108 each (`887 B, fr=0x1c`, inline `cross_i` 107 at `888 B`, `versine` or pre-axis `s`/`c`
+// 136 at `880 B`, `unit` pointer 140, direct in body 160 at `857 B, fr=0x18`); `vk` after `projected` / `cross_j` /
+// `cross_k` with `cross_j/k/i` 134 / 115 / 139; `aj`/`ak` or `versine` on `75` 95 each (`884 B, +0x118, fr=0x20`, no
+// `dot` local 139); `vk+vj` / `vj+vk` + `dot3f` + inline `cross_i` 136 (`893 B`), `vk` after `projected` + `vj` after
+// `cross_i` 158 (`fr=0x24`); two-statement `dot_jk` clean `cross_j/k/i` 103 (with late `ai` 108); by-value `axis`
+// clean / `vj` top / `75` 145 / 145 / 133. Body unchanged at 114.
+// M3 lane GA r147 (61 untried compiled fast trials + 2 repros across 4 batches with all 8 matched peers 0x118140,
+// 0x117c80, 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH throughout, 0 caveats; control 114 at
+// 884/880 B, +0x2, fr=0x1c, 209/209 insns; body unchanged): clean HEAD opening/wave forms (17 trials): `double
+// oscillation` ahead of inline `function_x82e52f` with `function_146650()`, `short rate`, or direct `game_time *
+// field_2_3` 142 each (`880 B, 209/209, mk=48`), before `fraction` or cast before `0.15f` or `scale_vector_by_double`
+// or rate-first 187 (`880 B`), `fraction` cast before `0.15f` 196, `real oscillation` inline `function_x82e52f` with
+// `function_146650()` or `short rate` 191 (`+` both `random_unit_vector` or `rotate_vector_146320` 217 at `853 B,
+// fr=0x18`; `+ function_x84d9e8` 205; `+ vk` after `cross_i` 193 at `fr=0x20`), `(double)time` wave casts 136 (`880 B`),
+// and file-local `0x23d260`-shaped / `0x177d10`-shaped helpers without `axis_k` 149 / 140. On the held `103` verbatim
+// opening (`function_146650() * field_2_3` ahead of `fraction` + duplicated `cos`, 44 untried trials + 2 repros of
+// `75`/`106`): file-local `rotate_direction` copy, retail multiply orders (`sine * cross_j/k`), `cross_j/k/i`,
+// axis-first `dot`, angle-taking helper, and `(sine, cosine, vector, axis)` all tie 103 (`884 B, fr=0x1c, mk=30`;
+// cosine-first angle helper 111, `(vector, axis, cosine, sine)` 163 at `fr=0x18`, direct table `axis` 129); existing
+// cross-TU `rotate_vector_146320` (repro 108 at `887 B, 209/209, mk=25`, same for angle-taking helper; direct table
+// `axis` 153) reproduces retail's `axis.j/k/i` dot and `axis.j*v.i` spill but keeps `axis.i` in `xmm6` and reloads
+// `v.j`; file-local `vj`-at-top helper with retail multiply orders, `cross_j/k/i`, plain `inline`, two-statement
+// `dot_jk`, angle-taking helper, or `(sine, cosine, vector, axis)` all tie 106 (`880/880 B, +0x118, fr=0x20, mk=30`,
+// matching lines 1..115 except `v.j`/`v.k` swap `xmm4`/`xmm5`, `axis.i` ranks above `vj`/`projected` and `cross_j/k`
+// above `sine`; staged first cross-k product 136 at `mk=27`, direct `dot3f` 103 at `881 B, +0x4d, fr=0x20, mk=27`, inline `cross_i` 138,
+// `(vector, axis, cosine, sine)` 151); `vk`-late with retail multiply orders ties 75 (`884 B, +0x118, fr=0x20`; `j,k,i`
+// dot 134, `146320` `versine` 95); `vk`+`vj` top 136 (`mk=27`), `aj`+`ak` top 135; `dot3f`+`cross3f`+`vector3f_scale`+
+// `vector3f_add_scaled` 172 (`a x v` 153), `dot3f`+`cross3f` linear/staged 124 (`a x v` 139); `0x23d260` compound
+// assignment (`axis_k` / none / `vj` / `vk`) 138 / 138 / 127 / 134; `0x177d10` inline rotation keeping
+// `random_unit_vector`: `s`/`c` after draw with `axis_k` (named or inline `cross_i`) 71 (`880/880 B, fr=0x1c, 209/209,
+// mk=42`, NOT kept: expands existing `rotate_direction` by hand + match-only opening), without `axis_k` (before or
+// after) 129, with `vj` 140 / 144, as a file-local helper 144 (`fr=0x18`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -1565,6 +1565,131 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // or function_294240 517, scale_vector_by_double there or at both clamps 568/845.
 // Three wide dots accumulated i,j,k with real or double return 735, horizontal pair
 // then height 722 (frame 0x1dc). In-place scales through scale_particle_vector_2b 502.
+// F593: the type load saves 1 B, displacement 6 and forward velocity 4. The second
+// clamp and add each cost 4 B, the last forward scale 6. No length change after +0xbda.
+// In function_1d24a7, dot3f nested in vector3f_scale 379, with both differences through
+// vector3d_from_points3d 554. Displacement by vector2d_from_points2d and height,
+// vector3f_assign, function_28e774 or subtract_points3f 381 each, passing the final
+// subtract_points3f result to function_30bf0 also 381. dot_product2d_components at
+// displacement, second velocity or third response 379/538/566. The latter two reach
+// the second magnitude on the right row but run two late at the third mass call.
+// component_scalar_magnitude for speeds, bounds or both 381/380/380. function_25eb45
+// for the angular dot 385, both linear dots 786 (frame 0x1dc).
+// All private scales and adds through vector3f_scale and vector3f_add 381, scales
+// through scripted_vector_scale 381, in-place scales through function_28f500 618.
+// object_header_type 381. Sending both single-use responses straight to vector3f_scale
+// 381, the third to vector3f_add_scaled 623 (4259 B includes two bytes of padding).
+// Both absolute limits through component_scalar_magnitude inside vector3f_scale 612.
+// Third response dot_product2d_components with function_28f500 on the in-place scales
+// 279, all 32 calls on their retail rows but 4264 B. Held as a patch, NOT kept:
+// combination only, 566 and 618 separately. The last multiply of the first wide dot uses
+// ESP+0x80 vs ESP+0x7c at +0x432. Both extra loads at +0x9c3 and +0xaaa remain.
+// F594: sharing the definitions of function_28f500 and dot_product2d_components
+// in vector_products.h gives 279 plain, 4264 B. Third response through vector3f_scale
+// alone or fed to vector3f_add 276, vector3f_add_scaled 515. Component dots for both
+// speeds or all three forward dots 512 each (4259 B with a trailing int3), planar_scale
+// with those dots 572/566. In function_1d24a7 the displacement through vector3d_from_points3d
+// and the component dot gives 275, also chaining the returned scale or nesting the dot.
+// Passing the three wide projections straight to vector3d_from_points3d 279. All four
+// response scales through vector3f_scale 276. Scaling the second direction at last use
+// through function_28f500 279, all three 506. Angular correction through vector3f_add_scaled
+// 442, with the third response 527. All separate scales and adds through vector3f_scale
+// and vector3f_add 267, with the displacement difference and component dot 263 plain
+// and full (4260 B, 982 instructions, all 32 calls on their retail rows). First wide sum
+// back to k,j,i. Extra loads at +0x9c3 and +0xaaa remain. Both 279 and 263 held as
+// patches. Both lose 0x185be0 to xorps and movss trading places at +0x21c (score 2).
+// M3 lane GC r77 (26 untried compiled fast trials across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH, 0 caveats; control 381 at 4262/4259 B, +0x14, 982/982 insns,
+// al=134, mk=86; body unchanged). On 381: `function_1d24a7` via `vector3d_from_points3d` + `dot3f` 379 (`4262 B,
+// al=128, mk=81`, under bar; + Block 3 `vector3f_scale` 623 at `4260 B, al=120, mk=77`); reversed `vector3f_add`
+// (Block 2 or all 5 adds), `function_1d24a7` `planar_scale`, `dot_product2d_stepwise` in `function_1d24a7` + Block 3,
+// forward-first Block 2 `dot3f`, `dt`-first Block 2 clamp, and existing `scale_particle_vector_2b` for in-place scales
+// (with or without `vector3f_scale`/`vector3f_add`) all tie 381; `dot_product2d` or `dot_product2d_stepwise` + `k` in
+// Block 3 alone 383; Block 3 `point_offset_along_vector` 623 (`4259 B, 980/982`); inline `(1 << local_26[3])` type
+// tests without `local_27` 656. Structural lead on 381 (NOT kept, positional 1-insn deficit in Block 2 forward
+// projections): `double function_1d24a1` narrowed at all 3 calls scores 606 at exact `4259/4259 B` (`981/982` insns)
+// while cutting `al` `134 -> 111` and `mk` `86 -> 48`, matching all of Block 1, all 57 insns of Block 2's clamp
+// including `+0x9c3`, and all 212 tail insns verbatim; on it, `function_1d24a7` `planar_scale`, Block 2
+// `function_1d24a2`, all `vector3f_scale`/`vector3f_add`, and `scale_particle_vector_2b` tie 606 (`4259 B, al=111,
+// mk=48`), `function_1d24a7` `vector3d_from_points3d` + `dot3f` 606 (`4259 B, al=109, mk=47`), Block 3 `dot_product2d`
+// + `k` 608 (`4259 B, mk=48`), Block 2 `dot_product2d` + `k` 618 (`4251 B, mk=46`), Block 3 `vector3f_scale` 619
+// (`4256 B, al=103, mk=44`; + `function_1d24a7` `vector3d_from_points3d` + `dot3f` 619 at `al=101, mk=43`), and Block
+// 2 `planar_scale` (alone or with `function_1d24a7` `planar_scale`) 625 (`4244 B`). Body unchanged at 381.
+// M3 lane GB r142 (31 untried compiled fast trials across 3 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x142eb0,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 all MATCH every run, 0 caveats; control 381 at 4262/4259 B, +0x14,
+// 982/982 insns, al=181; body unchanged): dropping one-use `local_55` in Block 2's limit clamp (alone, with Block 1's
+// `local_42` dropped too, with `vector3d_from_points3d` inside `function_1d24a7`, or with a named scaled limit) matches
+// all 35 instructions of retail's Block 2 clamp verbatim including `mulss xmm0, [eax+4]` at `+0x9c3`, scoring 611 at
+// exact `4259/4259 B` (`981/982` insns, `al=161` / `157`, positional rise from 1-insn shift); inlining `function_1d24a7`
+// directly into Block 2 via `vector3d_from_points3d` + `dot3f` + `vector3f_scale` cuts `al` `181 -> 107` (matching
+// `local_50` and `local_25 += local_50` verbatim, `607` at exact `4259/4259 B`, `981/982` insns; same `607` with
+// reversed `vector3f_add` or `dword` type local; with direct subtraction `391` at `4264 B, 982/982, al=126`; with
+// `dot_product2d` + `k` `623`/`630` at `980/979` insns); combining the inlined `vector3d_from_points3d` + `dot3f` +
+// `vector3f_scale` projection with dropping `local_55` cuts `al` `181 -> 87` (`613` at `4254 B, 980/982`, same with
+// forward-first Block 2 velocity `dot3f`, missing 2 `movaps` across the two Block 2 forward projections; with Block 2
+// `dot_product2d` + `k` variants `618..634` at `977..979` insns, `al=92..117`; with `planar_scale` + `.k` at one or
+// both Block 2 projections `620..633` at `975..978` insns, `al=90..112`). `dword`/`long` type locals, `dt`-first
+// `local_55`, bitfield union with `TEST_FIELD_BIT` for the option bits, and calling `havok_component_rigid_body_get`
+// twice without `local_19` all tie 381 (same code). Body unchanged at 381.
+// M3 lane GC r81 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280,
+// 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, 982/982 insns, al=117, mk=45; body unchanged): on 381, `function_1d24a7` via
+// `vector3d_from_points3d` + `dot3f` + `planar_scale` + `.k` 379 (`4262 B, 982/982, al=111, mk=36`, -2 under bar;
+// + Block 3 `vector3f_scale` 623 at `4260 B, 981/982, al=87, mk=36`); a file-local 4-argument inline marker wrapper
+// around `function_b8d30(..., false)` 369 (`4262 B, al=108, mk=42`, NOT kept: one-caller helper); `local_18` (bit 1)
+// ahead of `local_17` (bit 2) 367 (`4262 B, al=109, mk=42`, NOT kept: order); those two with the `379` projection
+// 353 (`4262 B, 982/982, al=96, mk=35`, held as a patch, NOT kept: one-caller helper + order); scalar-first `i, j` /
+// vector-first `k` in `function_1d24a2` called from `function_1d24a7`, Block 3 `dot3f`, and separate `local_51` in
+// Block 2 all tie 381 (`al=117, mk=45`; scalar-first `function_1d24a2` + dropping `local_55` 611 at `4259/4259 B,
+// 982/982, al=102, mk=41`, + marker wrapper + bit-1 order 585 at `4259 B, al=85, mk=35`); swapping all three
+// `function_1d24a1` calls 387; Block 4 `vector3f_negate_ab` 538 (`4251 B`); Block 2 `dot_product2d` + `.k` with
+// `vector3f_scale` 621 (`4254 B`); plain `inline` on `function_1d24a1..a7` 636 (`4229 B`); named Block 2 `limit_2`
+// 646 (`4235 B`). Structural lead (NOT kept: positional rise at `980/982` insns): inlining `function_1d24a7` +
+// dropping `local_55` + Block 3 `vector3f_scale` cuts diffs to `al=63, mk=28` (`618` at `4256 B`, matching Block 2
+// `local_50`/clamp/`local_25 += local_50`, Block 3 `field_30 * arg_1`, and Block 4 `(i+k)+j` dot verbatim; same `618`
+// with scalar-first `function_1d24a2` or forward-first dots; + `double function_1d24a1` `612` at `al=60, mk=25`; +
+// Block 2 `dot_product2d` `624` / `planar_scale` `634`; + the 4-arg marker wrapper + bit-1 order `592` at `4256 B,
+// 980/982, al=46, mk=22`, first 153 insns verbatim, leaving only the 2 missing Block 2 `forward.j` `movaps` and
+// minor schedules). Body unchanged at 381.
+// AC740 found +3 B net. Type load at +0x2b4 -1, displacement -6 (two MOVAPS),
+// velocity -4, step and accumulator loads +4 each, last forward scale +6.
+// Two s_tag_array blocks or a word dispatch mask with raw or typed header 381.
+// Feeding scale results to differences at the limits via function_1d24a2 or
+// vector3f_scale, all in-place or all residuals 381. subtract_points3f into
+// magnitude3d, function_a75d0, both, nested scales, corrections or all residuals 381.
+// function_29ffb1 on displacement, second velocity, third response, both speeds
+// or all three 618/514/560/514/514. The speed dots recover both scalar copies.
+// function_11c471 for the first two projections, in-place scales, directed
+// responses or wide products 381, third response, all forward or all scales 623.
+// planar_scale plus k for limits, responses, wide products, in-place, responses
+// and wide products or all of these 674/581/558/672/598/678 (last 4259 B).
+// On the planar limits, component_scalar_magnitude for speeds, bounds or both
+// 674/689/689, direct second bound 688. Bounds recover the multiply at +0x9c3
+// and add at +0xaaa. Planar limits with function_29ffb1 for the second speed,
+// third response or both 685/678/685.
+// With 3D corrections, component_scalar_magnitude directly in the limit factors
+// 612, with function_29ffb1 on the third response 489 or all forward dots 267
+// plain (4258 B plus INT3, 30/32 calls aligned). Held as a patch, NOT kept:
+// combination only (612 and 514 separately). The copies at +0x771 and +0x778
+// and multiply at +0x9c3 agree, the load at +0xaaa remains.
+// All forward dots through function_29ffb1 with vector3f_scale or function_11c471
+// at all three projections 520/520, also nesting the two limit magnitudes
+// 508/508. Body unchanged at 381.
+// F607 still loads the options into ECX at +0x197. Marker array, response
+// array or typed contact header 381 each. function_227812 for the transverse term,
+// displacement, velocity or capped corrections 379/379/679/618. From its original file for both
+// in-place projections, three wide terms, whole transverse response or in-place
+// terms with caps 379/860/679/618. basis_dot3f for all forward dots 379.
+// NOT kept: two points at +0xd26 and +0xd2b. The product at +0xb4f also
+// uses the retail operands but still starts one instruction early.
+// Subtracting the projection in the caller with function_227812 and dot3f,
+// planar dot plus height or dot_product2d_components plus height 607/617/569.
+// Also removing the transverse term with dot3f for displacement 607 (4258 B
+// plus INT3). Planar components for both projections or all three 568/566.
+// function_29ffb1 for displacement, both or all three 551/552/552. The copies at
+// +0x771 and +0x778 and add at +0xaaa agree. The separate step load remains.
+// shape_scale3d on the last or all forward scales 623/623, last with the three
+// component sums 558. function_206096 for the last scale or velocity 684/705.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

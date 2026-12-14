@@ -5367,6 +5367,86 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `if (!result)`) 207 (`xor=0`), returning inside `if (!result)` 218/353/343, `state == 8` pre-setting `silent` 352,
 // both-arm `result = true` 248, and without `bool invalid` 356. None emitted `mov al, 1; mov [esp+0xb], al`. Body
 // unchanged at 295.
+// M3 lane GD r77 (42 untried compiled fast trials across 5 batches with all 7 matched peers 0x5e3f0, 0x58d90, 0x58d20,
+// 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged):
+// on clean HEAD (10 untried), `long current = session->current_member` (`al=233, mk=130`) and `s_session_peer_transition &`
+// ref (`al=232, mk=128`) tie 295; `selected >= 0` / `< 0` 297, timeout `return result;` arms 299 (`xor=6`), nested
+// `>=` tie-break 301 (`+0x26`), channel-7 `return true;` only 303 (`1266 B`), `byte *map_bytes` 311 (`1240 B, al=226,
+// mk=120`), `version != old_version` restructure 315, inline disconnect in `refused:` 317 (`1283 B, xor=5`), and
+// `return result;` on reasons 3/5/8 349 (`xor=6`). On match-only flag/silent bases (32 untried): two-bool `silent`
+// with `acknowledge:` placed after `done:` (jumping to `silent_accept:` setting `result = true` or returning `true`,
+// setting `silent = true; goto done;`, or returning inside `if (!result)`) 348..359 (`1264..1273 B`; 404..418 with
+// shared timeout); `acknowledge` flag ahead of `if (!result)` or `if (silent) ... else if (acknowledge)` 353 (`1272 B`;
+// 374 with shared timeout); `while (proceed) { proceed = false; ... }` loop-weight boost on wrapper and 32-tail bases
+// 236..373; `long result` (`0`/`1`) 414/454 (`fr=0xe0`); combined `ack state == 7 -> done_ack` + `!proceed` wrapper
+// (`goto done_ack`, `return same`/`better`, inline `state == 8`, `return result`, `goto ret_kept`) 229..371; and
+// pre-declared `bool handled = false; ... handled = true; result = handled; return handled;` on wrapper and 32-tail
+// bases 247..368. None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GB r139 (26 untried compiled fast trials + 1 `Y0` ref check across 2 batches with all 7 matched peers
+// 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a,
+// fr=0xd8; body unchanged): on clean HEAD (6 untried), `1u << sender` ties 295 (same code), `if (!same && !better) {
+// disconnected: ... } goto done;` 299 (`1265 B`), `const long *recv_l`/`old_l` 311 (`1240 B, al=97, mk=87`),
+// `s_session_member *members = session->members;` 319 (`1264 B`), `ack_obs`+`ack_owner` inside `flag1` 358 (`1264 B`),
+// and shared `observer` across timeout/channel-7/acknowledge 368 (`1273 B, +0x1e`). On the match-only `Y0` (`94`,
+// `al=7, mk=2, xor=0`) / flag base (20 untried): moving `done: return result;` outside `if (!result)` without `accept:`
+// 119 (`1264 B, +0x26, xor=0`), with `ack` `goto done;`, `if (!same && !better)`, `else { done: return result; }`, two
+// `if`s, or `done_false:` all 356 (`1247 B, xor=8`), with `if (result) goto done;` 360, with `ack` split on state 7
+// 363, with `accept:` kept 365, with `ack` `return result;` 366; `if (acknowledge)` ahead of `if (proceed)` falling
+// straight into `done: return result;` 238 (`1264 B, xor=0`), with split disconnect 234, and single-branch diagnostic
+// `if (!same)` 259 (`1245 B`, still no `mov al, 1; mov [esp+0xb], al`); on `Y0`, nested `if (!same) { if (!better) ...
+// }` and `else { goto accept; }` with `done:` outside both tie 94 (`al=7, mk=2, xor=0`), `done_kept:` inside `proceed`
+// 100 (`al=9, mk=4`), dropping `proceed` flag 197 (`1264 B, al=47, mk=25`), `exit_ok: return result;` behind `if
+// (!result)` 243 (`al=21, mk=16`), dropping `acknowledge` flag via `goto` 285, and `switch (state)` 368 (`1275 B,
+// +0x1b`). None emitted `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r78 (13 compiled untried fast trials + 1 inline-depth diagnostic with all 14 matched peers/callees MATCH
+// every run, 0 caveats on 0x5e7f0; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged): on clean HEAD (6),
+// `else if (state != 9)`, explicit `else if` ladder over host/timeout/`value4c`/channel-7, named tie-break priority
+// locals, and `if`/`else` for `transition->times[sender]` all tie 295 (`1264 B`); declaring `transition`/`map` ahead
+// of `memcpy` with `local`/`remote` after 303 (`1264 B, +0x22`); `acknowledge` member-state pointer + `channel` local
+// inside `flag1` 304 (`1264 B`). On the match-only `proceed`/`acknowledge`/`invalid`/`owner` flag base (7 untried + 1
+// diagnostic, all `mal1=0`): `if (!result)` wrapper without early `state == 8` return 340 (`1246 B, xor=0`), replacing
+// `proceed` with `bool silent` + `if (!acknowledge && !silent)` 330 (`1264 B, xor=0`), `result = true;` ahead of `same`/
+// `better` updates + outer `done_ret:` 379 (`1222 B, fr=0xe0`), `if (!same && !better) goto disconnected; goto done_ret;`
+// 378 (`1224 B`), `if (!same && !better) goto disconnected; return result;` and comma `if (result = true, same || better)
+// return result;` both 374 (`1228 B`), zero-goto duplicated disconnect 436 (`1185 B, fr=0xe0`), and diagnostic dropping
+// `#pragma inline_depth(0)` 418 (`1310 B, fr=0x100, xor=0, mal1=0`). None emitted `mov al, 1; mov [esp+0xb], al`. Body
+// unchanged at 295.
+// M3 lane GC r81 (45 compiled untried fast trials + 1 `Y0` ref repro across 3 batches with all 14 matched peers/callees
+// and caller 0x94520 MATCH on every non-regressing trial, 0 caveats on 0x5e7f0; control 295 at 1264/1264 B, +0x2a,
+// fr=0xd8; body unchanged): on clean HEAD (8 untried), `host_member` pointer and `dword received[0x30]` tie 295
+// (`1264 B`, same code), inverted `if (!g_510548)` tick store 294 (`1264 B`, -1 under bar), flipping both `state == 8`
+// and host `sender` checks 308 (`1264 B`), `s_network_session_member_state &` ref in acknowledge 309 (`1246 B`),
+// existing `bit_vector_set` on pending/failed masks 310 (`1242 B`), `version == old_version` ahead of `version >
+// old_version` 318 (`1237 B`), and `*has_identity`/`*identity` before `identity_equal ? 4 : 6` 323 (`1229 B`). On the
+// match-only flag base (37 untried across nested `silent`/`acknowledge`, sequential `acknowledge` then `silent`, and
+// web-split forms; `Y0` ref repro 94 at `1264 B, +0x94`): nesting `if (acknowledge)` inside `if (silent)` (or running
+// `if (acknowledge)` then `if (silent) result = true;`) with `if (!result) { ... done: return result; } return true;` or
+// `if (result) return true; if (silent) { if (acknowledge) { ... } result = true; } done: return result;` hits 32
+// (`1264/1264 B, +0x94, eq=339/371, xor=0`, zero `goto accept;`, zero `goto refused;`, zero `goto disconnected;`: all
+// reason/state-8/ack exits unfolded and exact byte homes `+9/+0xa/+0xb`, leaving only kept-arm `mov byte [esp+0xb], 1`
+// vs `mov al, 1; mov [esp+0xb], al`, post-disconnect `je done; mov al, 1` vs `jne`, and the end accept target; held as a
+// lead, NOT kept: match-only flag base); kept-arm `return true;` / `return result;` / `return same`/`better` / `done:`
+// on `return true;` on that 32 form each 40 (`xor=0`); `else return result;` or `goto accept;` or `result = !result` /
+// `result = !disconnect` on `Y0` each 94 (`+0x94, xor=0`), with kept `return result;` 122 (`+0x1c4`); `if (!result)`
+// without `return true;` (nested, sequential, or top-level `if (silent)`) 105 (`+0x94, xor=0`); splitting `result`'s
+// live range via `result = false;` at top of `if (proceed)` 154 (`+0x2a, xor=0`); zero-goto wrapped disconnect 251
+// (`fr=0xe0`); `if (result) return result;` before `if (silent)` 349 (`1237 B`), `if (!result)` with `if (silent)`
+// returning `true`/`result` 341 (`1245 B`); hoisting `bool invalid` ahead of `state == 0 || state == 10` 359..370
+// (`+0x1b`, or `497..512` `fr=0xd4` breaking `0x94520` when paired with `return true;`/`goto accept;`). None emitted
+// `mov al, 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r83 (39 compiled untried fast trials across 3 batches with all 14 matched peers/callees and caller 0x94520
+// MATCH every run, 0 caveats on 0x5e7f0; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged): on clean HEAD,
+// single-exit `goto done;` 313 (`1280 B, xor=0`), paired with `long owner = session->value10;` ahead of
+// `network_observer_channel_timed_out` ties 295 (`1264 B, xor=0`); pure 2-bool (`result` + `silent`, no
+// `proceed`/`acknowledge`/`invalid`) with `if (!result) { if (silent) ... }` and `acknowledge:` label 350..364
+// (`1264..1275 B, xor=0`). On match-only flag bases (`proceed`/`acknowledge`/`silent`/`invalid`): `result = true; if
+// (!same && !better) { ... }` (single-exit fall-through matching `0x1ac9e0`) 346 (`1264 B, xor=0` across all three `if
+// (!result)` return shapes), `result = true; if (!same && !better) goto disc; return result;` (matching `0x1f7c70`)
+// 292 (`1266 B`) / 351 (`1264 B`; split-range `state > 2` 342/348); hoistable `result = true` in both kept/fall-through
+// arms (`goto done;`, `return result;`, or 3-arm) 343..367 (`fr=0xe0`); split-range `state > 2` with `if (!same &&
+// !better)` disconnect 274..345 (dropping `invalid` ties 278/340, also dropping `proceed` 283, hoisting `same`/`better`
+// 370); shared timeout `*has_identity`/`*identity` on flag bases 372..389 (`1225..1242 B`). None emitted `mov al, 1;
+// mov [esp+0xb], al` (`mal1=0`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

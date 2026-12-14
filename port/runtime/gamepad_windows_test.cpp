@@ -11,7 +11,7 @@
    the test program, with its two calls exported under the system library's
    names); built without, it is the test.
 
-   The test runs in one of five ways, by HALO2_PORT_TEST_MODE (test.py sets
+   The test runs in one of seven ways, by HALO2_PORT_TEST_MODE (test.py sets
    the variables of each):
    - (unset) the stand-in library: gamepads found at the start and later,
      every button, trigger and stick as the game reads it, the motor
@@ -21,7 +21,14 @@
    - "script": a script is set, so the scripted gamepad takes the first
      port and the library is never loaded;
    - "system": no stand-in; the backend loads the system's own library and
-     the test passes on whatever gamepads the host has (usually none). */
+     the test passes on whatever gamepads the host has (usually none);
+   - "crash" and "timed": a stand-in gamepad's motors running, then the
+     program ends with no exit-time function: a crash, which the
+     start-up's crash report ends with status 3, or the start-up's time
+     limit (HALO2_PORT_WINDOWS_SECONDS), status 5. The start-up stops the
+     motors first (port_windows_gamepads_motors_off), and the stand-in
+     library hears the zero speeds: the test's last lines, "done ok"
+     among them, are written from the library's call. */
 
 /* ---- what both sides share: the stand-in's gamepads ---- */
 
@@ -82,6 +89,9 @@ struct fake_motors
 extern "C" {
 
 fake_gamepad port_fake_gamepads[4];
+/* set by the test in its "crash" and "timed" ways: called after each
+   motor speed the library is sent */
+void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
 
 unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *state)
 {
@@ -111,6 +121,8 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 	pad.motor_left = motors->left;
 	pad.motor_right = motors->right;
 	__atomic_add_fetch(&pad.motor_calls, 1, __ATOMIC_SEQ_CST);
+	if (port_fake_motor_hook)
+		port_fake_motor_hook(number, motors->left, motors->right);
 	return 0;
 }
 
@@ -131,6 +143,7 @@ extern "C" __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 extern "C" void *__stdcall GetModuleHandleA(const char *name) __asm__("_GetModuleHandleA");
 extern "C" char *__cdecl getenv(const char *name);
+extern "C" int __cdecl _flushall(void);
 
 #define FAKE_LIBRARY "port_fake_gamepads.dll"
 
@@ -302,6 +315,57 @@ static int run_with_system_library()
 	return test_failures != 0;
 }
 
+/* ---- the ways out with no exit-time function ---- */
+
+typedef void (__cdecl *fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
+
+static const char *g_way_out;
+
+/* the stand-in library calls this after each motor speed it is sent, once
+   the motors run: the start-up's stop is the only send left, and the
+   program ends as soon as it returns */
+static void __cdecl way_out_heard(unsigned long number, unsigned short left, unsigned short right)
+{
+	TEST_CHECK("port_windows_gamepads_motors_off", g_way_out, number == 2 && left == 0 && right == 0);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	_flushall();
+}
+
+/* the stand-in's number 2 plugged in, its motors set going through the
+   game's call, then the program ended by a crash or left to the
+   start-up's time limit */
+static int run_way_out(bool crash, void *library)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
+	g_way_out = crash ? "the crash report stops the motors before the program ends"
+		: "the time limit stops the motors before the program ends";
+	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
+	g_fake[2].plugged_in = 1;
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
+	if (pad)
+		rumble(pad, 3000, 6000, &feedback);
+	TEST_CHECK("XInputSetState", "the gamepad's motors run", pad && motors_reach(2, 3000, 6000));
+	if (test_failures || !hook)
+	{
+		printf("done with failures\n");
+		return 1;
+	}
+	*hook = way_out_heard;
+	_flushall();
+	if (crash)
+		*(volatile int *)16 = 1;
+	Sleep(30000);
+	TEST_CHECK("port_windows_gamepads_motors_off", "the program ends before the test does", false);
+	printf("done with failures\n");
+	return 1;
+}
+
 /* ---- the stand-in library's gamepads ---- */
 
 int main()
@@ -326,6 +390,8 @@ int main()
 		printf("done with failures\n");
 		return 1;
 	}
+	if (mode && (test_same(mode, "crash") || test_same(mode, "timed")))
+		return run_way_out(test_same(mode, "crash"), library);
 
 	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;

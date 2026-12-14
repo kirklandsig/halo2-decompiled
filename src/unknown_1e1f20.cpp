@@ -1825,6 +1825,71 @@ void swarm_leader_detach(long actor_index);
 // `0xbc`-byte joint entry, `s_slot (&slots)[4]` with `s_actor_view &owner`, `long const &` to `prop_walk.index` with
 // `clump_index`/`unit_index`, and copying `value` into a bool local for both uses all tie 297 (`996 B, fr=0x24`). Body
 // unchanged at 59.
+// M3 lane GA r138 (36 untried compiled fast trials + 2 repros across 3 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, fr=0x20; handler-named H rebuilt 297 at 996 B, fr=0x24;
+// body unchanged): on H, initializing `prop_iterator.index = NONE` right ahead of `prop_walk` (alone, with
+// `s_data_datum_iterator` + `data_datum_iterator_next_inlined`, or with `prop_iterator.data = g_50241c` ahead of
+// `actor->first_prop_index = NONE`) flips the entire function back to retail's `fr=0x20` layout and places `lea` after
+// `test ecx, ecx`, scoring 137 each (`990/980 B, +0x142, 284/284 insns, al=9, mk=9`: all 84 prefix insns and every
+// insn outside `prop_iterator.index`'s stack spill match retail verbatim); initializing `prop_iterator.data = g_50241c`
+// alone before `prop_walk` flips to 204 (`980/980 B, +0x131, fr=0x20, al=23, mk=12`), and both together to 223 (`996 B,
+// +0x132, fr=0x20, al=20, mk=12`), while moving `prop_iterator.index = NONE` earlier ahead of `unknown07c`,
+// `unknown00a`, or at function top keeps `prop_iterator.index` live across `actor`-using blocks and reverts to
+// `fr=0x24` (`309`/`309`/`321`). Direct `data_next_absolute_index_inlined` with two index locals and no null check
+// scores 298 (`996 B, fr=0x24`); `do...while (--remaining)` memory countdown 296 (`996 B, fr=0x24`); initializing
+// `prop_iterator` or `s_data_datum_iterator` right ahead of `actor->first_prop_index = NONE`, declaring `prop_iterator`
+// or all three iterators (either order) at top, `bool counted = false` ahead of `prop_walk`/`prop_iterator`/actor
+// iterator, combined live-unused inner-block locals across all seven blocks, existing `props.h` types (`s_prop_datum`/
+// `prop_ref_get`, `s_type_76cf92`, `element_502424_get`), `s_slot_target_list` owner/memory references, `handlers`
+// ahead of `actor`, inline `function_x66da2b` pointer, `unit_index` + `actor_query_object` + `actor->unknown01c`,
+// bitfield `counted` local, `iterator` declared ahead of `prop_iterator`, `for`-init `function_26be00` or
+// `function_x66da2b`, `actor_pool` local for the memory walk, `for (;;)` slot loop with `break`, `while (true)` actor
+// scan, and four file-local inline iterator-step diagnostics (separate loop index, reversed `datum_index`/`index`
+// stores, `bitmap`/`high_water_index` locals, or early return) all stay 297 (`996 B, fr=0x24`). On main, a bitfield
+// struct with `bool counted` inside `if (definition)` scores 54 (`976 B`, -5 under bar, no byte store). Body unchanged
+// at 59.
+// M3 lane GA r140 (23 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged):
+// on the 4-form (4 trials), `0x1e22d0`/`0x1e23c0`'s sibling `s_slot *slot` local with `&actor->slots[slot_index]` in
+// the call, `for` slot loop with body increment, `for` counts loop, and `s_slot_owner_entry` type cast all tie 4
+// (`980 B, +0x40`, same code). On handler-named H (19 trials): replacing `function_26be00`/`function_26be30` with a
+// direct `prop_index`/`next_prop` walk (`while` / `for` 289 at `996 B, al=29, mk=21`; with `view_index` local 269 at
+// `980 B, al=32`; from cached `actor->first_prop_index` 270 at `980 B`) drops `actor` below `walk_ptr`, placing `lea`
+// after `test ecx, ecx` and matching the entire prologue, slot loop, memory walk, and `0x203fb0`/`0x2694d0` blocks
+// verbatim while spilling `actor` across the manual walk (`fr=0x24`); `prop_index` + `view_index` without `node`
+// scores 295 (`996 B`); `if (actor->unknown007 && ...)` with `else if (!actor->unknown007)` 299; `(1 << unit[0xaa]) &
+// 1` 300 (`998 B`); outer `ref_pool = g_502418` ahead of `prop_walk` 316 (`1012 B`); sibling `s_slot *slot` local,
+// NULL-first slot select, `actor->slots + slot_index`, body-increment `for` on slot and memory loops, Yoda `(short)NONE
+// !=`, outer `node` local, braced `prop_iterator` aggregate init, `char_index` read ahead of `ai_object_get`,
+// `s_slot_owner_entry`/`s_joint_invitation` in the memory walk, and a bitfield struct view for `counted` all tie 297
+// (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GA r142 (19 untried compiled fast trials + 3 repros/overlaps with all 9 matched peers 0xf0fd0, 0x1fb360,
+// 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged):
+// on handler-named H, dropping `node` to call `prop_node_get(prop_walk.index)->view_index` directly at both uses
+// (alone or with `views = g_502414` inside `if`) scores 295 (`996 B, fr=0x24`); `while (remaining-- > 0)` memory
+// countdown with separate `memory_index` 296 (`996 B, fr=0x24`); file-local plain-`inline` iterator step with inner
+// bit-mask or word-shift locals (alone or combined with memory/prop/unit locals) outlines at 304 (`932 B, fr=0x24`);
+// `short memory_type`, `memory_index != 4`, stepped `mem` pointer in the memory walk (comma or body step),
+// `ref_idx`/`refs`/`ref_data` and `abs_idx`/`byte_off` prop-walk locals, file-local inline iterator step naming
+// `next_idx`/`stride`/`base`, `prop_pool = g_50241c`, `owner_idx` in prop scan, `objs = g_4e0300` in unit detach, late
+// `actor` alias `a`, `aidx` local, and `actors = g_4f55f0` in release all tie 297 (`996 B, fr=0x24`). Body unchanged
+// at 59.
+// M3 lane GD r86 (14 untried compiled fast trials + 2 repros with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at 996/980 B, +0x2, fr=0x24; body
+// unchanged): on handler-named H, dropping one `actor` reference via `actor_get(actor_index)` on `unknown00a[0]`
+// (`219`, `980/980 B, +0xfe, fr=0x20, ins=284/283, al=11`), `unknown07c` (`210`, `980/980 B, +0x11b, fr=0x20,
+// ins=285/283, al=10`), or `first_prop_index` (`173`, `980/980 B, +0x19a, fr=0x20, ins=284/283, al=7`, matching all
+// 111 prefix insns including slot-loop `lea` after `test ecx, ecx` verbatim) each lowers `actor` below the memory-walk
+// pointer and recovers retail's `fr=0x20` layout (though retail reads all three through `ebp`); `long participant` in
+// the memory walk `281` (`980/980 B, fr=0x24`); pointer-bounded `m != actor->memory + 4` memory walk `273` (`996/980 B,
+// fr=0x1c`); `mem_pool` before the memory loop, `while` memory loop, `slot_arg` inside `if (handler->stop)`, raw
+// byte-offset call arg, `s_actor_view &owner`, `for (short i = 0; i < 3; ++i)` counts loop, and `char_index` ahead of
+// `function_1e4990` all tie `297` (`996/980 B, fr=0x24`). On the 4-form, loop-local `table = g_46eeb8` and `long type`
+// both tie `4` (`980/980 B, +0x40, fr=0x20`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

@@ -280,6 +280,26 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 	pthread_mutex_unlock(&port_winpad_send_lock);
 }
 
+/* every motor off at once, for the start-up's ways out that run no
+   exit-time function (its crash report and its time limit,
+   windows/start.c): zero speeds sent to each of the library's gamepad
+   numbers whose speeds last sent were not zero. No lock is taken, since
+   the thread that crashed may hold one; the speeds last sent are read as
+   they are (a send that another thread has under way may come after this
+   one, and the process ends right after either way) */
+void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
+{
+	struct port_winpad_motors motors;
+	int number;
+	if (!port_winpad_set)
+		return;
+	motors.left = 0;
+	motors.right = 0;
+	for (number = 0; number < PORT_WINPAD_COUNT; number++)
+		if (port_winpads[number].sent_left || port_winpads[number].sent_right)
+			port_winpad_set((unsigned long)number, &motors);
+}
+
 /* ---- the search ---- */
 
 /* asks the library about each number with no gamepad in a port, and plugs

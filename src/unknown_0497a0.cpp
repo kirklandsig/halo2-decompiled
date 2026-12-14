@@ -1266,6 +1266,54 @@
 // at 2622 B, frame 0x54): both side reciprocals as `-(1.0f / f)` 681 (2692 B); the colour test as `2.0f < m` 536; the
 // special flag with `!= 0` on each bit test 536; the saved-row copies through `vector4f const *` casts 536 (same code
 // each); case 1's up pointer declared inside its `source->type != 1` block 678 (2638 B). Body unchanged.
+// M3 lane 8 r317 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, MATCH each run; control 536 at
+// 2622 B, frame 0x54): the overall maximum as `MAX(md, mc)` 536; the `d` copy ahead of `c` 536; the vertical shift
+// read after the first shifted add (retail loads it there) 536 (the three the same code); `md` computed ahead of `mc`
+// 596; case 1's up vector scaled from the selected copy `v2` 658 (2582 B: retail selects the pointer again). Body
+// unchanged.
+// M3 lane GC r78 (18 untried compiled fast trials + 1 flag diag across 2 batches with 0x42c50, 0x42cf0, 0x42b20,
+// 0x43720 and 0x43740 all MATCH each run; control 536 at 2622/2622 B, +0x2, fr=0x54, al=517, mk=217; body unchanged):
+// double-arg trig sum rounded to `real` before `* 0.5f` 665 (`2576 B, fr=0x58`; + float sum in `s1` 665; + `cross3f_staged`
+// into `w` 663), explicit `(real)` on each double-arg trig call 654 (`2584 B, fr=0x58`); `vector3f_assign` in perspective
+// arm, `g_4b9da0.n[0]`/`n[1]` wave coords, file-local inline shape-zero predicate, and `/Ob1` flag diagnostic all tie 536
+// (same code); perspective arm via existing `vector3f_scale` + `vector3f_add` + `vector3f_scale` stops `0.5f` hoisting
+// above `source->type == 0` and holds `0.5f` in `xmm7` through the `m > 1.0f` colour tail (`684`, `2605 B, mk=172`;
+// reversed `vector3f_add(&v2, ...)` 684; inline `inv * 0.5f` 670 at `2622 B, mk=179`; named `sx`/`sy` 675 at `2622 B`;
+// + `cross3f_staged` on `r`/`s` 685, all four into `c` 686, all four into `w` 685, + `d`-first `vector3f_scale` 685;
+// split `r`-then-`s` staged 622 at `2604 B, al=432, mk=163`; on match-pursuit `wf[4]` with staged `w` 688 at `mk=166`
+// and with `point2f` + separate `c` 671 at `2625 B, +0x16, fr=0x60, mk=155`). Body unchanged at 536.
+// M3 lane GC r80 (15 untried compiled fast trials + 2 re-measures/repros with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH throughout and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54, al=525, mk=198;
+// body unchanged): on HEAD: `case 1:`/`case 2:` in both mode switches 625 (`2630 B`); `switch (source->type)` (`0`/`1`/
+// `default`) 541 (`2627 B`); a file-local staged cross storing `i, k, j` on `c` alone 633 (`2622 B, mk=183`); tail-
+// merging `result->f5c` via a local in switch 2 `case 1` cuts `[eax+0x5c]` stores from 3 to retail's 2 at 585 (`2622 B`,
+// + `default:` first + inline shifts + `d`-first `vector3f_scale` 586, + in-place `*= scale` 586); perspective arm via
+// `cross3f_staged` + `vector3f_add_scaled(&v2, &r, sx, &r)` + `vector3f_scale` re-measured 639 (`2597 B, mk=188`), and
+// with scalar `r.i * k` / `k * s.i` 638 (`2598 B, mk=154`); a file-local inline clamp helper 536 (same code); in-place
+// `d.i *= scale; ...; c.i *= scale; ...` 534 (`2622 B, mk=193`, -2 under keep bar); `p0 = v1; p10 = v1; f0c = 1.0f;`
+// 538 (`2622 B`). On GC r53's held `422` base (repro 422 at `2622 B, fr=0x58, al=287, mk=111, fx3=1`): `f5c` tail-merge
+// 424, + scalar `k * s.i` 424 (`mk=123`), + `switch (source->type)` 438, + `p0/p10` before `f0c` 426; plain `cross3f` on
+// `w` 423. Body unchanged at 536.
+// M3 lane 3 r386 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B): the two zero stores of f2c and f3c chained (`result->f2c = result->f3c = 0.0f;`) in both arms 535 (one point,
+// under the bar); v3 chosen by an if / else-if chain 718 (2680 B); both shape pointers as conditional initialisers 710
+// (2657 B); the wave scales written constant first (`0.03f * s0`, `0.025f * s1`) 536 (same code); the colour level kept
+// in a local and stored to `*mode` once after the three arms 593. Body unchanged.
+// M3 lane GD r87 (23 untried compiled fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303 throughout; control 536 at 2622/2622 B, +0x2, fr=0x54; body unchanged): on
+// HEAD: three `real` locals for the mixed-wave trig factors (no phase local) `535` (`2622 B`, -1 under bar); reversed
+// mixed-wave sum/product order, `((f2c - f28) * 0.025f) * 0.5f` alone, a file-local inline `short`-type shape-0
+// predicate, and declaring `d` before `c` with `d`-first `vector3f_scale` all tie `536` (`2622 B`); a late-defined
+// static non-inline mixed-wave helper `537` (`2622 B`); swapping `if (!(0x20 & flags->flags))` in switch 2 `case 1`
+// `574` (`2622 B`); both `c` and `w` crosses ahead of the wave expressions `665` (`2581 B`, plain) / `666` (`2580 B`,
+// staged); perspective `vector3f_add_scaled` directly into `result->v20`/`v30` followed by in-place `vector3f_scale`
+// `754` (`2696 B`; with inline divisions `696` at `2648 B`). Placing plain `cross3f(&v2, &v4, &w)` between the `v4` and
+// `c` wave adds hits retail's `fr=0x60`, `+0x6` and `2622/2622 B`: with plain `c`, `cross3f_staged` `c`, `s1` before
+// `c`, or `point_offset_along_vector` waves `579` each (+ `d`-first `vector3f_scale` + right-side `* 0.5f` `578`, + 3
+// `real` trig locals `578`); adding `real wf[4]` (`fx3=1`, `fr=0x60`, `+0x6`, `2622 B`) gives `572` (staged `c` or
+// `point_offset_along_vector`), `573` (plain `c`), `575` (+ `d`-first `vector3f_scale`), and `665` (`+0x16`, + staged
+// `vector3f_add_scaled`/`vector3f_scale` perspective arm); on GC r53's `i,k,j`-cross + inline-adds `422` form, moving
+// `w` between adds grows to `fr=0x64` (`625`, `2623 B`). Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

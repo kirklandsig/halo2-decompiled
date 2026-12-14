@@ -1671,6 +1671,23 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // aligned 273, masked 122): the cone plane point through the existing point_offset_along_vector 290 (same code); round
 // 84's three pieces re-measured 288 (aligned 247, masked 106), with point_offset_along_vector 288; the sphere arm's face
 // row named once for its four projections 481 (2814 B), on round 84's pieces 479. Body unchanged.
+// M3 lane 8 r317 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290 at
+// 2830 B): the sphere arm's reference axis declared bare at the arm's top 290, at the loop body's top 290; the cone
+// arm's plane point and centre declared at the arm's top 290, at the loop body's top 290 (the four the same code); the
+// entry cleared ahead of the bounds copy 305. Body unchanged.
+// M3 lane 11 r241 (fast screen; control 290 at 2830 B): the sphere arm's left cross through the header's unstaged
+// cross3f 532 (2796 B), the forward cross through it 579 (2801 B), both 570 (2811 B); the entry pointer declared
+// ahead of the bounds copy 288 (re-measured, statement order: a lead); the entry cleared through `&entries[i]` with
+// the entry pointer declared after the clear 628 (2821 B, first +0x1e). Body unchanged.
+// M3 lane 6 r321 (h2m fast with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B): the loop step `++i` 290; the four sphere projections' arguments as `vertices + faces[i][n]` and
+// `entry->points + n` 290; the arm test `!(short)shape->kind` 290 (the three the same code); the reference-axis test
+// written `i == 3 || i == 1` 565 (2840 B); the cone corners stored through a `point2f *` to the entry's points 479
+// (2814 B). Body unchanged.
+// M3 lane 13 r234 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, +0x33). Forms: the loop counter as a `short` 659 (2809 B, first +0x2); the tail flags stored in member
+// order (84, 85, 8c) 290; the sphere arm's two flag clears swapped 292; the cone arm's plane normal stored ahead of the
+// plane point 560 (2817 B); the cone arm's up negate ahead of the left copy 309. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

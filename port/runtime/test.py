@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "port" / "runtime"
@@ -85,10 +86,12 @@ RANKED = [
 # the calls of a backend that reads when asked, and the stop of every
 # motor (the Windows backend's own report, port_windows_gamepad_library,
 # is checked by the Windows run), and from host_memory.h the block seen at
-# two addresses (the graphics memory's), mapped and taken away
+# two addresses (the graphics memory's), mapped and taken away, and the
+# call host code gives the runtime to hear of memory with a new user (the
+# graphics backend's copies; XPhysicalProtect makes it)
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check",
               "port_gamepad_backend_calls", "port_gamepad_stop_rumble",
-              "port_host_map_twin", "port_host_unmap_twin"]
+              "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -109,6 +112,13 @@ GAME_STD = "gnu++11"
 GAME_OPT = "-O1"
 
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
+
+# a test whose stand-in device answers a runtime object's ioctl calls: the
+# test is linked with the linker's --wrap for the ioctl name that object
+# calls (ioctl, or the C library's name for it with 64-bit times), and is
+# told the name as HOST_IOCTL (test_rumble.h's stand-in rumble device)
+WRAP_IOCTL = {"gamepad_test.cpp": "gamepad_evdev.o", "game_input_test.cpp": "gamepad_evdev.o"}
+IOCTL_NAMES = ("ioctl", "__ioctl_time64")
 
 
 def run(cmd, log, **kw):
@@ -345,12 +355,18 @@ def run_family(name, test, objs, log):
                 print(p.stderr.strip()[-3000:])
                 return {"built": False, "calls": {}}
             game_objs.append(str(compat_obj))
-    p = run(game_cxx() + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    defines, wraps = [], []
+    if test in WRAP_IOCTL:
+        called = [s for s in symbols(str(OUT / "obj" / WRAP_IOCTL[test]), False) if s in IOCTL_NAMES]
+        if called:
+            defines = ["-DHOST_IOCTL=" + called[0]]
+            wraps = ["-Wl,--wrap=" + called[0]]
+    p = run(game_cxx() + defines + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
     if p.returncode != 0:
         print("%s: the test did not compile" % name)
         print(p.stderr.strip()[-3000:])
         return {"built": False, "calls": {}}
-    p = run(LINK + [str(obj)] + game_objs + objs + ["-lpthread", "-o", str(exe)], log)
+    p = run(LINK + wraps + [str(obj)] + game_objs + objs + ["-lpthread", "-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % name)
         print(p.stderr.strip()[-3000:])
@@ -410,7 +426,8 @@ WINDOWS_TEST_LIBRARIES = {
     "gamepad_windows_test.cpp": ("port_fake_gamepads.dll", "-DPORT_FAKE_GAMEPAD_LIBRARY",
                                  {"XInputGetState": "_port_fake_get_state@8",
                                   "XInputSetState": "_port_fake_set_motors@8",
-                                  "port_fake_gamepads": "port_fake_gamepads,DATA"}),
+                                  "port_fake_gamepads": "port_fake_gamepads,DATA",
+                                  "port_fake_motor_hook": "port_fake_motor_hook,DATA"}),
 }
 # a Windows test that runs more than once: (what the run shows, its extra
 # environment). SCRIPT stands for a script file test.py writes into the
@@ -427,8 +444,15 @@ WINDOWS_TEST_RUNS = {
         ("a script set", {"HALO2_PORT_TEST_MODE": "script", "HALO2_PORT_GAMEPAD_SCRIPT": "SCRIPT",
                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the system's own library", {"HALO2_PORT_TEST_MODE": "system"}),
+        ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
+                                            "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+        ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
+                                          "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
     ],
 }
+# a run that must end with another status than 0, by its mode: the
+# start-up's crash report ends a program with 3, its time limit with 5
+WINDOWS_TEST_STATUS = {"crash": 3, "timed": 5}
 # the script of the gamepad test's script run: one press early, which the
 # test waits for, and a step long after the test has ended, so the
 # script's thread is asleep, neither starting nor ending, when the
@@ -438,9 +462,200 @@ WINDOWS_TEST_SCRIPT = ("# test.py: one button held from 0.05 s; the next step co
 # the host layer's test: plain host C, the same file the Linux run builds
 # against the system's headers
 WINDOWS_HOST_TEST = "windows/host_layer_test.c"
+# the library the host layer's test loads by its file name: the test's own
+# source built again with a define, linked as a DLL with no C library, its
+# entry point and its two exports (export name: the object's name, as
+# WINDOWS_TEST_LIBRARIES gives them)
+WINDOWS_HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY", "port_library_entry@12",
+                             {"port_library_sum": "_port_library_sum@8", "port_library_mode": "port_library_mode,DATA"})
+# the port's Windows start-up: the entry point (start.c) and, for each C
+# library DLL, the part that goes with it. Every Windows program here is
+# linked with start.c and the part for its C library DLL (msvcrt.dll, or
+# ucrtbase.dll with --windows-library ucrtbase); port/probe.py takes the
+# same files for its Windows images
+WINDOWS_START = "windows/start.c"
+WINDOWS_START_LIBRARY = {"msvcrt": "windows/start_msvcrt.c", "ucrtbase": "windows/start_ucrtbase.c"}
+WINDOWS_ENTRY = "port_windows_start"
+# the start-up's own test (plain C), linked with the start-up for each C
+# library DLL, and once more with main under the plain symbol "main"; its
+# runs: (mode, extra environment, the exit status, the lines its output
+# must have, in this order, the lines it must not have, a line its
+# standard error must have)
+WINDOWS_START_TEST = "windows/start_test.c"
+# the status of a program the start-up's console handler ended, which is
+# the one Windows's default handler gives; a Linux host sees a Wine
+# program's status through the host's own, which keeps its lowest byte
+WINDOWS_CONSOLE_EVENT_STATUS = 0xC000013A
+WINDOWS_START_RUNS = [
+    ("", {}, 7,
+     ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
+      "exit-time atexit registered before on_exit"], [], None),
+    ("return", {}, 9, ["ok on_exit takes a function", "exit-time on_exit status 9 data ok"], [], None),
+    ("end", {}, 5, ["exit-time atexit registered after on_exit", "exit-time end status 5 data ok"],
+     ["exit-time atexit registered before on_exit"], None),
+    ("places", {}, 0,
+     ["ok on_exit refuses a fifth function", "exit-time place 3 status 0", "exit-time place 2 status 0",
+      "exit-time place 1 status 0", "exit-time place 0 status 0"], [], None),
+    ("crash", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+    ("crash-thread", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+    ("abort", {}, 3, [], [], None),
+    ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5, [], [],
+     "port windows: still running after 1 s; the program ends itself"),
+    ("two-exits", {}, 11,
+     ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
+     [], None),
+    ("exit-in-exit", {}, 13, ["exit-time function calls exit"], [], None),
+    ("interrupt", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["waiting for Ctrl+C", "exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no event came"], "port windows: Ctrl+C; the program ends through exit"),
+    ("interrupt-hang", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["waiting for Ctrl+C", "exit-time thread: another", "exit-time function begins and does not finish"],
+     ["exit-time function done", "exit-time on_exit status -1073741510 data ok", "no event came"],
+     "port windows: Ctrl+C; the program ends through exit"),
+    ("interrupt-main", {}, 14,
+     ["exit-time function waits for Ctrl+C", "exit-time function done", "exit-time on_exit status 14 data ok"],
+     [], "port windows: Ctrl+C; the program ends through exit"),
+    ("break", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["exit-time thread: another", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no event came"], "port windows: Ctrl+Break; the program ends through exit"),
+    ("close", {}, WINDOWS_CONSOLE_EVENT_STATUS,
+     ["exit-time thread: the event's", "exit-time atexit registered after on_exit",
+      "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
+     ["no event came", "the system's routine returned"], "port windows: the console closed; the program ends through exit"),
+]
+# the runs test.py types Ctrl+C in: the line of the program's output it
+# waits for, and how many times it types (0.3 s after the line, then 1 s
+# apart). Such a run has a terminal of its own for its standard input,
+# which makes Wine give the program a console (run_under_wine_terminal)
+WINDOWS_START_PRESSES = {
+    "interrupt": ("waiting for Ctrl+C", 1),
+    "interrupt-hang": ("waiting for Ctrl+C", 2),
+    "interrupt-main": ("exit-time function waits for Ctrl+C", 1),
+}
+WINDOWS_START_ARGUMENTS = ["first", "two words"]
+# what the start-up test's own checks (no mode) print about the C library
+# DLL it is linked against, which each run names in HALO2_PORT_TEST_LIBRARY:
+# ucrtbase.dll holds the start-up's abort setting (no fault reported to
+# the system); msvcrt.dll has no such setting
+WINDOWS_START_LIBRARY_LINES = {
+    "msvcrt": ["the C library: msvcrt.dll"],
+    "ucrtbase": ["the C library: ucrtbase.dll", "ok ucrtbase.dll has _set_abort_behavior",
+                 "ok ucrtbase.dll's abort reports no fault to the system",
+                 "ok ucrtbase.dll's abort still writes its message"],
+}
+# The start-up's calls into the system's and the C library's DLLs, as
+# Wine's trace of calls into its DLLs (WINEDEBUG=+relay) shows them in one
+# more run of the start-up test with no mode ("trace"): the calls the
+# image makes on its first thread before the program's own first call (the
+# first constructor's getenv of HALO2_PORT_TEST_VALUE), each as (its name,
+# a pattern its arguments must match, the value it must return, or None
+# for any), in this order and no others. Wine's DLLs make the program's
+# arguments and environment as they load, so a run cannot show that the
+# start-up asks for them (Microsoft's make them only when asked); the
+# trace shows that it does ask, with the arguments as given (msvcrt.dll:
+# no file name patterns expanded; ucrtbase.dll: mode 1), and in the order
+# Microsoft's own start-up has (ucrtbase.dll: _configure_narrow_argv and
+# _initialize_narrow_environment, both 0, before the three calls that read
+# what they made); that the abort setting goes to ucrtbase.dll before main;
+# that the timer's 1 ms period is asked for and given (0); and that the
+# console handler is in place (1) before any constructor runs. What
+# Microsoft's DLLs and Windows then do with each is for a run on Windows.
+WINDOWS_START_TRACE_STOP = ("getenv", r'[0-9a-f]{8} "HALO2_PORT_TEST_VALUE"')
+WINDOWS_START_TRACE = {
+    "msvcrt": [
+        ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("timeBeginPeriod", r"00000001", "00000000"),
+        ("__set_app_type", r"00000001", None),
+        ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
+        ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
+    ],
+    "ucrtbase": [
+        ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
+        ("timeBeginPeriod", r"00000001", "00000000"),
+        ("_set_app_type", r"00000001", None),
+        ("_set_abort_behavior", r"00000000,00000002", None),
+        ("_configure_narrow_argv", r"00000001", "00000000"),
+        ("_initialize_narrow_environment", r"", "00000000"),
+        ("__p___argc", r"", None),
+        ("__p___argv", r"", None),
+        ("__p__environ", r"", None),
+        ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
+    ],
+}
+# The status as a Windows parent reads it ("shell", one more run of each
+# program): a batch file beside the program runs it in the "break" mode
+# under the system's command shell (Wine's cmd.exe) and prints the status
+# the shell got (%errorlevel%). The Linux host sees only the status's
+# lowest byte; the shell must see the whole of 0xC000013A, as a signed
+# number. (Under Wine a Ctrl+C typed at a batch file's console ends the
+# shell as well, with no "terminate batch job" question, so that question
+# is for Windows itself.)
+WINDOWS_START_SHELL_MODE = "break"
+WINDOWS_START_SHELL_LINE = "status %d" % (WINDOWS_CONSOLE_EVENT_STATUS - (1 << 32))
+TRACE_CALL_RE = re.compile(r"^([0-9a-f]{4}):Call [\w.-]+\.(\w+)\((.*)\) ret=([0-9a-f]{8})$")
+TRACE_RET_RE = re.compile(r"^([0-9a-f]{4}):Ret  [\w.-]+\.(\w+)\(\) retval=([0-9a-f]{8}) ret=([0-9a-f]{8})$")
 # the system libraries: kernel32 and ws2_32 hold the game's namesakes,
-# ntdll the counter and the compiler's helpers; msvcrt is the C library
-WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32")
+# ntdll the counter and the compiler's helpers, winmm the timer period the
+# start-up asks for; the C library is msvcrt (--windows-library: the
+# Windows C library DLL the programs are linked against)
+WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32", "winmm")
+
+
+def image_span(exe):
+    """a 32-bit Windows image's load address and size, from its PE header"""
+    data = pathlib.Path(exe).read_bytes()
+    pe = int.from_bytes(data[0x3c:0x40], "little")
+    return int.from_bytes(data[pe + 0x34:pe + 0x38], "little"), int.from_bytes(data[pe + 0x50:pe + 0x54], "little")
+
+
+def traced_calls(text, exe):
+    """the calls an image makes into DLLs on the first thread that makes
+    one, in Wine's trace of calls (WINEDEBUG=+relay): [name, arguments,
+    returned value or None, return address], in order. A call counts as
+    the image's when its return address is inside the image."""
+    base, size = image_span(exe)
+    calls, thread = [], None
+    for line in text.splitlines():
+        m = TRACE_CALL_RE.match(line)
+        if m:
+            if not base <= int(m.group(4), 16) < base + size or (thread is not None and m.group(1) != thread):
+                continue
+            thread = m.group(1)
+            calls.append([m.group(2), m.group(3), None, m.group(4)])
+            continue
+        m = TRACE_RET_RE.match(line)
+        if m and m.group(1) == thread:
+            for call in reversed(calls):
+                if call[0] == m.group(2) and call[3] == m.group(4) and call[2] is None:
+                    call[2] = m.group(3)
+                    break
+    return calls
+
+
+def start_trace_problems(calls, library):
+    """what differs between the image's traced calls before the program's
+    own first one and WINDOWS_START_TRACE[library]"""
+    stop_name, stop_args = WINDOWS_START_TRACE_STOP
+    ends = [i for i, c in enumerate(calls) if c[0] == stop_name and re.fullmatch(stop_args, c[1])]
+    if not ends:
+        return ["the program's own first call (%s of HALO2_PORT_TEST_VALUE) is not in the trace" % stop_name]
+    seen, want = calls[:ends[0]], WINDOWS_START_TRACE[library]
+    problems = []
+    for i in range(max(len(seen), len(want))):
+        if i >= len(seen):
+            problems.append("no call %s where the start-up's call %d should be" % (want[i][0], i + 1))
+        elif i >= len(want):
+            problems.append("an extra call %s(%s)" % (seen[i][0], seen[i][1]))
+        elif seen[i][0] != want[i][0] or not re.fullmatch(want[i][1], seen[i][1]) or \
+                (want[i][2] is not None and seen[i][2] != want[i][2]):
+            problems.append("call %d is %s(%s) returning %s, not %s with %s returning %s"
+                            % (i + 1, seen[i][0], seen[i][1], seen[i][2], want[i][0], want[i][1] or "nothing",
+                               want[i][2] or "anything"))
+    return problems
 
 
 def coff_exports(probe, tools, dll):
@@ -499,6 +714,57 @@ def run_under_wine(cmd, log, out_path, **kw):
     return output, code
 
 
+def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120, delay=0.3, before_start=None, **kw):
+    """As run_under_wine, for a run in which Ctrl+C is typed. The program's
+    standard input is a terminal of its own (a pseudo-terminal, in a session
+    of its own), which makes Wine give the program a console; its output
+    still goes to the two files. When wait_line shows in the output (either
+    file), the byte 03 is written to the terminal, as a keyboard's Ctrl+C:
+    presses times, delay seconds after the line and then 1 s apart. Only
+    that terminal's own program gets the key. before_start, if given, runs
+    in the program's process before it starts. Returns the output, the
+    exit status and the number of presses typed."""
+    import fcntl
+    import pty
+    import termios
+    err_path = pathlib.Path(str(out_path) + ".err")
+    master, slave = pty.openpty()
+
+    def own_terminal():
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        if before_start:
+            before_start()
+
+    typed, seen, code = 0, None, None
+    with open(out_path, "wb") as stdout_file, open(err_path, "wb") as err_file:
+        p = subprocess.Popen(cmd, cwd=ROOT, stdin=slave, stdout=stdout_file, stderr=err_file,
+                             preexec_fn=own_terminal, close_fds=True, **kw)
+        os.close(slave)
+        began = time.time()
+        while time.time() - began < timeout:
+            code = p.poll()
+            if code is not None:
+                break
+            if seen is None and (wait_line.encode() in out_path.read_bytes() or
+                                 wait_line.encode() in err_path.read_bytes()):
+                seen = time.time()
+            if seen is not None and typed < presses and time.time() - seen >= delay + typed:
+                os.write(master, b"\x03")
+                typed += 1
+            time.sleep(0.02)
+        if code is None:
+            p.kill()
+            p.wait()
+            code = "timeout"
+    os.close(master)
+    output = out_path.read_text(errors="replace").replace("\r", "")
+    log.append("$ " + " ".join(str(c) for c in cmd) + " (a terminal of its own; Ctrl+C typed %d times)\n" % typed +
+               output + err_path.read_text(errors="replace"))
+    out_path.write_text(output)
+    return output, code, typed
+
+
 def run_windows(args):
     """--windows [--wine]: builds the runtime's files for Windows
     (WINDOWS_RUNTIME), namesakes_test.cpp and the online lane's offline file
@@ -515,10 +781,17 @@ def run_windows(args):
     - the control: a program without the runtime takes Windows's stub for
       Sleep, which the test's address check sees (run under Wine);
     - with --wine, the test program under Wine: every check passes.
+    Every program is linked with the port's Windows start-up
+    (windows/start.c and the part for the C library DLL: msvcrt.dll, or
+    ucrtbase.dll with --windows-library ucrtbase, whose run has its own
+    folder, build/port/runtime/windows-ucrtbase); with --wine, the start-up's
+    own test (windows/start_test.c) runs too, linked with each C library
+    DLL's part (WINDOWS_START_RUNS).
     Prints the summary; returns the exit status."""
     probe = load_probe()
     log = []
-    out = OUT / "windows"
+    c_library = getattr(args, "windows_library", None) or "msvcrt"
+    out = OUT / ("windows" if c_library == "msvcrt" else "windows-" + c_library)
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -558,11 +831,32 @@ def run_windows(args):
             report.append("windows: %s does not compile as a game object for the msvc target" % src)
             report.append(p.stderr.strip()[-3000:])
             return done(1)
-    start_src, start = out / "start.c", out / "start.obj"
-    start_src.write_text(probe.WINDOWS_TEST_START.lstrip())
-    if run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(start_src), "-o", str(start)], log).returncode:
-        report.append("windows: the start-up does not compile")
-        return done(1)
+    # the start-up: start.c and each C library DLL's part, as the runtime's
+    # files are built (no warnings); the programs below link start.c with
+    # the part for the C library DLL (c_library)
+    start_objects = {}
+    for key, name in [("start", WINDOWS_START)] + sorted(WINDOWS_START_LIBRARY.items()):
+        obj = out / (pathlib.Path(name).stem + ".obj")
+        p = run(WINDOWS_CC + ["-c", "port/runtime/" + name, "-o", str(obj)], log)
+        if p.returncode != 0 or p.stderr.strip():
+            report.append("windows: the start-up's port/runtime/%s %s" % (name, "does not compile" if p.returncode
+                                                                         else "has warnings"))
+            report.append(p.stderr.strip()[-3000:])
+            return done(1)
+        start_objects[key] = obj
+    start = [start_objects["start"], start_objects[c_library]]
+    # with ucrtbase.dll every program also takes the compiler layer's
+    # runtime, as the game's image does: the host layer's snprintf is made
+    # over _vsnprintf, which that DLL does not export and the compiler
+    # layer's runtime defines (msvcrt.dll exports its own)
+    compat_obj = out / "compat_msvc_runtime.obj"
+    if c_library == "ucrtbase":
+        p = run(probe.windows_runtime_command(argparse.Namespace(compat=COMPAT), compat_obj), log)
+        if p.returncode != 0:
+            report.append("windows: the compiler layer's msvc_runtime.c does not compile for Windows")
+            report.append(p.stderr.strip()[-3000:])
+            return done(1)
+        start.append(compat_obj)
 
     # the namesakes and their argument bytes: what the runtime and the
     # online file define for the game (_Name@N)
@@ -576,13 +870,18 @@ def run_windows(args):
                 owner[s] = obj.name
     # the host calls the runtime's files import (__imp__Name@N)
     imported = {}
-    for obj in runtime:
+    for obj in runtime + list(start_objects.values()):
         for s in coff_symbols(str(obj), False):
             m = re.match(r"^__imp__(\w+)@(\d+)$", s)
             if m:
                 imported[m.group(1)] = int(m.group(2))
     libraries, namesakes = [], {}
     msvcrt, _ = import_library(tools, dll_dir, "msvcrt", {}, out, log)
+    ucrtbase, _ = import_library(tools, dll_dir, "ucrtbase", {}, out, log)
+    c_import = {"msvcrt": msvcrt, "ucrtbase": ucrtbase}[c_library]
+    if not c_import:
+        report.append("windows: no import library for %s.dll" % c_library)
+        return done(1)
     for name in WINDOWS_SYSTEM:
         exports = set(coff_exports(probe, tools, os.path.join(dll_dir, name + ".dll")))
         decorated = dict((n, b) for n, b in list(own.items()) + list(imported.items()) if n in exports)
@@ -596,7 +895,7 @@ def run_windows(args):
                 namesakes[n] = name
     clash = sorted(n for n in imported if n in own)
     report.append("windows: the game's names a Windows system library also exports: %d (%s); the runtime's files "
-                  "import %d host calls, %s of them a game name"
+                  "and the start-up import %d host calls, %s of them a game name"
                   % (len(namesakes), ", ".join("%d in %s" % (sum(1 for v in namesakes.values() if v == lib_name),
                                                                    lib_name)
                                                 for lib_name in WINDOWS_SYSTEM
@@ -604,15 +903,15 @@ def run_windows(args):
                      len(imported), ", ".join(clash) if clash else "none"))
 
     def link(objects, image, extra=()):
-        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:port_windows_main",
+        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
                  "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:" + str(image.with_suffix(".map")),
-                 "/OUT:" + str(image)] + list(extra) + [str(o) for o in objects] + [str(msvcrt)] +
+                 "/OUT:" + str(image)] + list(extra) + [str(o) for o in objects] + [str(c_import)] +
                 [str(l) for l in libraries], log)
         return p
 
     status = 0
     image = out / "namesakes_test.exe"
-    p = link([test_obj, online_obj] + runtime + [start], image)
+    p = link([test_obj, online_obj] + runtime + start, image)
     if p.returncode != 0 or not image.exists():
         report.append("windows: the test does not link:")
         report.append((p.stdout + p.stderr).strip()[-3000:])
@@ -627,7 +926,7 @@ def run_windows(args):
                 imported_in_map.add(parts[1])
     wrong = sorted(n for n in namesakes if defined_by.get("_%s@%d" % (n, own[n])) != owner.get("_%s@%d" % (n, own[n])))
     pulled = sorted(n for n in namesakes if "__imp__%s@%d" % (n, own[n]) in imported_in_map)
-    report.append("windows link (lld-link; runtime first, then msvcrt, %s): %d of %d namesakes defined by the "
+    report.append("windows link (lld-link; runtime first, then " + c_library + ", %s): %d of %d namesakes defined by the "
                   "port's objects%s; imported: %s"
                   % (", ".join(WINDOWS_SYSTEM), len(namesakes) - len(wrong), len(namesakes),
                      " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"))
@@ -639,7 +938,7 @@ def run_windows(args):
                          "__declspec(dllimport) void __stdcall Sleep(unsigned long milliseconds);\n"
                          "void port_guard_sleep(void) { Sleep(1); }\n")
     run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(guard_src), "-o", str(guard_obj)], log)
-    g = link([test_obj, online_obj] + runtime + [start, guard_obj], out / "guard.exe", ["/INCLUDE:_port_guard_sleep"])
+    g = link([test_obj, online_obj] + runtime + start + [guard_obj], out / "guard.exe", ["/INCLUDE:_port_guard_sleep"])
     text = g.stdout + g.stderr
     guarded = g.returncode != 0 and "duplicate symbol: _Sleep@4" in text
     report.append("guard: a host object importing Sleep %s"
@@ -657,7 +956,7 @@ def run_windows(args):
                            "\treturn code[0] == 0xFF && code[1] == 0x25 ? 0 : 1;\n}\n")
     run(["clang", "--target=i686-pc-windows-msvc", "-O1", "-c", str(control_src), "-o", str(control_obj)], log)
     control = out / "control.exe"
-    c = link([control_obj, start], control)
+    c = link([control_obj] + start, control)
     wine, why_not = probe.wine_ready() if args.wine else (None, "give --wine to run them")
     if not wine:
         report.append("control and test: built, not run (%s)" % why_not)
@@ -704,7 +1003,9 @@ def run_windows(args):
     missing = sorted(n for n in namesakes if n not in calls)
     if missing:
         report.append("  not checked: " + ", ".join(missing))
-    status = status or (1 if bad or missing or code != 0 or "\ndone ok" not in "\n" + output else 0)
+    namesakes_wrong = bool(bad or missing or code != 0 or "\ndone ok" not in "\n" + output)
+    status = status or (1 if namesakes_wrong else 0)
+    windows_wrong = 1 if namesakes_wrong else 0
     if root.exists():
         shutil.rmtree(root)
 
@@ -745,8 +1046,7 @@ def run_windows(args):
                 failed = True
                 break
             game_objs.append(game_obj)
-        if game_objs and not failed:
-            compat_obj = out / "compat_msvc_runtime.obj"
+        if game_objs and not failed and compat_obj not in start:
             if not compat_obj.exists() and \
                     run(probe.windows_runtime_command(argparse.Namespace(compat=COMPAT), compat_obj), log).returncode:
                 report.append("%s: the compiler layer's msvc_runtime.c does not compile for Windows" % family)
@@ -755,7 +1055,7 @@ def run_windows(args):
         if failed:
             status = 1
             continue
-        p = link([obj] + game_objs + runtime + [start], exe)
+        p = link([obj] + game_objs + runtime + start, exe)
         if p.returncode != 0 or not exe.exists():
             report.append("%s: %s does not link:" % (family, test))
             report.append((p.stdout + p.stderr).strip()[-3000:])
@@ -810,7 +1110,15 @@ def run_windows(args):
                 for s, what in results[n]:
                     if s == "FAIL":
                         report.append("  FAIL %s: %s" % (n, what))
-            status = status or (1 if bad or not checks or code != 0 or "\ndone ok" not in "\n" + output else 0)
+            # a run whose checks all passed can still fail as a whole: the
+            # wrong status, or no "done ok" (it ended before its last line)
+            whole = (["exit %s, not %d" % (code, WINDOWS_TEST_STATUS.get(mode, 0))]
+                     if code != WINDOWS_TEST_STATUS.get(mode, 0) else []) + \
+                (["no line 'done ok'"] if "\ndone ok" not in "\n" + output else [])
+            if whole and not bad:
+                report.append("  FAIL %s%s: %s" % (family, ", %s" % shows if shows else "", "; ".join(whole)))
+            status = status or (1 if bad or not checks or whole else 0)
+            windows_wrong += 1 if bad or not checks or whole else 0
             windows_good.update(good)
             windows_bad.update(bad)
             windows_checks += checks
@@ -829,10 +1137,24 @@ def run_windows(args):
         report.append(p.stderr.strip()[-3000:])
         status = 1
     else:
-        p = link([host_obj, out / "host_windows.obj", start], host_exe)
+        p = link([host_obj, out / "host_windows.obj"] + start, host_exe)
+        # the test's own library, beside the program
+        library, define, entry, exports = WINDOWS_HOST_TEST_LIBRARY
+        library_obj = out / (pathlib.Path(library).stem + ".obj")
+        q = run(WINDOWS_CC + ["-Iport/runtime/windows", define, "-c", "port/runtime/" + WINDOWS_HOST_TEST,
+                              "-o", str(library_obj)], log)
+        if q.returncode == 0:
+            q = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/ENTRY:" + entry, "/NODEFAULTLIB", "/SAFESEH:NO",
+                     "/OUT:" + str(out / library)] +
+                    ["/EXPORT:%s=%s" % (name, symbol) for name, symbol in sorted(exports.items())] +
+                    [str(library_obj)] + [str(l) for l in libraries], log)
         if p.returncode != 0 or not host_exe.exists():
             report.append("the host layer: %s does not link:" % WINDOWS_HOST_TEST)
             report.append((p.stdout + p.stderr).strip()[-3000:])
+            status = 1
+        elif q.returncode != 0 or not (out / library).exists():
+            report.append("the host layer: the test's library %s does not build:" % library)
+            report.append((q.stdout + q.stderr).strip()[-3000:])
             status = 1
         else:
             test_root = out / "root_host_layer_test"
@@ -855,7 +1177,9 @@ def run_windows(args):
                 for s, what in results[n]:
                     if s == "FAIL":
                         report.append("  FAIL %s: %s" % (n, what))
-            status = status or (1 if bad or not checks or code != 0 or "\ndone ok" not in "\n" + output else 0)
+            host_wrong = bool(bad or not checks or code != 0 or "\ndone ok" not in "\n" + output)
+            status = status or (1 if host_wrong else 0)
+            windows_wrong += 1 if host_wrong else 0
             windows_checks += checks
             windows_passed += passed
             windows_programs += 1
@@ -863,14 +1187,158 @@ def run_windows(args):
             if test_root.exists():
                 shutil.rmtree(test_root)
 
+    # the start-up's own test: plain C, linked with start.c and each C
+    # library DLL's part (and once more with main under the plain symbol
+    # "main", as port/link/start.cpp names its own), run once per mode
+    # (WINDOWS_START_RUNS) with two arguments and a variable of its own
+    start_built, start_runs, start_good = 0, 0, 0
+    for variant, defines in (("", []), ("_plain", ["-DPORT_TEST_PLAIN_MAIN"])):
+        test_obj_s = out / ("start_test%s.obj" % variant)
+        p = run(WINDOWS_CC + defines + ["-c", "port/runtime/" + WINDOWS_START_TEST, "-o", str(test_obj_s)], log)
+        if p.returncode != 0 or p.stderr.strip():
+            report.append("the start-up: %s%s %s" % (WINDOWS_START_TEST, " " + " ".join(defines) if defines else "",
+                                                     "does not compile" if p.returncode else "has warnings"))
+            report.append(p.stderr.strip()[-3000:])
+            status = 1
+            continue
+        for library, import_lib in (("msvcrt", msvcrt), ("ucrtbase", ucrtbase)):
+            exe = out / ("start_test%s_%s.exe" % (variant, library))
+            if not import_lib:
+                report.append("the start-up: no import library for %s.dll" % library)
+                status = 1
+                continue
+            p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + WINDOWS_ENTRY,
+                     "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/MAP:" + str(exe.with_suffix(".map")),
+                     "/OUT:" + str(exe), str(test_obj_s), str(start_objects["start"]), str(start_objects[library]),
+                     str(import_lib)] + [str(l) for l in libraries], log)
+            if p.returncode != 0 or not exe.exists():
+                report.append("the start-up: %s does not link:" % exe.name)
+                report.append((p.stdout + p.stderr).strip()[-3000:])
+                status = 1
+                continue
+            start_built += 1
+            for mode, extra, want_code, want_lines, unwanted, want_err in WINDOWS_START_RUNS:
+                run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library)
+                run_env.pop("HALO2_PORT_TEST_MODE", None)
+                run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
+                run_env.update(extra)
+                if mode:
+                    run_env["HALO2_PORT_TEST_MODE"] = mode
+                out_path = out / ("%s.%s.out" % (exe.stem, mode or "checks"))
+                problems = []
+                if mode in WINDOWS_START_PRESSES:
+                    wait_line, presses = WINDOWS_START_PRESSES[mode]
+                    output, code, typed = run_under_wine_terminal([wine, str(exe)] + WINDOWS_START_ARGUMENTS, log,
+                                                                  out_path, wait_line, presses, env=run_env)
+                    if typed != presses:
+                        problems.append("Ctrl+C typed %d times, not %d" % (typed, presses))
+                else:
+                    output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, log, out_path,
+                                                  env=run_env, timeout=600)
+                errors = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+                lines = output.splitlines()
+                # the host sees the lowest byte of a Windows status
+                if code != (want_code & 0xff):
+                    problems.append("exit %s, not %d" % (code, want_code & 0xff))
+                problems += ["failed: " + line[5:] for line in lines if line.startswith("FAIL ")]
+                at = 0
+                for want in want_lines:
+                    if want in lines[at:]:
+                        at = lines.index(want, at) + 1
+                    else:
+                        problems.append("no line '%s'%s" % (want, " in its place" if want in lines else ""))
+                problems += ["the line '%s'" % line for line in unwanted if line in lines]
+                if not mode:
+                    problems += ["no line '%s'" % line for line in WINDOWS_START_LIBRARY_LINES[library]
+                                 if line not in lines]
+                if want_err and want_err not in errors:
+                    problems.append("no '%s' on the standard error" % want_err)
+                start_runs += 1
+                if problems:
+                    report.append("  FAIL the start-up, %s, %s: %s" % (exe.stem, mode or "checks", "; ".join(problems)))
+                    status = 1
+                else:
+                    start_good += 1
+            # the "trace" run: the checks run once more under Wine's trace
+            # of calls into its DLLs, and the start-up's calls before the
+            # program's own first one are WINDOWS_START_TRACE's
+            run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library,
+                           WINEDEBUG="-all,+relay")
+            for name in ("HALO2_PORT_TEST_MODE", "HALO2_PORT_WINDOWS_SECONDS"):
+                run_env.pop(name, None)
+            out_path = out / ("%s.trace.out" % exe.stem)
+            output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, [], out_path,
+                                          env=run_env, timeout=600)
+            log.append("$ WINEDEBUG=-all,+relay %s %s %s (the trace in %s.err)\n%s"
+                       % (wine, exe, " ".join(WINDOWS_START_ARGUMENTS), out_path.name, output))
+            trace = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+            calls = traced_calls(trace, exe)
+            if not calls:
+                report.append("  NOTE the start-up, %s, trace: Wine's trace of calls (WINEDEBUG=+relay) gave no "
+                              "call of the image's here; the start-up's calls are not checked" % exe.stem)
+            else:
+                problems = [] if code == 7 else ["exit %s, not 7" % code]
+                problems += ["failed: " + line[5:] for line in output.splitlines() if line.startswith("FAIL ")]
+                problems += start_trace_problems(calls, library)
+                start_runs += 1
+                if problems:
+                    report.append("  FAIL the start-up, %s, trace: %s" % (exe.stem, "; ".join(problems)))
+                    status = 1
+                else:
+                    start_good += 1
+                # the trace is large; the calls are what the run is for
+                (out / ("%s.trace.calls" % exe.stem)).write_text(
+                    "".join("%s(%s) = %s from %s\n" % tuple(c) for c in calls))
+                pathlib.Path(str(out_path) + ".err").write_text(
+                    "(Wine's trace of calls: %d lines; the image's calls are in %s.trace.calls)\n"
+                    % (trace.count("\n"), exe.stem))
+            # the "shell" run: the status as the system's command shell
+            # reads it, through a batch file beside the program
+            batch = out / ("%s.status.bat" % exe.stem)
+            batch.write_bytes(("@echo off\r\ncd /d \"%%~dp0\"\r\n%s %s\r\necho status %%errorlevel%%\r\n"
+                               % (exe.name, " ".join('"%s"' % a if " " in a else a for a in WINDOWS_START_ARGUMENTS))
+                               ).encode())
+            run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library,
+                           HALO2_PORT_TEST_MODE=WINDOWS_START_SHELL_MODE)
+            run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
+            out_path = out / ("%s.shell.out" % exe.stem)
+            output, code = run_under_wine([wine, "cmd", "/c", "Z:" + str(batch).replace("/", "\\")], log, out_path,
+                                          env=run_env, timeout=600)
+            errors = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+            problems = [] if WINDOWS_START_SHELL_LINE in output.splitlines() else \
+                ["no line '%s' from the shell (%s)" % (WINDOWS_START_SHELL_LINE,
+                                                     ", ".join(l for l in output.splitlines() if l.startswith("status"))
+                                                     or "no status line")]
+            if "port windows: Ctrl+Break; the program ends through exit" not in errors:
+                problems.append("no handler's line on the standard error")
+            start_runs += 1
+            if problems:
+                report.append("  FAIL the start-up, %s, shell: %s" % (exe.stem, "; ".join(problems)))
+                status = 1
+            else:
+                start_good += 1
+    windows_programs += start_built
+    windows_runs += start_runs
+    windows_wrong += start_runs - start_good
+    report.append("the start-up (%s, with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: "
+                  "%d programs, %d of %d runs as they must be (%s)"
+                  % (WINDOWS_START, start_built, start_good, start_runs,
+                     ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] + ["trace", "shell"])))
+    if start_built < 4:
+        status = 1
+
     # the runtime's own calls (its Windows objects' _Name@N) that passed
     # every check of every Windows program
     exported = sorted(set(m.group(1) for o in runtime for s in coff_symbols(str(o), True)
                           for m in [re.match(r"^_(\w+)@\d+$", s)] if m))
     passing = [n for n in exported if n in windows_good and n not in windows_bad]
-    report.append("on Windows: %d test programs under Wine (%d runs), %d of %d checks pass; the runtime's Windows "
-                  "objects export %d calls, %d pass every check there%s"
-                  % (windows_programs, windows_runs, windows_passed, windows_checks, len(exported), len(passing),
+    # a run can fail with every check it made passing (a check it never
+    # reached, a wrong status), so the wrong runs are counted apart
+    report.append("on Windows (%s.dll): %d test programs under Wine (%d runs%s), %d of %d checks pass; the runtime's "
+                  "Windows objects export %d calls, %d pass every check there%s"
+                  % (c_library, windows_programs, windows_runs,
+                     ", %d of them wrong" % windows_wrong if windows_wrong else "",
+                     windows_passed, windows_checks, len(exported), len(passing),
                      "" if len(passing) == len(exported) else
                      "; not passing or not run: " + ", ".join(n for n in exported if n not in passing)))
     return done(status)
@@ -887,6 +1355,9 @@ def main():
     ap.add_argument("--wine", action="store_true", help="with --windows: run the program under Wine")
     ap.add_argument("--windows-dlls", help="with --windows: the folder of 32-bit Windows DLLs whose export lists "
                                            "make the import libraries (default: Wine's)")
+    ap.add_argument("--windows-library", choices=("msvcrt", "ucrtbase"), default="msvcrt",
+                    help="with --windows: the Windows C library DLL the programs are linked against (default "
+                         "msvcrt; the start-up's own test runs with both either way)")
     args = ap.parse_args()
     global COMPAT
     COMPAT = args.compat.rstrip("/")

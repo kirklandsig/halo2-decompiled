@@ -2256,6 +2256,16 @@ struct s_actor_looking_structure_view
 // term first 4 (both the same code); the three rows computed into named reals and stored after 155 (928 B; 0x296e60
 // 265, 0x146320 63); each row's projection and cross terms grouped in parentheses 67 (0x296e60 332, 0x146320 67); the
 // cross terms declared k, i, j 20 (0x296e60 32, 0x146320 18). Body unchanged.
+// M3 lane 15 r226 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4): the loop's hit test held in a
+// named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
+// direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
+// alignment dot3f with its arguments swapped 4. Body unchanged.
+// M3 lane 3 r386 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4). Second-sort ranks re-read,
+// unchanged (v.i 0x18008 over axis j 0x14008; v.k ties axis j, the first sort having put axis j first). Forms: a pointer
+// to the actor's facing taken ahead of the sector test, used for the forward copy and the loop's copy, 147 (927 B);
+// the trig arguments as `(double)angle` 52 (first +0x15b); forward declared ahead of the sector test 15 (first +0x76);
+// a direction pointer formed after the copy, used by the rotation, the loop's trace and the score, 67 (first +0x55);
+// the angle declared `double` 80 (first +0x55). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2919,6 +2929,50 @@ struct s_actor_looking_turn_request
 // nesting `(!idle || actor->alert_state < 3)` in looking cases 0-1 448 (`2024 B`); `0.f == function_30bf0(...)` on the
 // reference vector 507; `!(fabs(yaw) <= 0.34906584f)` 483; placing `case 2..4` ahead of `case 0..1` in the `aiming_mode`
 // switch 461 (`2036 B`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GC r75 (16 compiled untried clean single-file fast trials with all 19 matched callees 0x297600, 0x2973f0,
+// 0xb8d30, 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630,
+// 0x2b400, 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B,
+// +0x2, fr=0xcc, c=27; body unchanged): four cosines as one `real[4]` array 435 (`2016 B, +0xc, fr=0xc8`, NOT kept: -7
+// under keep bar, grouped array and non-retail layout); file-local inline wrapper around `function_110ab0` at both call
+// sites 518 (`2020/2020 B, c=27`), negated actor-pointer wrapper 442; `switch (animation_state)` on looking block 552
+// (`1992 B, c=27`), on both aiming and looking blocks 538 (`2008 B, c=27`), `if (animation_state != 6)` looking else
+// 552 (`1992 B`); `<= 3` / `> 3` / `<= 2` / `<= 1` short compares 564 (`2056 B, fr=0xc8`); `current_side` declared ahead
+// of raw `first == A || first == B` 488; `override_priority > 0`, nested `if (actor->aiming)` or paired turn-guard ifs,
+// `bool` or `long` local for `function_1fdd90(actor_index)` inside `else`, inverted looking case 0-1 `if/else`, `short`
+// marker count local, and a file-local inline `function_2973f0` wrapper holding the three unused cosines all tie 442
+// (same code, `0x1fdd90` still expanded in all 16 forms). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GD r79 (14 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
+// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
+// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
+// fr=0xcc, ins=531/529, mk=176; body unchanged): turn-side `if (first == 0xf000545) current_side = true; else if (first
+// == 0x10000546) current_side = false; else goto` 431 (`2020/2020 B, ins=529/529, mk=167`, NOT kept: match-only new goto,
+// held as a patch; with `bool valid` 538 at `2004 B, fr=0xd0`); shared `s_unit_request::type2d` (with or without `default:
+// break;` in `looking_mode`), separate looking `direction` local, scoped aiming/looking blocks, `s_actor_looking_view &`
+// reference, and a file-local inline animation-state lookup helper all tie 442 (identical code); `&actor->field_x6f2625`
+// pointer local 465 (`2008 B`); `&actor->field_xe66477` pointer local 519 (`1988 B`); `bool looking_valid` alone 527
+// (`2012 B, fr=0xcc`); `bool valid` alone 543 (`2000 B, fr=0xd0`); both `bool valid` and `bool looking_valid` 547
+// (`1996 B, fr=0xd0`); `&actor->forward` pointer local 548 (`1992 B, +0xc`). `0x1fdd90` stayed expanded in all 14 forms.
+// Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane GD r84 (15 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
+// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
+// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
+// fr=0xcc, c=27; body unchanged): separate `other_side` turn bool, split cosine declarations with `forced` first,
+// outer-scope `marker`, De Morgan override and looking case 0-1 guards, flipped nested `if (!allow_turn)`, turn-block
+// `forward` declared before `aiming`, and chained entry forward copies all tie 442 (identical code); `output->
+// attention_selected` 444 (`2016 B`); `output_flags` local 447 (`2016 B`); `request.side = (short)(yaw <= 0.f)` 460
+// (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
+// (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
+// 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane 13 r234 (fast screens with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442 at 2016/2020 B, +0x2). Reading: retail's aiming arms all end in jumps straight into the
+// valid-true path (0x2984b2) or the valid-false path (0x298555), so the shared `test bl, bl` is reached only from the
+// marker arm, which falls into it; ours lets the case 2-4 state-7 arm fall into the shared test, and the join is laid
+// out after the last arm. A noinline declaration of 0x1fdd90 in this file only (diagnostic, reverted) leaves it
+// expanded (442, same code); in its own file (diagnostic, reverted) 591 at 1952 B, as before. Forms: case 1's two
+// stores as `valid = idle = true;` 442; case 2-4's cosine stored ahead of allow_turn 442; the unrestricted block's
+// flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
+// looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
+// 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

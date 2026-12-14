@@ -1629,6 +1629,82 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `out_pt` in transform loops 731 (`2995 B, fr=0x1fa0`); `(word)actor_index` + explicit `unknown04 != 0` 746 (`2986
 // B`); `while` and guarded `do/while` transform loops 845 and 846 (`2851 B, fr=0x1f84`). Still BLOCKED-BY 0x2c0d60 and
 // 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r77 (12 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702,
+// and 0 caveats every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=552, mk=182; body unchanged):
+// `memcpy` in passthrough only, `dx`/`dy`/`dz` direction locals, `point3f *` in the node walk, `short &hit_type` in
+// the blocking classification chain, `s_path_source const &source`, and `word &obs_flags` in the retry loop all tie
+// 625 (identical code); reordered retry `flag0_count || (result != NONE && flag3_count)` 681 (`2986 B`), trace loop
+// `prev_index = i - 1` 711 (`2995 B`), `point2f *center` in both transform loops 722 (`2986 B`), `*(point2f *)`
+// transformed center copy in both transform loops and extra-obstacle add 725 (`2961 B`), `memcpy` in copy-out only
+// 736 (`3011 B, al=519, mk=165`), and shared `should_retry` single `avoidance_search` call 750 (`2947 B, +0x1,
+// fr=0x1f8c`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GB r139 (15 untried compiled single-file fast trials across 3 batches with all 12 matched peers 0x270930,
+// 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH
+// unless noted, 0x2c0d60 702, and 0 caveats every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=776/775,
+// al=274, mk=152; body unchanged): writing out the trace-loop 2D normalize by hand via `dot_product2d_stepwise` (`j`-
+// then-`i` or `i`-then-`j` scale) or `dot_product2d` (`j`-then-`i` scale) hits 616 (`2986/2986 B, ins=775/775, al=264,
+// mk=153`; NOT kept: writes out existing `avoidance_normalize2d`'s body by hand without a match); changing
+// `avoidance_normalize2d` itself to `dot_product2d_stepwise` (`y`-then-`x` / `x`-then-`y`) gives 633 / 693 and breaks
+// matched `0x2c3680`; shared `point2f_normalize.h` `planar_normalize` (at `0x2c41b0` only or both sites), plain `static
+// inline` on `avoidance_normalize2d`, and block-scoped cache pointer locals at all three cache sites all tie 625
+// (identical code); `obstacles`/`search` ahead of `last` 625 (`al=255, mk=146`); `input[-1]` retry + `cur[-1]` trace
+// pointer 626; preloaded extra-obstacle object/radius 683 (`ins=775`); `avoid`-first retry 713 (`ins=778`); on the
+// retail-entry + `goto done` + local `output_count` + `byte value04` base (with `s_avoidance_search::value04` as `byte`,
+// all 12 peers MATCH), explicit `else flags = 0;` 788 (`3007 B, fr=0x1f88, bp=0, ebp0=1, res13=1, al=243, mk=122`) and
+// actor-data pointer local 788 (`al=237, mk=119`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r79 (17 untried compiled single-file fast trials across 2 batches with all 12 matched peers 0x270930,
+// 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 702, and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=393,
+// mk=182; body unchanged): typed cache struct view, typed extra-obstacle struct view, direct `actor_get` head,
+// `i > 0`-first trace segment arm, copy-out `dest` pointer, and `flags |=` bit-OR actor chain all tie 625 (same length;
+// `i > 0`-first trace `al=400, mk=189`; copy-out `dest` / bit-OR `mk=177`); `(g_557c40[...] & (1 << ...)) != 0` 635
+// (`2986 B`), `if (step == count - 1 && flag)` failure scan 641 (`2975 B, ins=775/775, mk=175`), `point2f` transform
+// input 682 (`2961 B, ins=774/775`), stepped `entry` pointer in the node walk 694 (`2986 B`), extra-obstacle counts
+// incremented after field stores (`< 64`) 703 (`2986 B`), default-start `if (step > 0)` override 709 (`2986 B`),
+// positive `if (avoid)` retry arm first 713 (`2986 B`), `prev_dir` pointer local ahead of `function_2c0d60` 719 (`2986 B,
+// +0x1, fr=0x1f8c, mk=168`), `goal_z` local across the node walk 723 (`2961 B, ins=772/775`), ignored-group `point2f`
+// value copy into `obstacle_list_add` 742 (`3009 B, +0x1, fr=0x1f90`), and `actor = NULL` declared before `radius` 745
+// (`2986 B, mk=167`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r81 (12 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702,
+// and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775, al=552, mk=177; body
+// unchanged): literal `0.2f` radius floor, `bit_vector_test(g_557c40, 9)` on the avoid guard, `memcpy` for the
+// previous-direction copy, and a `parent` local in the node walk all tie 625 (identical code); reversed extra-obstacle
+// header clear order 625 (`mk=179`); a settings pointer local 626; nested `last` trace loop with `i + 1` 626;
+// `flag`-first failure scan guard 630; extra-obstacle count guard on the ignored group 707; dropping `goal_node` 712
+// (`2986 B, +0x1, fr=0x1f84`); dropping the `goal` pointer 735; and 10-byte `memset` on the extra-obstacle header 736
+// (`2945 B, ins=773/775, al=538, mk=168`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GD r84 (15 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH, 0x2c0d60 702,
+// and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): flipped `radius <`
+// compare, aggregate-initialised `transformed` in both transform loops, and `obstacles->count < 64` all tie 625
+// (identical code); `step + 1 == count` 688 (`2986 B`); existing `normalize2d_fast` and `vector2f_normalize.h`'s
+// `planar_normalize` both 689 (`2986 B`; `delta.k = 0.0f` before `normalize2d_fast` 694); ternary trace `segment_start`/
+// `sector` 690 (`2986 B`); `while (node_index != 0 && !truncated)` 715 (`2986 B, fr=0x1f8c`); `long first_output = 0` at
+// entry 740 (`2986 B`); inline ternary retry start/node 745 (`3009 B`); `(word)actor_index` alone 746 (`2986 B`);
+// ternary `radius` alone 773 (`2961 B`); `if/else` entry `maximum_height` 774 (`2961 B`); and `!truncated` copy-out loop
+// without `break` 797 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane 5 r325 (H2M_FAST with 0x270930, 0x2c0d00 and 0x2c3550, all MATCH each run, and the reduced-image caveat on
+// 0x2c0d60; control 625 at 2986 B). Retail re-reads the state argument from its stack slot at each use after the entry
+// (in EDX first, later EBX, EAX or ECX) where ours keeps it in EDI; its header clears use a zero in EDI where ours
+// uses ESI. Forms: the state read through its own address for the pathfinding read 625 (same code); the state-point
+// add through the existing obstacle_list_add (retail loads the object and radius ahead of the count test) 745 (3009 B,
+// first +0x1); the obstacle list and search chosen by an if/else in the type block (no default) 806 (3025 B); the last
+// flag computed after the out-count exit 685 (first +0x1); the input step pointer declared at the loop top 630. Body
+// unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane GB r148 (13 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 702, and 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, ins=785/775,
+// al=328, mk=182; body unchanged): `flags |= 8` alone, `bool found = true; if (!avoidance_search(...))`, `else`
+// arm `previous_node` before `previous_point.z`, `short hit = trace.obstacle`, and `state->source.unknown04 != 0`
+// at all three searches all tie 625 (identical code); passthrough `++(*out_count)` after `previous_point`/
+// `previous_node` ties 625 (`al=327, mk=184`); flat `if (last && i + 1 == *out_count)` 626 (`2986 B`); `delta.k =
+// 0.0f` before `avoidance_normalize2d` 634 (`2986 B`); `while (i-- > 0)` copy-out 701 (`2986 B`); `ignored =
+// search->result` ahead of the retry loop 707 (`2986 B`); direct trailing cache read without reassigning `cache`
+// 709 (`2986 B`); existing `slot_type_enabled(9)` directly 787 (`2945 B, ins=767/775`: stays out of line); and
+// `datum_get_inlined(g_4f55f0, actor_index)` 828 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body
+// unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

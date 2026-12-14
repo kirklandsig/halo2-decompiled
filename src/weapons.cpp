@@ -4948,6 +4948,22 @@ struct s_weapon_projectile_creation
 // and new field pointer are match-only. Direct mode test diagnostic only. Each lead held as a patch.
 // Kept (AC r722, machine 3 review): the primary test reads the slot through unit_weapon_view_get and
 // unit_weapon_in_slot, the shared form matched code uses, 845 -> 734 (5197 B); the 845 trials above predate it.
+// AC731. The 0x1e9c frame still has the no-driver reload at +0x14 and tracer at +0x1b instead of +0x12.
+// NOT kept: bit_vector_test on the nine barrel tests or all twelve dword tests 731 each. Only the header loads
+// at 0x10522f, 0x105272 and 0x105295 improve. Three points fall short of the eight required.
+// WEAPON_UNIT_GET at the mark and object_header_get for the sync parent 734 each. unit_has_index_1fc
+// with two clears or one 849 each, function_101f20 for inventory 1220 (one extra call in all three).
+// object_get_or_null for mark, placement, driver loop or unit 1108/925/1097/1084. The unit lookup keeps the actor in
+// EDI but adds a null test. bit_vector_set on the event 734. event_mode_sends 1148 restores the mode movsx
+// but still tests mode 2. With one tracer store, one rejection and active_index after projection, 1145
+// (frame 0x1e98, actor in EDX, dual and tracer at +0x11, first +0xbc). The moved declaration is match-only.
+// Marker sum in place through vector3f_add 1112 (all three multiplies agree), real_point3d_set 846,
+// copy_point_28f8d0 for the seed or function_28f500 for the reciprocal 734 each. function_2922b5 both turns 846.
+// Normalizing the function_11d000 result and using function_1d3fc1 for up 734 each. basis_dot_xzy on motion
+// alone 846, dot3f_kij on both dots 888. point_offset_along_vector on motion or speed 1046/980, flock_add_direction
+// on speed 980. subtract_points3f or the speed scale passed to vector3f_add 734 each, full projection through
+// dot3f, vector3f_scale, subtract_points3f and vector3f_add 840. scaled_difference3f 845, function_1d24a3 on both sums 734.
+// interpolate_linear for the three angle blends or the new object's factor 734 each, timed_effect_interpolate 977.
 // At 734 the frame is 0x1e9c. The actor reload at the no-driver join and separate dual and tracer bytes remain.
 // With the shared slot test, unit_weapon_view_get and TAG_GET on the links 734, walking the current record
 // with unit_weapon_view_get or object_get 843 each. Combined aim permission with actor_moving_get 1149.
@@ -4964,6 +4980,38 @@ struct s_weapon_projectile_creation
 // One tracer reset, one typed rejection and the active index after projection with function_28f998 give
 // 1132 (0x1e98, first +0x13d, actor kept in EDX). With function_293133 or function_29c9ee 1147/1150.
 // NOT kept: the active index declaration moved, which requires a byte match.
+// Both sides have 1198 instructions. The probe is four bytes over. The unlinked path reloads the actor.
+// The first word store after the event clear goes to +0x22 instead of +0x7c.
+// With the shared slot test, permission from the holder 1114, with the typed walk 1112, with final fields
+// 1159 (all 0x1e98 but tracer at +0x13). Actor result then holder veto 952, link cursor 1145, veto
+// inside the walk 1156, permission by arm 1150, link first at the join 1108, late link result 1149.
+// Holder permission with a single target clear 1164, a single tracer reset 1109, both 1160.
+// The reset restores the shared byte at +0x12, but the unit index stays at +0x58 instead of +0x3c.
+// Transform pointer 734, word turn flag 824, typed turn byte and delay word 734, signed remainder 734,
+// direct word product 846. Location pointer 845, typed event with material constructor or index 845/845,
+// owner from g_440564 on the raw or typed event 998/998. Mean by record 1170, chosen record pointer
+// 1170, outer or both walks by record 1165/1220, marker result by arm 1102.
+// Selection predicate as in 0x1d8f50 1131 (sete, test, je at 0x1044ea), on the held frame with
+// function_28f998 1126 (first +0x13d), with named call inputs 1159.
+// Saving the first typed link too 1085 (both 0x24c adds still missing). Marker name alone 1108.
+// NOT kept: one-caller helper, moved declaration, field pointer and one-use inputs.
+// Creation from the network flag with function_138880 or widened mode 1181/1177, flags derived from
+// the signed kind 1144, kind in the synchronization guard 1149. function_272af3 for the correction 980,
+// bit_vector_test and bit_vector_set on all dword shift tests and masked writes 731.
+// NOT kept: the same three header loads improve, below the eight-point threshold. Held as a patch.
+// The probe still reserves 0x1e9c instead of 0x1e98. The unlinked path reloads the actor into ECX.
+// Actor state from the upper half of the dword 1132, short via DATUM 734. Unit headers via DATUM,
+// object_header_get or moving_object_get, in_inventory, seat via DATUM and new object headers via DATUM 734 each.
+// Named barrel flags 12 and 13, short kind, offset array, spacing fields and six-bit event code 734 each.
+// 0x1063b5 reads a dword and 0x104833 takes a word. Separate s_projectile_target with short or long
+// source entry 734 each. projectile_set_target leaves a call with either source, 1166 (aligned frame 0x1eb4).
+// Adding function_0bfe20 as in 0xa0c50 gives 1172.
+// function_0bfe20 on the tracer alone 845 (extra movaps in the projection), on all four writes 734.
+// On inherited speed, platform projection or both, dot_product2d on i,j 985/1083/972, dot_product2d_stepwise
+// 989/1097/1017, function_184441 749/734/749, dot_product2d on j,k 1132/968/1104.
+// scale_vector_by_double on mean, inherited speed, projection or correction 1118/916/1122/1143.
+// All four double scales also raised 0x1a4c00 to 19 in preview.
+// function_11d580 with only the parallel output 1071 (extra call and different dot grouping).
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

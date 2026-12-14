@@ -964,7 +964,7 @@ struct s_item_flags_view_10b850
     byte flag6 : 1;
     byte flag7 : 1;
 };
-// score 779 (was 813): Frame 0x154 versus 0x12c, entry Boolean byte stores and settle/bounce order still differ. GA16 (18 fast trials, control 813 at 4096/4096 B, al=807, mk=589, body unchanged): settle-first `((surface && floor && slow) || (slow && item->value_13a >= 4)) && !(collision.value_58 & 0x20)` reproduces retail's exact 0x10bb6f..0x10bc2f split bounce-header/settle CFG (alone 929, +if/else correction 913 mk=530, +single-store value_13a 919 mk=524, +cross3f & SSE ternary abs 882 fr=0x13c); rotate_direction-shape `item_spin_vector` (dot3f + unhoisted 1-cos) 841 (al=763, mk=552; direct ijk 883; by-val axis/sin/cos 821 al=752 mk=553, +cross3f_staged 823 mk=527; +settle_cond 897 al=683, +cross3f_staged 884 ins=877/877 al=644, +ifelse 912 mk=498); full clean combo (settle_cond + ifelse_corr + single_13a + spin_rot_dir + cross3f_staged + cross3f/SSE-abs + early settled/collision.unknown24 + TEST_FIELD_BIT flag4 + vector3f_add_scaled/vector3d_from_points3d) 888 (4061 B, fr=0x13c, al=567, mk=399), +word_flags_set+surface_early+bit14 877 (4073 B, mk=378; no vecray 871; no sse_flow 894 fr=0x14c; by-val spin 881 mk=364); diagnostic match-only fr=0x12c combo (1-caller 2-def flag helper + scoped ray) 814/808 (exact 4096/4096 B, +0x3e, fr=0x12c, al=469, mk=343, all 24 call sites within 0-1 insn of retail, NOT kept: blocked on 0x16a040 noinline and multi-caller flag helper). GB20 (24 fast trials, 8 peers MATCH, 0x10b4d0 140, body unchanged at 813): typed s_collision_result_1697c0 dropping byte* hit/normal/point refs 877 (fr=0x144, exact retail slow-dot registers); + cross3f/SSE ternary abs 955 (fr=0x13c, mk 430; + dot3f 955); + settle-first/if-else count/if-else correction 887 (mk 374); + word_flags_set/early settled+unknown24+surface/TEST_FIELD_BIT bit14+flag4 875 (mk 384; + vector3f_add_scaled/vector3d_from_points3d/vector3f_scale 875 mk 378); + by-val spin + cross3f_staged 843 (4096/4096 B, mk 308); + unhoisted item spin + cross3f_staged 869 (mk 362; + existing function_16a040 931 fr=0x130 al=761 mk=340); + existing include/axis_rotation.h function_x84d9e8 + cross3f_staged 879 (fr=0x13c, 870/877 insns, mk 276 vs baseline 513 — only the 5 entry dead-byte-store and 2 gravity-reload insns remain; + function_16a040 928 fr=0x130 al=653 mk=283); on 813 base: normalize3d.h vector3f_scale angular 822 (inline dot 822), cross3f orient 813, s_item_definition + TEST_FIELD_BIT 842, spin jki unhoist 823, spin cross3f+dot3f 1047, unhoist spin 829 (+ cross3f_staged 826), function_x84d9e8 + cross3f_staged 846, single-exit outer if 813, no-ternary single_13a 891, typed+SSE+wflags+spin+cstage without settle-first 906. GB22 (15 fast trials, 7 peers MATCH, 0x10b4d0 140, body unchanged at 813): on 813 base, 1-def field_bit_test 898 (+ typed s_collision_result_1697c0 859 at 4096 B), physics_gravity_get swapped 865, vector3f_add carrier 813, 1-bit s_item/s_item_definition bitfields + TEST_FIELD_BIT 813, separate update_position + vector3f_add 858; on GB20 clean stack (874, fr=0x13c), 1-def field_bit_test 856, separate update_position 878, vector3f_add 874, item_apply_gravity 878 (still folds gravity); match-pursuit probe combining typed collision + GB20 clean stack + 2-def flag helper + scoped ray reaches 771 (4101 B, +0x3e, fr=0x12c, al 807->361, mk 589->367, marker spin/tail byte-exact; + vector3f_add 771, + item_apply_gravity 773, without settle-first 836; NOT kept: 1-caller flag helper and scoped ray duplicating noinline 0x16a040).
+// score 748 (was 764): Frame 0x14c versus 0x12c, entry byte stores, second gravity multiply and settle/bounce order still differ. GA16 (18 fast trials, control 813 at 4096/4096 B, al=807, mk=589, body unchanged): settle-first `((surface && floor && slow) || (slow && item->value_13a >= 4)) && !(collision.value_58 & 0x20)` reproduces retail's exact 0x10bb6f..0x10bc2f split bounce-header/settle CFG (alone 929, +if/else correction 913 mk=530, +single-store value_13a 919 mk=524, +cross3f & SSE ternary abs 882 fr=0x13c); rotate_direction-shape `item_spin_vector` (dot3f + unhoisted 1-cos) 841 (al=763, mk=552; direct ijk 883; by-val axis/sin/cos 821 al=752 mk=553, +cross3f_staged 823 mk=527; +settle_cond 897 al=683, +cross3f_staged 884 ins=877/877 al=644, +ifelse 912 mk=498); full clean combo (settle_cond + ifelse_corr + single_13a + spin_rot_dir + cross3f_staged + cross3f/SSE-abs + early settled/collision.unknown24 + TEST_FIELD_BIT flag4 + vector3f_add_scaled/vector3d_from_points3d) 888 (4061 B, fr=0x13c, al=567, mk=399), +word_flags_set+surface_early+bit14 877 (4073 B, mk=378; no vecray 871; no sse_flow 894 fr=0x14c; by-val spin 881 mk=364); diagnostic match-only fr=0x12c combo (1-caller 2-def flag helper + scoped ray) 814/808 (exact 4096/4096 B, +0x3e, fr=0x12c, al=469, mk=343, all 24 call sites within 0-1 insn of retail, NOT kept: blocked on 0x16a040 noinline and multi-caller flag helper). GB20 (24 fast trials, 8 peers MATCH, 0x10b4d0 140, body unchanged at 813): typed s_collision_result_1697c0 dropping byte* hit/normal/point refs 877 (fr=0x144, exact retail slow-dot registers); + cross3f/SSE ternary abs 955 (fr=0x13c, mk 430; + dot3f 955); + settle-first/if-else count/if-else correction 887 (mk 374); + word_flags_set/early settled+unknown24+surface/TEST_FIELD_BIT bit14+flag4 875 (mk 384; + vector3f_add_scaled/vector3d_from_points3d/vector3f_scale 875 mk 378); + by-val spin + cross3f_staged 843 (4096/4096 B, mk 308); + unhoisted item spin + cross3f_staged 869 (mk 362; + existing function_16a040 931 fr=0x130 al=761 mk=340); + existing include/axis_rotation.h function_x84d9e8 + cross3f_staged 879 (fr=0x13c, 870/877 insns, mk 276 vs baseline 513 — only the 5 entry dead-byte-store and 2 gravity-reload insns remain; + function_16a040 928 fr=0x130 al=653 mk=283); on 813 base: normalize3d.h vector3f_scale angular 822 (inline dot 822), cross3f orient 813, s_item_definition + TEST_FIELD_BIT 842, spin jki unhoist 823, spin cross3f+dot3f 1047, unhoist spin 829 (+ cross3f_staged 826), function_x84d9e8 + cross3f_staged 846, single-exit outer if 813, no-ternary single_13a 891, typed+SSE+wflags+spin+cstage without settle-first 906. GB22 (15 fast trials, 7 peers MATCH, 0x10b4d0 140, body unchanged at 813): on 813 base, 1-def field_bit_test 898 (+ typed s_collision_result_1697c0 859 at 4096 B), physics_gravity_get swapped 865, vector3f_add carrier 813, 1-bit s_item/s_item_definition bitfields + TEST_FIELD_BIT 813, separate update_position + vector3f_add 858; on GB20 clean stack (874, fr=0x13c), 1-def field_bit_test 856, separate update_position 878, vector3f_add 874, item_apply_gravity 878 (still folds gravity); match-pursuit probe combining typed collision + GB20 clean stack + 2-def flag helper + scoped ray reaches 771 (4101 B, +0x3e, fr=0x12c, al 807->361, mk 589->367, marker spin/tail byte-exact; + vector3f_add 771, + item_apply_gravity 773, without settle-first 836; NOT kept: 1-caller flag helper and scoped ray duplicating noinline 0x16a040).
 // GA10 (17 fast trials, baseline 813 at 4096/4096 B, body unchanged): byte_flags_set 871 (fr=0x148); spin no-hoist / direct-mem +
 // cross3f_staged 858/880 (mk 763->718/697); item_dot i+j+k 813; vector3f_add_scaled + vector3d_from_points3d 890 (fr=0x148, exact
 // [edi]/[edi+4]/[edi+8] integration/ray); SSE >=0 flow abs 907 (fr=0x13c); TEST_FIELD_BIT flag14/flag4 + tail cross3f_staged 841;
@@ -1833,6 +1833,110 @@ struct s_item_flags_view_10b850
 // compares (3.25f > fabs, length > along_flow, 1.5f > lift), 0.0f > sign compares, and combined with 0.0f - dot 813 each;
 // function_b8d30(...) > 0 813 (same code). Body unchanged at 813; still BLOCKED-BY 0x16a040 and switch #2 unreachable
 // default.
+// Selecting the two products or scaling the projection in each arm 764. Kept the single expression.
+// Retail multiplies at +0x3aa and +0x5aa. Ours has adjacent blocks, 705 differing rows and 4155/4096 bytes.
+// component_scalar_magnitude 887, contact_cross 931, both 905, plus dot3f and collision_test_points 898.
+// Plane member 861, full result and material fields 881, support fields / signed +0x112 member 779/779.
+// cross_out_11ea30 on flow / both bases 931/798. impact_tag_get 806. object_header_get alone / with
+// object_get 779/839, object_header_type with object_get 834. node_flags_test 886, function_0bfe40 891.
+// Endpoint and flow helpers with shared motion and flag operations, typed result / 0x5c impact 918/918.
+// Both slow paths, saturated count and product selection 923, early initializers 912 (frame 0x130).
+// Scaling in each arm with one / two assignments in a flag template 884/884 (four extra calls), scalar
+// helper 912/942. Five contact kinds with case 4 and default alone / on the typed result stack 779/912.
+// M3 lane GD r76 (47 untried compiled fast trials across 4 batches on the 779 base with 0x10b4d0, 0x10b360, 0x10d5f0,
+// 0x10ca80, 0x109a00, 0x10c880, 0x10d710, 0x10b190 and 0x146320 all MATCH each run, 0 caveats; control 779 at
+// 4111/4096 B, +0x2, fr=0x154, 877/877 insns, al=802, mk=353; body unchanged): on 779, single-store value_13a outer
+// cast 863 (4104 B), if-clamp 869 (4108 B); settle-first condition 906 (4150 B); if/else bounce correction 764 (eq 174,
+// al 766, mk 298, aligns marker rotation/cross verbatim, NOT kept: grows body 4111 -> 4155 B and frame 0x154 -> 0x158);
+// byte_flags_set 808 (4096/4096 B, fr=0x148), word_flags_set 892 (4063 B, fr=0x148); flow cross3f + dot3f + SSE abs
+// 918 (4036 B, fr=0x13c), SSE abs alone 858 (4105 B, fr=0x150, al 746, mk 312); typed s_collision_result_1697c0 876
+// (fr=0x148); point_offset_along_vector + collision_test_points 871 (4080 B, fr=0x13c); settle combo 913, + flow 870
+// (mk 234); full clean retail stack without/with point helpers 884 (fr=0x13c) / 873 (4078 B, fr=0x130, al 629, mk 237,
+// zero drift across calls #10..#17 at constant -4; + adjacent carrier bool diag 873 still fr=0x130; + entry
+// bit_vector_test 869 at 4096/4096 B, mk 218); rotate_direction 831, rotate_vector_170d70 830, function_x84d9e8 811;
+// if/else correction combined with byte_flags_set 873, word_flags_set 854 (4096/4096 B, fr=0x14c), SSE abs 889 (al 578,
+// mk 236), outer byte cast 893, cross3f+SSE abs 911, typed collision 893 (+ SSE abs 831), point helpers 823, word/byte
+// flags + SSE abs 862/888 (+ outer byte cast 885), rotate_direction 799, entry test_bit 929, entry bit_vector_test 905;
+// s_item_definition + flag2, typed s_item attach fields, vector3f_add carrier, point_offset_along_vector nudges, dot3f,
+// vector_basis_cross, matrix_cross and game_seconds_to_ticks_round all tie 779 (4111 B); vector3f_scale settle 807,
+// vector3f_add_scaled 794, marker cross3f 784 (al 761), combined clean helpers 807, entry test_bit 858 (fr=0x14c);
+// bit_vector_test on bit 14 scores 761 (4109 B, eq 129, NOT kept: emits identical shr/test at bit 14 and gains only by
+// inline symbol-count phase alignment while raising aligned diffs 802 -> 946).
+// Kept physics_gravity_get at both subtractions, 748 (4096 bytes including two bytes of padding).
+// Per-velocity gravity conditions 849 (tag byte stored, one product). Contact bit member 854.
+// cross3f_staged, dot3f and ordered magnitude, then both signed steps from zero 912/912.
+// Object and tag bit members 764, type mask or carries_objects 852. One count store with
+// slow selected by floor contact or tested on both paths 859/914. The latter splits the products.
+// With the getter, three-word surface reference 890, angular vector3f_assign 844, word_flags_set 864,
+// bit_vector_set at bit 29 854, point_offset_along_vector and vector3d_from_points3d 751,
+// dot3f for the three normal projections 748, item_cross_product for flow 938.
+// Typed result, both gravity conditions, early state, scoped ray, both slow paths and shared vector
+// operations, then product branches, named tests and one gravity condition 867/876/866/875.
+// NOT kept: moved initializers, ray lifetime and one-use results require a byte match.
+// Typed point and locations with both offsets 761, plane with three dot3f projections 878.
+// Prediction / query vector helpers separately 834/859. Face and material fields alone / with
+// s_item_impact reads 833/820, byte_flags_set 892. Fluid dot3f / shared vector adds 748/748.
+// Fluid dots with ordered magnitude 871 (23 mulss), also staged cross and shared adds 918.
+// Object flag members with bit_vector_set 854, component_time_step at both reads 806, typed item tag 748.
+// Object and node fields, also support fields, or direct index at the header 816/816/776.
+// s_object_header_datum / carries_objects 748/748. Both with the direct index 728 at 4110 bytes,
+// held as a patch. NOT kept: only the combination gains, starting at the marker rotation.
+// Direct object and node reads throughout, alone / with typed header, tag bit and support 788/788.
+// rotate_vector_170d70 / function_x84d9e8 813/854, cross3f / item_cross_product on both bases 810/810.
+// Product branches 748 recover jbe, with both slow paths and one count store 874 (products
+// 104 instructions apart vs 105). Point and displacement in s_vehicle_ray 867 (frame 0x10c).
+// Full contact fields and shared motion helpers with those branches, early state and scoped ray,
+// then named entry tests and bit_vector_set 880/861 (frame 0x130). NOT kept: grouping, order,
+// lifetime and one-use tests need a byte match.
+// M3 lane GC r78 (12 compiled untried fast trials on the 748 base with all 19 non-caveat matched peers including
+// 0x10b4d0 and 0x146320 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c, eq=130,
+// al=748, mk=473; body unchanged): existing `point_offset_along_vector` on both `0.05f` nudges 747 (`4096 B, eq=131,
+// mk=469`, -1 under bar); existing `vector3f_add_scaled` at all 4 sites, existing `dot3f` at all 5 sites, and `if/else`
+// bounce `correction` (recovers `jbe`) all tie 748 (`4096 B`); `vector3f_scale` on settle `angular` 792 (`4145 B,
+// fr=0x158`); `cross3f` on `matrix.left`+tail `side` 806 (`4100 B`), tail `side` alone 815 (`4110 B`), flow alone 938
+// (`4018 B, fr=0x13c`), flow + SSE ternary abs 926 (`4029 B, fr=0x13c`); `point_offset_along_vector` on all 3 offsets +
+// `vector3d_from_points3d` 806 (`4101 B`); `bit_vector_test` on bit 14 814 (`4101 B`); direct `*(short *)(hit + 0x46)`
+// in settle `default` 865 (`4151 B, fr=0x158`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry dead-byte stores, and
+// double gravity reload. Body unchanged at 748.
+// M3 lane GC r81 (16 compiled untried fast trials on the 748 base with all 18 non-caveat matched items.cpp peers plus
+// 0x146320, 0x170d70 and 0x1ecf50 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c,
+// eq=130, al=748; body unchanged): direct `item->flags_12c` byte RMW without the flag-view cast, explicit `case 4:`
+// falling into `default:` in the settle switch, `TEST_FIELD_BIT` on the four entry and gravity bit tests, and
+// `dt * physics_gravity_get()` all tie 748 (`4096 B`, identical code); `if (collision.type == 1 || collision.type == 3)`
+// settle branch 747 (`4096 B, fr=0x14c, eq=130, al=747`, -1 under bar, retail uses `dec`/`sub` switch); existing
+// `rotate_direction` 800 (`4103 B`), existing `item_cross_product` on `matrix.left` and tail `side` (keeping
+// `cross3f_staged` on `forward`) 806 (`4100 B`), combined with `rotate_direction` 808 (`4104 B`), tail `side` only 815
+// (`4110 B`); existing `point_offset_along_vector` on all three offsets (integration and both nudges) 833 (`4129 B,
+// fr=0x158`); existing `bit_vector_test`/`bit_vector_set` on entry bits 8 and 29 and definition bit 2 861 (`4097 B`);
+// direct `g_510c54->rate` without `dt` local 868 (`4136 B, fr=0x158`); `s_item` word `flag5`/`flag6` directly 870
+// (`4111 B`); SSE ternary `abs` alone in flow 871 (`4114 B, fr=0x148`); `value_13a` outer `(byte)` cast 873 (`4146 B,
+// fr=0x158`) and single-expression ternary 892 (`4133 B, fr=0x158`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
+// dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
+// M3 lane GA r145 (15 compiled untried fast trials across 2 batches on the 748 base with all 21 non-caveat matched
+// peers MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c; body unchanged): early
+// `settled = false` and `collision.unknown24 = NONE` ahead of `function_109a00` gives 747 (`4096/4096 B, fr=0x14c`, -1
+// under keep bar); `dot3f` at flow's two `i,j,k` dot sites only and typed `s_item` support/`+0x112` fields both tie
+// 748 (`4096 B`); scoped ray with `ignore_object_index` local and `vector3d_from_points3d` gives 845 (`4140 B,
+// fr=0x14c`), and paired with `cross3f` and SSE ternary `abs` in flow (with or without flow `dot3f`) gives 922
+// (`4032 B, fr=0x130`; flow `cross3f` + `dot3f` + SSE `abs` alone 926 at `4029 B, fr=0x13c`); `cross3f` on
+// `matrix.left` alone 815 (`4110 B`); existing `rotate_vector_170d70` / `function_x84d9e8` at all 4 spin sites 813 /
+// 854 (`4112 / 4136 B`); explicit `case 4:` without `default:` in settle switch 858 (`4101 B`); `word_flags_set` on
+// 748 base 864 (`4105 B`); fully typed `s_collision_result_1697c0` dropping `byte *hit` and refs 885 (`4068 B,
+// fr=0x144`); settle-first condition + single-store `value_13a` + `if/else` correction 906 (`4162 B, fr=0x158`); full
+// clean combo (scoped ray + typed collision + early `settled`/`unknown24` + settle-first + `word_flags_set` +
+// `cross3f`/`dot3f`/SSE `abs` flow) 913 (`4038 B, fr=0x130`). Still BLOCKED-BY `0x16a040` (`0x1c8df0`), entry
+// dead-byte stores, and switch #2 unreachable default. Body unchanged at 748.
+// M3 lane 16 r271 (fast with 0x10b4d0, 0x10b360, 0x10c880, 0x10d5f0 and 0x10d710, MATCH each run; control 748 at
+// 4096/4096 B): `bool surface = false;` ahead of the 0x10c880 call 855 (4102 B); the bit-29 setter as a nested test
+// 748 (same code); the two entry tests through one bool local 797 (4098 B; the bool folds, no byte store); early
+// `settled` and `collision.unknown24` ahead of 0x109a00 747 (re-measured, under the bar); the bit-29 test and setter
+// as file-local inline getter/setter helpers taking the object index (diagnostic, a second copy of a helper) 870
+// (4111 B): retail's flag re-read (`mov ecx, [ebp + 4]`) and memory `or dword [ebp + 4], 0x20000000` then match, so the
+// entry is an inlined getter and setter pair; the setter exists only file-local in src/bipeds.cpp (lead: share it from
+// a header with a getter when that file is open). Frame reading: ours holds three 12-byte vectors around the
+// collision record where retail holds one (the by-value cross product's temporary, `side`/`flow` apart from the ray,
+// and the ray kept live to the block's end because its address is taken) plus an x87 cell for `fabs(along_side)`.
+// Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
@@ -1854,8 +1958,8 @@ void __stdcall function_10b850(long object_index)
         bool settled = false;
         if (!update_position)
         {
-            velocity.k -= g_51e9c4->unknown0 * dt;
-            local_c01284_3.k -= g_51e9c4->unknown0 * dt;
+            velocity.k -= physics_gravity_get() * dt;
+            local_c01284_3.k -= physics_gravity_get() * dt;
         }
         point3f position = {velocity.i*dt + item->position.x, velocity.j*dt + item->position.y, velocity.k*dt + item->position.z};
         vector3f ray = {position.x-item->position.x, position.y-item->position.y, position.z-item->position.z};
@@ -1936,7 +2040,7 @@ void __stdcall function_10b850(long object_index)
                 }
                 else item->value_13a = 0;
                 real dot = item_dot(local_c01284_3, normal);
-                real correction = dot * ((surface && floor) || -dot > 1.0f ? -1.4f : -1.8f);
+                real correction = (surface && floor) || -dot > 1.0f ? dot * -1.4f : dot * -1.8f;
                 if (collision.type != 1 && collision.type != 3 && correction > 15.0f) correction = 15.0f;
                 if ((collision.value_58 & 0x20) && collision.type == 1)
                 {

@@ -1725,6 +1725,139 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // 0x38390 still expanded in every form): the gather test written `x * x + y * y + z * z` 822; the gather radius sum
 // written `radius + volumes[i].radius` 822; the player clamp as an if / else-if 822 (the three the same code); the
 // gather deltas from the camera copy 838; the gather radius sum named ahead of the deltas 843. Body unchanged.
+// M3 lane GB r137 (32 untried compiled fast trials + 1 repro across 3 batches with 0x38390, 0x391f0, 0x28580 and
+// 0x12de70 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD without a repeated guard: direct `g_4e0348` reload inside `for`
+// 856 (`c=2`), fade `duration`/`ratio` locals 827 (`3483 B`), sequential-`if` radius 871, `point3f local` wrap 847,
+// `if/else if` jitter clamps 822 (same code), and guard-free `while (i < volume_count)` with cached `volumes` 986
+// (`3316 B, fr=0xcc, c=3, ret 8`). Clean guard-free `while` + direct `g_4e0348` + plain `j < start + count` + existing
+// float random helpers + `point_offset_along_vector` (no one-caller helpers or swapped arms): 942 (`fr=0xd0, c=3, ret
+// 4`, `for/break` exclusion), 929 (wrapping body in `if (function_12de70(...))`), 912 (+ symmetric two-arm lifetime),
+// 886 (+ `matrix_transform_vector` for transform 2, `3434 B, 851/856 insns`), and 930/942 with `while` exclusion
+// (`fr=0xcc, ret 8`). Match-pursuit leads (NOT kept: repeated volume guard, one-caller helpers, swapped `!wrapped`, or
+// one-use locals): `matrix_transform_vector` on transform 1/2/both 868/819/847 (`c=3, ret 4`); right-operand `fz * inv`
+// in arm 2 ties 851 (still tail-merged); `if (function_12de70(...))` + float-range draws + scalar transform-2 locals
+// 825 (`3438 B`, same with helper transform-2/transform-1 or vector-scale clamp), gravity in arms 814, arm-1 `i/k/j`
+// vs arm-2 `vector3f_assign` 814, `accel.i/k` in arms + late `accel.j = inv * fy` 799 (`3467 B, 855/856 insns`; early
+// return 821 inline / 811 scalar T2), arm-2 late lifetime store 825 / mid-arm store + late `vy` 814 (early return 822,
+// `al=296, mk=105`), and guard-free `while` on the helper base 871 (`M06`) / 790 (`B2_10`, `3452 B, 854/856 insns`).
+// Body unchanged at 822.
+// M3 lane GD r78 (37 compiled untried fast trials across 4 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all
+// MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
+// c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): typed state/definition/structure views, `transform4x3f`
+// array view, `vector3f_scale` speed clamp + `point_offset_along_vector`, `vector3d_from_points3d` + `length_sq3f`
+// exclusion, `length_sq3f` alpha distance, and `random_real_28580` spawn velocities all tie `822` (`3483 B`); `fade`
+// `PIN` + sequential-max `radius` `834` (`3467 B`); `real_point3d_set` position step `872` (`3429 B`); two-cursor
+// gather (`vol = *(s_sphere_plane_volume **)((byte *)g_4e0348 + 0x90) + i; point3f const *c = &vol->center;`) on HEAD
+// `871` (`3499 B`) and with the full wrapped retail body without a volume guard `1029` (`3660 B, fr=0xd8, c=2, ret 8`,
+// still expanding `0x38390`). On the `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0`): `x, y, z`
+// two-cursor gather (`vol` + `point3f const *c = &vol->center` with `<` compare) reproduces all 157 instructions of
+// retail's unrolled two-cursor volume gather and tail loop instruction-for-instruction and register-for-register (`820`
+// symmetric / `821` late `ay` / `831` post-gravity lifetime store at `mk=95`, `820` `vector3f_assign`, `853` / `820`
+// with tick local, `865` early return); adding `fade`-before-`camera`, `if (function_12de70(...))`,
+// `vector3f_add_scaled`, and a file-local two-site point-transform helper hits `760` at exact `3483/3483 B` (`+0x26,
+// 858/856 insns, al=364, mk=69`; same with renamed limit; direct `point3f local` without the helper `828`, `mk=92`),
+// matching prologue fade/setup (`24..71`), all 157 gather instructions, transform 2, and all 250 exclusion/scan/spawn
+// instructions, leaving only the `extent`/`limit` frame slot swap, pre-radius structure load, lifetime tail-merge, and
+// transform 1 row scheduling; `i, k, j` vs `k, i, j` lifetime arms (`813` scalar / vec / inline-divisor), `i, k, j` vs
+// `vector3f_assign` (`806`, `mk=70`), and a by-value vector-scale helper (`1073`, `fr=0x118`) still tail-merge `vx`/`vz`
+// when gravity sits outside `if/else`; `do-while` under the guard disables 4x unrolling (`1376`, `2959 B`); earlier
+// tag-block gather variants scored `795..843`. Guard-free `while` on the same two-cursor gather reaches `824` (`3420 B`)
+// and `770` with the helper bundle (`3484 B, +0x9, mk=78`, `0x36b50 249`). Held `760` and `770` as patches; NOT kept:
+// match-only repeated volume guard / `while` loop, file-local transform helper, moved declarations, wrapped `0x12de70`
+// block, swapped `!wrapped` arms, and post-gravity lifetime store. Body unchanged at 822.
+// M3 lane GC r79 (30 untried compiled real fast trials + 1 repro across 3 batches with 0x38390, 0x391f0, 0x28580 and
+// 0x12de70 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): moving `byte *structure = (byte *)g_4e0348;`
+// ahead of `radius` ties 822 (`3483 B`, same code); exclusion using `camera` 823 (`3483 B`); existing float
+// `random_real_28580`/`random_real_range_28580` across jitter, lifetime and spawn 862 (`3507 B`); asymmetric-`z` +
+// late-`y` lifetime 853 (`3499 B`). On the `if (volume_count > 0)` two-cursor gather match-pursuit lead (`c=3, ret 4,
+// fr=0xd0, 0x36b50 249`): dropping `&local` via direct retail Transform-1 rows (`up*z+left*y+fwd*x`, `left*y+fwd*x+
+// up*z`, `left*y+fwd*x+up*z`) fixes the `+0x26` `extent`/`limit` frame slot swap all the way to `+0xbe` (`821` at
+// `3437 B`, matching all 60 opening instructions verbatim; `830` with pre-radius structure + asymmetric-`z`/late-`y`,
+// `882` on guard-free `while` at `+0x9`); `random_real_range_28580(-1.0f, 1.0f)` 810 (`3433 B`); explicit local
+// `(r + r) - 1.0f` + direct `delta * accel` + split `scale` + `alpha` local 828 (`3433 B`, same with pre-radius
+// structure, two-step `alpha`, or `up*z+left*y+fwd*x` T1; `885` on guard-free `while`); by-value transform helper 918
+// (`fr=0x100, c=4`); pre-multiply `particle->lifetime = life` inside `else` (with or without asymmetric `z` or scalar
+// `ax/ay/az`) 838 (`3417 B`, still tail-merged); a file-local inline signed-random `(r + r) - 1.0f` helper + float
+// spawn ranges + `rv * vel` restores all 9 `fadd st(0), st(0); fsub 1.0f` and 3 spawn velocity draws (`857` direct /
+// `813` with transform helper at `mk=241` / `803` with `ik`+late-`j` / `877` pre-multiply lifetime store / `882`
+// guard-free `while`); `fwd*x+left*y+up*z`, `left*y+fwd*x+up*z`, and `0x142570`-body transform helpers all tie `827`
+// (`3437 B`, `832` with asymmetric-`z`/late-`y`). Still blocked by `0x38390` auto-inlining on clean `for` and lifetime
+// tail-merging. Body unchanged at 822.
+// Collected count as a byte with long / byte scan 854/861, signed byte 854. All get EBX and ret 4
+// with 0x38390 still expanded. Promote once 873, short or word 883, scan of the same width 895.
+// Unsigned count and scan / scan only / equality stop 822, byte scan alone 835, break 827.
+// Reload record header absolute / relative 863/862, partition / table bases 862/864.
+// Separate hit index while / break 871/891, short-circuit for 822, acceptance through scan
+// 824, continue on admission while / break 837/855, hit pointer 893, cursor and count 863.
+// function_293d31 for gather / exclusion / speed 827/822/822, with two lifetime arms for
+// gather / exclusion / all three 816/795/816. function_11c471 clamp 822, acceleration 827,
+// split in place or separate 869, also scaling by the step 854.
+// Typed scale and gravity 822, split with vector3f_assign 797, also live step or typed center.
+// Split force by fields or aggregate 856, vector3f_add 854. Jitter updates in place 873, float
+// range 874, component operation 867/875. Split 825/854/839. The 854 aligns all 98 jitter
+// instructions. Clamped scalars or vector 822/840, local updates 855/852, field pointers 822/795.
+// Same vector in both arms 795. Delay j 871, aggregate transfer 815 gets two products per
+// arm and shared j but spills in a 0xf4 frame. Fields or setter 856 merge again. Velocity by
+// vector3f_assign 822, split 795, delayed j 871, field transfer 856, component operation 854,
+// scalar-first scale 869. Divide j at the join 856, reciprocal from the field 856/855,
+// all with a seventh division. One lifetime local 853 gives six in the 0xd0 frame.
+// Scale all three before transfer 798, apply the branch inverse during transfer 795.
+// Recompute 1/lifetime for j or divide j in each arm 857/855. Both give retail's two XMM0
+// divides and share only the j multiply after gravity, but XMM0 and XMM2 swap roles there.
+// Volume block subscript 871. Counted or while member loop 1010, guarded 856. All three
+// keep the 0x38390 call with ret 8. With the single-component updates and split divisions,
+// subscript 854, counted or while method 774, guarded 901. Typed block count live / once
+// 854/854, items after test 824. At 774 the count initialization leaves the prologue (+0x60).
+// With one lifetime local and no temporary vector, i/k in each arm and j after gravity
+// 810, same with live step, separate field test 814, typed scales 812. Partial setter 853,
+// three direct divisions 855, full setter / full transfer 835/800. Input force by fields
+// 870. Component update with or without transfer 817 keeps two products but shifts jitter.
+// On the original loop one lifetime local with scalars / fields / transfer / full setter
+// 848/894/895/877. Fields and transfer still split the products here but expand 0x38390.
+// All quotients in an initializer or j divided on transfer, by fields or setter 854. On
+// the original loop both 853, inverse products for i/k with a quotient for j 882.
+// Lower forms held as patches. NOT kept: repeated guard or one-caller collection method,
+// one-caller range helper, order and swapped wrap arms. All raise 0x36b50 from 242 to 249.
+// M3 lane GA r143 (30 untried compiled fast trials + 1 repro across 2 batches with 0x38390, 0x391f0, 0x28580 and
+// 0x12de70 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): scalar `vertex->position += velocity * delta`,
+// matrix-left transform-1 row 1, and single-expression `particle_inverse_sqrt(magnitude) * maximum` all tie 822 (same
+// code); plain `for (j = start; j < start + count; ++j)` alone 831 (`3483 B`); `<` volume and exclusion tests alone
+// 843 (`3483 B`); `(distance / (0.2f * 0.2f)) * fade * 256.0f` alone 849 (`3499 B`); pointer-walk gather (`vol < end`)
+// 883 (`3451 B`); unfolded float `(r + r) - 1.0f` across all 9 draws with `for (j = start)` and preloaded jitter 862
+// (`3503 B`); combined direct `g_4e0348` count + direct `state + 0x18` speed clamp + `if (...) inside = true;` 827
+// (`3483 B`). On the `if (volume_count > 0)` two-cursor gather match-pursuit lead (`c=3, ret 4, fr=0xd0, 0x36b50 249`):
+// combining a file-local three-pointer signed-random `(r + r) - 1.0f` jitter helper with the two-cursor gather matches
+// all 157 gather instructions, all 98 jitter instructions (including `delta` in `xmm3` and `fld` preloads), and the
+// 240-instruction exclusion/scan/spawn/epilogue tail verbatim (`790` at `3467/3483 B, +0x26, 854/856 insns` with a
+// file-local two-site point-transform helper, scalar or `vector3f` force, retail-row transform helper, or a bounds
+// random helper + direct position step; `785` at `3483/3483 B` with inline preloaded jitter + Arm-1 `i,k,j` vs Arm-2
+// `vector3f_assign` or `3497 B` post-gravity; `791` with direct T1/T2 + inline preloaded jitter, same with
+// `point_offset_along_vector` + `vector3f_add_scaled` velocity or with an in-place transform helper at `fr=0xdc`; `808`
+// / `811` direct/helper `vector3f_assign` pre-gravity; `809` direct T1 + helper T2 inside `else`; `813` direct T1/T2 +
+// three-pointer jitter; `829`/`836`/`862`/`864` direct T1/T2 variants); guard-free `while` on the signed-random direct
+// and helper bases reaches `750` (`3466 B, +0x9`) and `773` (`3468 B, +0x9`), held as patches. NOT kept: match-only
+// repeated volume guard or `while` loop, file-local helpers, moved declarations, wrapped `0x12de70` block, swapped
+// `!wrapped` arms, and post-gravity lifetime store. Body unchanged at 822.
+// M3 lane GA r146 (28 untried compiled fast trials across 3 batches with 0x38390, 0x391f0, 0x28580, 0x12de70 and
+// 0x259d0 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): inline `PIN` player divisor ties 822 (`3483 B`,
+// same code); `nearby_count < 32` gather bound 865 (`3500 B`); direct two-cursor `for` 871 (`3499 B`); double-precision
+// unfolded `(r + r) - 1.0f` random draws 870 (`3510 B, fr=0xd4`; combos 905/918, confirming retail uses float random
+// constants); existing cross-TU `function_259d0` for signed and `0.1f..0.8f` draws 874 (`3511 B`; full clean `for`
+// `function_259d0` bundles 934/972, still expanding `0x38390`). On the `if (volume_count > 0)` two-cursor gather
+// match-pursuit lead (`c=3, ret 4, fr=0xd0, 0x36b50 249`): calling existing `function_259d0` reproduces retail's exact
+// unfolded `fmul 1/65535; fmul 0.7f; fadd 0.1f` lifetime draw and all 9 `fadd st(0), st(0); fsub 1.0f` draws (`768` at
+// `3484/3483 B, +0x26, al=767, mk=636` with or without pre-radius `structure`; `785` with `function_259d0` spawn
+// velocities; `813..849` direct T1/T2 / inline jitter / `vector3f_assign` / in-place arm-2; `799` on guard-free
+// `while`); adding a pointer `real_bounds` + `0..1` `function_259d0` draw helper reproduces all 15 retail random draws
+// instruction-for-instruction (`774` / `771` fade-first at `3470 B`, `829` direct T1/T2, `755` at `3468 B, mk=578` on
+// guard-free `while`), held as patches. Double-precision draws on the lead score `902..934` (`fr=0xd4`, `z_limit` rename
+// ties `906`, inline `1.0f /` and in-place force tie `905`). NOT kept: match-only repeated volume guard or `while` loop,
+// file-local helpers, wrapped `0x12de70` block, swapped `!wrapped` arms, and post-gravity lifetime store. Body unchanged
+// at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

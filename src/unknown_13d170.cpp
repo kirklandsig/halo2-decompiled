@@ -1933,6 +1933,102 @@ struct s_physical_block_iterator
 // its last branch's sense turns); that with both ages `MAX(x, 0)` 209 (1228 B); that with the products written age
 // first 209 (1228 B); the oldest eviction tested `oldest != NONE &&` first 201 (the test order turns, same count); the
 // overlap test with the block's end compared first 203 (first +0xcc). Body unchanged.
+// M3 lane GB r137 (84 untried compiled fast trials + 3 repros across 5 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD, `if/else if/else` limit clamp, inline `(tail + 1) % 256` without `next_tail`,
+// `if (!have_best) better = true; else { switch ... }`, and a direct-return bit-scan iterator helper all tie 201;
+// `if (limit_index > 8)` clamp 383, early `return result` inside `if (result != NONE)` 347, `if (!have_best || ...)`
+// with a single forced-inline policy switch helper 194 (`1229 B`, `-7` under bar and one-caller helper), and nested
+// `if (oldest == NONE) ... else if ((dword)block->time < oldest_time) ...` 226 (`1214 B, scEDI=1, resEDI=0`). On the
+// held two-stage 35 lead (repro 35 at `1213/1213 B, +0x338, al=95, mk=29, scEDI=0, resEDI=0, ret 0xc`): splitting
+// `if (!have_best)` around `best = *candidate; have_best = true;` (with or without `have_best = true` in the `else`
+// arm, with `memcpy`, with an `else if` policy switch helper, with `best` declared late, or with inline page count)
+// drops `pages`'s Pass-1 cost below 0 while keeping `ret 0xc` and the retail overlap check, matching all 140 deletion
+// bit-scan, overlap-walk, oldest-eviction and insertion-tail instructions verbatim (`scEDI=1, resEDI=1`, `265/262/258`
+// at `1245/1244/1240 B, mk=23..32`, duplicating the 10-insn best copy; field-wise copy 357); every single-copy
+// `if (!have_best)` rewrite (`if/else` setting `better = true` with or without init, `if (!have_best || ...)` policy
+// switch helper with break/return/`case 2`, or a diagnostic jump past the copy) jump-threads before global RA and ties
+// 35 (`209` with a single merged policy helper, `95` with inline page count). Splitting `oldest` into nested
+// `if (oldest == NONE) ... else if (...)` (either arm first) tail-merges back to exact `1213/1213 B` and flips
+// `scEDI=1` (matching all 69 deletion-scan/overlap/oldest instructions verbatim) while keeping `resEDI=0` and shifting
+// stack slots (`57` at `+0x48, mk=25`, `59` with inner `do...while`, `168` with late `oldest`, `114` with inline page
+// count, `78` on single-if insertion `56`, `234` on single-expr case-0 `212`). Other forms on the 35 lead: ternary
+// `busy` `360`/`358` (`1195/1197 B, scEDI=1, resEDI=1, ret 0xc`, pulls `push edi` into entry); `busy = false; if (...)`
+// `374` (`1213 B`); `if (busy)` duplicated advance `341` (`scEDI=1`); 3-way `if/else if/else` case-0 helper `244`
+// (direct returns `180`, nested `else` `35`); named `dt` ternary ages `53`, signed `MAX` `360`, reversed weighted `<`
+// `37`, `candidate->time < segment_time` `37` (ternary `378, scEDI=1`), `block->offset == offset` `36`, reversed outer
+// limit ternary `397`, `do...while` deletion walk `491` (`1288 B, scEDI=1`); while `expired` local, nested walk `if`,
+// `for (;;)` walk, `new_block` top local, inner `while`/`for (;;)`, `bool`-returning/direct-return/`while`-loop
+// iterator helpers, and a forced-inline page-threshold helper all tie 35. On single-if duplicated-head insertion (56 at
+// `1213 B, +0x338`): `busy_proc` local, `better = true`, policy-2 helper, 3-arg case-0 helper, `if/else` limit clamp,
+// ring-step helper or inline `(tail + 1) % 256`, in-loop `end`, `block` local, and embedded `+=` all tie 56;
+// `case 2`/`default: better = false` `206`, `better = !have_best` `231`, 3-return case-0 `212`, inline `max` `204`,
+// `if`-clamped ages `361` (`scEDI=1`), `limit_index = type` clamp `63`, early `return result` `349`, `if (pages < limit)`
+// closing clamp `347`, and `pages <= candidate->pages` `58`. Body unchanged at 201.
+// M3 lane GA r139 (35 untried compiled fast trials across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD, two-stage insertion without helpers gives 212 (`1227 B`, single-`if`
+// duplicated-head) / 215 (`1228 B`, split-stage) and 227 / 226 with dual `MAX(x, 0)`, a `candidate_pages` local
+// gives 213 (`1213 B`), `pages <= candidate->pages` and `limit_index == 0` admission give 202 each, and nested
+// `candidate->time == best.time` case 0 gives 284 (`1182 B`). On the two-stage helper leads (`60` at `+0xcc` with
+// single-`if` duplicated-head insertion and `tail = head = 0`, `65` at `+0x2f9` with split-stage insertion and direct
+// pool lookup, both `1213/1213 B`, `scEDI=0, resEDI=0, ret 0xc`): embedded `(candidate->pages += segment_pages) >=
+// pages`, a `page_size` local in the page-count helper, `bool better = true` without `!have_best ||`, a `block_offset`
+// local or negated `!(>=) && !(<=)` overlap test, outer `next` stepped in the `for` header, an inline `next()` method
+// on the block-iterator struct, adding a `physical` parameter to the case-0 helper, `dword`-returning page-count
+// helper, and passing `long const &page_shift` to the page-count helper all fold to identical `60` / `65`; `limit_index
+// == 0` gives `61`, `pages <= candidate->pages` `62`, `tail = head = 0` after `offset` `87`, `if/else if/else` state
+// dispatch `105`, `limit_index <= 0` first `193`, `best_age` ahead of `age` `210`, `candidate_pages` local `229`,
+// explicit `if (age < 0)` clamping `361` (`1196 B`), and alternative case-0 helpers (`else if (==)` `156`, `<`/`>`
+// early-return `183`, scalar-argument `206`, ternary `212`, `==` early-return `226`/`227`). Body unchanged at 201.
+// M3 lane 13 r233 (fast with the file's six functions and 0x13d320, all MATCH; control 201). M3 lane 5 r321's 35 lead
+// rebuilt 35 (1213 B, first difference +0x338; left: EBX and EDI swapped for the scan's maximum and bit and for result
+// and NONE). Allocator reading on it: the scan maximum and the allocated result are coloured into EBX (EDI scores
+// higher for both), so the bit and NONE temporaries fall to EDI. On the lead: the allocation through an `allocated`
+// local 35, the link body as an inline helper taking previous, result, offset and pages 35, both together 35, and
+// `if ((result = record_pool_allocate(...)) != NONE)` 35 (all four the same code); the overlap test with each
+// comparison's operands flipped 39. Body unchanged at 201.
+// M3 lane GB r144 (22 untried compiled fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (6), nested eviction `if` (`actual_count == maximum_count` then `oldest !=
+// NONE`), existing `s_data_datum_iterator`, and nested `else if (!busy)` all tie `201` (same code); nested `MIN`
+// failure-limit update `202` (`1214 B, +0xb4`); `segment_pages` ahead of `segment_time` + `block->offset + block->pages`
+// `207` (`1214 B, +0x143`); block-scoped `bool c0 = candidate->time < best.time; if (!c0 && ...)` `265` (`1181 B,
+// +0x48`). On the held `1213 B` single-`if` duplicated-head helper lead (repro `58` at `1213/1213 B, +0xcc, scEDI=0,
+// resEDI=0`; 16 untried): existing `s_data_datum_iterator`, a file-local `case 2` helper, `limit` pointer ternary,
+// nested eviction `if`, `best_offset` local inside the deletion walk, admission `limit` local, nested `else if
+// (!busy)`, a unified block-lookup helper across all 8 pool reads, `case 2`/`default: __assume(0)`, `if/else if` inside
+// the case-0 helper, `long const &` overlap helper, `dword` ages, and a `skip` flag in place of `continue` all fold to
+// identical `58` (`1213/1213 B, +0xcc, scEDI=0, resEDI=0`); nested `MIN` limit update `59` (`+0xb4`); inline `shift`
+// local page count `96` (`1213 B, +0x338`); `current != NONE` first `378` (`1213 B, +0x11`). Body unchanged at 201.
+// M3 lane 3 r386 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc). Forms: the policy flag typed `byte` 201 and the have-best flag typed
+// `byte` 201 (both the same code: case 0 is still threaded and laid out past the loop); the end-of-pool arm advancing
+// the offset by its segment pages 307 (+0xcc); the gap arm advancing the offset by its segment pages 295 (+0xcc); the
+// oldest-time test with its operands swapped 203 (+0x185). Body unchanged at 201.
+// M3 lane GD r87 (38 compiled untried fast trials + 2 repros across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH every run, 0 caveats; control 201 at 1214/1213 B,
+// +0x1cc; body unchanged): on clean HEAD (7), `for (long offset = 0; ...)` after `oldest_time` and `0x182020`-style
+// `limit_index` clamp tie `201` (`1214 B`); `candidate->time < segment_time` `203`; 3-way `if (best.previous == NONE
+// && physical->first == NONE) ... else if (best.previous == NONE) ... else` insertion `212` (`1227 B`); `if/else if`
+// state dispatch `240` (`1178 B`); combined `while (index >= 0 && index < data->high_water_index)` bit-scan iterator
+// `247` (`1152 B, resEDI=1, ret 0xc`); `candidate->time = MAX(candidate->time, segment_time)` `361` (`1190 B,
+// scEDI=1`). On the held `35` lead (repro `35` at `1213/1213 B, +0x338, scEDI=0, resEDI=0, ret 0xc`; 31):
+// `if (head != tail)` around `for` or `do...while` inner loop `33` (`1213 B, +0xcc, scEDI=1, resEDI=0`); split
+// `if/else if` or nested-pages inside the file-local case-0 helper, a member method on `s_block_candidate`, late
+// `for (long offset = 0; ...)`, `0x182020`-style `limit_index` clamp, `case 0`/`1`/`2`/`default: __assume(0)`, and
+// bit-scan variants (double `if`, `while` + `else index++`, `do...while` direct return, commuted `&`, `index == NONE`
+// first) all fold to `35` (`1213 B, +0x338`); `candidate->time < segment_time`, `<=` guard in the case-0 helper, and
+// unsigned `for` bit-scan under `if (index >= 0)` `37`; 3-way insertion `56` (`1213 B, +0x338`); `if/else if` state
+// dispatch `80` (`1213 B`); unsigned `while ((dword)index < (dword)data->high_water_index)` bit-scan drops the `if
+// (index >= 0)` branch and snaps both `scEDI=1` and `resEDI=1` simultaneously at `1213 B, ret 0xc` (`104` at
+// `+0x334`); combined `while (index >= 0 && index < data->high_water_index)` bit-scan snaps `resEDI=1` at `1213 B,
+// ret 0xc` matching all 20 eviction, 25 overlap-walk (`add ebx, edi`) and 68 insertion-tail instructions verbatim
+// (`130` at `+0x336`; `183` at `1161 B` with `do...while` inner loop), `for (; index < high_water && result == NONE; )`
+// `145` (`1221 B, resEDI=1`; `183` with `do...while`), `for (;;)` bit-scan `179` (`1163 B, resEDI=1`, out of line),
+// single-level iterator helper `211` (`1165 B`), `dword *bitmap` local `373` (`1213 B`), inner `if (index < 0) break`
+// `377` (`resEDI=1`), `MAX`/ternary `candidate->time` `378` (`1213 B`), and `while (... && !(bitmap...))` `386`
+// (`1213 B`, same with `do...while`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
