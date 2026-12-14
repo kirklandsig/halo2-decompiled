@@ -1121,6 +1121,21 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // reference declared first `47` (`+0x21`), `move_index` before `rate` `69` (`1168 B`), velocity pointer before entry
 // store `189` (`1164 B`), late-defined static move helper `388` (`960 B`), and late-defined static shape helper `740`
 // (`756 B`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GC r72 (14 compiled untried source trials + 1 repro with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH
+// every run; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (8), `capsule_update_1e55d0` taking
+// `(component, input, dword *)` (reading `INPUT_SHAPE(input)` inside), `real const rate` with `point3f const &base`,
+// and a file-local pointer-arg world-bounds helper all tie `262` (`1192 B`, same code); store-before-bind `velocity`
+// with a file-local 3-arg velocity-apply helper `273` (`1200 B`); a file-local shape-membership helper called directly
+// on `INPUT_SHAPE(input)` `275` (`1220 B, al=100, mk=61`); shifting both the `0x20` and `0x100` flags `277` (`1204 B`);
+// `if (current->v5() == 0x17)` without reloading `current` `286` (`1216 B, al=112, mk=66`); a file-local by-value
+// world-bounds helper `308` (`1224 B`). On the held `1164 B` 2-level move-helper patch using plain `(bool)((flags >> 5)
+// & 1)` without the 1-bit bitfield and without the address-taken `physics` temporary (`36` repro at `1164/1164 B,
+// +0x175, al=8, mk=4`, held as a patch; 6 untried): renaming the velocity and rate locals, existing
+// `component_time_step()`, dropping one or both case-6 locals (`ticks`/`rounded`), and `rate` before `position` with
+// a `point3f const *origin` local all tie `36` (`1164 B, +0x175`), and existing `vector3f_add_scaled` scores `38`
+// (`1164 B, +0x175`), confirming local symbol count/name parity does not flip `movss xmm0, [ebx]; mulss xmm0, xmm2` to
+// retail's `movaps xmm0, xmm2; mulss xmm0, [ebx]`. Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

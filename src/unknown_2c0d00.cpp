@@ -1942,6 +1942,23 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 704/702, three named squares 701 (one point), horizontal dot 700 (float grouping), distance first
 // with staged or full sum 702/701 (flipped compare). Small gains held as patches. Vehicle offset via
 // vector3f_assign with staged products, dot3f or basis_dot_xzy 856/703/703.
+// At 702 the no-actor branch skips the store at 0x2c0e9a. The location copy through
+// s_object_header_location_view 866 restores EDX but loses four instructions. s_object_flags_10a,
+// both s_havok_object indices and the machine tag prefix 702 each. Machine state 704, biped mode,
+// slot motion value and full property element 702 each. A unit record with the driver at +0x248
+// restores both marker registers and the two driver reads, 852 at 920/921 instructions.
+// particle_direction_squared_2b 704. subtract_points3f for actor, bounds, sphere or vehicle
+// 706/860/860/860. Vehicle dot3f_kij after vector3d_from_points3d or function_28e774 and sphere
+// function_28e774 860 each. Object bounds by point_distance_squared, function_275388 or function_29e2ea
+// 707/859/864. Raised point via function_272af3 702.
+// bit_vector_set on the four marker and vehicle bits 700 fixes the velocity product at 0x2c1b32.
+// NOT kept: two points, held as a patch. All seven classification bits 702. Accumulate movement on
+// sphere or combined flags 740/747. Ordinary list with just sphere and movement bits 757, at call 875.
+// Indexed planar squares alone or with differences 861/924. function_293d31 at the heading, markers
+// or velocities 749/865/702. Separate motion override 702, conditional 837. Component fields at both
+// tests and lookups or one fallback guard 865 each. Priority guarded by motion permission 702.
+// Typed driver actor 852, combined team guard 862. Driver record with dot3f_kij 857, returned center
+// through subtract_points3f and dot3f_kij alone or with the driver 862/871. One unit record for all roles 852.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
