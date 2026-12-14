@@ -2762,6 +2762,21 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `total_counts[i]++` ahead of guest check all tie 855 (`2796 B`); summary-first or `memset`-first opening 844 / 843
 // (`2812 B, ret 8`, both break `0x6d4c0` 242 and `0x73530` 8). Still BLOCKED on top `0x192e60` cross-TU inlining.
 // Body unchanged at 855.
+// M3 lane GA r147 (18 untried compiled fast trials across 2 batches with all 18 matched peers 0x6d4c0, 0x73530, 0x63220,
+// 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0, 0x91e30 and 0x91f00 MATCH throughout, ret 4, 0 caveats on 0x7e210; control 855 at 2796/2828 B, +0x2,
+// fr=0xd0, al=1309, mk=412; body unchanged): `player_count` local after `!summary` guard 922 (`2724 B, fr=0xd4`); five
+// separate opening `if (...) return false;` guards 869 (`2780 B`); `switch`-based party helpers 862 (`2808 B, mk=375`);
+// ternary party helpers alone, `else if` party helpers, nested `if (count <= available)` in `add_mask`, `type == 5 ||
+// 3 || 4` in `add_mask`, and a file-local force-inline five-case type-5 predicate all tie 855 (`2796 B`, same code);
+// type-5-first `ratings_party_limited` + ternary party helpers 846 (`2808 B, mk=427`, NOT kept: flips retail's type-4
+// before type-5 order and worsens masked diffs); unscoped `long histogram[16] = {0}` with countdown pointer loops 889
+// (`2760 B, fr=0xb0, mk=372`); `teams`/`team_size` set in an `else` arm 843 (`2812 B, al=1433, mk=523`, NOT kept:
+// non-retail branch and worsens aligned/masked diffs); a file-local result-first add-mask minimum helper 859 (`2792 B`);
+// two-call `0x1931a0` max in player loop 944 (`2708 B, fr=0xd4`); group loop copying `group_identities` before zeroing
+// averages first 870 (`2792 B`); excess difference tested `> 0` / `0 >` 851 / 850 (`2808 B`, -4/-5 under bar, emits
+// `sub; test`); player loop calling matched `function_192db0` 868 (`2764 B`) or `function_193f50` 855 (`2796 B,
+// fr=0xd4, c=10`). Still BLOCKED on top `0x192e60` cross-TU inlining. Body unchanged at 855.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
