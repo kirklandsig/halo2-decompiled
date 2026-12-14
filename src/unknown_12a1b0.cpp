@@ -972,6 +972,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // with `break` 96 (`193 B`). `0x11bed0` stayed expanded in all twelve. Diagnostic (reverted): file-scope `#pragma
 // inline_depth(0)` with open-coded entry/latch walk 100 (`195 B`: keeps `0x11bed0` out of line, but folds away retail's
 // inline-helper `index == NONE` and `start >= 0` checks). Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane 5 r325 (H2M_FAST with 0x11bed0, 0x21dde0 and 0x125920, all MATCH each run; round 88's walk in 0x21cf80's
+// spelling 148 at 271 B). On that walk: the index as an unsigned `dword` 148; a `for` with the latch in its header and
+// `if (audible != 1) continue;` 148; `register` on the index and the sound 148; the call as a conditional expression
+// statement 148; the next start computed ahead of the audible test 141 (265 B). 0x11bed0 stays expanded in all five
+// (0x21cc60, in this file, keeps its call out of line two conditionals deeper). Body unchanged; still BLOCKED-BY
+// 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
