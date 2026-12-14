@@ -4727,6 +4727,18 @@ enum
 // through TEST_FIELD_BIT 309 (same code); the count declared without an initialiser and zeroed in the walk arm 313
 // (1889 B); the kill block's two vitality stores through a second lookup of the object 355 (1902 B); the reported
 // block's larger body damage named before its test 309 (same code). Body unchanged.
+// M3 lane GC r81 (17 compiled untried fast trials across 2 batches with all 12 matched peers including 0x15cd90 MATCH
+// throughout, 0 caveats on 0xd7b80; control 309 at 1885/1880 B, +0x21, al=61, mk=13; body unchanged): reordering
+// `function_15cd90`'s parameters to `(player_index, other_player_index, identifier)` keeps `0x15cd90` MATCH and ties
+// 309 on HEAD (297 with `accumulator.field_4_2->shield_material`, 283 on the `r140` base, 229 at `1881/1880 B, al=32,
+// mk=6` on the rebuilt `229` lead); reading `accumulator.field_4_2` at all pre-damage, shield, body and reported sites
+// (keeping `info` at `node_index`, kill `& 0x80`, and `0xdb210` `& 0x100`) 297 on HEAD (`1882 B, al=44, mk=10`, same
+// with reordered `0x15cd90`, 229 on the `229` lead, mixed read / match-only); `datum_get_inlined` at the `0xdb210` type
+// test alone 515 (`1931 B, al=129, mk=40`); typing `accumulator.unknown14` as `vector3f const *` (with or without
+// reordered `0x15cd90`), block-scoped `s_damage_owner const *owner` inside the damage-active block (HEAD and `229`),
+// `0xd8cb0`-style `(char)(info->flags & 0x80) == 0`, a separate 16-byte-header tag struct member `&->effect` (HEAD and
+// `229`), `TEST_FIELD_BIT` on `body_children`/`shield_children`, and `i = i - 1` on `229` all tie 309 / 229 (same
+// code). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
