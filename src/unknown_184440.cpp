@@ -1389,6 +1389,29 @@ __forceinline bool function_184448(long arg_0)
 // load of 1.0 into xmm4). The edge root stays live for fabs but still loads j before k.
 // The 6 stays held as a patch. NOT kept: one-caller axis helper, setup and worklist order,
 // rotation sums, changed tests and setting a duplicate to NONE require a match.
+// AC737. Start surface still in ESI at +0x1d. Signed short neighbour alone or with bool side
+// 1017/979, widening only the edge cursor or limit 989/985, side selecting the opposite face
+// or all three edge fields 1003/1031. Bool with short and wide cursor get EDI, instance at +0xc0/+0x7c.
+// Vertex scale via function_28f9e1, normalized vectors via function_292220 or function_28f500
+// 973/973/973. Vertex via function_290852 or plane via function_290a16 1034/987. Steps, forces or
+// weights via flock_move_point, flock_add_direction or flock_boundary_clip 979/989/973.
+// function_293d31 on both lengths, plane offsets, vertex dots or all six 978/973/985/967.
+// The last is held as a patch, six points at 4558 bytes. function_1d24a1 lengths 970,
+// function_1d24a2 and function_1d24a3 contributions 1028. Staged start dot, all five projections
+// or projections and lengths 973/974/973. Normal via vector3f_assign or staged dot and vector3f_scale 973/978.
+// Vertex cursor with short or long count 1017/1023. Loop over both projected bounds or offsets
+// 989/1005. Plane loop with d from copy, from input or with bounds loop too 978/994/971.
+// Vertex dots on original axes, d and steps on copies, staging those dots or all six 993/1019.
+// On the held 6, vertex and vector scales 45/6/6, steps, forces or weights 610/627/610.
+// Same four staged dot forms 6/14/534/536, wide lengths or scaled contributions 648/315.
+// Staged start, projections, with lengths or also translation 552/540/540/41.
+// Normal setter or staged dot with scale 68/6. Vertex cursor 625, bounds or offset loop 721/437,
+// the three plane loops 716/866/689. Staged offsets from inputs 812 get all six reloads in order
+// after pow but miss six float reads of copied normals. Vertex dots on originals as above
+// 764/754. Normals built in planes, copies for d and steps, staging offsets, vertex dots
+// or both 871/855/870. All five restore the order but move distance to +0x14 and give 44 XMM
+// instructions from the first root to the loop guard against 47. The 6 stays held as a patch.
+// NOT kept: one-caller axis helper, worklist and setup order, rotation sums and changed tests.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
