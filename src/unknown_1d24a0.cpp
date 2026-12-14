@@ -105,7 +105,11 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  vector3d_from_points3d((point3f const *)&projection, (point3f const *)&local_0, arg_3);
  return function_30bf0(arg_3);
 }
-// score 502 (was 510): 4259/4259 B, frame 0x1d4, first diff +0x198 (981/982 insns, al=167, mk=58).
+// score 381 (was 502): 4262/4259 B, frame 0x1d4, 982 instructions each. Exit displacement
+// at +0x14, then the option word in ECX vs EAX and early component reload at +0x197.
+// The high flags, marker setup, type byte, forward projections, second clamp and angular
+// dot still differ. Both linear wide dots now sum k,j,i as in retail.
+// Earlier 502 (was 510): 4259/4259 B, frame 0x1d4, first diff +0x198 (981/982 insns, al=167, mk=58).
 // M3 lane GB r136 kept calling existing function_1d24a1(&local_63, &local_29) in Block 4 (fixing
 // all 30 insns of Block 4's local_63 scale/subtract except the hoisted g_510c54 load; plain check
 // confirmed 502 at 4259/4259 B, +0x198). Remaining: first flag pair register/order, second flag pair
@@ -1552,6 +1556,15 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // (mk=38), Block 4 velocity-first 533, function_1d24a7 1-expr dot 534, Block 1 velocity-first 535,
 // Block 3 function_1d24a2 536 (4251 B, al=137, mk=33), Block 2 direct forward 607 (4259 B, 982 insns,
 // al=129), Blocks 2 and 3 direct forward 619 (4256 B, al=125).
+// F592: kept the second velocity projection through vector3f_scale with dot3f as in
+// 0x109580, 381. Nested function_1d24a6 also 381, separate speed 382. Direct marker
+// reads with planar dot and scale 632, 3D dot only 631, 3D scale only 621. Both
+// velocity projections through 3D helpers 623, with a planar sum then height in
+// the two dots or all three forward dots 621. Bool bitfields in bytes 545, gravity
+// mask or shifted bit in a dword 885/622. Third response through flock_add_direction
+// or function_294240 517, scale_vector_by_double there or at both clamps 568/845.
+// Three wide dots accumulated i,j,k with real or double return 735, horizontal pair
+// then height 722 (frame 0x1dc). In-place scales through scale_particle_vector_2b 502.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -1662,12 +1675,8 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        function_1d24a2(&local_43, local_49, &local_50);
        if (local_46 - local_12->field_1c >= 0.0f)
        {
-        vector2f horizontal = { local_24.matrix.forward.i, local_24.matrix.forward.j };
-        real vertical = local_24.matrix.forward.k;
-        real local_51 = dot_product2d((vector2f const *)&local_30, &horizontal) + local_30.k * vertical;
         vector3f local_52;
-        planar_scale(&horizontal, local_51, (vector2f *)&local_52);
-        local_52.k = vertical * local_51;
+        vector3f_scale(&local_24.matrix.forward, dot3f(&local_30, &local_24.matrix.forward), &local_52);
         vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
         vector3f local_53;
         function_1d24a2(&local_43, local_47, &local_53);
