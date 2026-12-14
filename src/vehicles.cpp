@@ -4099,6 +4099,13 @@ real g_47ff30 = 2.5f;
 // masses 701 (`3264 B, fr=0xf4`, aggregate planar copies scalarize out of the frame where `memcpy` preserves `fr=0xfc`);
 // retail transform scale placement (`transform.scale` late, `desired.scale` early) + magnitude macro in bank/slip 721
 // (`3270 B, +0x66, fr=0xfc`). Body unchanged at 672.
+// M3 lane 16 r270 (fast screen; control 672 at 3244/3244 B, frame 0x100). Allocator reading on main: the state
+// pointer (priority 29) is coloured ahead of the 0x22c rates web (-19, live but unread across the force block) and
+// takes EDX, leaving EBX to the rates; retail needs the rates web coloured first. Forms: the dead angular output of
+// 0xba1d0 aimed at `up` (declared at the top, no angular local) 737 (3219 B); aimed at `left` 672 (frame still 0x100;
+// only the current orientation's cross product swaps two operands); the elevation's multiply written into both arms
+// of the select 725 (3230 B); the two transform scales as one chained store 676; the bank threshold as `0.075f *
+// maximum_bank` 672 (same code). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8927,6 +8934,15 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // +0x19, fr=0xd8, flp=0xc4, fac=0x80`, overshooting retail `+0x78` by +8); + late `maximum_turn_rate` after `force` +
 // recomputed `spin` turn rate 1088 (`5094/5094 B, fr=0xd8, flp=0xc4, fac=0x7c`, +4 from retail); + late `speed` +
 // direct `vehicle->forward` pitch 1073 (`5083 B, fr=0xd8, flp=0xc4, fac=0x7c`). Body unchanged at 948.
+// M3 lane 16 r270 (fast screen; control 948 at 5094/5094 B). Forms: the lift force product's factors in another
+// order (`lift * definition * global`) 948 (same code: the factors are sorted); grouped as `global * (definition *
+// lift)` 948 (retail's order there, the definition by the lift first, but one row of the current orientation's cross
+// product swaps operands; aligned rows 1024 -> 1023, register-masked 486 -> 484); the torque scale written into each
+// torque row (no local) 948 (the scale is still computed ahead of the sums; the same cross product row swaps); that
+// grouped lift product with the climb's `(PIN(...) * dive)` grouping 957; the up vector's fallback copy written in
+// both arms (`if (small) copy; else { scale; if (length == 0.0f) copy; }`) 1018 (5094 B: the two copies stay apart
+// where retail has one block; aligned 903). Re-measured: the small arm setting `length = 0.0f` with one `length ==
+// 0.0f` copy test 1052 (5075 B: retail's block shape there, 19 bytes short overall). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
