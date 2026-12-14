@@ -3477,6 +3477,28 @@ real function_30bf0(vector3f *vector);
 // turn through the header's function_x84d9e8 251; the angle through angle_radians_112e20 (a forceinline in another
 // file, so it stays a call) 421 (1881 B; 0x3db00 and 0x3dfe0 drop out), with rotate_vector_146320 as well 421. Body
 // unchanged.
+// M3 lane GD r76 (290 untried compiled fast trials + 1 repro across 13 batches with 0xd37f0 450 and all 11 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50
+// all MATCH each run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on the split-factor
+// blend-and-turn match-pursuit base (repro 16 at 1870 B, +0x3dd, al=15, mk=5; held as a patch, NOT kept: match-only
+// forms — one-caller blend-and-turn and axis-rotation helpers, early square, mobile test-set, split factor across
+// luminance, named scale0/delta, per-channel lighting_pin, direction2 pointer local, and staged i/k rows), staging
+// only the i and k rows inside the file-local axis-rotation helper while leaving the j row single-expression reaches
+// 2 at 1870/1870 B (+0x3dd, 493/493 insns, al=2, mk=0: 491/493 instructions byte-identical, differing only in one
+// commutative operand swap at +0x3dd where the j dot product loads axis->j before v->j; same 2 with dot3f, plain
+// static inline, direct linear blend without interpolate_linear, axis-first/angle-arg/reference parameters, or sharing
+// the rotation helper with 0xd37f0 at 451). Splitting the dot's j product as a separate multiply-assign (both in the
+// rotation helper and inlined directly inside the blend-and-turn helper) fixes +0x3dd and matches lines 268..493
+// verbatim, scoring 4 at 1870/1870 B (+0x3a7, al=4, only swapping the i and k dot terms at +0x3a7; reusing the row
+// accumulator or dropping the projection local ties 4; adding four pure float locals hits +0x3b3 with k*k and j*j
+// both verbatim but flips two v->i products and tail scales at 13). Passing g_4687b0 into the blend-and-turn helper
+// (with or without a separate rotation helper) and staging all three rows matches 0..+0x3f8 verbatim including all
+// three dot terms (24 at 1871/1870 B, al=5, mk=5, leaving only one cross_j minuend swap and v->j*cosine load order).
+// Dropping the direction2 pointer local also matches dot verbatim through +0x3f8 (18, with staged fixes 12); flat
+// without the blend-and-turn helper 15 (13 with split j product); sweeping function_d4080 local counts (-3 to +9)
+// shifts dot/cross operand ties (6..41) without clearing both remaining ties at once; parenthesized dot groupings
+// 30..233, cross-before-dot 37/55, basis_dot_xzy 33, lighting_pin_color final pins 23, direct lighting_negate on the
+// direction2 pointer 131. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
