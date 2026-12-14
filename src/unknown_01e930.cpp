@@ -1197,6 +1197,22 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `0xa` to `ecx` and let `height` take `si`); calling `function_155e50()` directly at entry `355` (`1034 B, fr=0x30`,
 // stays out of line). Remaining: `/arch:SSE` flags, non-volatile origin of the two entry `status+0x18` stores, and
 // `0xa` in `ebp` with `height` in `si` at `fr=0x40`. Body unchanged at 274.
+// M3 lane GB r144 (23 untried compiled fast trials across 2 batches: 7 in place, 16 screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` and restored; all 16 non-caveat matched peers MATCH every run, 0 caveats on 0x156090;
+// control 274 at 1101/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place (7), typed material struct replacing
+// raw casts ties `274` (`1101 B`, same with a file-local started-true loading predicate `252` at `1106 B`); dropping
+// `large` with a `direct_sound` local `283` (`1081 B, fr=0x38`); started-true loading predicate + `direct_sound` local
+// + `g_55ece8.texture` before `unknown54` `243` (`1098/1098 B, fr=0x3c`; NOT kept: match-only one-caller predicate,
+// test-set flag and store order); + `(large | 0x40) << 16` without top `block = NULL` `287` (`1098 B`); +
+// `function_80e14` and direct `flags & 0x100` `293` (`1088 B, fr=0x40`), with the format/copy-flags pair `292`.
+// Screened in `/arch:SSE` `src/unknown_1564e0.cpp` (16, restored): on the `1087 B, fr=0x40` `function_80e14` + pair
+// lead (`294`, `0xa` in `esi`), pre-`memset` `short height`, bare top pair or `long format`, and `g_55ece8.height` in
+// size all tie `294` (`1087 B, fr=0x40`, same on the `dword large` `282` variant); pre-`memset` `width`+`height` `295`
+// (`1086 B`, `281` on `dword large`); `{ dword copy_flags; short format; }` `285` (`1098 B, fr=0x40`, `287` on `dword
+// large`); pair ahead of `movie` with `(short)movie->width`/`height` passed to `function_23e340` `286` (`1098 B`, `288`
+// on `dword large`); keeping `short height = (short)movie->height` live across `function_23e340` into `g_55ece8` snaps
+// both `height` to `si` and `0xa` to `ebp` at `fr=0x40` (`298`, `1083 B`, spilling `movsx` to `[esp+0x14]`). Body and
+// flags unchanged at 274.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
