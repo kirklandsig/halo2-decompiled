@@ -61,6 +61,7 @@
 
 #include "graphics.h"
 #include "vulkan_api.h"
+#include "../runtime/host_memory.h"
 
 /* The loader was built for the host's own 32-bit rules: on Linux a 64-bit
    member sits on a 4-byte boundary, on Windows on an 8-byte one (so a
@@ -341,13 +342,16 @@ static int port_vulkan_pick(void)
 }
 
 static void port_vulkan_stop(void);
+static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection);
 
-/* set when the host device was opened with 64-bit floats in its shaders:
-   the pixel stage's shaders then weigh each pixel's colours and texture
-   coordinates themselves, as the software rasteriser does, from the
-   corners' buffer (also a storage buffer); else the host device weighs
-   them (HALO2_PORT_VULKAN_HOST_WEIGHING set asks for that) */
-static int port_vk_float64;
+/* set unless HALO2_PORT_VULKAN_HOST_WEIGHING asks for the host device's
+   own weighing: the pixel stage's shaders weigh each pixel's colours and
+   texture coordinates themselves, as the software rasteriser does, from
+   the corners' buffer (also a storage buffer). Since round 343 with core
+   SPIR-V alone (the edges in pairs of 32-bit integers, graphics_shader.c),
+   so every host device can; round 342's shaders needed the host's 64-bit
+   floats */
+static int port_vk_weigh;
 /* set when the host device was opened with its rasterization order
    attachment access extension: the colour passes have their colour
    attachment as an input attachment too, read in the order the pixels
@@ -432,17 +436,15 @@ static int port_vulkan_start(void)
 	memset(&features, 0, sizeof(features));
 	vkGetPhysicalDeviceFeatures(port_vk_physical, &features);
 	port_vk_query_precise = features.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] != 0;
-	/* and 64-bit floats in shaders where it has them: the pixel stage's
-	   shaders weigh a pixel's colours and coordinates themselves then
-	   (graphics_shader.c), with the edges in 64-bit floats */
-	port_vk_float64 = features.words[PORT_VK_FEATURE_SHADER_FLOAT64] != 0 && !getenv("HALO2_PORT_VULKAN_HOST_WEIGHING");
+	/* the pixel stage's shaders weigh a pixel's colours and coordinates
+	   themselves (graphics_shader.c), with no feature asked of the host */
+	port_vk_weigh = !getenv("HALO2_PORT_VULKAN_HOST_WEIGHING");
 	memset(&features, 0, sizeof(features));
 	if (port_vk_query_precise)
+	{
 		features.words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = 1;
-	if (port_vk_float64)
-		features.words[PORT_VK_FEATURE_SHADER_FLOAT64] = 1;
-	if (port_vk_query_precise || port_vk_float64)
 		device_info.pEnabledFeatures = &features;
+	}
 	/* with the colour attachment read in the order the pixels are drawn
 	   where the host device names it (the pixel stage's blend in its
 	   shaders); without it when the host refuses */
@@ -577,6 +579,9 @@ int port_vulkan_on(void)
 			if (port_vulkan_check && !port_close_map)
 				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;
+			/* the backend keeps images of the game's memory: it hears
+			   when the game hands memory on (port_vulkan_handed_on) */
+			port_host_physical_protect_call(port_vk_memory_handed_on);
 			fprintf(stderr, "graphics: Vulkan backend on (%s), depth buffer: %s%s\n", port_vulkan_name,
 				port_vulkan_depth_format_name(),
 				port_vulkan_check ? ", every frame checked against the device's memory" : "");
@@ -587,6 +592,11 @@ int port_vulkan_on(void)
 	state = port_vulkan_state;
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return state > 0;
+}
+
+int port_vulkan_weighs(void)
+{
+	return port_vulkan_on() && port_vk_weigh;
 }
 
 int port_vulkan_checking(void)
@@ -1903,7 +1913,7 @@ static int port_vk_shader_of(struct port_pixel_state const *state)
 	if (!port_vk_pixel_start())
 		return -1;
 	port_shader_key_of(state, &key);
-	key.weigh = port_vk_float64;
+	key.weigh = port_vk_weigh;
 	if (port_vk_blend_reads && state->blend)
 	{
 		key.blend = 1;
@@ -2149,7 +2159,8 @@ int port_vulkan_draw(struct port_target const *target, struct port_triangle cons
 #define PORT_VULKAN_STAGING_BYTES (32u << 20)    /* the ring the textures' texels pass through */
 #define PORT_VULKAN_SAMPLERS 64
 #define PORT_VULKAN_UNIFORM_SLOTS 1024           /* draws between two waits for the host device */
-#define PORT_VULKAN_UNIFORM_SLOT 768             /* 48 vectors of four floats (graphics_shader.c) */
+#define PORT_VULKAN_UNIFORM_SLOT 1024            /* 50 vectors of four floats (graphics_shader.c), rounded up to
+                                                    256 bytes, the largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 2048
 #define PORT_VULKAN_PIXEL_FLOATS (4 * PORT_VULKAN_CORNER_VECTORS)
 #if 4 * PORT_VULKAN_CORNER_VECTORS != PORT_PIXEL_CORNER_FLOATS
@@ -2168,6 +2179,9 @@ struct port_vulkan_texture
 	DWORD format, width, height, pitch, size, face_bytes;
 	DWORD levels;                        /* the image's mip levels */
 	int cube, swizzled;
+	int volume;                          /* a volume (round 343): its slices as layers, depth of them at level 0 */
+	DWORD depth;
+	uint32_t layers;                     /* the image's layers: 6 a cube map, depth a volume, else 1 */
 	uint64_t hash;
 	VkImage image;
 	VkDeviceMemory memory;
@@ -2439,7 +2453,7 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	struct port_vulkan_texture *texture = NULL;
 	VkImageViewCreateInfo view_info;
 	int i;
-	if (!held || held->depth || s->cube || !s->linear || s->palette || (s->format != 0x12 && s->format != 0x1e) ||
+	if (!held || held->depth || s->cube || s->volume || !s->linear || s->palette || (s->format != 0x12 && s->format != 0x1e) ||
 		held->physical != s->physical || held->width != s->width || held->height != s->height ||
 		held->pitch != s->pitch || held->physical == drawing)
 		return NULL;
@@ -2495,13 +2509,22 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
    chooses the layer and the place on it as the software path chooses the
    face: graphics_lod.h), with every level the sampler found (each half
    the one before, down to one texel at most: Vulkan's rule for an
-   image's levels too) */
+   image's levels too). A volume (round 343) has its level 0's slices as
+   layers, and each later level fills as many of them as it is deep (the
+   shader reads no layer past the level's depth): a layered flat image,
+   whose eight texels a read weighs the shader fetches and weighs itself,
+   as the software path does */
+static uint32_t port_vk_texture_layers(struct port_sampler const *s)
+{
+	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
+}
+
 static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s)
 {
 	VkImageCreateInfo image_info;
 	VkImageViewCreateInfo view_info;
 	VkMemoryRequirements requirements;
-	uint32_t faces = s->cube ? 6 : 1;
+	uint32_t faces = port_vk_texture_layers(s);
 	memset(texture, 0, sizeof(*texture));
 	texture->used = 1;
 	texture->bits = s->bits;
@@ -2514,6 +2537,9 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	texture->face_bytes = s->face_bytes;
 	texture->levels = s->mip_levels ? s->mip_levels : 1;
 	texture->cube = s->cube;
+	texture->volume = s->volume;
+	texture->depth = s->depth;
+	texture->layers = faces;
 	texture->swizzled = s->swizzled;
 	texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	memset(&image_info, 0, sizeof(image_info));
@@ -2541,7 +2567,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	memset(&view_info, 0, sizeof(view_info));
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	view_info.image = texture->image;
-	view_info.viewType = s->cube ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
+	view_info.viewType = s->cube || s->volume ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
 	view_info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	view_info.subresourceRange.levelCount = texture->levels;
@@ -2586,7 +2612,7 @@ static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t
 	barrier.image = texture->image;
 	barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	barrier.subresourceRange.levelCount = texture->levels ? texture->levels : 1;
-	barrier.subresourceRange.layerCount = texture->cube ? 6 : 1;
+	barrier.subresourceRange.layerCount = texture->layers ? texture->layers : 1;
 	vkCmdPipelineBarrier(port_vk_commands, source_stage, target_stage, 0, 0, NULL, 0, NULL, 1, &barrier);
 	texture->layout = layout;
 }
@@ -2597,7 +2623,10 @@ static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, unsigned long draw,
 	DWORD drawing)
 {
-	DWORD faces = s->cube ? 6 : 1, face, levels = s->mip_levels ? s->mip_levels : 1, level;
+	/* a volume's layers: its slices, as many at each level as it is deep;
+	   its bytes are hashed whole (one face of every slice) */
+	DWORD faces = port_vk_texture_layers(s), face, levels = s->mip_levels ? s->mip_levels : 1, level;
+	DWORD hashed = s->volume ? 1 : faces;
 	size_t face_texels = (size_t)s->width * s->height * 16, need = face_texels * faces;
 	uint64_t hash = 0xcbf29ce484222325ull;
 	struct port_vulkan_texture *texture = NULL, *slot = NULL;
@@ -2611,7 +2640,8 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		return texture;
 	/* the levels after level 0 (of each face) */
 	for (level = 1; level < levels; level++)
-		need += (size_t)s->mips[level].width * s->mips[level].height * 16 * faces;
+		need += (size_t)s->mips[level].width * s->mips[level].height * 16 *
+			(s->volume ? (s->mips[level].depth ? s->mips[level].depth : 1) : faces);
 	if (need > PORT_VULKAN_STAGING_BYTES)
 		return NULL;
 	/* any other texture within a render target's memory: what the image
@@ -2624,10 +2654,10 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		port_target_counts.downloads++;
 		held->image_newer = 0;
 	}
-	for (face = 0; face < faces; face++)
+	for (face = 0; face < hashed; face++)
 		hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes, s->size);
 	for (level = 1; level < levels; level++)
-		for (face = 0; face < faces; face++)
+		for (face = 0; face < hashed; face++)
 			hash = port_vk_hash(hash, s->bits + (size_t)face * s->face_bytes + s->mips[level].offset, s->mips[level].size);
 	if (s->palette)
 		hash = port_vk_hash(hash, (unsigned char const *)s->palette, 256 * sizeof(DWORD));
@@ -2639,7 +2669,8 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		if (!entry->target && entry->bits == s->bits && entry->palette == s->palette && entry->format == s->format &&
 			entry->width == s->width && entry->height == s->height && entry->pitch == s->pitch &&
 			entry->size == s->size && entry->cube == s->cube && entry->face_bytes == s->face_bytes &&
-			entry->swizzled == s->swizzled && entry->levels == levels)
+			entry->swizzled == s->swizzled && entry->levels == levels && entry->volume == s->volume &&
+			entry->depth == s->depth)
 		{
 			texture = entry;
 			break;
@@ -2685,16 +2716,17 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		for (level = 1; level < levels && level < PORT_SAMPLER_LEVELS; level++)
 		{
 			size_t level_texels = (size_t)s->mips[level].width * s->mips[level].height * 16;
-			for (face = 0; face < faces; face++)
+			DWORD layers = s->volume ? (s->mips[level].depth ? s->mips[level].depth : 1) : faces;
+			for (face = 0; face < layers; face++)
 				port_sampler_decode(s, level, face, (float *)(port_vk_texture_staging_bytes + at + face * level_texels));
 			regions[level].bufferOffset = at;
 			regions[level].imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 			regions[level].imageSubresource.mipLevel = level;
-			regions[level].imageSubresource.layerCount = faces;
+			regions[level].imageSubresource.layerCount = layers;
 			regions[level].imageExtent.width = s->mips[level].width;
 			regions[level].imageExtent.height = s->mips[level].height;
 			regions[level].imageExtent.depth = 1;
-			at += level_texels * faces;
+			at += level_texels * layers;
 		}
 		vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, regions);
@@ -2945,6 +2977,10 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		v[6] = s->linear ? 1.0f : 0.0f;
 		v[7] = textures && textures[k] && textures[k]->target ? 1.0f : 0.0f;
 		port_vk_word_color(s->border, v + 8);
+		/* a volume's level 0 depth and its third address mode (round
+		   343): 48 and 49, a part a stage */
+		u[4 * 48 + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
+		u[4 * 49 + k] = (float)s->address_w;
 	}
 	/* the blend colour (19), for the shaders that blend themselves */
 	port_vk_word_color(pixel->blend_color, u + 4 * 19);
@@ -3065,7 +3101,8 @@ int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangl
 	{
 		DWORD mode = shape->modes[stage];
 		int no_border = 0;
-		if (!(shape->reads & (1u << stage)) || !(mode == 1 || mode == 3 || mode == 9 || mode == 11 || mode == 12))
+		if (!(shape->reads & (1u << stage)) ||
+			!(mode == 1 || mode == 2 || mode == 3 || mode == 9 || mode == 11 || mode == 12))
 			continue;
 		textures[stage] = port_vk_texture_of(&pixel->samplers[stage], draws, target->physical);
 		if (!textures[stage])
@@ -3481,6 +3518,70 @@ void port_vulkan_forget(DWORD physical)
 		while ((image = port_vk_image_at(physical)) != NULL)
 			port_vk_image_destroy(image);
 	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* ---- memory the game hands on ---- */
+
+/* The game says when part of its physical memory gets a new user: right
+   after it hands the memory on it calls the platform's page-protection
+   call (port/runtime/host_memory.h lists the callers): the texture
+   cache's lend of a block (function_12d2f0, unknown_12c0d0.cpp:
+   PAGE_READWRITE) and its taking back (function_12d520: PAGE_READWRITE |
+   PAGE_WRITECOMBINE), a render surface made in memory the cache lent
+   (function_1dc40, unknown_01dcc0.cpp) or above it (function_1db10), a
+   block of a map's physical memory (physical_memory_malloc_low,
+   unknown_122870.cpp), the game state's memory (game_state_lifecycle.cpp,
+   unknown_03d380.cpp) and the movie player's (unknown_01e930.cpp: its
+   whole block PAGE_READONLY when a movie starts). Every image over any of
+   that memory goes, its pixels not copied back: the memory's new user
+   writes it next, and an image written back later would overwrite that.
+   Stop 13 (port/link/README.md) was such a write: render surface 18
+   (function_1dc40(18, 640, 480)) is memory the cache lends; the cache took
+   it back at a map switch, its image stayed, and in the next level's
+   first frames the image (mostly zero bytes) was written back over the
+   new level's tag block when a texture inside that memory was read
+   (port_vk_texture_of). Every protection the game passes counts the same:
+   each of its calls follows a handing on, and pages made read-only (the
+   movie player's) would fault under a write back. A texture the backend
+   uploaded from that memory stays: it is hashed again at each read and
+   follows the memory. */
+unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
+{
+	uint64_t end = (uint64_t)physical + length;
+	unsigned dropped = 0;
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; port_vulkan_state > 0 && length && i < PORT_VULKAN_IMAGES; i++)
+	{
+		struct port_vulkan_image *image = &port_vulkan_images[i];
+		if (image->used && image->physical < end &&
+			physical < (uint64_t)image->physical + (uint64_t)image->pitch * image->height)
+		{
+			port_vk_image_destroy(image);
+			dropped++;
+		}
+	}
+	port_target_counts.memory_handed_on++;
+	port_target_counts.images_dropped += dropped;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return dropped;
+}
+
+/* the runtime's call (host_memory.h): after each change of protection it
+   made, with the game's address (physical | 0x80000000, the range rounded
+   out to whole pages) and the game's protection word, on the game's thread
+   that asked, with no runtime lock held */
+static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
+{
+	(void)protection;
+	if (length > 0xffffffffu)
+		length = 0xffffffffu;
+	port_vulkan_handed_on(port_video_physical(address), (DWORD)length);
+}
+
+unsigned long port_vulkan_images_dropped(void)
+{
+	return port_target_counts.images_dropped;
 }
 
 void port_vulkan_forget_all(void)

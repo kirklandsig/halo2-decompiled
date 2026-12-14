@@ -441,6 +441,33 @@ static DWORD cube_texel(DWORD face, DWORD x, DWORD y)
 	return 0xff000000u | ((face * 40 + 20) << 16) | ((x * 60 + 10) << 8) | (y * 60 + 10);
 }
 
+/* a volume's texel as the test fills it (round 343): the column in the
+   red, the row in the green, the slice in the blue, steps of 60 so two
+   neighbours weighed by a half are a whole byte */
+static DWORD volume_texel(DWORD x, DWORD y, DWORD z)
+{
+	return 0xff000000u | ((x * 60 + 10) << 16) | ((y * 60 + 10) << 8) | (z * 60 + 10);
+}
+
+/* a swizzled volume's order, as the public descriptions of the graphics
+   unit give it: a column bit, a row bit and a slice bit in turn from the
+   lowest, while each side has bits */
+static DWORD swizzled3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
+{
+	DWORD offset = 0;
+	int place = 0;
+	for (DWORD bit = 1; bit < width || bit < height || bit < depth; bit <<= 1)
+	{
+		if (bit < width)
+			offset |= ((x & bit) ? 1u : 0u) << place++;
+		if (bit < height)
+			offset |= ((y & bit) ? 1u : 0u) << place++;
+		if (bit < depth)
+			offset |= ((z & bit) ? 1u : 0u) << place++;
+	}
+	return offset;
+}
+
 /* a cube map with levels as the test fills it, each level of each face in
    one colour: the face in the red, the level in the green (falling) and
    in the blue (rising), so two levels weighed give a colour between */
@@ -671,6 +698,73 @@ int main()
 		TEST_CHECK("pixel", "the wrap (1) starts the texture again", same);
 		D3DDevice_SetTexture(0, NULL);
 		D3DResource_Release(texture);
+	}
+	{
+		/* a point sprite as the weather draws its points (unknown_02b400.cpp:
+		   point sprites on, a point's size through the vertex program;
+		   function_39780's pixel program for points: stage 3 reads a flat
+		   texture, and the colour is the vertex colour times that texel):
+		   the sprite's texture coordinates run across the square on stage 3,
+		   0, 0 at its top left, so a 4 x 4 texture point-filtered over a
+		   point 8 pixels square gives each texel 2 x 2 pixels. The program
+		   is the test's own: v3's first part to the point size output (6),
+		   then the game's ending (own_program_tail) */
+		D3DTexture *sprite = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+		D3DLOCKED_RECT locked;
+		D3DTexture_LockRect(sprite, 0, &locked, NULL, 0);
+		for (DWORD y = 0; y < 4; y++)
+			for (DWORD x = 0; x < 4; x++)
+				((DWORD *)locked.pBits)[swizzled(x, y, 4, 4)] = 0xff000000u | ((x * 80 + 10) << 16) | ((y * 70 + 5) << 8) |
+					(x * 16 + y * 4);
+		D3DTexture_UnlockRect(sprite, 0);
+		static DWORD sized[1 + 5 * 4];
+		sized[0] = 5u << 16;
+		sized[1] = 0;
+		sized[2] = (1u << 21) | (3u << 9) | 0x1bu;
+		sized[3] = 2u << 26;
+		sized[4] = (0xfu << 12) | (1u << 11) | (6u << 3);
+		own_program_tail(sized + 5);
+		D3DDevice_LoadVertexShaderProgram(sized, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		set_text_registers(1.0f, 1.0f);
+		/* function_39780 (points) */
+		memset(&g_program, 0, sizeof(g_program));
+		g_program.PSCombinerCount = 0x11101;
+		g_program.PSTextureModes = 1u << 15;
+		g_program.PSAlphaOutputs[0] = 0xc0;
+		g_program.PSRGBOutputs[0] = 0xc0;
+		g_program.PSRGBInputs[0] = 0xc4cb0000;
+		g_program.PSAlphaInputs[0] = 0xd4db1010;
+		g_program.PSC0Mapping = 0xffffffff;
+		g_program.PSC1Mapping = 0xffffffff;
+		g_program.PSFinalCombinerInputsABCD = 0x0c200000;
+		g_program.PSFinalCombinerInputsEFG = 0x1c80;
+		g_program.PSFinalCombinerConstants = 0x1ff;
+		D3DDevice_SetPixelShaderProgram(&g_program);
+		D3DDevice_SetTexture(3, (D3DBaseTexture *)sprite);
+		sampler_states(3, 1);
+		D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, TRUE);
+		D3DDevice_Begin(D3DPT_POINTLIST);
+		D3DDevice_SetVertexData4f(3, 8.0f, 0.0f, 0.0f, 1.0f);
+		corner(404.0f, 124.0f, 1.0f, 0xffffffff);
+		D3DDevice_End();
+		D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, FALSE);
+		for (DWORD y = 0; y < 8; y++)
+			for (DWORD x = 0; x < 8; x++)
+				expect_pixel(400 + x, 120 + y, 0xffffffffu, 0xff000000u | (((x / 2) * 80 + 10) << 16) |
+					(((y / 2) * 70 + 5) << 8) | ((x / 2) * 16 + (y / 2) * 4));
+		bool same = backend_holds_expected();
+		if (!same)
+			show_difference("point sprite");
+		TEST_CHECK("pixel", "a point sprite 8 pixels square (the program's point size): stage 3's coordinates run "
+			"across it from its top left, each texel of a 4 x 4 texture over 2 x 2 pixels (function_39780's program "
+			"for points)", same);
+		D3DDevice_SetTexture(3, NULL);
+		D3DResource_Release(sprite);
+		/* the program and pixel program the blocks after it draw with */
+		D3DDevice_LoadVertexShaderProgram(game_program, 0);
+		D3DDevice_SelectVertexShaderDirect(NULL, 0);
+		plain_program(1, 8);
 	}
 	{
 		/* a palette texture (0x0b, swizzled 4 x 4) through the stage's
@@ -1949,6 +2043,172 @@ int main()
 				show_difference("cube map on a flat stage");
 			TEST_CHECK("pixel", "a cube map on a stage whose mode reads a flat texture is read as its first face: the "
 				"texel at the two coordinates, and the face's levels where it is drawn small", same);
+			{
+				/* round 343: a flat texture on a stage whose mode reads a
+				   cube map is every face of it. A 4 x 4 flat texture (the
+				   cube map test's texels, face 0's) and two directions with
+				   the point filter, one direction over each quad: 1, 0.25,
+				   -0.25 is the +x face at 0.625, 0.375 (texel 2, 1), and
+				   0.5, 0.25, -1 the -z face at 0.25, 0.375 (texel 1, 1) */
+				D3DTexture *flat = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+				D3DLOCKED_RECT locked;
+				D3DTexture_LockRect(flat, 0, &locked, NULL, 0);
+				for (DWORD y = 0; y < 4; y++)
+					for (DWORD x = 0; x < 4; x++)
+						((DWORD *)locked.pBits)[swizzled(x, y, 4, 4)] = cube_texel(0, x, y);
+				D3DTexture_UnlockRect(flat, 0);
+				plain_program(3, 8);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
+				sampler_states(0, 1);
+				float const plus_x[4][4] = { { 1.0f, 0.25f, -0.25f, 1.0f } }, minus_z[4][4] = { { 0.5f, 0.25f, -1.0f, 1.0f } };
+				unsigned long kinds[4], kinds_after[4];
+				port_pixel_kind_counts(kinds);
+				coordinate_quad(20, 110, 28, 118, plus_x);
+				expect_rectangle(20, 110, 28, 118, 0xffffffffu, cube_texel(0, 2, 1));
+				coordinate_quad(30, 110, 38, 118, minus_z);
+				expect_rectangle(30, 110, 38, 118, 0xffffffffu, cube_texel(0, 1, 1));
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("flat texture on a cube stage");
+				port_pixel_kind_counts(kinds_after);
+				TEST_CHECK("pixel", "a flat texture on a stage whose mode reads a cube map is read as every face of it: "
+					"the +x face's and the -z face's places read its texels (each draw counted)",
+					same && kinds_after[0] == kinds[0] + 2);
+				D3DDevice_SetTexture(0, NULL);
+				D3DResource_Release(flat);
+			}
+			{
+				/* round 343: volumes, mode 2 (the stage's three coordinates
+				   over q). A 4 x 4 x 4 volume as function_1d0e0 makes its
+				   own (function_015a60's creation, one level), swizzled,
+				   the test's texels in the public order; an 8 x 8 x 8 one
+				   with four levels, each level in one colour */
+				D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(4, 4, 4, 1, 0, (D3DFORMAT)0x06,
+					D3DRTYPE_VOLUMETEXTURE);
+				D3DVolumeTexture *levels = (D3DVolumeTexture *)D3DDevice_CreateTexture2(8, 8, 8, 4, 0, (D3DFORMAT)0x06,
+					D3DRTYPE_VOLUMETEXTURE);
+				D3DLOCKED_BOX box;
+				TEST_CHECK("pixel", "volumes of 4 x 4 x 4 (one level) and 8 x 8 x 8 (four levels) are made",
+					volume != NULL && levels != NULL);
+				D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0);
+				for (DWORD z = 0; z < 4; z++)
+					for (DWORD y = 0; y < 4; y++)
+						for (DWORD x = 0; x < 4; x++)
+							((DWORD *)box.pBits)[swizzled3(x, y, z, 4, 4, 4)] = volume_texel(x, y, z);
+				D3DVolumeTexture_UnlockBox(volume, 0);
+				for (UINT level = 0; level < 4; level++)
+				{
+					DWORD size = 8u >> level;
+					D3DVolumeTexture_LockBox(levels, level, &box, NULL, 0);
+					for (DWORD i = 0; i < size * size * size; i++)
+						((DWORD *)box.pBits)[i] = level_texel(0, level);
+					D3DVolumeTexture_UnlockBox(levels, level);
+				}
+				plain_program(2, 8);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
+				sampler_states(0, 1);
+				D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 3);
+				unsigned long kinds[4], kinds_after[4];
+				port_pixel_kind_counts(kinds);
+				/* the point filter at texel centres, over q = 2 too */
+				static DWORD const at[5][3] = { { 0, 0, 0 }, { 3, 1, 2 }, { 1, 2, 3 }, { 2, 3, 1 }, { 3, 3, 3 } };
+				for (int i = 0; i < 5; i++)
+				{
+					float q = i == 4 ? 2.0f : 1.0f;
+					float const place[4][4] = { { ((float)at[i][0] + 0.5f) / 4.0f * q, ((float)at[i][1] + 0.5f) / 4.0f * q,
+						((float)at[i][2] + 0.5f) / 4.0f * q, q } };
+					coordinate_quad(40.0f + 10.0f * (float)i, 110, 48.0f + 10.0f * (float)i, 118, place);
+					expect_rectangle(40 + 10 * i, 110, 48 + 10 * i, 118, 0xffffffffu,
+						volume_texel(at[i][0], at[i][1], at[i][2]));
+				}
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("volume texels");
+				port_pixel_kind_counts(kinds_after);
+				TEST_CHECK("pixel", "a volume under mode 2 through the point filter: the texel at the three coordinates "
+					"over q, in the swizzled volume's order (read in memory unless the backend draws alone)",
+					same && (drawing && !checking ? kinds_after[3] == kinds[3] : kinds_after[3] >= kinds[3] + 5 * 64));
+				/* the linear filter between two slices: at texel centres
+				   across and down and half-way between slices 1 and 2 the
+				   eight texels weighed give the two slices' mean; and the
+				   third address mode: 1.5 clamped is slice 3, wrapped (1)
+				   1.375 is slice 1, mirrored (2) 1.125 is slice 3, on the
+				   border (4) the stage's border colour */
+				sampler_states(0, 2);
+				float const middle[4][4] = { { 0.375f, 0.625f, 0.5f, 1.0f } };
+				coordinate_quad(90, 110, 98, 118, middle);
+				expect_rectangle(90, 110, 98, 118, 0xffffffffu, 0xff000000u | (70u << 16) | (130u << 8) | 100u);
+				sampler_states(0, 1);
+				static DWORD const modes[4] = { 3, 1, 2, 4 };
+				static float const ws[4] = { 1.5f, 1.375f, 1.125f, 1.5f };
+				static DWORD const slices[4] = { 3, 1, 3, 0 };
+				D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff336699u);
+				for (int i = 0; i < 4; i++)
+				{
+					D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, modes[i]);
+					float const place[4][4] = { { 0.125f, 0.875f, ws[i], 1.0f } };
+					coordinate_quad(100.0f + 10.0f * (float)i, 110, 108.0f + 10.0f * (float)i, 118, place);
+					expect_rectangle(100 + 10 * i, 110, 108 + 10 * i, 118, 0xffffffffu,
+						modes[i] == 4 ? 0xff336699u : volume_texel(0, 3, slices[i]));
+				}
+				D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 3);
+				D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0);
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("volume filter and address modes");
+				TEST_CHECK("pixel", "a volume through the linear filter weighs two slices, and the third address mode "
+					"clamps, wraps, mirrors and gives the border colour", same);
+				/* a volume on a stage whose mode reads a flat texture: its
+				   first slice; a flat texture on a stage whose mode reads a
+				   volume: one slice (clamped, any third coordinate) */
+				port_pixel_kind_counts(kinds);
+				plain_program(1, 8);
+				float const first[4][4] = { { 0.625f, 0.375f, 0.9f, 1.0f } };
+				coordinate_quad(140, 110, 148, 118, first);
+				expect_rectangle(140, 110, 148, 118, 0xffffffffu, volume_texel(2, 1, 0));
+				D3DTexture *flat = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+				D3DLOCKED_RECT locked;
+				D3DTexture_LockRect(flat, 0, &locked, NULL, 0);
+				for (DWORD y = 0; y < 4; y++)
+					for (DWORD x = 0; x < 4; x++)
+						((DWORD *)locked.pBits)[swizzled(x, y, 4, 4)] = cube_texel(1, x, y);
+				D3DTexture_UnlockRect(flat, 0);
+				plain_program(2, 8);
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
+				coordinate_quad(150, 110, 158, 118, first);
+				expect_rectangle(150, 110, 158, 118, 0xffffffffu, cube_texel(1, 2, 1));
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("volume and flat stages");
+				TEST_CHECK("pixel", "a volume on a stage whose mode reads a flat texture is read as its first slice, and a "
+					"flat texture on a stage whose mode reads a volume as one slice (each draw counted)",
+					same && (port_pixel_kind_counts(kinds_after), kinds_after[1] == kinds[1] + 1) &&
+					kinds_after[2] == kinds[2] + 1);
+				/* a volume's levels: the first two coordinates changing r
+				   texels a pixel read level log2 r (the point mip filter),
+				   each level its own depth deep */
+				D3DDevice_SetTexture(0, (D3DBaseTexture *)levels);
+				sampler_states(0, 1);
+				static float const rates[3] = { 0.5f, 2.0f, 4.0f };
+				static DWORD const found[3] = { 0, 1, 2 };
+				for (int i = 0; i < 3; i++)
+				{
+					float span = rates[i] * 16.0f / 8.0f;
+					float const left[4][4] = { { 0.0f, 0.5f, 0.3f, 1.0f } }, right[4][4] = { { span, 0.5f, 0.3f, 1.0f } };
+					edge_quad(170.0f + 20.0f * (float)i, 110, 186.0f + 20.0f * (float)i, 118, 1000, 1000, left, right);
+					expect_rectangle(170 + 20 * i, 110, 186 + 20 * i, 118, 0xffffffffu, level_texel(0, found[i]));
+				}
+				same = backend_holds_expected();
+				if (!same)
+					show_difference("volume levels");
+				TEST_CHECK("pixel", "a volume's mip levels: half a texel a pixel reads level 0, 2 level 1, 4 level 2",
+					same);
+				D3DDevice_SetTexture(0, NULL);
+				D3DResource_Release(flat);
+				D3DResource_Release(volume);
+				D3DResource_Release(levels);
+				plain_program(3, 8);
+			}
 
 			/* the dot-product reads. function_023540's modes (0x2621): stage
 			   2's flat texture, 8 x 8 with four levels, at the products of
@@ -2459,7 +2719,9 @@ int main()
 			TEST_CHECK("pixel", "random texels through the linear and point filters between texels, under the four "
 				"address modes, magnified and minified (two levels weighed), with and without the alpha test: the "
 				"alpha test keeps some pixels out and lets others through, and the frame the backend drew is the "
-				"software path's pixel for pixel", apart == 0 && kept_out > 1000 && drawn > 1000);
+				"software path's pixel for pixel (at most a step apart where the host device weighs, "
+				"HALO2_PORT_VULKAN_HOST_WEIGHING)",
+				(checking && !port_vulkan_weighs() ? most <= 1 : apart == 0) && kept_out > 1000 && drawn > 1000);
 		}
 		memcpy(g_expected, g_read, bytes);
 		D3DResource_Release(levels);
@@ -2581,7 +2843,8 @@ int main()
 			TEST_CHECK("pixel", "random sources blended over random ground under every blend factor and operation, "
 				"the blend colour and a colour write mask among them: the frame the backend drew is the software "
 				"path's pixel for pixel where the shaders blend themselves (at most a few steps apart where the host "
-				"device blends)", checking && !port_vulkan_blending_shapes() ? most <= 4 : apart == 0);
+				"device blends or weighs)",
+				checking && !(port_vulkan_blending_shapes() && port_vulkan_weighs()) ? most <= 4 : apart == 0);
 		}
 		memcpy(g_expected, g_read, bytes);
 		D3DResource_Release(random);
@@ -2615,9 +2878,10 @@ int main()
 				"without the backend no draw goes through its pixel stage",
 				drawing ? c[0] > 50 && c[1] + c[2] + c[3] + c[4] + c[5] == 0 : c[0] == 0);
 			TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
-				"where the host device blends, none where the shaders blend themselves; no depth buffer a depth step "
-				"apart (the test's depths come out exact)",
-				c[14] == (checking && !blending ? 1u : 0u) && c[15] == 0);
+				"where the host device blends, none where the shaders blend themselves (and weigh: some where the "
+				"host device weighs); no depth buffer a depth step apart (the test's depths come out exact)",
+				(checking && !port_vulkan_weighs() ? c[14] <= 4 : c[14] == (checking && !blending ? 1u : 0u)) &&
+					c[15] == 0);
 			printf("backend pixel stage: %lu draws, %lu left to the software path, %lu texture images, %lu uploads, "
 				"%lu samplers, %lu pipelines; checked pixels one step apart %lu, two to four %lu, more %lu\n", c[0],
 				c[1] + c[2] + c[3] + c[4] + c[5], c[6], c[7], c[8], c[9], c[11], c[12], c[13]);
