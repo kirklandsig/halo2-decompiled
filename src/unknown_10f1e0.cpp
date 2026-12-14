@@ -2883,6 +2883,20 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `bool dual_wielding` + `id` locals for `104`/`108`/`10c`/`110` 852 (`3449 B, fr=0xd8`); commuted `bounds_112070` +
 // non-inline `function_0b6760` on all 4 channels 880 (`3353 B, 47 calls, 1 caveat`). Still BLOCKED-BY overlay-loop
 // `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GC r75 (15 compiled untried single-file fast trials with all 6 matched peers 0x10f890, 0x111590, 0x1130f0,
+// 0x113410, 0xb6760 and 0xcd660 MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, fr=0xd4, al=293,
+// mk=143; body unchanged): on 677, typed `s_unit_definition` from `object_tag_definitions.h` and `while (i < 3)`
+// overlay loop tie 677 (identical code); `state->channel_start` at all 5 non-zero sites 679 (`3403 B`, loop
+// `channel_play` still expanded), + `id` copied inside `if` (`do/while` / `for`) 708 / 789 (`fr=0xd0`/`0xcc`,
+// `for` expands `0x11df30` with `channel_play` still expanded); `for (++i)` + two-step ratio 736 (`3346 B, fr=0xd0,
+// 2 fpatan`); `cross3f` / `cross3f_staged` alone 750 / 742 (`fr=0xdc`); single `channel_dc.sample` with local weight
+// 745 (`fr=0xd8`); calling existing `function_1427f0` (`/Ob1`) 1060 (`3039 B`, stays a call). On the held `617` base
+// (`3417 B, fr=0xd4, +0x2b4, 2 fpatan`, match-only): `matrix3x3` 2-stmt `project_112070` (`(k*z + j*y)` then `+= x*i`)
+// ties 617 (`al=30, mk=12`); `state->channel_start` at all 5 non-zero sites + `function_1427f0`-style returning
+// `project_112070` 606 (`3408 B`, confirms retail checks `has_graph()` at single-wield `0x10c`), + `while (i < 3)` 646
+// (`0 fpatan`, confirming only `for`-header step expands `0x11df30`), + `id` copied inside `if` / direct `overlays[i]`
+// 676 / 677 (`fr=0xd0`, loop `channel_play` still expanded). Still BLOCKED-BY overlay-loop `channel_play` expansion
+// and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4044,6 +4058,19 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // all tie 557 (identical code); ternary `local_4`/`local_5` init 693 (`2588 B`); tracking `local_28` inside `if
 // (function_111651)` 696 (`0xdd360` DIFF), with flag `local_30 = false` 707 (`2596 B, fr=0x80, +0x28`). Still
 // BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body unchanged at 557.
+// M3 lane GB r139 (15 untried compiled single-file fast trials with all 12 matched peers 0x111590, 0x113910, 0x10eef0,
+// 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 MATCH every run; control 557
+// at 2573/2577 B, +0x0, fr=0x7c, ins=703/703, al=178, mk=69; body unchanged): nested request `if`s, pelvis object local,
+// `while` periodic weapon loop, nested periodic resource guard with `stored_names` pointer, and tail `unit_index =
+// arg_0` local across all 13 tail calls all tie 557 (identical code); swapped `!(local_2->unknown6e & 1)` first on
+// main's ternary 557 (`al=180, mk=71`); `is_idle` bool local before clear guard 556 (`2573 B, al=175, mk=69`, -1 under
+// bar); dropping `active_flags` in `channel_9c` and `channel_bc` only 558 (`2575 B, mk=62`); a local for the state
+// mode in the parent arm 603; `local_23` ahead of `local_21` with `(short)local_17 + 1` 615 (`2574 B`); `local_30 =
+// !local_28` with `local_28` kept 615 (`2595 B, +0x28, fr=0x80, 701/703 insns`) and `need_change` + `local_30 =
+// local_6 || !local_28` 633 (`2609 B, +0x28, fr=0x80`); re-fetching `UNIT_ANIMATION_CONTROL` in `channel_9c` only 620
+// (`2586 B`), in `channel_dc`+`channel_9c` 628 (`2588 B`); dropping `local_33` and `local_34` while keeping `local_36`
+// 710 (`2654 B`). Still BLOCKED-BY contributor `0xe6a20` and `0x10eea0`/`0x10ee70` free-function signatures. Body
+// unchanged at 557.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

@@ -785,6 +785,25 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // fixed-contact entry guard testing the object's damageable flag ahead of the immovable flag 822 (al=352; retail
 // tests immovable first). The two tail loops differ only in scratch order around the register argument (retail loads
 // the 0x184060 surface index into EAX and reloads EAX for the first argument after the pushes). Body unchanged.
+// M3 lane GC r75 (18 compiled untried single-file fast trials with all 12 matched peers 0x20670, 0xd66d0, 0xe58e0,
+// 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0, 0x1da9e0 and 0xbc5e0 MATCH and 0 caveats
+// every run; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=246, mk=105; body unchanged): on 822,
+// `valid_index_u16(long const &)`, direct `(dword)` `< 16` bounds paired with five file-local 2-return inline helpers
+// (contact damage flag, fixed/keyframed body tests, 0.001f threshold and optional component lookup; keeps `im=2`
+// without `valid_index_u16` while `damage_entry_count` still CSE-loads into `eax` before `cmp`, proving `im=2` itself
+// triggers the `eax` load), `if (other_immovable && !(max_fixed_impulse > effective_impulse))`, plain `inline`
+// `havok_rigid_body_clamped_mass`, and swapped force-block `+0x14` adds all tie 822 (`al=246..247`); direct
+// `damage_entry_count` bound only with three 2-return helpers 823; 2-stmt `contact_effective_impulse` (`scaled *
+// impulse`) 823; nested `if (!(max_fixed_impulse > effective_impulse))` 827 (`al=463`); byte-shift `0x10a` immune bit
+// 849 (`ins=1070`); `((byte)~(byte)flags >> 5) & 1` with `valid_index_u16(long const &)` or with the direct-bound
+// 2-return helpers both 896 (`3643 B, mk=101`); 2-return `if` `havok_rigid_body_clamped_mass` 900 (`3707 B`). On the
+// held `0xc5c` + `((byte)~(byte)flags >> 5) & 1` lead (`800`, `3691 B, +0xf0, al=144, mk=30`, match-only):
+// `valid_index_u16(long const &)` and direct `(dword)` bounds with the five 2-return helpers both tie 800 (`im=2`,
+// `eax` still loaded before `cmp eax, 0x10`); adding nested `if (!(max_fixed_impulse > effective_impulse))` 798
+// (`3691 B, +0xf0, ins=1075, mk=31`); 2-return `havok_rigid_body_clamped_mass` 856 (`3723 B`); direct
+// `damage_entry_count` only with three 2-return helpers 811 (`+0xd9`); on the `810` `shr/not` lead, naming the
+// velocity pointer before `magnitude3d` with `valid_index_u16(long const &)` ties 810 (`3691 B, +0xd9, mk=36`). Body
+// unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

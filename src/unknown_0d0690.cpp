@@ -2623,6 +2623,26 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // needs the guarded countdown, moved inputs, square, pins and scales and changed product order
 // and grouping. 2190 B, exit distance at +0x19, then the rotation starts at i instead of k.
 // The first multiplies of direction0 and color1.red still differ.
+// AC733. copy_vector on the normal restores the i, j, k x87 sum through FSTP ST(3): 414 at
+// 2197 B in the full check, 0 lost. Held: copy_vector is an inline helper defined in another
+// file, so it first moves to a shared header both files include.
+// The second sum starts with j then k. The two lengths still use opposite slots.
+// copy_vector on adjusted / primary / direction2 515/562/570. The latter two lose
+// 0x3db00 and 0x3dfe0. magnitude3d on the copy 569 raises 0xd4080 to 413.
+// particle_direction_squared_2b alone / with the transfer 518/418. function_227811
+// on the local normal alone / with the transfer 518/418. function_1d3fc1 on direction0 /
+// normal / both 528/521/529. function_1d24a1 on direction0 / query / both 532/518/522.
+// Doubling via scale_particle_vector_2b / scale_vector_by_double / function_206096
+// 524/584/519. function_206096 on paired / all sampled scales 570/570 loses both callers.
+// Reflected vector3f 450. function_2922b3 on luminance / clipped k / both 452/523/506.
+// Accumulated first / second / both luminances 525/525/450, on grouped 79 303/303/79.
+// function_29c9ee / function_293133 on direction2 519/557, on grouped 79 285/347.
+// The 285 reloads k and matches the first product, then schedules j before FSIN.
+// On that blend a separate angle 284, copy_vector on the normal 516. Separate turn
+// inputs and output with function_227811 and vector_basis_cross / function_25a131 /
+// matrix_cross / cross3f_staged 249/300/249/249. NOT kept: order and one-caller helper.
+// The 285 held as a patch needs the guarded countdown, moved inputs, pins and scales
+// and regrouped color products. Both red scale multiplies still start with color loads.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
