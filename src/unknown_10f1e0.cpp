@@ -2883,6 +2883,20 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // `bool dual_wielding` + `id` locals for `104`/`108`/`10c`/`110` 852 (`3449 B, fr=0xd8`); commuted `bounds_112070` +
 // non-inline `function_0b6760` on all 4 channels 880 (`3353 B, 47 calls, 1 caveat`). Still BLOCKED-BY overlay-loop
 // `channel_play` expansion and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
+// M3 lane GC r75 (15 compiled untried single-file fast trials with all 6 matched peers 0x10f890, 0x111590, 0x1130f0,
+// 0x113410, 0xb6760 and 0xcd660 MATCH and 0 caveats every run; control 677 at 3405/3403 B, +0x24, fr=0xd4, al=293,
+// mk=143; body unchanged): on 677, typed `s_unit_definition` from `object_tag_definitions.h` and `while (i < 3)`
+// overlay loop tie 677 (identical code); `state->channel_start` at all 5 non-zero sites 679 (`3403 B`, loop
+// `channel_play` still expanded), + `id` copied inside `if` (`do/while` / `for`) 708 / 789 (`fr=0xd0`/`0xcc`,
+// `for` expands `0x11df30` with `channel_play` still expanded); `for (++i)` + two-step ratio 736 (`3346 B, fr=0xd0,
+// 2 fpatan`); `cross3f` / `cross3f_staged` alone 750 / 742 (`fr=0xdc`); single `channel_dc.sample` with local weight
+// 745 (`fr=0xd8`); calling existing `function_1427f0` (`/Ob1`) 1060 (`3039 B`, stays a call). On the held `617` base
+// (`3417 B, fr=0xd4, +0x2b4, 2 fpatan`, match-only): `matrix3x3` 2-stmt `project_112070` (`(k*z + j*y)` then `+= x*i`)
+// ties 617 (`al=30, mk=12`); `state->channel_start` at all 5 non-zero sites + `function_1427f0`-style returning
+// `project_112070` 606 (`3408 B`, confirms retail checks `has_graph()` at single-wield `0x10c`), + `while (i < 3)` 646
+// (`0 fpatan`, confirming only `for`-header step expands `0x11df30`), + `id` copied inside `if` / direct `overlays[i]`
+// 676 / 677 (`fr=0xd0`, loop `channel_play` still expanded). Still BLOCKED-BY overlay-loop `channel_play` expansion
+// and contributor `/Ob1` `0xcd660`. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
