@@ -8184,6 +8184,11 @@ extern dword g_4b843c;
 // resource, named tag halfwords, test_bit or a bitfield for group bit 10, RGB views of the stored pair and a
 // bool active field each give 3. A byte enable gives 119 (ret 0xc), a word tag 95 (movzx). Held as a patch
 // because 0x24cf66 again loses its match at +0x3bd (2).
+// Direct fields with 0xc1d90's frame and shape types, the index and tag paired as at 0x31660, a signed camera
+// rectangle, a pass subrecord or an extended view context each score 3. Byte and word setters score 255 and 169.
+// Bitfields for bits 1 and 3 score 255 with either mask type (signed gives sar). A separate eight-byte record
+// at 0x4ba014 scores 3 at 939 bytes, still EAX and EDX reversed at +0x44. Held as a patch because 0x24cf66
+// matches in the preview but reverses the two loads at +0x3bd in the full image (2).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
