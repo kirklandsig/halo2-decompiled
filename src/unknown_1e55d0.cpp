@@ -1136,6 +1136,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // a `point3f const *origin` local all tie `36` (`1164 B, +0x175`), and existing `vector3f_add_scaled` scores `38`
 // (`1164 B, +0x175`), confirming local symbol count/name parity does not flip `movss xmm0, [ebx]; mulss xmm0, xmm2` to
 // retail's `movaps xmm0, xmm2; mulss xmm0, [ebx]`. Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r142 (13 untried compiled fast trials + 1 repro with all 14 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and 0xdc370 MATCH
+// except where noted; control 262 at 1192/1164 B, +0xbb; body unchanged): on clean HEAD (6), tail-only `shape` local
+// after `same` 243 (`1172/1164 B`, NOT kept: caches `INPUT_SHAPE(input)` in `ESI` across virtual calls where retail
+// re-reads `[edi+0x14c]` before each `v5()` call), file-local non-forceinline 3-arg velocity helper and typed
+// object-move macro view both tie 262 (`1192 B`), `thiscall` shape-membership method on a component view 280
+// (`1224 B`), 5-arg typed `c_z_capsule_temp const *` capsule helper with scalar component/filter/flags 288 (`1208 B,
+// +0x5b`), and dropping the named `velocity` reference 293 (`1196 B, +0xe`, breaks `0x118700=141`). On the held
+// `shape`-helper + shift-flag patch without `&physics` (`223` at `1224 B` with `__forceinline` 2-level move helper; 7
+// untried): local `g_510c54` pointer inside the `0x20` block, `origin` pointer ahead of `rate`, both together,
+// non-forceinline 3-arg velocity helper, and early-initialized `rate = 1.0f` all tie `223` (same `movss xmm0, [ebx];
+// mulss xmm0, xmm2`), `position += rate * velocity` 270 (`1244 B`), and dropping the `velocity` reference 289
+// (`1220 B, +0xe`, breaks `0x118700=141`). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
