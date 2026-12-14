@@ -3235,6 +3235,29 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // query and slope / z 383/383/10 each. At 10 movement still precedes count
 // and z adds to radius. Held as patches. NOT kept: order, count dispatch,
 // one-use step bit, one-caller helpers, grouped inputs and tangent grouping.
+// subtract_points3f for step / relative / both / plane / all differences
+// 410/410/410/468/468. square_root for desired alone / with vector3f_scale /
+// also subtract_points3f throughout 410/410/468. function_28e65d 410.
+// Signed plane correction by function_28f521 with separate / output / returned
+// scale 409 each, below threshold. function_28f500 on output / copy 446/515.
+// Adding into direction 435 gets zero and direction.i/j in XMM6 and XMM6/7
+// but negates the scale at 0x1f2897. In place, subtract_points3f /
+// function_28e774 / scaled_difference3f on separate or returned scale 505
+// each, frame 0x60. point_offset_along_vector / vector3f_assign 417/504.
+// function_184441 on motion / desired / candidate / tangent / speed / tangent
+// square with lighting_normalize_ordered 449/416/410/410/410/410, three
+// horizontal sums / three projections / all six 416/410/447.
+// On the held 4, radius member pointer at height / queries / both 10/12/12,
+// z member pointer alone / with radius value / member / movement 10 each.
+// Radius refreshed after publication / before query / saved 110/12/106,
+// address 363/10/110. Both carried addresses load size before movement and
+// z into XMM7 but add 0xc in EAX. The 363 costs the caller. function_28f521
+// into center / offset by initializer 97/16, vector3f_assign 107/10,
+// function_28f500 99/14, vector3f_scale 103/8. At 8 radius still precedes z.
+// Elevation by function_184441 / dot3f / shape_dot / basis_dot_xzy /
+// plane_distance_to_point 212/212/311/312/208, caller 103 each. Held as
+// patches. NOT kept: order, count dispatch, one-use step bit, one-caller
+// projections and sum, and tangent grouping.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
