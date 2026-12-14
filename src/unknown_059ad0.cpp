@@ -5353,6 +5353,20 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `if (acknowledge) goto accept; return result;` behind wrapper 243, `accept:` inside `state == 8` + `!proceed` wrapper
 // 335, split `if (same || better) { result = true; return result; }` on `!proceed` wrapper 244. None emitted `mov al,
 // 1; mov [esp+0xb], al`. Body unchanged at 295.
+// M3 lane GC r73 (28 untried compiled fast trials across 2 batches with all 7 matched peers 0x5e3f0, 0x58d90, 0x58d20,
+// 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a, fr=0xd8; body unchanged):
+// on clean HEAD (6 untried), dropping `transition` or `map` locals both tie 295 (`al=143/148`), dropping `state` local
+// 299 (`+0x16`), dropping `remote` 300, dropping `local` 321 (`1280 B`), and `state > 2 && state <= 8` with `else {
+// *reason = 2; goto done; }` 368 (`1247 B`). On the match-only `proceed`/`acknowledge` base (12 untried): setting
+// `result = true;` in both arms of `if (same || better)`, separate `same`/`better` arms, `if (!same && !better)`,
+// `if/else if/else`, or `return (result = true)` jump-threads the store into the update blocks (`311`/`326`, `+0x8`,
+// `xor=0`); `bool ok = true; result = ok; if (same) return ok; if (better) return ok;` 303, kept `return result` 302,
+// and `kept_exit:` label above `accept:` 316 (`xor=0`). On the 3-flag `proceed`/`acknowledge`/`silent` base with
+// `owner` (10 untried, zero `goto accept;`): `if (!result) { if (acknowledge) { ... result = true; } else if (silent)
+// result = true; }` (either arm order) 204 (`1247 B, xor=0`), `acknowledge` setting `silent = true` (inside or ahead of
+// `if (!result)`) 207 (`xor=0`), returning inside `if (!result)` 218/353/343, `state == 8` pre-setting `silent` 352,
+// both-arm `result = true` 248, and without `bool invalid` 356. None emitted `mov al, 1; mov [esp+0xb], al`. Body
+// unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
