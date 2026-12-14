@@ -3850,6 +3850,20 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // member by member 623; case 2's copy straight from the actor's +0x4d8 607 (2400 B); the tail's pair typed `vector2f`
 // 399 (same code); case 2's type-19 test as `!= 19` with the arms swapped 394 (a positional artefact: main's block
 // order there is retail's already; not kept). Body unchanged.
+// M3 lane GC r80 (19 untried compiled fast trials + 1 inline-depth diagnostic + 2 repros with 0x110ab0, 0x258a00,
+// 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51,
+// actor in EBX, al=157, mk=106; body unchanged): on HEAD: ternary jump-direction copy from `g_468778` 630 (`2412 B,
+// +0x9, actor in EDI`); `point2f const *` jump-direction ternary from `g_468778` 439 (`2412 B, +0x51, EBX`); `0.7f *`
+// and `0.5f *` left-hand constants, `!unknown270` + De Morgan `!(function_1f86f0 || function_1f8660 || function_1f8720)`,
+// case 20 `found` local across aim/look stores, a file-local inline target-pair setter in case 20, a typed jump-block
+// pointer at `+0x464`, split case 12 `&= ~8; &= ~0x10;`, and a file-local force-inline case-2 turn helper all tie 399
+// (same code). On the exact-size `2396/2396 B` retail-shaped base (repro 488 at `+0x9, EDI, al=177, mk=55`): ternary
+// jump-direction copy 610 (`mk=67`), pointer ternary 491 (`mk=70`), typed `+0x464` jump pointer / force-inline case-2
+// turn helper / `local_1->command.*` everywhere / inline case-20 target-pair setter / `#pragma inline_depth(1)` diag
+// all tie 488 (same code, `EDI`), 2-site force-inline facing-publish helper 488 (`mk=60, EDI`), plain `inline` case-2
+// turn helper outlines at 774 (`2236 B, EDI`). On the jump-velocity + jump-flag `EBX` base (repro 222 at `2400/2396 B,
+// +0x5c, EBX, al=67, mk=29`): inline `j*y + x*i` case-2 dot 356 (`2404 B, +0x51, EBX`); dropping the jump-flag local
+// with the `g_468778` ternary copy flips back to `EDI` at 490 (`2396 B`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

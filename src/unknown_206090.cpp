@@ -1783,6 +1783,19 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // saves, 6051 B). Direct tangent 1618, vector3f_assign for velocity differences 1529.
 // Mass clamp with the original coefficient branch and late root 1677, separate choices in original order 1587.
 // Both steering clamps with mass on the early-root form 1574. Body unchanged at 1291.
+// AC736 still differs at +0x2, frame 0x5cc vs 0x58c. physics_gravity_get 1359. Named gravity field, s_tag_array blocks,
+// common marker rows, contact matrix, shared motion prefix, s_component_impact_view and object_header_get
+// with the impact object record each 1291. bool at +0x82, both mode flags or all five contact flags 1291 each.
+// particle_direction_squared_2b with input copy 1386, without 1547 (frame 0x590), just the normalizers 1449,
+// free projection / slip / alternate speed 1387/1381/1402, all three 1503. scale_particle_vector_2b in the
+// normalizers 1291, with five direct lengths 1547. Closing square via particle_vector_squared_2b 1433,
+// via basis_dot_xzy 1328, both projection and square 1308. Sign test still shares two products.
+// Copied normal scaled in place gives six integer stores before the drive test, 1489. vector3f_scale plus
+// scaled_difference3f on that projection 1511, on the forward axis 1465. Unit-scale differences for surface,
+// slip, point arm and contact arm 1396/1356/1391/1379. Copied normal with five direct lengths 1460,
+// also storing velocity in the contact 1513. Both keep the six stores but miss the velocity offsets.
+// Speed limit separate from the coefficient pair 1323, at comparison 1321, there with independent coefficient
+// tests 1327 (1327 with bool fields). Vector choice per friction arm 1503. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

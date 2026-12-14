@@ -1785,6 +1785,27 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // guard-free `while`); `fwd*x+left*y+up*z`, `left*y+fwd*x+up*z`, and `0x142570`-body transform helpers all tie `827`
 // (`3437 B`, `832` with asymmetric-`z`/late-`y`). Still blocked by `0x38390` auto-inlining on clean `for` and lifetime
 // tail-merging. Body unchanged at 822.
+// M3 lane GA r143 (30 untried compiled fast trials + 1 repro across 2 batches with 0x38390, 0x391f0, 0x28580 and
+// 0x12de70 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): scalar `vertex->position += velocity * delta`,
+// matrix-left transform-1 row 1, and single-expression `particle_inverse_sqrt(magnitude) * maximum` all tie 822 (same
+// code); plain `for (j = start; j < start + count; ++j)` alone 831 (`3483 B`); `<` volume and exclusion tests alone
+// 843 (`3483 B`); `(distance / (0.2f * 0.2f)) * fade * 256.0f` alone 849 (`3499 B`); pointer-walk gather (`vol < end`)
+// 883 (`3451 B`); unfolded float `(r + r) - 1.0f` across all 9 draws with `for (j = start)` and preloaded jitter 862
+// (`3503 B`); combined direct `g_4e0348` count + direct `state + 0x18` speed clamp + `if (...) inside = true;` 827
+// (`3483 B`). On the `if (volume_count > 0)` two-cursor gather match-pursuit lead (`c=3, ret 4, fr=0xd0, 0x36b50 249`):
+// combining a file-local three-pointer signed-random `(r + r) - 1.0f` jitter helper with the two-cursor gather matches
+// all 157 gather instructions, all 98 jitter instructions (including `delta` in `xmm3` and `fld` preloads), and the
+// 240-instruction exclusion/scan/spawn/epilogue tail verbatim (`790` at `3467/3483 B, +0x26, 854/856 insns` with a
+// file-local two-site point-transform helper, scalar or `vector3f` force, retail-row transform helper, or a bounds
+// random helper + direct position step; `785` at `3483/3483 B` with inline preloaded jitter + Arm-1 `i,k,j` vs Arm-2
+// `vector3f_assign` or `3497 B` post-gravity; `791` with direct T1/T2 + inline preloaded jitter, same with
+// `point_offset_along_vector` + `vector3f_add_scaled` velocity or with an in-place transform helper at `fr=0xdc`; `808`
+// / `811` direct/helper `vector3f_assign` pre-gravity; `809` direct T1 + helper T2 inside `else`; `813` direct T1/T2 +
+// three-pointer jitter; `829`/`836`/`862`/`864` direct T1/T2 variants); guard-free `while` on the signed-random direct
+// and helper bases reaches `750` (`3466 B, +0x9`) and `773` (`3468 B, +0x9`), held as patches. NOT kept: match-only
+// repeated volume guard or `while` loop, file-local helpers, moved declarations, wrapped `0x12de70` block, swapped
+// `!wrapped` arms, and post-gravity lifetime store. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
