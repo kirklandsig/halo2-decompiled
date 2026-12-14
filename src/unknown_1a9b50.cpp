@@ -1413,6 +1413,33 @@ extern point2f *g_468778;
 // `field_15` `if/else` + Arm-2/request order 373; `dot >= 0.0f` first 376 (`1549 B`); `field_15` `if/else` 398
 // (`1549 B`); Arm-1 unary `-` 402; `local_8` in Arm 3 407; split early returns (2 or 4 `if`s) 410 (`1551 B`);
 // `local_13 = 0.0f` keeping both fallbacks 411 (`fr=0x48`). Body unchanged at 280.
+// M3 lane GD r79 (54 untried compiled single-file fast trials across 5 batches — 52 clean + 2 float-planar diagnostics —
+// with all 14 matched peers 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030,
+// 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280 MATCH and 0 caveats on 0x1aa0d0 every run; control 280 at
+// 1557/1549 B, +0x32, fr=0x40, ins=411/411, al=198, mk=35; body unchanged): on HEAD, matched-sibling `0x1aab50` request
+// order (`type1a.unknown4` before `type`, `point2f const *` planar copy, `i`-first `0.866` dot, `local_13 = 0.0f` before
+// `*local_8`) and `vector2f` + `dot_product2d_stepwise` planar form each hit 276 (`1557 B, al=194/195, mk=35`, -4 under
+// bar); `long` tick locals, `&local_2->field_2d` tail pointer, `s_1aa0d0 &` slot reference, and limit-first + split
+// `field_14` + `local_13 = 0.0f`-first all tie 280 (same code); `0x1aab50` `long` ticks + `point_offset_along_vector` +
+// `vector3d_from_points3d` 345 (`1552 B`); dropping `local_20` with `point_offset_along_vector` (or `vector3f_add_scaled`)
+// + `vector3d_from_points3d` at both predictions 386 (`1562 B, fr=0x40, mk=24`, 378 raw dots `mk=29`). On `r321` + split
+// `field_14` (`414`, `1549 B, fr=0x44, mk=53`): dropping `local_20` alone (keeping `local_8`) and passing `&local_6->field_1c`
+// directly to `magnitude3d`, `dot3f`, and `point_offset_along_vector` + `vector3d_from_points3d` at both predictions (or
+// `vector3f_add_scaled`) matches retail's Prediction 1 and Prediction 2 velocity preloads and `xmm0..xmm5` allocation at
+// exact `1549/1549 B` (`370`, `mk=14`, `ebx=1`; `362` with raw weight/sign dots `mk=20`; same `370` without split
+// `field_14`, with a 2-site inline ticks-to-seconds helper, with shared `predicted`/scale, or with `planar_scale`,
+// `local_9` moved before `local_8`/outer scope, or `memcpy` planar/all copies; `371` with `vector2f` planars; `372` with
+// `&local_7->unknown2c` in weight/sign `dot3f` or `bool` submit; `379` with `field_15` `if/else`; `411` with `dot3f(local_8,
+// ...)`). Adding a file-local inline wrapper around `function_110ab0` on that base drops masked diffs to `9` (`397`,
+// `1553 B`), and combining it with `vector2f` + `dot_product2d_stepwise` drops masked diffs to `6` (`406`, `1554 B, al=241,
+// mk=6, ebx=1`: 405/411 masked instructions match retail, leaving only the 6 actor-spill/prologue-rotation instructions
+// from `facing` outranking `slot`; same `406`/`mk=6` with `&local_7->unknown2c` in weight dot or fallbacks, or typed
+// `s_1aa0d0 *` parameter; `391`/`422`/`423` with `field_15` `if/else` / early returns). Dropping both `local_8` and
+// `local_20` (exact `0x1aab50` style) 436 (`mk=23`, evicts prop from `EBX`); `local_8` in Arm 3 only 437 (`mk=20`);
+// `r321` + `0x1aab50` `long` ticks + helpers 413 (`1549 B`); stacked slot-split forms on `r321` 409–415. Diagnostics
+// (NOT kept: float planar copies where retail moves integers, held as a patch): float planar copies on the `mk=14` base
+// recover `fr=0x40, ebx=1, edi=1` at 289 (`1558 B, mk=16`), and with the file-local inline `function_110ab0` wrapper hit
+// 167 (`1561 B, +0x14, fr=0x40, ins=411/411, mk=13`, swapping only `actor`/`slot` in `ESI`/`EBP`). Body unchanged at 280.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
