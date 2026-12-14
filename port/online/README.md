@@ -251,6 +251,60 @@ that its own player took a seat with its gamepad, and a client checks
 that the host had its player in a seat when the client had (and not when
 it had not). Run it with `--map-seconds 60` or more.
 
+`--actions 4` (round 237) is the vehicle fire: weapons fired from a
+vehicle at another player. (Maps are named here by letter, map A to map E;
+this repo does not name the game's maps.) The players take turns, one a cycle of thirty
+seconds of game time, in the order of their player slots (the same on
+every copy, by the game's tick count). In the first nine seconds the
+cycle's shooter is put beside a vehicle and holds its X button, as in
+the seat tries above, but only at vehicles with a weapon and a gunner's
+seat; a seat that is not a gunner's (a driver's or a passenger's) it
+leaves again with X, and the next try puts it at the next place. A
+seat's flags have the driver at bit 2 and the gunner at bit 3, and the
+vehicle keeps its gunner's unit at 0x24c (`function_cc810`, 0xcc810);
+the unit's seat is at 0x1fc and the tag's seats at 0x1c8 and 0x1cc
+(`units.cpp`). Once the shooter sits, the host puts every other player 8
+from that vehicle, 2 apart, facing it (a move long enough to hold on
+every copy, below). The way out is the vehicle's forward, or else the
+first eighth of a turn either side of it, then behind it, with ground
+under the place and a clear line for the game's collision ray (the
+biped's footstep probe, 0x1697c0) from 1.2 above the vehicle's origin to
+0.8 above that ground. On map E nobody was hurt before the line was
+tested; with the test, the ray found the line ahead of the vehicle
+blocked in 3 of 4 cycles. For six seconds the shooter's copy turns its player
+to the nearest other player and holds the right trigger, then X takes it
+out again. Every copy keeps each cycle: the shooter's seat, the objects
+made, and each other player's shield and body (the object's vitality at
+0xf0 and 0xec, `damage.cpp`) at the fire's start and at their lowest, or
+that its unit was killed. With a vehicle on the map, the host checks
+that some shooter sat in one and fired, and that a shooter hurt another
+player from its seat. The host hands its cycles to the clients
+(`host-fire`), and a client checks that it saw every hurt the host saw:
+the same player, in the same cycle. Run it with `--map-seconds 100` or
+more (three turns). A seat that is only a driver's does not fire: in
+round 237's first runs the shooters took the driver's seat of the
+6-seat vehicles on map A, which have no gunner's seat, held the
+trigger for six seconds and made no object at all. From the one gunner's
+seat of the 5-seat ones there, the shooters fired and killed the other
+player in every cycle. Not explained yet: one 1-seat vehicle on map E and one
+on map D, a gunner's seat by its flags, made no object either
+with the trigger held for six seconds, while the other 1-seat vehicle on
+map E fired and killed. A vehicle whose gunner held the trigger
+through a whole fire and made nothing is left out of that copy's later
+cycles, with a line saying so. The client's check stands on the
+game's own state: an object's replicated state carries its body and
+shield vitality (`function_a69a0`, 0xa69a0, "body-vitality-exists" and
+"shield-vitality-exists").
+
+Round 237's runs, the scratch copy with stops 5 and 6, 100 to 160 s in
+the map, one game: map A (3 kills in 3 cycles, twice; with three
+machines 4 in 4), map B (3 in 3), map C (3 in 3), map D
+(3 in 4 with the silent vehicle left out) and map E with three
+machines (2 hurt in 5, one a shield down to 0.80). Every client saw
+every hurt the host saw. In every run the second cycle's shooter, a
+client's player, hurt the host's player: its trigger reached the host
+through the game's networking. No run made an SSE fix-up.
+
 Where they stop, in order (rounds 228 to 235). The game source's fixes
 for stops 2, 7 and 8 are on main (as game-build changes, or changes the
 checker's listings do not see); stops 5 and 6 are answered only in a
@@ -644,6 +698,57 @@ known (round 232), none of them a stop yet:
   (`-fsanitize=bool`, scratch only) found these two and no other in a
   run of all three copies.
 
+### The host's moves of a client's player (round 237)
+
+Round 235's first seat tries once saw the host's short moves of a
+client's player not hold: the unit was back at its old place in the next
+frame. Round 237 measured it with a scratch-only cycle (not kept in the
+test): from the walk's end, every three seconds the host moved each
+standing player along x with the calls the seat tries use, the gamepads
+still, and both copies wrote where each unit was 1 to 60 ticks later
+(map A, two machines, two runs of one game, 24 moves of the
+client's player).
+
+- The host keeps a move of a client's player only when the new place is
+  more than 2 from where that client has its player. Every move to a
+  place within 2 of it (0.3 to 1.98, and the moves back towards it) was
+  undone by the next tick: on the host the unit was back where the client
+  had it, and on the client it never moved. Moves of 2.02 to 12 held on
+  the host. The host's own player held every move.
+- A unit put 0.3 up and moved 2.0 held for ten ticks and then went back
+  once it had dropped to within 2.
+- The client follows the host only for longer moves. With the unit put
+  0.3 up, it followed moves of 3 to 12 within a tick. With it put 0.05
+  up, it did not follow moves of 2.05, 2.5 or 2.8, and the two copies had
+  the player 2 to 2.6 apart for two seconds and more. That lasted until
+  the host's next move, back within 2 of the client's place, which the
+  host gave up again.
+- So the client's machine owns its own player's movement: the host takes
+  the client's place for that unit while it is within 2 of the host's.
+  This is the game's own networking; the port changes nothing in it.
+  Where the game keeps the 2 (code or a tag value) is not found yet.
+- For the tests: a move of a client's player must be longer than about 3
+  to hold on both copies. The seat tries (round 235's second form) put
+  each try at another vehicle, a long way off; the vehicle fire puts the
+  others 8 from a vehicle.
+
+### The swept cast over a tree: not reached (round 237)
+
+Stop 10's second buffer is in the swept cast over a tree
+(`class_301a60::function_301a60`, 0x301a60, from the walker 0x3028c0
+that `function_2eb670`, 0x2eb670, starts: the linear-cast handler the
+library registers for a shape against a tree, type 19). Round 237 put
+scratch counters at that handler and at the world's own shape cast
+(`cast_volume_30b810::function_30b810`, 0x30b810: a placed shape cast
+along a path, each overlapping body handed to the table's linear-cast
+handler). In five games of 60 s with `--actions 3` (map A twice,
+map B, map E, map C; walks, shots, grenades, seats, drives)
+neither ran once on either copy. Round 236 had it that the walker runs;
+these counters found no call. Nothing in these games casts a shape along
+a path, so no run of these tests reaches that buffer. If one does, the
+fix-up covers its moves, which are the same kind as stop 10's. Round
+235's patch aligns that buffer too.
+
 ## Settings
 
 Read from the environment at the first networking call, and again each
@@ -750,6 +855,7 @@ process); it needs no network beyond the loopback interface.
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --one-game   # another map, one game
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 90 --actions 3   # the varied actions, with a vehicle
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 60 --actions 3 --no-sse-fixup   # stop 10 as it faults
+    python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --map-seconds 100 --actions 4   # the vehicle fire, three turns
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go
