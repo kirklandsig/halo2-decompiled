@@ -1631,6 +1631,26 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // both Block 2 projections `620..633` at `975..978` insns, `al=90..112`). `dword`/`long` type locals, `dt`-first
 // `local_55`, bitfield union with `TEST_FIELD_BIT` for the option bits, and calling `havok_component_rigid_body_get`
 // twice without `local_19` all tie 381 (same code). Body unchanged at 381.
+// M3 lane GC r81 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280,
+// 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, 982/982 insns, al=117, mk=45; body unchanged): on 381, `function_1d24a7` via
+// `vector3d_from_points3d` + `dot3f` + `planar_scale` + `.k` 379 (`4262 B, 982/982, al=111, mk=36`, -2 under bar;
+// + Block 3 `vector3f_scale` 623 at `4260 B, 981/982, al=87, mk=36`); a file-local 4-argument inline marker wrapper
+// around `function_b8d30(..., false)` 369 (`4262 B, al=108, mk=42`, NOT kept: one-caller helper); `local_18` (bit 1)
+// ahead of `local_17` (bit 2) 367 (`4262 B, al=109, mk=42`, NOT kept: order); those two with the `379` projection
+// 353 (`4262 B, 982/982, al=96, mk=35`, held as a patch, NOT kept: one-caller helper + order); scalar-first `i, j` /
+// vector-first `k` in `function_1d24a2` called from `function_1d24a7`, Block 3 `dot3f`, and separate `local_51` in
+// Block 2 all tie 381 (`al=117, mk=45`; scalar-first `function_1d24a2` + dropping `local_55` 611 at `4259/4259 B,
+// 982/982, al=102, mk=41`, + marker wrapper + bit-1 order 585 at `4259 B, al=85, mk=35`); swapping all three
+// `function_1d24a1` calls 387; Block 4 `vector3f_negate_ab` 538 (`4251 B`); Block 2 `dot_product2d` + `.k` with
+// `vector3f_scale` 621 (`4254 B`); plain `inline` on `function_1d24a1..a7` 636 (`4229 B`); named Block 2 `limit_2`
+// 646 (`4235 B`). Structural lead (NOT kept: positional rise at `980/982` insns): inlining `function_1d24a7` +
+// dropping `local_55` + Block 3 `vector3f_scale` cuts diffs to `al=63, mk=28` (`618` at `4256 B`, matching Block 2
+// `local_50`/clamp/`local_25 += local_50`, Block 3 `field_30 * arg_1`, and Block 4 `(i+k)+j` dot verbatim; same `618`
+// with scalar-first `function_1d24a2` or forward-first dots; + `double function_1d24a1` `612` at `al=60, mk=25`; +
+// Block 2 `dot_product2d` `624` / `planar_scale` `634`; + the 4-arg marker wrapper + bit-1 order `592` at `4256 B,
+// 980/982, al=46, mk=22`, first 153 insns verbatim, leaving only the 2 missing Block 2 `forward.j` `movaps` and
+// minor schedules). Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
