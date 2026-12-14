@@ -1038,6 +1038,23 @@ struct s_flagged_keys
 // scan into the existing shared `data_find_index` in `include/data_array.h` with `data_datum_iterator_next_inlined` in
 // `0x19c7e0` matches `0x19c7e0` (`0`) and keeps `0x293830`, `0x123970`, `0x152450`, `0x18d290` and `0x17b850` matched,
 // but breaks `0x1406b0` to 59 (restored). Body unchanged at 65.
+// M3 lane 8 r316 (H2M_FAST with every function of this file, all others MATCH each run; control 65 at 400/393 B,
+// +0x91). Forms, all 65 with the same code: the walk as `for (;;)` with the datum declared in the body and a
+// `break` on NULL; loop 1's key store and count increment as two statements; loop 2's store through a named datum
+// pointer; `__forceinline` on the datum accessor; `__forceinline` on the table and entry accessors. Body unchanged.
+// M3 lane GB r138 (17 valid untried compiled fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at
+// 400/393 B, +0x91; body unchanged): on 65 base, comma-operator Loop-1 test, plain `static inline` on table/entry
+// accessors, 1-bit `TEST_FIELD_BIT` entry flag, early `continue` on missing key or clear flag, literal `4`/`NULL`/`1`
+// sort and flag forms, and `s_data_datum_iterator` with `data_datum_iterator_next_inlined` all tie 65. On the
+// one-use key-before-count 51 base (+0x11d): `s_data_datum_iterator` with `data_datum_iterator_next_inlined` and an
+// iterator-pointer local both tie 51; direct `while` over `data_next_absolute_index_inlined` or `data_find_index`
+// 55 (`403 B`), `for` over `data_find_index` 122 (`449 B`); inline pointer-indirected cursor and direct iterator scan
+// without a start helper 136/131 (`383/384 B`, breaking `0x19c190` to 6); moving the local-copy start scan into
+// shared `data_iterator_next_inlined` outlines as plain `inline` (82, breaking `0x291670` to 116) and as
+// `__forceinline` matches `0x19c7e0` (`0`, keeping `0x13d170`, `0x173b90`, `0x225f80`) but breaks `0x291670` to 61;
+// moving it into shared `data_datum_iterator_next_inlined` as `__forceinline` matches `0x19c7e0` (`0`, keeping
+// `0x14b560`, `0x293070`) but breaks `0x1406b0` to 59 (both headers restored). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

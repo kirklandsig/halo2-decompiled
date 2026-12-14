@@ -2761,6 +2761,13 @@ void function_27dd10(void)
 // lookup's result in a named bool 2 / 2; the output pointer as an array element address 2 / 2. Reading: the three
 // passes' interpolation blocks are numbered ahead of the entry block, so pass 0's walk values number above the count
 // and its reload goes out second. Body unchanged.
+// AC732: the rotation count still reloads before the packet flags. Signed word
+// shifts with bit positions modulo the element width for the map, output mask,
+// both or both through node_flags_test scored 2 each. Bounding the packet by
+// its last bit, testing that bit for a short packet, or testing room for eight
+// scored 389/390/297. Scalar SSE for the decoded translation difference, weight,
+// final add, weighted difference or multiply and add in interpolate_real scored
+// 225/212/226/227/226. The bounds lost four matches and the blends 29 or 30.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3493,6 +3500,13 @@ void function_2818e0(void)
 // M3 lane 8 r315: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2. Body unchanged.
 // M3 lane 6 r320: the seven shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2, 2. Body
 // unchanged.
+// AC732: the rotation count still reloads before the packet flags. Signed word
+// shifts with bit positions modulo the element width for the map, output mask,
+// both or both through node_flags_test scored 2 each. Bounding the packet by
+// its last bit, testing that bit for a short packet, or testing room for eight
+// scored 380/384/267. Scalar SSE for the decoded translation difference, weight,
+// final add, weighted difference or multiply and add in interpolate_real scored
+// 218/202/208/220/214. The bounds lost four matches and the blends 29 or 30.
 // @retail 0x281b60
 void function_281b60(void)
 {

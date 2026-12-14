@@ -1748,6 +1748,28 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // dropping the local shape-key variable (`fr=0x588, esi`-before-`ebp`): direct `local_72` fields with real static 1488
 // (`6146 B, mk=467`), with `scale_vector_by_double` 1462 (`6166 B`), and `impact_data_set(..., NULL)` with real static
 // 1486 (`6146 B, al=910, mk=464`). Body unchanged at 1291.
+// M3 lane 8 r316 (H2M_FAST with 0x2056e0, 0x207ab0 and 0x2079f0, MATCH each run; control 1291 at 6238 B, frame
+// 0x5cc; a frame listing shows the five inlined magnitude-input copies as five separate 12-byte cells). Forms: the
+// final impact walk's inner bound read from the outer count local 1313 (6217 B); the three contact counters given
+// descriptive names 1291, the impact index array and query results renamed 1291, the two object velocities renamed
+// 1291 (all the same code: names do not move these homes); the wheel count read once into a local used for the loop
+// bound and the phase divisor 1421 (6249 B). Body unchanged.
+// M3 lane GB r138 (16 valid untried compiled fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0
+// and 0x2277b0 all MATCH throughout, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): standalone
+// on HEAD (8 trials): `local_19` ray direction scaled ahead of origin copy 1285 (`6238 B`, -6 under keep bar and
+// statement order, NOT kept); `local_48 = *g_4687b0` at top of compression guard and normal-first wheel `dot3f` both tie
+// 1291 (same code); float products in closing powered-friction magnitude 1327 (`6238 B`); nested tilt-ramp `else` for
+// `local_98` 1378 (`6249 B`); split `(k + 1) * 0.5f` push step 1381 (`6265 B`); `cross3f_staged` in wheel loop 1417
+// (`6217 B`); inline `normal_copy` in `local_58` 1512 (`6335 B, fr=0x5dc`). On the `esi`-before-`ebp` + shared-helpers
+// base (`local_2`/`local_3` ahead of `local_1`, `vector3f_add`/`vector3f_scale`/`vector3f_add_scaled`, file-local inline
+// magnitude and normalizer without a vector copy, direct `local_56`, two-input copy `local_58`, `use_planar_velocity`
+// ahead of three `field_82` ternaries, early kinetic `sqrt`, paired `function_2079f0(..., true)`, plain-inline
+// impact-list count/element accessors; 8 trials, `imul=3/3`, `esi`-before-`ebp` throughout): base 1482 (`6316 B,
+// fr=0x598`), renaming the three 12-byte friction vectors identical 1482 (`6316 B`: order is not name-driven), + float
+// closing magnitude + ray direction first + wheel `cross3f_staged` 1474 (`6313 B`), in-place `field_4c` 1519 (`6356 B,
+// fr=0x590`), + `local_48` top + ray direction first + direct `return` 1520 (`6354 B`), + `local_48` top + in-place
+// scaled `normal_copy` 1546 (`6396 B`; + `scale_vector_by_double` static 1538; + `vector3f_add_scaled` `local_56` +
+// direct `return` + renamed vectors 1559). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
