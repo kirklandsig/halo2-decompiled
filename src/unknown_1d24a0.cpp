@@ -1631,6 +1631,65 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // both Block 2 projections `620..633` at `975..978` insns, `al=90..112`). `dword`/`long` type locals, `dt`-first
 // `local_55`, bitfield union with `TEST_FIELD_BIT` for the option bits, and calling `havok_component_rigid_body_get`
 // twice without `local_19` all tie 381 (same code). Body unchanged at 381.
+// M3 lane GC r81 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280,
+// 0x1d2070, 0x142eb0, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at
+// 4262/4259 B, +0x14, 982/982 insns, al=117, mk=45; body unchanged): on 381, `function_1d24a7` via
+// `vector3d_from_points3d` + `dot3f` + `planar_scale` + `.k` 379 (`4262 B, 982/982, al=111, mk=36`, -2 under bar;
+// + Block 3 `vector3f_scale` 623 at `4260 B, 981/982, al=87, mk=36`); a file-local 4-argument inline marker wrapper
+// around `function_b8d30(..., false)` 369 (`4262 B, al=108, mk=42`, NOT kept: one-caller helper); `local_18` (bit 1)
+// ahead of `local_17` (bit 2) 367 (`4262 B, al=109, mk=42`, NOT kept: order); those two with the `379` projection
+// 353 (`4262 B, 982/982, al=96, mk=35`, held as a patch, NOT kept: one-caller helper + order); scalar-first `i, j` /
+// vector-first `k` in `function_1d24a2` called from `function_1d24a7`, Block 3 `dot3f`, and separate `local_51` in
+// Block 2 all tie 381 (`al=117, mk=45`; scalar-first `function_1d24a2` + dropping `local_55` 611 at `4259/4259 B,
+// 982/982, al=102, mk=41`, + marker wrapper + bit-1 order 585 at `4259 B, al=85, mk=35`); swapping all three
+// `function_1d24a1` calls 387; Block 4 `vector3f_negate_ab` 538 (`4251 B`); Block 2 `dot_product2d` + `.k` with
+// `vector3f_scale` 621 (`4254 B`); plain `inline` on `function_1d24a1..a7` 636 (`4229 B`); named Block 2 `limit_2`
+// 646 (`4235 B`). Structural lead (NOT kept: positional rise at `980/982` insns): inlining `function_1d24a7` +
+// dropping `local_55` + Block 3 `vector3f_scale` cuts diffs to `al=63, mk=28` (`618` at `4256 B`, matching Block 2
+// `local_50`/clamp/`local_25 += local_50`, Block 3 `field_30 * arg_1`, and Block 4 `(i+k)+j` dot verbatim; same `618`
+// with scalar-first `function_1d24a2` or forward-first dots; + `double function_1d24a1` `612` at `al=60, mk=25`; +
+// Block 2 `dot_product2d` `624` / `planar_scale` `634`; + the 4-arg marker wrapper + bit-1 order `592` at `4256 B,
+// 980/982, al=46, mk=22`, first 153 insns verbatim, leaving only the 2 missing Block 2 `forward.j` `movaps` and
+// minor schedules). Body unchanged at 381.
+// AC740 found +3 B net. Type load at +0x2b4 -1, displacement -6 (two MOVAPS),
+// velocity -4, step and accumulator loads +4 each, last forward scale +6.
+// Two s_tag_array blocks or a word dispatch mask with raw or typed header 381.
+// Feeding scale results to differences at the limits via function_1d24a2 or
+// vector3f_scale, all in-place or all residuals 381. subtract_points3f into
+// magnitude3d, function_a75d0, both, nested scales, corrections or all residuals 381.
+// function_29ffb1 on displacement, second velocity, third response, both speeds
+// or all three 618/514/560/514/514. The speed dots recover both scalar copies.
+// function_11c471 for the first two projections, in-place scales, directed
+// responses or wide products 381, third response, all forward or all scales 623.
+// planar_scale plus k for limits, responses, wide products, in-place, responses
+// and wide products or all of these 674/581/558/672/598/678 (last 4259 B).
+// On the planar limits, component_scalar_magnitude for speeds, bounds or both
+// 674/689/689, direct second bound 688. Bounds recover the multiply at +0x9c3
+// and add at +0xaaa. Planar limits with function_29ffb1 for the second speed,
+// third response or both 685/678/685.
+// With 3D corrections, component_scalar_magnitude directly in the limit factors
+// 612, with function_29ffb1 on the third response 489 or all forward dots 267
+// plain (4258 B plus INT3, 30/32 calls aligned). Held as a patch, NOT kept:
+// combination only (612 and 514 separately). The copies at +0x771 and +0x778
+// and multiply at +0x9c3 agree, the load at +0xaaa remains.
+// All forward dots through function_29ffb1 with vector3f_scale or function_11c471
+// at all three projections 520/520, also nesting the two limit magnitudes
+// 508/508. Body unchanged at 381.
+// F607 still loads the options into ECX at +0x197. Marker array, response
+// array or typed contact header 381 each. function_227812 for the transverse term,
+// displacement, velocity or capped corrections 379/379/679/618. From its original file for both
+// in-place projections, three wide terms, whole transverse response or in-place
+// terms with caps 379/860/679/618. basis_dot3f for all forward dots 379.
+// NOT kept: two points at +0xd26 and +0xd2b. The product at +0xb4f also
+// uses the retail operands but still starts one instruction early.
+// Subtracting the projection in the caller with function_227812 and dot3f,
+// planar dot plus height or dot_product2d_components plus height 607/617/569.
+// Also removing the transverse term with dot3f for displacement 607 (4258 B
+// plus INT3). Planar components for both projections or all three 568/566.
+// function_29ffb1 for displacement, both or all three 551/552/552. The copies at
+// +0x771 and +0x778 and add at +0xaaa agree. The separate step load remains.
+// shape_scale3d on the last or all forward scales 623/623, last with the three
+// component sums 558. function_206096 for the last scale or velocity 684/705.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

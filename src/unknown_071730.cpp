@@ -1123,6 +1123,25 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // player-count high-water update ahead of the two flags or ahead of `memset(&local_14, ...)` both tie 317 (`1597 B,
 // al=168`/`171`), and with inlined `local_27` 314 (`1597 B, al=165`, -3 under bar). Every form keeps 53 calls (still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary). Body unchanged at 317.
+// M3 lane GD r83 (16 untried compiled clean single-file fast trials with all 12 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls, al=346, mk=96; body unchanged): inlined `local_27` paired
+// with `local_14.kind == 0` or with a `while` player-scan loop both give 314 (`1597 B, al=343, mk=94`, -3 under keep
+// bar); ternary `balance_teams` initializers, `local_3 = true` ahead of `mode = 14`/`7`, flipped `<` high-water
+// compare, splitting after the player scan with `if (transition)`, `while` player-scan loop alone or with `while`
+// identity loop, and `wait_ms` ahead of `transition = false` all tie 317 (`1597 B`); `local_14.kind = 4` followed by
+// six explicit zero stores 332 (`1597 B, mk=95`); `local_11` read ahead of `local_10` (alone or with inlined
+// `local_27`) 400 (`1597 B, al=337/334`); flipping `if (!transition) ... else ...` to `if (transition) ... else ...`
+// 421 (`1574 B, +0x32`, recovering `arg_0=EBP`/`owner=EBX`; with inlined `local_27` 420); `local_10` ahead of
+// `local_9` 424 (`1580 B`); flattening the inner three readiness checks into three `if (transition)` blocks 443
+// (`1566 B, mk=81`, putting `kind3` in place). Every trial keeps 53 calls (still BLOCKED-BY 0x5b080's expansion at
+// this site and 0x75890's `/Ob1` boundary). Body unchanged at 317.
+// M3 lane 5 r325 (H2M_FAST with 0x5b080, 0x72140 and 0x71ff0, all MATCH each run; control 317 at 1597/1589 B):
+// the readiness chain testing the player count ahead of the field_360 flag 317 (same code); the kind-3 value set
+// ahead of clearing the transition 450 (1554 B); the gather-timeout test nested as an outer stage test and an inner
+// `||` 317 (same code); the deadline lookup passed the stored count local instead of the session's count 405 (1589 B);
+// the first elapsed time computed just ahead of the timeout test 415 (1589 B, first +0x32). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

@@ -1812,6 +1812,11 @@ void function_1e3b60(long actor_index);
 // end 428, declared beside `sampled_one` 430, with a `short` prior state 429; a diagnostic with 0x25c820 called at both
 // sites as well 451 (1580 B). With `update` off EBX the walk index takes it; the actor index stays a stack argument.
 // Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 6 r321 (h2m fast with 0x262ba0 (404 at 1624 B each run), 0x1e36d0 and 0x1e3860, both MATCH; 0x262ba0's file
+// is on this round's avoid list, so caller forms only): the reset's fresh lookup stored back into `actor` 84 (first
+// +0x1); the memset's start written `&current[0x41c]` 25; the swarm test as `if (!actor[7]) {...} else if (field)` 40;
+// the reset's lookup made ahead of the 0x1e36d0 call 44 (first +0xc); the swarm field read into a named `long` 25.
+// Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

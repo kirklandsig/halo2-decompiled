@@ -203,6 +203,23 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // 136 by assignment or subtraction, refreshing it 118, named request end 137, early
 // rejection 151, separate tail 139, publishing last 130. Naming the allocation
 // before the slot index 133, direct comparison 122, renaming the index alone 133.
+// M3 lane 15 r227 (reduced-image screens with 0x22c330, 0x22c0a0 and 0x22c390, MATCH each run; control 125 at 424 B).
+// Lead: retail's tail is 0x22c330 expanded while the loop keeps the call, the link-time inliner's site-frequency
+// limit. The tail calling 0x22c330 with its noinline declaration kept 214 (355 B); with the declaration dropped both
+// sites expand 235 (488 B), main's written-out tail then 222 (476 B); dropping it, the tail calling 0x22c330 and a
+// folding `if (0 < m_count)` guard around the loop (`long i = 0;` ahead of it) keeps the loop call out of line and
+// expands the tail: 112 at 424 B (aligned rows 43). On that, the record declared in the loop call's block and in the
+// tail's block 124 at 424 B (aligned rows 36): the tail is then retail's instruction for instruction, the record's
+// fields in EBP/EDX on success and read back from its cells on failure (only the tail's own block-local needed, 124).
+// Left there: the loop's strength-reduced record pointer (retail's points at the size field, -4; ours at the offset
+// field, -8; a size-field pointer spelling, per-use indexing and `&entries[-1 - i]` all give ours, 124), the size
+// argument reloaded at the loop top in retail (ours loads it once above the guard's branch), and the insertion index
+// in EAX (ours EDI). A forced-ranking search on that form (40 decisions) found no match, best 99 (the result in ECX).
+// On the 112 form: the tail's copy field by field 136 (436 B); the loop record as `&items[-i - 1]` 172 (448 B); both
+// 196. On the 124 form: the found record stored through the loop's record address 126; the offset update as
+// `size + limit` 124; the guard as a braced `if (m_count > 0)` with the index declared in the `for` 133; the guard
+// around a do-while 137 (428 B); `long i;` with the `for` initialising it 124. The guard and the moved declaration are
+// match-only, so the body stays as it was; held as a lead.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
