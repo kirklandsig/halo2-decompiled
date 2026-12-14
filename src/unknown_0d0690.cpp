@@ -2637,7 +2637,8 @@ bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_par
 	if (parameters)
 	{
 		vector3f const *input_normal = (vector3f const *)query;
-		vector3f normal = { input_normal->i, input_normal->j, input_normal->k };
+		vector3f normal;
+		copy_vector(&normal, input_normal);
 		real length = magnitude3d(input_normal);
 		record->length = length;
 		lighting_normalize_ordered(&normal, (normal.k * normal.k + normal.j * normal.j) + normal.i * normal.i);
