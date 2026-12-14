@@ -1959,6 +1959,11 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // tests and lookups or one fallback guard 865 each. Priority guarded by motion permission 702.
 // Typed driver actor 852, combined team guard 862. Driver record with dot3f_kij 857, returned center
 // through subtract_points3f and dot3f_kij alone or with the driver 862/871. One unit record for all roles 852.
+// M3 lane 8 r316 (H2M_FAST with 0x2c0d00, 0x29a190, 0x29c860, 0x2c41b0 and 0x29cbb0; control 702): the sphere
+// moving flag as a `dword` 702 (same code); the combined flags kept as a `dword` and narrowed at the call 704; the
+// scaled sphere radius given a descriptive name 702 (same code); the other actor's facing dot tested without its
+// local 865 (3711 B); the object matrix declared at function scope with the marker arrays 702 (same code). Body
+// unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -1038,6 +1038,10 @@ struct s_flagged_keys
 // scan into the existing shared `data_find_index` in `include/data_array.h` with `data_datum_iterator_next_inlined` in
 // `0x19c7e0` matches `0x19c7e0` (`0`) and keeps `0x293830`, `0x123970`, `0x152450`, `0x18d290` and `0x17b850` matched,
 // but breaks `0x1406b0` to 59 (restored). Body unchanged at 65.
+// M3 lane 8 r316 (H2M_FAST with every function of this file, all others MATCH each run; control 65 at 400/393 B,
+// +0x91). Forms, all 65 with the same code: the walk as `for (;;)` with the datum declared in the body and a
+// `break` on NULL; loop 1's key store and count increment as two statements; loop 2's store through a named datum
+// pointer; `__forceinline` on the datum accessor; `__forceinline` on the table and entry accessors. Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
