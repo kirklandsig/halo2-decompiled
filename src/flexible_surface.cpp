@@ -1626,6 +1626,24 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `fr=0x20`), `vj`+`vk` or `vj`+`vk`+`aj`+`ak` after `dot3f` `148`/`148` (`886 B, fr=0x20`), `aj`+`ak` after `dot3f`
 // `146` (`880 B, fr=0x1c`), `cj`, `vj`, `ck`, `ci` `115` (`885 B, fr=0x20, al=63, mk=37`), and parallel/perpendicular
 // decomposition `145` (`888 B, fr=0x28`). Body unchanged at 114.
+// M3 lane GB r140 (22 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x1eb640 all MATCH throughout, plus 0x29c860, 0x2551f0 and 0x146320 on their trials, 0 caveats; control
+// 114 at 884/880 B, +0x2, fr=0x1c; body unchanged): on HEAD, rate-first `(real)g_510c54->field_2_3 *
+// (real)function_146650()` before `fraction` keeping `oscillation` 121 (`884 B`), ternary clamp 114 (same code),
+// `vector3f_scale` for `wind` 119 (`887 B`), inline `wave` 119 (`880 B`), `real strength` 114 (same code). Clean
+// non-duplicated `oscillation` ahead of `fraction` after `time`: with `function_146650()` or `game_time * rate` 187
+// (`880 B`, `fcos` runs before the seed step), with inline `fraction` 191, with `function_x84d9e8` 200, with
+// `rotate_vector_146320` 201. Pairing the held match-only opening (`function_146650() * field_2_3` ahead of `fraction`
+// with duplicated `cos`, 103) with rotation forms: hand-expanded `0x177d10` rotation keeping `random_unit_vector` 71
+// (`880/880 B, +0x2, fr=0x1c`, held as a patch, NOT kept: expands existing `rotate_direction` by hand + match-only
+// opening); existing `rotate_vector_170d70` 129 (`884 B`), cross-TU `function_29c9ee` 123 (`882 B`); file-local
+// force-inline rotation helpers with `j,k,i` dot and inline `cross_i`: no component copies 129 (`fr=0x1c`, same
+// axis-first or vector-first), `aj`/`ak` copies only 103 (`884 B, fr=0x1c`), direct in body without helper 146
+// (`880 B, fr=0x1c`), five component copies including `vi` (inline or named `cross_i`) 155 (`880 B, fr=0x1c`), `vj`+`vk`
+// copies 130 (`880/880 B, +0x118, fr=0x20`, matching all 75 opening instructions and all 56 tail instructions including
+// `[esp+0x18]` byte for byte), and `vj`+`vk`+`aj`+`ak` copies (plain or separate `dot` + two-step `cross_k`) 136
+// (`893 B, +0x118, fr=0x20`, matching retail's `axis.j`/`axis.k`/`axis.i` dot order and both cross spills, differing
+// because `v->i` is hoisted early and reloaded from memory while `axis.i` stays in `XMM3`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
