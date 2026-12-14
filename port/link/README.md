@@ -946,7 +946,9 @@ since a menu frame takes about 1 s):
     Vulkan backend writes a stale, zero-filled image over the second
     level's tag block; the fix is in the graphics layer, lane 4; rare in
     rounds 307 to 309, in about half the Vulkan runs to the second level
-    on main since lane 4's rounds 340 to 342, round 310 below):
+    on main since lane 4's rounds 340 to 342, round 310 below; lane 4's
+    round 343 drops the image, and with it no run of round 311 had the
+    write-back or stopped, below):
     in one of seven runs with the Vulkan backend, `--port-opt 3` and the
     25-s presses (round 307), a read at address 0 in `function_16b90`+0x37
     (`src/unknown_0167a0.cpp:179`, matched): `*(long const *)parameters`
@@ -1093,6 +1095,34 @@ since a menu frame takes about 1 s):
       limit (720 s; 1,438 to 1,982 ticks there). The scratch patch
       is lane 4's to take (port/graphics/graphics_vulkan.c); the
       software backend keeps no image and is not affected.
+    - **Round 311: lane 4's round 343 removes it, in game.** Lane 4's
+      round 343 (its commit c13f029f1, not on main on 2026-12-14) gives
+      the runtime a function when the Vulkan backend comes on
+      (`port_vk_memory_handed_on`, with `port_host_physical_protect_call`):
+      after each change of page protection the game asks for, every image
+      over those pages goes, its pixels not copied back
+      (`port_vulkan_handed_on`), whatever the protection. Measured with
+      this tree and lane 4's `port/graphics/` from that commit in scratch
+      roots (round 310's prints, and one in the drop), with the Vulkan
+      backend, `--port-opt 3`, the presses 30 s apart, 720 s,
+      `--stand-in g_484b38` and stop 9's scratch change, 6 runs at a time: 23 of 24 runs reached the
+      second level (one never left the menus on the loaded machine: 641
+      frames in 720 s), 13 of them with surface 18 over the second
+      level's tag block's tail (at 0x6ac000 in 11, 0x6c1000 in one and,
+      new, 0x607000 in one). In each the backend
+      dropped the surface's image once or twice when the cache took the
+      memory back (the game handed on exactly the surface's range, its
+      image newer than memory), no image was written back after the second
+      level's load, no run stopped, and every one played on in the second
+      level to the time limit (1,014 to 1,864 ticks there). Without it, the same
+      tree, settings and prints (6 runs, all to the second level): the 3
+      with the surface over the block all stopped (stop 13 twice, at
+      `function_16b90`+0x50d with the parameters zeroed; once in
+      `cached_bitmap_texture`+0x19, as in round 310), after a write-back of
+      552,106 to 744,049 bytes, 388,099 to 553,796 of them in the block;
+      the 3 with the surface at 0xaad000 had their write-back away from
+      the block and played on. With round 343 on main, a Vulkan run to the
+      second level needs no fix of its own; a hunt on main then shows it.
 
 At the time limit the snapshot says where the time goes: the main thread
 waits in the host C library's condition wait under the graphics device's
@@ -1235,7 +1265,7 @@ an inline one's complete-object name as an alias it drops when nothing in
 the file uses it. The port's compiler (one name per constructor) does not
 meet this.
 
-## Current numbers (2026-12-14, 1,826 game files)
+## Current numbers (2026-12-14, 1,827 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -1244,8 +1274,11 @@ every game file compiles with the port's compiler. No fix root is needed
 for a run without data, and with the data and a scripted gamepad the run
 reaches the first level's first physics step on main and, with stops 8
 and 9 answered (stop 8 by `--stand-in g_484b38`, stop 9 in a scratch
-root), the second level (above). Rounds 308 to 310 measured the rows
-marked (308) at their starts and ends: round 307's counts, which were
+root), the second level (above). Round 311 measured the rows marked
+(311) at its start and end: rounds 307 to 310's counts with one more game
+file in each (`src/view_limits.cpp`, new on main, which every compiler
+builds), and the clang linux link's two strong duplicates gone with the
+declaration questions (answered on main, below). Rounds 307 to 310's were
 round 306's with one more runtime name in each, `fputc`, which main's
 Vulkan backend (`port/graphics/graphics_vulkan.c`) calls. The others are round 302's, and
 each would now count 13 more runtime names, all host C library calls the
@@ -1258,12 +1291,12 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| main, clang msvc-elf (the port's compiler) (308) | 1,826 | 157 | 0 | 0 | 0 | 0 | 0 | 151 | 6 | 0; 1 | the frame loop, 60 frames a second |
+| main, clang msvc-elf (the port's compiler) (311) | 1,827 | 157 | 0 | 0 | 0 | 0 | 0 | 151 | 6 | 0; 1 | the frame loop, 60 frames a second |
 | the same with `--no-game-build` | 1,825 | 147 | 0 | 0 | 3 | 0 | 0 | 138 | 6 | 0; 1 | 2 missing, then a null read in the AI start-up |
 | the same with `--online-native` | 1,825 | 160 | 0 | 0 | 0 | 0 | 0 | 154 | 6 | 0; 1 | the frame loop |
 | the same at -O1 (`--flag=-O1`) | 1,825 | 146 | 0 | 0 | 0 | 0 | 0 | 140 | 6 | 0; 1 (and 3 weak, sizes differ) | the frame loop |
-| main, clang linux (308) | 1,822 | 431 | 28 | 23 | 3 | 0 | 211 | 159 | 7 | 2; 0 | stops at an inline constructor, from a static constructor |
-| main, GCC (the probe's command) (308) | 338 | 460 | 249 | 4 | 0 | 2 | 48 | 148 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
+| main, clang linux (311) | 1,823 | 431 | 28 | 23 | 3 | 0 | 211 | 159 | 7 | 0; 0 | stops at an inline constructor, from a static constructor |
+| main, GCC (the probe's command) (311) | 339 | 460 | 249 | 4 | 0 | 2 | 48 | 148 | 9 | 0; 0 | stops at `function_12190` (not compiled) |
 
 Every file the probe accepts compiles to an object (no code generation
 failures in any row), every image links (the port's compiler: a 9.6 MB run
@@ -1281,9 +1314,9 @@ different sizes (`src/unknown_2de7b0.cpp`, where they call the member they
 forward to, and `src/unknown_2de890.cpp`, which defines that member and
 expands it): one source body, either copy is right.
 
-The same sources as a Windows program (`--windows`, round 310, on main):
-1,826 COFF objects, both C library DLLs' images link, and no name is
-missing ("The Windows image", above; round 308's preview tree lacked 31,
+The same sources as a Windows program (`--windows`, rounds 310 and 311,
+on main): 1,827 COFF objects (round 311), both C library DLLs' images
+link, and no name is missing ("The Windows image", above; round 308's preview tree lacked 31,
 from two graphics files that had no Windows build then).
 
 In the Linux-named links (clang linux, GCC) every platform name, and the
@@ -1315,24 +1348,26 @@ run now reaches both (above):
 
 ## Declaration questions for the game source
 
-A Microsoft name carries the type, so the port's compiler links these as
-the console does; a Linux-named link (GCC, clang's linux target) gets one
-symbol for each (`type-clashes.tsv`, `duplicates.tsv`):
+A Microsoft name carries the type, so the port's compiler links two types
+of one name as the console does, as two symbols; a Linux-named link (GCC,
+clang's linux target) gets one symbol for each (`type-clashes.tsv`,
+`duplicates.tsv`). **The four this section listed up to round 310 are
+answered on main since 2026-12-14** (lane P's round 744: one type each for the two shared
+globals and the two object getters), and every link of round 311 lists
+none (`type-clashes.tsv` and `type-clashes-text.tsv` empty; the clang
+linux link's two strong duplicates gone):
 
-- `g_468778`: `vector2f *` (`src/unknown_1b0cd0.cpp:72`, declared at
-  `src/unknown_0de080.cpp:45`) and `point2f *` (`src/vehicles.cpp:519`,
-  declared in six more files): two definitions.
-- `g_485ac0`: `word` (`src/unknown_0167a0.cpp:310`, declared at
-  `src/unknown_01cf50.cpp:1844`) and `short` (`src/unknown_12b070.cpp:143`,
-  declared in three more files): two definitions.
-- `object_get(long)`: inline, returning `s_object *` (`src/unknown_29f5b0.cpp:84`)
-  and `s_slot_object_view *` (`include/slot_handler.h:466`, 73 objects).
-- `unit_try_and_get(long)`: inline, returning `s_object *`
-  (`src/unknown_29f5b0.cpp:686`) and `s_unknown_225f80_unit *`
-  (`src/unknown_225f80.cpp:90`).
+- `g_468778`: one `vector2f *` (`src/unknown_1b0cd0.cpp:72`); its readers
+  that want a point read it through a cast at the use. It was `vector2f *`
+  there and `point2f *` at `src/vehicles.cpp:519`: two definitions.
+- `g_485ac0`: one `short` (`src/unknown_12b070.cpp:143`). It was `word` at
+  `src/unknown_0167a0.cpp:310` as well: two definitions.
+- `object_get(long)` and `unit_try_and_get(long)`: the script evaluators
+  share the header's (`include/slot_handler.h`) instead of local inline
+  copies returning other types (`src/unknown_29f5b0.cpp`,
+  `src/unknown_225f80.cpp`).
 
-The last two bodies agree today, so a Linux link that keeps one copy
-works. (`g_45dbc0`, two definitions in round 301, has one on main.)
+(`g_45dbc0`, two definitions in round 301, has one on main.)
 
 The data runs add questions of layout, which matter to the port's compiler
 too, since its image does not place globals at retail's addresses and its
@@ -1450,12 +1485,13 @@ In order of what each brings in (the port's compiler):
    fast runs of 164); on main since lane 4's rounds 340 to 342 it stops
    about half the Vulkan runs to the second level (round 310). The
    runtime's half of the fix is on main (lane 12's round 269); the
-   graphics side, a function the backend gives the runtime that drops
-   images over memory the game opens for writing, is lane 4's, and a
-   scratch form of it passed every run it was tried in (16 in round
-   310). Until it lands, a run to the second level wants the software
-   backend. Each new place a run stops past that is listed with its
-   owner as before.
+   graphics side is lane 4's round 343 (a function the backend gives the
+   runtime that drops its images over memory the game hands on), which
+   passed every run of round 311 in game (23 to the second level, 13 of
+   them with the surface over the tag block). Until it lands
+   on main, a Vulkan run to the second level stops in about half the
+   runs, and the software backend is unaffected. Each new place a run
+   stops past that is listed with its owner as before.
 3. Speed. With round 304's presses and the software pixel stage a run
    reaches the second level at 570.9 s (round 307: the menus to 367.6 s,
    the first level's opening at real time, 5,732 ticks in 203 s) and
@@ -1475,7 +1511,9 @@ In order of what each brings in (the port's compiler):
    opening still plays at real time, 5,715 ticks in 191 s) and plays at
    about 21 ticks a second (5,862 ticks in 274 s). A press during the
    opening (A) does not shorten it.
-4. The declaration questions (needed by any Linux-named link).
+4. A Linux-named link: the declaration questions are answered on main
+   (round 311, "Declaration questions" above), so what it still needs
+   is the runtimes' names for a Linux target (`platform-todo.tsv`).
 5. The Windows image's run. Both images link on main with no name
    missing (round 310, "The Windows image" above); `--windows-run` under
    Wine, in a prefix that needs no update, says how far the game gets
