@@ -2001,6 +2001,11 @@ struct s_physical_block_iterator
 // the case-0 helper, `long const &` overlap helper, `dword` ages, and a `skip` flag in place of `continue` all fold to
 // identical `58` (`1213/1213 B, +0xcc, scEDI=0, resEDI=0`); nested `MIN` limit update `59` (`+0xb4`); inline `shift`
 // local page count `96` (`1213 B, +0x338`); `current != NONE` first `378` (`1213 B, +0x11`). Body unchanged at 201.
+// M3 lane 3 r386 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc). Forms: the policy flag typed `byte` 201 and the have-best flag typed
+// `byte` 201 (both the same code: case 0 is still threaded and laid out past the loop); the end-of-pool arm advancing
+// the offset by its segment pages 307 (+0xcc); the gap arm advancing the offset by its segment pages 295 (+0xcc); the
+// oldest-time test with its operands swapped 203 (+0x185). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
