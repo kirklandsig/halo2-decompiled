@@ -1721,6 +1721,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // const &` with direct `px/py/pz` second transform 858 (3404 B; 879 with one-`if` float lifetime); ternary fade 881;
 // reloading `g_4e0348` volumes with `vector3f_assign` lifetime arms (gravity after join or inside arms, with or without
 // pre-radius `g_4e0348`) 884..895 (3545 B, `fr=0xd4`). Body unchanged at 822.
+// M3 lane 1 r244 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at 3483 B,
+// 0x38390 still expanded in every form): the gather test written `x * x + y * y + z * z` 822; the gather radius sum
+// written `radius + volumes[i].radius` 822; the player clamp as an if / else-if 822 (the three the same code); the
+// gather deltas from the camera copy 838; the gather radius sum named ahead of the deltas 843. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
