@@ -1513,6 +1513,12 @@ extern vector3f *g_4687ac;
 // points 182 (741 B); the radius field at every use with the vector helper kept 188 (737 B); the delta declared ahead
 // of the side and the up pointer 163, and filled ahead of the up pointer 163 (same code each). Still BLOCKED-BY
 // 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
+// M3 lane 11 r241 (fast screen; control 163 at 757 B): the radius read from the definition at every use 188 (737 B); the
+// test reading the field with the radius local declared after the normalise and the up vector copied by value 186
+// (766 B); the up vector copied by value alone 201 (780 B); the side through the header's cross3f 163 and through
+// cross3f_staged 163 (same code each). Diagnostic, reverted: 0x16a040's out-of-line declaration dropped, a
+// `__forceinline` declaration here and the three queries as calls 187 (735 B), and matched 0x1c8df0 rises to 450.
+// Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2931,6 +2937,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // moves alone and the change lands as a schedule shift in the rotating branch, past the desync; both with the pointer
 // at function scope 1016; the guidance dot summed i, j, k 1025 and the speed through magnitude3d 1025 (same code each).
 // BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 11 r241 (fast screen; control 1025 at 4694 B). 0xfaa30's body written out at the arming test only (a lead, to
+// test the cause) 1065 (4755 B): the entry is then retail's (the index in EDI, the table offset kept in ESI because the
+// expansion reuses it, the projectile in EBP, the definition in EBX, all four pushes first; frame 0x114 against
+// 0x118); with the predicted site written out too 1077 (4761 B); the predicted site alone 1037 (4700 B). Forms: `armed`
+// initialised true at its declaration with the switch's default dropped 1047; the definition looked up after the
+// tick's rate local 1026. Body unchanged; BLOCKED-BY 0xfaa30.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

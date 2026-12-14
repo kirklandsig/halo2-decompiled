@@ -4099,6 +4099,13 @@ real g_47ff30 = 2.5f;
 // masses 701 (`3264 B, fr=0xf4`, aggregate planar copies scalarize out of the frame where `memcpy` preserves `fr=0xfc`);
 // retail transform scale placement (`transform.scale` late, `desired.scale` early) + magnitude macro in bank/slip 721
 // (`3270 B, +0x66, fr=0xfc`). Body unchanged at 672.
+// M3 lane 16 r270 (fast screen; control 672 at 3244/3244 B, frame 0x100). Allocator reading on main: the state
+// pointer (priority 29) is coloured ahead of the 0x22c rates web (-19, live but unread across the force block) and
+// takes EDX, leaving EBX to the rates; retail needs the rates web coloured first. Forms: the dead angular output of
+// 0xba1d0 aimed at `up` (declared at the top, no angular local) 737 (3219 B); aimed at `left` 672 (frame still 0x100;
+// only the current orientation's cross product swaps two operands); the elevation's multiply written into both arms
+// of the select 725 (3230 B); the two transform scales as one chained store 676; the bank threshold as `0.075f *
+// maximum_bank` 672 (same code). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6032,6 +6039,33 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // &facing->forward, 0.0f - dot3f(...), up)` 167 (790 B, +0x29). Still differs: default arm hoists `neg_a * sine` ahead
 // of `fcos` whenever `up` is written per component in a separate helper, preventing post-scheduling cross-jumping into
 // the roll arm at `0xf4713`. Body unchanged at 118.
+// M3 lane GD r80 (84 compiled untried fast trials across 6 batches with 0xf4250 and 0x30bf0 MATCH and caller 0xf4800
+// unchanged at 948 every run, 0 caveats; control 118 at 797/806 B, +0x99; body unchanged): on main's parameter order
+// with `bool` flag and `vector3d_from_points3d`, merging cases 1/2 via `long double` angle and a default-arm jump to
+// the final cross while calling two file-local inline `(..., sine, cosine)` rotation helpers (perpendicular `cross3f`
+// and pair negation + forward rows) that both finish with `vector3f_scale` on `up` by `cosine` and
+// `vector3f_add_scaled` by `sine` drops to 51 (806/806 B, +0x108, 216/214 insns with 2 `int3` bytes, al=85, mk=41,
+// `mov al, dl`, exact byte alignment at all 4 switch/merge labels `0xf4694`/`0xf46a2`/`0xf46ae`/`0xf4713`; identical
+// on `(index, state, result, facing)`, `__forceinline`, `cross3f_staged` roll, cos-first/sin-first forward rows,
+// renamed params, default-first switch, `vector3f *` returns, and two-scale `vector3f_add` with `up` scaled first;
+// `double` angle 69; `unsigned char` flag 70; without `vector3d_from_points3d` 57 at +0x99; `vector3f_negate_ab` 55;
+// direct `up` scale/add 55; `(cos, sin)` on pair/both 53/54; roll-before-default switch 55/69; named `cosine`/`sine`
+// locals 59; swapped vector helper parameters 55; `cross3f` at first/final/both left crosses 66/59/74;
+// `0x18c250`-style pointer copies in pair helper 56 at mk=36 fixing forward i/j x87 order and final cross `up`-first
+// loads, in perp 57, in both 119, swapped + pair copies 119 at mk=32; reverse `k, j, i` up stores after
+// `vector3f_scale` hits 50 at exact 806/806 B and 214/214 insns with zero `int3` padding and all 6 branch targets
+// matching retail, mk=38; held as a patch, NOT kept: match-only one-caller inline helpers, `long double` angle, jump
+// to final cross, and for 50 reverse `k, j, i` stores). Expanding that exact `51` body inline without the two helpers
+// merges pre-scheduling to 132 (786/806 B, al=85, mk=37; `double` 132; subtraction head 130; no-jump return in default
+// 271; on existing `rotate_up` label with `scale`+`add_scaled` 139 or direct rows 129/130). Other helper variants
+// fail to merge at `0xf4713`: direct rows 155 (mk=34, cos-first pair 156 at mk=36, roll-first 155, `0x18c250` copies
+// 183), in-place `vector3f_scale` 155, `scale`-axis 157 (`sin=+0x1c`), `vector3f_add` with axis scaled first 201
+// (`sin=+0x1c`), asymmetric pair/perp 183, sequential scalar/interleaved `scaled` temps 145/187/180, shared 3rd
+// combine helper (direct 155, scale-up 55), `vector3f_assign` on forward 200 (`sin=+0x1c`) or up 110, angle-taking
+// helpers 238 (3 calls), out-vector local 200 (3 calls), boolean roll flag 153, `if/else` 234, 3-arm helper switches
+// 154..385. Still differs on the held 51/50 patch: `sin=+0x18`/`cos=+0x1c` vs retail `cos=+0x18`/`sin=+0x1c`, hoisting
+// `up.j * cos` instead of `up.i * cos`, `up.i/k * cos` computed ahead of `sin` at `0xf4713`, and 4 first-cross operand
+// flips. Body unchanged at 118.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8927,6 +8961,15 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // +0x19, fr=0xd8, flp=0xc4, fac=0x80`, overshooting retail `+0x78` by +8); + late `maximum_turn_rate` after `force` +
 // recomputed `spin` turn rate 1088 (`5094/5094 B, fr=0xd8, flp=0xc4, fac=0x7c`, +4 from retail); + late `speed` +
 // direct `vehicle->forward` pitch 1073 (`5083 B, fr=0xd8, flp=0xc4, fac=0x7c`). Body unchanged at 948.
+// M3 lane 16 r270 (fast screen; control 948 at 5094/5094 B). Forms: the lift force product's factors in another
+// order (`lift * definition * global`) 948 (same code: the factors are sorted); grouped as `global * (definition *
+// lift)` 948 (retail's order there, the definition by the lift first, but one row of the current orientation's cross
+// product swaps operands; aligned rows 1024 -> 1023, register-masked 486 -> 484); the torque scale written into each
+// torque row (no local) 948 (the scale is still computed ahead of the sums; the same cross product row swaps); that
+// grouped lift product with the climb's `(PIN(...) * dive)` grouping 957; the up vector's fallback copy written in
+// both arms (`if (small) copy; else { scale; if (length == 0.0f) copy; }`) 1018 (5094 B: the two copies stay apart
+// where retail has one block; aligned 903). Re-measured: the small arm setting `length = 0.0f` with one `length ==
+// 0.0f` copy test 1052 (5075 B: retail's block shape there, 19 bytes short overall). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

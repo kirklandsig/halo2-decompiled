@@ -3169,6 +3169,20 @@ real magnitude3d(vector3f const *v);
 // `perpendicular` (`2871 B, fr=0xb964, cur=ebx, rel=0xe4`) and 581 with `cross3f` (`2888 B, fr=0xb964, cur=ebx,
 // rel=0xec, mk=53`); `point3f const *clamped` shifts cursor to `ebp` at 697 (`2788 B, fr=0xb958`). Body unchanged
 // at 343.
+// M3 lane GC r79 (14 untried compiled fast trials + 1 repro with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0,
+// 0x1696d0 and 0x1697c0 all MATCH throughout, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx,
+// rel=0xe8, 635/629 insns; body unchanged): on main (5 trials): pointer-returning copies of the four inline vector/point
+// writers (un-chained, chained at `side`/`perpendicular`/`difference`, or with `t`-first offset multiply) all tie 343
+// (same code); prism-scope shared `real separation` 520 (`2904 B, fr=0xb964, cur=ebx, rel=0xe8`); `bool side` + named
+// `prism_count` 524 (`2925 B, fr=0xb95c, cur=ebx, rel=0xec`). On the held `112` lead (repro 112 at `2875/2882 B,
+// fr=0xb964, cur=ebx, rel=0xe8, 629/629 insns, al=105, mk=25`; 9 trials): pointer-returning copies of the four inline
+// writers (un-chained or chained) and block-scoped `hit`/`face_hit` inside the ray arms all tie 112 (same code);
+// prism-scope shared `real separation` 474 (`2883 B, fr=0xb964, cur=ebx, rel=0xe8`); `bool side` + named `prism_count`
+// 388 (`2892 B, fr=0xb95c, cur=ebx, rel=0xec`); a file-local inline prism-vertex reconstruction wrapper around
+// `function_120790` 369 (`2891 B, fr=0xb95c, cur=ebx, rel=0xec`); `j,k,i` `relative` alone (`edge` still `i,j,k`) 548
+// (`2884 B, fr=0xb964, cur=ebx, rel=0xe8`); 3-statement `k,j,i` `side` dot + 3-statement `i,k,j` `amount` (with
+// `cross3f` or `a`-first `i,j,k` `perpendicular`) 590 each (`2893 B, fr=0xb964, cur=ebx, rel=0xec`). Body unchanged
+// at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

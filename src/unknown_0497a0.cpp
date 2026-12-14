@@ -1271,6 +1271,17 @@
 // read after the first shifted add (retail loads it there) 536 (the three the same code); `md` computed ahead of `mc`
 // 596; case 1's up vector scaled from the selected copy `v2` 658 (2582 B: retail selects the pointer again). Body
 // unchanged.
+// M3 lane GC r78 (18 untried compiled fast trials + 1 flag diag across 2 batches with 0x42c50, 0x42cf0, 0x42b20,
+// 0x43720 and 0x43740 all MATCH each run; control 536 at 2622/2622 B, +0x2, fr=0x54, al=517, mk=217; body unchanged):
+// double-arg trig sum rounded to `real` before `* 0.5f` 665 (`2576 B, fr=0x58`; + float sum in `s1` 665; + `cross3f_staged`
+// into `w` 663), explicit `(real)` on each double-arg trig call 654 (`2584 B, fr=0x58`); `vector3f_assign` in perspective
+// arm, `g_4b9da0.n[0]`/`n[1]` wave coords, file-local inline shape-zero predicate, and `/Ob1` flag diagnostic all tie 536
+// (same code); perspective arm via existing `vector3f_scale` + `vector3f_add` + `vector3f_scale` stops `0.5f` hoisting
+// above `source->type == 0` and holds `0.5f` in `xmm7` through the `m > 1.0f` colour tail (`684`, `2605 B, mk=172`;
+// reversed `vector3f_add(&v2, ...)` 684; inline `inv * 0.5f` 670 at `2622 B, mk=179`; named `sx`/`sy` 675 at `2622 B`;
+// + `cross3f_staged` on `r`/`s` 685, all four into `c` 686, all four into `w` 685, + `d`-first `vector3f_scale` 685;
+// split `r`-then-`s` staged 622 at `2604 B, al=432, mk=163`; on match-pursuit `wf[4]` with staged `w` 688 at `mk=166`
+// and with `point2f` + separate `c` 671 at `2625 B, +0x16, fr=0x60, mk=155`). Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

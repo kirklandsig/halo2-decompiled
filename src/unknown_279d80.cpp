@@ -2768,6 +2768,12 @@ void function_27dd10(void)
 // scored 389/390/297. Scalar SSE for the decoded translation difference, weight,
 // final add, weighted difference or multiply and add in interpolate_real scored
 // 225/212/226/227/226. The bounds lost four matches and the blends 29 or 30.
+// M3 lane 15 r226 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): interpolate_real as `a + (b -
+// a) * fraction` 2 / 2; orientation_vector_blend's rows with the fraction first in each product 2 / 2; node_flags_test's
+// bit as `1u << (index & 31)` 2 / 2 (0x289580 78); function_288572's bit-flags cursor passed by pointer, the wrapper
+// passing its local's address, 2 / 2; the interpolation's output reset ahead of the three frame-state restores 13 / 13
+// (0x285750 11, 0x288570 98). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3507,6 +3513,8 @@ void function_2818e0(void)
 // scored 380/384/267. Scalar SSE for the decoded translation difference, weight,
 // final add, weighted difference or multiply and add in interpolate_real scored
 // 218/202/208/220/214. The bounds lost four matches and the blends 29 or 30.
+// M3 lane 15 r226: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 13. Body
+// unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
