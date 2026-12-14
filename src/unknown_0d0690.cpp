@@ -2623,6 +2623,26 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // needs the guarded countdown, moved inputs, square, pins and scales and changed product order
 // and grouping. 2190 B, exit distance at +0x19, then the rotation starts at i instead of k.
 // The first multiplies of direction0 and color1.red still differ.
+// AC733. copy_vector on the normal restores the i, j, k x87 sum through FSTP ST(3): 414 at
+// 2197 B in the full check, 0 lost. Held: copy_vector is an inline helper defined in another
+// file, so it first moves to a shared header both files include.
+// The second sum starts with j then k. The two lengths still use opposite slots.
+// copy_vector on adjusted / primary / direction2 515/562/570. The latter two lose
+// 0x3db00 and 0x3dfe0. magnitude3d on the copy 569 raises 0xd4080 to 413.
+// particle_direction_squared_2b alone / with the transfer 518/418. function_227811
+// on the local normal alone / with the transfer 518/418. function_1d3fc1 on direction0 /
+// normal / both 528/521/529. function_1d24a1 on direction0 / query / both 532/518/522.
+// Doubling via scale_particle_vector_2b / scale_vector_by_double / function_206096
+// 524/584/519. function_206096 on paired / all sampled scales 570/570 loses both callers.
+// Reflected vector3f 450. function_2922b3 on luminance / clipped k / both 452/523/506.
+// Accumulated first / second / both luminances 525/525/450, on grouped 79 303/303/79.
+// function_29c9ee / function_293133 on direction2 519/557, on grouped 79 285/347.
+// The 285 reloads k and matches the first product, then schedules j before FSIN.
+// On that blend a separate angle 284, copy_vector on the normal 516. Separate turn
+// inputs and output with function_227811 and vector_basis_cross / function_25a131 /
+// matrix_cross / cross3f_staged 249/300/249/249. NOT kept: order and one-caller helper.
+// The 285 held as a patch needs the guarded countdown, moved inputs, pins and scales
+// and regrouped color products. Both red scale multiplies still start with color loads.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3527,6 +3547,28 @@ real function_30bf0(vector3f *vector);
 // shifts dot/cross operand ties (6..41) without clearing both remaining ties at once; parenthesized dot groupings
 // 30..233, cross-before-dot 37/55, basis_dot_xzy 33, lighting_pin_color final pins 23, direct lighting_negate on the
 // direction2 pointer 131. Body unchanged at 215.
+// M3 lane GC r77 (76 untried compiled fast trials + 8 repros across 5 batches with 0xd37f0 450 and all 11 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH
+// every run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on clean HEAD (215): rotate_vector_146320 +
+// reused final color3f pointer 220 (1871 B; + interpolate_linear 220; + pinned_real on color2 202 at 1871 B, NOT kept:
+// +1 B longer than retail 1870 B); rotate_direction + pinned_real + reused final color3f pointer 207 (1872 B); unstaged
+// rotation without a projection local (inline dot * (1 - cosine)) 252 (shared with 0xd37f0 also 252, regressing 0xd37f0
+// to 545). On the held split-factor blend-and-turn match-pursuit base (repros 16, 2 at +0x3dd al=2 mk=0, and 4 at +0x3a7
+// al=4; held as patches, NOT kept: match-only forms): on the 2 form, dot3f(axis, v), dot3f(v, axis), indexed v->n/axis->n
+// dot, mixed pointer/reference parameters, and j/k/i cross order all tie 2 (491/493 byte-identical); k/i/j or i/k/j cross
+// order 18, inline cross 82; axis local before/after direction2/after angle/at fallback top 36/29/29/377; symmetric
+// single-accumulator staging of all three rows 27 (1871 B, angle-first 29, without direction2 pointer 42); 2-stmt / 3-stmt
+// split-j dot without pre-staged j product 232 / 25..29 (with pre-staged j product and separate di 33 / 232); returning
+// the vector pointer from lighting_negate 131 (1854 B); omitting the projection local (with/without versine/dot3f/no-dot/
+// flat/no-dest/angle-first/negate-return) 88..338 (proving retail names projection to consume the 1.0f register); existing
+// rotate_vector_146320 / rotate_direction / rotate_vector_170d70 with angle before direction2 20/26/34. On the 4 form
+// (pre-staged j product): angle before direction2 (separate helper, inlined in blend-and-turn, k+i dot, named trig,
+// reused accumulator, or no projection local) stays 4 (+0x3a7, al=4; flat 15; in-place final color3f pointer 8; all three
+// rows staged 208/233); staging dot as k*k then += i*i then += pre-staged j hits 27 inlined (al=8, 0..855 verbatim) and
+// 29 in helper (41 flat, 38 without direction2 pointer, 163..232 with ak*=vk), shifting axis->j upward in cross_k/cross_i/
+// row_j. On the axis-parameter blend-and-turn form (al=6 at 24/1871 B with staged cosine*v->j), staging cross_j minuend
+// or j row gives 37 (1872 B); staging all three diffs on the no-direction2-pointer 18 form gives 210 (491/493). Body
+// unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

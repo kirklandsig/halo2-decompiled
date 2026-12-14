@@ -4504,6 +4504,29 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `(q*local_1 + local_0*v)` 526 (`fr=0xec`), and `cross3f_staged` helper 526 (`fr=0x100`). Every trial kept `local_4`
 // spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
 // 0x1427f0. Body unchanged at 336.
+// M3 lane GB r139 (15 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
+// 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=145, mk=116; body unchanged): explicit `local_10.* = local_10.* *
+// local_27` and `!(local_23->scale == 1.0f)` both tie 336 (identical code); `blend_ptr` pointer local at all 4 blend
+// uses 427 (`2314 B, fr=0xe8, mk=108`); `short bsp_index = g_4686c4` in both arms 465 (`2305 B, fr=0xec`) and once
+// ahead of the player test 487 (`2331 B, fr=0xec`); `player` pointer local, `def_idx` local, and `real zero = 0.0f`
+// for position zeroing all 466 (`2314 B, fr=0xec`); `cam_up` pointer local 468 (`2311 B, fr=0xec, al=97, mk=66`);
+// `fwd`/`left`/`up` const references in velocity rows 473 (`2317 B, fr=0xec, mk=104`); `reverb` pointer local with
+// `if` 480 (`2327 B, fr=0xec`); `tag_idx` flipped ternary + `listener_out` pointer 485 (`2322 B, fr=0xec`); cross
+// locals `cx`/`cy`/`cz` + two-step `+=` in `function_1275d8` 486 (`2326 B, fr=0xec, al=88, mk=57`); `opts = g_4e6948`
+// local and 2-use `objects = g_4e0300->data` local both 487 (`2331 B, fr=0xec`). Every trial kept `local_4` spilled
+// and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body
+// unchanged at 336.
+// M3 lane GD r79 (12 untried compiled single-file fast trials with all 14 matched peers 0x125b40, 0x220790, 0x11c120,
+// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and 0x18c060 MATCH
+// every run; control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=314, mk=105; body unchanged): `cross3f_staged`
+// on `&local_8, &local_7`, `quaternionf`/`vector3f` `.n[]` indexing in `function_1275d8`, non-const pointers on
+// `function_1275d8`, `k+j+i` velocity dot term order (alone or with `cross3f_staged`), and `(local_4 & 0xffff) != 0`
+// all tie 336 (identical code); `local_4 >= 1` 336 (`al=315, mk=106`); `z,y,x` position zeroing 338 (`2297 B, fr=0xe8`);
+// dropping `local_17` 472 (`2283 B, fr=0xe8, 536/538`); `(byte)` shift cast 473 (`2306 B, fr=0xec`); a 2-site file-local
+// inline fallback-copy helper 589 (`2164 B, fr=0xec, 498/538`, stays out of line); loop-top stepped `local_1` pointer
+// 614 (`2364 B, fr=0xf0`). Every trial kept `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill /
+// loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

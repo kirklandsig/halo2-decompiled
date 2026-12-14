@@ -738,3 +738,39 @@ them as two separate globals, so in the game build the loop that releases
 the table's textures never saw the entry emptied and kept waiting. The four
 functions that read them (0x13b90, 0x141c0, 0x1fcd0 and 0x2ab370) now read
 the entry's fields and still match.
+
+Since #2088 (2026-12-13) every draw that needs the pixel stage goes to the
+Vulkan backend, and the pixel test's frame on Vulkan is byte for byte the
+software path's. In a 30 s whole-game run on Vulkan the game draws 182
+frames instead of 159. The opening of the first level plays to its end:
+the player's unit fell through the floor until two matched functions stopped
+keeping a signed corner limit in a bool, which the port's compiler reads by
+its lowest bit. The whole game also links for Windows and runs under Wine,
+and its frame 1,000 is byte for byte the Linux build's. The system link game
+test runs two to four machines through a whole game and back to the lobby.
+
+Since #2097 (2026-12-14) the Windows link misses no names (it missed 152
+before #2088) and has the port's own start-up, and the Windows image ran
+150 s under Wine with the game's data, step for step with the Linux build.
+The device counts the pixels of the game's visibility tests in all three
+modes, draws depth-only and stencil-only passes, and works out the texture
+level of detail at each pixel; the Vulkan backend draws every pixel-stage
+draw itself. Built at optimisation level 3 with the Vulkan backend, the
+second level starts at 376 s (was 571 s). `port/link/README.md` and
+`port/online/README.md` list the open stops; one of them, a shape built in
+a stack buffer that is not declared aligned, is a game-source fix held for
+its owner.
+
+Since #2101 (2026-12-14) the Vulkan backend's frames equal the software
+path's: in the 30 s whole-game check 140 frames are compared, and no pixel
+and no depth buffer is apart (before it, 66 of 146 frames were). The shader
+reads each texel, weighs each pixel's corners and blends in the software
+path's own steps. The online game test's host now does a misaligned
+aligned SSE move itself when one faults, so the held stop passes in the
+test without a game-source change (16 of 16 runs across 6 maps);
+`--no-sse-fixup` brings the fault back. Stop 13, a rare fault at the switch
+to the second level, is traced to the Vulkan backend writing a render
+surface's image back over memory the texture cache had already handed on;
+its fix is the next graphics round. `link.py --stand-in` lets a
+measurement pass one open game-source stop without changing the game
+file.

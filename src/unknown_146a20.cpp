@@ -931,6 +931,20 @@ bool g_47f05b;
 // never-written, never-address-taken global 20 (147 B, positional: the load stays and the abstract store is still dropped,
 // so a read of a global whose address is never taken does not block the store; 0x146b80 18, needs a new name, not kept).
 // Body unchanged at 34.
+// M3 lane GC r75 (16 compiled untried C++ source trials with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0,
+// 0x146fd0, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 all MATCH every run, 0x146e30 unchanged at 120, 0 caveats on
+// 0x146a20; control 34 at 141/146 B, +0x25; header and body restored): inside a `novtable` 1-arg `c_havok_fixed_memory_base`
+// constructor used by a file-local `0x15010`-byte storage subclass, `switch (m_unknown04) { case 1: ... }` 50 (`158/146 B`,
+// preserves BOTH `0x453760` and `0x4576a4` alongside its runtime branch); straight-line base-field reads still drop
+// `0x453760` and only shift tail alignment -- `m_buffer = (byte *)(this + 1) + m_unknown08[0]` 20 (`143 B`, NOT kept:
+// non-retail `mov edx, ecx; lea edx, [edx + eax + 0x30]`, `0x453760` dropped), `m_count = m_unknown08[0]` 22 (`143 B`,
+// NOT kept: non-retail `mov edx, [eax + 8]`, `0x453760` dropped), `m_count = m_unknown08[3] + 1` 32 (`144 B`, NOT kept:
+// non-retail load + `inc edx`, `0x453760` dropped), `m_count = m_unknown04 - 1` 41 (`150 B`); 1-trip `m_unknown04` loop
+// 58 (`127 B`, outlines), `do-while (m_unknown08[0])` 72 (`113 B`, outlines), `m_size = (m_unknown04 == 1) ? ... : 0` 58
+// (`127 B`, outlines); 1-trip constant `i < 1` loop, upper size clamp `(size > 0x0ffffffc)`, `if (size >= 4)`, inline
+// shared field-init method on both `novtable` base constructors, and file-only storage subclass with `++g_4798b4` or a
+// local `void *pool` all score 35 (`140/146 B`, arm reload and join `lea` exact, `0x453760` dropped); placement copy
+// construction from a temporary (default or explicit copy constructors) 34 (`141 B`, same code). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
