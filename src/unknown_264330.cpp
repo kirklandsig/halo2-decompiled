@@ -1619,6 +1619,15 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // (1628 B, 0x264210 MATCH: the declaration still applies to every call). Lead: the expanded sampler with the walk is
 // retail's shape; a match still needs 0x2641c0 expanded here but called from 0x264210, and the actor index in EBX.
 // Body unchanged.
+// M3 lane 8 r317 (fast screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330 and 0x265680, MATCH each run; control
+// 404 at 1624 B). On the node fetched from `next` ahead of `long index = next;` (re-measured 438 at 1616 B, frame 0x9c,
+// the three flags in stack bytes): the prior state `short` 442 (1620 B); the sampler's failure arm clearing the flag
+// (`if (!0x2641c0(...)) sample = false; else if (...)`) 435 (1632 B), with the short state as well 435; `sample =
+// true; update = true;` as two statements 438; `update` declared at function scope 438 (the two the same code). A
+// forced-ranking search on the 438 form (20 decisions) found nothing below 438. Diagnostics, not kept (a second path
+// to the actor): the sampling test reading a fresh actor lookup 455 (1640 B); the same on the 438 form 462 (1644 B,
+// retail's 0xa0 frame, first difference +0x6, the actor row offset in a saved slot as retail's), the walk index (72)
+// still ranking above the whole actor index (37). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

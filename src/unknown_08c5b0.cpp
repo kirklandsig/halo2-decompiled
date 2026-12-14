@@ -922,6 +922,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // controller index `long const` 4; the request parameter `*const` 4; `changed` declared first, ahead of the kind read, 33
 // (94 B); the old setting read in the compare with no local 4; the old setting `long const` 4 (the 4s the same code).
 // Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read: the
+// selector's kind parameter `short const` 4; the availability flag test as `(flags & 2) != 0` 4; the request record's
+// kind and controller index members const 4 (the three 4s the same code); the selector as one `kind == 1 && available`
+// if/else 11; the lookup, compare, store and notify in a nested block of their own 4. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

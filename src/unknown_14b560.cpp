@@ -3047,6 +3047,41 @@ static __forceinline long player_round_ticks(real value)
 // NONE ? function_101340(weapon) : false` 656 (2734 B: the result byte stored directly, but in an if/else layout); the
 // lunge ternary with the decayed tick count clamped by `if (ticks < 0) ticks = 0;` 648 (2736 B, al=609). Body
 // unchanged; still BLOCKED-BY contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane GC r74 (15 untried compiled fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940, 0x151aa0,
+// 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats on
+// 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, al=490, mk=209, 33/33 calls; body unchanged): existing
+// `word_flags_set` on the six player flag sets, setting the `0x1b` request target before lunge, combined seat-exit
+// `if`, single-`if` melee second arm, single-`if` `function_101240` dual-wield guard, `0.0f > remaining` with
+// `!(remaining < ...)` clamp (`al=491, mk=210`), `rest = 0` ahead of the idle clamp (`al=488, mk=213`), reversed upper
+// idle-angle compare, post-increment idle counters, `!moving` first (`al=491, mk=210`), a bitfield struct for the
+// weapon `+0x12c` flags, and inlining `player_ticks_to_seconds` all tie 649 (`2740 B, fr=0x6c`); `word_flags_set` on
+// the three action-bit clears 650 (`2740 B`); pre-initialized melee `target` cleared on failure 654 (`2740 B, al=452,
+// mk=218`); typed unit/seat/settings structs dropping raw offsets 663 (`2741 B, al=487, mk=208`). Still BLOCKED-BY
+// contributor `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r138 (14 untried compiled single-file fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH every run, 0 caveats
+// on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/715 insns, al=585, mk=214; body unchanged):
+// `!(function_10f690(unit_index, NULL) < 1.0f)`, signed-char melee cooldown store with `!(1.0f > *(real *)(unit +
+// 0x1e4))`, `short hand` on `player_current_weapon`, `ticks >= 0 ? ticks : 0`, `!(unit[0xaa] == 0 &&
+// function_e4050(unit_index))`, a target-latch homing bool chain, a typed view-slot struct in
+// `player_clear_weapon_view`, and `byte` melee `lunge`/`allowed` flags all tie 649 (`2740 B, fr=0x6c`); `if
+// (second_activity) ... else if (first_activity)` 650 (`2740 B`); nested `first_activity` cap `if` 653 (`2736 B,
+// mk=207`); outer `long limit = first + second` 655 (`2735 B`); `exit_ok` + `real progress` local 661 (`2751 B`);
+// `TEST_FLAG` on seat bit 11 and weapon `+0x12c` bits 12 and 3 669 (`2724 B`); calling `function_e68c0(unit_index,
+// 0x16)` directly 799 (`2594 B, fr=0x4c`, stays out of line). Still BLOCKED-BY contributor `0xccd20` expanding here
+// and `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane GA r140 (14 untried compiled single-file fast trials with all 12 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0 and 0x101240 MATCH except as noted, 0
+// caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c, 33/33 calls, 696/714 insns, al=490, mk=207; body
+// unchanged): passing `short user_index` to `player_clear_weapon_view` under a caller `!= NONE` check, `SET_FLAG` at
+// all 6 player flag sites, a two-use `grenade_index` local in the `0xccd20` block, swapped melee position declarations,
+// nested `if (lunge)` after `function_e6900`, `accepted = false` init, `0 > ticks` with `first < idle`, reordered
+// `first_activity`/`second_activity` `||` operands (`al=496, mk=213`), `bool moving` declared at idle-block top with
+// direct assignment, `TEST_FLAG` in `state == 2` and target latch, and a two-site file-local inline weapon-flag helper
+// all tie 649 (`2740 B, fr=0x6c`, `0xccd20` still expanded); melee arm-3 direct `allowed` assignment 658 (`2742 B,
+// al=388, mk=195`); idle `max_angle` local 658 (`2731 B`); dropping `__forceinline` on `player_clear_weapon_view` and
+// `player_round_ticks` outlines them at 776 (`2663 B, 35/33 calls`, breaks `0x14d3a0`). Still BLOCKED-BY contributor
+// `0xccd20` expanding here and `0xe68c0`'s file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

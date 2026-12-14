@@ -1,0 +1,121 @@
+/* port/runtime/windows/start_ucrtbase.c: the start-up's part for an image
+   linked against ucrtbase.dll, today's Windows C library DLL (start.c is
+   the rest), and the five C calls the game makes by name that this DLL
+   does not export.
+
+   The start: the program is marked a console program, so the DLL writes
+   its own error messages to the standard error rather than to a window;
+   abort ends the program with status 3, as msvcrt.dll's does, rather than
+   reporting a fault to the system (the DLL's default, which can show the
+   system's error window); and the DLL makes the program's arguments and
+   environment, as Microsoft's start-up has it do before anything else runs
+   (Wine's DLL makes them as it loads, Microsoft's only when asked).
+
+   The five calls: atexit (22 game objects: clang registers the
+   destructors of static objects with it), printf (debug_writer_2d7c00.cpp,
+   "%s" only), fscanf (game_loop.cpp, "%*s\n%*s\n" only), sprintf (one
+   game file, "%02x%c") and vsprintf (format_2d8cc0, whose one caller
+   passes "0x%x"). A build with Microsoft's own library files takes them
+   from the library's static part and its out-of-line print and scan
+   library; here each is made over the call the DLL exports for it. Without
+   them a link takes sprintf and vsprintf from ntdll.dll's export list, a
+   different call. The option words are 0, the DLL's standard rules with
+   no legacy one: the game's own formats print and scan alike under any of
+   them.
+
+   Plain C; only the compiler's own headers. Built only for Windows. */
+
+#ifdef _WIN32
+
+#include <stdarg.h>
+
+typedef struct port_c_file port_c_file;
+
+/* ---- ucrtbase.dll's ---- */
+
+void __cdecl _set_app_type(int type);
+unsigned int __cdecl _set_abort_behavior(unsigned int flags, unsigned int mask);
+int __cdecl _configure_narrow_argv(int mode);
+int __cdecl _initialize_narrow_environment(void);
+int *__cdecl __p___argc(void);
+char ***__cdecl __p___argv(void);
+char ***__cdecl __p__environ(void);
+int __cdecl _crt_atexit(void (__cdecl *function)(void));
+port_c_file *__cdecl __acrt_iob_func(unsigned int index);
+int __cdecl __stdio_common_vfprintf(unsigned long long options, port_c_file *stream, const char *format,
+	void *locale, va_list arguments);
+int __cdecl __stdio_common_vfscanf(unsigned long long options, port_c_file *stream, const char *format,
+	void *locale, va_list arguments);
+int __cdecl __stdio_common_vsprintf(unsigned long long options, char *buffer, unsigned int size,
+	const char *format, void *locale, va_list arguments);
+
+#define PORT_UCRT_CONSOLE_APP 1
+#define PORT_UCRT_CALL_REPORTFAULT 2
+#define PORT_UCRT_ARGUMENTS_AS_GIVEN 1
+
+/* ---- the start ---- */
+
+int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment);
+
+int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment)
+{
+	_set_app_type(PORT_UCRT_CONSOLE_APP);
+	_set_abort_behavior(0, PORT_UCRT_CALL_REPORTFAULT);
+	if (_configure_narrow_argv(PORT_UCRT_ARGUMENTS_AS_GIVEN) != 0 || _initialize_narrow_environment() != 0)
+		return -1;
+	*argc = *__p___argc();
+	*argv = *__p___argv();
+	*environment = *__p__environ();
+	return 0;
+}
+
+/* ---- the five calls ---- */
+
+/* registered in the table the DLL's exit runs */
+int __cdecl atexit(void (__cdecl *function)(void))
+{
+	return _crt_atexit(function);
+}
+
+int __cdecl printf(const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = __stdio_common_vfprintf(0, __acrt_iob_func(1), format, 0, arguments);
+	va_end(arguments);
+	return result;
+}
+
+/* under its symbol, so the compiler does not take it for the C library's
+   own declaration, which needs stdio.h's FILE */
+int __cdecl port_ucrt_fscanf(port_c_file *stream, const char *format, ...) __asm__("_fscanf");
+
+int __cdecl port_ucrt_fscanf(port_c_file *stream, const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = __stdio_common_vfscanf(0, stream, format, 0, arguments);
+	va_end(arguments);
+	return result;
+}
+
+/* the size no limit: a whole text, as the DLL's own sprintf (inline in
+   Microsoft's newer headers) asks for one */
+int __cdecl vsprintf(char *buffer, const char *format, va_list arguments)
+{
+	return __stdio_common_vsprintf(0, buffer, (unsigned int)-1, format, 0, arguments);
+}
+
+int __cdecl sprintf(char *buffer, const char *format, ...)
+{
+	va_list arguments;
+	int result;
+	va_start(arguments, format);
+	result = vsprintf(buffer, format, arguments);
+	va_end(arguments);
+	return result;
+}
+
+#endif

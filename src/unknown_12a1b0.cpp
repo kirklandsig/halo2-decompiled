@@ -927,6 +927,28 @@ void function_11bed0(s_location *location, point3f const *point);
 // (`206 B`); next start index local ahead of `if` 84 (`222 B`); existing `datum_get_absolute` 87 (`206 B,
 // calls=4`); single sound-pointer assignment in `while` header 109 (`186 B`). `0x11bed0` stayed expanded in all
 // fourteen. Still BLOCKED-BY `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GC r74 (12 untried compiled fast trials + 1 repro with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0
+// caveats on 0x21a100; control 77 at 217/217 B, +0x1; round 88 datum walk rebuilt 148 at 271 B; body unchanged): on
+// round 88's datum walk (7), a `for` loop with `s_type_5ef569 &`, an inline bitmap scan using existing
+// `bit_vector_test`, an inline audible-predicate method on `s_type_5ef569`, a file-local inline `(data, index)` update
+// helper, and `index != NONE`-first `start` ternary all score 148 (`271 B`); `(word)index` at both element lookup and
+// latch 139 (`265 B`); typed `((s_type_5ef569 *)data->data)[next].salt` in the latch 134 (`261 B`). On HEAD 77 (5):
+// inline bitmap scan via existing `bit_vector_test`, inline audible-predicate method on `s_type_5ef569`,
+// `s_type_99c531 &` before `if`, pre-cleared `sound = 0` at the latch, and separate `s_location *`/`point3f const *`
+// pointers inside `if` all tie 77 (`217 B`). `0x11bed0` stayed expanded (`calls=2`) in all twelve. Still BLOCKED-BY
+// `0x11bed0`'s inline decision. Body unchanged at 77.
+// M3 lane GC r76 (12 untried compiled fast trials with all 12 matched peers 0x11bed0, 0x11be90, 0x16bc00, 0x219cc0,
+// 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH every run, 0 caveats on
+// 0x21a100; control 77 at 217/217 B, +0x1, al=84, mk=52; body unchanged): on round 88's datum walk (7), a file-local
+// inline helper taking `s_type_5ef569 &`, byte-shift audible test `((byte *)&sound->source)[3] << 4 == 0x10`, and
+// explicit `goto` back-edge loop all score 148 (`271 B, al=68, mk=34`); signed `short` slot cast to `word` 139 (`265
+// B`); existing `s_data_datum_iterator` with `data_datum_iterator_next` 138 (`158 B`, `0x11bed0` still expanded);
+// existing `data_iterator_next_calling` at both steps 134 (`160 B`); `data_next_absolute_index_inlined` at entry too
+// 206 (`313 B`). On HEAD 77 (5): explicit `goto` back-edge loop and the `s_type_5ef569 &` helper both tie 77 (`217 B`,
+// identical code); `data_next_absolute_index_inlined` or `data_find_index` at entry 130 (`256 B`); existing
+// `datum_get_absolute_inlined` at the latch 109 (`242 B`). `0x11bed0` stayed expanded in all twelve. Still BLOCKED-BY
+// `0x11bed0`'s inline decision. Body unchanged at 77.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4426,6 +4448,62 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the active arm drops masked diffs to 78 (719 at 2484 B, +0x1c, frame 0x3c, `track` in EBP, aligned 217) with active
 // walk, crossfade and playback matching retail structurally once `track_definition` leaves its callee-saved register.
 // Body unchanged at 495.
+// M3 lane GA r136 (145 compiled untried fast trials across 11 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, frame 0x3c, aligned 270, masked 128; body unchanged): on main, a 4-float array wrapper with a
+// reference-taken fill emits retail's four zero stores without `xorps` (712 at 2518 B); an inline tag-block element
+// getter, a 2-byte sound-class view, a seed-pointer getter, and flipping the creation `else if` tie 495; `if (0 <
+// definition->track_count)` 496; hoisted `stored_source` + inline square + fill wrapper 497; clean creation guards
+// without the repeated test (`bool valid`, `if (result)`, `result = index != NONE`, `else return result` without
+// `else result = false`) 739..761 (2485..2518 B, all sink creation cold) and `do/while(0)` 839; plain `dword
+// impulse_states` with 5 plain `if`s 609..675; caching `alternate_end_sound_index` 496 (+ `impulse_flags` 496; +
+// `fade_in_duration` 629 at frame 0x3c flipping `track` into EBP, aligned 235; + `start_sound_index` 629; without
+// `end_flags` 615 at 2518 B); `previous` before `next` 631; named walk sound-index local 654. On the held match-only
+// stack (1-byte phase wrapper + guard-scoped `alternate` + repeated creation `index == NONE` test + short gains clear
+// loop + no `end_flags`; held as a patch, NOT kept because guard-scoped `alternate`, repeated creation test, clear
+// loop, `track`-first declaration order and ternary `seed` are match-only): plain `dword impulse_states` from
+// `(bool)(track_definition->flags & 1)` + 4 plain `if`s hits 433 (2504/2518 B, +0x1c, frame 0x3c, 767 insns, first 224
+// insns and closing epilogues verbatim; + ternary `seed` + `start_sound_index` 470 at frame 0x40; on main without the
+// match-only pieces 596..692); 5 plain `if`s from 0 emits retail's exact 29 impulse instructions (558..609; + ternary
+// `seed` 485 at 2518 B, `sound` at 0x20, aligned 215, masked 73); adding `impulse_flags` + `track` first + inline
+// `(bool)` alternate compares + `previous` first with plain `if` `seed` hits 567 (2497 B, +0x1c, frame 0x3c, `sound`
+// at 0x20, `state` in EBX, `track` in EBP, `track_definition` in EDI, `impulse_states` in ESI, aligned 176, masked 63;
+// + `alternate_end_sound_index` local drops `track_definition` below `impulse_states` into ESI at 555 with 3 of 4
+// exact retail callee-saved registers, `track` in EBP, `state` in EBX, `impulse_states` in EDI; + `fade_in_duration` +
+// `start_sound_index` + hoisted `track_flags` 546, still leaving `track_definition` in ESI); `bit_vector_set`/test
+// 693..726 (spills `impulse_states`); calling `function_126df0` for old-end fade 797 (2437 B, does not inline under
+// `/Ob1`); `do/while` walk 616, `for` walk / bitfield flags / `const` pointer / split offset / split `0x14` mask tie;
+// clean creation guards on the stack (`valid`, `if (result)`, `eqfirst`, `bool_and`, `result = index != NONE`, `else
+// return result`) 682..751; diagnostic probes removing `track_definition`'s single depth-2 walk reference (`al=132`,
+// `mk=58`, `track_definition` spilled to `[esp+0x54]`/`EDX`) or pointer-walking `++track_definition` (`mk=57`) confirm
+// start, impulse, walk, crossfade, playback, pitch and stop match structurally once `track_definition` loses its
+// fourth callee-saved slot. Body unchanged at 495.
+// M3 lane GB r138 (14 untried compiled fast trials with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050,
+// 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at 2504/2518 B, +0x4, fr=0x3c;
+// body unchanged): on HEAD, `tracks_block` pointer (`count`/`elements` struct view), nested `if (offset != NONE)` in
+// the walk, and that with flipped `impulse_states` branch all tie 495 (same code); existing `real_truncate` on old-end
+// fade 637 (`2518 B, fr=0x40`); single `if/else` setting both `combine_sources` and `lookup_identifier` 670 (`2487 B`);
+// `if (index == NONE)` outer creation guard with `result = index != NONE` and no `goto done` 773 (`2485 B`); `if (index
+// != NONE || ((1 << state) & 3))` creation guard without `goto done` 682 (`2520 B`; + guard-scoped `alternate` 669 at
+// `2504 B, +0x1c`); file-local force-inline pitch helper (`class_pitch` first) 602 (`2508 B`); nested stop fade guard
+// `if (impulse_end || end_definition == NONE)` without `end_flags` 590 (`2518 B`); `if`-assigned stop fade duration 592
+// (`2518 B`); `dword` `impulse_start`/`impulse_alternate` 613 (`2518 B`); `gains[gain_index] * (scale * gain)` 544
+// (`2500 B`); combined `tracks_block` + `if/else` combine + nested walk `offset` + nested stop guard 628 (`2499 B`).
+// Body unchanged at 495.
+// M3 lane GB r140 (15 valid untried compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c; body unchanged): on HEAD, caching `track_count = definition->track_count` 639 (`2518 B,
+// fr=0x40`), hoisting `tracks = definition->tracks` 624 (`2518 B, fr=0x40`), old-end `fade_curve = 1` after
+// `fade_start_time` 496 (`2504 B`), pitch add order `((upper - lower) * gain + lower) + class_pitch` 495 (same code),
+// existing `s_looping_sound_system::source_update_phase` bitfield 712 (`2518 B`), raw byte-shift `source` flag tests
+// 764 (`2483 B`), `byte *track_def_bytes` alias before the walk 495 (copy-propagated, same code), clean `no end_flags`
+// + `(bool)(track_definition->flags & 1)` + 4 plain `if`s 626 (`2499 B, fr=0x3c`); re-indexing `&definition->tracks[i]`
+// only inside the depth-2 `while` walk flips `track` into `EBP` and spills `track_definition` on clean HEAD at 507
+// (`2524 B, +0x2, fr=0x40` from CSE'd `i * 0x58` spill; + no `end_flags` 561, + ternary `seed` 662). On the held
+// match-only stack (1-byte phase member + guard-scoped `alternate` + repeated creation test + short clear loop + no
+// `end_flags`): 5-if stack + `track_def_bytes` 598 (`fr=0x40`, + hoisted `tracks` 610), + walk-only re-index 624
+// (`fr=0x44`, `track=EBP`, `track_definition` spilled), and 4-if `(bool)` stack + walk-only re-index 560 (`2525 B,
+// fr=0x44`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
