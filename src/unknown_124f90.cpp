@@ -4465,6 +4465,20 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // 523 (`2298 B, fr=0xe8`, + two-step `+=` rotate 563 at `2327 B, fr=0xec, al=281, mk=74`, still spilled); passing
 // `vector3f` by value to `function_1275d8` 668 (`2448 B, fr=0x108`), returning `vector3f` by value 1000 (`1818 B`,
 // stays out of line). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane GB r135 (15 untried compiled fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, ins=538/538; body unchanged): a file-local inline listener getter, a 2-site file-local inline tag-definition
+// getter, `memcpy` at the vehicle `cluster_index == NONE` guard only, and `local_1->active = true` at the end of each of
+// the three active arms all tie 336 (identical code); in `function_1275d8`, reusing `local_2 = 2.0f * arg_0->w` for
+// `local_0 = local_2 * arg_0->w - 1.0f` 407 (`2283 B, fr=0xe4`) and with two-step `+=` 379 (`2316 B, fr=0xe8`), `w`
+// scalar local + two-step `+=` 535 (`2347 B, fr=0xec`), separate dot local + `local_2` ahead of `dot * 2.0f` + two-step
+// `+=` 489 (`2324 B, fr=0xec`); a file-local inline entry-options guard 414 (`2300 B, fr=0xec`); `local_1->velocity_scale
+// = 1.0f` set ahead of `local_23` 427 (`2314 B, fr=0xe8`); outer `local_3 == NONE` and mask split with `goto` 444 (`2296
+// B, fr=0xec`); a `short` cluster-index local at the vehicle guard 466 (`2314 B, fr=0xec`); a 2-site file-local inline state
+// getter without the index check 485 (`2329 B, fr=0xec`); environment loop output pointer local with post-increment 487
+// (`2331 B, fr=0xec`); `!=` bounds on both loops 489 (`2203 B, fr=0xe8`, stops environment unroll). Every trial kept
+// `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0
+// and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

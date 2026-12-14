@@ -5332,6 +5332,27 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `handled`, and `result |= true` into the global constant `1` candidate (`mov byte ptr [esp+0xb], 1`) instead of
 // emitting retail's `mov al, 1; mov [esp+0xb], al` (`363..383` on early-exit, `364..384` on nested, `357..363` on
 // single-exit, `237..244` on split-range). Body unchanged at 295.
+// M3 lane GB r135 (27 untried compiled fast trials + 1 ref check across 2 batches with all 7 matched peers 0x5e3f0,
+// 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520 MATCH every run; control 295 at 1264/1264 B, +0x2a; body
+// unchanged): on clean HEAD (7 untried), `!g_510548 ? GetTickCount() : g_51054c` 294 (`1264 B`), `long owner =
+// session->value10;` inside `acknowledge:` only 294 (`1264 B`), both together 293 (`1264 B, al=303, mk=227`, -2 under
+// bar, not kept), `acknowledge:` inside `state == 8` and `same` declared ahead of `better` both tie 295, `state == 10
+// || !state` 297 (`+0x1b`), and `state == 9` jumping to the state-9 join 299. On the match-only `Y0` (`94`, `al_nopad=7,
+// mk_nopad=2`) and `if (!proceed) goto accept; return result;` wrapper bases (20 untried): `result = true; if (same)
+// return same; if (better) return better;` on `Y0` (alone or with ch7 `goto accept;`) 94 (`1264 B`, routes both kept
+// jumps directly to the bare epilogue without reload/re-store), and paired with `if (!proceed) goto accept; return
+// result;` behind `if (!result)` 94 (`1264/1264 B, +0x94, ins=367/368, al_nopad=7, mk_nopad=2, xor=0`: routes `same`,
+// `better` and the post-disconnect `test al, al; jne` all straight to the bare epilogue with zero reloads, zero
+// re-stores and zero `xor al, al`, leaving only `mov al, 1; mov [esp+0xb], al` vs `mov byte [esp+0xb], 1` and the
+// `state == 8` vs end jump targets; NOT kept: flag base / match-only); kept arms jumping to a label just above `if
+// (!result)` 94 on `Y0` / 100 on the `!proceed` wrapper (same as jumping behind `if (!result)` 100); non-literal
+// `result = (sender != NONE)` 94 (`+ bool r` returning `r` 98; on `!proceed` wrapper 98), `session->state == 9` 95 (`1268 B`), `sender !=
+// session->current_member` 119 (`1271 B`), `(transition->pending & bit) != 0` 222 (`1285 B`), `(bool)(same | better |
+// 1)` 94 (`1266 B`), `(same || better) ? true : true` 115 (`1266 B`); `result = same`/`better` arms 235, split `result
+// = true` returning `same`/`better` 240, `bool ok = same || better; result = true; if (ok) return ok;` 137 (`xor=1`),
+// `if (acknowledge) goto accept; return result;` behind wrapper 243, `accept:` inside `state == 8` + `!proceed` wrapper
+// 335, split `if (same || better) { result = true; return result; }` on `!proceed` wrapper 244. None emitted `mov al,
+// 1; mov [esp+0xb], al`. Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
