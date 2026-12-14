@@ -1628,6 +1628,22 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // to the actor): the sampling test reading a fresh actor lookup 455 (1640 B); the same on the 438 form 462 (1644 B,
 // retail's 0xa0 frame, first difference +0x6, the actor row offset in a saved slot as retail's), the walk index (72)
 // still ranking above the whole actor index (37). Body unchanged.
+// M3 lane 13 r233 (fast screens with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210 and
+// 0x25c820, MATCH each run; control 404 at 1624 B). `update` declared once before the walk and cleared inside the
+// sampling block after its test 428 (1616 B, frame 0xa0): its rank drops below the actor index's, but the walk index
+// then takes EBX and the whole actor index is still left uncoloured; that cleared at the end of the loop body 428;
+// declared beside `sampled_one` 430; with a `short` prior state 429; diagnostic, not kept: the first form with both
+// 0x25c820 calls kept out of line 451 (1580 B), the actor index still a stack argument. Body unchanged.
+// M3 lane GC r78 (12 compiled untried fast trials with all 12 matched peers/callees MATCH every run, 0x1e34e0 25, 0
+// caveats on 0x262ba0; control 404 at 1624/1616 B, +0x2, fr=0xa4, ret 4; body unchanged): `for`-loop `next` walk, case
+// 0 `awareness` pointer, case 3 `timer` pointer, case 2 `!(x * x + y * y > 1.0f)`, and explicit `if (tracking_index !=
+// NONE)` at the post-switch state-change check all tie 404 (`1624 B, fr=0xa4, ret 4`); `long volatile maximum = 1`
+// alone 407 (`1624 B`); shared `target` local across the two tail checks 409 (`1616/1616 B`); calling
+// `function_25d690(node)` directly at the loop tail 430 (`1616/1616 B`, release-site `0x25c820` expansion still saves
+// `index & 0xffff` at `fr=0xa4`); plain non-volatile `long maximum = 1` (stays in its stack dword with 16-bit compare
+// and 32-bit store), plain `dword maximum = 1`, `long maximum` + `bool reset` tail, and `long maximum` + explicit
+// post-switch `if` all 432 (`1620 B, fr=0xa4, ret 4`). Every form keeps `ret 4`; blockers (`0x2641c0` noinline,
+// release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged at 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

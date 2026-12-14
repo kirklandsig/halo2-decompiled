@@ -1766,6 +1766,25 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // and `770` with the helper bundle (`3484 B, +0x9, mk=78`, `0x36b50 249`). Held `760` and `770` as patches; NOT kept:
 // match-only repeated volume guard / `while` loop, file-local transform helper, moved declarations, wrapped `0x12de70`
 // block, swapped `!wrapped` arms, and post-gravity lifetime store. Body unchanged at 822.
+// M3 lane GC r79 (30 untried compiled real fast trials + 1 repro across 3 batches with 0x38390, 0x391f0, 0x28580 and
+// 0x12de70 all MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on clean HEAD (`c=2, ret 8`): moving `byte *structure = (byte *)g_4e0348;`
+// ahead of `radius` ties 822 (`3483 B`, same code); exclusion using `camera` 823 (`3483 B`); existing float
+// `random_real_28580`/`random_real_range_28580` across jitter, lifetime and spawn 862 (`3507 B`); asymmetric-`z` +
+// late-`y` lifetime 853 (`3499 B`). On the `if (volume_count > 0)` two-cursor gather match-pursuit lead (`c=3, ret 4,
+// fr=0xd0, 0x36b50 249`): dropping `&local` via direct retail Transform-1 rows (`up*z+left*y+fwd*x`, `left*y+fwd*x+
+// up*z`, `left*y+fwd*x+up*z`) fixes the `+0x26` `extent`/`limit` frame slot swap all the way to `+0xbe` (`821` at
+// `3437 B`, matching all 60 opening instructions verbatim; `830` with pre-radius structure + asymmetric-`z`/late-`y`,
+// `882` on guard-free `while` at `+0x9`); `random_real_range_28580(-1.0f, 1.0f)` 810 (`3433 B`); explicit local
+// `(r + r) - 1.0f` + direct `delta * accel` + split `scale` + `alpha` local 828 (`3433 B`, same with pre-radius
+// structure, two-step `alpha`, or `up*z+left*y+fwd*x` T1; `885` on guard-free `while`); by-value transform helper 918
+// (`fr=0x100, c=4`); pre-multiply `particle->lifetime = life` inside `else` (with or without asymmetric `z` or scalar
+// `ax/ay/az`) 838 (`3417 B`, still tail-merged); a file-local inline signed-random `(r + r) - 1.0f` helper + float
+// spawn ranges + `rv * vel` restores all 9 `fadd st(0), st(0); fsub 1.0f` and 3 spawn velocity draws (`857` direct /
+// `813` with transform helper at `mk=241` / `803` with `ik`+late-`j` / `877` pre-multiply lifetime store / `882`
+// guard-free `while`); `fwd*x+left*y+up*z`, `left*y+fwd*x+up*z`, and `0x142570`-body transform helpers all tie `827`
+// (`3437 B`, `832` with asymmetric-`z`/late-`y`). Still blocked by `0x38390` auto-inlining on clean `for` and lifetime
+// tail-merging. Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
