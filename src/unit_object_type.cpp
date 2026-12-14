@@ -9880,6 +9880,15 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // with direct divisor/min/max 111 (`1598 B, +0x417`), confirming that 4 reads keep `definition` uncoloured at `[esp+0x10]`
 // and match all 8 shake math instructions verbatim while MSVC still keeps one `ECX` piece and reuses `xmm0` across `jbe`
 // (missing only retail's `mov eax, edx` + `movss xmm0, [eax + 0x58]`). Body unchanged at 62.
+// F613. Through s_tag_instance::bytes at each use, direct shake fields 398 (1638 B). Nine rows match
+// from the second range load through the direction setup, but EAX serves both sides of jbe
+// and the tag pointer reloads across calls. With interpolate_real 402, with range and minimum 394.
+// On the original base, interpolate_real with range 62, direct fields 146. Typed response at 0xc9e70's
+// +0x10 base with range and minimum 341, direct fields 378. game_seconds_to_ticks_round 62,
+// function_184443 for the cap 63. Implicit short argument to 0xc98a0 and unsigned category 62 each.
+// Tag-first 0x176780 alone, with s_effect_owner aggregate or field assignments all 62. bit_vector_set
+// for bit 27 and bit_vector_test for call arguments 62 each, also testing the guards 420.
+// Source kind and modifier split as at 0x15ce70 163. Owner load order and shake base still differ.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
