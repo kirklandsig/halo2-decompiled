@@ -2256,6 +2256,10 @@ struct s_actor_looking_structure_view
 // term first 4 (both the same code); the three rows computed into named reals and stored after 155 (928 B; 0x296e60
 // 265, 0x146320 63); each row's projection and cross terms grouped in parentheses 67 (0x296e60 332, 0x146320 67); the
 // cross terms declared k, i, j 20 (0x296e60 32, 0x146320 18). Body unchanged.
+// M3 lane 15 r226 (fast screen with 0x296e60 and 0x146320, MATCH each run; control 4): the loop's hit test held in a
+// named bool 14; the up axis bound as a `vector3f const &` ahead of the loop and passed by address 131 (927 B); the
+// direction copy through memcpy 123 (928 B); the best pointer as `directions + best_index` 4 (same code); the final
+// alignment dot3f with its arguments swapped 4. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2943,6 +2947,16 @@ struct s_actor_looking_turn_request
 // (`2012 B, fr=0xcc`); `bool valid` alone 543 (`2000 B, fr=0xd0`); both `bool valid` and `bool looking_valid` 547
 // (`1996 B, fr=0xd0`); `&actor->forward` pointer local 548 (`1992 B, +0xc`). `0x1fdd90` stayed expanded in all 14 forms.
 // Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
+// M3 lane GD r84 (15 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
+// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
+// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
+// fr=0xcc, c=27; body unchanged): separate `other_side` turn bool, split cosine declarations with `forced` first,
+// outer-scope `marker`, De Morgan override and looking case 0-1 guards, flipped nested `if (!allow_turn)`, turn-block
+// `forward` declared before `aiming`, and chained entry forward copies all tie 442 (identical code); `output->
+// attention_selected` 444 (`2016 B`); `output_flags` local 447 (`2016 B`); `request.side = (short)(yaw <= 0.f)` 460
+// (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
+// (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
+// 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

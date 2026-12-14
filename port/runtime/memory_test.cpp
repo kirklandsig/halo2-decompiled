@@ -6,10 +6,41 @@
    changes (game_state_lifecycle.cpp), the free memory Bink reads
    (bink_update_memory_available), the default heap (unknown_012280.cpp),
    and the port's own twin views (host_memory.h) where the graphics memory
-   has them, right above the physical memory. */
+   has them, right above the physical memory. The test gives the runtime
+   the call through which XPhysicalProtect tells host code of memory with
+   a new user (port_host_physical_protect_call, host_memory.h) and counts
+   the calls it makes. */
 
 #include "test.h"
 #include "host_memory.h"
+
+/* the calls the runtime made to the test's call (below), the first eight
+   of them kept */
+static struct
+{
+	long count;
+	DWORD address[8];
+	DWORD length[8];
+	unsigned long protection[8];
+} g_protected;
+
+static void PORT_HOST_CALL protected_pages(void *address, size_t length, unsigned long protection)
+{
+	if (g_protected.count < 8)
+	{
+		g_protected.address[g_protected.count] = (DWORD)address;
+		g_protected.length[g_protected.count] = (DWORD)length;
+		g_protected.protection[g_protected.count] = protection;
+	}
+	g_protected.count++;
+}
+
+/* whether call n of the runtime's was for these pages and this word */
+static bool protected_call(long n, BYTE *address, DWORD length, unsigned long protection)
+{
+	return n < 8 && g_protected.address[n] == (DWORD)address && g_protected.length[n] == length &&
+		g_protected.protection[n] == protection;
+}
 
 /* the host's own mapping call, to see that the physical memory's range is
    held from the start: mmap on Linux (ELF; Linux values); on Windows
@@ -124,6 +155,7 @@ int main()
 		DWORD count;
 		WriteFile(file, "abcdefgh", 8, &count, NULL);
 		page[0] = 1;
+		port_host_physical_protect_call(protected_pages);
 		XPhysicalProtect(page, 0x1000, PAGE_READONLY);
 		SetFilePointer(file, 0, NULL, FILE_BEGIN);
 		BOOL read_into_readonly = ReadFile(file, page, 8, &count, NULL);
@@ -135,6 +167,33 @@ int main()
 		XPhysicalProtect(base, 0x3be000, PAGE_READWRITE);
 		TEST_CHECK("XPhysicalProtect", "keeps the contents", base[0] == 0x5a && page[1] == 'b');
 		CloseHandle(file);
+
+		/* the host code hears of each change once it is made: the pages
+		   and the game's word as it passed it (host_memory.h) */
+		TEST_CHECK("port_host_physical_protect_call", "called after each change, with the pages and the game's PAGE_ word",
+			g_protected.count == 3 && protected_call(0, page, 0x1000, PAGE_READONLY) &&
+			protected_call(1, page, 0x1000, PAGE_READWRITE | PAGE_WRITECOMBINE) &&
+			protected_call(2, base, 0x3be000, PAGE_READWRITE));
+		XPhysicalProtect(page + 0x10, 0x20, PAGE_READWRITE | PAGE_WRITECOMBINE);
+		XPhysicalProtect(page + 0xff0, 0x20, PAGE_READWRITE);
+		TEST_CHECK("port_host_physical_protect_call", "a range inside one page, or across two, is passed on as its whole pages",
+			g_protected.count == 5 && protected_call(3, page, 0x1000, PAGE_READWRITE | PAGE_WRITECOMBINE) &&
+			protected_call(4, page, 0x2000, PAGE_READWRITE));
+		/* a size of 0, a word the runtime does not take, and pages the host
+		   could not change (memory just freed) */
+		BYTE *gone = (BYTE *)VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+		VirtualFree(gone, 0, MEM_RELEASE);
+		SetLastError(0);
+		XPhysicalProtect(page, 0, PAGE_READWRITE);
+		XPhysicalProtect(page, 0x1000, 0x80);
+		bool refused = GetLastError() != 0;
+		SetLastError(0);
+		XPhysicalProtect(gone, 0x1000, PAGE_READWRITE);
+		TEST_CHECK("port_host_physical_protect_call", "not called for a change refused or not made",
+			g_protected.count == 5 && refused && GetLastError() != 0);
+		port_host_physical_protect_call(NULL);
+		XPhysicalProtect(page, 0x1000, PAGE_READWRITE);
+		TEST_CHECK("port_host_physical_protect_call", "NULL takes the call away", g_protected.count == 5);
 
 		MmFreeContiguousMemory((void *)0x80061000);
 		XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);

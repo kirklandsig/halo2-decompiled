@@ -24,13 +24,11 @@ port's own code into one image on the Linux host and runs it (see
 program with the port's code that builds for Windows (the compiler layer,
 the runtime with a gamepad backend on the host's own gamepads, and, over
 the runtime's host layer with their source unchanged, the sound device,
-the library and 11 of the graphics device's 13 files), and runs under Wine
-through its start-up into the graphics device's creation; with the other
-two graphics files measured from scratch copies (the memory file on the
-runtime's twin views, the hardware backend switched off) nothing is
-missing and the whole game runs under Wine, presenting the same frames as
-on Linux. The runtime's tests pass as Windows programs under Wine (see
-"Linking").
+the library and the graphics device), with no name missing, and runs
+under Wine, presenting the same frames as on Linux (main since lane 4's
+graphics files for Windows landed, 2026-12-14; before, two of them were
+measured from scratch copies). The runtime's tests pass as Windows
+programs under Wine (see "Linking").
 
 ## Layout
 
@@ -371,8 +369,24 @@ details). A run can be read and driven while it goes (lane 7's options,
   otherwise, and `run.txt` lists each press with the second it came in.
 - `--pad-script FILE`: the runtime's scripted gamepad replays FILE (its
   own format, `runtime/gamepad_script.c`) in place of `--press`.
+- `--stand-in NAME` (lane 7's round 309, 2026-12-14): a measurement's
+  answer for a game global that nothing in the game's source sets yet, so
+  a run passes a known stop without a changed game file. The stand-ins on
+  offer are the blocks of `link/stand_ins.cpp`, built as a game file (one
+  macro per name, `PORT_LINK_STAND_IN_<NAME>`, defined for that file alone
+  in the ELF and the Windows builds; with none asked it compiles to an
+  empty object, and a name the file does not offer is refused). Stop 8,
+  the physics solver's scratch block, is `--stand-in g_484b38`: the
+  global is declared as the game declares it, so the object name is the
+  game's own on every compiler and target, and a static constructor
+  points it at a zero-filled record of the stand-in's own before the
+  game's main function runs, saying so on the standard output (`run.txt`
+  lists those lines). The game's objects are the same with or without
+  it. A stand-in is not retail's value: what sets the global is still the
+  game source's question, and stop 9 stays a scratch change
+  (`link/README.md`, "Stand-ins a run asks for").
 
-Two things about a run that touch this layer:
+Three things about a run that touch this layer:
 
 - **The files a run opens.** With `--trace-files` the run goes under
   strace, and `files.tsv` lists every file it opened by name in a console
@@ -394,6 +408,23 @@ Two things about a run that touch this layer:
   later (the sound device's output, the push buffer recorder), still run,
   and the game's destructors, registered before `main`, never do. The run
   ends with the status the game or the port gave.
+- **Memory with a new user (stop 13).** Lane 7's round 309 traced stop 13
+  to the Vulkan backend writing a render surface's image back over memory
+  the texture cache had already handed on (`link/README.md`). The game
+  says when memory changes hands: it calls the platform's page-protection
+  call right after
+  each lend and taking back of the cache, a render surface made in lent
+  memory, a map's block, the game state's and the movie player's memory.
+  Since 2026-12-14 (lane 12's round 269) host code can hear of it: it
+  gives the runtime a call with `port_host_physical_protect_call`
+  (`runtime/host_memory.h`), and the runtime's page-protection call makes that
+  call, after each change it made, with the pages (the game's addresses,
+  whole pages) and the game's `PAGE_` word. The graphics backend's side,
+  dropping its images over the range without copying them back, is lane
+  4's (lane 7's candidate fix did the same through a weak name in a
+  scratch root). The call is registered rather than named weakly so that
+  no link counts an undefined name: `link.py`'s groups count a weak name
+  left undefined as a platform name to implement.
 
 A Windows link must keep the order of objects and libraries:
 
@@ -466,13 +497,22 @@ offer each of them. The objects:
   ([runtime/README.md](runtime/README.md), "The program's start on
   Windows").
 
-It links with `msvcrt.dll` with **31 names missing (152 before
-2026-12-13) and no duplicate definition, and every missing name is one
-that the two graphics files without a Windows build define on Linux**: 14
-the graphics memory file's, 17 the hardware backend's (14 until lane 4's
-backend added three on 2026-12-13). No game name is
-missing, nothing the runtime or the compiler layer gives, and nothing of
-the sound device's or the library's. The map shows each of the 46
+It links with `msvcrt.dll` and with `ucrtbase.dll` with **no name missing
+and no duplicate definition** since lane 4's graphics files for Windows
+landed on main (2026-12-14: the graphics memory file on the runtime's
+twin views and the hardware backend with the Windows structure sizes;
+lane 12's round 269 Start, `--keep-units`): 53 port files built for
+Windows, 33 of them the other folders' host files over the runtime's
+host layer (14 of the graphics device's, 15 of the sound device's, 3 of
+the library's, the link folder's scripted gamepad), and only the Linux
+event-device backend without a Windows build (the Windows gamepad
+backend is its twin). Without the keep units the image lacks only the 63
+game inline functions they give. Before, it lacked **31 names (152
+before 2026-12-13), every one a name the two graphics files without a
+Windows build defined on Linux**: 14 the graphics memory file's, 17 the
+hardware backend's. No game name was ever missing, nothing the runtime or
+the compiler layer gives, and nothing of the sound device's or the
+library's. The map shows each of the 46
 namesakes defined by the port's own object (41 by the runtime's, 5 by the
 online lane's offline file) and none imported. With `ucrtbase.dll` the
 same 31 are missing: the five C calls the game makes by name that this
@@ -522,8 +562,8 @@ and the file builds and links):
 | `graphics/graphics_record.c` | a text file written through a stream, renamed when done, the time of day, a call at exit | given |
 | `graphics/graphics_target.c` | stream files, rename over a file already there (the frame file is written under a temporary name and renamed over the last one, as POSIX allows), remove, the steady clock | given (the host layer's `rename` replaces since 2026-12-13; the C library's refused, so the Windows run wrote the frame file once and then noted that it could not) |
 | `graphics/graphics_draw.c`, `graphics_push.c`, `graphics_resources.c`, `graphics_shader.c`, `graphics_state.c` | nothing more | given |
-| `graphics/graphics_memory.c` | one block of memory seen at two fixed addresses (on Linux an in-memory file mapped twice), and the program started again with address randomisation off when a library already sits at one of them; its set-up function is called with the program's arguments, which only the Linux C library passes | **given, once the file uses it** (2026-12-13): the runtime's `port_host_map_twin` and `port_host_unmap_twin` (`runtime/host_memory.h`; Linux and Windows forms, both tested) map the block at both addresses and tell an address in use (so the Linux restart stays the file's own) from other failures. Windows places a view only at a multiple of 64 KB, so there the block starts at the boundary below the first address (0x83140000, 0x5000 bytes lower) and both views land on such boundaries; the runtime's reservation of the game's physical memory, which ends at 0x83145000 inside that 64 KB unit, is made in two parts there, and the block takes the last one over (the game's last 0x5000 bytes are then the block's first; without the split the view is refused, error 487, measured under Wine). A Windows program fixes its load address at link time and needs no restart; there a start-up function gets no arguments. Measured with a scratch copy of the file switched to the two calls: it builds for Windows, and the game runs past the device's frame buffer set-up |
-| the hardware backend's file in `graphics/` | the host's graphics library loaded at run time and its calls found by name, a call at exit, a mutex taken without waiting | **not yet on main**: those are given (`dlopen`, `dlsym`, `atexit`, `pthread_mutex_trylock`), but main's file checks six of that library's structure sizes against the Linux layout only. Microsoft's layout aligns a 64-bit field to 8 bytes where the 32-bit Linux layout aligns it to 4, so the structures with 64-bit fields are larger, as that library's Windows build expects. Lane 4's round 340 file has the Windows sizes, the standard calling convention and the library's Windows file name; measured in a scratch tree (2026-12-13), it builds over the host layer unchanged, links, and under Wine loads the library and switches the backend on ("The whole game under Wine", below) |
+| `graphics/graphics_memory.c` | one block of memory seen at two fixed addresses (on Linux an in-memory file mapped twice), and the program started again with address randomisation off when a library already sits at one of them; its set-up function is called with the program's arguments, which only the Linux C library passes | **given, and main's file uses it since 2026-12-14** (2026-12-13): the runtime's `port_host_map_twin` and `port_host_unmap_twin` (`runtime/host_memory.h`; Linux and Windows forms, both tested) map the block at both addresses and tell an address in use (so the Linux restart stays the file's own) from other failures. Windows places a view only at a multiple of 64 KB, so there the block starts at the boundary below the first address (0x83140000, 0x5000 bytes lower) and both views land on such boundaries; the runtime's reservation of the game's physical memory, which ends at 0x83145000 inside that 64 KB unit, is made in two parts there, and the block takes the last one over (the game's last 0x5000 bytes are then the block's first; without the split the view is refused, error 487, measured under Wine). A Windows program fixes its load address at link time and needs no restart; there a start-up function gets no arguments. Measured with a scratch copy of the file switched to the two calls: it builds for Windows, and the game runs past the device's frame buffer set-up |
+| the hardware backend's file in `graphics/` | the host's graphics library loaded at run time and its calls found by name, a call at exit, a mutex taken without waiting | **on main since 2026-12-14** (lane 4's round 341 and 342 files; until then:) those are given (`dlopen`, `dlsym`, `atexit`, `pthread_mutex_trylock`), but main's file checks six of that library's structure sizes against the Linux layout only. Microsoft's layout aligns a 64-bit field to 8 bytes where the 32-bit Linux layout aligns it to 4, so the structures with 64-bit fields are larger, as that library's Windows build expects. Lane 4's round 340 file has the Windows sizes, the standard calling convention and the library's Windows file name; measured in a scratch tree (2026-12-13), it builds over the host layer unchanged, links, and under Wine loads the library and switches the backend on ("The whole game under Wine", below) |
 | `sound/common.c` | a mutex one thread may take twice, with a static initializer; the steady clock | given |
 | `sound/filter.c`, `environment.c`, `modulation.c`, `reverb.c`, `routing.c`, `mixer.c` | the double math calls (sine, cosine, tangent, arc sine, power, exponent, square root, absolute value), minimum and maximum, the base-2 exponent, round to nearest integer, the test for a finite value | given |
 | `sound/mixer.c` | a call at exit | given |
@@ -555,9 +595,11 @@ console library calls the runtime and the online lane now give it, 120
 C++ names (57 the port's own code defines, 63 game inline functions the
 keep units now give) and the platform layer's own names and globals.
 
-**The whole game under Wine** (`--windows-run 30`, the `msvcrt.dll` image
+**The whole game under Wine** (2026-12-13; since 2026-12-14 main's own
+files run it with no stand-in and nothing missing, "Current numbers").
+(`--windows-run 30`, the `msvcrt.dll` image
 again with a stand-in for each of the 31 missing names: a function writes
-its name and its caller and ends the program, a global is 64 KB of zeros).
+its name and its caller and ends the program, a global is 64 KB of zeros.)
 The program runs its start-up, the game's static constructors and the
 game's main function through its first steps on the runtime's Windows
 code, makes its first graphics call, the graphics device's creation
@@ -852,7 +894,7 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-13, 1,826 files)
+## Current numbers (2026-12-14, 1,826 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
@@ -926,7 +968,8 @@ the Windows gamepad backend (seven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
 with the system's own library, and two that end the program by a crash
 and by the start-up's time limit with a gamepad's motors running) and
-the host layer's test. Under Wine their 518 checks pass, against
+the host layer's test. Under Wine their 522 checks pass (518 before the
+four of the memory call for host code, 2026-12-14), against
 `msvcrt.dll` and against `ucrtbase.dll` (`--windows-library ucrtbase`),
 and the Windows start-up's own test, four more programs in 68 runs, runs
 as it must ("Linking"; 28 of the runs are round 267's: one thread ending
@@ -938,46 +981,42 @@ every check of each of the 76 calls the
 runtime exports, with the console's settings and saved games, input and
 the scripted gamepad among them, and of the plain C calls the runtime
 gives the port's other host code (all but the Linux event-device
-backend's), the graphics memory's twin views among them
-(`runtime/host_memory.h`).
+backend's), the graphics memory's twin views and the call that hears of
+memory with a new user among them (`runtime/host_memory.h`). On Linux
+the event-device backend sends the game's rumble to a device that takes
+it since 2026-12-14, tested against a stand-in device, the game's own
+input layer's request included (`runtime/README.md`, "Gamepads").
 
-The whole game's Windows link (see "Linking"), with the port's code that
-builds for Windows (49 files, 30 of them the other folders' host files
-over the runtime's host layer) and `port/link.py`'s keep units, leaves 31
-names unresolved with `msvcrt.dll`'s export list and 31 with
-`ucrtbase.dll`'s (152 and 155 before 2026-12-13; 28 and 28 before lane 4's
-hardware backend added three names later that day), every one of them a
-name that one of the two graphics files without a Windows build defines
-on Linux; the 46 namesakes come from the port's objects, none imported.
-Under Wine the image runs into the graphics device's creation. Measured
-with scratch copies of the graphics folder's files (`--windows-source`;
-lane 4's files are unchanged, 2026-12-13): with the graphics memory
-file's set-up on the runtime's twin views (`runtime/host_memory.h`), it
-builds for Windows and only the hardware backend's names are missing (17
-since 2026-12-13); with those also standing in as "no backend", nothing
-is missing, and
-the whole game runs under Wine on the headless device for the run's 60 s,
-writing its drives as on Linux and presenting frames: its frame 1,000
-(with no game data on `d:`, the game's own message about the disc, in its
-font) is byte for byte the Linux build's frame 1,000, with either C
-library DLL (`--windows-run-library ucrtbase`), and the same again with
-the port's own Windows start-up in place of the one the probe generated
-(2026-12-13, both DLLs). With Ctrl+C typed at the run's console 10 s
-after `main` began (`--windows-interrupt 10`), the start-up's handler
-ends the game through `exit` at once, with either DLL. In about 1 run in 20 the
-game crashed early at one place, the loading overlay (`function_13d80`)
-writing into the back buffer through the write-combined view: the second
-view could not be mapped, and the scratch file then went on with the
-cached view alone. Wine's trace shows why: Wine's own host side (its
-Linux libraries and mappings) shares the program's 32-bit space, and
-with the host's address randomisation on, a mapping of it sat in
-0xf3140000-0xf4000000 at that moment (gone two seconds later). With
-randomisation off, 0 runs of 40 failed (16 of 312 with it on); so the
-probe now starts Wine for the whole game's run with it off, and
-`runtime/test.py` its memory test under Wine (as on Linux). Whether
-anything of Windows itself can sit there has not been measured. The game
-cannot run without that view (it writes through it), so on Windows the
-graphics memory file should stop with a message when it cannot be had.
+The whole game's Windows link (see "Linking"; lane 12's round 269 Start,
+2026-12-14), with the port's code that builds for Windows (53 files, 33
+of them the other folders' host files over the runtime's host layer, the
+whole graphics device among them since lane 4's Windows forms of its last
+two files landed) and `port/link.py`'s keep units, leaves **no name
+unresolved** with either C library DLL (31 before, every one a name of
+those two graphics files; 152 before 2026-12-13); the 46 namesakes come
+from the port's objects, none imported. Under Wine the whole game runs on
+the headless device for the run's 60 s on main's own files, writing its
+drives as on Linux, and its frame 1,000 (with no game data on `d:`, the
+game's own message about the disc, in its font) is byte for byte the
+frame the scratch copies of round 268 gave, and so the Linux build's,
+with either C library DLL (SHA-1 a35f3271e97c...). With Ctrl+C typed at
+the run's console 10 s after `main` began (`--windows-interrupt 10`), the
+start-up's handler ends the game through `exit` at once, with either
+DLL. Lane 7's `port/link.py --windows` gives the same on this tree (both
+images, nothing missing, a 30 s run still going at its end). In about 1
+run in 20 of 2026-12-13 the game crashed early at one place, the loading
+overlay (`function_13d80`) writing into the back buffer through the
+write-combined view: the second view could not be mapped. Wine's trace
+shows why: Wine's own host side (its Linux libraries and mappings) shares
+the program's 32-bit space, and with the host's address randomisation
+on, a mapping of it sat in 0xf3140000-0xf4000000 at that moment (gone two
+seconds later). With randomisation off, 0 runs of 40 failed (16 of 312
+with it on); so the probe starts Wine for the whole game's run with it
+off, and `runtime/test.py` its memory test under Wine (as on Linux).
+Whether anything of Windows itself can sit there has not been measured.
+The game cannot run without that view (it writes through it), so on
+Windows the graphics memory file should stop with a message when it
+cannot be had.
 
 `port/link.py`, with this compiler layer, builds 1,826 game objects, its
 host link leaves no name undefined, and its run is still going at the
@@ -1083,19 +1122,15 @@ console build stays the judge of what the game's source may contain.
   in [runtime/README.md](runtime/README.md)). The runtime has a gamepad
   backend on the host's own gamepads there (the system's gamepad library,
   loaded at run time), and its host layer carries the sound device's, the
-  library's and 11 of the graphics device's 13 host files unchanged. The
-  whole game links with them and runs under Wine into the graphics
-  device's creation (see "Linking"); with scratch copies of the two
-  graphics files left (the memory file on the runtime's twin calls,
-  `runtime/host_memory.h`, and the hardware backend as "no backend") it
-  links with nothing missing and runs on the headless device, presenting
-  the same frames as the Linux build. What it still lacks: those two
-  files' Windows forms in `graphics/` (lane 4's: the memory file switched
-  to the twin calls, the backend's Windows structure sizes; "Linking"
-  lists what each file needs), a sound output through a Windows sound
-  service, a Windows mode in `port/link.py` (the probe's `--windows-link`
-stands in; the start-up is the runtime's own since 2026-12-13; a run
-  with the game's data on `d:` behaves as the Linux build's), a run with a real gamepad (this host has
+  library's and the graphics device's host files unchanged. Since lane 4's
+  graphics files for Windows landed (2026-12-14) the whole game links with
+  nothing missing and runs under Wine on main's own files, presenting the
+  same frames as the Linux build (see "Linking"), and lane 7's
+  `port/link.py --windows` links and runs it as the probe's
+  `--windows-link` does (the start-up is the runtime's own since
+  2026-12-13; a run with the game's data on `d:` behaves as the Linux
+  build's). What it still lacks: a sound output through a Windows sound
+  service, a run with a real gamepad (this host has
   none; the backend is tested against a stand-in library and against
   Wine's own with no gamepad), and a run on Windows with Microsoft's own
   DLLs rather than Wine's. That run should check what Wine cannot show:
